@@ -13,6 +13,7 @@ from app.domain.questions import REFUSAL
 from app.repositories.goals import GoalError,fingerprint,stable_id,now,require_new_goal
 from app.schemas.analysis import Contract, CareerGoal
 from app.schemas.jd import JDSource, SaveReview, ChatText, JDExtraction
+from app.schemas.opportunity import SEARCH_ALLOWANCE_WAIT
 from app.schemas.workspace import WorkspaceView,OperationView,OperationError,WorkspaceChatReply,WorkspaceProgress
 from app.schemas.preview import PREMIUM_RESPONSE
 from app.workflows.goal_summary import summarize
@@ -40,19 +41,19 @@ async def state(request,account):
         current['goal']=calibrated_goal(current['goal'],record)
     research_version=await thread(repo.research_version,w['research_id']) if w.get('research_id') else None
     activities=[];waiting_job=None
-    workflow=getattr(request.app.state,'workflow',None)
-    if workflow:activities=workflow.early_activities(account,w.get('session_id'),w.get('run_id'))
     opportunities=getattr(request.app.state,'opportunities',None)
     if opportunities and current['goal']:
         job=await thread(opportunities.store.latest,account,current['goal'].id)
         if job and job.get('run')==w.get('run_id'):
-            activities=list(dict.fromkeys([*activities,*job.get('activities',[])]))[-12:]
+            activities=job.get('activities',[])[-12:]
             if not job['finished'] and job.get('next_attempt_at',now())>now() and job.get('error_code')=='source_rate_limited':waiting_job=job
     expired=bool(w and w.get('expires_at',now())<=now())
     return jsonable_encoder({'session_id':w.get('session_id'),'revision':w.get('revision',0),'kind':w.get('kind'),
         'activities':activities,'phase':'expired' if expired else 'waiting_quota' if waiting_job else w.get('phase','empty'),
-        'current':current,'research_id':w['research_id'] if research_version is not None else None,'research_version':research_version,'coverage':w.get('coverage',[]),'error':w.get('error'),'error_code':w.get('error_code'),
-        'edit_question':(w.get('edit_draft') or {}).get('question'),'limit_scope':'provider' if waiting_job else w.get('limit_scope'),'provider':waiting_job.get('provider') if waiting_job else w.get('provider'),'retry_after':max(1,int((waiting_job['next_attempt_at']-now()).total_seconds())) if waiting_job else w.get('retry_after'),'expires_at':w.get('expires_at'),'exploration_id':w.get('exploration_id')},by_alias=True)
+        'current':current,'research_id':w['research_id'] if research_version is not None else None,'research_version':research_version,'coverage':w.get('coverage',[]),
+        'error':SEARCH_ALLOWANCE_WAIT if waiting_job and waiting_job.get('limit_scope')=='user' else w.get('error'),
+        'error_code':waiting_job['error_code'] if waiting_job else w.get('error_code'),
+        'edit_question':(w.get('edit_draft') or {}).get('question'),'limit_scope':waiting_job.get('limit_scope') if waiting_job else w.get('limit_scope'),'provider':waiting_job.get('provider') if waiting_job else w.get('provider'),'retry_after':max(1,int((waiting_job['next_attempt_at']-now()).total_seconds())) if waiting_job else w.get('retry_after'),'expires_at':w.get('expires_at'),'exploration_id':w.get('exploration_id')},by_alias=True)
 
 @router.get('/progress',response_model=WorkspaceProgress)
 async def progress(request:Request,account=Depends(owner)):
@@ -65,9 +66,10 @@ async def progress(request:Request,account=Depends(owner)):
     cooling=bool(job and not job['finished'] and job.get('error_code') in ('source_rate_limited','rate_limited') and job['next_attempt_at']>now())
     return jsonable_encoder({'session_id':w.get('session_id'),'phase':'expired' if w and w.get('expires_at',now())<=now() else 'waiting_quota' if cooling else w.get('phase','empty'),
         'revision':goal_version if goal_version is not None else 0,'goal_id':str(row['goal_id']) if goal_version is not None else None,'selection_version':row.get('version',0),
-        'activities':list(dict.fromkeys([*(workflow.early_activities(account,w.get('session_id'),w.get('run_id')) if workflow else []),*(job or {}).get('activities',[])]))[-12:],
+        'activities':(job or {}).get('activities',[])[-12:],
         'categories':(job or {}).get('categories',{}),'research_id':w.get('research_id'),'result_version':(job or {}).get('updated_at'),
-        **{key:w.get(key) for key in ('error','error_code')},'edit_question':(w.get('edit_draft') or {}).get('question'),
+        'error':SEARCH_ALLOWANCE_WAIT if cooling and job.get('limit_scope')=='user' else w.get('error'),
+        'error_code':job['error_code'] if cooling else w.get('error_code'),'edit_question':(w.get('edit_draft') or {}).get('question'),
         'retry_after':max(1,int((job['next_attempt_at']-now()).total_seconds())) if cooling else w.get('retry_after'),
         'provider':job.get('provider') if cooling else w.get('provider'),'limit_scope':job.get('limit_scope') if cooling else w.get('limit_scope')})
 
@@ -94,11 +96,9 @@ async def ingest_jd(body,request,account,key,digest,account_type):
         result=await request.app.state.workflow.extract(body,account,key)
         review=await thread(repo.reviews.create,account,key,digest,result.data,result.generation,'url' if body.source_url else body.source_kind)
         activity('saving_goal')
-        activated=await thread(repo.activate,account,stable_id(account,key,'workspace'),review,input_key=key,digest=digest,
+        await thread(repo.activate,account,stable_id(account,key,'workspace'),review,input_key=key,digest=digest,
             replacement_plan=account_type)
-        request.app.state.workflow.adopt_prefetch(account,key,activated)
     except BaseException:
-        await request.app.state.workflow.cancel_prefetch(account,key)
         await thread(repo.release_input,account,key)
         raise
     request.app.state.workflow.launch(account,replace=True)

@@ -128,7 +128,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
                 yield
 
     app = FastAPI(title='elo Career API', version='0.2.0', lifespan=lifespan,
-        description='One automatically saved career workspace per account. Validated job identity enables concurrent JD extraction and public research, with observed progress and scoped chat. Exploration follows a separate graph.')
+        description='One automatically saved career workspace per account. Public research starts after the goal is saved, with observed progress and scoped chat. Exploration follows a separate graph.')
     app.add_middleware(BodyLimit)
     app.include_router(assessment_input_router)
     app.include_router(discovery_router)

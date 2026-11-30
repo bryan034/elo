@@ -8,6 +8,7 @@ from app.ai.errors import AIError
 from app.ai.contracts import AIInput
 from app.ai.routing import chat_models
 from app.ai.goal_summary import SUMMARY_CLOSING
+from app.ai.opportunity_contracts import PROMPT_VERSION as OPPORTUNITY_PROMPT_VERSION
 from app.repositories.goals import GoalError
 from app.workflows.activity import activity
 from app.workflows.structured import structured_node
@@ -66,15 +67,15 @@ def failed_research_summary(goal,record):
     return {'reply':'\n\n'.join(points)}
 
 
-def saved_evidence_summary(goal,record):
+def saved_evidence_summary(goal,record,*,fallback=True):
     """Present validated saved evidence; never reuse rejected model wording."""
     def cited(text,urls):
         links={str(index):url for index,url in enumerate(urls) if url}
         citations=source_links(links,links)
         return text+(' '+citations if citations else '')
     goal_urls=[getattr(goal,'job_url',None)]
-    points=['## Your career goal',cited('**Role:** '+summary_text(goal.role),goal_urls),
-            '**Overview:** Showing saved facts because the AI-written overview could not be prepared.']
+    points=['## Your career goal',cited('**Role:** '+summary_text(goal.role),goal_urls)]
+    if fallback:points.append('**Overview:** Showing saved facts because the AI-written overview could not be prepared.')
     for field,label in (('company','Company'),('field','Field'),('location','Location')):
         value=getattr(goal,field,None)
         if value:points.append(cited('**'+label+':** '+summary_text(value),goal_urls))
@@ -138,6 +139,9 @@ async def summarize(request, account, body):
         result=failed_research_summary(goal,record)
         await snapshot()
         return result
+    if getattr(getattr(record,'generation',None),'prompt_version',None)==OPPORTUNITY_PROMPT_VERSION:
+        await snapshot()
+        return saved_evidence_summary(goal,record,fallback=False)
     sources = {s.source_id: s.url for s in record.sources}
     references = {}
     research_refs = set()

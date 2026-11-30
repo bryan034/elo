@@ -38,7 +38,7 @@ def test_unconfigured_platforms_do_not_make_network_calls():
 
 
 @pytest.mark.parametrize('mode',['search','answers','llm_context'])
-@pytest.mark.parametrize('method',['collect','collect_platform','collect_query','collect_opportunity_query'])
+@pytest.mark.parametrize('method',['collect','collect_platform','collect_query'])
 def test_all_legacy_modes_and_workflows_use_llm_context(mode,method):
     async def run():
         def handler(request):
@@ -47,7 +47,7 @@ def test_all_legacy_modes_and_workflows_use_llm_context(mode,method):
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             api=SourceAPIs(client,brave_key='fixture',brave_mode=mode,backend='brave')
             context=ResearchContext(company='Example',role='Analyst',field='Data',location='Singapore')
-            args={'collect':(), 'collect_platform':('brave',), 'collect_query':('Analyst Singapore interview',), 'collect_opportunity_query':('Analyst Singapore interview',)}[method]
+            args={'collect':(), 'collect_platform':('brave',), 'collect_query':('Analyst Singapore interview',)}[method]
             assert await getattr(api,method)(context,*args)==[]
             assert api.brave_mode=='llm_context'
             assert api.cache_policy==SourceAPIs(None,backend='brave').cache_policy

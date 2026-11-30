@@ -91,12 +91,9 @@ excerpts, deadline-aware early stopping, no-progress limits, partial cache reuse
 preserving assessed evidence after later retrieval timeouts. Workflow/cache checks
 require disposable MongoDB; all provider responses use synthetic fixtures.
 
-`test_five_category_queries.py` verifies model-written initial queries for finance
-and engineering roles, all five required intents, no template fallback, preserved
-legacy reports/jobs, and historical conversion-rate evidence. Opportunity tests
-exercise five parallel branches, partial failures, bounded follow-ups and paid-evidence
-reuse. HTTP-mocked field mapping covers every schema-v2 category including conversion
-salary/currency and historical percentages; live providers remain opt-in only.
+`test_opportunity.py` runs Opportunity Intelligence through the real search client with a mock
+transport and a disposable MongoDB, counting requests; `test_opportunity_answer.py` covers the
+provider lines, prompt, parser, findings and skill levels without storage.
 
 ## Saved CV and canonical confirmation compatibility
 
@@ -162,8 +159,7 @@ the Career image with the documented seccomp/tmp/PID settings and `--network non
 mounting this one test file read-only if it is not included in the image.
 
 `test_research_chat_routing.py` covers automatic follow-up retrieval when saved
-facts are insufficient, questions that must never search, and Brave availability
-for Opportunity Intelligence. These tests do not call live paid APIs.
+facts are insufficient and questions that must never search. These tests do not call live paid APIs.
 
 In the running application, `jd_scope.JobIdentity.check` raises `career_scope`
 when the classifier returns false or an explicit assistant-task/override guard rejects the input. A genuine internship advert with qualifications
@@ -244,21 +240,10 @@ validation. The existing provider tests retain bounded retries and safe diagnost
 
 A fixture journey must not be reported as a successful live extraction journey.
 
-`test_career_reliability.py` covers 60-second defaults, research output allowances,
-JSON Object research schemas, bounded advert scope rechecks and content-free
-field-level research diagnostics. Frontend chat regressions cover ordered queued
+`test_career_reliability.py` covers 60-second defaults and bounded advert scope rechecks. Frontend chat regressions cover ordered queued
 turns, initial extraction, research failures, current versions/history after edits,
 and failed-turn receipt reuse while preserving newer drafts. All use synthetic
 providers; these tests do not establish live model classification/research quality.
-
-`test_opportunity_evidence_refs.py` verifies category-specific decoding enums across
-strict JSON Schema and JSON Object modes; source/passages with different indexes;
-exact Unicode passage copying; forged/coerced references; partial preservation;
-selected-passage numeric support; bounded repairs and content-free diagnostics. Its
-isolated-MongoDB test uses the real provider adapter with a mock HTTP transport and
-checks persistence, compact responses, historical reads and the unchanged evidence
-endpoint. Existing legacy quote validation tests remain in place. No live model or
-search calls are made.
 
 `test_question_search_expansion.py` covers up to three distinct question searches,
 public keyword summarisation without exporting raw chat/contact details, third-query

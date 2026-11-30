@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "elo Career API",
-    "description": "One automatically saved career workspace per account. Validated job identity enables concurrent JD extraction and public research, with observed progress and scoped chat. Exploration follows a separate graph.",
+    "description": "One automatically saved career workspace per account. Public research starts after the goal is saved, with observed progress and scoped chat. Exploration follows a separate graph.",
     "version": "0.2.0"
   },
   "paths": {

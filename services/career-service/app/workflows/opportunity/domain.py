@@ -1,19 +1,15 @@
 """Deterministic boundaries for public context, citations and interview projections."""
 import re
 import ipaddress
-from pydantic import ValidationError
-from app.ai.recovery import issues_for
 from urllib.parse import urlsplit,urlunsplit
 from app.schemas.analysis import ResearchContext,InterviewSkill,InterviewProcess,InterviewStage,InterviewEvidence
-from app.schemas.opportunity import Finding,plain_text
-from app.repositories.goals import fingerprint,now
-from app.ai.errors import AIError
-from app.ai.opportunity_contracts import SkillLevels
-from .topics import TOPICS
+from app.schemas.opportunity import CATEGORIES,FIELDS,Finding,plain_text
+from app.repositories.goals import GoalError,fingerprint,now
+from app.clients.search_sources import SUMMARY_LABEL,SourceAPIs
+from .sources import pool
 from types import SimpleNamespace
 from app.domain.competence import reference
 
-MIN_ANNUAL_AMOUNT = 1000
 MIN_COMPANY_WORD = 3
 
 
@@ -40,78 +36,45 @@ def public_opportunity(goal):
     return context,ResearchContext(**{k:context[k] for k in ('company','role','field','location','seniority_level')},details_fingerprint=digest)
 
 
-def whitespace(value):
-    """Only whitespace is normalized: case, punctuation and numbers stay exact."""
-    return ' '.join(value.split())
-
-
-def citation_error(index,field,issue):
-    return AIError('invalid_output',True,reason='provenance',fields=(field,),
-        violations=({'field':f'findings.{index}.{field}','issue':issue},))
-
-
-NUMBER=re.compile(r'(?<![\d.,])[-+]?(?:\d+(?:[,.]\d+)*|[.,]\d+)(?:[eE][-+]?\d+)?(?:\s?[KkMm](?!\w))?')
-
-
-def number_value(token):
-    """8k, 8K, 8,000 and 8000 are one amount; years and other plain numbers keep their value."""
-    token=token.replace(' ','');scale={'k':1_000,'m':1_000_000}.get(token[-1:].lower(),1)
-    digits=token[:-1] if scale>1 else token
-    digits=re.sub(r',(?=\d{3}(?!\d))','',digits).replace(',','.')
-    try:return round(float(digits)*scale,2)
-    except ValueError:return None
-
-
-def numeric_support(value,evidence,index):
-    """Every number shown in digits must come from the cited passage's digits, written in any common format.
-
-    The one derived number allowed is a monthly amount computed from an annual figure in the passage,
-    and only when that annual figure is also shown in the value.
-    """
-    available={number_value(n) for n in NUMBER.findall(evidence)}-{None}
-    shown=[number_value(n) for n in NUMBER.findall(plain_text(value))]
-    stated={n for n in shown if n in available}
-    for number in shown:
-        if number in stated:continue
-        if number is not None and any(abs(annual/12-number)<=max(1,annual/12*.01) for annual in stated if annual>=MIN_ANNUAL_AMOUNT):continue
-        raise citation_error(index,'value','unsupported_number')
-
-
 def finding_identity(category,field,value,source_ids,round_number=None):
     """A finding's ID within one category; the same claim gets a different ID in each category that holds it."""
     return 'f'+fingerprint({'category':category,'field':field,'value':plain_text(value),'sources':sorted(source_ids),**({'round':round_number} if round_number else {})})[:16]
 
 
-def validate_claims(output,category,sources,public=None):
-    found=[];stamp=now()
-    for index,item in enumerate(output.findings):
-        if item.field not in TOPICS:raise citation_error(index,'field','field_not_allowed')
-        if len(item.refs)!=len(item.quotes):raise citation_error(index,'refs','quote_reference_count_mismatch')
-        if len(set(item.refs))!=len(item.refs):raise citation_error(index,'refs','duplicate_source_reference')
-        for ref,quote in zip(item.refs,item.quotes):
-            if ref<0 or ref>=len(sources):raise citation_error(index,'refs','source_index_out_of_range')
-            if whitespace(quote) not in whitespace(sources[ref].evidence or ''):
-                raise citation_error(index,'quotes','quote_not_in_source')
-        evidence='\n'.join(item.quotes if output._passage_bound else [sources[ref].evidence or '' for ref in item.refs])
-        numeric_support(item.value,evidence,index)
-        values=item.model_dump(exclude={'refs'})
-        if public:
-            cited=' '.join((sources[i].title or '')+' '+(sources[i].evidence or '') for i in item.refs).casefold()
-            company=[w for w in re.findall(r'[a-z0-9]+',(public.get('company') or '').casefold()) if len(w)>=MIN_COMPANY_WORD and w not in {'ltd','limited','inc','pte','corp','corporation','company'}]
-            if item.scope=='exact' and company and not any(w in cited for w in company):values.update(scope='general',confidence='low')
-            if public.get('employment_type')=='internship' and re.search(r'full[ -]time|permanent employee',cited) and not re.search(r'\bintern(?:s|ship)?\b',cited):values.update(scope='related_employment',confidence='low')
-        if public and not public.get('company'):values.update(scope='general',confidence='low')
-        ids=[sources[i].source_id for i in item.refs]
-        if values['evidence_type']=='official' and any(sources[i].reliability!='official' and sources[i].platform!='employer' for i in item.refs):values['evidence_type']='third_party'
-        if values['confidence']=='high' and any(sources[i].reliability!='official' for i in item.refs):values['confidence']='medium'
-        try:record=Finding(**values,source_ids=ids,finding_id=finding_identity(category,item.field,item.value,ids,values.get('round_number')),last_verified_at=stamp)
-        except ValidationError as error:
-            issues=issues_for(error,Finding)
-            raise AIError('invalid_output',True,reason='schema_validation',
-                fields=tuple(dict.fromkeys(v['field'].split('.')[0] for v in issues)),
-                violations=[{'field':f'findings.{index}.'+v['field'],'issue':v['issue']} for v in issues]) from None
-        if record.finding_id not in {v.finding_id for v in found}:found.append(record)
-    return found
+def fact_finding(category,fact,source,public):
+    """One parsed fact as a labelled finding, downgraded where its page or the goal cannot carry the claim."""
+    values=fact.model_dump(include={'field','value','confidence','evidence_type','scope','conflict_group','round_number','round_name'})
+    cited=f'{source.title or ""} {plain_text(fact.value)}'.casefold()
+    company=[w for w in re.findall(r'[a-z0-9]+',(public.get('company') or '').casefold()) if len(w)>=MIN_COMPANY_WORD and w not in {'ltd','limited','inc','pte','corp','corporation','company'}]
+    if fact.scope=='exact' and company and not any(w in cited for w in company):values.update(scope='general',confidence='low')
+    if public.get('employment_type')=='internship' and re.search(r'full[ -]time|permanent employee',cited) and not re.search(r'\bintern(?:s|ship)?\b',cited):values.update(scope='related_employment',confidence='low')
+    if not public.get('company'):values.update(scope='general',confidence='low')
+    if values['evidence_type']=='official' and source.reliability!='official' and source.platform!='employer':values['evidence_type']='third_party'
+    if values['confidence']=='high' and source.reliability!='official':values['confidence']='medium'
+    return Finding(**values,source_ids=[source.source_id],quotes=[SUMMARY_LABEL+fact.value],last_verified_at=now(),
+        finding_id=finding_identity(category,fact.field,fact.value,[source.source_id],fact.round_number))
+
+
+def answer_findings(answer,categories,public):
+    """Findings per requested category, the pages they cite and how many facts were kept; a fact reaches every category with its field."""
+    cited=[]
+    for fact in answer.facts:
+        try:cited.append((fact,pool([SourceAPIs.source('openrouter',fact.url,fact.title,SUMMARY_LABEL+fact.value)])[0]))
+        except (GoalError,ValueError):continue
+    findings={};sources={}
+    for category in categories:
+        own=[(fact,source) for fact,source in cited if fact.field in FIELDS[category]]
+        findings[category]=[fact_finding(category,fact,source,public) for fact,source in own]
+        sources[category]=pool([source.model_dump(mode='json') for _,source in own])
+    return findings,sources,len(cited)
+
+
+def one_name_per_round(findings):
+    """Reports of one round share its first reported name, so a displayed title never joins several."""
+    names={}
+    for finding in findings:
+        if finding.round_name:names.setdefault(finding.round_number,finding.round_name)
+    return [f.model_copy(update={'round_name':names[f.round_number]}) if f.round_name else f for f in findings]
 
 
 def interview_projection(categories,sources=()):
@@ -142,23 +105,19 @@ def weighted_skills(skills,public,categories):
     return rows
 
 
-def validated_skill_levels(output,skills,finding_ids):
-    """One rating per requested skill, citing only this report's findings."""
-    if not isinstance(output,SkillLevels):raise ValueError('Skill ratings have an unexpected shape.')
-    wanted={' '.join(s['name'].casefold().split()):s['name'] for s in skills};seen={};problems=[]
-    for index,rated in enumerate(output.levels):
-        key=' '.join(rated.skill.casefold().split())
-        if key not in wanted or key in seen:problems.append({'field':f'levels.{index}.skill','issue':'unknown_or_repeated_skill'});continue
-        if any(i not in finding_ids for i in rated.finding_ids):problems.append({'field':f'levels.{index}.finding_ids','issue':'unknown_finding'});continue
-        if any(e.finding_id not in finding_ids for e in rated.reported_examples):problems.append({'field':f'levels.{index}.reported_examples','issue':'unknown_finding'});continue
-        seen[key]={'skill':wanted[key],'level':rated.level,
-                   'employer_demand':plain_text(rated.employer_demand) if rated.employer_demand else None,
-                   'reported_examples':[{'text':plain_text(e.text),'finding_id':e.finding_id} for e in rated.reported_examples],
-                   'rationale':plain_text(rated.rationale),'finding_ids':list(dict.fromkeys(rated.finding_ids))}
-    if problems or len(seen)!=len(wanted):
-        raise AIError('invalid_output',True,reason='schema_validation',fields=('levels',),
-            violations=problems or [{'field':'levels','issue':'missing_skill'}])
-    return list(seen.values())
+def rated_skills(answer,skills,categories):
+    """The answer's skill levels, each citing the saved finding of the facts it names."""
+    facts={fact.number:fact for fact in reversed(answer.facts)};contexts={s['name']:s.get('employer_context') for s in skills}
+    def finding(number):
+        fact=facts[number];category=next(c for c in CATEGORIES if fact.field in FIELDS[c])
+        return next((f for f in categories[category].findings if f.field==fact.field and plain_text(f.value)==plain_text(fact.value)),None)
+    levels=[]
+    for rating in answer.ratings:
+        cited=[f for f in map(finding,rating.facts) if f]
+        levels.append({'skill':rating.skill,'level':rating.level,'employer_demand':contexts.get(rating.skill) or None,
+            'reported_examples':[{'text':plain_text(f.value),'finding_id':f.finding_id} for f in cited],
+            'rationale':rating.rationale,'finding_ids':list(dict.fromkeys(f.finding_id for f in cited))})
+    return levels
 
 
 def summary_input(categories):
@@ -186,18 +145,3 @@ def dedupe_findings(category,findings):
         key=(finding.field,' '.join(plain_text(finding.value).casefold().split()),finding.scope,finding.conflict_group,finding.evidence_type)
         grouped[key]=combine(grouped[key],finding) if key in grouped else finding
     return list(grouped.values())[:20]
-
-
-def supported_claims(output,category,sources,public=None):
-    """A bad citation cannot erase other independently validated findings."""
-    issues=list(output._reference_issues)
-    valid=[];rejected=len(issues);reasons=['provenance'] if issues else []
-    for index,item in enumerate(output.findings):
-        original=output._reference_indexes[index] if output._reference_indexes else index
-        try:valid.extend(validate_claims(output.model_copy(update={'findings':[item]}),category,sources,public))
-        except AIError as error:
-            rejected+=1;reasons.append(error.reason)
-            issues.extend({**v,'field':v['field'].replace('findings.0.',f'findings.{original}.',1)} for v in error.violations)
-    if (output.findings or issues) and not valid:
-        raise AIError('invalid_output',True,reason=reasons[0] if len(set(reasons))==1 else 'provenance',fields=('findings',),violations=issues)
-    return valid,rejected

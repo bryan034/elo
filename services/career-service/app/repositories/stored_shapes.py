@@ -134,9 +134,8 @@ class StoredShapes:
             for category, result in job['categories'].items():
                 kept = [f for f in result.get('findings', []) if f['field'] in FIELDS.get(category, ())]
                 if len(kept) != len(result.get('findings', [])):
-                    updates.update({f'categories.{category}': {**result, 'findings': kept, 'status': 'pending', 'error_code': None},
-                                    f'evaluated.{category}': [], f'evaluation_complete.{category}': False})
-            updates.update(requested=list(dict.fromkeys([*job.get('requested', []), *missing])), queries_planned=False, prefetched=True)
+                    updates.update({f'categories.{category}': {**result, 'findings': kept, 'status': 'pending', 'error_code': None}})
+            updates.update(requested=list(dict.fromkeys([*job.get('requested', []), *missing])))
             if apply:
                 self.contexts.update_one({'_id': job['_id'], 'finished': False}, {'$set': updates})
         return len(rows)
