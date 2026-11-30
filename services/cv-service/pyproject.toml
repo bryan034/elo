@@ -10,7 +10,7 @@ requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project.optional-dependencies]
-test = ["pytest==9.2.0"]
+test = ["pytest==9.2.0", "pytest-xdist==3.8.0"]
 lint = ["ruff==0.11.13"]
 
 [tool.setuptools.packages.find]

@@ -688,7 +688,12 @@ class InterviewHarness:
 
         Runs after a reply is saved and when a finished review is read; failures back off and retry. Levels are stored beside the CV and applied on read.
         """
-        service, owner = self.service, account['id']
+        owner = account['id']
+        async with self.service.skill_rating_lock(owner, conversation['cv_id']):
+            await self.rate_pending_skill_levels(owner, conversation)
+
+    async def rate_pending_skill_levels(self, owner, conversation):
+        service = self.service
         try:
             memory = conversation.get('interview_memory') or {}
             document = service.cv.get(owner, conversation['cv_id'])

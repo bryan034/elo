@@ -4,6 +4,7 @@ from functools import partial
 import asyncio
 import json
 from uuid import uuid4
+from weakref import WeakValueDictionary
 import httpx
 from bson import BSON
 from pydantic import ValidationError
@@ -108,6 +109,10 @@ class ConversationService:
         self.cv, self.repository, self.provider = cv_service, cv_service.repository.conversations, provider
         self.tasks = set()
         self.rating = set()
+        self.rating_locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
+
+    def skill_rating_lock(self, owner, cv_id):
+        return self.rating_locks.setdefault((owner, cv_id), asyncio.Lock())
 
     async def schedule_skill_levels(self, account, cv_id):
         """Retry due skill-level ratings for a finished CV review in the background, one run per CV at a time.

@@ -88,7 +88,11 @@ tests against a production Next.js build. Unit and browser test discovery are se
 There are no path filters that could skip required jobs. The final `Test gate` fails
 if any test job fails, is cancelled, or is skipped. Browser reports and failure
 traces are uploaded for seven days; use synthetic data because artifacts may contain
-page content. The `lint` job runs Ruff and the elo quick-fix rules over career-service
+page content. CI runs the CV pytest suites with four workers. MongoDB test cases
+use separate disposable databases. CI splits full-stack Playwright into two
+shards. Each shard keeps one browser worker and starts its own disposable stack
+so uploads in one shard do not hit the other shard's gateway rate limit.
+The `lint` job runs Ruff and the elo quick-fix rules over career-service
 `app/` code against a shrink-only baseline; new violations and fixed-but-unpruned
 baseline entries fail it. See [lint](../tools/lint/README.md).
 
