@@ -488,22 +488,16 @@ dedicated CV upload/extraction remains unimplemented, as documented by its owner
 
 The optional typed `InterviewResearch.intelligence` extension, detailed in
 [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md), supersedes the
-interview-only search loop when both configured models and Brave LLM Context are
-available. Existing consumers and disabled-provider flows remain compatible.
-The graph fans out three independent categories, uses the model for quoted evidence
-extraction and the model for planning/validated reference selection, then validates
-and persists in its final node. Durable jobs/cache/command receipts reuse
+interview-only search loop when OpenRouter search is configured. Existing consumers and
+disabled-provider flows remain compatible. One request answers all categories; Python parses,
+validates and persists the result. Durable jobs/cache/command receipts reuse
 research_contexts; no duplicate domain collection or destructive migration is used.
 Employment type is additive structured JD/goal metadata with `unknown` default.
 Explicit chat `mode=refine` uses the validated edit workflow without requiring
 completed interview research; ordinary questions retain their evidence gate.
-Opportunity-specific schema repair/search/retry/deadline budgets are bounded,
-with the model provider quotas and bounded task inputs/outputs.
-Every reasoning stage uses the configured model key independently of legacy `GEMINI_ENABLED`,
-and a dedicated Brave LLM Context client independently of the legacy Brave mode.
 `OPPORTUNITY_ENABLED=false` explicitly disables research. Availability diagnostics
 use fixed capability codes; they never include environment values or API keys.
-Opportunity evaluation cursors and invalid-response repair counts persist across
+The parsed answer persists on the job across
 quota pauses. The workspace propagates category quota/error codes and actual retry
 delays. Global timeout, validation and state errors have distinct safe codes and end
 the loading state without discarding saved findings.
@@ -518,13 +512,13 @@ response waits for combined completion; the composer accepts queued messages thr
 leaves an existing Opportunity worker in control of its status and retry deadline.
 
 
-## Concurrent JD intake, progress and career-only guardrails
+## JD intake, progress and career-only guardrails
 
 `jd_scope` is a transient configured-model classification/identity stage with a
 4,096-token output ceiling, bounded by the global completion setting. It verifies job-description intent and requires exact input
-support for public identity fields before speculative retrieval. Unrelated documents
+support for public identity fields before full extraction. Unrelated documents
 return HTTP 422 `career_scope`, with no full-extraction/search/goal write. Metadata-free genuine job excerpts can
-continue to full extraction without speculative searches; missing titles are not invented.
+continue to full extraction; missing titles are not invented.
 
 JD input remains capped at 8,000 Unicode characters. Both JD stages estimate the
 entire serialized provider request in token units, including system instructions,
@@ -538,16 +532,8 @@ requests that cannot fit fail context admission before the provider call. Existi
 context-handling policies for other stages remain unchanged. The scope prompt explicitly
 requests a result object, avoiding the earlier ambiguous request to return the schema.
 
-Full `jd_extraction` and initial public retrieval run concurrently after the gate.
-The initial searches use bounded application templates; the model later plans remaining
-queries against the fully saved goal, retaining completed search history. Initial
-empty results do not exhaust follow-up opportunities. The transient seed is adopted
-only when employer/title/location/seniority/employment still match; its inferred field
-label is not part of the search query. A mismatch discards early evidence. Provider
-429 waits are carried into the durable job without an immediate repeated call.
-A process restart can lose the transient seed; the saved goal and durable job retain
-normal retry/recovery behavior. Raw JD/identity quotes never enter research checkpoints.
-No domain schema or collection is added; final JD/discovery targets retain shared persistence.
+Public research starts only after the goal is saved. Raw JD/identity quotes never enter
+research checkpoints.
 
 The additive `activities` array in operation/workspace responses contains up to 12
 known stage IDs: identifying_job, extracting_requirements, searching_interviews,
@@ -581,16 +567,14 @@ old AI_MODEL/GEMINI_MODEL/OPPORTUNITY_GEMINI_MODEL settings remain ignored.
 
 ### Combined initial response
 
-The public identity gate starts category retrieval alongside full JD extraction.
 Successful extraction uses the existing goal persistence path immediately; research
-continues automatically, without a normal-path resume command. Workspace phase becomes
+then starts automatically, without a normal-path resume command. Workspace phase becomes
 `ready` only when all categories are completed/not applicable and summary selection
 succeeds. Missing evidence with successful calls remains explicit, not an invented fact.
 The chat renders one typed Markdown response containing JD details and the cited research;
 it does not show the JD introduction or research response independently.
 
-Quota waits preserve cursors and resume automatically, including the summary step. A
-transient top-level timeout/unavailability retries once through durable recovery.
+A rate-limited research request resumes automatically after its delay; other failures end the run.
 Finished partial reports retain their failure statuses and can be summarised in chat
 with the available findings and explicit limitations. Fully failed reports and expired
 workspaces still offer research recovery. The chat never shows Resume research merely

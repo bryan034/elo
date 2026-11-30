@@ -32,18 +32,6 @@ def test_unrelated_edit_and_ambiguous_questions_never_search(monkeypatch,topic,c
     asyncio.run(run())
 
 
-def test_configured_brave_search_enables_opportunity_pipeline():
-    from app.ai.opportunity_config import OpportunitySettings
-    from app.workflows.opportunity.engine import availability_issues
-    from app.schemas.opportunity_api import OpportunityView
-    ai=NS(settings=NS(enabled=True,provider='compatible'),context_enabled=True)
-    assert availability_issues(OpportunitySettings(),ai,SourceAPIs(None,brave_key='synthetic',backend='brave'))==[]
-    assert availability_issues(OpportunitySettings(),ai,SourceAPIs(None,backend='brave'))==['brave_not_configured']
-    view=OpportunityView(available=False,availability_issues=['model_not_configured','search_not_configured'],
-        job_id=None,career_target_id='0'*24,status='failed')
-    assert view.availability_issues==['model_not_configured','search_not_configured']
-
-
 @pytest.mark.parametrize('missing,not_found',[(True,False),(False,True)])
 @pytest.mark.parametrize('repair',[False,True])
 def test_saved_goal_questions_automatically_search_when_more_information_is_needed(monkeypatch,missing,not_found,repair):
@@ -123,7 +111,7 @@ def test_chat_does_not_wait_on_a_daily_search_allowance(monkeypatch):
 
 
 @pytest.mark.parametrize('cap,workflow,expected',[(None,'collect_query',6),(None,'collect_discovery_query',5),
-    (None,'collect_opportunity_query',5),(4,'collect_query',4),(4,'collect_discovery_query',4),(4,'collect_opportunity_query',4)])
+    (4,'collect_query',4),(4,'collect_discovery_query',4)])
 def test_url_cap_only_lowers_each_workflows_built_in_limit(cap,workflow,expected):
     import httpx
     from app.schemas.analysis import ResearchContext

@@ -13,7 +13,7 @@ from app.ai.passage_scope import PassageScopes
 from app.ai.qa_contracts import FocusedAnswer
 from app.clients.search_sources import SourceAPIs
 from app.domain.source_scope import money_figures,target_place,verify
-from app.domain.question_memory import cited_money,scope_input,trusted_fact
+from app.domain.question_memory import cited_money,evidence_passages,scope_input,trusted_fact
 from app.schemas.analysis import ResearchContext,ResearchSource
 from app.workflows.context_chat import semantic_chat
 from app.workflows.goal_question import question_queries
@@ -337,3 +337,17 @@ def test_other_market_pay_table_retains_title_context(monkeypatch):
         result=await semantic_chat(request,'owner',{'workspace':{}},body)
         assert 'AUD 4,500' in result.reply and saved==[]
     asyncio.run(run())
+
+
+def test_passages_preserve_exact_unicode_text_and_multiple_source_attribution():
+    text='  Internship account.\n資料 and café — mentorship. '+('Complete sentence about projects. '*60)
+    sources=[ResearchSource(source_id=f's{i}',platform='other',url=f'https://example.test/{i}',evidence=text) for i in (0,1)]
+    passages=evidence_passages(sources)
+    assert [item['ref'] for item in passages]==list(range(len(passages)))
+    assert {item['source_ref'] for item in passages}=={0,1}
+    for item in passages:
+        assert 1<=len(item['text'])<=600
+        assert item['text'] in sources[item['source_ref']].evidence
+    for index in (0,1):
+        selected=[item['text'] for item in passages if item['source_ref']==index]
+        assert ''.join(''.join(part.split()) for part in selected)==''.join(text.split())

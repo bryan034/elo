@@ -495,8 +495,9 @@ Use `AI_ENABLED=true`, a configured OpenRouter key or `CAREER_LLM_API_KEY`, and 
 output is bounded at 1,024 tokens, interview synthesis at 2,048 and JD extraction at
 4,096; a set `AI_MAX_OUTPUT_TOKENS` can only lower these caps. `AI_TIMEOUT_SECONDS` and `AI_RETRIES` retain their task
 limits; a blank `AI_CONTEXT_TOKENS` sends requests whole. Production imposes no local token-per-minute admission limit; provider quotas and bounded requests still apply.
-Model/search provider HTTP 429 responses still pause unfinished work using the provider's
-retry delay. Saved goals and completed research steps survive a wait.
+Most model and search workflows pause on HTTP 429 using the provider's retry delay.
+Opportunity Intelligence ends that run after its one request. Saved goals and completed
+research steps remain available.
 
 Every Brave retrieval uses `/llm/context` with the fuller-content parameters in the
 [Career contract](../services/career-service/ANALYSIS_CONTRACTS.md).
@@ -507,16 +508,15 @@ Rebuild/recreate Career after applying these code/configuration changes.
 
 ### Opportunity Intelligence
 
-The saved goal researches interviews, internship experience and company context
-using the configured Career model for coordination and reasoning and the selected public-research provider.
-`OPPORTUNITY_ENABLED=true` enables this research when model and research credentials
-and Career storage are available. All model stages share the configured Career client. Existing JSON fields and immutable saved models are retained.
-Explicit guidance maps evidence into each allowed field; missing evidence stays missing.
+The saved goal researches interviews, internship experience, career progression, conversion outcomes
+and company culture with one request to the configured search model. `OPPORTUNITY_ENABLED=true`
+enables it when `AI_ENABLED`, Career storage and OpenRouter search (`CAREER_RESEARCH_PROVIDER=openrouter`
+with a key and model) are configured. It does not use the Brave fallback.
 
-Compose passes `OPPORTUNITY_ENABLED` (true), gap searches per topic (2), searches per run (25),
-concurrency (3), HTTP timeout (30s), transient retries (1), schema repairs (1),
-evidence tokens (blank sends every passage), freshness (168h), incomplete freshness (1h) and worker
-deadline (300s). See the [complete settings/API/graph contract](../services/career-service/OPPORTUNITY_INTELLIGENCE.md).
+Compose passes `OPPORTUNITY_ENABLED` (true), the request deadline (60s), local allowance resumes (1),
+freshness (168h), incomplete freshness (1h) and the worker deadline (300s). Removed `OPPORTUNITY_*`
+values in an existing private file are ignored, and values still listed keep overriding these
+defaults. See the [settings, API and design](../services/career-service/OPPORTUNITY_INTELLIGENCE.md).
 MongoDB indexes/job recovery are automatic. Existing goals/research need no destructive
 migration. Paid provider access and live response quality require your own setup;
 normal tests use synthetic data/providers.
@@ -608,11 +608,8 @@ To use a real model for Roadmap, configure both Assessment and Roadmap, because 
 
 Older extracted goals will not gain job dates automatically because their raw JDs are not retained. The adviser can discuss a user-selected preparation target; a new JD extraction can capture sourced application/interview/start wording. Existing CV skill keys and manual attachments are preserved. A null new canonical ID means unresolved mapping, not missing capability.
 
-Career research planning and category structuring each allow up to 4,096 output
-tokens, lowered by `AI_MAX_OUTPUT_TOKENS` when it is set. A 60-second model deadline does not
-prevent output-token truncation. Planning uses the model deadline in both early
-retrieval and durable research; search HTTP deadlines stay separate. Existing private
-settings override defaults: apply `AI_TIMEOUT_SECONDS=60` in your private
+A 60-second model deadline does not prevent output-token truncation. Search HTTP deadlines
+stay separate. Existing private settings override defaults: apply `AI_TIMEOUT_SECONDS=60` in your private
 `infrastructure/docker/.env`, then recreate Career yourself. Remove any obsolete
 `CAREER_LLM_PROVIDER` and `CAREER_LOCAL_TIMEOUT_SECONDS` entries; they are no longer read.
 

@@ -9,17 +9,15 @@ import os
 from fastapi import HTTPException, Request
 from app.main import create_app
 from app.ai.adapter import MODEL_OUTPUTS
-from app.schemas.opportunity import CATEGORIES
 
 
 class EmptyPublicResearch:
-    configured=True
-    provider='brave'
-    brave_mode='llm_context'
+    configured=openrouter_ready=True
+    backend='openrouter'
+    search_model='synthetic-career-fixture'
     cache_policy='synthetic-empty-career-flow-v1'
 
-    def for_opportunity(self):return self
-    async def collect_opportunity_query(self,*args,**kwargs):return []
+    async def cited_answer(self,*args,**kwargs):return []
     async def collect_query(self,*args,**kwargs):return []
 
 
@@ -53,8 +51,6 @@ def create_app_for_test():
                           {'name':'Git','category':'Tool','priority':'preferred','origin':'employer','evidence':'Git is preferred.'}],
                 'non_skill_requirements':[{'category':'qualification','description':'A computing diploma is required.','priority':'required','evidence':'A computing diploma is required.'}],
                 'job_dates':[{'kind':'application_deadline','text':'31 December 2026','evidence':'Apply by 31 December 2026.'}]}
-        elif stage=='opportunity_plan':
-            output={category:['Synthetic ExampleCo Software Engineer Intern Singapore '+category.replace('_',' ')] for category in CATEGORIES}
         elif stage=='goal_summary':
             goal=context['goal']
             output={'blocks':[{'label':'Role','text':goal['role']+' at '+goal['company']+'.','references':['goal']},

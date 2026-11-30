@@ -5,7 +5,6 @@ from app.ai.adapter import AIAdapter, MODEL_OUTPUTS
 from app.ai.errors import AIError
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput, Message
-from app.ai.opportunity_contracts import FIELDS
 from app.schemas.analysis import ResearchContext
 
 STRICT_KEYWORDS = frozenset({'$ref', 'additionalProperties', 'anyOf', 'description', 'enum', 'items', 'maxItems',
@@ -16,20 +15,12 @@ CONTEXTS = {
     'role_summary': {'cards': [{'card_id': 'card-1', 'items': [{'ref': 'r1'}]}], 'missing': [{'card_id': 'card-2'}]},
     'role_brief': {'sources': [{'key': 'S1', 'title': 'Intern reviews', 'site': 'Glassdoor'}]},
     'interview_brief': {'sources': [{'key': 'S1', 'title': 'Interview questions', 'site': 'Glassdoor'}]},
-    'opportunity_triage': {'topics': {'compensation': 'Intern pay.'},
-        'pages': [{'ref': 0, 'url': 'https://example.test/pay', 'title': 'Pay', 'description': 'Interns earn.'}]},
 }
-STAGES = [stage for stage in MODEL_OUTPUTS if stage != 'opportunity_structure'] + ['opportunity_structure:' + category for category in FIELDS]
+STAGES = list(MODEL_OUTPUTS)
 
 
-def request_for(label):
-    stage, _, category = label.partition(':')
-    if category:
-        context = {'category': category, 'sources': [{'ref': 0}],
-                   'evidence': [{'ref': 0, 'source_ref': 0, 'text': 'Synthetic passage.'}]}
-    else:
-        context = CONTEXTS.get(stage, {})
-    encoded = json.dumps(context)
+def request_for(stage):
+    encoded = json.dumps(CONTEXTS.get(stage, {}))
     for fields in ({'context': encoded}, {'context': encoded, 'source_text': 'Synthetic analyst role in Singapore.'},
                    {'context': encoded, 'conversation': [Message(role='user', content='Synthetic question.')]},
                    {'public_context': ResearchContext(field='Data', role='Analyst')}):
@@ -63,11 +54,11 @@ def strict_violations(node, path='$'):
     return found
 
 
-@pytest.mark.parametrize('label', STAGES)
-def test_json_object_requests_name_json_in_the_system_prompt(label):
+@pytest.mark.parametrize('stage', STAGES)
+def test_json_object_requests_name_json_in_the_system_prompt(stage):
     adapter = AIAdapter(AISettings(response_mode='json_object'), None)
     try:
-        payload = adapter._payload(request_for(label))
+        payload = adapter._payload(request_for(stage))
     except AIError as error:
         assert error.code == 'unsupported_structured_output'
         return
@@ -75,9 +66,9 @@ def test_json_object_requests_name_json_in_the_system_prompt(label):
     assert 'json' in payload['messages'][0]['content'].lower()
 
 
-@pytest.mark.parametrize('label', STAGES)
-def test_strict_schemas_follow_openai_structured_output_rules(label):
-    payload = AIAdapter(AISettings(response_mode='json_schema_strict'), None)._payload(request_for(label))
+@pytest.mark.parametrize('stage', STAGES)
+def test_strict_schemas_follow_openai_structured_output_rules(stage):
+    payload = AIAdapter(AISettings(response_mode='json_schema_strict'), None)._payload(request_for(stage))
     response_format = payload['response_format']
     assert response_format['type'] == 'json_schema' and response_format['json_schema']['strict'] is True
     schema = response_format['json_schema']['schema']

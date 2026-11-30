@@ -22,8 +22,7 @@ from app.ai.recovery import recover_responses,validation_progress,validation_bud
 from app.workflows.structured import structured_node
 from app.workflows import research_search
 from app.workflows.job_identity import identify_job
-from app.workflows.activity import activity,activity_observer
-from app.workflows.jd_prefetch import prefetch,matches,differing
+from app.workflows.activity import activity
 from app.ai.contracts import AIInput
 from app.domain.extraction import validate_extraction
 from app.schemas.analysis import context_for, Generation, InterviewResearch, InterviewProcess
@@ -65,7 +64,7 @@ class Progress(TypedDict,total=False):
 
 class CareerWorkflow:
     def __init__(self,app,database):
-        self.app=app;self.db=database;self.tasks={};self.early={};self.seeds={};self.stopping=False
+        self.app=app;self.db=database;self.tasks={};self.stopping=False
         saver=MongoDBSaver(database.client,db_name=database.name,checkpoint_collection_name='career_checkpoints',writes_collection_name='career_checkpoint_writes',ttl=86400)
         graph=StateGraph(Progress)
         for name,fn in [('guidance',self.guidance),('cache',self.cache),('plan_search',self.plan_search),('brave',self.brave),('assess',self.assess),('synthesize',self.synthesize),('publish',self.publish)]:graph.add_node(name,structured_node(fn) if name in ('guidance','plan_search','assess','synthesize') else fn)
@@ -80,18 +79,8 @@ class CareerWorkflow:
     @property
     def workspaces(self):return self.app.state.workspace_store
 
-    async def extract(self,body,account,key,*,early=True):
-        identity=await identify_job(self.app.state.ai,body.text,account)
-        engine=getattr(self.app.state,'opportunities',None)
-        if early and engine is not None and engine.available and identity.role:
-            entry={'identity':identity,'activities':[]};observer=activity_observer.get()
-            def observed(stage):
-                if stage not in entry['activities']:entry['activities'].append(stage)
-                if observer:observer(stage)
-            token=activity_observer.set(observed)
-            try:entry['task']=asyncio.create_task(prefetch(engine,identity,account,key))
-            finally:activity_observer.reset(token)
-            self.early[(account,key)]=entry
+    async def extract(self,body,account,key):
+        await identify_job(self.app.state.ai,body.text,account)
         activity('extracting_requirements')
         async def interpret(state):
             if recover_responses.get():
@@ -107,28 +96,8 @@ class CareerWorkflow:
             return state
         graph=StateGraph(dict);graph.add_node('interpret_jd',structured_node(interpret));graph.add_node('validate_structure',validate)
         graph.add_edge(START,'interpret_jd');graph.add_edge('interpret_jd','validate_structure');graph.add_edge('validate_structure',END)
-        try:
-            with tracing_context(enabled=False):result=await graph.compile().ainvoke({})
-            return result['result']
-        except BaseException:
-            await self.cancel_prefetch(account,key)
-            raise
-
-    async def cancel_prefetch(self,owner,key):
-        entry=self.early.pop((owner,key),None)
-        if entry:
-            entry['task'].cancel()
-            await asyncio.gather(entry['task'],return_exceptions=True)
-
-    def adopt_prefetch(self,owner,key,row):
-        entry=self.early.pop((owner,key),None)
-        if entry:
-            workspace=row['workspace']
-            self.seeds[(owner,workspace['session_id'],workspace['run_id'])]=entry
-
-    def early_activities(self,owner,session,run):
-        entry=self.seeds.get((owner,session,run))
-        return list(entry['activities']) if entry else []
+        with tracing_context(enabled=False):result=await graph.compile().ainvoke({})
+        return result['result']
 
     async def valid(self,state):
         row=await thread(self.workspaces.check,state['owner'],state['session'],state['revision'])
@@ -168,17 +137,7 @@ class CareerWorkflow:
         goal=await self.goal(state);repo=self.app.state.research_store
         opportunity=getattr(self.app.state,'opportunities',None)
         if opportunity is not None and opportunity.available:
-            identity_key=(state['owner'],state['session'],state['run'])
-            entry=self.seeds.get(identity_key);seed=None
-            try:
-                if entry:
-                    seed=await entry['task']
-                    if not matches(entry['identity'],goal):
-                        logging.getLogger('uvicorn.error').info('prefetch_discarded fields=%s',','.join(differing(entry['identity'],goal)))
-                        seed={'metrics':seed['metrics']}
-                await self.valid(state)
-                await opportunity.start(state['owner'],goal,state['selection'],state['session'],state['run'],'auto:'+state['run'],{'refresh':False,'category':None},seed=seed)
-            finally:self.seeds.pop(identity_key,None)
+            await opportunity.start(state['owner'],goal,state['selection'],state['session'],state['run'],'auto:'+state['run'],{'refresh':False,'category':None})
             return {'opportunity_deferred':True}
         smart=research_search.enabled(self)
         cache=await thread(repo.begin,context_for(goal),False)
@@ -368,6 +327,6 @@ class CareerWorkflow:
 
     async def close(self):
         self.stopping=True
-        tasks=[*self.tasks.values(),*[v['task'] for v in self.early.values()],*[v['task'] for v in self.seeds.values()]]
+        tasks=list(self.tasks.values())
         for task in tasks:task.cancel()
         await asyncio.gather(*tasks,return_exceptions=True)
