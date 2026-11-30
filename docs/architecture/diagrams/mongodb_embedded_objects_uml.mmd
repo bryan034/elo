@@ -271,11 +271,11 @@ class CategoryResult {
 class Finding {
     +String finding_id
     +String field
-    +String value [checked_evidence_grounded_summary]
+    +String value [cited_page_fact]
     +String confidence
     +String evidence_type
     +String[] source_ids
-    +String[] quotes
+    +String[] quotes [labelled_model_summary_of_the_page]
     +String scope
     +String conflict_group?
     +Date last_verified_at
@@ -286,11 +286,11 @@ class Summary {
     +String[] consideration_refs
 }
 interview_research *-- OpportunityReport : optional_intelligence
-OpportunityReport *-- CategoryResult : five_independent_categories
+OpportunityReport *-- CategoryResult : five_categories_from_one_request
 CategoryResult *-- Finding
 OpportunityReport *-- Summary : validated_finding_refs_only
 Finding --> ResearchSource : exact_quotes_and_source_ids
-note for Finding "Original round names remain evidence-bound. The API returns separate 1-3-word round_titles from research_contexts; only overlong labels receive one cached title-only model pass."
+note for Finding "Round names hold at most three words. The API returns 1-3-word round_titles; only overlong names in earlier reports receive one cached title-only model pass in research_contexts."
 
 class DiscoveryEvidence {
     +String research_id

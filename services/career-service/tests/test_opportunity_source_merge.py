@@ -1,7 +1,6 @@
-"""A cited passage must survive source merging, and each category is checked against its own sources."""
-from app.clients.search_sources import OPPORTUNITY_EXCERPT_LIMIT
+"""A cited passage must survive source merging."""
 from app.schemas.analysis import ResearchSource
-from app.workflows.opportunity.sources import category_sources,pool
+from app.workflows.opportunity.sources import EXCERPT_LIMIT,pool
 
 URL='https://example.test/interview'
 
@@ -15,24 +14,8 @@ def long_text(marker,size):
 
 
 def test_new_text_for_a_known_page_never_pushes_out_the_text_already_cited():
-    saved=long_text('QUOTED-FIRST-ROUND',OPPORTUNITY_EXCERPT_LIMIT-500)
-    fresh=long_text('SECOND-SEARCH',OPPORTUNITY_EXCERPT_LIMIT-500)
+    saved=long_text('QUOTED-FIRST-ROUND',EXCERPT_LIMIT-500)
+    fresh=long_text('SECOND-SEARCH',EXCERPT_LIMIT-500)
     kept=pool([source(saved),source(fresh)])[0].evidence
-    assert 'QUOTED-FIRST-ROUND' in kept and len(kept)<=OPPORTUNITY_EXCERPT_LIMIT
+    assert 'QUOTED-FIRST-ROUND' in kept and len(kept)<=EXCERPT_LIMIT
     assert saved.rstrip() not in pool([source(fresh),source(saved)])[0].evidence
-
-
-def test_a_page_shared_with_another_category_keeps_each_categorys_full_text():
-    interview=long_text('INTERVIEW-QUOTE',OPPORTUNITY_EXCERPT_LIMIT-500)
-    company=long_text('COMPANY-QUOTE',OPPORTUNITY_EXCERPT_LIMIT-500)
-    job={'retained_sources':{'interview_intelligence':[source(interview)],'company_intelligence':[source(company)]}}
-    combined=pool([s for values in job['retained_sources'].values() for s in values])[0].evidence
-    assert 'COMPANY-QUOTE' not in combined
-    own=list(category_sources(job,'company_intelligence').values())[0].evidence
-    assert 'COMPANY-QUOTE' in own and 'INTERVIEW-QUOTE' not in own
-
-
-def test_category_sources_fall_back_to_unevaluated_evidence_and_unknown_categories():
-    job={'evidence':{'interview_intelligence':[source('Round one is a case study.')]}}
-    assert 'case study' in list(category_sources(job,'interview_intelligence').values())[0].evidence
-    assert category_sources(job,'company_intelligence')=={}

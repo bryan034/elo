@@ -11,6 +11,7 @@ import math
 import os
 import re
 import time
+from dataclasses import dataclass
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 import httpx
@@ -36,11 +37,7 @@ MAX_MODEL_NAME = 160
 
 MAX_REJECTION_BYTES = 16 * 1024
 
-
-OPPORTUNITY_SOURCE_LIMIT=5
 MAX_URLS_LIMIT=6
-OPPORTUNITY_URL_LIMIT=10
-OPPORTUNITY_EXCERPT_LIMIT=8000
 
 def excerpt(text):return re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]*>',' ',text or ''))).strip()[:600]
 
@@ -164,6 +161,7 @@ class SearchAllowanceExceeded(SourceRateLimit):
     def __init__(self,scope,retry_after):
         super().__init__(retry_after,None)
         self.scope=scope
+        self.reset_after=retry_after
         self.limit_scope='user'
         GoalError.__init__(self,'Your account has reached its daily research search allowance. '
             'Saved results remain available; retry after the next UTC day.',503)
@@ -260,6 +258,9 @@ class SearchBackendError(GoalError):
         super().__init__(message,503)
 
 
+LINK=re.compile(r'\(?\[[^\[\]]*\]\(((?:[^()\s]|\([^()\s]*\))+)\)\)?')
+
+
 def cited_line(text,start,end):
     """Return the answer line containing a citation, without its link markup."""
     if type(start) is not int or type(end) is not int or not 0<=start<end<=len(text):return ''
@@ -271,29 +272,64 @@ def cited_line(text,start,end):
     return re.sub(r'^\s*(?:[*\-\u2022]|\d{1,2}[.)])\s+','',line).replace('**','').strip()
 
 
-def citation_results(payload):
-    """Group url_citation annotations into the same shape as Brave grounding results."""
+@dataclass(frozen=True)
+class CitedLine:
+    """One answer line without its link; url and title are set only for a provider-annotated link."""
+    text:str
+    url:str|None=None
+    title:str|None=None
+
+
+def search_choice(payload):
     if not isinstance(payload,dict) or payload.get('error'):
         raise SearchBackendError('invalid_response','OpenRouter search returned an error instead of research results.')
     choices=payload.get('choices')
     if not isinstance(choices,list) or len(choices)!=1 or not isinstance(choices[0],dict) or not isinstance(choices[0].get('message'),dict):
         raise SearchBackendError('invalid_response','OpenRouter search returned an unreadable response.')
-    message=choices[0]['message']
-    text=message.get('content') if isinstance(message.get('content'),str) else ''
+    return choices[0]
+
+
+def answer_text(message):
+    return message['content'] if isinstance(message.get('content'),str) else ''
+
+
+def url_citations(message):
+    """The provider's url_citation annotations with a usable URL, as (url, title, citation)."""
     annotations=message.get('annotations') if isinstance(message.get('annotations'),list) else []
-    groups={}
+    found=[]
     for item in annotations[:60]:
         if not isinstance(item,dict) or item.get('type')!='url_citation':continue
         citation=item.get('url_citation') if isinstance(item.get('url_citation'),dict) else item
         url=citation.get('url')
         if not isinstance(url,str) or not url.startswith(('https://','http://')):continue
+        found.append((url,citation.get('title') if isinstance(citation.get('title'),str) else None,citation))
+    return found
+
+
+def cited_lines(payload):
+    """Answer lines with their closing link; the provider annotates each distinct URL once, not once per line."""
+    choice=search_choice(payload);message=choice['message']
+    titles={url:title for url,title,_ in reversed(url_citations(message))}
+    lines=[line for line in answer_text(message).splitlines() if line.strip()]
+    if choice.get('finish_reason')=='length':lines=lines[:-1]
+    results=[]
+    for line in lines:
+        links=LINK.findall(line);url=links[-1] if links and links[-1] in titles else None
+        results.append(CitedLine(LINK.sub('',line).strip(),url,titles.get(url)))
+    return results
+
+
+def citation_results(payload):
+    """Group url_citation annotations into the same shape as Brave grounding results."""
+    message=search_choice(payload)['message'];text=answer_text(message)
+    groups={}
+    for url,title,citation in url_citations(message):
         content=citation.get('content')
         if isinstance(content,str) and content.strip() and not error_excerpt(content):snippets=[content]
         else:
             line=cited_line(text,citation.get('start_index'),citation.get('end_index'))
             snippets=[SUMMARY_LABEL+line] if line and not error_excerpt(line) else []
         if not snippets:continue
-        title=citation.get('title') if isinstance(citation.get('title'),str) else None
         group=groups.setdefault(url,{'url':url,'title':title,'extra_snippets':[]})
         group['title']=group['title'] or title
         group['extra_snippets'].extend(s for s in snippets if s not in group['extra_snippets'])
@@ -358,9 +394,6 @@ class SourceAPIs:
             return self.openrouter_ready or bool(self.fallback and self.brave_key.strip())
         return bool(self.brave_key.strip())
 
-    def for_opportunity(self):
-        return self
-
     async def search(self,query,**kwargs):
         if self.backend!='openrouter':return await self.brave(query,**kwargs)
         if not self.configured:raise GoalError('The running career service has no research search key. Configure OPENROUTER_API_KEY and CAREER_RESEARCH_MODEL or CAREER_LLM_MODEL (or CAREER_RESEARCH_API_KEY for the Brave fallback), recreate the career-service container and retry.',503)
@@ -399,10 +432,6 @@ class SourceAPIs:
     async def collect_question_query(self,context,query):
         return await self.search(query,country='ALL')
 
-    async def collect_opportunity_query(self,context,query,max_sources=OPPORTUNITY_SOURCE_LIMIT):
-        return await self.search(query,country=search_country(context.location),focus=query,max_sources=min(max_sources,OPPORTUNITY_URL_LIMIT),
-            evidence_chars=OPPORTUNITY_EXCERPT_LIMIT,context_tokens=16384,threshold='lenient',snippets_per_url=12,snippets=60,search_count=50)
-
     async def collect_discovery_query(self,context,query):
         return await self.search(query,country=search_country(context.location),focus=query,
             max_sources=MAX_URLS_PER_QUERY,evidence_chars=8000,context_tokens=BRAVE_CONTEXT_TOKENS,search_count=50,threshold='strict',discovery=True)
@@ -421,20 +450,19 @@ class SourceAPIs:
         return await self.brave_search(query,**self.bounded(kwargs))
 
     async def brave_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,
-                    context_tokens=8192,search_count=30,threshold='balanced',discovery=False,snippets_per_url=6,snippets=30,deadline=None):
+                    context_tokens=8192,search_count=30,threshold='balanced',discovery=False,deadline=None):
         if deadline is not None:
             try:
                 async with asyncio.timeout(deadline):
                     return await self.brave_search(query,country=country,focus=focus,max_sources=max_sources,evidence_chars=evidence_chars,
-                        context_tokens=context_tokens,search_count=search_count,threshold=threshold,discovery=discovery,
-                        snippets_per_url=snippets_per_url,snippets=snippets)
+                        context_tokens=context_tokens,search_count=search_count,threshold=threshold,discovery=discovery)
             except TimeoutError:raise GoalError('Brave API timed out. Retry interview research shortly.',503) from None
         headers={'X-Subscription-Token':self.brave_key,'Accept':'application/json'}
         country=country if country in SEARCH_COUNTRIES else 'ALL'
         raw=await body(self.client,'GET','https://api.search.brave.com/res/v1/llm/context',headers=headers,timeout=BRAVE_TIMEOUT_SECONDS,
             params={'q':query,'country':country,'count':search_count,'maximum_number_of_urls':max_sources,
                 'maximum_number_of_tokens':context_tokens,'maximum_number_of_tokens_per_url':2048,
-                'maximum_number_of_snippets':snippets,'maximum_number_of_snippets_per_url':snippets_per_url,
+                'maximum_number_of_snippets':30,'maximum_number_of_snippets_per_url':6,
                 'context_threshold_mode':threshold,'enable_local':'false',
                 'search_lang':'en','operators':'true','operators_fallback':'false',
                 'spellcheck':'false','enable_source_metadata':'true'})
@@ -442,22 +470,22 @@ class SourceAPIs:
         except (ValueError,UnicodeError,TypeError):raise GoalError('Brave returned invalid LLM context data.',503) from None
         return self.sources(results,focus=focus,evidence_chars=evidence_chars,max_sources=max_sources,discovery=discovery)
 
-    def search_payload(self,query,country,max_sources):
-        parameters={'engine':'native','max_results':max_sources}
+    def search_payload(self,system,user,country,*,max_tokens,max_tool_calls,**parameters):
+        parameters={'engine':'native',**parameters}
         if country=='SG':parameters['user_location']={'type':'approximate','country':'SG','timezone':'Asia/Singapore'}
-        return {'model':self.search_model,'max_tokens':SEARCH_OUTPUT_TOKENS,
-            'messages':[{'role':'system','content':SEARCH_PROMPT},{'role':'user','content':'Search query: '+query[:500]}],
+        return {'model':self.search_model,'max_tokens':max_tokens,
+            'messages':[{'role':'system','content':system},{'role':'user','content':user}],
             'tools':[{'type':'openrouter:web_search','parameters':parameters}],
-            'extra_body':{'max_tool_calls':self.max_tool_calls}}
+            'extra_body':{'max_tool_calls':max_tool_calls}}
 
-    async def openrouter_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False,**_brave_only):
+    async def complete_search(self,payload,timeout):
+        """Send one search-model request and return its JSON response; failures raise SearchBackendError."""
         if self.sdk is None:
             self.sdk=model_client(SimpleNamespace(base_url=OPENROUTER_BASE_URL,api_key=SecretStr(self.openrouter_key),
                 timeout_seconds=self.search_timeout),self.client)
-        payload=self.search_payload(query,country,max_sources)
         try:
-            async with asyncio.timeout(self.search_timeout):
-                async with completion_response(self.sdk,payload,telemetry={'service':'career','stage':'research_search'}) as response:
+            async with asyncio.timeout(timeout):
+                async with completion_response(self.sdk.with_options(timeout=timeout),payload,telemetry={'service':'career','stage':'research_search'}) as response:
                     status=response.status_code
                     if status==HTTPStatus.TOO_MANY_REQUESTS:raise SearchBackendError('rate_limited','OpenRouter search rate limit reached (HTTP 429).',response.headers.get('retry-after'))
                     if status==HTTPStatus.PAYMENT_REQUIRED:raise SearchBackendError('quota','OpenRouter credits or model quota are exhausted (HTTP 402).')
@@ -473,6 +501,22 @@ class SourceAPIs:
         try:payload=json.loads(bytes(data))
         except (ValueError,UnicodeError):raise SearchBackendError('invalid_response','OpenRouter search returned an unreadable response.') from None
         if isinstance(payload,dict):observe_usage(payload.get('usage'))
+        return payload
+
+    async def cited_answer(self,system,user,*,country,max_tokens,timeout):
+        """One request that searches once and answers in cited lines; it is never resent and has no fallback."""
+        try:
+            await self.charge()
+            return cited_lines(await self.complete_search(self.search_payload(system,user,country,max_tokens=max_tokens,max_tool_calls=1),timeout))
+        except SearchBackendError as error:
+            if error.reason=='rate_limited':raise SourceRateLimit(error.retry_after,self.provider) from None
+            raise
+        except SourceRateLimit:raise
+        except GoalError:raise SearchBackendError('unavailable','Public research could not be started. Retry shortly.') from None
+
+    async def openrouter_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False,**_brave_only):
+        payload=await self.complete_search(self.search_payload(SEARCH_PROMPT,'Search query: '+query[:500],country,
+            max_tokens=SEARCH_OUTPUT_TOKENS,max_tool_calls=self.max_tool_calls,max_results=max_sources),self.search_timeout)
         return self.sources(citation_results(payload),focus=focus,evidence_chars=evidence_chars,max_sources=max_sources,discovery=discovery)
 
     async def aclose(self):

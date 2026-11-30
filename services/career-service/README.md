@@ -6,7 +6,7 @@ Free plan: once a goal exists, a free account can refine it and use its chat, bu
 
 Saving a new goal by any path (JD intake, direction, discovery publication) deletes every other discovery chat saved before it, with its LangGraph checkpoints, for every plan. The discovery that produced the goal stays. Its activation writes `discovery_cleanup` with the goal; the deletion runs right after and again on replay, and the discovery sweeper cancels research whose chat is gone. A deleted chat returns 404, and the discovery page falls back to the new-chat entry.
 
-Research also rates each goal skill’s required competence on the shared 1–10 scale (understanding of the subject: 1–3 basic, 4–6 moderate, 7–8 good, 9–10 expert). Ratings retain finding references; stated employer expectations are a floor. Failed rating calls preserve research and description-based targets.
+Research also rates each goal skill’s required competence on the shared 1–10 scale (understanding of the subject: 1–3 basic, 4–6 moderate, 7–8 good, 9–10 expert). Ratings come from the same request as the findings and keep their finding references; stated employer expectations are a floor. A skill without a rating keeps its description-based target.
 
 ## Model and search providers
 
@@ -34,7 +34,7 @@ Pasted text stays in browser memory until explicitly submitted for extraction. `
 
 JD inputs retain an 8,000-character cap. Every model stage keeps its own completion
 safety cap (JD extraction 8,192 tokens, identification 4,096); `AI_MAX_OUTPUT_TOKENS`
-can only lower them. `AI_CONTEXT_TOKENS` and `OPPORTUNITY_EVIDENCE_TOKENS` are blank
+can only lower them. `AI_CONTEXT_TOKENS` is blank
 by default, meaning no local input limit. When
 `AI_CONTEXT_TOKENS` is set, JD context admission accounts for the full instructions,
 source, schema and repair feedback in estimated tokens, plus output space and a
@@ -44,8 +44,8 @@ completion settings can still lower these budgets; agents never read/change them
 ## Canonical goal and chat — J02–J05 / J09
 
 - `GET /api/v1/career/workspace` returns one owner-scoped saved workspace, with `current.skill_groups` mapping each goal skill to its display category; `/workspace/progress` supports lightweight polling.
-- `POST /api/v1/career/workspace/jd` starts or reconnects to versioned JD intake. A validated identity overlaps full extraction with public-only retrieval. Successful extraction saves the goal; combined chat output waits for extraction and research to complete.
-- `POST /api/v1/career/workspace/summary` generates a concise AI overview from the saved goal and finished revision-linked research, including partial reports with explicit limitations. It supports the same owner-scoped background operations and snapshot retries.
+- `POST /api/v1/career/workspace/jd` starts or reconnects to versioned JD intake. A validated identity precedes full extraction. Successful extraction saves the goal, then research starts; combined chat output waits for extraction and research to complete.
+- `POST /api/v1/career/workspace/summary` presents the saved goal and finished revision-linked research, including partial reports with explicit limitations. It formats single-call reports directly from saved findings. Older reports can still use the AI overview. The endpoint supports owner-scoped background operations and snapshot retries.
 - `POST /api/v1/career/workspace/messages` asks scoped questions or refines the current goal. Ambiguous edits retain a private pending question; valid edits save with owner/version checks and retry receipts. While an edit is pending, clarification answers take precedence over direct public-question shortcuts; unrelated task execution remains refused. With `mode=refine`, questions are answered first (edit requests fall through to the guided edit flow) and general career questions, including exploring new career paths, are allowed via the `career_guidance` route: unverified general guidance with no citations, never saved to the goal. `mode=question` stays limited to the saved goal.
 - `/api/v1/career/goals/current` exposes the canonical current state, including the same `skill_groups` as the workspace. Goals edit in place with versions. A replacement becomes current only after validated saving.
 
@@ -101,7 +101,7 @@ Career's CV transport/projection intake is bounded at **512 KiB**, separately fr
 
 `/api/v1/career/discoveries` provides conversational direction setting without requiring a CV. A clear direction automatically starts research; ambiguous directions receive a focused question. Bounded conversation context supports follow-up chat during research. Reviewed requirements still need explicit confirmation before publication through the same canonical goal store. See [CAREER_DISCOVERY.md](CAREER_DISCOVERY.md) for exact session/message/research routes and models.
 
-`GET` / `POST /api/v1/career/goals/{id}/opportunity-research` read/start/reuse/refresh owner-linked public research, with independently saved category outcomes. Interviews, internship experience, career progression/conversion salary, historical conversion rates and culture retain citations, uncertainty and missing fields. Progress is compact and evidence loads on demand. See [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md) and [ANALYSIS_CONTRACTS.md](ANALYSIS_CONTRACTS.md) for graph, models, bounded model/Brave retrieval and version/quota recovery.
+`GET` / `POST /api/v1/career/goals/{id}/opportunity-research` read/start/reuse/refresh owner-linked public research, with independently saved category outcomes. Interviews, internship experience, career progression/conversion salary, historical conversion rates and culture retain citations, uncertainty and missing fields. Progress is compact and evidence loads on demand. See [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md) and [ANALYSIS_CONTRACTS.md](ANALYSIS_CONTRACTS.md) for the single research request, models and version/quota recovery.
 
 Private research links and retry receipts bind the goal revision and public context. Default reads exclude older links after an edit; explicit historical IDs remain readable. Legacy unversioned links need refresh after the first goal revision. Chat and summary quota waits recheck the current workspace at least every five seconds before any further model call.
 
@@ -148,7 +148,7 @@ attachment's limitations. Choosing a direction automatically makes it current.
 
 ## Opportunity Intelligence — J12/J13
 
-- `GET /api/v1/career/goals/{id}/opportunity-research` — Owner-scoped category status/results; optional `research_id` pins an immutable linked version. Both research tabs display the saved category finding values directly, preserving citations, context and uncertainty. Interview preparation groups saved round findings into cards with what to expect, reported questions and how to prepare; unassigned findings stay general. The derived `round_previews` response maps each reported round to expectation, question and preparation finding IDs for compact cards; exact-scope and stronger evidence are preferred, with format first among equally supported expectations. All findings remain available for the “More about this round” dropdown, including historical and partial reports. No extra model call or stored data migration is needed. Neither tab requests a rewritten brief. Short display `round_titles` are returned separately: only names over three words receive one cached title-only model pass, leaving all saved findings intact. About the role also displays the saved goal requirements and duties verbatim.
+- `GET /api/v1/career/goals/{id}/opportunity-research` — Owner-scoped category status/results; optional `research_id` pins an immutable linked version. Both research tabs display the saved category finding values directly, preserving citations, context and uncertainty. Interview preparation groups saved round findings into cards with what to expect, reported questions and how to prepare; unassigned findings stay general. The derived `round_previews` response maps each reported round to expectation, question and preparation finding IDs for compact cards; exact-scope and stronger evidence are preferred, with format first among equally supported expectations. All findings remain available for the “More about this round” dropdown, including historical and partial reports. No extra model call or stored data migration is needed. Neither tab requests a rewritten brief. Short display `round_titles` are returned separately: only names over three words in earlier reports receive one cached title-only model pass, leaving all saved findings intact. About the role also displays the saved goal requirements and duties verbatim.
 - `POST /api/v1/career/goals/{id}/opportunity-research` — Start/reuse/refresh with expected goal/selection versions and UUID idempotency; optional category refresh.
 - `GET /api/v1/career/goals/{id}/v2/role-research` and `GET .../v2/interview-research` — Saved version 2 brief for the About the role or Interview preparation tab, for the current goal version and research revision (`ready`, `missing` or `researching`). Neither brief is used by the web app; both research tabs read opportunity findings directly.
 - `POST /api/v1/career/goals/{id}/v2/role-research` and `POST .../v2/interview-research` — Generate the brief with `expected_version` and optional `refresh`; 409 while research is still running. The model returns short structured data (camelCase: `summary`, role `facts`/`duties`/`topics`/`pay`, interview `process`/`difficulty`/`questions`/`candidateReports`, `notFound`, `sources`) under word limits stated in the prompt and checked by the server: a breach is retried once, then truncated at a word boundary; hedging filler and takeaways copying report wording are treated the same way. Citations name catalogue keys the server resolves; sources are renumbered 1..N in first-cited reading order with no gaps, and unsupported items are marked estimated. Schemas: `contracts/api/models/role-research-v2.schema.json`, `interview-research-v2.schema.json`.
@@ -158,27 +158,14 @@ attachment's limitations. Choosing a direction automatically makes it current.
 - `GET /api/v1/career/goals/{id}/role-summary` — Saved About the role digest for the current goal version and research revision (`ready`, `missing` or `researching`).
 - `POST /api/v1/career/goals/{id}/role-summary` — Generate it with `expected_version` and optional `refresh`; 409 while research is still running. Each sourced card (eligibility, work, then one per researched role topic) gets a 2–6 word `headline` and one to three short bullets (at most 12 words, up to three key terms in `**bold**`) in `cards`; every bullet cites refs from its own card and may not introduce numbers its card does not state. Every card or role topic with no source is written by the model in `generated` (a headline and one to three hedged bullets, no refs) and marked AI-made by the frontend. Summaries saved in an older `format` are regenerated.
 
-The configured path starts after goal validation. The model plans role-tailored queries, five LangGraph
-branches retrieve Brave LLM Context and use the model to structure cited findings,
-then Python builds overview references from saved findings. Each category saves progress independently;
-failed categories retain other results. The research tabs display Interview Intelligence,
-Internship Insights, Career Progression, Historical Conversion Rates and Company and Team Culture with sources/confidence/context, dates
-and missing information. These pages only read saved results and have no research-start or refresh buttons. No-company targets research all five categories as explicitly general role context.
-
-Durable jobs and category cache use existing `research_contexts`; typed immutable reports
-extend `interview_research`. Worker leases, checkpoint/restart recovery and receipt/version
-checks prevent duplicate paid retrieval and stale publication. The model structures all categories
-against the existing JSON fields and exact citations. See [feature specification, graph, API models, limits and setup](OPPORTUNITY_INTELLIGENCE.md).
-
-Legacy Search/Answers mode values are ignored. Opportunity Intelligence
-uses the existing `CAREER_LLM_API_KEY` and `CAREER_RESEARCH_API_KEY` when `OPPORTUNITY_ENABLED=true`
-(default), independently of the legacy chat switch and legacy Brave mode. It calls the Brave LLM Context adapter; no silent provider substitution occurs. Availability responses
-name the specific disabled/missing capability without exposing configuration values.
-Quota pauses retain successful evaluations and resume only unfinished calls; response
-repair budgets survive pauses. Workspace errors preserve the actual category/quota
-code and retry delay instead of reporting a generic research failure.
-Existing saved results remain available if providers fail. No raw JD/CV/chat is added to
-shared research, and no personal capability gaps or roadmap are generated.
+Research starts after the goal is saved. One request to the configured OpenRouter search model
+searches once, returns cited facts for all five categories and rates the goal's skills.
+Python checks each fact against the links the provider attested. A provider error ends the run.
+It needs `OPPORTUNITY_ENABLED`, `AI_ENABLED` and OpenRouter search, and has no Brave
+fallback. Availability responses name the missing capability without exposing configuration.
+The research tabs only read saved results. Existing results remain available if the provider
+fails. No raw JD/CV/chat is added to shared research, and no personal capability gaps or roadmap
+are generated. See [design, API, limits and settings](OPPORTUNITY_INTELLIGENCE.md).
 
 ## Saved-goal questions — J13
 
@@ -283,17 +270,13 @@ There is no original-content restore action; startup clears its retired stored c
 only when their versions change. Finding evidence is fetched on expansion through
 `/goals/{id}/opportunity-research/findings/{finding_id}/evidence?research_id={id}`.
 Standard responses omit source excerpts, quotes and duplicate interview structures.
-Exact quotes allow whitespace-only normalization. Values may paraphrase cited excerpts
-from a single structuring pass that selects numbered, backend-owned passages.
-Request-specific enums constrain fields and source/passage references. Python copies
-quotes/source IDs, and every number in a new finding must occur in its selected passage. Quotes stay separate from displayed text. The final finding wording is shown directly
-in chat; no second model grading, rewrite or overview-selection call is made. Generation and storage share label/text rules,
-and rejected findings retain precise field-level repair feedback. Missing information
+Opportunity finding quotes are labelled search-model summaries of their page. The finding wording is shown directly
+in chat; no second model grading, rewrite or overview-selection call is made. Missing information
 is a successful “not found” result, not a category failure. See [the contract](ANALYSIS_CONTRACTS.md#canonical-goal-and-compact-reads--28-october-2026).
 
 Category outcomes distinguish irrelevant results, absent facts, validation failures
 and provider failures. Category refresh preserves cached findings and retained source
-links. See [coverage outcomes](OPPORTUNITY_INTELLIGENCE.md#coverage-outcomes-and-follow-ups).
+links. See [outcomes](OPPORTUNITY_INTELLIGENCE.md#outcomes-and-recovery).
 
 ## Assessment producer handoff — G01 integration
 
@@ -319,9 +302,7 @@ Saved-goal chat accepts additional messages while the agent is working. Messages
 queue in page memory and run in order after a goal is available, using the latest
 goal version and preceding completed reply. Each failed turn can be retried with
 its original receipt without replacing a newer draft or blocking other messages.
-Leaving/reloading discards this temporary queue. Research planning and structuring
-allow 4,096 output tokens each, bounded by the global ceiling. Safe research logs
-include schema field paths and issue codes, never rejected values. Employer adverts
+Leaving/reloading discards this temporary queue. Employer adverts
 with duties/qualification sections get one scope recheck after a negative
 classification; application instructions, resume references and AI duties are job
 content. Source grounding and unrelated-task rejection still apply.

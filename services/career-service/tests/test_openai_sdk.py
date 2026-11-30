@@ -11,8 +11,6 @@ from app.ai.errors import AIError
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput
 from app.schemas.workspace import WorkspaceView
-from app.schemas.analysis import ResearchSource
-from app.ai.opportunity_contracts import structure_input
 
 
 def test_browser_fixture_is_an_actual_canonical_api_response():
@@ -21,13 +19,12 @@ def test_browser_fixture_is_an_actual_canonical_api_response():
     assert WorkspaceView.model_validate(value).model_dump(mode='json',by_alias=True)==value
 
 
-@pytest.mark.parametrize('stage',['context_route','context_answer','opportunity_plan','opportunity_structure','goal_edit'])
+@pytest.mark.parametrize('stage',['context_route','context_answer','interview_round_titles','goal_edit'])
 def test_default_configuration_constrains_every_downstream_stage(monkeypatch,stage):
     for name in ('CAREER_LLM_MODEL','CAREER_LLM_RESPONSE_MODE','CAREER_LLM_BASE_URL'):monkeypatch.delenv(name,raising=False)
     settings=AISettings.from_env()
     assert settings.model=='openai/gpt-4o-mini' and settings.response_mode=='json_schema_strict'
-    context=structure_input({},'internship_insights',[ResearchSource(source_id='synthetic',platform='other',url='https://example.test/report',evidence='Example interns report mentorship.')]) if stage=='opportunity_structure' else {}
-    payload=AIAdapter(settings,None)._payload(AIInput(stage=stage,context=json.dumps(context),conversation=[{'role':'user','content':'Synthetic question'}]))
+    payload=AIAdapter(settings,None)._payload(AIInput(stage=stage,context='{}',conversation=[{'role':'user','content':'Synthetic question'}]))
     format=payload['response_format']
     assert format['type']=='json_schema' and format['json_schema']['strict']
     assert format['json_schema']['schema']['additionalProperties'] is False

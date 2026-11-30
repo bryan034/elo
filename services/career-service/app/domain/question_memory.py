@@ -2,7 +2,6 @@
 from app.domain.questions import opportunity_findings, facts_for
 from app.domain.source_scope import SINGAPORE, host, money_figures, target_place, verify
 from app.workflows.citations import summary_text,source_links
-from app.ai.opportunity_contracts import evidence_passages
 from app.ai.passage_scope import MAX_SCOPED_PASSAGES
 from app.schemas.opportunity import Finding
 from app.schemas.analysis import ResearchSource
@@ -13,6 +12,8 @@ from app.ai.qa_contracts import QuestionRoute
 MAX_QUESTION_FACTS = 6
 MAX_QUESTION_FINDINGS = 6
 PASSAGES_PER_SOURCE = 2
+PASSAGE_CHARS = 600
+MIN_PASSAGE_BREAK = 300
 
 MAX_SAVED_REPLY_CHARS = 3700
 
@@ -58,6 +59,21 @@ def link_sources(links):
             source=ResearchSource.model_validate(value)
             if source.source_id not in {s.source_id for s in sources}:sources.append(source)
     return pool(sources)
+
+def evidence_passages(sources):
+    """Split exact source substrings into bounded passages, retaining attribution."""
+    items=[]
+    for source_ref,source in enumerate(sources):
+        remaining=(source.evidence or '').strip()
+        while remaining:
+            end=min(PASSAGE_CHARS,len(remaining))
+            if end<len(remaining):
+                boundary=max(remaining.rfind('. ',0,end),remaining.rfind('\n',0,end))
+                if boundary<MIN_PASSAGE_BREAK:boundary=remaining.rfind(' ',0,end)
+                if boundary>0:end=boundary+1
+            text=remaining[:end].strip();remaining=remaining[end:].lstrip()
+            if text:items.append({'ref':len(items),'source_ref':source_ref,'text':text})
+    return items
 
 def question_passages(links):
     """Retrieved sources and their exact passages, in the order the scope model labels them."""

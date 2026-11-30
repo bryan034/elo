@@ -257,17 +257,17 @@ through CV-page navigation using synthetic providers. Backend assessment-status 
 verify authentication/no-store, owner filtering, empty/pending/failed/succeeded CVs
 and unavailable upstream snapshots without database or model writes.
 
-Opportunity Intelligence tests use a real disposable MongoDB with synthetic model,
-Model and Brave boundaries. They cover independent parallel categories, partial
-failure, no company/no results, conflicting employee/intern salary context, forged
-refs/quotes, bounded schema repair, category cache/expiry, refresh/idempotency,
-owner access, quota recovery and restart without repeating acquired searches.
+Opportunity Intelligence tests use a real disposable MongoDB and the real search client with a
+mock transport. They verify at most one request per run, including malformed answers, timeouts,
+provider errors and interrupted workers. They also cover resume after a local allowance block,
+the one-tool-call limit, public-only request content, provider-attested links, and one page filling
+several categories. They verify category cache/expiry, refresh/idempotency, owner access, resuming a
+saved answer, and Career chat's overview from the saved report without another model call.
 Foreground extraction regressions cover reconnecting an identical JD under a new
 key during a 600-second simulated quota wait, replay/ownership checks, safe
 different-input conflicts and chat navigation retaining its request key. A Chromium
 journey leaves/reopens pending extraction and reaches the saved goal without 409s.
-The live Opportunity smoke remains skipped by the shared synthetic harness, which
-clears inherited `OPPORTUNITY_LIVE_TEST` and blocks provider transports. Live-provider
+The shared synthetic harness blocks provider transports. Live-provider
 evaluation needs a separately authorized isolated setup. Frontend unit/browser checks cover
 source/confidence/date transparency, partial status and category-only refresh.
 
@@ -287,25 +287,16 @@ requests are mocked.
 
 Model reasoning migration regressions use synthetic settings and HTTP responses:
 all Career production stages share the configured OpenRouter model and ignore unused provider/model/key
-switches. Brave grounding snippets
-pass through the real JSON-schema adapter into every existing research field in all
-five categories; model round-trips, exact citations, invalid aliases and forged
-quotes are checked. These tests preserve existing domain schemas and do not establish
-live-provider access or extraction accuracy. The opt-in live smoke uses the same
-reasoning configuration as production.
+switches. They do not establish live-provider access or extraction accuracy.
 
 Schema compatibility regressions also check all stage projections and reject oversized
 skills, condition arrays, names, evidence and experience ranges despite provider HTTP
 success.
 
 
-Concurrent JD regressions hold full extraction open to prove public retrieval starts
-first, then verify matching searches are not repeated, changed scopes discard seeds,
-empty initial results still get a follow-up, and provider cooldowns survive adoption.
-Combined-response regressions also hold the research summary open, verify no manual
-resume is needed on success, and resume summary quota/transient failures without
-repeating paid retrieval. A failed category cannot mark the workspace ready. Failed
-cached categories and older missing summaries can recover while reusing valid work.
+JD regressions hold full extraction open to prove no research starts before the goal exists.
+A failed category cannot mark the workspace ready. Failed cached categories and older
+missing summaries can recover while reusing valid work.
 Frontend/component and browser checks hold back both initial summaries until both
 results are ready, then verify that one assistant message contains the JD and research.
 They verify owner-isolated progress, no raw-JD persistence, non-job document refusal,
@@ -326,52 +317,15 @@ modified local examples or other environment files. Live provider credentials ar
 
 `services/career-service/tests/test_compact_workspace.py` covers canonical goal promotion,
 in-place edits/version conflicts, activation recovery, compact progress/results, lazy
-owner/version-scoped evidence, whitespace-only quotes, salary/cohort safeguards, grounded
-presentation checks, precise repair metadata and successful no-information results.
+owner/version-scoped evidence and stable repeated findings.
 
-Research-validation regressions cover differently worded corroborating sources, shared
-generation/storage text bounds and label enums, and preservation of storage failure
-paths/reasons. Exact quote and exact-number
-checks remain active; synthetic provider fixtures make no live model/Brave calls.
+Duplicate-finding regressions cover different summaries sharing one finding ID and stable
+identity while merging corroborating citations.
 
-Duplicate-finding regressions cover different summaries sharing one extract ID, stable
-identity while merging corroborating citations, and quality-stage cleanup of persisted
-duplicates before final report validation.
-
-Grouped research checks verify one search per topic group before any gap search, a page
-found by two groups is triaged and extracted once, gap searches reserve factual topics
-without findings first and skip topics without queries or reads left, each category's first
-gap round stays within its share of the remaining searches, and usage metrics
-include cached and reasoning tokens and search calls, including adopted JD prefetch.
-Regressions also check shared-topic findings and grounded interview round metadata survive
-cross-category extraction, terminal failures release page claims while quota pauses preserve
-repair state, later gap rounds protect unused first-round shares, and concurrent gap triage
-reuses saved page labels.
-
-Opportunity-source limit checks verify per-topic research: triage sees only page
-metadata and pages it rejects are never read, each topic reads no more than its
-per-search and total allowances, a factual topic backed by two different sites is not
-searched again, a page read for one category can back another category's topic, an
-unusable triage falls back to each topic's own top results, each topic keeps at most
-its source limit with only cited passages, and a run never exceeds
-`OPPORTUNITY_RUN_SEARCHES`.
-
-Direct-structuring regressions accept faithful paraphrasing without a second model
-pass, preserve the model's exact final wording in storage/chat, and still reject
-forged quotes/source references and unsupported numeric tokens. Numbers outside the
-selected quote may be supported by the full cited excerpt; uncited numbers cannot.
-Semantic faithfulness is instructed during structuring, not independently graded.
-
-`test_research_coverage.py` exercises replacement of three irrelevant results, relevant
-sources without facts, provider versus validation outcomes, retained citation integrity
-and richer excerpts. UI regressions check the distinct category explanations.
-
-Coverage refresh checks also preserve existing findings on provider failure and
-normalize prefetched source IDs before evaluation without repeating early searches.
-
-Structuring replaces the former model evaluation/support/overview-selection stages.
-Quota/retry/ownership coverage remains; overviews are built locally from finding IDs.
-Chat fixtures verify retained findings are displayed through AI overview response, with temporary progress removed on completion.
+`test_research_coverage.py` checks each field's source limit, that a kept source stores only the
+passages its findings cite, and that a finding cut from an overlong page is dropped. UI regressions
+check the distinct category explanations. Chat fixtures verify retained findings are displayed
+through AI overview response, with temporary progress removed on completion.
 
 Goal-chat presentation checks in `services/career-service/tests/test_goal_chat_presentation.py`
 use synthetic adapters without MongoDB: summary citation validation, stale-goal rejection,

@@ -21,7 +21,7 @@ def source(index,company='Employer'):
         company=company,title=f'{company} Portfolio Manager',evidence=f'{company} Portfolio Manager manages investment portfolios. Bloomberg is required.')
 
 
-def test_discovery_requests_five_ranked_url_contexts_independently_of_opportunity_budgets():
+def test_discovery_requests_five_ranked_url_contexts():
     async def run():
         calls=[]
         def handler(request):
@@ -34,13 +34,11 @@ def test_discovery_requests_five_ranked_url_contexts_independently_of_opportunit
             provider=SourceAPIs(client,brave_key='synthetic',backend='brave')
             context=ResearchContext(field='Finance',role='Portfolio Management')
             found=await provider.collect_discovery_query(context,'Finance Portfolio Management employer vacancy')
-            old=await provider.collect_opportunity_query(context,'Portfolio Management interview')
-        assert len(found)==5 and len(old)==5
+        assert len(found)==5
         assert {v.url for v in found}=={f'https://example.test/job/{i}' for i in (7,14,19,22,29)}
         assert calls[0]['count']=='50' and calls[0]['maximum_number_of_urls']=='5'
         assert calls[0]['maximum_number_of_tokens']=='16384' and calls[0]['maximum_number_of_tokens_per_url']=='2048'
         assert calls[0]['context_threshold_mode']=='strict'
-        assert calls[1]['count']=='50' and calls[1]['maximum_number_of_tokens']=='16384' and calls[1]['context_threshold_mode']=='lenient'
     asyncio.run(run())
 
 
@@ -135,10 +133,6 @@ def test_discovery_uses_larger_output_and_real_token_input_estimates():
             for shared_cap in (512,4096,8192):
                 configured=AIAdapter(AISettings(enabled=True,api_key='synthetic',max_output_tokens=shared_cap),client)
                 assert configured._payload(AIInput(stage='discovery_extract',context='{}'))['max_tokens']==8192
-                from app.ai.opportunity_contracts import structure_input
-                from app.schemas.analysis import ResearchSource
-                research=structure_input({},'company_intelligence',[ResearchSource(source_id='synthetic',platform='other',url='https://example.test/report',evidence='Example teams collaborate.')])
-                assert configured._payload(AIInput(stage='opportunity_structure',context=json.dumps(research)))['max_tokens']==min(shared_cap,4096)
     asyncio.run(run())
 
 
@@ -164,7 +158,7 @@ def test_employer_is_copied_from_brave_structured_data_not_publisher_or_the_mode
             provider=SourceAPIs(client,brave_key='synthetic',backend='brave')
             context=ResearchContext(field='Finance',role='Finance')
             found=await provider.collect_discovery_query(context,'Finance jobs')
-            other=await provider.collect_opportunity_query(context,'Finance interview')
+            other=await provider.collect_query(context,'Finance interview')
         assert found[0].company=='Example Bank'
         assert 'company' not in other[0].model_dump()
         from app.clients.search_sources import discovery_employer

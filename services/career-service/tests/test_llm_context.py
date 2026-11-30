@@ -149,19 +149,6 @@ def test_richer_context_preserves_later_snippets_and_six_sources():
     asyncio.run(run())
 
 
-def test_opportunity_fits_richer_evidence_instead_of_dropping_oversized_sources():
-    import json
-    import tiktoken
-    from app.workflows.opportunity.engine import select_evidence
-    sources=[ResearchSource(source_id=f's{i}',platform='other',url=f'https://example.test/{i}',
-        evidence=f'Report {i}: technical interview with SQL assessment. '+('Detailed candidate account. '*100)[:2300]) for i in range(3)]
-    selected=select_evidence(sources,1000)
-    assert len(selected)==3
-    assert all(s.evidence in original.evidence and 'SQL assessment' in s.evidence for s,original in zip(selected,sources))
-    assert len(tiktoken.get_encoding('o200k_harmony').encode(json.dumps([s.model_dump(mode='json') for s in selected]),disallowed_special=()))<=1000
-    assert select_evidence(sources,1)==[]
-
-
 def test_rich_retrieval_keeps_citation_quotes_within_the_existing_contract():
     from app.ai.contracts import AIInput
     from app.ai.interview_contracts import evidence_items
@@ -170,20 +157,3 @@ def test_rich_retrieval_keeps_citation_quotes_within_the_existing_contract():
     items=evidence_items(AIInput(stage='interview_synthesis',public_context=ResearchContext(role='Analyst',field='Data'),sources=[source]))
     assert items and all(0<len(v['text'])<=600 and v['text'] in source.evidence for v in items)
     assert all(v['source_ids']==['rich'] for v in items)
-
-
-def test_opportunity_requests_five_brave_sources_with_wider_page_text():
-    async def run():
-        def handler(request):
-            params=request.url.params
-            assert params['maximum_number_of_urls']=='5' and params['maximum_number_of_tokens']=='16384' and params['count']=='50'
-            assert params['context_threshold_mode']=='lenient'
-            assert params['maximum_number_of_snippets_per_url']=='12' and params['maximum_number_of_snippets']=='60'
-            return httpx.Response(200,json={'grounding':{'generic':[
-                {'url':f'https://example.test/{i}','snippets':[f'Candidate {i} reports an interview.']}
-                for i in range(6)]}})
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            sources=await SourceAPIs(client,brave_key='fixture',backend='brave').collect_opportunity_query(
-                ResearchContext(role='Analyst',field='Data'),'Analyst interview')
-        assert len(sources)==5 and len({s.url for s in sources})==5
-    asyncio.run(run())

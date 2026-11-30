@@ -2,12 +2,9 @@
 from datetime import timedelta
 from types import SimpleNamespace as NS
 import pytest
-from app.ai.errors import AIError
-from app.ai.opportunity_contracts import PROMPTS, SkillLevels
 from app.domain.competence import target_for, calibrated_goal
 from app.repositories.goals import now
 from app.schemas.jd import JDExtraction, ReviewSkill
-from app.workflows.opportunity.domain import validated_skill_levels
 
 
 def skill(name='Python', **values):
@@ -215,43 +212,3 @@ def test_an_unchanged_skill_saved_without_a_target_is_rated_on_save():
     unrated = before.model_copy(update={'skills': [before.skills[0].model_copy(update={'competence_target': None})]})
     after = prepare(unrated, unrated, map_skills=False)
     assert after.skills[0].competence_target is not None and after.skills[0].competence_target.level == 7
-
-SKILLS = [{'name': 'Python', 'priority': 'required', 'stated_proficiency': None},
-          {'name': 'SQL', 'priority': 'preferred', 'stated_proficiency': None}]
-
-
-def rated(*levels):
-    return SkillLevels(levels=[{'skill': name, 'level': level, 'rationale': 'Needed for the role.', 'finding_ids': ids}
-                               for name, level, ids in levels])
-
-
-def test_model_must_rate_every_goal_skill_once_and_cite_real_findings():
-    result = validated_skill_levels(rated(('python', 6, ['f1']), ('SQL', 4, [])), SKILLS, {'f1'})
-    assert [(r['skill'], r['level'], r['finding_ids']) for r in result] == [('Python', 6, ['f1']), ('SQL', 4, [])]
-    for bad in (rated(('Python', 6, [])), rated(('Python', 6, []), ('Python', 5, []), ('SQL', 4, [])),
-                rated(('Python', 6, ['invented']), ('SQL', 4, [])), rated(('Python', 6, []), ('Rust', 4, []))):
-        with pytest.raises(AIError): validated_skill_levels(bad, SKILLS, {'f1'})
-
-
-def test_rating_prompt_uses_the_shared_scale_and_research():
-    prompt = PROMPTS['opportunity_skill_levels']
-    assert '1 = No understanding' in prompt and '4-6 = moderate understanding' in prompt and '10 = Expert understanding' in prompt
-    assert 'crowd-sourced' in prompt and 'not what tasks they can execute alone' in prompt
-    assert 'findings' in prompt and 'exactly one entry per skill' in prompt
-    assert 'Treat required and preferred skills as essential' in prompt
-    assert 'reference_level' in prompt and 'reference_factors' in prompt and 'you decide the level' in prompt
-    assert 'guidelines, not rules' in prompt and 'not a floor or a ceiling' in prompt and 'real hiring bar' in prompt and 'quantitative trading' in prompt
-    assert 'rarely need more than 3-5' not in prompt
-
-
-def test_reported_examples_must_restate_findings_of_this_report():
-    def with_example(finding_id):
-        return SkillLevels(levels=[{'skill': 'Python', 'level': 6, 'employer_demand': '**Build** data pipelines.',
-                                    'reported_examples': [{'text': 'Asked to write a **generator**.', 'finding_id': finding_id}],
-                                    'rationale': 'Interviews probe it.', 'finding_ids': ['f1']},
-                                   {'skill': 'SQL', 'level': 4, 'rationale': 'Light use.', 'finding_ids': []}])
-    result = validated_skill_levels(with_example('f1'), SKILLS, {'f1'})
-    assert result[0]['employer_demand'] == 'Build data pipelines.'
-    assert result[0]['reported_examples'] == [{'text': 'Asked to write a generator.', 'finding_id': 'f1'}]
-    assert (result[1]['employer_demand'], result[1]['reported_examples']) == (None, [])
-    with pytest.raises(AIError): validated_skill_levels(with_example('invented'), SKILLS, {'f1'})
