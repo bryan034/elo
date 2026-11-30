@@ -127,9 +127,15 @@ jobs:
         run: python -c "import tiktoken; tiktoken.get_encoding('o200k_harmony')"
       - name: Run pytest (only unimplemented services may have empty suites)
         shell: bash
+        env:
+          TEST_WORKERS: ${{ matrix.service == 'cv' && '4' || '0' }}
         run: |
+          args=()
+          if [[ "$TEST_WORKERS" != 0 ]]; then
+            args+=(-n "$TEST_WORKERS")
+          fi
           status=0
-          python -m pytest || status=$?
+          python -m pytest "${args[@]}" || status=$?
           if [ "$status" -eq 5 ] && [[ '${{ matrix.service }}' =~ ^review$ ]]; then
             echo "No pytest tests collected; passing this service."
             exit 0
@@ -232,14 +238,24 @@ jobs:
         run: python -c "import tiktoken; tiktoken.get_encoding('o200k_harmony')"
       - name: Validate contracts and MongoDB repositories
         working-directory: services/${{ matrix.service }}-service
-        run: python -m pytest
+        run: |
+          if [[ "$TEST_WORKERS" != 0 ]]; then
+            python -m pytest -n "$TEST_WORKERS"
+          else
+            python -m pytest
+          fi
         env:
+          TEST_WORKERS: ${{ matrix.service == 'cv' && '4' || '0' }}
           MONGODB_TEST_URI: mongodb://localhost:27017
 
   local-ui-integration:
-    name: Local UI and MongoDB integration
+    name: Local UI and MongoDB integration (shard ${{ matrix.shard }})
     runs-on: ubuntu-22.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     env:
       AI_ENABLED: 'false'
       APP_ENV: development
@@ -286,9 +302,10 @@ jobs:
           docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml up --build -d
       - name: Wait for the gateway and API
         run: curl --fail --silent --show-error --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8081/api/v1/profile/auth-config
-      - run: npx playwright test --config playwright.integration.config.ts
+      - run: npx playwright test --config playwright.integration.config.ts --shard "$PLAYWRIGHT_SHARD"
         working-directory: apps/frontend
         env:
+          PLAYWRIGHT_SHARD: ${{ matrix.shard }}/2
           PROFILE_E2E_BASE_URL: http://localhost:8081
           ELO_TEST_GMAIL_ADDRESS: ${{ secrets.ELO_TEST_GMAIL_ADDRESS }}
           ELO_TEST_GMAIL_APP_PASSWORD: ${{ secrets.ELO_TEST_GMAIL_APP_PASSWORD }}
