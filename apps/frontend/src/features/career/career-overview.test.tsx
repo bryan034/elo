@@ -65,6 +65,19 @@ it('hides the banner once a current evaluation exists and asks again when it is 
  expect(within(row('SQL')).queryByText('9')).not.toBeInTheDocument();
  vi.unstubAllGlobals();
 });
+it('shows levels with roadmap points from the live context while the saved evaluation is out of date',async()=>{
+ const step={level:6,message:'Explain how indexes speed up a query.'};
+ serve({skill_levels:[{name:'SQL',canonical_skill_id:null,level:5.7,assessed_level:5.5,practice_points:0.2,next_step:step,target:8}]},{result:{groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8}]},stale:true});
+ overview();
+ await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('5.7'));
+ fireEvent.click(within(row('SQL')).getByRole('button',{name:/^SQL/}));
+ fireEvent.click(within(row('SQL')).getByRole('button',{name:'Talk it through'}));
+ const dialog=await screen.findByRole('dialog',{name:'SQL'});
+ expect(within(dialog).getByRole('heading',{name:'Why is SQL rated 5.7 out of 10?'})).toBeVisible();
+ expect(within(dialog).getByText('To reach 6:').closest('p')).toHaveTextContent(step.message);
+ expect(within(dialog).getByText('+0.2 from completed roadmap tasks')).toBeVisible();
+ vi.unstubAllGlobals();
+});
 it('asks for the goal to be confirmed in one line and confirms it',async()=>{
  vi.mocked(confirmCvGoal).mockResolvedValue({goal_id:'goal',goal_version:1,selection_version:1,confirmed:true,context:{id:'goal',version:1,selection_version:1,confirmed:true},reason:null});
  overview();
@@ -154,6 +167,30 @@ it('reads a level from the skill’s own score, or from progress towards the tar
  expect(goalSkillLevel(sql,outcome({demonstrated_score:6,required_score:7}),[{name:sql.name,level:4}])).toEqual({level:6,target:7});
  expect(goalSkillLevel(sql,undefined,[{name:'Python',level:4}])).toEqual({level:null,target:8});
 });
+it('prefers the evaluation, then the live level, then the CV level for a goal skill',()=>{
+ const live=[{name:'SQL',canonical_skill_id:null,level:5.85,practice_points:0.35,next_step:{level:6,message:'Explain how indexes speed up a query.'}}];
+ expect(goalSkillLevel(sql,undefined,[{name:'SQL',level:5.5}],live)).toEqual({level:5.85,target:8,nextStep:live[0].next_step,practicePoints:0.35});
+ expect(goalSkillLevel(sql,outcome({demonstrated_score:6.2,required_score:8}),[{name:'SQL',level:5.5}],live)).toMatchObject({level:6.2});
+ const fromCv={level:6,message:'Explain joins and why they work.'};
+ expect(goalSkillLevel(sql,undefined,[{name:'SQL',level:5.5,nextStep:fromCv}],[{name:'SQL',canonical_skill_id:null,level:null}])).toEqual({level:5.5,target:8,nextStep:fromCv});
+});
+it('says what the next level expects and what finished roadmap tasks added',()=>{
+ const step={level:7,message:'Explain the core concepts clearly and how they connect to each other.'};
+ render(<SkillsNeeded skills={[sql]} outcomes={{sql:outcome({demonstrated_score:6.25,assessed_score:6,practice_points:0.25,required_score:8,next_step:step,score_explanation:'You explained joins.'})}}/>);
+ fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
+ const item=within(row('SQL'));
+ expect(item.getByRole('img',{name:'6.25 out of 10, target 8'})).toBeVisible();
+ expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('6.25 / 8');
+ expect(item.getByText(/1\.75 more to reach the target of 8/)).toBeVisible();
+ expect(item.getByText('Assessed at 6 / 10')).toBeVisible();
+ expect(item.getByText('To reach 7:').closest('p')).toHaveTextContent('To reach 7: Explain the core concepts clearly and how they connect to each other.');
+ expect(item.getByText('+0.25 from completed roadmap tasks')).toBeVisible();
+});
+it('shows no next step or practice line when the service sends none',()=>{
+ render(<SkillsNeeded skills={[sql]} outcomes={{sql:outcome({demonstrated_score:6,required_score:8,practice_points:0,next_step:null})}}/>);
+ fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
+ expect(screen.queryByText(/To reach 7|from completed roadmap tasks/)).not.toBeInTheDocument();
+});
 it('lists the person’s skills that count towards a goal skill and the smaller skills it breaks down into',()=>{
  const python={...extraction.skills[0],name:'Python',item_id:'python',canonical_skill_id:'python',learning_items:[
   {item_id:'l1',name:'pytest',importance:'high' as const,importance_origin:'inferred' as const,reason:'Tests show reliable code.',source_urls:[]},
@@ -179,7 +216,8 @@ it('opens the drawer from a skill row on the Career Goal page',async()=>{
  fireEvent.click(row('SQL').querySelector('button')!);
  fireEvent.click(within(row('SQL')).getByRole('button',{name:'Rate this skill'}));
  const dialog=await screen.findByRole('dialog',{name:'SQL'});
- expect(within(dialog).getByText('Without clear evidence, elo assumes you had guidance.')).toBeVisible();
+ expect(within(dialog).getByText('Ask me why')).toBeVisible();
+ expect(within(dialog).queryByText(/assumes you had guidance/)).not.toBeInTheDocument();
  fireEvent.click(within(dialog).getByRole('button',{name:'Close chat'}));
  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'SQL'})).not.toBeInTheDocument());
 });

@@ -111,6 +111,7 @@ def test_the_search_allowance_is_charged_once_and_reported_usage_is_observed(tmp
 def test_the_prompt_lists_only_the_requested_fields_and_drops_the_skill_part_without_skills():
     full=research_prompt(CATEGORIES,[{'name':'SQL'}])
     assert all(f'\n{field}: {text}\n' in full for field,text in FIELD_GUIDANCE.items()) and 'S number | level' in full
+    assert 'use a whole number from 1 to 10' in full
     assert set(FIELD_GUIDANCE)=={f for fields in FIELDS.values() for f in fields}
     part=research_prompt(['conversion_outcomes'],[])
     assert all(f'\n{field}: ' in part for field in FIELDS['conversion_outcomes'])
@@ -181,6 +182,7 @@ def test_skill_lines_rate_listed_skills_from_accepted_facts():
 
 
 @pytest.mark.parametrize('bad',['S1 | 11 | - | Too high.','S1 | 0 | - | Too low.','S1 | high | - | Not a number.','S3 | 5 | - | Not a listed skill.',
+    'S1 | 5.0 | - | Decimal format.','S1 | 5.5 | - | Fractional level.',
     'S1 | 5 | -','S1 | 5 | - | ','S1 | 5 | - | '+'x'*301,'S1 | 6 | - | - | Extra column.'])
 def test_invalid_or_repeated_skill_lines_are_skipped(bad):
     answer=parsed(GOOD,bad,'S2 | 5 | F1 | Used daily.','S2 | 9 | F1 | Repeated.')

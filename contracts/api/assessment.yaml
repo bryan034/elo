@@ -1434,6 +1434,130 @@
           }
         }
       }
+    },
+    "/internal/v1/assessments/skill-practice": {
+      "post": {
+        "summary": "Save Practice",
+        "description": "Replace the owner's points from completed roadmap tasks. Never routed by the gateway, and never part of the evaluation inputs.",
+        "operationId": "save_practice_internal_v1_assessments_skill_practice_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillPracticeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillPracticeSaved"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1627,6 +1751,31 @@
               }
             ],
             "title": "Research Pending"
+          },
+          "practice_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Practice Digest"
+          },
+          "skill_levels": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SkillLevelView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Levels"
           },
           "model_available": {
             "type": "boolean",
@@ -1833,6 +1982,32 @@
       },
       "EvaluatedSkill": {
         "properties": {
+          "assessed_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessed Score"
+          },
+          "practice_points": {
+            "type": "number",
+            "title": "Practice Points",
+            "default": 0
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextStep"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -1888,7 +2063,7 @@
           "competence_score": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
@@ -2186,8 +2361,54 @@
         ],
         "title": "InputVersions"
       },
+      "NextStep": {
+        "properties": {
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "level",
+          "message"
+        ],
+        "title": "NextStep",
+        "description": "What reaching the next whole level expects the person to understand."
+      },
       "Outcome": {
         "properties": {
+          "assessed_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessed Score"
+          },
+          "practice_points": {
+            "type": "number",
+            "title": "Practice Points",
+            "default": 0
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextStep"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "ref": {
             "type": "string",
             "title": "Ref"
@@ -2372,6 +2593,49 @@
           "mapping_reason"
         ],
         "title": "Outcome"
+      },
+      "PractisedSkill": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "points": {
+            "type": "number",
+            "maximum": 1000.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Points"
+          },
+          "completed_tasks": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Completed Tasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "points",
+          "completed_tasks"
+        ],
+        "title": "PractisedSkill",
+        "description": "The points one skill earned from completed roadmap tasks."
       },
       "Result": {
         "properties": {
@@ -2561,7 +2825,7 @@
           "created_at"
         ],
         "title": "SkillChatEntry",
-        "description": "A saved turn. `evidence` is experience elo offered to save; `level` marks elo's re-judgement of the skill."
+        "description": "A saved turn. `evidence` is an account or explanation elo offered to save; `level` marks elo's re-judgement of the skill."
       },
       "SkillChatHistory": {
         "properties": {
@@ -2649,7 +2913,7 @@
           "before": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
@@ -2660,7 +2924,7 @@
           "after": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "number"
               },
               {
                 "type": "null"
@@ -2676,6 +2940,133 @@
           "after"
         ],
         "title": "SkillLevelChange"
+      },
+      "SkillLevelView": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "assessed_level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessed Level"
+          },
+          "practice_points": {
+            "type": "number",
+            "title": "Practice Points",
+            "default": 0
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextStep"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SkillLevelView",
+        "description": "One skill's level with practice points, and the level the goal targets for it."
+      },
+      "SkillPracticeInput": {
+        "properties": {
+          "expected_digest": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Digest"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/PractisedSkill"
+            },
+            "type": "array",
+            "maxItems": 300,
+            "title": "Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_digest",
+          "skills"
+        ],
+        "title": "SkillPracticeInput",
+        "description": "The owner's whole set of practised skills. `expected_digest` is the digest of the set it replaces, null for none."
+      },
+      "SkillPracticeSaved": {
+        "properties": {
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "digest"
+        ],
+        "title": "SkillPracticeSaved"
       },
       "SkillProfile": {
         "properties": {

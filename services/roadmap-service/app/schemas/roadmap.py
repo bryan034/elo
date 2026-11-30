@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import ConfigDict, Field, StringConstraints, model_validator
 from .base import Contract, Mutation, Text
 from .notes import NotesDocument
-from .tasks import EditableTask, RevisionReview, SavedTaskSlot, TaskReadiness, TaskSkill, TaskTitle, TaskWarning
+from .tasks import EditableTask, RevisionReview, SavedTaskSlot, TaskReadiness, TaskSkill, TaskSkillGain, TaskTitle, TaskWarning
 
 Day=date
 Clock=Annotated[str,StringConstraints(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
@@ -468,6 +468,7 @@ class SessionView(Contract):
     kind:Literal['study','diagnostic']='study'
     milestone_key:str|None=None
     skills:list[TaskSkill]=Field(default_factory=list)
+    skill_gains:list[TaskSkillGain]=Field(default_factory=list,description='What finishing the whole task adds to each skill, repeated on each of its sessions.')
     edited:bool=Field(default=False,description='The name or completion criterion differs from the generated wording.')
     original:SessionOriginal|None=None
     notes:NotesDocument|None=None

@@ -382,15 +382,18 @@ def test_manual_only_snapshot_uses_published_declarations_and_tracks_revision():
     assert asyncio.run(capture(source,account))['input_hash']!=snapshot['input_hash']
 
 
-def test_use_without_explained_understanding_gets_a_basic_level_against_role_target():
+def test_described_project_use_keeps_the_models_level_up_to_the_unexplained_ceiling():
     sources=Sources()
     snapshot=asyncio.run(capture(sources,asyncio.run(sources.account('synthetic'))))
     output=asyncio.run(Interpreter().generate(Batch,'',snapshot))
     outcome=validate_batch(output,snapshot['requirements'],snapshot['evidence'])[0]
     assert outcome['competence_score']==6
     assert outcome['demonstrated_score']==3 and outcome['required_score']==5
+    output.outcomes[0].demonstrated_level=7.5
+    outcome=validate_batch(output,snapshot['requirements'],snapshot['evidence'])[0]
+    assert outcome['demonstrated_score']==6 and outcome['competence_score']==10
     assert outcome['relevance']=='high'
-    assert outcome['scoring_rubric_version']=='evidence-role-v5'
+    assert outcome['scoring_rubric_version']=='evidence-role-v6'
     assert outcome['score_status']=='estimated'
 
 
@@ -415,7 +418,7 @@ def test_manual_only_assessment_publishes_a_versioned_result_without_cv():
         assert not state['stale']
         assert state['result']['inputs']['cv_id'] is None
         python=state['result']['job_skill_gaps'][0]
-        assert python['scoring_rubric_version']=='evidence-role-v5' and python['competence_score']==6
+        assert python['scoring_rubric_version']=='evidence-role-v6' and python['competence_score']==6
         assert python['profile_skills'][0]['name']=='Python'
 
 

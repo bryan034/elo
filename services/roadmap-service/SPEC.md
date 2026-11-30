@@ -94,7 +94,7 @@ work; unrelated progress leaves it valid. Accepted future week revisions replace
 untouched future generated tasks, preserving completed, started, edited and note-bearing
 work. Legacy month blocks are read for coverage; there are no month generation routes.
 Old accepted plans remain readable and gain weekly objectives through outline generation.
-Reads never generate tasks. Task completion never changes assessed skill mastery.
+Reads never generate tasks. Completing a study task adds its skill points to the current level.
 
 Settings live under Settings → Roadmap; core dates, hours, blocks, breaks and planning
 day remain on the roadmap form. Appearance offers light, dark and system modes, saved
@@ -138,7 +138,12 @@ The model owns gaps, priorities, prerequisite order, effort, milestones, task co
 
 A candidate pins its base active plan, settings and inputs. Accept is rejected if the active plan, settings or inputs changed, or a session has passed. Completed sessions and their evidence notes are copied unchanged into each revision and keep their time slots.
 
-Task completion, self-reported milestone outcomes and experience confirmations stay in Roadmap and never write to Profile, CV or Assessment. None of them establishes proficiency. Factual corrections belong in Skills Profile.
+Each generated study task names the skills it builds and the points it awards for
+completion. Diagnostic tasks award zero points. For linked tasks with no saved
+gains, Roadmap derives points from the task length. Roadmap sends the owner's
+completed-task totals to Assessment. Reopening a task removes its points.
+Milestone outcomes, notes, and self-ratings stay in Roadmap. Factual corrections
+belong in Skills Profile.
 
 ### Editable tasks and compatibility
 
@@ -239,5 +244,5 @@ Unfinished-work overflow fails explicitly rather than silently omitting tasks.
 
 Explicit evidence confirmation uses stable proposal content as its identity. Unrelated
 progress does not reoffer the same confirmed evidence, and an exact confirmation retry
-checks the local receipt before making another Profile write. Completion alone never
-submits evidence or changes skill estimates.
+checks the local receipt before making another Profile write. Completing a task adds
+practice points in Assessment. Submitting a suggestion to Profile requires explicit confirmation.

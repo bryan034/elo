@@ -1,6 +1,7 @@
 """The single Opportunity Intelligence request: its prompt, user message and line-by-line answer parser."""
 import re
 from typing import Annotated,Literal
+from elo_shared.competence_scale import SCALE_TEXT
 from pydantic import Field,StringConstraints,ValidationError
 from app.schemas.opportunity import CATEGORIES,FIELDS,MAX_ROUNDS,Model,RoundName,Scope,plain_text,tidy_bold
 from app.schemas.round_titles import TITLE_WORDS
@@ -63,7 +64,8 @@ SKILL_INSTRUCTIONS='''
 
 After the facts, write one line per listed skill, starting with its S number:
 S number | level | fact numbers or - | reason
-level: how well the role needs the skill understood, 1 to 10. 1-3 basic, 4-6 can explain the concepts, 7-8 explains core concepts well and handles probing, 9-10 expert. Start from the reference level and move it when the facts or the hiring bar for this role justify it.
+level: use a whole number from 1 to 10 for the depth of understanding the role requires. Start from the reference level and adjust it when cited findings or the role's hiring bar justify a different level. Use reported questions and how deeply interviews probe the skill. Consider selectivity as well as seniority: a selective internship may require 7-9 in its defining skills. Rate peripheral skills at the depth the role actually needs.
+'''+SCALE_TEXT+'''
 fact numbers: up to 2 facts about that skill, such as F3, F7.
 reason: at most 20 plain words, no citation.'''
 
@@ -84,7 +86,7 @@ class Fact(Model):
 
 class Rating(Model):
     skill:str
-    level:int=Field(ge=1,le=10)
+    level:int=Field(ge=1,le=10,strict=True)
     facts:list[int]
     rationale:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=300)]
 
@@ -138,10 +140,11 @@ def parse_fact(columns,line,fields):
 
 def parse_rating(columns,skills,known):
     if len(columns)!=RATING_COLUMNS:return None
+    if not re.fullmatch(r'(?:[1-9]|10)',columns[1]):return None
     index=int(columns[0][1:])
     if not 1<=index<=len(skills):return None
     cited=[n for n in dict.fromkeys(int(n) for n in re.findall(r'\d{1,3}',columns[2])) if n in known]
-    try:return Rating(skill=skills[index-1],level=columns[1],facts=cited[:MAX_CITED_FACTS],rationale=plain_text(columns[3]))
+    try:return Rating(skill=skills[index-1],level=int(columns[1]),facts=cited[:MAX_CITED_FACTS],rationale=plain_text(columns[3]))
     except ValidationError:return None
 
 

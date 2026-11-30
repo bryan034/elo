@@ -366,7 +366,7 @@ class InterviewHarness:
             if interpretation.item_id not in items:
                 raise ValueError('Interpretation refers to an unavailable source.')
             validate_review_interpretation({**interpretation.model_dump(mode='json'), 'answer_revision': 1},
-                                           items[interpretation.item_id], {'answer_revision': 1})
+                                           items[interpretation.item_id], {'answer_revision': 1, 'answer': route['_text']})
         if (result.intent in {'side_question', 'stop', 'skip', 'skip_topic'}
                 or (result.actions and all(a.kind == 'skip' for a in result.actions))):
             return []

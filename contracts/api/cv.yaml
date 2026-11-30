@@ -5776,7 +5776,7 @@
           "skill_level": {
             "anyOf": [
               {
-                "type": "integer",
+                "type": "number",
                 "maximum": 10.0,
                 "minimum": 1.0
               },
@@ -7401,7 +7401,7 @@
           "level": {
             "anyOf": [
               {
-                "type": "integer",
+                "type": "number",
                 "maximum": 10.0,
                 "minimum": 1.0
               },
@@ -7410,6 +7410,16 @@
               }
             ],
             "title": "Level"
+          },
+          "next_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextStep"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "type": "string",
@@ -7820,6 +7830,28 @@
           "id"
         ],
         "title": "SkillListSource"
+      },
+      "NextStep": {
+        "properties": {
+          "level": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 2.0,
+            "title": "Level"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level",
+          "message"
+        ],
+        "title": "NextStep"
       }
     },
     "securitySchemes": {

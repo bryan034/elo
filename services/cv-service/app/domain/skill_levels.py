@@ -1,13 +1,6 @@
-"""Review-time skill levels: the model rates each skill by itself from the CV and review answers.
-
-Levels use the shared 1-10 understanding scale and are read pessimistically: a skill the review
-did not clarify is assumed basic or not understood rather than left unrated. Only conflicting
-or unverified evidence is labelled uncertain. Reviews are stored beside the CV and overlaid on read,
-and apply only while the evidence they were judged from is unchanged.
-"""
 from copy import deepcopy
 from pydantic import BaseModel, ConfigDict, Field
-from elo_shared.competence_scale import UNEXPLAINED_CEILING, MIN_LEVEL, clamp_level
+from elo_shared.competence_scale import MIN_LEVEL, PRACTICAL_USE_LEVEL, SCALE_VERSION, clamp_level, next_step
 from app.domain.capabilities import digest, evidence_matches, level_ceiling, skill_id
 from app.schemas.interview_evidence import ReviewQuote, SkillLevel
 
@@ -20,6 +13,7 @@ class ReviewedSkillLevel(BaseModel):
     item_id: str = Field(min_length=1, max_length=100)
     skill_name: str = Field(min_length=1, max_length=200)
     level: SkillLevel | None
+    next_step: str | None = Field(default=None, max_length=300)
     rationale: str = Field(min_length=1, max_length=400)
     evidence: list[ReviewQuote] = Field(default_factory=list, max_length=3)
 
@@ -73,7 +67,9 @@ def pending_sources(document, items, statuses=None, skip_reasons=None):
     for item in items:
         if not ratable(item): continue
         source = review_source(document, item, (statuses or {}).get(item['id']), (skip_reasons or {}).get(item['id']))
-        if saved.get(item['id'], {}).get('fingerprint') != source['fingerprint']: result.append(source)
+        review = saved.get(item['id'], {})
+        if review.get('scale') != SCALE_VERSION or review.get('fingerprint') != source['fingerprint']:
+            result.append(source)
     return result
 
 
@@ -92,22 +88,19 @@ def rating_failure(source, previous, now):
 
 
 def assumed_level(source, identifier):
-    """The worst reasonable reading when the model gave no usable rating for a skill."""
     if source['model']['cv_unverified'] and not source['model']['review_answers']:
         return {'skill_id': identifier, 'level': None, 'rationale': 'The CV evidence is unverified and no review answer supports it.',
                 'evidence': []}
     described = source['kind'] in {'project', 'experience'}
-    level = clamp_level(UNEXPLAINED_CEILING - 1 if described else MIN_LEVEL, source['ceilings'][identifier])
+    level = clamp_level(PRACTICAL_USE_LEVEL if described else MIN_LEVEL, source['ceilings'][identifier])
     first = source['model']['cv_evidence'][:1]
     return {'skill_id': identifier, 'level': level, 'assumed': True,
-        'rationale': ('Used in this work, but nothing shows the person understands it, so basic understanding is assumed.' if described
+        'rationale': ('Described use supports an assumed level of basic understanding.' if described
                       else 'Only named, with no described use.'),
         'evidence': [{'id': e['source_id'], 'excerpt': e['text'], 'location': 'Your CV'} for e in first]}
 
 
 def validate_level_review(raw, sources):
-    """One entry per skill: the model's supported level under its evidence ceiling, an explicit
-    uncertain label, or the pessimistic assumption when the rating is missing or unsupported."""
     review = raw if isinstance(raw, SkillLevelReview) else SkillLevelReview.model_validate(raw)
     result = {}
     for source in sources:
@@ -126,10 +119,10 @@ def validate_level_review(raw, sources):
             if not quotes or len(quotes) != len(judged.evidence):
                 levels.append(assumed_level(source, identifier)); continue
             levels.append({'skill_id': identifier, 'level': clamp_level(judged.level, source['ceilings'][identifier]),
-                'rationale': judged.rationale,
+                'rationale': judged.rationale, 'next_step': judged.next_step, 'judged_level': judged.level,
                 'evidence': [{'id': ref.source_id, 'excerpt': ref.quote,
                               'location': 'Your review answer' if ref.source_id.startswith('answer:') else 'Your CV'} for ref in quotes]})
-        result[source['item_id']] = {'fingerprint': source['fingerprint'], 'levels': levels}
+        result[source['item_id']] = {'fingerprint': source['fingerprint'], 'scale': SCALE_VERSION, 'levels': levels}
     return result
 
 
@@ -159,7 +152,8 @@ def apply_skill_level_reviews(document, items):
         for claim in item.get('skill_claims', []):
             level = levels.get(claim['skill_id'])
             if level and claim['attribution'] not in EXCLUDED:
+                score = level['level']
                 claim['skill_level'] = {'rationale': level['rationale'], 'source': 'review', 'evidence': deepcopy(level['evidence']),
-                    'level': None if level['level'] is None else clamp_level(level['level'], level_ceiling(item, claim, source['model']['review_answers'] != [])),
+                    'level': score, 'next_step': next_step(score, level.get('next_step'), level.get('judged_level')),
                     'status': 'uncertain' if level['level'] is None else 'assumed' if level.get('assumed') else 'rated'}
     return items

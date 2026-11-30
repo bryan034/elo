@@ -2,11 +2,14 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { InfoTip } from '@/components/ui/workspace-ui';
-import type { CvDetail, CvItem } from './types';
+import type { SkillLevel } from '@/lib/api/assessment';
+import { skillLevelOf } from '@/features/assessment/levels';
+import { SkillLevelNote } from './skill-level-note';
+import type { CvDetail, CvItem, SkillLevelInfo } from './types';
 import '@/styles/skills.css';
 
 type Origin = 'cv' | 'add' | 'rem' | 'skip';
-type ResultSkill = { id: string; name: string; origin: Origin; itemIds: string[]; category: string; subgroup: string; note?: string };
+type ResultSkill = { id: string; name: string; origin: Origin; itemIds: string[]; category: string; subgroup: string; note?: string; canonicalId?: string | null; level?: SkillLevelInfo | null };
 type Sort = 'category' | 'origin';
 
 const ORIGIN: Record<Origin, { label: string; fallback: string }> = {
@@ -52,7 +55,7 @@ function useResults(cv: CvDetail) {
    return {
     id: skill.skill_id, name: skill.name, itemIds: sourceItems, note: review?.skill_notes[skill.skill_id],
     origin: added ? 'add' : everySourceSkipped ? 'skip' : 'cv',
-    category: groups[skill.name] ?? skill.category ?? 'Other', subgroup: subgroups[skill.name] ?? '',
+    canonicalId: skill.canonical_skill_id, category: groups[skill.name] ?? skill.category ?? 'Other', subgroup: subgroups[skill.name] ?? '', level: skill.skill_level,
    };
   });
   cv.items.filter(item => item.kind === 'skill' && item.removed && !seen.has(item.title.toLowerCase())).forEach(item => skills.push({
@@ -63,7 +66,7 @@ function useResults(cv: CvDetail) {
  }, [cv]);
 }
 
-export function ExtractedResults({ cv, onBack, children }: { cv: CvDetail; onBack: () => void; children?: React.ReactNode }) {
+export function ExtractedResults({ cv, skillLevels, onBack, children }: { cv: CvDetail; skillLevels?: SkillLevel[] | null; onBack: () => void; children?: React.ReactNode }) {
  const { skills, experiences, topicSkipped, answered, skippedCount } = useResults(cv);
  const [sort, setSort] = useState<Sort>('category');
  const [pickedId, setPickedId] = useState<string>(skills[0]?.id ?? '');
@@ -106,6 +109,7 @@ export function ExtractedResults({ cv, onBack, children }: { cv: CvDetail; onBac
      <ul>{picked.itemIds.map(id => items.get(id)).filter((item): item is CvItem => Boolean(item) && item!.kind !== 'skill').map(item => <li key={item.id}><strong>{item.title}</strong><span>{picked.origin === 'add' ? 'You described this in your review answers.' : item.description}</span></li>)}</ul>
     </div>
     <div className="results-note"><p className="results-label">In your review</p><p>{picked.note ?? ORIGIN[picked.origin].fallback}</p></div>
+    {picked.level?.level != null && <div><p className="results-label">Level</p><SkillLevelNote level={picked.level} live={skillLevelOf(skillLevels, picked)}/></div>}
    </aside>}
   </div>
   <section className="card results-experiences" aria-labelledby="results-exp-h">

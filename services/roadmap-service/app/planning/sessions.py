@@ -6,10 +6,11 @@ Editable tasks stay the saved record; nothing here is stored separately.
 import copy
 from datetime import date, timedelta
 from elo_shared.runtime import Problem, stamp
-from elo_shared.skills import normalize, resolve
+from elo_shared.skills import normalize
 from app.planning.capacity import Capacity, Placer, merge, to_minute, to_clock
 from app.planning.milestone_membership import mark_membership_review
-from app.planning.tasks import ensure_tasks, fix_slot_ids, gap_skill, requirement_ids, slot_id, validate_links
+from app.planning.practice import effective_skills, known_skills, task_gains
+from app.planning.tasks import ensure_tasks, fix_slot_ids, requirement_ids, slot_id, validate_links
 from app.schemas.roadmap import PlannerConfig
 
 STEP=15
@@ -22,23 +23,15 @@ def task_day(task,index):
     """The local date of one session, as text."""
     return str(task['anytime_date']) if index is None else str(task['schedule'][index]['date'])
 
-def effective_skills(plan,task,linked=None):
-    """Chosen skills, or the single gap the task's requirement link resolves to."""
-    if task.get('skills') is not None:return task['skills']
-    gaps={gap['id']:gap for gap in plan.get('gaps',[])}
-    return [gap_skill(plan,gaps[key]) for key in (linked or {}).get('skill_gap_ids') or [] if key in gaps]
-
 def session_views(plan,now):
-    """One row per session of every current task. Expects a plan whose assignments were just projected."""
     today=calendar(plan,now).today.isoformat()
-    projected={item['id']:item for item in plan.get('assignments',[])}
     rows=[]
     for task in ensure_tasks(plan):
         if task.get('removed'):continue
         places=[(index,str(slot['date']),slot['start_time'],slot['duration_minutes']) for index,slot in enumerate(task.get('schedule') or [])]
         if not places and task.get('anytime_date'):places=[(None,str(task['anytime_date']),None,task['estimated_minutes'])]
         source=task.get('source_assignment') or {};original=task.get('original');rating=task.get('self_rating') or {}
-        done=task['status']=='completed'
+        done=task['status']=='completed';skills=effective_skills(plan,task);gains=task_gains(plan,task)
         edited=bool(original and (original['title']!=task['title'] or original['completion_outcome']!=task['completion_outcome']))
         for index,day,start,minutes in places:
             ident=slot_id(task,index)
@@ -46,7 +39,7 @@ def session_views(plan,now):
                 'label':task.get('label'),'materials':task.get('materials') or [],'completion_criterion':task['completion_outcome'],'date':day,'start_time':start,'duration_minutes':minutes,
                 'status':'completed' if done else 'scheduled','completed_at':task.get('completed_at'),'missed':not done and day<today,
                 'origin':task.get('origin','generated'),'kind':source.get('kind') or 'study','milestone_key':task.get('milestone_key'),
-                'skills':effective_skills(plan,task,projected.get(ident)),'edited':edited,
+                'skills':skills,'skill_gains':gains,'edited':edited,
                 'original':{'title':original['title'],'completion_criterion':original['completion_outcome']} if edited else None,
                 'notes':task.get('notes'),'confidence':rating.get('confidence'),'difficulty':rating.get('difficulty'),'rated_at':rating.get('recorded_at'),
                 'moved_from_backlog':bool(task.get('backlog_moved_at')),'slots':max(len(places),1)})
@@ -67,17 +60,6 @@ def record_edit(task,previous):
     if not previous:return
     task.setdefault('history',[]).append({'at':stamp(),'event':'edited','fields':list(previous),'previous':previous})
     task['overrides']=sorted(set(task.get('overrides',[]))|set(previous))
-
-def known_skills(plan,source):
-    """Skills a task may name: this plan's gaps, then the Skills Profile as assessed and as currently saved."""
-    found={}
-    for gap in plan.get('gaps',[]):found.setdefault(normalize(gap['name']),gap_skill(plan,gap))
-    def add(name,identifier=None):
-        if name:found.setdefault(normalize(name),{'name':name[:160],'canonical_skill_id':identifier or resolve(name),'gap_id':None})
-    for item in ((plan.get('assessment') or {}).get('skill_profile') or {}).get('skills') or []:add(item.get('name'),item.get('canonical_skill_id'))
-    for record in ((source or {}).get('evidence') or {}).values():
-        if record.get('kind') in ('skill','user_declaration'):add(record.get('name'),record.get('canonical_skill_id'))
-    return found
 
 def choose_skills(plan,source,names,current=()):
     """Resolve submitted names. A skill the task already has stays valid if its source is unavailable."""
@@ -239,7 +221,7 @@ def save_session(plan,capacity,source,session_id,changes,allow_overlap=False):
     if task.get('original') and all(task['original'][name]==task[name] for name in ('title','completion_outcome')):
         task['original']=None
     if 'skills' in changes:
-        shown=effective_skills(plan,task,next((item for item in plan.get('assignments',[]) if item['id']==session_id),None))
+        shown=effective_skills(plan,task)
         chosen=choose_skills(plan,source,changes['skills'],shown)
         if chosen!=shown:
             previous['skills']=task.get('skills');task['skills']=chosen

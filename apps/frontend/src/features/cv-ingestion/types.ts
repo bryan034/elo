@@ -1,3 +1,5 @@
+import type { NextStep } from '@/lib/api/assessment';
+
 export type ReviewField = 'role' | 'responsibilities' | 'personal_contribution' | 'assistance' | 'task_scope' | 'complexity' | 'problem_solving' | 'outcome' | 'skill_use' | 'recency' | 'frequency' | 'limitations' | 'replication_confidence' | 'self_rating';
 export type ReviewFact = {field: ReviewField; skill_name: string | null; attribution?: 'personal' | 'shared' | 'team' | 'observed' | 'denied' | 'unknown' | null; status: 'supported' | 'partial' | 'unknown' | 'conflicting' | 'skipped' | 'not_applicable'; value: string | null; evidence: {source_id: string; quote: string}[]};
 export type SkillEstimate = {item_id: string; skill_name: string; level: 'insufficient_evidence' | 'guided_application' | 'independent_application' | 'complex_application'; explanation: string; evidence_refs: string[]};
@@ -7,7 +9,7 @@ export type CvPolicy = { max_file_bytes: number; formats: ('pdf' | 'docx')[]; ma
 export type Evidence = { id: string; excerpt: string; location: string };
 export type Attribution = 'personal' | 'team' | 'observed' | 'denied' | 'unknown';
 export type Assistance = 'independent' | 'assisted' | 'supervised' | 'unknown';
-export type SkillLevelInfo = {level: number | null; status: 'rated' | 'assumed' | 'uncertain'; rationale: string; source: 'cv' | 'review'; evidence: Evidence[]};
+export type SkillLevelInfo = {level: number | null; status: 'rated' | 'assumed' | 'uncertain'; rationale: string; source: 'cv' | 'review'; evidence: Evidence[]; next_step?: NextStep | null};
 export type SkillSource = { skill_level?: SkillLevelInfo | null; item_id: string; evidence_type: string; explicit: boolean; support_uncertain: boolean; attribution: Attribution; assistance: Assistance; proficiency: string | null; experience_months: number | null; evidence: Evidence[] };
 export type InterpretationClaim = { skill_level?: number | null; skill_level_rationale?: string | null; skill_id: string; name: string; attribution: Attribution; assistance: Assistance; proficiency: string | null; experience_months: number | null; evidence_excerpt: string | null; changed_fields: string[] };
 export type Interpretation = { review_evidence?: ReviewFact[]; claims: InterpretationClaim[]; remaining_uncertainties: string[]; resolved_uncertainties: string[]; summary: string; metadata: { provider: string; model: string; prompt_version: string; schema_version: string } };

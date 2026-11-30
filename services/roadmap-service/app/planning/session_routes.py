@@ -65,7 +65,7 @@ def register_session_routes(app,mutate):
 
     @app.post(prefix+'/save',response_model=Workspace)
     async def save(body:SaveSession,request:Request,account=Depends(authenticated)):
-        """Save a task's details in one step. Notes and ratings never change status or assessed skills."""
+        """Save a task's details in one step. Notes and ratings never change status or skill levels."""
         def apply(row,source):
             plan=active(row);ensure_tasks(plan);project_assignments(plan)
             save_session(plan,calendar(plan,app.state.clock()),source,body.session_id,

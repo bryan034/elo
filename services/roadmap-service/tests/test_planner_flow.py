@@ -47,7 +47,8 @@ def week_draft(tasks=(),**changes):
     return {'summary':'This week builds on what you finished.','tasks':[{'key':t['key'],'milestone_key':t['milestone_key'],'title':t['title'],'label':t.get('label') or 'Synthetic project',
         'description':t.get('description') or '1. Implement the endpoint using the project conventions.\n2. Run its tests and fix failures.\n3. Save the passing result.',
         'instructions':t.get('task') or t['instructions'],'completion_outcome':t.get('completion_criterion') or t['completion_outcome'],
-        'duration_minutes':t['duration_minutes'],'kind':t.get('kind','study'),'gap_id':t.get('gap_id'),'materials':t.get('materials',[])} for t in tasks],'carryover':[],'objective_changes':[],**changes}
+        'duration_minutes':t['duration_minutes'],'kind':t.get('kind','study'),'gap_id':t.get('gap_id'),'materials':t.get('materials',[]),
+        'skill_gains':t.get('skill_gains',[] if t.get('kind')=='diagnostic' else [{'skill':'Python','points':0.1}])} for t in tasks],'carryover':[],'objective_changes':[],**changes}
 class Scripted:
     """Returns each supplied outline once. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
     configured=True

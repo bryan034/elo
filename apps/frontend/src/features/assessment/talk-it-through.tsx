@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { FreeTimes, Workspace } from '@/features/roadmap/types';
-import { reevaluateSkill, skillChat, skillChatHistory, type SkillChatEntry, type SkillChatReply } from '@/lib/api/assessment';
+import { reevaluateSkill, skillChat, skillChatHistory, type NextStep, type SkillChatEntry, type SkillChatReply } from '@/lib/api/assessment';
 import { cvApi } from '@/lib/api/cv';
 import { roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
@@ -10,11 +10,13 @@ import { errorText } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
 import { HelperComposer, HelperHeader, HelperOpening, HelperStatus } from '@/components/ui/helper-chat';
 import { announceInputsChanged, type Comparison } from './comparison';
-import { levelText } from './levels';
+import { formatLevel, levelText } from './levels';
+import { NextStepNote } from './next-step';
 
 export type TalkSkill = {
  key: string; name: string; canonicalId?: string | null;
  level: number | null; target: number | null; estimated?: boolean;
+ nextStep?: NextStep | null; practicePoints?: number; assessedLevel?: number | null;
  meaning?: string | null;
  sources?: string[];
  note?: string | null;
@@ -29,10 +31,11 @@ type Message = { id: number; kind: 'elo' | 'me' | 'task' | 'alert' | 'result' | 
 type Reply = { label: string; solid?: boolean; href?: string; run?: () => void; retry?: boolean };
 
 const words = (value: string) => value.trim().split(/\s+/).filter(Boolean);
-export function ratingReason(skill: Pick<TalkSkill, 'name' | 'level' | 'sources' | 'note' | 'estimated'>) {
+export function ratingReason(skill: Pick<TalkSkill, 'name' | 'level' | 'sources' | 'note' | 'estimated' | 'assessedLevel'>) {
  if (skill.note && words(skill.note).length < 20) return skill.note;
  if (skill.level == null) return 'I couldn’t find enough in your CV to rate this.';
- const base = `${skill.estimated ? 'Estimated at' : 'Rated'} ${skill.level} out of 10 based on`, sources = (skill.sources ?? []).filter(Boolean);
+ if (skill.assessedLevel === null) return 'Completing roadmap tasks gave you a starting level.';
+ const base = `${skill.estimated ? 'Estimated at' : 'Rated'} ${formatLevel(skill.assessedLevel ?? skill.level)} out of 10 based on`, sources = (skill.sources ?? []).filter(Boolean);
  if (!sources.length) return `${base} your CV and review answers.`;
  const room = 19 - words(base).length;
  const both = sources.length > 1 ? `${sources[0]} and ${sources[1]}` : '';
@@ -40,14 +43,15 @@ export function ratingReason(skill: Pick<TalkSkill, 'name' | 'level' | 'sources'
  return `${base} ${named}.`;
 }
 const taskTitle = (value: string) => value.trim().split(/\s+/).slice(0, 19).join(' ').slice(0, 160);
+const levelName = (level: number | null) => level == null ? 'Not rated' : formatLevel(level);
 const levelChange = (name: string, before: number | null, after: number | null) =>
- before === after ? `${name}: stays at ${after ?? 'Not rated'}` : `${name}: ${before ?? 'Not rated'} → ${after ?? 'Not rated'}`;
+ before === after ? `${name}: stays at ${levelName(after)}` : `${name}: ${levelName(before)} → ${levelName(after)}`;
 function savedMessages(name: string, turns: SkillChatEntry[]): Message[] {
  return turns.flatMap((turn, index): Message[] => {
   const id = -(turns.length - index) * 3;
   if (turn.role === 'person') return [{ id, kind: 'me', body: turn.text }];
   if (turn.level) return [{ id, kind: 'result', body: levelChange(name, turn.level.before, turn.level.after) }, { id: id + 1, kind: 'elo', body: turn.text }];
-  return [{ id, kind: 'elo', body: turn.text }, ...(turn.evidence ? [{ id: id + 1, kind: 'result' as const, body: `Your experience: “${turn.evidence}”` }] : [])];
+  return [{ id, kind: 'elo', body: turn.text }, ...(turn.evidence ? [{ id: id + 1, kind: 'result' as const, body: `You shared: “${turn.evidence}”` }] : [])];
  });
 }
 
@@ -196,15 +200,10 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
  }
  return <>
   <div className="ws-msgs" ref={list} aria-live="polite">
-   <HelperOpening title={skill.level == null ? `Why isn’t ${skill.name} rated?` : `Why is ${skill.name} ${skill.estimated ? 'estimated at' : 'rated'} ${skill.level} out of 10?`}>
-    <p>{ratingReason(skill)}{skill.target != null ? ` Target: ${skill.target}.` : ''}</p>
-    <p>Without clear evidence, elo assumes you had guidance.</p>
-    <p><b>Ask me why</b>, or tell me about:</p>
-    <ul>
-     <li>Projects not on your CV</li>
-     <li>What you did unguided</li>
-     <li>How confident you feel</li>
-    </ul>
+   <HelperOpening title={skill.level == null ? `Why isn’t ${skill.name} rated?` : `Why is ${skill.name} ${skill.estimated ? 'estimated at' : 'rated'} ${formatLevel(skill.level)} out of 10?`}>
+    <p>{ratingReason(skill)}{skill.target != null ? ` Target: ${formatLevel(skill.target)}.` : ''}</p>
+    <NextStepNote step={skill.nextStep} points={skill.practicePoints}/>
+    <p><b>Ask me why</b>, or explain what you understand about {skill.name} in your own words.</p>
    </HelperOpening>
    {past === null && <div className="ws-m result" role="status"><span className="ws-spin" aria-hidden="true"/>Loading your conversation…</div>}
    {[...(past ?? []), ...messages].map(message => message.kind === 'result'
@@ -217,7 +216,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
    : <button key={reply.label} type="button" className={`ws-reply${reply.solid ? ' solid' : ''}`} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</div>}
   <form className="ws-composer" onSubmit={submit}>
    <HelperComposer hint="Everything you add stays yours to change." canSend={!!draft.trim() && !busy}>
-    <textarea ref={input} rows={3} maxLength={1800} value={draft} disabled={busy} aria-label="Your message" placeholder="Ask why, or tell me about your experience…" onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
+    <textarea ref={input} rows={3} maxLength={1800} value={draft} disabled={busy} aria-label="Your message" placeholder="Ask why, or explain what you know…" onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
    </HelperComposer>
   </form>
  </>;

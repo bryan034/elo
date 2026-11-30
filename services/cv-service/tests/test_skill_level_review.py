@@ -1,6 +1,7 @@
 """Review-time skill levels: rated by the model per skill, including skipped topics, from conclusive evidence."""
 import time
 import pytest
+from elo_shared.competence_scale import SCALE_VERSION
 from app.domain.service import detail
 from app.domain.skill_levels import apply_skill_level_reviews, coverage, pending_sources, ratable, rating_failure, rating_ready, review_source, validate_level_review
 from tests.test_cv_interview import send, start_two_topics
@@ -63,10 +64,10 @@ def test_supported_rating_is_kept_from_an_answer_or_the_cv():
     rating(evidence=[{'source_id': 'answer:q1', 'quote': 'I am a world expert'}]),
     rating(evidence=[{'source_id': 'zz', 'quote': 'fixed production failures'}]),
 ])
-def test_missing_or_unsupported_rating_assumes_the_worst(bad):
+def test_missing_or_unsupported_rating_assumes_basic_described_use(bad):
     source = review_source(document(), item())
     stored = validate_level_review({'levels': [bad]}, [source])['item-1']
-    assert [(l['skill_id'], l['level'], l.get('assumed')) for l in stored['levels']] == [('skill:python', 2, True)]
+    assert [(l['skill_id'], l['level'], l.get('assumed')) for l in stored['levels']] == [('skill:python', 3, True)]
     assert stored['levels'][0]['evidence'][0]['id'] == 'b1'
     assert pending_sources(document(skill_level_reviews={'item-1': stored}), [item()]) == []
 
@@ -84,7 +85,7 @@ def test_model_level_cannot_exceed_the_evidence_ceiling():
     unexplained = item(skill_claims=[{'skill_id': 'skill:python', 'name': 'Python', 'attribution': 'personal', 'assistance': 'independent'}])
     source = review_source(document(clarifications=[]), unexplained)
     from_cv = rating(level=9, evidence=[{'source_id': 'b1', 'quote': 'ran a Python pipeline alone'}])
-    assert validate_level_review({'levels': [from_cv]}, [source])['item-1']['levels'][0]['level'] == 3
+    assert validate_level_review({'levels': [from_cv]}, [source])['item-1']['levels'][0]['level'] == 6
     explained = review_source(document(), unexplained)
     assert validate_level_review({'levels': [rating(level=9)]}, [explained])['item-1']['levels'][0]['level'] == 9
 
@@ -106,6 +107,21 @@ def test_review_applies_only_while_its_evidence_is_unchanged():
     changed = item(description='Helped a little with a Python pipeline.')
     assert 'skill_level' not in apply_skill_level_reviews(saved, [changed])[0]['skill_claims'][0]
     assert len(pending_sources(saved, [changed])) == 1
+
+
+def test_older_grade_remains_visible_until_the_scheduler_replaces_it():
+    source = review_source(document(), item())
+    legacy = validate_level_review({'levels': [rating()]}, [source])['item-1']
+    del legacy['scale']
+    saved = document(skill_level_reviews={'item-1': legacy})
+    assert pending_sources(saved, [item()]) == [source]
+    assert apply_skill_level_reviews(saved, [item()])[0]['skill_claims'][0]['skill_level']['level'] == 7
+    message = 'Explain how closures retain access to variables in an enclosing scope.'
+    saved['skill_level_reviews'] = validate_level_review({'levels': [rating(level=7.4, next_step=message)]}, [source])
+    assert saved['skill_level_reviews']['item-1']['scale'] == SCALE_VERSION
+    assert pending_sources(saved, [item()]) == []
+    level = apply_skill_level_reviews(saved, [item()])[0]['skill_claims'][0]['skill_level']
+    assert level['level'] == 7.4 and level['next_step'] == {'level': 8, 'message': message}
 
 
 class Rater:
@@ -132,9 +148,13 @@ def test_skipped_topics_are_rated_from_the_cv(harness):
     assert rater.calls[0]['sources'][0]['review_status'] == 'deferred'
     view = detail(stored)
     claims = next(i for i in view['items'] if i['id'] == first)['skill_claims']
-    assert {c['skill_level']['level'] for c in claims} == {3}
+    assert {c['skill_level']['level'] for c in claims} == {6}
     assert all(c['skill_level']['source'] == 'review' for c in claims)
-    assert next(s for s in view['skills'] if s['name'] == 'Python')['skill_level']['level'] == 3
+    assert next(s for s in view['skills'] if s['name'] == 'Python')['skill_level']['level'] == 6
+    listed = client.get('/api/v1/cv/skills', params={'cv_id': cv['id']})
+    assert listed.status_code == 200
+    python = next(skill for skill in listed.json()['skills'] if skill['name'] == 'Python')
+    assert python['level']['level'] == 6 and python['level']['next_step']['level'] == 7
     assert stored['effective_version'] == cv['effective_version']
     chat = send(client, chat, 'Skip all remaining topics.', command='skip_remaining', item_id=None)
     stored = stored_when(app, cv, lambda d: len(d.get('skill_level_reviews') or {}) == 2
@@ -189,7 +209,8 @@ def test_completed_review_projects_fallback_without_overwriting_a_supported_leve
     stored = document(effective_version=2, profile_reviewed_effective_version=2)
     projected = apply_skill_level_reviews(stored, [source_item])
     level = projected[0]['skill_claims'][0]['skill_level']
-    assert level['level'] == 2 and 'assumed' in level['rationale']
+    assert level['level'] == 3 and 'assumed' in level['rationale']
+    assert level['next_step']['level'] == 4
     assert 'skill_level_reviews' not in stored
     assert pending_sources(stored, projected)
     supported = item()

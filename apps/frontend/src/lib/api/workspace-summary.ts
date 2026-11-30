@@ -5,7 +5,7 @@ import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import type { Workspace } from '@/features/roadmap/types';
 import { groupSkills } from '@/lib/skill-groups';
 import { careerApi, type CurrentGoal } from './career';
-import { skillRatings, ratingKey } from './assessment';
+import { skillRatings, ratingKey, type NextStep } from './assessment';
 import { cvApi } from './cv';
 import { listApplications } from './jobs';
 import { roadmapApi } from './roadmap';
@@ -36,8 +36,8 @@ export function useSection<T>(load: (token: string, signal: AbortSignal) => Prom
 
 export const loadGoal = (token: string, signal: AbortSignal) => careerApi<CurrentGoal>('/goals/current', token, { signal });
 
-export type ProfileLevel = { name: string; canonicalId?: string | null; level: number };
-export type SkillsSummary = { reviewNeeded?: boolean; total: number; experiences: number; levels?: ProfileLevel[]; skills?: { name: string; canonicalId?: string | null; level: number | null }[]; groups: { name: string; count: number; skills: string[] }[] };
+export type ProfileLevel = { name: string; canonicalId?: string | null; level: number; nextStep?: NextStep | null };
+export type SkillsSummary = { reviewNeeded?: boolean; total: number; experiences: number; levels?: ProfileLevel[]; skills?: (Omit<ProfileLevel, 'level'> & { level: number | null })[]; groups: { name: string; count: number; skills: string[] }[] };
 export async function loadSkills(token: string, signal: AbortSignal): Promise<SkillsSummary> {
  const [profile, merged, ratings] = await Promise.all([cvApi.skillsProfile(token, signal), cvApi.skills(token, signal),
   skillRatings(token, signal).catch(() => null)]);
@@ -46,7 +46,7 @@ export async function loadSkills(token: string, signal: AbortSignal): Promise<Sk
  const groups = groupSkills(skills, skill => skill.name, skillCardGroups(merged));
  const experiences = (cv ? cv.items.filter(item => !item.removed && item.kind !== 'skill').length : 0) + profile.entries.length;
  const own = new Map((ratings?.ratings ?? []).map(rating => [rating.key, rating.score]));
- const all = skills.map(skill => ({ name: skill.name, canonicalId: skill.canonicalId, level: skill.ownLevel?.level ?? own.get(ratingKey(skill)) ?? null }));
+ const all = skills.map(skill => ({ name: skill.name, canonicalId: skill.canonicalId, level: skill.ownLevel?.level ?? own.get(ratingKey(skill)) ?? null, nextStep: skill.ownLevel?.next_step }));
  const levels = all.flatMap((skill): ProfileLevel[] => skill.level == null ? [] : [{ ...skill, level: skill.level }]);
  return { levels, skills: all, reviewNeeded: Boolean(cv && cv.profile_reviewed_effective_version !== cv.effective_version), total: skills.length, experiences, groups: groups.map(group => ({ name: group.name, count: group.items.length, skills: group.items.map(skill => skill.name) })) };
 }

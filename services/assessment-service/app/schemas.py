@@ -1,7 +1,8 @@
 from typing import Annotated, Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model, model_validator
 from elo_shared.skill_groups import GROUP_NAMES
+from elo_shared.skills import normalize
 
 Text=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=2000)]
 class Contract(BaseModel):
@@ -23,7 +24,7 @@ class Interpreted(Contract):
     recommendation:Text|None=None
     mapping_method:Literal['canonical','semantic','unresolved']
     mapping_reason:Text
-    demonstrated_level:int|None=Field(default=None,ge=1,le=10)
+    demonstrated_level:float|None=Field(default=None,ge=1,le=10)
     required_level:int|None=Field(default=None,ge=1,le=10)
     score_explanation:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None
 class Batch(Contract):
@@ -50,20 +51,30 @@ class SkillJudgement(Contract):
     category:Category
     subcategory:Label|None=None
     relevance:Relevance
-    competence_score:int|None=Field(default=None,ge=0,le=10)
+    competence_score:float|None=Field(default=None,ge=0,le=10)
     required_score:int|None=Field(default=None,ge=0,le=10)
     explanation:Short
+    next_step:str|None=Field(default=None,max_length=300)
     evidence_refs:list[str]=Field(default_factory=list,max_length=20)
     requirement_refs:list[str]=Field(default_factory=list,max_length=10)
 class SkillBatch(Contract):
     skills:list[SkillJudgement]=Field(min_length=1,max_length=15)
-class EvaluatedSkill(Contract):
+class NextStep(Contract):
+    """What reaching the next whole level expects the person to understand."""
+    level:int
+    message:str
+class Practised(Contract):
+    """The judged level before the points of completed roadmap tasks, those points, and what the next level expects."""
+    assessed_score:float|None=None
+    practice_points:float=0
+    next_step:NextStep|None=None
+class EvaluatedSkill(Practised):
     name:str
     canonical_skill_id:str|None=None
     category:Category
     subcategory:str|None=None
     relevance:Relevance
-    competence_score:int|None=None
+    competence_score:float|None=None
     required_score:int|None=None
     explanation:str
     evidence_refs:list[str]
@@ -91,7 +102,7 @@ class InputVersions(Contract):
     research_version:int|None
     research_coverage:Literal['available','no_findings','unavailable','stale','partial']
     registry_version:str
-class Outcome(Contract):
+class Outcome(Practised):
     model_config=ConfigDict(extra='allow')
     ref:str
     kind:Literal['job_skill','interview_preparation','constraint']
@@ -137,6 +148,15 @@ class EvaluationStatus(Contract):
     completeness:Literal['complete','partial']|None=None
     evaluated_at:str|None=None
     reasons:list[str]=Field(default_factory=list)
+class SkillLevelView(Contract):
+    """One skill's level with practice points, and the level the goal targets for it."""
+    name:str
+    canonical_skill_id:str|None=None
+    level:float|None=None
+    assessed_level:float|None=None
+    practice_points:float=0
+    next_step:NextStep|None=None
+    target:float|None=None
 class Context(Contract):
     evaluation:EvaluationStatus
     ready:bool
@@ -149,6 +169,8 @@ class Context(Contract):
     evidence:dict[str,dict]|None=None
     cv_reviewed:bool|None=None
     research_pending:bool|None=None
+    practice_digest:str|None=None
+    skill_levels:list[SkillLevelView]|None=None
     model_available:bool
 class Current(Contract):
     evaluation:EvaluationStatus
@@ -196,10 +218,10 @@ class SkillChatReply(Contract):
     reply:str
     evidence:str|None
 class SkillLevelChange(Contract):
-    before:int|None
-    after:int|None
+    before:float|None
+    after:float|None
 class SkillChatEntry(Contract):
-    """A saved turn. `evidence` is experience elo offered to save; `level` marks elo's re-judgement of the skill."""
+    """A saved turn. `evidence` is an account or explanation elo offered to save; `level` marks elo's re-judgement of the skill."""
     role:Literal['person','elo']
     text:str
     evidence:str|None=None
@@ -208,6 +230,25 @@ class SkillChatEntry(Contract):
 class SkillChatHistory(Contract):
     """The newest saved turns of one skill's Skills Helper conversation, oldest first."""
     turns:list[SkillChatEntry]
+
+class PractisedSkill(Contract):
+    """The points one skill earned from completed roadmap tasks."""
+    name:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]
+    canonical_skill_id:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]|None=None
+    points:float=Field(strict=True,gt=0,le=1000)
+    completed_tasks:int=Field(strict=True,ge=1)
+class SkillPracticeInput(Contract):
+    """The owner's whole set of practised skills. `expected_digest` is the digest of the set it replaces, null for none."""
+    expected_digest:str|None=Field(max_length=64)
+    skills:list[PractisedSkill]=Field(max_length=300)
+
+    @model_validator(mode='after')
+    def one_entry_per_skill(self):
+        keys=[skill.canonical_skill_id or normalize(skill.name) for skill in self.skills]
+        if len(keys)!=len(set(keys)):raise ValueError('Send each skill once.')
+        return self
+class SkillPracticeSaved(Contract):
+    digest:str|None
 
 class DashboardSource(Contract):
     evaluation:EvaluationStatus

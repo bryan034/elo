@@ -92,7 +92,7 @@ export function MilestonesView({ context, planner }: { context: ViewContext; pla
       </div>
      </section>;
     })}
-    <p className="rv-note" style={{ margin: '2px 4px 0' }}>Dates after this week are projections. Finishing sessions records progress, not proficiency.</p>
+    <p className="rv-note" style={{ margin: '2px 4px 0' }}>Dates after this week are projections. Finishing a task adds its points to your skill levels.</p>
    </div>
    <aside className="rv-rail" aria-label="Outcome and skills">
     <section className="rv-card" aria-labelledby="reach-h">

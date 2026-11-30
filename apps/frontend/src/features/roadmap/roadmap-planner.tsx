@@ -5,7 +5,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { roadmapApi, RoadmapError } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
-import { useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
+import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
@@ -34,6 +34,8 @@ export function RoadmapPlanner() {
 function workspacePath() {
  try { return `/workspace?time_zone=${encodeURIComponent(deviceTimeZone())}`; } catch { return '/workspace'; }
 }
+const TASK_STATUS_PATH = '/planner/tasks/status';
+
 function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [workspace, setWorkspace] = useState<Workspace | null>(null);
  const profileSkills = useSection(loadSkills, token);
@@ -47,7 +49,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const mounted = useRef(true); const latest = useRef<Workspace | null>(null); const sequence = useRef(0);
  const pendingRef = useRef<MessageRequest | null>(null);
  const unknownMutation = useRef<{ path: string; body: unknown; method?: 'PATCH' } | null>(null); const [unknown, setUnknown] = useState(false);
- const idle = useRef(false);
+ const idle = useRef(false); const ownChange = useRef(false);
 
  const settings = useSettingsDraft(workspace, token);
  const [autosave, setAutosave] = useState<AutosaveState>('idle');
@@ -76,7 +78,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   return () => { window.removeEventListener('focus', refresh); clearInterval(timer); };
  }, []);
  useEffect(() => {
-  const refresh = () => { if (!saving.current) void load(); };
+  const refresh = () => { if (!saving.current && !ownChange.current) void load(); };
   window.addEventListener(COMPARISON_REFRESH, refresh);
   return () => window.removeEventListener(COMPARISON_REFRESH, refresh);
  }, []);
@@ -157,7 +159,15 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   unknownMutation.current = call; setBusy(true); setError(''); sequence.current++;
   try {
    const value = await roadmapApi<Workspace | Pick<Workspace, 'version' | 'operation'>>(call.path, token, call.body, undefined, call.method ? { method: call.method } : undefined);
-   if (mounted.current) { unknownMutation.current = null; setUnknown(false); if ('messages' in value) receive(value); else await load(); }
+   if (mounted.current) {
+    unknownMutation.current = null; setUnknown(false);
+    if ('messages' in value) receive(value); else await load();
+    if (call.path === TASK_STATUS_PATH) {
+     ownChange.current = true;
+     announceInputsChanged();
+     ownChange.current = false;
+    }
+   }
    return true;
   } catch (failure) {
    if (mounted.current) { setError(explanation(failure)); const uncertain = !(failure instanceof RoadmapError) || failure.status >= 500; setUnknown(uncertain); if (!uncertain) unknownMutation.current = null; }
@@ -209,7 +219,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const updates = (sourceChanged ? 1 : 0) + signals.length + (context.availability === 'unavailable' ? 1 : 0);
  const goalName = context.goal ? [context.goal.role, context.goal.company].filter(Boolean).join(' · ') : plan?.assessment.role || 'Your goal';
  const actions: RoadmapActions = {
-  setDone: (session, done) => change('/planner/tasks/status', { task_id: session.task_id, status: done ? 'completed' : 'not_started' }),
+  setDone: (session, done) => change(TASK_STATUS_PATH, { task_id: session.task_id, status: done ? 'completed' : 'not_started' }),
   saveSession: (id, changes, allowOverlap) => change('/planner/sessions/save', { session_id: id, changes, allow_overlap: allowOverlap }),
   addSession: (session, allowOverlap) => change('/planner/sessions/add', { session, allow_overlap: allowOverlap }),
   move: moves => change('/planner/sessions/move', { moves }),

@@ -625,6 +625,22 @@
           "description": "Chosen skills; null derives them from the task's requirement links.",
           "title": "Skills"
         },
+        "skill_gains": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TaskSkillGain"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The planned points of each skill this task improves; null uses a default from its length.",
+          "title": "Skill Gains"
+        },
         "anytime_date": {
           "anyOf": [
             {
@@ -2395,6 +2411,54 @@
         "name"
       ],
       "title": "TaskSkill",
+      "type": "object"
+    },
+    "TaskSkillGain": {
+      "additionalProperties": false,
+      "description": "A skill a task improves, and the points completing it adds to the person's 1-10 level.",
+      "properties": {
+        "name": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "canonical_skill_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canonical Skill Id"
+        },
+        "gap_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gap Id"
+        },
+        "points": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Points",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "points"
+      ],
+      "title": "TaskSkillGain",
       "type": "object"
     },
     "TextBlock": {

@@ -42,6 +42,9 @@ class TaskSkill(Contract):
     name:Title
     canonical_skill_id:str|None=None
     gap_id:str|None=None
+class TaskSkillGain(TaskSkill):
+    """A skill a task improves, and the points completing it adds to the person's 1-10 level."""
+    points:float=Field(ge=0,le=1)
 class TaskOriginal(Contract):
     """The generated wording kept when the user rewrites a task, so it can be restored."""
     title:str
@@ -180,6 +183,7 @@ class EditableTask(Contract):
     overrides:list[str]=Field(default_factory=list)
     source_assignment:SourceAssignment|None=None
     skills:list[TaskSkill]|None=Field(default=None,description='Chosen skills; null derives them from the task\'s requirement links.')
+    skill_gains:list[TaskSkillGain]|None=Field(default=None,description='The planned points of each skill this task improves; null uses a default from its length.')
     anytime_date:date|None=Field(default=None,description='The day of a task without a set time; its schedule is then empty.')
     original:TaskOriginal|None=None
     self_rating:SelfRating|None=None

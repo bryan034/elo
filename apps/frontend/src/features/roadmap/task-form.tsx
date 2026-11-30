@@ -2,6 +2,7 @@
 import { useId, useState, type KeyboardEvent } from 'react';
 import { NotesEditor } from './notes-editor';
 import { clashWith, nextFree, shortLength, timeRange, toClock, toMinutes } from './roadmap-day';
+import { TaskGains } from './skill-gains';
 import type { NewSession, NotesDocument, PlannerConfig, Session, SessionChanges } from './types';
 
 export type TaskDraft = { title: string; doneWhen: string; skills: string[]; time: string | null; minutes: number; notes: NotesDocument; confidence: number | null; difficulty: number | null };
@@ -114,6 +115,7 @@ export function TaskForm({ mode, draft, base, session, date, where, others, conf
   <div><label htmlFor={`${id}-done`} className="rv-flab">Done when</label><textarea id={`${id}-done`} className="rv-input" maxLength={4000} placeholder="How you’ll know it’s finished, e.g. the tests pass" value={draft.doneWhen} onChange={event => onChange({ doneWhen: event.target.value })} />
    {reworded && <p className="rv-note" style={{ marginTop: 4, fontSize: 12 }}>You’ve changed elo’s wording for this task. <button type="button" className="rv-link" style={{ fontSize: 12 }} onClick={() => onChange({ title: original!.title, doneWhen: original!.completion_criterion })}>Restore elo’s version</button></p>}</div>
   <SkillPicker id={`${id}-skill`} value={draft.skills} catalog={catalog} onChange={skills => onChange({ skills })} />
+  {mode === 'edit' && same(draft.skills, base.skills) && <TaskGains gains={session?.skill_gains} />}
   <div><span className="rv-flab" id={`${id}-when`}>When</span>
    <div className="rv-chips" role="group" aria-labelledby={`${id}-when`}>
     <button type="button" className="rv-opt" aria-pressed={!custom && draft.time === null} onClick={() => { setCustom(false); onChange({ time: null }); }}>Anytime</button>
@@ -131,7 +133,7 @@ export function TaskForm({ mode, draft, base, session, date, where, others, conf
   {mode === 'edit' && <>
    <Scale label="How confident are you that you could do this again on your own?" value={draft.confidence} low="Not yet" high="Completely" onChange={confidence => onChange({ confidence })} />
    <Scale label="How difficult was it?" value={draft.difficulty} low="Very easy" high="Very hard" onChange={difficulty => onChange({ difficulty })} />
-   <p className="rv-note" style={{ fontSize: 12 }}>Your ratings and notes are for you. They don’t change your assessed skills.</p>
+   <p className="rv-note" style={{ fontSize: 12 }}>Your ratings and notes are for you. They don’t change your skill levels. Finishing the task does.</p>
   </>}
   {problem && <p role="alert" className="rv-clash">{problem}</p>}
   <div className="rv-det-foot"><span role="status">{status}</span><button className="rv-btn sm" type="button" onClick={onCancel}>Cancel</button><button className="rv-btn sm pri" type="button" disabled={!ready} onClick={submit}>{mode === 'new' ? 'Add task' : 'Save'}</button></div>
