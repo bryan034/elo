@@ -113,18 +113,18 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         refreshed=await context(account,tolerate_unavailable=True)
         return assessment_before_workspace if refreshed.get('availability')=='unavailable' else refreshed
 
-    def visible(row,source,time_zone=None):
+    def visible(row,source,account,time_zone=None):
         return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
             'assessment':row.get('assessment'),'operation':operation_view(row),'context':{k:v for k,v in source.items() if k!='evidence'},
             'stale':bool(row.get('active') and source.get('input_hash') and row['active']['assessment_hash']!=source['input_hash']),
-            'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone)}
+            'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium')}
 
     @app.get('/api/v1/roadmaps/workspace',response_model=Workspace)
     async def workspace(request:Request,time_zone:str|None=None,account=Depends(authenticated)):
         source=await context(account,tolerate_unavailable=True)
         row=await thread(app.state.store.load,account['id'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return visible(row,await sync_saved_practice(account,row,source),time_zone)
+        return visible(row,await sync_saved_practice(account,row,source),account,time_zone)
     @app.get('/api/v1/roadmaps/progress',response_model=OperationAccepted)
     async def progress(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.progress,account['id'])
@@ -157,7 +157,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             if prior['hash']!=fingerprint:raise Problem('This request key was used for a different change.')
             source=await context(account,tolerate_unavailable=True)
             row=await thread(app.state.store.load,account['id'])
-            return visible(row,await sync_saved_practice(account,row,source))
+            return visible(row,await sync_saved_practice(account,row,source),account)
         if row.get('pending'):raise Problem('Wait for the current adviser response before applying a change.')
         if row['version']!=body.expected_version:raise Problem('Your plan changed in another session. Reload before applying the change.')
         if len(row['receipts'])>=1000:raise Problem('This workspace reached its retained-operation capacity.',413,'workspace_capacity')
@@ -176,7 +176,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             accepted['request_hash']=fingerprint
             updated['planner']['active']=await thread(app.state.store.save_result,account['id'],accepted)
         saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
-        return visible(saved,await sync_saved_practice(fresh_account,saved,fresh))
+        return visible(saved,await sync_saved_practice(fresh_account,saved,fresh),fresh_account)
 
     register_planner(app,context,mutate,worker)
 

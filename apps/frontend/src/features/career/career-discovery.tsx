@@ -6,6 +6,7 @@ import {useSearchParams} from 'next/navigation';
 import {useProfile} from '@/features/profile/profile-provider';
 import {careerApi,type CurrentGoal,type SavedReview,type ResearchSource} from '@/lib/api/career';
 import { isPremiumRequired } from '@/lib/api/premium';
+import { isGoalLimit } from '@/lib/api/career';
 import {AgentActivity,AgentMarkdown,AgentReply} from './agent-message';
 import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
@@ -31,7 +32,7 @@ function DiscoveryConversation({token}:{token:string|undefined}){
  const [sessions,setSessions]=useState<{id:string;title:string;last_message:string}[]>([]),[historyOpen,setHistoryOpen]=useState(false);
  useEffect(()=>{if(!token||!historyOpen)return;const abort=new AbortController();void careerApi<{items:typeof sessions}>('/discoveries',token,{signal:abort.signal}).then(value=>{if(!abort.signal.aborted)setSessions(value.items);}).catch(()=>{});return()=>abort.abort();},[token,historyOpen]);
  async function openHistory(id:string){if(!token)return;try{receive(await careerApi<View>(`/discoveries/${id}`,token));setHistoryOpen(false);}catch{setError('This conversation could not be loaded. Try again.');}}
- async function publishDirection(){if(!token||!view?.session)return;setBusy(true);setError('');try{const current=await careerApi<CurrentGoal>('/goals/current',token);const next=await post<View>(`/discoveries/${view.session.id}/publish`,{expected_version:view.session.version,expected_selection_version:current.selection_version});receive(next);}catch(c){if(!isPremiumRequired(c))setError('Your goal or discovery changed. Reload before trying again.');}finally{setBusy(false);}}
+ async function publishDirection(){if(!token||!view?.session)return;setBusy(true);setError('');try{const current=await careerApi<CurrentGoal>('/goals/current',token);const next=await post<View>(`/discoveries/${view.session.id}/publish`,{expected_version:view.session.version,expected_selection_version:current.selection_version});receive(next);}catch(c){if(isGoalLimit(c))setError(c.message);else if(!isPremiumRequired(c))setError('Your goal or discovery changed. Reload before trying again.');}finally{setBusy(false);}}
 
  const [introduction,setIntroduction]=useState('');
  const [view,setView]=useState<View>(),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);

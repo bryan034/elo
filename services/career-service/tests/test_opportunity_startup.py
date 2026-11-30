@@ -54,14 +54,14 @@ def test_unavailability_identifies_the_failed_gate_without_exposing_credentials(
 
 
 def test_settings_default_and_ignore_removed_environment_values(monkeypatch):
-    for name in ('TOPIC_SEARCHES','RUN_SEARCHES','CONCURRENCY','SCHEMA_REPAIRS','EVIDENCE_TOKENS','TOKEN_BUDGET','MODEL'):monkeypatch.setenv('OPPORTUNITY_'+name,'unused')
+    for name in ('TOPIC_SEARCHES','RUN_SEARCHES','CONCURRENCY','SCHEMA_REPAIRS','EVIDENCE_TOKENS','TOKEN_BUDGET','MODEL','RETRIES'):monkeypatch.setenv('OPPORTUNITY_'+name,'unused')
     assert OpportunitySettings.from_env()==OpportunitySettings()
-    assert (OpportunitySettings().timeout_seconds,OpportunitySettings().retries)==(60,1)
+    assert OpportunitySettings().timeout_seconds==60
     monkeypatch.setenv('OPPORTUNITY_TIMEOUT_SECONDS','120')
     assert OpportunitySettings.from_env().timeout_seconds==120
 
 
-@pytest.mark.parametrize('name,value',[('TIMEOUT_SECONDS','121'),('TIMEOUT_SECONDS','0'),('RETRIES','3'),('RUN_SECONDS','59')])
+@pytest.mark.parametrize('name,value',[('TIMEOUT_SECONDS','121'),('TIMEOUT_SECONDS','0'),('RUN_SECONDS','59')])
 def test_out_of_range_settings_fail_startup(monkeypatch,name,value):
     monkeypatch.setenv('OPPORTUNITY_'+name,value)
     with pytest.raises(ValueError):OpportunitySettings.from_env()

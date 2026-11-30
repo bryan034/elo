@@ -13,18 +13,18 @@ from app.main import create_app
 
 
 def settings(**values):
-    return AISettings(enabled=True,model='openai/gpt-4o-mini',api_key='synthetic',max_output_tokens=512,**values)
+    return AISettings(enabled=True,model='openai/gpt-4o-mini',api_key='synthetic',**values)
 
 
 @pytest.mark.parametrize('stage',['jd_extraction','workspace_chat','exploration'])
 def test_model_tasks_use_bounded_output(stage):
-    adapter=AIAdapter(AISettings(max_output_tokens=8192),None)
+    adapter=AIAdapter(AISettings(),None)
     request=AIInput(stage=stage,source_text='SQL required') if stage=='jd_extraction' else AIInput(
         stage=stage,context='{}',conversation=[{'role':'user','content':'Explain SQL'}])
     payload=adapter._payload(request)
     assert 'reasoning_effort' not in payload
     assert payload['model']=='openai/gpt-4o-mini'
-    assert payload['max_tokens']==(1024 if stage=='workspace_chat' else 8192)
+    assert 'max_tokens' not in payload
 
 
 @pytest.mark.parametrize('timeout,expected_calls',[(20,1),(45,2)])

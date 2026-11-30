@@ -459,6 +459,8 @@ class ConfirmedRequirement {
 }
 
 class career_state {
+    +String last_goal_month?
+    +GoalDeletionReceipt goal_deletion?
     +CvConfirmation cv_confirmation?
     +Object[] cv_confirmation_receipts
 }
@@ -935,6 +937,8 @@ class RoadmapPlannerState {
     +Object outline_active?
     +Object[] outline_history
     +String first_outline_operation? [free-plan outline limit]
+    +String first_outline_month? [Singapore calendar month]
+    +String extra_week_month? [Singapore calendar month]
     +Object week_candidate?
     +Object[] week_blocks
     +Object[] week_history

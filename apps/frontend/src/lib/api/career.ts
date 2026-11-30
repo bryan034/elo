@@ -119,3 +119,12 @@ export async function refreshWorkspace(previous:CareerWorkspace,token:string,sig
   return careerApi<CareerWorkspace>('/workspace',token,{signal});
  return {...previous,...progress};
 }
+
+export function deleteCareerGoal(token: string, goalId: string, selectionVersion: number, key: string) {
+ return careerApi<CurrentGoal>('/goals/current', token, {method: 'DELETE', headers: {'Idempotency-Key': key},
+  body: JSON.stringify({goal_id: goalId, expected_selection_version: selectionVersion})});
+}
+
+export function isGoalLimit(cause: unknown): cause is CareerApiError {
+ return cause instanceof CareerApiError && cause.code === 'career_monthly_allowance';
+}

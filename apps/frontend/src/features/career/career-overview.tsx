@@ -4,7 +4,7 @@ import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useRouter,useSearchParams} from 'next/navigation';
 import {useProfile} from '@/features/profile/profile-provider';
-import {careerApi,refreshWorkspace,type CareerWorkspace,type ReviewSkill} from '@/lib/api/career';
+import {careerApi,deleteCareerGoal,refreshWorkspace,type CareerWorkspace,type ReviewSkill} from '@/lib/api/career';
 import {useCareerSession} from './career-session';
 import {CareerGoal,pendingExtraction} from './career-goal';
 import {OpportunityIntelligence} from './opportunity-intelligence';
@@ -58,7 +58,7 @@ export function CareerGoalHome({view='skills'}:{view?:GoalView}={}){
  if(creating)return <><div className="goal-return"><Link href="/career-goal">← Back to saved goal</Link><p className="small">Your current goal stays saved until the new description is successfully extracted.</p></div><CareerGoal replacing/></>;
  if(!workspace)return <section className="page on ws-page"><h1>Career Goal</h1>{error?<><p role="alert">{error}</p><button className="btn pri" onClick={()=>setAttempt(v=>v+1)}>Retry loading goal</button></>:<PageSkeleton label="Opening your career goal…"/>}</section>;
  if(!workspace.current?.goal)return <CareerGoal/>;
- return <CareerGoalOverview view={view} workspace={workspace} loadError={error} onReload={()=>setAttempt(v=>v+1)}/>;
+ return <CareerGoalOverview view={view} workspace={workspace} loadError={error} onDeleted={()=>{setWorkspace(undefined);setAttempt(v=>v+1);}} onReload={()=>setAttempt(v=>v+1)}/>;
 }
 function originLabel(item:{correction?:string;origin?:string}){
  return item.correction==='user'||item.origin==='user_declaration'?'Your refinement':item.origin==='generated_guidance'?'AI planning suggestion':item.origin==='market_research'?'From sampled job listings':'From the job description';
@@ -213,8 +213,10 @@ function PriorityRing({skills}:{skills:ReviewSkill[]}){
 }
 const dateKinds:Record<string,string>={application_deadline:'Apply by',interview:'Interview',job_start:'Starts'};
 const tabs:{view:GoalView;href:string;label:string}[]=[{view:'skills',href:'/career-goal',label:'Skills needed'},{view:'interview',href:'/career-goal/interview',label:'Interview preparation'},{view:'role',href:'/career-goal/role',label:'About the role'}];
-export function CareerGoalOverview({workspace,loadError='',onReload,view='skills'}:{workspace:CareerWorkspace;loadError?:string;onReload:()=>void;view?:GoalView}){
- const {token}=useProfile(),router=useRouter(),session=useCareerSession();
+export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=onReload,view='skills'}:{workspace:CareerWorkspace;loadError?:string;onReload:()=>void;onDeleted?:()=>void;view?:GoalView}){
+ const {token,account}=useProfile(),router=useRouter(),session=useCareerSession();
+ const [deleting,setDeleting]=useState(false),[deleteError,setDeleteError]=useState('');
+ const deletionKey=useRef<string>(null);
  const [retrying,setRetrying]=useState(false),[retryError,setRetryError]=useState('');
  const [talking,setTalking]=useState<{key:string;mode:'talk'|'build'}|null>(null);
  const saved=workspace.current.goal!;
@@ -257,18 +259,30 @@ export function CareerGoalOverview({workspace,loadError='',onReload,view='skills
   return {key:`${talking!.key}:${talking!.mode}`,name:skill.name,canonicalId:skill.canonical_skill_id,...shown,meaning:skill.competence_target?.explanation,tasks:(skill.learning_items??[]).map(item=>({name:item.name,reason:item.reason}))};
  },[talking,goal.skills,outcomes,profileLevels,skillLevels]);
  const research=(section:'interview'|'role')=><OpportunityIntelligence key={`${goal._id}:${section}`} section={section} goalId={goal._id} goal={section==='role'?{requirements:goal.non_skill_requirements.map(item=>item.description),duties:goal.responsibilities}:undefined}/>;
+ async function removeGoal(){
+  const warning=account?.account_type==='premium'?'':' If you already set a goal this calendar month, you’ll need to wait until next month to set another.';
+  if(!token||deleting||!window.confirm(`Delete your current career goal and its chat?${warning}`))return;
+  setDeleting(true);setDeleteError('');
+  try{
+   deletionKey.current??=crypto.randomUUID();
+   await deleteCareerGoal(token,saved._id,workspace.current.selection_version,deletionKey.current);
+   session.chooseJD(null);announceInputsChanged();onDeleted();
+  }catch(cause){setDeleteError(cause instanceof Error?cause.message:'Could not delete your career goal. Try again.');}
+  finally{setDeleting(false);}
+ }
  return <section className={`page on ws-page goal-overview career-briefing${view==='role'?' is-wide':''}`}>
   <section className="ws-hero ws-goal" id="target" aria-label="Your target role">
    <div>
     <div className="ws-eyebrow">Working towards</div>
     <h1>{goal.role}</h1>
     {(facts.length>0||lateRoadmap)&&<ul className="ws-meta">{facts.map(fact=><li key={fact} className="ws-chip">{fact}</li>)}{lateRoadmap&&<li><Link className="ws-chip warn" href="/roadmap">Your roadmap ends {formatDayMonthYear(lateRoadmap)}. Match the dates</Link></li>}</ul>}
-    <div className="ws-actions"><Link className="ws-btn ghost" href="/career-goal/chat?refine=1">Refine goal</Link><button type="button" className="ws-btn ghost" onClick={()=>{session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button></div>
+    <div className="ws-actions"><Link className="ws-btn ghost" href="/career-goal/chat?refine=1">Refine goal</Link><button type="button" className="ws-btn ghost" onClick={()=>{session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button><button type="button" className="ws-btn ghost" disabled={deleting} onClick={()=>void removeGoal()}>Delete goal</button></div>
    </div>
    {view==='skills'&&<PriorityRing skills={goal.skills}/>}
   </section>
   <PageFlow current="/career-goal">Your goal decides which skills matter and what level to aim for. Change it, and your Skills Profile targets and Roadmap update to match.</PageFlow>
   <div className="ws-row"><nav className="ws-tabs" aria-label="Career goal pages">{tabs.map(tab=><Link key={tab.view} href={tab.href} className={tab.view===view?'on':undefined} aria-current={tab.view===view?'page':undefined}>{tab.label}</Link>)}</nav><span className="ws-saved">Saved automatically</span></div>
+  {deleteError&&<div className="notice" role="alert">{deleteError}</div>}
   {loadError&&<div className="notice" role="alert">{loadError} <button className="btn ghost sm" onClick={onReload}>Retry loading goal</button></div>}
   {goal.requirements_need_review&&<p className="notice">Your role context changed. Refine your goal to review which requirements still apply.</p>}
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}

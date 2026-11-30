@@ -7,10 +7,10 @@ from datetime import date, timedelta
 from uuid import NAMESPACE_URL, uuid5
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
-from elo_shared.plans import PREMIUM_REQUIRED, account_type
+from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, operation_view, stamp
 from app.planning.capacity import Capacity
-from app.planning.generator import PLAN_MAX_TOKENS, planning_assessment, set_stage
+from app.planning.generator import planning_assessment, set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.partial_outline import recover_outline
 from app.planning.placement import reservations
@@ -226,7 +226,7 @@ async def prepare_outline(app,row,account,assess,read_context,*,config=None,inst
         request={**context,'attempt':attempt}
         if errors:
             await set_stage(app,row,owner,'correcting');request.update(validation_errors=errors,previous_output=previous)
-        draft,clamped=clamp_to_start(await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS,request,max_tokens=PLAN_MAX_TOKENS),capacity,completed)
+        draft,clamped=clamp_to_start(await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS,request),capacity,completed)
         errors=validate_outline(draft,capacity,result,confirmations,completed,user_message,active,authorized_exclusions(state['outline_candidate'] or accepted),require_weeks=True)
         if not errors:break
         logging.getLogger('uvicorn.error').warning('Outline draft rejected %s',json.dumps({'operation_id':operation_id,'attempt':attempt,'codes':sorted({e['code'] for e in errors})}))
@@ -243,6 +243,8 @@ async def prepare_outline(app,row,account,assess,read_context,*,config=None,inst
     if planning_source_changed(source,fresh):raise Problem('Your evidence, goal, evaluation or availability changed. Retry with the latest inputs.',409,'inputs_changed')
     state=destination()
     if outline_generation_locked(latest,state,operation_id):raise premium_outline()
+    if not outline_generated(state):
+        state['first_outline_month']=singapore_month(app.state.clock())
     state['first_outline_operation']=state.get('first_outline_operation') or operation_id
     state['config']=config.model_dump(mode='json')
     retained={m.key for m in draft.milestones}

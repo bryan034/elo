@@ -63,10 +63,10 @@ def test_checkpoints_never_save_an_automatic_creation_preview():
     from app.planning.state import planner_state
     store=MemoryStore();seen=[]
     class Watching(Scripted):
-        async def generate(self,schema,instructions,context,max_tokens=8192):
+        async def generate(self,schema,instructions,context):
             saved=planner_state(store.load(OWNER))
             seen.append((schema.__name__,saved['outline_candidate'],saved['week_candidate']))
-            return await super().generate(schema,instructions,context,max_tokens)
+            return await super().generate(schema,instructions,context)
     with TestClient(create_app(store,Sources(),Watching([draft()]),clock=lambda:NOW)) as client:
         state,_=create(client,configure(client))
         assert state['operation']['status']=='succeeded',state['operation']

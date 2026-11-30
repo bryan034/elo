@@ -195,8 +195,7 @@ in `elo_ingestion`; manual capability declarations stay with the existing
 Profile account. Uploading a file never changes the selected CV. Choose a ready
 CV explicitly before using its versioned capability input.
 
-The Compose file uses a 10 MiB file limit and an 11 MiB gateway request limit
-to allow multipart overhead. PDF/DOCX parsing is bounded; OCR is not included.
+CV uploads accept files up to 2 MiB. The gateway allows 3 MiB for the multipart request. PDF/DOCX parsing is bounded; OCR is not included.
 Originals use the private `cv_uploads` volume for the documented retry window.
 Only structured extraction and bounded evidence are saved in MongoDB.
 
@@ -290,18 +289,15 @@ AI_ENABLED=true
 CAREER_LLM_BASE_URL=https://openrouter.ai/api/v1
 CAREER_LLM_MODEL=${OPENROUTER_MODEL}
 CAREER_LLM_RESPONSE_MODE=json_schema_strict
-CAREER_LLM_TOKEN_PARAMETER=max_tokens
 CV_LLM_BASE_URL=https://openrouter.ai/api/v1
 CV_LLM_MODEL=${OPENROUTER_MODEL}
 CV_LLM_RESPONSE_MODE=json_schema
 CV_LLM_ALLOW_HTTP=false
 ASSESSMENT_LLM_BASE_URL=https://openrouter.ai/api/v1
 ASSESSMENT_LLM_MODEL=${OPENROUTER_MODEL}
-ASSESSMENT_LLM_TOKEN_PARAMETER=max_tokens
 ASSESSMENT_LLM_ALLOW_HTTP=false
 ROADMAP_LLM_BASE_URL=https://openrouter.ai/api/v1
 ROADMAP_LLM_MODEL=${OPENROUTER_MODEL}
-ROADMAP_LLM_TOKEN_PARAMETER=max_tokens
 ROADMAP_LLM_ALLOW_HTTP=false
 ```
 
@@ -309,7 +305,6 @@ Enter your OpenRouter key only in the private file. With `AI_ENABLED=true`, Care
 
 The sample model is a starting point, not a guarantee of output quality or availability. To switch models from the OpenRouter dashboard, create an [OpenRouter preset](https://openrouter.ai/blog/tutorials/presets/) and set `OPENROUTER_MODEL=@preset/your-preset-slug` in the private file, then recreate the services once. Subsequent changes to that preset can select a different model without changing the application configuration. If you instead use a fixed model ID, change the setting and recreate the services to switch. Service-specific model values can override the shared selection. Request-level settings may override corresponding preset options. Select models/providers that support the JSON response modes used by the services; `CV_LLM_RESPONSE_MODE=json_object` is an explicit compatibility opt-out when schema decoding is unavailable. Domain validation and bounded retries still apply. Live model quality is not established by synthetic tests.
 
-The sample `openai/gpt-4o-mini` has a [16,384-token output limit](https://openrouter.ai/openai/gpt-4o-mini?tab=parameters), while Roadmap generation requests up to 24,000 tokens. Compatibility with that request has not been verified against OpenRouter; the provider could reject or truncate it. Choose a compatible model for Roadmap if needed. No provider call was made to test this setting.
 
 Configure [OpenRouter BYOK routing](https://openrouter.ai/docs/guides/overview/auth/byok) in your OpenRouter account if you want to use your own provider keys. OpenRouter can otherwise fall back to shared capacity and charge credits, depending on account and provider routing settings. Restrict other providers as needed if you intend to use only your own keys.
 
@@ -324,32 +319,21 @@ Existing deployments retain their configured providers until their private setti
 
 Keep `AI_ENABLED=true` for Career inference and configure public search independently. SDK retries are disabled; each service retains its own retry, quota, timeout and validation policy.
 
-Career, CV, Assessment and Roadmap share a per-account allowance of 250 cloud model calls per UTC day. Each dispatch, including provider and validation retries, reserves one call for the account. Failed or timed-out attempts consume the reservation. Disabled models do not consume the allowance. Set `MODEL_BUDGET_OWNER_CALLS_PER_DAY` in `infrastructure/docker/.env` to override the Compose default (0 stops cloud calls). Compose supplies the default when the variable is absent or empty. The public `.env.example` documents optional settings and is not loaded into existing private files. Legacy unit-budget and deployment-wide quota variables can be removed from private files. `CAREER_RESEARCH_SEARCHES_PER_ACCOUNT_PER_DAY` caps public searches per account per UTC day (template 80, blank = unlimited; a Brave fallback is part of the same search); a reached allowance pauses research workflows until the next UTC day (rechecked hourly) and is reported immediately in chat, with saved results still available. `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` (1–6) lowers the number of source URLs kept per search; blank keeps the built-in 6/5/3 limits for goal research and chat, Discovery and Opportunity Intelligence.
+Career, CV, Assessment and Roadmap use the provider's output limits. Elo has no daily model call or token cap for individual accounts or the deployment. Per-operation retries, timeouts, response sizes and provider quotas still apply.
 
-The counters contain hashed account IDs and reside on the `model_budget` named volume. Keep this volume mounted across restarts and replicas on the same Docker host. Enforcing one per-account allowance across independent hosts requires a coordinated ledger. Provider billing depends on the selected model and its prices. For a direct service run, point `MODEL_BUDGET_PATH` at the same writable SQLite file for all four processes.
-
+Career public research has a separate budget of 25 provider requests and 20,000 search tokens per run. Provider retries and Brave fallback requests count separately. The service reserves search tokens before dispatch. It uses provider-reported usage for OpenRouter and estimated evidence tokens for Brave. A request without verifiable usage keeps its reservation. Native search providers can include context beyond Elo's input estimate. When reported usage exceeds the reservation, Elo keeps that response and blocks further searches in the run. Later research starts with a fresh budget. `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` can lower the default source count.
 
 Career uses the OpenAI Python SDK for Chat Completions over HTTPS. Every stage defaults
 to strict JSON Schema, generated from the existing Pydantic output models. Backend
 validation still checks evidence, provenance and allowed references. To swap models,
-set base URL, model, response mode and token parameter together. Providers without
+set the base URL, model and response mode together. Providers without
 native schema support can select `json_object`, which requires validation/repair;
 Career Discovery requires `json_schema_strict` and reports `unsupported_structured_output`
-otherwise. Select `CAREER_LLM_TOKEN_PARAMETER=max_completion_tokens` for models
-requiring that parameter. SDK retries are disabled; the existing workflow owns
+otherwise. SDK retries are disabled. the existing workflow owns
 retries, deadlines and cooldowns. Requests use `AI_TIMEOUT_SECONDS=60` (maximum 60).
 No model credentials reach the frontend.
 
-JD input allows 8,000 characters. Every model stage keeps its own completion safety
-cap (for example identification 4,096 and extraction 8,192 tokens);
-`AI_MAX_OUTPUT_TOKENS` is blank by default and, when set, can only lower those caps.
-`AI_CONTEXT_TOKENS` is blank by default: the full request goes to the provider, which
-enforces its own context window. A `length` finish means the output ceiling
-was reached; increasing the HTTP timeout alone does not increase that ceiling. When
-`AI_CONTEXT_TOKENS` is set, the code measures the full provider prompt, including
-instructions/schema/repair feedback, in estimated tokens and reserves output plus a
-10% context margin (minimum 1,024). Requests that do not fit fail rather than
-silently losing source text.
+JD input allows 8,000 characters. With `AI_CONTEXT_TOKENS` blank, the provider enforces its own context window. If you set the variable, Career estimates the input size, including the instructions, schema and repair feedback, and leaves a safety margin. It rejects JD input that does not fit.
 
 The gateway permits 610 seconds of upstream inactivity for model-backed Career routes.
 For model work, prefer `Prefer: respond-async` and operation polling (as the application
@@ -470,7 +454,7 @@ For Career interpretation/research, configure `AI_ENABLED`, an OpenRouter key or
 
 With the development override (`dc`), workspace pages (except the full-screen CV review and Career chat) show a **Development** strip with the signed-in account's plan (**Free** or **Premium**), a **Switch to …** button and a **Start afresh** button.
 
-**Switch to …** calls `PUT /api/v1/profile/dev/account-type` with `{"account_type": "free" | "premium"}` on the signed-in account and reloads the page. Career, CV and Roadmap read the plan from the session on every request, so the new plan's limits apply at once. Existing data is kept: switching a Premium account with several CVs back to Free keeps those CVs and only blocks new ones.
+**Switch to …** calls `PUT /api/v1/profile/dev/account-type` with `{"account_type": "free" | "premium"}` on the signed-in account and reloads the page. Career, CV and Roadmap read the plan from the session on every request, so the new plan's limits apply at once. Existing data is kept: switching a Premium account with several CVs back to Free keeps those CVs and applies the calendar-month allowance to new uploads.
 
 **Start afresh**, after confirmation, calls `POST /api/v1/<prefix>/dev/reset` on the Career, CV, Assessment, Roadmap, Jobs and Profile services. These delete the signed-in account's goal and chats, CVs and uploaded files, assessments, roadmaps, job applications, and manual skills, which also frees a Free account's one career goal, one CV and one roadmap outline so they can be tried again. The browser also forgets its pending career-goal extraction and remembered job-apply visits. The account, plan, session, onboarding answers and shared job postings stay. The routes exist only when `APP_ENV=development` (set by `compose.dev.yaml`), are not in the OpenAPI contracts, and return 404 otherwise. In-flight background work is not cancelled.
 
@@ -491,10 +475,8 @@ or inspect your environment files. Dependencies/image changes still need rebuild
 
 Rebuild the Career image once after installing the new LangGraph/checkpointer/tokenizer dependencies. Subsequent source edits use the existing Docker hot reload setup. No LangSmith account or additional database server is required.
 
-Use `AI_ENABLED=true`, a configured OpenRouter key or `CAREER_LLM_API_KEY`, and the separate `CAREER_RESEARCH_API_KEY`. Chat
-output is bounded at 1,024 tokens, interview synthesis at 2,048 and JD extraction at
-4,096; a set `AI_MAX_OUTPUT_TOKENS` can only lower these caps. `AI_TIMEOUT_SECONDS` and `AI_RETRIES` retain their task
-limits; a blank `AI_CONTEXT_TOKENS` sends requests whole. Production imposes no local token-per-minute admission limit; provider quotas and bounded requests still apply.
+Use `AI_ENABLED=true` with a configured OpenRouter key or `CAREER_LLM_API_KEY`. Configure `CAREER_RESEARCH_API_KEY` when you use Brave. `AI_TIMEOUT_SECONDS` and `AI_RETRIES` control Career inference retries and deadlines.
+
 Most model and search workflows pause on HTTP 429 using the provider's retry delay.
 Opportunity Intelligence ends that run after its one request. Saved goals and completed
 research steps remain available.
@@ -576,7 +558,6 @@ All user-configurable deployment inputs belong in the single ignored `infrastruc
 | `ROADMAP_LLM_API_KEY` | Server-only cloud credential for adviser recommendations |
 | `ASSESSMENT_LLM_MODEL`, `ROADMAP_LLM_MODEL` | Independent model identifiers; absent settings fall back to OpenRouter defaults |
 | `ASSESSMENT_LLM_BASE_URL`, `ROADMAP_LLM_BASE_URL` | Independent OpenAI-compatible HTTPS endpoints |
-| `ASSESSMENT_LLM_TOKEN_PARAMETER`, `ROADMAP_LLM_TOKEN_PARAMETER` | `max_tokens` by default; set `max_completion_tokens` for models that reject `max_tokens` |
 | `ASSESSMENT_LLM_ALLOW_HTTP`, `ROADMAP_LLM_ALLOW_HTTP` | HTTP permission for synthetic fixture providers only; also requires `APP_ENV=development` |
 
 Generate only the new database passwords locally, then paste the printed lines into `infrastructure/docker/.env`:
@@ -604,7 +585,7 @@ Rebuild using the existing Compose workflow after applying configuration. Profil
 
 For direct Python development, install `packages/elo-shared` before installing a service. Assessment and Roadmap each use their own `MONGODB_URI`/`MONGODB_DATABASE`; defaults are `elo_assessment` and `elo_roadmap`. Internal URLs are `PROFILE_SERVICE_URL`, `CV_SERVICE_URL`, `CAREER_SERVICE_URL` and `ASSESSMENT_SERVICE_URL`. The gateway exposes `/api/v1/assessments` and `/api/v1/roadmaps`; the UI stays at `/roadmap`.
 
-To use a real model for Roadmap, configure both Assessment and Roadmap, because generating a roadmap runs Assessment first. With the OpenRouter template they share `OPENROUTER_API_KEY`; CV and Career can use that same key for creating the CV and goal. For direct OpenAI, set each service's `*_LLM_BASE_URL=https://api.openai.com/v1`, its own OpenAI key and an OpenAI model; where required set `*_LLM_TOKEN_PARAMETER=max_completion_tokens`. Rebuild with `docker compose --env-file .env -f compose.yaml up --build -d assessment-service roadmap-service` from `infrastructure/docker`. Roadmap and Assessment call providers through the OpenAI Python SDK; no Google SDK is needed.
+To use a real model for Roadmap, configure both Assessment and Roadmap, because generating a roadmap runs Assessment first. With the OpenRouter template they share `OPENROUTER_API_KEY`; CV and Career can use that same key for creating the CV and goal. For direct OpenAI, set each service's `*_LLM_BASE_URL=https://api.openai.com/v1`, its own OpenAI key and an OpenAI model. Rebuild with `docker compose --env-file .env -f compose.yaml up --build -d assessment-service roadmap-service` from `infrastructure/docker`. Roadmap and Assessment call providers through the OpenAI Python SDK; no Google SDK is needed.
 
 Older extracted goals will not gain job dates automatically because their raw JDs are not retained. The adviser can discuss a user-selected preparation target; a new JD extraction can capture sourced application/interview/start wording. Existing CV skill keys and manual attachments are preserved. A null new canonical ID means unresolved mapping, not missing capability.
 

@@ -139,9 +139,7 @@ def test_cloud_calls_still_reject_an_untrusted_proxy_certificate(monkeypatch, pr
 
 
 @pytest.mark.parametrize('prefix', ['ASSESSMENT', 'ROADMAP'])
-def test_planning_service_uses_proxy_for_cloud_models(monkeypatch, tmp_path, provider_certificate, prefix):
-    from elo_shared.model_budget import budget_owner
-
+def test_planning_service_uses_proxy_for_cloud_models(monkeypatch, provider_certificate, prefix):
     class Answer(BaseModel):
         reply: str
     certificate, key = provider_certificate
@@ -154,12 +152,10 @@ def test_planning_service_uses_proxy_for_cloud_models(monkeypatch, tmp_path, pro
         monkeypatch.setenv(prefix + '_LLM_BASE_URL', 'https://provider.example.invalid/v1')
         monkeypatch.setenv(prefix + '_LLM_MODEL', 'synthetic-model')
         monkeypatch.setenv(prefix + '_LLM_API_KEY', 'synthetic-provider-key')
-        monkeypatch.setenv('MODEL_BUDGET_PATH', str(tmp_path / 'ledger.sqlite3'))
         app = application('Synthetic planning service', prefix, store=MemoryStore(), upstream=object())
 
         async def generate():
-            with budget_owner('synthetic-account'):
-                return await app.state.model.generate(Answer, 'Answer in JSON.', {})
+            return await app.state.model.generate(Answer, 'Answer in JSON.', {})
 
         with TestClient(app) as client:
             result = client.portal.call(generate)

@@ -46,7 +46,6 @@ node "Docker Compose — elo-profile" {
   }
   artifact "profile_data\nPersistent MongoDB files" as Data
   artifact "cv_uploads\nPrivate originals; expiry cleanup\n24-hour default retention" as Uploads
-  artifact "model_budget\nShared persistent daily call allowance" as Budget
 }
 
 Browser --> Gateway : Pages, assets and /api/v1 requests
@@ -71,10 +70,6 @@ Socials --> SocialsDB
 Init --> Mongo : Bootstrap service users / databases
 Mongo --> Data
 CV --> Uploads
-CV --> Budget
-Career --> Budget
-Assessment --> Budget
-Roadmap --> Budget
 CV --> Models
 Career --> Models
 Assessment --> Models
@@ -96,7 +91,6 @@ legend bottom
   Review is a scaffold: no ASGI app, Compose service or gateway route.
   Jobs builds external search links for the browser; the server does not fetch those sites.
   Public listings remain transient; saved application snapshots are private.
-  The four AI services share model_budget but keep independent provider settings.
   Synthetic tests do not establish live-model quality or deployed readiness.
   Collection / embedded schemas: sibling mongodb_*.mmd files.
   Historical PostgreSQL reference: reference/dockerised-mvp.puml (unchanged).

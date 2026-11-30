@@ -54,11 +54,11 @@ def test_openrouter_requests_use_the_openai_sdk_and_json_output(monkeypatch):
         assert request.headers['user-agent'].startswith('AsyncOpenAI/Python') and request.headers['x-stainless-lang']=='python'
         assert body['model']=='synthetic-model' and body['response_format']=={'type':'json_object'} and 'reasoning_effort' not in body
         assert 'JSON schema' in body['messages'][0]['content']
-    assert [body['max_tokens'] for _,body in requests]==[8192,24000,24000]
+    assert all({'max_tokens','max_completion_tokens'}.isdisjoint(body) for _,body in requests)
 
-def test_openai_requests_use_the_selected_token_parameter_and_json_output(monkeypatch):
+def test_openai_requests_use_json_output_without_a_token_parameter(monkeypatch):
     requests=run_flow(monkeypatch,'https://api.openai.com/v1',parameter='max_completion_tokens')
     for request,body in requests:
         assert str(request.url)=='https://api.openai.com/v1/chat/completions' and request.headers['user-agent'].startswith('AsyncOpenAI/Python')
         assert body['response_format']=={'type':'json_object'} and 'max_tokens' not in body and 'JSON schema' in body['messages'][0]['content']
-    assert requests[1][1]['max_completion_tokens']==24000
+    assert all('max_completion_tokens' not in body for _,body in requests)

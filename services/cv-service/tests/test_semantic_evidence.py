@@ -1,5 +1,4 @@
 """Synthetic semantic verdicts exercise grounding, admission and publication."""
-from dataclasses import replace
 import json
 import pytest
 from pydantic import ValidationError
@@ -178,16 +177,14 @@ def test_malformed_verdict_never_approves_evidence(harness, monkeypatch, verdict
     assert not result['error']['repair_attempted'] and len(calls) == 2
 
 
-def test_semantic_verification_uses_shared_daily_budget(harness, monkeypatch):
+def test_semantic_verification_ignores_retired_daily_budget(harness, monkeypatch):
     _, value = candidates()
     value['items'][0]['evidence'][0]['excerpt'] = 'Studied at Synthetic University.'
-    client, app, queued, calls = setup_provider(harness, monkeypatch, [value])
-    app.state.worker.model_usage.settings = replace(app.state.settings, model_calls_per_owner_per_day=1)
+    monkeypatch.setenv('CV_MODEL_CALLS_PER_OWNER_PER_DAY', '1')
+    client, app, queued, calls = setup_provider(harness, monkeypatch, [value, {'supported': [0]}])
     app.state.worker.run_once()
     result = read_result(client, queued)
-    assert result['status'] == 'failed' and result['items'] == []
-    assert result['error']['failure_category'] == 'model_admission' and len(calls) == 1
-    assert not result['error']['repair_attempted']
+    assert result['status'] == 'ready' and len(calls) == 2
 
 
 def test_semantic_verification_shares_the_operation_call_limit(harness, monkeypatch):

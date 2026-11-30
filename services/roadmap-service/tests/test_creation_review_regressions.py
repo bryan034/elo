@@ -44,8 +44,8 @@ def test_r3_availability_changed_after_week_check_prevents_automatic_activation(
             return result
     source=ChangingAvailability()
     class MarkWeek(Scripted):
-        async def generate(self,schema,instructions,context,max_tokens=8192):
-            result=await super().generate(schema,instructions,context,max_tokens)
+        async def generate(self,schema,instructions,context):
+            result=await super().generate(schema,instructions,context)
             if schema.__name__=='WeekDraft':source.week_written=True
             return result
     store=MemoryStore()

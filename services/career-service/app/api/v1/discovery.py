@@ -7,7 +7,7 @@ from app.repositories.goals import GoalError,now
 from app.schemas.goals import SaveGoal
 from pydantic import BaseModel,Field
 from app.schemas.discovery import StartDiscovery,DiscoveryMessage,ResearchDiscovery,DiscoveryView
-from app.schemas.preview import PREMIUM_RESPONSE
+from app.schemas.preview import MONTHLY_GOAL_RESPONSE
 
 from app.domain.discovery_conversation import INTRODUCTION
 
@@ -45,7 +45,7 @@ async def current(request:Request,account=Depends(owner)):
     if row is None or not row.get('messages'):result['introduction']=INTRODUCTION
     return result
 
-@router.post('',response_model=DiscoveryView,response_model_exclude_unset=True,responses=PREMIUM_RESPONSE)
+@router.post('',response_model=DiscoveryView,response_model_exclude_unset=True,responses=MONTHLY_GOAL_RESPONSE)
 async def start(body:StartDiscovery,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
     """Persist a distinct empty chat immediately; retries with the same key reuse it."""
     service=engine(request)
@@ -66,7 +66,7 @@ async def sessions(request:Request,before:str|None=None,limit:int=Query(20,ge=1,
             'last_message':(row.get('messages') or [{}])[-1].get('content',''),'updated_at':row['updated_at']} for row in rows[:limit]]
     return jsonable_encoder({'items':items,'next_cursor':rows[limit-1]['_id'] if len(rows)>limit else None})
 
-@router.post('/{session_id}/publish',response_model=DiscoveryView,response_model_exclude_unset=True,responses=PREMIUM_RESPONSE)
+@router.post('/{session_id}/publish',response_model=DiscoveryView,response_model_exclude_unset=True,responses=MONTHLY_GOAL_RESPONSE)
 async def publish(session_id:str,body:PublishDiscovery,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
     service=engine(request);row=await thread(service.get,identifier(session_id),account)
     if row.get('published_key')==key:return await view(service,row)

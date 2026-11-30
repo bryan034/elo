@@ -1,5 +1,4 @@
 """Which extraction failures retry automatically, and what the model is told about the last one."""
-from app.domain.model_usage import GLOBAL_DAILY, OWNER_DAILY
 
 REJECTED_OUTPUT = frozenset({'schema_validation', 'evidence_validation'})
 _RETRYABLE = frozenset({'timeout', 'connection_error', 'transport_error'})
@@ -47,7 +46,7 @@ def should_auto_retry(error):
     if category == 'provider_http_error':
         return error.get('provider_reason') in _RETRYABLE_PROVIDER_REASONS
     if category == 'model_admission':
-        return error.get('message') not in (OWNER_DAILY, GLOBAL_DAILY)
+        return True
     return category in _RETRYABLE
 
 

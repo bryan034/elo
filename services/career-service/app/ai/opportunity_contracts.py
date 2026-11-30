@@ -6,7 +6,6 @@ from pydantic import Field,StringConstraints,ValidationError
 from app.schemas.opportunity import CATEGORIES,FIELDS,MAX_ROUNDS,Model,RoundName,Scope,plain_text,tidy_bold
 from app.schemas.round_titles import TITLE_WORDS
 
-OUTPUT_TOKENS=5000
 PROMPT_VERSION='opportunity-single-call-v1'
 RATING_COLUMNS=4
 MAX_CITED_FACTS=2

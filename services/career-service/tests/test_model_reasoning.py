@@ -20,7 +20,7 @@ def test_runtime_ignores_legacy_credentials_models_and_chat_switch(monkeypatch):
     assert settings.enabled and settings.provider=='compatible' and settings.model=='openai/gpt-4o-mini'
     assert settings.api_key.get_secret_value()=='synthetic-key'
     assert settings.base_url=='https://openrouter.ai/api/v1'
-    assert settings.response_mode=='json_schema_strict' and settings.token_parameter=='max_tokens'
+    assert settings.response_mode=='json_schema_strict'
     monkeypatch.setenv('AI_ENABLED','false')
     assert not AISettings.from_env().enabled
     monkeypatch.setenv('AI_ENABLED','true');monkeypatch.delenv('CAREER_LLM_API_KEY')

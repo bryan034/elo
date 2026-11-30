@@ -2,7 +2,6 @@ from uuid import uuid5, NAMESPACE_URL
 from typing import Annotated
 from fastapi import Depends, Query
 from starlette.concurrency import run_in_threadpool as thread
-from elo_shared.model_budget import budget_owner
 from elo_shared.runtime import application, authenticated, Problem, begin, launch, operation_view, stamp, digest
 from app.schemas import Generate, Result, Context, Current, DashboardSource, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, batch_schema
 from app.inputs import capture
@@ -219,7 +218,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if set(status['reasons'])-{'evidence_changed'} or any(ref not in mine or not ref.startswith('declaration:') for ref in changed):
             raise Problem('Your inputs changed beyond this skill. Re-evaluate your skills to update your level.',409,'full_evaluation_required')
         try:
-            with budget_owner(account['id']):judged=await reevaluate_skill(app.state.model,snapshot,result['job_skill_gaps'],skill)
+            judged=await reevaluate_skill(app.state.model,snapshot,result['job_skill_gaps'],skill)
         except OutputProblem as error:raise Problem('This skill could not be re-evaluated just now. Your answer is saved.',502,'assessment_output') from error
         fresh=await thread(app.state.store.load,account['id'])
         if fresh['version']!=row['version']:raise Problem('Your workspace changed. Try again.',409,'version_conflict')
@@ -252,8 +251,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         context=skill_context(practised_result(result,await practice_points(account['id'])),body.name,body.canonical_skill_id)
         key=chat_key(body.name,body.canonical_skill_id)
         conversation=model_conversation(await thread(saved_chats().turns,account['id'],key),body.message)
-        with budget_owner(account['id']):
-            output=await app.state.model.generate(SkillChatOutput,CHAT_INSTRUCTIONS,{**context,'conversation':conversation})
+        output=await app.state.model.generate(SkillChatOutput,CHAT_INSTRUCTIONS,{**context,'conversation':conversation})
         await thread(saved_chats().append,account['id'],key,body.name,person_turn(body.message),elo_turn(output.reply,output.evidence))
         return output
 

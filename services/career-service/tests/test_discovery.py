@@ -135,7 +135,7 @@ def test_free_discovery_can_save_its_first_goal_and_reopen_its_start_request(flo
     assert replay.status_code==200 and replay.json()['session']['id']==row['id']
     replacement=client.post(f"{BASE}/{row['id']}/publish",headers=headers(),
         json={'expected_version':saved['version'],'expected_selection_version':1})
-    assert replacement.status_code==402 and replacement.json()['code']=='premium_required'
+    assert replacement.status_code==429 and replacement.json()['code']=='career_monthly_allowance'
 
 def wait(flow,row,status='review'):
     for _ in range(200):

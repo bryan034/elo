@@ -2,7 +2,6 @@
 from app.repositories.goals import GoalError
 import re
 from app.domain.context import PREFIXES, context_index, selected_facts, merge_projection
-from elo_shared.model_budget import budget_owner
 import json
 from langgraph.graph import StateGraph,START,END
 from langsmith import tracing_context
@@ -44,7 +43,7 @@ async def semantic_chat(request,account,row,body):
         async def check():
             if await current()!=revision:raise AIError('stale_input',True)
         await check()
-        with budget_owner(account):result=await research_question(request,title,focus,check,query=query)
+        result=await research_question(request,title,focus,check,query=query)
         search_count+=1
         return result
     async def generate(stage,context,history=(),question=None,validate=None):

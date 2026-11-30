@@ -46,11 +46,10 @@ def test_old_quota_environment_settings_are_ignored(monkeypatch):
     assert not {'tokens_per_minute','requests_per_minute','concurrency'} & AISettings.model_fields.keys()
 
 
-@pytest.mark.parametrize('stage,expected',[('workspace_chat',1024),('interview_synthesis',2048),('jd_extraction',4096)])
-def test_task_output_caps_respect_the_configured_ceiling(stage,expected):
+@pytest.mark.parametrize('stage',['workspace_chat','interview_synthesis','jd_extraction'])
+def test_inference_requests_do_not_set_output_caps(stage):
     if stage=='jd_extraction':request=AIInput(stage=stage,source_text='SQL required')
     elif stage=='interview_synthesis':request=AIInput(stage=stage,public_context={'role':'Analyst','field':'Data'},sources=[])
     else:request=AIInput(stage=stage,conversation=[{'role':'user','content':'Explain SQL'}],context='{}')
-    for configured in (4096,512):
-        adapter=AIAdapter(AISettings(enabled=True,model='fixture',api_key='fixture',max_output_tokens=configured),None)
-        assert adapter._payload(request)['max_tokens']==min(configured,expected)
+    payload=AIAdapter(AISettings(enabled=True,model='fixture',api_key='fixture'),None)._payload(request)
+    assert {'max_tokens','max_completion_tokens'}.isdisjoint(payload)

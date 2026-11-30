@@ -18,8 +18,8 @@ import httpx
 from pydantic import SecretStr, ValidationError
 from elo_shared.model_sdk import completion_response, model_client, resolve_model_api_key
 from starlette.concurrency import run_in_threadpool
-from elo_shared.model_budget import (ModelBudgetExceeded, ModelBudgetUnavailable,
-                                     current_budget_owner, reserve_search)
+from app.repositories.research_budget import active_budget, SEARCH_TOKENS, ResearchLimit
+from app.ai.usage import input_tokens, text_tokens
 from app.repositories.goals import GoalError,now
 from app.schemas.analysis import ResearchSource
 from app.ai.discovery_config import MAX_URLS_PER_QUERY, BRAVE_CONTEXT_TOKENS
@@ -156,26 +156,6 @@ class SourceRateLimit(GoalError):
         super().__init__('Research API rate limit reached (HTTP 429). Wait before retrying interview research.',503)
 
 
-class SearchAllowanceExceeded(SourceRateLimit):
-    """The configured daily search allowance, not the provider, stopped this search."""
-    def __init__(self,scope,retry_after):
-        super().__init__(retry_after,None)
-        self.scope=scope
-        self.reset_after=retry_after
-        self.limit_scope='user'
-        GoalError.__init__(self,'Your account has reached its daily research search allowance. '
-            'Saved results remain available; retry after the next UTC day.',503)
-
-
-async def charge_search(owner,limit):
-    """Reserve one search for the current account before any provider request."""
-    if owner is None:raise GoalError('Public research could not be attributed to an account. Retry shortly.',503)
-    try:await run_in_threadpool(reserve_search,owner,limit)
-    except ModelBudgetExceeded as error:
-        raise SearchAllowanceExceeded(error.scope,error.retry_after) from None
-    except ModelBudgetUnavailable:
-        raise GoalError('Research usage could not be recorded. Retry when the service is available.',503) from None
-
 BRAVE_CODES={
     'INTERNAL':'Brave reported an internal API error. Retry shortly.',
     'QUOTA_LIMITED':'Brave API quota was reached. Check the subscription quota.',
@@ -239,7 +219,6 @@ log=logging.getLogger('uvicorn.error.research_search')
 OPENROUTER_BASE_URL='https://openrouter.ai/api/v1'
 # Native OpenAI web search needs GPT-4.1 / GPT-5 / o-series models.
 SEARCH_PROVIDERS=('openrouter','brave')
-SEARCH_OUTPUT_TOKENS=1536
 SEARCH_RESPONSE_BYTES=256*1024
 SEARCH_DEADLINE_SECONDS=28
 MIN_FALLBACK_SECONDS=8
@@ -345,10 +324,10 @@ def openrouter_search_key():
 
 class SourceAPIs:
     provider='brave'
-    def __init__(self,client,*,brave_key='',brave_mode='llm_context',metered=False,searches_per_account=None,max_urls=None,
+    def __init__(self,client,*,brave_key='',brave_mode='llm_context',metered=False,max_urls=None,
                  backend,fallback=None,openrouter_key='',search_model='',max_tool_calls=3,search_timeout=15):
         self.client,self.brave_key,self.brave_mode=client,brave_key,'llm_context'
-        self.metered,self.searches_per_account,self.max_urls=metered,searches_per_account,max_urls
+        self.metered,self.max_urls=metered,max_urls
         if backend not in SEARCH_PROVIDERS or fallback not in (None,'brave'):raise ValueError('Unsupported research provider.')
         self.backend,self.fallback=backend,fallback if backend=='openrouter' else None
         self.openrouter_key,self.search_model=openrouter_key,search_model
@@ -372,7 +351,6 @@ class SourceAPIs:
         model=os.getenv('CAREER_RESEARCH_MODEL','').strip() or os.getenv('CAREER_LLM_MODEL','').strip()
         if len(model)>MAX_MODEL_NAME:raise ValueError('Invalid CAREER_RESEARCH_MODEL.')
         return cls(client,brave_key=os.getenv('CAREER_RESEARCH_API_KEY',os.getenv('BRAVE_API_KEY','')).strip(),metered=True,
-            searches_per_account=setting('CAREER_RESEARCH_SEARCHES_PER_ACCOUNT_PER_DAY',0,100000),
             max_urls=setting('CAREER_RESEARCH_MAX_URLS_PER_SEARCH',1,MAX_URLS_LIMIT),
             backend=provider,fallback=fallback,
             openrouter_key=openrouter_search_key() if provider=='openrouter' else '',
@@ -397,7 +375,6 @@ class SourceAPIs:
     async def search(self,query,**kwargs):
         if self.backend!='openrouter':return await self.brave(query,**kwargs)
         if not self.configured:raise GoalError('The running career service has no research search key. Configure OPENROUTER_API_KEY and CAREER_RESEARCH_MODEL or CAREER_LLM_MODEL (or CAREER_RESEARCH_API_KEY for the Brave fallback), recreate the career-service container and retry.',503)
-        await self.charge()
         kwargs=self.bounded(kwargs)
         if not self.openrouter_ready:return await self.brave_search(query,**kwargs)
         started=time.monotonic()
@@ -436,8 +413,14 @@ class SourceAPIs:
         return await self.search(query,country=search_country(context.location),focus=query,
             max_sources=MAX_URLS_PER_QUERY,evidence_chars=8000,context_tokens=BRAVE_CONTEXT_TOKENS,search_count=50,threshold='strict',discovery=True)
 
-    async def charge(self):
-        if self.metered:await charge_search(current_budget_owner(),self.searches_per_account)
+    async def reserve(self, requested, minimum):
+        budget = active_budget()
+        if budget is None:
+            if self.metered:raise GoalError('Public research has no active run.',503)
+            if requested < minimum:raise ResearchLimit()
+            return None, requested
+        return budget, await run_in_threadpool(budget.reserve, requested, minimum)
+
 
     def bounded(self,kwargs):
         if self.max_urls is not None:kwargs={**kwargs,'max_sources':min(kwargs.get('max_sources',6),self.max_urls)}
@@ -446,7 +429,6 @@ class SourceAPIs:
     async def brave(self,query,**kwargs):
         """Direct Brave search: checks its key and charges one search."""
         if not self.brave_key:raise GoalError('The running career service has no research API key. After configuring CAREER_RESEARCH_API_KEY, recreate the career-service container and retry.',503)
-        await self.charge()
         return await self.brave_search(query,**self.bounded(kwargs))
 
     async def brave_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,
@@ -459,6 +441,9 @@ class SourceAPIs:
             except TimeoutError:raise GoalError('Brave API timed out. Retry interview research shortly.',503) from None
         headers={'X-Subscription-Token':self.brave_key,'Accept':'application/json'}
         country=country if country in SEARCH_COUNTRIES else 'ALL'
+        prompt_tokens = text_tokens(query)
+        budget, reserved = await self.reserve(context_tokens + prompt_tokens, prompt_tokens + 1)
+        context_tokens = reserved - prompt_tokens
         raw=await body(self.client,'GET','https://api.search.brave.com/res/v1/llm/context',headers=headers,timeout=BRAVE_TIMEOUT_SECONDS,
             params={'q':query,'country':country,'count':search_count,'maximum_number_of_urls':max_sources,
                 'maximum_number_of_tokens':context_tokens,'maximum_number_of_tokens_per_url':2048,
@@ -468,12 +453,15 @@ class SourceAPIs:
                 'spellcheck':'false','enable_source_metadata':'true'})
         try:results=context_results(json.loads(raw),discovery=discovery)
         except (ValueError,UnicodeError,TypeError):raise GoalError('Brave returned invalid LLM context data.',503) from None
+        if budget is not None:
+            evidence = '\n'.join(snippet for result in results for snippet in result.get('extra_snippets', []) if isinstance(snippet, str))
+            await run_in_threadpool(budget.settle, reserved, prompt_tokens + text_tokens(evidence))
         return self.sources(results,focus=focus,evidence_chars=evidence_chars,max_sources=max_sources,discovery=discovery)
 
-    def search_payload(self,system,user,country,*,max_tokens,max_tool_calls,**parameters):
+    def search_payload(self,system,user,country,*,max_tool_calls,**parameters):
         parameters={'engine':'native',**parameters}
         if country=='SG':parameters['user_location']={'type':'approximate','country':'SG','timezone':'Asia/Singapore'}
-        return {'model':self.search_model,'max_tokens':max_tokens,
+        return {'model':self.search_model,
             'messages':[{'role':'system','content':system},{'role':'user','content':user}],
             'tools':[{'type':'openrouter:web_search','parameters':parameters}],
             'extra_body':{'max_tool_calls':max_tool_calls}}
@@ -483,10 +471,15 @@ class SourceAPIs:
         if self.sdk is None:
             self.sdk=model_client(SimpleNamespace(base_url=OPENROUTER_BASE_URL,api_key=SecretStr(self.openrouter_key),
                 timeout_seconds=self.search_timeout),self.client)
+        prompt_tokens = input_tokens(payload)
+        budget, reserved = await self.reserve(SEARCH_TOKENS, prompt_tokens + 1)
+        payload = {**payload, 'max_tokens': reserved - prompt_tokens}
         try:
             async with asyncio.timeout(timeout):
                 async with completion_response(self.sdk.with_options(timeout=timeout),payload,telemetry={'service':'career','stage':'research_search'}) as response:
                     status=response.status_code
+                    if budget is not None and HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR:
+                        await run_in_threadpool(budget.settle, reserved, 0)
                     if status==HTTPStatus.TOO_MANY_REQUESTS:raise SearchBackendError('rate_limited','OpenRouter search rate limit reached (HTTP 429).',response.headers.get('retry-after'))
                     if status==HTTPStatus.PAYMENT_REQUIRED:raise SearchBackendError('quota','OpenRouter credits or model quota are exhausted (HTTP 402).')
                     if status in (401,403):raise SearchBackendError('access','OpenRouter search credentials or access need checking.')
@@ -500,23 +493,27 @@ class SourceAPIs:
         except httpx.HTTPError:raise SearchBackendError('unavailable','Could not connect to OpenRouter search.') from None
         try:payload=json.loads(bytes(data))
         except (ValueError,UnicodeError):raise SearchBackendError('invalid_response','OpenRouter search returned an unreadable response.') from None
-        if isinstance(payload,dict):observe_usage(payload.get('usage'))
+        if isinstance(payload,dict):
+            usage = payload.get('usage')
+            observe_usage(usage)
+            total = usage.get('total_tokens') if isinstance(usage, dict) else None
+            if budget is not None and type(total) is int and total >= 0:
+                await run_in_threadpool(budget.settle, reserved, max(total, prompt_tokens))
         return payload
 
-    async def cited_answer(self,system,user,*,country,max_tokens,timeout):
+    async def cited_answer(self,system,user,*,country,timeout):
         """One request that searches once and answers in cited lines; it is never resent and has no fallback."""
         try:
-            await self.charge()
-            return cited_lines(await self.complete_search(self.search_payload(system,user,country,max_tokens=max_tokens,max_tool_calls=1),timeout))
+            return cited_lines(await self.complete_search(self.search_payload(system,user,country,max_tool_calls=1),timeout))
         except SearchBackendError as error:
             if error.reason=='rate_limited':raise SourceRateLimit(error.retry_after,self.provider) from None
             raise
-        except SourceRateLimit:raise
+        except (ResearchLimit,SourceRateLimit):raise
         except GoalError:raise SearchBackendError('unavailable','Public research could not be started. Retry shortly.') from None
 
     async def openrouter_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False,**_brave_only):
         payload=await self.complete_search(self.search_payload(SEARCH_PROMPT,'Search query: '+query[:500],country,
-            max_tokens=SEARCH_OUTPUT_TOKENS,max_tool_calls=self.max_tool_calls,max_results=max_sources),self.search_timeout)
+            max_tool_calls=self.max_tool_calls,max_results=max_sources),self.search_timeout)
         return self.sources(citation_results(payload),focus=focus,evidence_chars=evidence_chars,max_sources=max_sources,discovery=discovery)
 
     async def aclose(self):

@@ -104,7 +104,7 @@ async def assess(workflow,state):
     context=getattr(getattr(workflow.app.state.ai,'context',None),'settings',settings)
     reserve=40+getattr(context,'timeout_seconds',45)+primary+5
     out_of_time=budget is not None and budget.when() is not None and budget.when()-asyncio.get_running_loop().time()<reserve
-    exhausted=round>=MAX_SEARCHES or stalled>=MAX_STALLED_ROUNDS or out_of_time
+    exhausted=state.get('search_exhausted',False) or round>=MAX_SEARCHES or stalled>=MAX_STALLED_ROUNDS or out_of_time
     coverage={'platform':workflow.app.state.research_client.provider,'status':'succeeded' if useful else 'no_findings','round':round-1,
               'useful_sources':len(useful),'target_sources':TARGET_SOURCES,
               'limit_reached':exhausted and len(useful)<TARGET_SOURCES}

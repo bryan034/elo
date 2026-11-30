@@ -7,7 +7,7 @@ import pytest
 from app.domain.extraction_errors import ExtractionFailure
 from app.core.config import Settings
 from app.domain.extraction_retry import failure_for_model, should_auto_retry, waiting_message
-from app.domain.model_usage import GLOBAL_DAILY, ModelAdmissionError, OWNER_BUSY, OWNER_DAILY
+from app.domain.model_usage import ModelAdmissionError, OWNER_BUSY
 from app.domain.service import now
 from tests.memory_repositories import MemoryExtractionStateStore
 from app.workers.ingestion import IngestionWorker
@@ -344,7 +344,6 @@ def test_operation_budget_survives_automatic_retries_and_explicit_retry_resets_i
     ExtractionFailure('Synthetic rejection.', 'model_request', 'provider_http_error', 401, provider_reason='authentication_failed'),
     ExtractionFailure('Synthetic rejection.', 'model_request', 'provider_http_error', 400, provider_reason='schema_rejected'),
     ExtractionFailure('Not configured.', 'model_request', 'not_configured'),
-    ModelAdmissionError(OWNER_DAILY),
 ])
 def test_failures_a_retry_cannot_fix_do_not_retry_automatically(harness, failure):
     client, app, extractor, *_ = harness
@@ -386,7 +385,6 @@ def test_embedded_provider_quota_respects_worker_auto_retry_policy(harness, monk
     ({'failure_category': 'provider_http_error', 'provider_reason': 'rate_limit_or_quota'}, True),
     ({'failure_category': 'provider_http_error', 'provider_reason': 'provider_unavailable'}, True),
     ({'failure_category': 'model_admission', 'message': OWNER_BUSY}, True),
-    ({'failure_category': 'model_admission', 'message': GLOBAL_DAILY}, False),
     ({'failure_category': 'invalid_document'}, False), ({'failure_category': 'unexpected_error'}, False),
     ({'failure_category': 'source_changed'}, False), ({'failure_category': 'history_capacity'}, False),
 ])

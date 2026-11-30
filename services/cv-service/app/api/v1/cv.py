@@ -96,7 +96,8 @@ async def skills(request: Request, cv_id: str | None = Query(default=None, max_l
 
 
 @router.post('/uploads', status_code=202, response_model=CvDetail,
-    responses={402: {'model': ApiError, 'description': 'Analysing another CV requires elo Premium.'}},
+    responses={402: {'model': ApiError, 'description': 'Resupplying a saved CV file requires elo Premium.'},
+               429: {'model': ApiError, 'description': 'The free calendar-month CV upload allowance has been used.'}},
     openapi_extra={'requestBody': {'required': True, 'content': {'multipart/form-data': {'schema': {'type': 'object', 'required': ['file', 'mutation_id'], 'properties': {'file': {'type': 'string', 'format': 'binary'}, 'mutation_id': {'type': 'string', 'format': 'uuid'}, 'cv_id': {'type': 'string', 'format': 'uuid'}, 'expected_version': {'type': 'integer', 'minimum': 0}}, 'additionalProperties': False}}}}})
 async def upload(request: Request, account=Depends(authenticated)):
     maximum = request.app.state.settings.max_file_bytes

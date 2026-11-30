@@ -11,14 +11,14 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from elo_shared.dev_reset import dev_reset_enabled, reset_owner_data
 from app.api.v1.dependencies import owner, plan
-from elo_shared.model_budget import reserve_provider_call
 from app.ai.adapter import AIAdapter
 from app.ai.config import AISettings
 from app.ai.routing import ModelRouter,opportunity_models
 from app.ai.errors import AIError
 from app.ai.jd_scope import CareerScopeError
 from app.clients.cvs import CvClient
-from app.repositories.goals import GoalStore, GoalError, PremiumRequired
+from app.repositories.research_budget import ResearchLimit
+from app.repositories.goals import GoalStore, GoalError, MonthlyGoalLimit
 from app.api.v1.assessment_input import router as assessment_input_router
 from app.api.v1.goals import router as goals_router
 from app.api.v1.cv_confirmation import router as cv_confirmation_router
@@ -40,7 +40,7 @@ from app.api.v1.discovery import router as discovery_router
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from app.domain.preview import run_preview
-from app.schemas.preview import MAX_BODY, MAX_FILE, MAX_JD_TEXT, Preview, JDPreview, UrlInput, ImportErrorView, PREMIUM_RESPONSE
+from app.schemas.preview import MAX_BODY, MAX_FILE, MAX_JD_TEXT, Preview, JDPreview, UrlInput, ImportErrorView, MONTHLY_GOAL_RESPONSE
 
 
 class BodyLimit:
@@ -90,7 +90,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
                 raise RuntimeError('Career storage could not connect. Check database setup.') from None
         model_settings=AISettings.from_env() if ai is None else None
         async with httpx.AsyncClient(trust_env=True, follow_redirects=False) as ai_client:
-            primary=ai or AIAdapter(model_settings,ai_client,reserve_call=reserve_provider_call)
+            primary=ai or AIAdapter(model_settings,ai_client)
             context=primary if ai is None else context_ai
             app.state.ai=ModelRouter(primary,context) if context is not None else primary
             app.state.research_client = research_client or SourceAPIs.from_environment(ai_client)
@@ -146,7 +146,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
 
     @app.exception_handler(GoalError)
     async def goal_error(request, error):
-        return JSONResponse({'detail':error.message,**({'code':error.code} if isinstance(error,(OperationConflict,CareerScopeError,PremiumRequired)) else {})},error.status)
+        return JSONResponse({'detail':error.message,**({'code':error.code} if isinstance(error,(OperationConflict,CareerScopeError,MonthlyGoalLimit,ResearchLimit)) else {})},error.status)
 
     @app.exception_handler(PyMongoError)
     async def storage_error(request, error):
@@ -154,10 +154,8 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
 
     @app.exception_handler(AIError)
     async def ai_error(request, error):
-        status=429 if error.code in ('rate_limited', 'model_daily_allowance') else 422 if error.code=='input_limit' else 409 if error.code=='stale_input' else 503
-        messages={'model_daily_allowance':'The daily model allowance has been reached. Retry after the next UTC day.',
-                  'model_budget_unavailable':'Model usage could not be reserved. Retry when the service is available.',
-                  'not_configured':'AI is disabled. Configure AI_ENABLED and CAREER_LLM_API_KEY on the Career service.',
+        status=429 if error.code == 'rate_limited' else 422 if error.code=='input_limit' else 409 if error.code=='stale_input' else 503
+        messages={'not_configured':'AI is disabled. Configure AI_ENABLED and CAREER_LLM_API_KEY on the Career service.',
                   'unsupported_structured_output':'Career Discovery requires schema-constrained generation. Select a supported provider or configure verified json_schema_strict support for the compatible endpoint.',
                   'provider_auth':'Check CAREER_LLM_API_KEY and access to CAREER_LLM_BASE_URL for the configured model provider.',
                   'provider_configuration':'The AI provider rejected the request configuration. Check provider_error for the safe status and rejected field names.',
@@ -175,8 +173,6 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
         detail=messages.get(error.code,'The assistant could not complete this turn. Your saved progress is unchanged; retry shortly.')
         payload={'detail':detail,'code':error.code}
         if error.provider_error:payload['provider_error']=error.provider_error
-        if error.code == 'model_daily_allowance':
-            payload['retry_after'] = error.retry_after
         if error.code == 'rate_limited':
             payload['limit_scope'] = error.limit_scope
             payload['detail'] = 'The AI provider request or token quota was reached.' + ' Your inputs and saved progress are unchanged.'
@@ -231,7 +227,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             if store is None: raise HTTPException(503, 'Career storage is not configured.')
             return {'deleted': await run_in_threadpool(reset_owner_data, store.db, account)}
 
-    errors = {**{status: {'model': ImportErrorView} for status in (400,401,403,413,415,422,429,503)}, **PREMIUM_RESPONSE}
+    errors = {**{status: {'model': ImportErrorView} for status in (400,401,403,413,415,422,429,503)}, **MONTHLY_GOAL_RESPONSE}
 
     @app.post('/api/v1/career/imports/url', response_model=JDPreview, responses=errors,
         dependencies=[Depends(new_goal_preview)], tags=['J06 URL preview'])
@@ -241,7 +237,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             raise HTTPException(422, 'The job description exceeds 8,000 characters. Paste a shorter description; nothing was truncated.')
         return result
 
-    @app.post('/api/v1/career/explorations/cv/document', response_model=Preview, responses=PREMIUM_RESPONSE,
+    @app.post('/api/v1/career/explorations/cv/document', response_model=Preview, responses=MONTHLY_GOAL_RESPONSE,
         dependencies=[Depends(new_goal_preview)], tags=['J08 temporary CV context'])
     @app.post('/api/v1/career/imports/document', response_model=JDPreview, responses=errors, tags=['J07 document preview'],
         dependencies=[Depends(new_goal_preview)],
@@ -260,9 +256,12 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             types = {'.pdf':{'application/pdf'}, '.docx':{'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, '.txt':{'text/plain'}}
             if extension not in types or file.content_type not in types[extension] | {'application/octet-stream'}:
                 raise HTTPException(422, 'Choose a PDF, DOCX or UTF-8 TXT file whose format matches its extension.')
-            data = await file.read(MAX_FILE + 1)
-            if not data or len(data) > MAX_FILE:
-                raise HTTPException(413 if data else 422, 'Choose a non-empty file up to 10 MiB.')
+            cv_document = request.url.path == '/api/v1/career/explorations/cv/document'
+            max_mib = 2 if cv_document else MAX_FILE // (1024 * 1024)
+            max_bytes = max_mib * 1024 * 1024
+            data = await file.read(max_bytes + 1)
+            if not data or len(data) > max_bytes:
+                raise HTTPException(413 if data else 422, f'Choose a non-empty file up to {max_mib} MiB.')
             result = await run_in_threadpool(processor, 'document', data, extension)
             if request.url.path == '/api/v1/career/imports/document' and len(result['text']) > MAX_JD_TEXT:
                 raise HTTPException(422, 'The job description exceeds 8,000 characters. Paste a shorter description; nothing was truncated.')

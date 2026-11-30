@@ -1,6 +1,6 @@
 """Resumable goal-setting and market research using existing Career stores/providers."""
 from contextlib import suppress
-from elo_shared.model_budget import budget_owner
+from app.repositories.research_budget import research_budget, ResearchLimit
 from elo_shared.plans import account_type
 import asyncio
 import json
@@ -445,22 +445,28 @@ class DiscoveryEngine:
         async def fetch(query):
             for attempt in range(2):
                 try:
-                    with budget_owner(row['owner']):
+                    with research_budget(self.rows.database,row['owner'],'discovery',row['run']):
                         async with asyncio.timeout(30):return await self.source.collect_discovery_query(context,query)
-                except SourceRateLimit:raise
+                except (ResearchLimit,SourceRateLimit):raise
                 except (TimeoutError,GoalError):
                     if attempt:raise
                     await asyncio.sleep(.5)
-        for offset in range(0,len(remaining),2):
-            batch=remaining[offset:offset+2]
-            results=await asyncio.gather(*(fetch(q) for q in batch),return_exceptions=True);rate=None
-            for query,result in zip(batch,results):
-                if isinstance(result,SourceRateLimit):rate=result;continue
-                searched.append(query)
-                if isinstance(result,BaseException):failures.append('source_unavailable');continue
+        for query in remaining:
+            try:
+                result=await fetch(query)
+            except SourceRateLimit:
+                await thread(self.update,row,followup_requested=True,stage='assess_job_listings')
+                raise
+            except ResearchLimit as error:
+                failures.append(error.code)
+                await thread(self.update,row,search_failures=failures,followup_requested=False,stage='assess_job_listings')
+                break
+            except (TimeoutError,GoalError,ValueError):
+                failures.append('source_unavailable')
+            else:
                 found=[source.model_dump(mode='json') for source in candidates([*found,*[v.model_dump(mode='json') for v in result]])]
-            await thread(self.update,row,candidates=found,searched=searched,search_failures=failures,followup_requested=rate is not None,stage='assess_job_listings')
-            if rate:raise rate
+            searched.append(query)
+            await thread(self.update,row,candidates=found,searched=searched,search_failures=failures,followup_requested=False,stage='assess_job_listings')
         return state
 
     async def assess_candidates(self,state):
@@ -515,7 +521,7 @@ class DiscoveryEngine:
         scope=Scope.model_validate(row['scope'])
         context=ResearchContext(field=scope.field,role=scope.area,location=scope.location,seniority_level=scope.career_stage)
         try:
-            with budget_owner(row['owner']):
+            with research_budget(self.rows.database,row['owner'],'discovery',row['run']):
                 async with asyncio.timeout(30):found=await self.source.collect_discovery_query(context,query)
         except SourceRateLimit:raise
         except (TimeoutError,GoalError):

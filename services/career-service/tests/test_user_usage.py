@@ -26,14 +26,14 @@ def test_large_requests_repeat_without_local_token_admission_or_output_reduction
             calls.append(json.loads(request.content))
             return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':'{}'}}]})
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            adapter=AIAdapter(AISettings(enabled=True,api_key='fixture',max_output_tokens=8192),client)
+            adapter=AIAdapter(AISettings(enabled=True,api_key='fixture'),client)
             request=AIInput(stage='context_answer',context=json.dumps({'facts':['x '*9000]}),
                 conversation=[{'role':'user','content':'Explain these career requirements.'}])
             payload=adapter._payload(request)
             assert input_tokens(payload)>8000
             assert await asyncio.gather(*(adapter._complete(payload,stage='career_guidance',owner='alice') for _ in range(4)))==['{}']*4
         assert len(calls)==4 and all(call==payload for call in calls)
-        assert payload['max_tokens']==768
+        assert {'max_tokens','max_completion_tokens'}.isdisjoint(payload)
     asyncio.run(run())
 
 

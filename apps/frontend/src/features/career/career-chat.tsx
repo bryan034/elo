@@ -86,7 +86,7 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
  }
  async function upload(file?:File){
   if(!file||!token||busy||loading)return;
-  if(!file.size||file.size>10*1024*1024){setCode('');setError('Choose a non-empty PDF, DOCX or TXT CV up to 10 MiB.');return;}
+  if(!file.size||file.size>2*1024*1024){setCode('');setError('Choose a non-empty PDF, DOCX or TXT CV up to 2 MiB.');return;}
   const n=++seq.current;const abort=new AbortController();controller.current?.abort();controller.current=abort;setActivity('Reading your CV attachment…');setBusy(true);setError('');setCode('');
   try{const preview=await importExplorationCV(file,token,abort.signal);if(n!==seq.current||abort.signal.aborted)return;
    setCVText(preview.text);setCVName(preview.source_name);setUseCV(false);

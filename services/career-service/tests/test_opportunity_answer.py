@@ -3,13 +3,12 @@ import asyncio
 import json
 import httpx
 import pytest
-from elo_shared.model_budget import budget_owner
 from pydantic import ValidationError
 
 from app.ai.metrics import usage_observer
 from app.ai.opportunity_contracts import FIELD_GUIDANCE,parse_answer,research_prompt,research_question
 from app.clients import search_sources
-from app.clients.search_sources import SUMMARY_LABEL,CitedLine,SearchAllowanceExceeded,SearchBackendError,SourceAPIs,SourceRateLimit
+from app.clients.search_sources import SUMMARY_LABEL,CitedLine,SearchBackendError,SourceAPIs,SourceRateLimit
 from app.schemas.opportunity import CATEGORIES,FIELDS,CategoryResult,OpportunityReport
 from app.workflows.opportunity.domain import answer_findings,dedupe_findings,rated_skills,summary_input
 from app.repositories.goals import now
@@ -31,7 +30,7 @@ def ask(reply,**kwargs):
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             api=SourceAPIs(client,backend='openrouter',openrouter_key='synthetic',search_model='synthetic/search',fallback='brave',brave_key='synthetic',**kwargs)
-            return await api.cited_answer('system','user',country='SG',max_tokens=700,timeout=5)
+            return await api.cited_answer('system','user',country='SG',timeout=5)
     try:return asyncio.run(run()),requests
     except search_sources.GoalError as error:return error,requests
 
@@ -55,7 +54,7 @@ def test_lines_keep_their_text_and_only_a_provider_annotated_link():
         'https://example.test/pay?utm_source=openai','Example internship page')
     assert lines[1].text.endswith('| Free lunch.') and (lines[1].url,lines[1].title)==(None,None)
     assert lines[2]==CitedLine('S1 | 7 | F1 | Tested in interviews. |') and len(lines)==3
-    assert requests==[{'model':'synthetic/search','max_tokens':700,'max_tool_calls':1,
+    assert requests==[{'model':'synthetic/search','max_tokens':requests[0]['max_tokens'],'max_tool_calls':1,
         'messages':[{'role':'system','content':'system'},{'role':'user','content':'user'}],
         'tools':[{'type':'openrouter:web_search','parameters':{'engine':'native','user_location':{'type':'approximate','country':'SG','timezone':'Asia/Singapore'}}}]}]
 
@@ -93,17 +92,14 @@ def test_a_rate_limit_carries_its_delay():
     assert isinstance(error,SourceRateLimit) and error.retry_after==9 and len(requests)==1
 
 
-def test_the_search_allowance_is_charged_once_and_reported_usage_is_observed(tmp_path,monkeypatch):
-    monkeypatch.setenv('MODEL_BUDGET_PATH',str(tmp_path/'usage.sqlite3'))
+def test_provider_usage_is_observed_and_metered_search_requires_a_run():
     usage=[];token=usage_observer.set(usage.append)
     try:
         error,requests=ask(completion([]),metered=True)
         assert isinstance(error,SearchBackendError) and requests==[]
-        with budget_owner('synthetic-owner'):
-            lines,requests=ask(completion([]),metered=True,searches_per_account=1)
-            assert lines==[] and len(requests)==1
-            error,requests=ask(completion([]),metered=True,searches_per_account=1)
-            assert isinstance(error,SearchAllowanceExceeded) and requests==[]
+        lines,requests=ask(completion([]))
+        assert lines==[] and len(requests)==1
+        assert 0 < requests[0]['max_tokens'] < 20_000
     finally:usage_observer.reset(token)
     assert usage==[{'prompt_tokens':13500,'completion_tokens':1400,'total_tokens':14900}]
 

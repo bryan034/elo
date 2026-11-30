@@ -2718,7 +2718,7 @@
             }
           },
           "429": {
-            "description": "Too Many Requests",
+            "description": "The free calendar-month week allowance is unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2739,16 +2739,6 @@
           },
           "503": {
             "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Generating later roadmap week details requires elo Premium.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8859,6 +8849,11 @@
             "type": "array",
             "title": "Signals"
           },
+          "free_week_available": {
+            "type": "boolean",
+            "title": "Free Week Available",
+            "default": false
+          },
           "outline_generated": {
             "type": "boolean",
             "title": "Outline Generated",
@@ -12570,7 +12565,8 @@
                   "week_done",
                   "plan_day",
                   "waiting",
-                  "preview_ready"
+                  "preview_ready",
+                  "starter_week"
                 ]
               },
               {

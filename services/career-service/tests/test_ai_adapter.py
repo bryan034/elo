@@ -11,7 +11,7 @@ from app.ai.contracts import AIInput
 
 
 def settings(**values):
-    return AISettings(**{'enabled':True, 'model':'fixture-model', 'api_key':'fixture-only-secret', 'max_output_tokens':512, **values})
+    return AISettings(**{'enabled':True, 'model':'fixture-model', 'api_key':'fixture-only-secret', **values})
 
 
 def response(content, finish='stop'):
@@ -42,7 +42,7 @@ def test_portable_config_and_chat_output(mode):
     assert str(seen[0].url) == 'https://compatible.example.test/v1/chat/completions'
     body = json.loads(seen[0].content)
     assert body['model'] == 'fixture-model' and 'tools' not in body
-    assert 'max_tokens' in body
+    assert 'max_tokens' not in body
     if mode == 'json_schema_strict':
         schema = body['response_format']['json_schema']['schema']
         assert schema['required'] == list(schema['properties'])
@@ -160,7 +160,7 @@ def test_oversized_request_trims_history_and_context_but_keeps_current_message()
             {'role':'user','content':'CURRENT MESSAGE — keep this intact'},
         ]
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            adapter=AIAdapter(settings(context_tokens=35000,max_output_tokens=128),client)
+            adapter=AIAdapter(settings(context_tokens=35000),client)
             request=AIInput(stage='career_guidance',context=context,conversation=conversation)
             await adapter.generate(request,Operation('owner','1','career_guidance'),current_revision=lambda:'1')
         sent_input=json.loads(sent[0]['messages'][1]['content'])
@@ -419,15 +419,15 @@ def test_workspace_chat_explains_and_proposes_edits_in_one_provider_call():
     assert sent['context']['interview_research']['sources'][0]['source_id']=='s1'
 
 
-@pytest.mark.parametrize('stage,cap,output',[
-    ('question_route',256,{'topic':'skills','terms':['SQL'],'followup':False}),
-    ('focused_answer',768,{'status':'answered','reply':'SQL is required.','references':['f1']}),
+@pytest.mark.parametrize('stage,output',[
+    ('question_route',{'topic':'skills','terms':['SQL'],'followup':False}),
+    ('focused_answer',{'status':'answered','reply':'SQL is required.','references':['f1']}),
 ])
-def test_focused_qa_uses_small_stage_specific_prompts_schemas_and_caps(stage,cap,output):
+def test_focused_qa_uses_small_stage_specific_prompts_and_schemas(stage,output):
     request=AIInput(stage=stage,context=json.dumps({'facts':[{'ref':'f1','data':{'name':'SQL','priority':'required'}}]}),conversation=[{'role':'user','content':'Which skills are required?'}])
-    _,seen,_=run(request,output,max_output_tokens=4096,model='openai/gpt-4o-mini')
+    _,seen,_=run(request,output,model='openai/gpt-4o-mini')
     payload=json.loads(seen[0].content)
-    assert payload['max_tokens']==cap
+    assert {'max_tokens','max_completion_tokens'}.isdisjoint(payload)
     assert payload['response_format']['type']=='json_schema'
     assert 'SkillEdits' not in str(payload['response_format'])
     assert 'Transient jd_extraction' not in payload['messages'][0]['content']
@@ -469,8 +469,7 @@ def test_usage_correlates_career_retries_without_logging_operation_or_content(ca
     assert 'synthetic-operation' not in caplog.text and 'private question' not in caplog.text and 'private provider body' not in caplog.text
 
 
-def test_provider_retry_reserves_separately_and_stops_before_second_request(tmp_path, monkeypatch):
-    from elo_shared.model_budget import reserve_provider_call
+def test_provider_retry_ignores_retired_account_allowance(tmp_path, monkeypatch):
     monkeypatch.setenv('MODEL_BUDGET_PATH', str(tmp_path / 'usage.sqlite3'))
     monkeypatch.setenv('MODEL_BUDGET_OWNER_CALLS_PER_DAY', '1')
     calls = []
@@ -481,10 +480,10 @@ def test_provider_retry_reserves_separately_and_stops_before_second_request(tmp_
         pass
     async def exercise():
         async with httpx.AsyncClient(transport=httpx.MockTransport(unavailable)) as client:
-            adapter = AIAdapter(settings(retries=1), client, sleep=no_wait, reserve_call=reserve_provider_call)
+            adapter = AIAdapter(settings(retries=1), client, sleep=no_wait)
             request = AIInput(stage='career_guidance',context='{}', conversation=[{'role':'user','content':'A synthetic question.'}])
             with pytest.raises(AIError) as caught:
                 await adapter.generate(request, Operation('owner','r1','career_guidance'), current_revision=lambda:'r1')
-            assert caught.value.code == 'model_daily_allowance' and caught.value.retry_after > 0
+            assert caught.value.code == 'unavailable'
     asyncio.run(exercise())
-    assert len(calls) == 1
+    assert len(calls) == 2

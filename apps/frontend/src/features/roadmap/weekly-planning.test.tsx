@@ -95,15 +95,18 @@ it('labels a partial roadmap and lists omissions before acceptance', async()=>{
  expect(screen.getByRole('button',{name:'Accept roadmap and first week'})).toBeEnabled();
 });
 function thirdWeek(): Workspace {const p=roadmap();const o=outline();return workspace({planner:planner({active:p,active_review:review(p),outline_active:{...o,weeks:[...o.weeks!,{week_start:'2030-01-21',start_date:'2030-01-21',end_date:'2030-01-27',objective:'Ship the service',expected_outcome:'It runs',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]},week_planning:{action:'plan_next',week_start:'2030-01-21',available:true,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});}
-it('keeps a later week goal visible and opens the premium dialog locally for its task breakdown',async()=>{
- serve(thirdWeek());const heard=vi.fn();window.addEventListener('elo:premium-required',heard);render(<RoadmapPlanner/>);
+it('shows the later week goal and when Free generation renews',async()=>{
+ serve(thirdWeek());render(<RoadmapPlanner/>);
  const locked=await screen.findByRole('group',{name:/Task breakdown for the week of/});
  expect(locked).toHaveTextContent('Week goal: Ship the service');
+ expect(locked).toHaveTextContent('next Singapore calendar month');
  expect(screen.queryByRole('button',{name:'Plan next week'})).toBeNull();
- const calls=api.mock.calls.length;fireEvent.click(screen.getByRole('button',{name:'Unlock task breakdown'}));
- expect(heard.mock.calls[0][0].detail).toEqual({feature:'roadmap'});
- expect(api.mock.calls).toHaveLength(calls);
- window.removeEventListener('elo:premium-required',heard);
+});
+it('lets Free accounts request a later week with a monthly allowance',async()=>{
+ const state=thirdWeek();
+ serve({...state,planner:{...state.planner,free_week_available:true}});render(<RoadmapPlanner/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
 });
 it('shows the locked task breakdown beside a later week in the week view only',async()=>{
  serve(thirdWeek());render(<RoadmapPlanner/>);

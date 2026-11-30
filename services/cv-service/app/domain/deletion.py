@@ -23,6 +23,7 @@ class CvDeletion:
                     'operation': {'id': previous['operation']['id'], 'status': 'deleted',
                                   'lease_token': None, 'lease_until': 0},
                     'deletion': {'state': 'pending', 'mutation_id': str(mutation.mutation_id), 'at': time()},
+                    **({'created_at': previous['created_at']} if 'created_at' in previous else {}),
                 })
             self._finish(previous)
             return {'cv_id': identifier, 'deleted': True,

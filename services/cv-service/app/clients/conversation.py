@@ -103,14 +103,13 @@ class ConversationRouter(Extractor):
         """Rate each skill's own level from the CV and review answers; one bounded JSON call."""
         if not self.configured: raise ValueError('Skill level evaluation is not configured.')
         options = {'ensure_ascii': False, 'separators': (',', ':')}
-        payload = {'model': self.model, 'temperature': 0, 'response_format': {'type': 'json_object'}, 'max_tokens': 5000,
+        payload = {'model': self.model, 'temperature': 0, 'response_format': {'type': 'json_object'},
             'messages': [{'role': 'system', 'content': SKILL_LEVEL_SYSTEM + '\nSchema: ' + json.dumps(SkillLevelReview.model_json_schema(), **options)},
                          {'role': 'user', 'content': json.dumps(context, **options)}]}
         try:
             timeout = 20
             deadline = time.monotonic() + timeout + 5
             with Client(timeout=httpx.Timeout(timeout, connect=5), follow_redirects=False, trust_env=True) as client:
-                self.reserve_dispatch(payload)
                 with sync_model_response(client, self.base_url, self.api_key,
                                          httpx.Timeout(timeout, connect=5), payload,
                                          telemetry={'service': 'cv', 'stage': 'cv_skill_levels',
@@ -150,12 +149,11 @@ class ConversationRouter(Extractor):
         json_options = {'ensure_ascii': False, 'separators': (',', ':')} if interview else {}
         payload = {'model': self.model, 'temperature': 0, 'response_format': {'type': 'json_object'},
             'messages': [{'role': 'system', 'content': system + '\nSchema: ' + json.dumps(schema.model_json_schema(), **json_options)},
-                         {'role': 'user', 'content': json.dumps(model_context, **json_options)}], 'max_tokens': 5000}
+                         {'role': 'user', 'content': json.dumps(model_context, **json_options)}]}
         try:
             timeout=20
             deadline = time.monotonic() + timeout + 5
             with Client(timeout=httpx.Timeout(timeout, connect=5), follow_redirects=False, trust_env=True) as client:
-                self.reserve_dispatch(payload)
                 with sync_model_response(client, self.base_url, self.api_key,
                                          httpx.Timeout(timeout, connect=5), payload,
                                          telemetry={"service": "cv", "stage": context.get("task", "conversation"),

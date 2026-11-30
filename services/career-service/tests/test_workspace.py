@@ -112,7 +112,7 @@ def test_account_plan_allows_a_first_goal_and_replay(flow,request):
             time.sleep(.02)
         assert result['result']['current']['goal']['_id']!=first_id
         return
-    assert replacement.status_code==402 and replacement.json()['code']=='premium_required'
+    assert replacement.status_code==429 and replacement.json()['code']=='career_monthly_allowance'
     assert client.get(BASE,headers=headers()).json()['current']['goal']['_id']==first_id
 
 
@@ -128,7 +128,7 @@ def test_account_plan_allows_a_first_goal_and_replay(flow,request):
 def test_free_plan_blocks_replacement_entry_points(flow,path,kwargs):
     assert ingest(flow).status_code==202
     response=flow[0].post('/api/v1/career'+path,headers=headers(),**kwargs)
-    assert response.status_code==402 and response.json()['code']=='premium_required',response.text
+    assert response.status_code==429 and response.json()['code']=='career_monthly_allowance',response.text
 
 
 def wait(flow,phase='ready'):
@@ -456,3 +456,29 @@ def test_a_job_description_goal_removes_discovery_chats_and_their_checkpoints(fl
     view=client.get(discoveries+'/current',headers=headers()).json()
     assert view.get('session') is None and view['introduction']
     assert ingest(flow,key=key).status_code==202
+
+
+@pytest.mark.parametrize('flow',['free'],indirect=True)
+def test_delete_preserves_free_goal_allowance_until_singapore_month_changes(flow,monkeypatch):
+    from datetime import datetime, timezone
+
+    client,db,_,_=flow
+    clock=[datetime(2030,1,31,15,59,59,tzinfo=timezone.utc)]
+    monkeypatch.setattr('app.repositories.goals.now',lambda:clock[0])
+    monkeypatch.setattr('app.repositories.workspace.now',lambda:clock[0])
+    first=ingest(flow)
+    assert first.status_code==202,first.text
+    selection=first.json()['current']
+    payload={'goal_id':selection['goal']['_id'],'expected_selection_version':selection['selection_version']}
+    path='/api/v1/career/goals/current'
+    assert client.request('DELETE',path,headers=headers(other=True),json=payload).status_code==409
+    key=str(uuid4())
+    removed=client.request('DELETE',path,headers=headers(key),json=payload)
+    assert removed.status_code==200 and removed.json()['goal'] is None
+    assert db.career_goals.find_one({'_id':ObjectId(payload['goal_id'])}) is None
+    assert client.request('DELETE',path,headers=headers(key),json=payload).json()==removed.json()
+    assert ingest(flow,'Second job: SQL is required.').json()['code']=='career_monthly_allowance'
+    clock[0]+=timedelta(seconds=1)
+    second=ingest(flow,'Second job: SQL is required.')
+    assert second.status_code==202 and second.json()['current']['goal']['role']=='Second Analyst'
+    assert client.request('DELETE',path,headers=headers(),json=payload).status_code==409

@@ -1197,7 +1197,17 @@
             }
           },
           "402": {
-            "description": "Analysing another CV requires elo Premium.",
+            "description": "Resupplying a saved CV file requires elo Premium.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The free calendar-month CV upload allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6175,10 +6185,6 @@
             "type": "integer",
             "title": "Max Stored Original Bytes"
           },
-          "max_model_calls_per_day": {
-            "type": "integer",
-            "title": "Max Model Calls Per Day"
-          },
           "max_concurrent_model_calls": {
             "type": "integer",
             "title": "Max Concurrent Model Calls"
@@ -6198,7 +6204,6 @@
           "max_description_chars",
           "max_saved_cvs",
           "max_stored_original_bytes",
-          "max_model_calls_per_day",
           "max_concurrent_model_calls"
         ],
         "title": "Policy"

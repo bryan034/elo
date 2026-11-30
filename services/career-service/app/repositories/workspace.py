@@ -2,7 +2,8 @@
 from datetime import timedelta
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
-from app.repositories.goals import GoalError,discovery_cleanup,now,stable_id,require_new_goal
+from app.repositories.goals import GoalError,discovery_cleanup,now,stable_id
+from elo_shared.plans import singapore_month
 from app.schemas.goals import SaveGoal
 from app.schemas.analysis import CareerGoal
 
@@ -40,7 +41,7 @@ class WorkspaceStore:
             if receipt['key']==key:
                 if receipt['hash']!=digest:raise GoalError('This input key was used for another description.')
                 return row,False
-        require_new_goal(plan,row)
+        self.goals.require_new_goal(owner,plan,row,singapore_month(now()))
         return row,True
 
     def claim_input(self,owner,key,digest,plan=None):
@@ -56,7 +57,8 @@ class WorkspaceStore:
     def activate(self,owner,session,review,*,input_key=None,digest=None,keep_run=False,chat_receipt=None,
                  replacement_plan=None,direction_receipt=None):
         row=self.row(owner);workspace=row.get('workspace',{})
-        require_new_goal(replacement_plan,row)
+        month=singapore_month(now())
+        self.goals.require_new_goal(owner,replacement_plan,row,month)
         query={'_id':owner,'version':row.get('version',0)}
         if input_key:query['incoming.key']=input_key
         else:query['workspace.session_id']=session
@@ -84,7 +86,9 @@ class WorkspaceStore:
         if direction_receipt:workspace['direction_receipt']=direction_receipt
         if not keep_run:workspace.pop('worker_until',None)
         update={'$set':{'goal_id':ObjectId(goal.id),'workspace':workspace,'selected_review':{'id':goal.id,'version':goal.version},'dependent_results_need_review':True},'$inc':{'version':1}}
-        if row.get('goal_id')!=ObjectId(goal.id):update['$set']['discovery_cleanup']=discovery_cleanup(goal)
+        if row.get('goal_id')!=ObjectId(goal.id):
+            update['$set']['discovery_cleanup']=discovery_cleanup(goal)
+            if replacement_plan is not None:update['$set']['last_goal_month']=month
         if input_key:
             update['$unset']={'incoming':''}
             update['$push']={'workspace_inputs':{'$each':[{'key':input_key,'hash':digest}],'$slice':-100}}

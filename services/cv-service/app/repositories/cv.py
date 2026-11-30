@@ -5,7 +5,6 @@ from pymongo.errors import DuplicateKeyError
 from app.domain.errors import Conflict
 from app.repositories.conversations import ConversationRepository
 from app.repositories.admission import AdmissionLedger
-from app.repositories.model_usage import ModelUsageStore
 from app.repositories.extraction_state import ExtractionStateStore
 
 
@@ -20,7 +19,6 @@ class CvRepository:
     def __init__(self, database):
         self.conversations = ConversationRepository(database)
         self.admission = AdmissionLedger(database)
-        self.model_usage = ModelUsageStore(database)
         self.extraction_states = ExtractionStateStore(database)
         self.collection = database.cvs
         self.selections = database.cv_selections
@@ -69,8 +67,11 @@ class CvRepository:
     def capacity_record(self, identifier):
         return self.collection.find_one({'_id': identifier}, CAPACITY_FIELDS)
 
-    def ever_saved(self, owner):
-        return self.collection.find_one({'user_id': owner}, {'_id': 1}) is not None
+    def uploaded_since(self, owner, timestamp):
+        return self.collection.find_one({'user_id': owner, '$or': [
+            {'created_at': {'$gte': timestamp}},
+            {'created_at': {'$exists': False}, 'deletion.at': {'$gte': timestamp}},
+        ]}, {'_id': 1}) is not None
 
     def visible_ids(self, identifiers):
         return {row['_id'] for row in self.collection.find({'_id': {'$in': identifiers}, **VISIBLE}, {'_id': 1})}

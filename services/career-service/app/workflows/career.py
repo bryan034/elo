@@ -3,7 +3,7 @@
 The resumable graph contains only owner-scoped record references and bounded
 public evidence.
 """
-from elo_shared.model_budget import budget_owner
+from app.repositories.research_budget import research_budget, ResearchLimit
 import asyncio
 import operator
 import logging
@@ -150,7 +150,7 @@ class CareerWorkflow:
 
     async def platform(self,state,platform):
         goal=await self.goal(state);provider=self.app.state.research_client
-        with budget_owner(state['owner']):return await self._platform(state,platform,goal,provider)
+        with research_budget(self.db,state['owner'],'goal',state['run']):return await self._platform(state,platform,goal,provider)
 
     async def _platform(self,state,platform,goal,provider):
         try:
@@ -167,6 +167,10 @@ class CareerWorkflow:
                         'query_history':[*state.get('query_history',[]),query],
                         'latest_source_ids':[s.source_id for s in sources], 'source_error':None}
             return {'sources':[s.model_dump(mode='json') for s in sources], 'summaries':[v.model_dump(mode='json') for v in batch.summaries], 'source_error':None, 'coverage':[{'platform':getattr(provider,'provider',platform),'status':'succeeded' if sources else 'no_findings','round':state.get('round',0)}]}
+        except ResearchLimit as error:
+            return {'source_error':error.message,'search_exhausted':True,'latest_source_ids':[],
+                    'coverage':[{'platform':getattr(provider,'provider',platform),'status':'unavailable',
+                                 'limit_reached':True,'round':state.get('round',0)}]}
         except (GoalError,TimeoutError,ValueError) as error:
             message=error.message if isinstance(error,GoalError) else ('Public research timed out. Retry shortly.' if isinstance(error,TimeoutError) else 'The search provider returned research data that could not be validated. Retry interview research.')
             return {'source_error':message,'coverage':[{'platform':getattr(provider,'provider',platform),'status':'unavailable','round':state.get('round',0)}]}

@@ -51,3 +51,5 @@ python3.12 infrastructure/testing/gateway_browser_session_smoke.py
 
 This uses disposable Docker resources with synthetic upstreams and removes them on
 exit. It needs Docker plus the `nginx:alpine` and `python:3.12-slim` images.
+
+The gateway limits account access to three requests per second per IP. Password recovery allows three requests per minute. Career imports and CV uploads each allow two requests per minute in their own buckets. The gateway allows a short burst in each bucket and returns HTTP 429 when a request exceeds it.

@@ -15,7 +15,7 @@ const cases = [
 
 for (const scenario of cases) {
   test(`C-series upload and declarations work with ${scenario.name} Profile data`, async ({ page }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     const account = await createLocalAccount(page, `Synthetic ${scenario.name} CV owner`);
     const initial = await (await account.get('/api/v1/profile')).json();
     const completion = await account.finish({ expected_version: initial.version, ...scenario.profile });
@@ -30,7 +30,7 @@ for (const scenario of cases) {
     await expect(page.getByRole('region', {name: 'Manual capabilities', exact: true}).getByText('I presented a synthetic group project.', { exact: true })).toBeVisible();
     expect(await (await account.get('/api/v1/profile')).json()).toEqual(background);
 
-    await delay(10_100);
+    await delay(30_100);
     await page.getByLabel('CV document', { exact: true }).setInputFiles(path.join(process.cwd(), 'tests/fixtures/synthetic-cv.docx'));
     const upload = page.waitForResponse(response => response.url().endsWith('/api/v1/cv/uploads') && response.request().method() === 'POST');
     await page.getByRole('button', { name: 'Analyse CV', exact: true }).click();

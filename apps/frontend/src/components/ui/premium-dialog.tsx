@@ -5,8 +5,8 @@ import { useProfile } from '@/features/profile/profile-provider';
 
 const COPY: Record<PremiumFeature, { title: string; free: string }> = {
  career: { title: 'Changing your career goal', free: 'You can keep refining your current goal and asking questions about it.' },
- cv: { title: 'Analysing another CV', free: 'Your first CV stays available, and you can retry its analysis if it fails.' },
- roadmap: { title: 'Task breakdowns after your first two weeks', free: 'Every week keeps its goal, and you can add your own tasks to any week.' },
+ cv: { title: 'Re-uploading a saved CV file', free: 'You can upload one CV each calendar month, and retry its analysis if it fails.' },
+ roadmap: { title: 'Changing your whole roadmap', free: 'You can plan one more week each calendar month after your first two, and add your own tasks to any week.' },
  roadmap_outline: { title: 'Generating another roadmap', free: 'You can keep editing your current roadmap and its tasks.' },
 };
 

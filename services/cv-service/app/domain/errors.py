@@ -20,4 +20,11 @@ class PremiumRequired(CvError):
     code = PREMIUM_REQUIRED
 
     def __init__(self):
-        super().__init__('Analysing another CV is part of elo Premium.', 402)
+        super().__init__('Resupplying a saved CV file is part of elo Premium.', 402)
+
+
+class MonthlyUploadLimit(CvError):
+    code = 'cv_monthly_allowance'
+
+    def __init__(self):
+        super().__init__('Free accounts can upload one CV per Singapore calendar month. Try again next month.', 429)

@@ -15,7 +15,7 @@ flowchart LR
 1. **Load.** The durable job holds the public opportunity, the requested categories and the goal's
    skill names. Research starts only after the goal is saved. Saving a JD makes no research request.
 2. **Research.** `SourceAPIs.cited_answer` sends one OpenRouter chat completion to
-   `CAREER_RESEARCH_MODEL` with native web search, `max_tool_calls=1` and at most 5,000 output tokens.
+   `CAREER_RESEARCH_MODEL` with native web search, `max_tool_calls=1` and the remaining 20,000-token research budget.
    There is no Brave fallback, planner, page triage, schema repair or second search.
 3. **Summarize.** Python picks overview references from the saved findings. No model call is made.
    Career chat also formats its overview from this report's saved goal and cited findings.
@@ -92,11 +92,9 @@ single-category refresh sends no skills and keeps the saved levels.
 | Timeout | `failed` | `provider_failed` / `source_timeout` |
 | Any other failure | `failed` | `provider_failed` / `source_unavailable` |
 | OpenRouter HTTP 429 | `failed` | `provider_failed` / `source_rate_limited` |
-| Daily search allowance reached before dispatch | `pending`, then resumed | `source_rate_limited` |
+| Research budget exhausted | `failed` | `provider_failed` and `research_budget_exhausted` |
 
-A category with earlier findings keeps them and reports `partial`. A local allowance block pauses
-the run until the next UTC day, up to `OPPORTUNITY_RETRIES` times. The workspace shows
-`waiting_quota` with the remaining delay. A global failure ends the run with
+A category with earlier findings keeps them and reports `partial`. A global failure ends the run with
 `research_timeout`, `research_validation_failed` or `research_state_changed`.
 
 Durable jobs and command receipts live in `research_contexts` with worker leases, idempotency keys
@@ -144,14 +142,12 @@ ignored.
 |---|---:|---|
 | `OPPORTUNITY_ENABLED` | true | Enables this research |
 | `OPPORTUNITY_TIMEOUT_SECONDS` | 60 | Deadline of the one request (1–120) |
-| `OPPORTUNITY_RETRIES` | 1 | Times the run can resume after a local daily search allowance block (0–2) |
 | `OPPORTUNITY_FRESHNESS_HOURS` | 168 | Freshness of complete categories |
 | `OPPORTUNITY_INCOMPLETE_HOURS` | 1 | Freshness of categories with missing fields or errors |
 | `OPPORTUNITY_RUN_SECONDS` | 300 | Deadline of one worker attempt (60–600) |
 
 It also needs `AI_ENABLED`, MongoDB, `CAREER_RESEARCH_PROVIDER=openrouter`, an OpenRouter key and a
-search model (`CAREER_RESEARCH_MODEL`, or `CAREER_LLM_MODEL` when blank) with native web search. Each run counts
-as one search toward `CAREER_RESEARCH_SEARCHES_PER_ACCOUNT_PER_DAY`. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
+search model (`CAREER_RESEARCH_MODEL`, or `CAREER_LLM_MODEL` when blank) with native web search. Each run uses one request from its research budget. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
 `CAREER_RESEARCH_TIMEOUT_SECONDS`, `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` and the Brave fallback apply
 to other research only.
 

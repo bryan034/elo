@@ -94,7 +94,6 @@ def test_worker_keeps_private_error_on_owner_record_and_out_of_logs(caplog):
     import asyncio
     from types import SimpleNamespace
     from elo_shared.runtime import MemoryStore, Problem, run_operation
-    from elo_shared.model_budget import current_budget_owner
     store = MemoryStore()
     pending = {'id':'fixture', 'hash':'fixture', 'kind':'month_generate', 'lease':0}
     store.cas('owner', 0, {'pending':pending, 'receipts':[], 'messages':[]})
@@ -102,7 +101,7 @@ def test_worker_keeps_private_error_on_owner_record_and_out_of_logs(caplog):
         async def account(self, token):
             return {'id':'owner'}
     async def worker(row, account):
-        assert current_budget_owner() == 'owner'
+        assert account['id'] == 'owner'
         raise Problem('Private fixture activity and date.', 409, 'routine_conflict')
     app = SimpleNamespace(state=SimpleNamespace(store=store, model=object(), slots=asyncio.Semaphore(1), upstream=Upstream()))
     with caplog.at_level('WARNING', logger='uvicorn.error'):

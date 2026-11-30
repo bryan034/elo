@@ -14,8 +14,9 @@ from bson import ObjectId
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 from app.main import create_app
-from app.ai.opportunity_contracts import FIELD_GUIDANCE,OUTPUT_TOKENS
-from app.clients.search_sources import SUMMARY_LABEL,SearchAllowanceExceeded,SourceAPIs
+from app.ai.opportunity_contracts import FIELD_GUIDANCE
+from app.clients.search_sources import SUMMARY_LABEL,SourceAPIs
+from app.repositories.research_budget import ResearchLimit
 from app.repositories.goals import now
 from app.schemas.opportunity import CATEGORIES,FIELDS
 from app.workflows.opportunity.domain import public_opportunity
@@ -133,7 +134,7 @@ def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow)
     assert result['summary']['overview_refs']
     assert len(flow[3].requests)==1
     body=flow[3].requests[0]
-    assert body['model']==MODEL and body['max_tokens']==OUTPUT_TOKENS and body['max_tool_calls']==1
+    assert body['model']==MODEL and 0 < body['max_tokens'] < 20_000 and body['max_tool_calls']==1
     assert body['tools']==[{'type':'openrouter:web_search','parameters':{'engine':'native'}}]
     assert 'response_format' not in body and asked_fields(body)==list(FIELD_GUIDANCE)
     metrics=job_row(flow)['metrics']
@@ -212,29 +213,17 @@ def test_an_answer_slower_than_the_deadline_fails_without_another_request(opport
     assert len(flow[3].requests)==1 and {v['error_code'] for v in result['categories'].values()}=={'source_timeout'}
 
 
-def test_only_a_daily_allowance_block_can_resume_before_sending_request(opportunity_flow):
-    flow=opportunity_flow;web=flow[3]
+def test_exhausted_research_finishes_without_sending_a_request(opportunity_flow):
+    flow=opportunity_flow
     source=flow[0].app.state.opportunities.source
-    blocked=True
-    async def charge():
-        if blocked:raise SearchAllowanceExceeded('owner',7200)
-    source.charge=charge
+    async def exhausted(*_):
+        raise ResearchLimit()
+    source.reserve=exhausted
     ingest(flow)
-    for _ in range(100):
-        workspace=flow[0].get(BASE,headers=headers()).json()
-        if workspace['phase']=='waiting_quota':break
-        time.sleep(.02)
-    assert workspace['phase']=='waiting_quota' and workspace['current']['goal']
-    assert workspace['error_code']=='source_rate_limited' and 'resume automatically' in workspace['error']
-    assert workspace['limit_scope']=='user' and 7190<=workspace['retry_after']<=7200
-    assert web.requests==[]
-    row=job_row(flow)
-    assert row['metrics']=={}
-    blocked=False
-    flow[1].research_contexts.update_one({'_id':row['_id']},{'$set':{'next_attempt_at':now()}})
     workspace,result,_=research(flow)
-    assert result['status']=='completed' and workspace['phase']=='ready' and len(web.requests)==1
-    assert job_row(flow)['metrics']['research_search']['model_calls']==1
+    assert result['status']=='failed' and workspace['phase']=='research_failed'
+    assert {value['error_code'] for value in result['categories'].values()}=={'research_budget_exhausted'}
+    assert flow[3].requests==[]
 
 
 def test_an_openrouter_rate_limit_finishes_without_resending(opportunity_flow):

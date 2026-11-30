@@ -23,7 +23,7 @@ GOAL = {'role':'Analyst','field':'Data','company':None,'skills':[SKILL]}
 
 
 def config():
-    return AISettings(enabled=True,model='openai/gpt-4o-mini',api_key='synthetic',max_output_tokens=512)
+    return AISettings(enabled=True,model='openai/gpt-4o-mini',api_key='synthetic')
 
 
 def completion(output, usage=None):
