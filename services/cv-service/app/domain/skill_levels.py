@@ -36,7 +36,7 @@ def _answers(document, item_id):
             and not q.get('reconciliation_required')]
 
 
-def review_source(document, item, status=None):
+def review_source(document, item, status=None, skip_reason=None):
     """The model input for one item, with the exact texts its quotations may come from."""
     claims = [c for c in item.get('skill_claims', []) if c['attribution'] not in EXCLUDED]
     answers = _answers(document, item['id'])
@@ -51,6 +51,7 @@ def review_source(document, item, status=None):
                          for f in item.get('review_evidence', [])],
         'review_answers': answers}
     if status: model['review_status'] = status
+    if skip_reason: model['skip_reason'] = skip_reason
     texts = {'description': item['description']}
     for e in item.get('evidence', []): texts[e['id']] = texts.get(e['id'], '') + '\n' + e['excerpt']
     for fact in item.get('review_evidence', []):
@@ -59,19 +60,19 @@ def review_source(document, item, status=None):
     return {'item_id': item['id'], 'model': model, 'texts': texts, 'kind': item['kind'],
             'skills': {c['skill_id']: c['name'] for c in claims},
             'ceilings': {c['skill_id']: level_ceiling(item, c, bool(answers)) for c in claims},
-            'fingerprint': digest({key: value for key, value in model.items() if key != 'review_status'})}
+            'fingerprint': digest({key: value for key, value in model.items() if key not in {'review_status', 'skip_reason'}})}
 
 
 def ratable(item):
     return not item.get('removed') and any(c['attribution'] not in EXCLUDED for c in item.get('skill_claims', []))
 
 
-def pending_sources(document, items, statuses=None):
+def pending_sources(document, items, statuses=None, skip_reasons=None):
     saved = document.get('skill_level_reviews', {})
     result = []
     for item in items:
         if not ratable(item): continue
-        source = review_source(document, item, (statuses or {}).get(item['id']))
+        source = review_source(document, item, (statuses or {}).get(item['id']), (skip_reasons or {}).get(item['id']))
         if saved.get(item['id'], {}).get('fingerprint') != source['fingerprint']: result.append(source)
     return result
 

@@ -12,8 +12,8 @@ Research also rates each goal skill’s required competence on the shared 1–10
 
 All Career stages share the configured model through the OpenAI Python SDK over
 HTTPS. The public template selects OpenRouter for models and for search: with
-`CAREER_RESEARCH_PROVIDER=openrouter`, `CAREER_RESEARCH_MODEL` runs its provider's own
-web search tool (`openrouter:web_search`, engine `native`). Brave LLM Context is the
+`CAREER_RESEARCH_PROVIDER=openrouter`, `CAREER_RESEARCH_MODEL` (blank uses `CAREER_LLM_MODEL`)
+runs its provider's own web search tool (`openrouter:web_search`, engine `native`). Brave LLM Context is the
 fallback (`CAREER_RESEARCH_FALLBACK_PROVIDER=brave`) when OpenRouter hits a rate or
 credit limit, fails, times out or returns no cited sources. It can also be selected
 as the only provider. Both return the same bounded source records, so citation and

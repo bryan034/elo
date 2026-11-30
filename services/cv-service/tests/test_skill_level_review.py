@@ -42,6 +42,12 @@ def test_source_gives_the_model_cv_and_review_answers_but_not_team_only_skills()
     assert source['fingerprint'] == review_source(document(), item())['fingerprint']
 
 
+def test_a_topic_skip_reason_reaches_the_rater_without_invalidating_saved_levels():
+    source = review_source(document(), item(), 'deferred', 'I have not done this yet')
+    assert source['model']['skip_reason'] == 'I have not done this yet'
+    assert source['fingerprint'] == review_source(document(), item())['fingerprint']
+
+
 def test_supported_rating_is_kept_from_an_answer_or_the_cv():
     sources = [review_source(document(), item())]
     stored = validate_level_review({'levels': [rating()]}, sources)['item-1']

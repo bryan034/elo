@@ -40,11 +40,14 @@ def transport(openrouter,calls):
     return httpx.MockTransport(handler)
 
 
-def sources_for(openrouter,*,fallback='brave',brave_key='synthetic-brave',openrouter_key='synthetic-openrouter',**kwargs):
+MODEL='@preset/synthetic-search'
+
+
+def sources_for(openrouter,*,fallback='brave',brave_key='synthetic-brave',openrouter_key='synthetic-openrouter',search_model=MODEL,**kwargs):
     async def run():
         calls=[]
         async with httpx.AsyncClient(transport=transport(openrouter,calls)) as client:
-            api=SourceAPIs(client,backend='openrouter',fallback=fallback,brave_key=brave_key,openrouter_key=openrouter_key,**kwargs)
+            api=SourceAPIs(client,backend='openrouter',fallback=fallback,brave_key=brave_key,openrouter_key=openrouter_key,search_model=search_model,**kwargs)
             return await api.collect_query(SG,'Analyst Singapore interview'),calls
     return asyncio.run(run())
 
@@ -59,7 +62,7 @@ def test_openrouter_request_asks_the_model_to_search_natively_and_keeps_cited_pu
     sources,calls=sources_for(reply,max_tool_calls=2)
     assert [c.url.host for c in calls]==['openrouter.ai']
     body=seen[0]
-    assert body['model']=='openai/gpt-4.1-mini' and body['max_tokens']==search_sources.SEARCH_OUTPUT_TOKENS
+    assert body['model']==MODEL and body['max_tokens']==search_sources.SEARCH_OUTPUT_TOKENS
     assert body['max_tool_calls']==2
     tool=body['tools'][0]
     assert tool['type']=='openrouter:web_search' and tool['parameters']['engine']=='native'
@@ -118,20 +121,20 @@ def test_the_brave_fallback_has_a_total_deadline(monkeypatch):
         return httpx.Response(200,json=BRAVE)
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            api=SourceAPIs(client,backend='openrouter',fallback='brave',brave_key='b',openrouter_key='o')
+            api=SourceAPIs(client,backend='openrouter',fallback='brave',brave_key='b',openrouter_key='o',search_model=MODEL)
             return await api.collect_query(SG,'query')
     with pytest.raises(GoalError) as error:asyncio.run(run())
     assert 'timed out' in str(error.value)
 
 
 def test_openrouter_timeout_is_capped_to_leave_the_fallback_time():
-    api=SourceAPIs(None,backend='openrouter',openrouter_key='k',search_timeout=25)
+    api=SourceAPIs(None,backend='openrouter',openrouter_key='k',search_model=MODEL,search_timeout=25)
     assert api.search_timeout==search_sources.SEARCH_DEADLINE_SECONDS-search_sources.MIN_FALLBACK_SECONDS
 
 
 def test_cache_policy_differs_by_backend():
     brave=SourceAPIs(None,brave_key='k',backend='brave')
-    openrouter=SourceAPIs(None,backend='openrouter',openrouter_key='k')
+    openrouter=SourceAPIs(None,backend='openrouter',openrouter_key='k',search_model=MODEL)
     assert brave.cache_policy=='public-interview-brave-context-v9:llm_context'
     assert openrouter.cache_policy!=brave.cache_policy and 'openrouter' in openrouter.cache_policy
 
@@ -139,7 +142,7 @@ def test_cache_policy_differs_by_backend():
 def test_close_releases_the_sdk_client():
     async def run():
         async with httpx.AsyncClient(transport=transport(httpx.Response(200,json=completion()),[])) as client:
-            api=SourceAPIs(client,backend='openrouter',openrouter_key='o')
+            api=SourceAPIs(client,backend='openrouter',openrouter_key='o',search_model=MODEL)
             await api.collect_query(SG,'query')
             sdk=api.sdk
             await api.aclose()
@@ -179,7 +182,8 @@ def test_no_search_key_at_all_is_unconfigured():
     assert not api.configured
     with pytest.raises(GoalError) as error:asyncio.run(api.collect_query(SG,'query'))
     assert 'OPENROUTER_API_KEY' in str(error.value)
-    assert SourceAPIs(None,backend='openrouter',openrouter_key='k').configured
+    assert SourceAPIs(None,backend='openrouter',openrouter_key='k',search_model=MODEL).configured
+    assert not SourceAPIs(None,backend='openrouter',openrouter_key='k').configured
     assert SourceAPIs(None,backend='openrouter',fallback='brave',brave_key='k').configured
     assert not SourceAPIs(None,backend='openrouter',brave_key='k').configured
 
@@ -205,7 +209,7 @@ def test_cited_line_strips_markup_and_rejects_bad_offsets():
 
 def clear(monkeypatch):
     for name in ('CAREER_RESEARCH_PROVIDER','CAREER_RESEARCH_FALLBACK_PROVIDER','CAREER_RESEARCH_MODEL','CAREER_RESEARCH_API_KEY',
-                 'BRAVE_API_KEY','OPENROUTER_API_KEY','CAREER_LLM_API_KEY','CAREER_LLM_BASE_URL',
+                 'BRAVE_API_KEY','OPENROUTER_API_KEY','CAREER_LLM_API_KEY','CAREER_LLM_BASE_URL','CAREER_LLM_MODEL',
                  'CAREER_RESEARCH_MAX_TOOL_CALLS','CAREER_RESEARCH_TIMEOUT_SECONDS'):
         monkeypatch.delenv(name,raising=False)
 
@@ -228,9 +232,19 @@ def test_environment_selects_openrouter_with_brave_fallback(monkeypatch):
 def test_environment_defaults_match_the_template(monkeypatch):
     clear(monkeypatch)
     monkeypatch.setenv('OPENROUTER_API_KEY','synthetic-shared')
+    monkeypatch.setenv('CAREER_LLM_MODEL','@preset/synthetic-career')
     api=SourceAPIs.from_environment(None)
     assert (api.backend,api.fallback,api.openrouter_key)==('openrouter','brave','synthetic-shared')
-    assert (api.search_model,api.max_tool_calls,api.search_timeout)==('openai/gpt-4.1-mini',3,15)
+    assert (api.search_model,api.max_tool_calls,api.search_timeout)==('@preset/synthetic-career',3,15)
+
+
+def test_without_any_configured_model_openrouter_search_is_unconfigured(monkeypatch):
+    clear(monkeypatch)
+    monkeypatch.setenv('OPENROUTER_API_KEY','synthetic-shared')
+    api=SourceAPIs.from_environment(None)
+    assert api.search_model=='' and not api.configured
+    with pytest.raises(GoalError) as error:asyncio.run(api.collect_query(SG,'query'))
+    assert 'CAREER_RESEARCH_MODEL' in str(error.value)
 
 
 def test_a_blank_fallback_setting_disables_the_fallback(monkeypatch):

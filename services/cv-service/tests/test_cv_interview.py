@@ -295,6 +295,22 @@ def test_schema_rejection_names_the_failed_rule_without_echoing_the_answer(harne
                         'A self-rating needs the name of the skill it rates.']
 
 
+def test_schema_rejection_names_an_unknown_label_so_the_retry_can_fix_it(harness):
+    client, _, *_ = harness
+    _, chat, provider = start(harness)
+    def repair(context):
+        turn = deepcopy(evaluate(context))
+        if not context['schema_retry']:
+            turn['interpretations'][0]['remaining_uncertainties'] = ['assistance']
+        return turn
+    provider.evaluation = repair
+    chat = send(client, chat, 'I built the API myself.')
+    assert chat['active_question']['question'] == 'What was the scope of your task?', chat['messages'][-1]
+    feedback = [c for c in provider.calls if c['task'] == 'cv_interview_interpret'][1]['validation_feedback']
+    assert len(feedback) == 1 and feedback[0].startswith('Schema rejected: interpretations.0.remaining_uncertainties.0: ')
+    assert feedback[0].endswith("(got 'assistance')")
+
+
 def test_review_interpretation_rejected_twice_keeps_the_question_open(harness):
     client, app, *_ = harness
     _, chat, provider = start(harness)
@@ -841,7 +857,7 @@ def test_real_provider_adapter_uses_the_typed_interview_protocol(monkeypatch, ta
     original = deepcopy(context)
     output, metadata = ConversationRouter().route(context)
     assert output.reply == result['reply']
-    assert metadata['prompt_version'] == 'cv-interview-17'
+    assert metadata['prompt_version'] == 'cv-interview-18'
     assert len(requests) == 1 and requests[0]['max_tokens'] == 5000
     assert 'untrusted' in requests[0]['messages'][0]['content'].lower()
     assert 'synthetic-secret-for-test' not in json.dumps(requests[0]['messages'])
@@ -1489,6 +1505,36 @@ def test_skip_topic_defers_the_current_topic_and_asks_about_the_next(harness):
     assert next(q for q in after['clarifications'] if q['item_id'] == first)['status'] == 'skipped'
     assert after['effective_version'] == before['effective_version']
     assert not any(c['task'] == 'cv_interview_interpret' for c in provider.calls)
+
+
+def test_a_typed_request_to_skip_the_topic_skips_it_and_keeps_the_reason(harness):
+    client, app, *_ = harness
+    cv, chat, provider = start_two_topics(harness)
+    first = chat['active_question']['item_id']
+    second = next(t['id'] for t in chat['interview']['topics'] if t['id'] != first)
+    text = 'I actually havent done this activity yet, so skip questions for this and assume that it is not learned'
+    reason = 'I actually havent done this activity yet'
+    provider.evaluation = {'intent': 'skip_topic', 'skip_reason': reason, 'reply': 'Understood.', 'actions': []}
+    chat = send(client, chat, text)
+    assert topic_status(chat, first) == 'deferred'
+    assert chat['active_question']['item_id'] == second
+    assert chat['messages'][-1]['text'].startswith('Skipped Team application. I’ve noted your reason and won’t ask about it again.')
+    stored = app.state.conversations.get('owner-a', chat['id'])['interview_memory']
+    assert stored['deferred_topics'][first] == {'reason': 'user_skip', 'remaining_ownership': 'uncertain', 'user_reason': reason}
+    after = app.state.conversations.cv.get('owner-a', cv['id'])
+    assert next(q for q in after['clarifications'] if q['item_id'] == first)['status'] == 'skipped'
+
+
+def test_a_topic_skip_reason_not_in_the_message_is_dropped(harness):
+    client, app, *_ = harness
+    cv, chat, provider = start_two_topics(harness)
+    first = chat['active_question']['item_id']
+    provider.evaluation = {'intent': 'skip_topic', 'skip_reason': 'I never worked there', 'reply': 'Understood.', 'actions': []}
+    chat = send(client, chat, 'Please move past this whole topic.')
+    assert topic_status(chat, first) == 'deferred'
+    assert chat['messages'][-1]['text'].startswith('Skipped Team application. I’ll use your CV as written for it.')
+    stored = app.state.conversations.get('owner-a', chat['id'])['interview_memory']
+    assert stored['deferred_topics'][first] == {'reason': 'user_skip', 'remaining_ownership': 'uncertain'}
 
 
 def test_skipping_another_topic_keeps_the_current_question(harness):
