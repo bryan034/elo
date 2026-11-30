@@ -71,40 +71,17 @@ def test_saved_goal_questions_automatically_search_when_more_information_is_need
     asyncio.run(run())
 
 
-def test_metered_search_charges_the_current_account_before_any_provider_request(tmp_path,monkeypatch):
-    import httpx
-    from elo_shared.model_budget import budget_owner
-    from app.clients.search_sources import SearchAllowanceExceeded
-    from app.repositories.goals import GoalError
-    monkeypatch.setenv('MODEL_BUDGET_PATH',str(tmp_path/'usage.sqlite3'))
-    calls=[]
-    def handler(request):
-        calls.append(request)
-        return httpx.Response(200,json={'grounding':{'generic':[]},'sources':{}})
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            source=SourceAPIs(client,brave_key='synthetic',metered=True,searches_per_account=1,backend='brave')
-            with pytest.raises(GoalError,match='attributed'):await source.search('public interview stages')
-            with budget_owner('owner'):
-                assert await source.search('public interview stages')==[]
-                with pytest.raises(SearchAllowanceExceeded) as denied:await source.search('public interview stages')
-            assert denied.value.limit_scope=='user' and 'daily research search allowance' in denied.value.message
-            with budget_owner('another-owner'):await source.search('public interview stages')
-    asyncio.run(run())
-    assert len(calls)==2
-
-
-def test_chat_does_not_wait_on_a_daily_search_allowance(monkeypatch):
-    from app.clients.search_sources import SearchAllowanceExceeded
+def test_chat_does_not_wait_on_a_research_budget():
+    from app.repositories.research_budget import ResearchLimit
     from app.workflows.goal_question import research_question
     from app.ai.waiting import quota_progress
     async def run():
-        async def collect(context,query):raise SearchAllowanceExceeded('owner',3600)
+        async def collect(context,query):raise ResearchLimit()
         request=NS(app=NS(state=NS(research_client=NS(collect_question_query=collect))))
         async def check():pass
-        token=quota_progress.set(lambda _:pytest.fail('A daily allowance must not start a provider wait.'))
+        token=quota_progress.set(lambda _:pytest.fail('A research budget must not start a provider wait.'))
         try:
-            with pytest.raises(SearchAllowanceExceeded):
+            with pytest.raises(ResearchLimit):
                 await research_question(request,{'role':'Analyst','field':'Data','location':'Singapore'},'interviews',check,query='Analyst interviews')
         finally:quota_progress.reset(token)
     asyncio.run(run())
@@ -127,15 +104,14 @@ def test_url_cap_only_lowers_each_workflows_built_in_limit(cap,workflow,expected
     assert params[0]['maximum_number_of_urls']==str(expected)
 
 
-@pytest.mark.parametrize('name,value',[('CAREER_RESEARCH_MAX_URLS_PER_SEARCH','0'),('CAREER_RESEARCH_MAX_URLS_PER_SEARCH','7'),
-    ('CAREER_RESEARCH_SEARCHES_PER_ACCOUNT_PER_DAY','-1'),('CAREER_RESEARCH_SEARCHES_PER_ACCOUNT_PER_DAY','many')])
+@pytest.mark.parametrize('name,value',[('CAREER_RESEARCH_MAX_URLS_PER_SEARCH','0'),('CAREER_RESEARCH_MAX_URLS_PER_SEARCH','7')])
 def test_invalid_research_limits_fail_at_startup(monkeypatch,name,value):
     monkeypatch.setenv(name,value)
     with pytest.raises(ValueError,match=name):SourceAPIs.from_environment(None)
 
 
-def test_blank_research_limits_mean_unlimited_searches_and_built_in_urls(monkeypatch):
-    monkeypatch.setenv('CAREER_RESEARCH_SEARCHES_PER_ACCOUNT_PER_DAY','')
+def test_retired_search_settings_are_ignored_and_url_defaults_apply(monkeypatch):
+    monkeypatch.setenv('CAREER_RESEARCH_SEARCHES_PER_ACCOUNT_PER_DAY','invalid')
     monkeypatch.delenv('CAREER_RESEARCH_MAX_URLS_PER_SEARCH',raising=False)
     source=SourceAPIs.from_environment(None)
-    assert source.metered and source.searches_per_account is None and source.max_urls is None
+    assert source.metered and source.max_urls is None

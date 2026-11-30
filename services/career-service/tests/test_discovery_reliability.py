@@ -119,27 +119,24 @@ def test_all_candidates_are_pooled_and_failed_extractions_free_slots():
     assert len(selected)==20 and all(v.source_id not in evaluated for v in selected)
 
 
-def test_discovery_uses_larger_output_and_real_token_input_estimates():
+def test_discovery_uses_real_token_input_estimates():
     async def run():
         async with httpx.AsyncClient() as client:
-            adapter=AIAdapter(AISettings(enabled=True,api_key='synthetic',max_output_tokens=8192,context_tokens=65536),client)
+            adapter=AIAdapter(AISettings(enabled=True,api_key='synthetic',context_tokens=65536),client)
             context=json.dumps({'sources':[{'excerpt':'資料'*10000}]},ensure_ascii=False)
             payload=adapter._payload(AIInput(stage='discovery_extract',context=context))
-            assert payload['max_tokens']==8192
+            assert 'max_tokens' not in payload
             assert input_tokens(payload)<=32768
             assert json.loads(payload['messages'][1]['content'])['context']==context
             assert '[truncated]' not in str(payload)
             assert sum(len(v['content'].encode()) for v in payload['messages'])>32768
-            for shared_cap in (512,4096,8192):
-                configured=AIAdapter(AISettings(enabled=True,api_key='synthetic',max_output_tokens=shared_cap),client)
-                assert configured._payload(AIInput(stage='discovery_extract',context='{}'))['max_tokens']==8192
     asyncio.run(run())
 
 
 def test_discovery_does_not_silently_shorten_evidence_to_fit_small_context():
     async def run():
         async with httpx.AsyncClient() as client:
-            adapter=AIAdapter(AISettings(enabled=True,api_key='synthetic',context_tokens=16000,max_output_tokens=8192),client)
+            adapter=AIAdapter(AISettings(enabled=True,api_key='synthetic',context_tokens=6000),client)
             context=json.dumps({'sources':[{'excerpt':'alpha1 beta2 gamma3 '*1800}]})
             with pytest.raises(AIError,match='context_limit'):adapter._payload(AIInput(stage='discovery_extract',context=context))
     asyncio.run(run())

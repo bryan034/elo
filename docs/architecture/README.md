@@ -38,7 +38,6 @@ flowchart TB
         end
         Data[(profile_data: MongoDB files)]
         Uploads[(cv_uploads: originals with expiry cleanup)]
-        Budget[(model_budget: shared daily call allowance)]
     end
 
     Browser -->|Pages, assets and API requests| Gateway
@@ -48,7 +47,6 @@ flowchart TB
     Init --> Mongo
     Mongo --> Data
     APIs -->|CV| Uploads
-    APIs -->|CV, Career, Assessment, Roadmap| Budget
     APIs -->|Service-specific outbound requests| External
 ```
 
@@ -70,7 +68,7 @@ See the [API dependency diagram](diagrams/service-api-dependencies.mmd) and [ser
 - CV originals use the private `cv_uploads` named volume. The ingestion worker removes expired originals (24-hour default retention) and releases their byte reservations. The latest extraction graph state, including parsed text, is persisted separately in `cv_extraction_states`; saved evidence and history remain in MongoDB.
 - The home dashboard can mark Roadmap tasks complete and refresh its saved views. Scheduled progress reviews remain unimplemented.
 - Planned replanning must preserve completed work and student edits without silently changing goals, deadlines or availability.
-- Model calls and workers run inside the owning services. No separate AI microservice, message broker or vector database is deployed. CV, Career, Assessment and Roadmap share the `model_budget` volume for the daily call allowance.
+- Model calls and workers run inside the owning services. No separate AI microservice, message broker or vector database is deployed.
 
 ## Authentication status
 

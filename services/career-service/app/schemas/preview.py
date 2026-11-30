@@ -1,6 +1,5 @@
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
-from elo_shared.plans import PREMIUM_REQUIRED
 
 MAX_TEXT = 20_000
 MAX_JD_TEXT = 8_000
@@ -21,11 +20,11 @@ class ImportErrorView(BaseModel):
     detail: str
 
 
-class PremiumRequiredView(ImportErrorView):
-    code: Literal[PREMIUM_REQUIRED]
+class MonthlyGoalLimitView(ImportErrorView):
+    code: Literal['career_monthly_allowance']
 
 
-PREMIUM_RESPONSE = {402: {'model': PremiumRequiredView, 'description': 'Changing a saved career goal requires elo Premium.'}}
+MONTHLY_GOAL_RESPONSE = {429: {'model': MonthlyGoalLimitView, 'description': 'The free calendar-month career goal allowance has been used.'}}
 
 
 class Preview(BaseModel):

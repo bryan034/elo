@@ -16,13 +16,13 @@ def jd_text():
 
 
 def settings(mode='json_object',**overrides):
-    return AISettings(**{'response_mode':mode,'context_tokens':16384,'max_output_tokens':8192,**overrides})
+    return AISettings(**{'response_mode':mode,'context_tokens':16384,**overrides})
 
 
-@pytest.mark.parametrize('stage,cap',[('jd_scope',4096),('jd_extraction',8192)])
+@pytest.mark.parametrize('stage',['jd_scope','jd_extraction'])
 @pytest.mark.parametrize('mode',['json_object','json_schema','json_schema_strict'])
 @pytest.mark.parametrize('repair',[False,True])
-def test_full_8000_character_jd_fits_with_instructions_schema_output_and_margin(stage,cap,mode,repair):
+def test_full_8000_character_jd_fits_with_instructions_schema_and_margin(stage,mode,repair):
     source=jd_text();assert len(source)==8000
     token=validation_feedback.set({'reason':'schema_validation','fields':['role'],
         'violations':[{'field':'role','issue':'missing'}]} if repair else None)
@@ -30,29 +30,29 @@ def test_full_8000_character_jd_fits_with_instructions_schema_output_and_margin(
         payload=AIAdapter(settings(mode),None)._payload(AIInput(stage=stage,source_text=source))
     finally:validation_feedback.reset(token)
     assert json.loads(payload['messages'][1]['content'])['source_text']==source
-    assert payload['max_tokens']==cap
+    assert 'max_tokens' not in payload
     margin=max(1024,16384//10)
-    assert input_tokens(payload)+cap+margin<=16384
+    assert input_tokens(payload)+margin<=16384
     if stage=='jd_extraction':
         byte_count=sum(len(message['content'].encode()) for message in payload['messages'])+len(json.dumps(payload['response_format']).encode())
-        assert byte_count>16384-cap-margin
+        assert byte_count>16384-margin
     if repair:assert 'Latest validation issues:' in payload['messages'][0]['content']
 
 
-@pytest.mark.parametrize('stage,cap',[('jd_scope',4096),('jd_extraction',8192)])
+@pytest.mark.parametrize('stage',['jd_scope','jd_extraction'])
 @pytest.mark.parametrize('mode',['json_object','json_schema','json_schema_strict'])
-def test_context_boundary_uses_the_entire_prompt_not_just_the_jd(stage,cap,mode):
+def test_context_boundary_uses_the_entire_prompt_not_just_the_jd(stage,mode):
     request=AIInput(stage=stage,source_text=jd_text())
     payload=AIAdapter(settings(mode),None)._payload(request)
     count=input_tokens(payload)
     low,high=2048,16384
     while low<high:
         candidate=(low+high)//2
-        if count+cap+max(1024,candidate//10)<=candidate:high=candidate
+        if count+max(1024,candidate//10)<=candidate:high=candidate
         else:low=candidate+1
     boundary=low
     fitting=AIAdapter(settings(mode,context_tokens=boundary),None)._payload(request)
-    assert fitting['max_tokens']==cap
+    assert 'max_tokens' not in fitting
     assert json.loads(fitting['messages'][1]['content'])['source_text']==request.source_text
     with pytest.raises(AIError,match='context_limit'):
         AIAdapter(settings(mode,context_tokens=boundary-1),None)._payload(request)
@@ -60,19 +60,8 @@ def test_context_boundary_uses_the_entire_prompt_not_just_the_jd(stage,cap,mode)
 
 def test_dense_unicode_fails_context_admission_without_truncating_a_legal_jd():
     request=AIInput(stage='jd_extraction',source_text='🧭'*8000)
-    with pytest.raises(AIError,match='context_limit'):AIAdapter(settings(),None)._payload(request)
+    with pytest.raises(AIError,match='context_limit'):AIAdapter(settings(context_tokens=10_000),None)._payload(request)
     assert request.source_text=='🧭'*8000
     payload=AIAdapter(settings(context_tokens=65536),None)._payload(request)
     assert json.loads(payload['messages'][1]['content'])['source_text']==request.source_text
     with pytest.raises(ValidationError):AIInput(stage='jd_extraction',source_text='🧭'*8001)
-
-
-def test_explicit_global_output_ceiling_is_still_respected():
-    adapter=AIAdapter(settings(max_output_tokens=2048),None)
-    for stage in ('jd_scope','jd_extraction'):
-        assert adapter._payload(AIInput(stage=stage,source_text=jd_text()))['max_tokens']==2048
-
-
-def test_identification_keeps_its_existing_output_budget():
-    adapter=AIAdapter(AISettings(response_mode='json_object',max_output_tokens=8192),None)
-    assert adapter._payload(AIInput(stage='jd_scope',source_text=jd_text()))['max_tokens']==4096

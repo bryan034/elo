@@ -3,12 +3,12 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {CareerGoalHome,CareerGoalOverview,SkillsNeeded,goalSkillLevel} from './career-overview';
 import {CareerSessionProvider} from './career-session';
 import {getCvGoalConfirmation,confirmCvGoal} from '@/lib/api/career-cv-confirmation';
-import {careerApi,refreshWorkspace,type CareerWorkspace} from '@/lib/api/career';
+import {careerApi,deleteCareerGoal,refreshWorkspace,type CareerWorkspace} from '@/lib/api/career';
 vi.mock('@/lib/api/career-cv-confirmation',()=>({getCvGoalConfirmation:vi.fn(),confirmCvGoal:vi.fn()}));
 const push=vi.fn(),params=new URLSearchParams();
 vi.mock('next/navigation',()=>({useRouter:()=>({push,replace:vi.fn()}),useSearchParams:()=>params}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-token'})}));
-vi.mock('@/lib/api/career',()=>({careerApi:vi.fn(),importCareer:vi.fn(),refreshWorkspace:vi.fn()}));
+vi.mock('@/lib/api/career',()=>({careerApi:vi.fn(),deleteCareerGoal:vi.fn(),importCareer:vi.fn(),refreshWorkspace:vi.fn()}));
 const extraction={role:'Backend Software Engineer',field:'Software Engineering',company:'Example',location:'Singapore',seniority_level:'Entry level',job_url:null,summary:'Build backend services.',responsibilities:['Build APIs'],skills:[{item_id:'sql',name:'SQL',category:'Technical',priority:'required' as const,origin:'employer' as const},{item_id:'team',name:'Teamwork',category:'Transferable',priority:'preferred' as const,origin:'employer' as const}],non_skill_requirements:[{requirement_id:'degree',category:'Qualifications',description:'A relevant degree',priority:'preferred',evidence:'A relevant degree is preferred.',group_id:null,group_operator:'all' as const}]};
 const workspace:CareerWorkspace={session_id:'session',revision:1,kind:'jd',phase:'ready',current:{selection_version:1,skill_groups:{SQL:'Data & analytics',Teamwork:'Communication & leadership'},goal:{...extraction,_id:'goal',version:1,target_type:'specific_job',interests:[],preferences:[],readiness:'pending',exploration_draft_id:null,exploration_draft_version:null},dependent_results_need_review:false},research_id:'research',research_version:1,coverage:[],error:null,retry_after:null,expires_at:null,exploration_id:null};
 
@@ -280,4 +280,20 @@ it('refreshes a ready goal when Discovery completes in the background',async()=>
  await act(async()=>{vi.advanceTimersByTime(5000);});
  expect(screen.getByRole('heading',{name:'Data Engineer'})).toBeInTheDocument();
  expect(refreshWorkspace).toHaveBeenCalled();
+});
+
+
+it('warns Free users before deleting the current goal',async()=>{
+ const onDeleted=vi.fn();
+ const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+ vi.mocked(deleteCareerGoal).mockResolvedValue({...workspace.current,goal:null});
+ try{
+  render(<CareerSessionProvider><CareerGoalOverview workspace={workspace} onReload={vi.fn()} onDeleted={onDeleted}/></CareerSessionProvider>);
+  fireEvent.click(screen.getByRole('button',{name:'Delete goal'}));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('wait until next month'));
+  expect(deleteCareerGoal).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Delete goal'}));
+  await waitFor(()=>expect(onDeleted).toHaveBeenCalledOnce());
+  expect(deleteCareerGoal).toHaveBeenCalledWith('synthetic-token','goal',1,expect.any(String));
+ }finally{confirm.mockRestore();}
 });

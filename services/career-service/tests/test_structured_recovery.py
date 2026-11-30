@@ -32,7 +32,7 @@ def test_graph_repairs_repeated_schema_json_and_truncated_responses_then_display
             return response(valid)
         async def sleep(seconds):waits.append(seconds)
         async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
-            ai=AIAdapter(AISettings(enabled=True,model='fixture',api_key='fixture',response_mode='json_schema',max_output_tokens=2048),client,sleep=sleep)
+            ai=AIAdapter(AISettings(enabled=True,model='fixture',api_key='fixture',response_mode='json_schema'),client,sleep=sleep)
             async def interpret(state):
                 value=await ai.generate(AIInput(stage='jd_extraction',source_text='Synthetic Data Analyst role.'),
                     Operation('alice','1','jd_extraction'),current_revision=lambda:'1')

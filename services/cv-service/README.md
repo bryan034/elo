@@ -2,7 +2,7 @@
 
 Saves owner-scoped CV extractions and effective evidence for review and Career inputs. Uses the existing Profile session and account declarations; it never imports CV claims into another profile authority.
 
-Free plan: a free account can analyse one CV, counted over every CV it has saved: a deleted CV keeps its tombstone record, so deleting it does not free the slot. Another `POST /uploads`, including a new file for an existing CV, returns 402 with code `premium_required`; replaying the first upload and retrying its failed operation still work.
+Free accounts can upload one CV per Singapore calendar month. Deleting a CV leaves that month's upload used. An exact replay or retry of the original upload remains available. Premium accounts can keep up to three saved CVs by default and resupply a saved original. CV files are limited to 2 MiB.
 
 ## API by Jira story
 
@@ -40,7 +40,7 @@ Cloud model calls honour the process's HTTP(S) proxy and CA settings, including
 `HTTPS_PROXY`, `NO_PROXY` and `SSL_CERT_FILE`; TLS verification and redirect
 blocking remain enabled. Internal service requests remain direct. See [configuration troubleshooting](../../docs/setup.md#cv-extraction-configuration-troubleshooting).
 
-CV model requests share configurable per-account daily attempt budgets and concurrency across service instances. Admission failures preserve saved inputs and explain when to retry. Original storage quotas and model budgets are separate; the specification documents their limits, private-volume assumptions and recovery.
+CV model requests share configurable per-account concurrency across service instances. Admission failures preserve saved inputs and explain when to retry. Original storage quotas and model budgets are separate; the specification documents their limits, private-volume assumptions and recovery.
 
 For providers that document JSON-object output only, set `CV_LLM_RESPONSE_MODE=json_object`. This explicitly opts out of schema-constrained decoding; the harness still validates and can repair once. Requests carry no provider-specific extensions.
 

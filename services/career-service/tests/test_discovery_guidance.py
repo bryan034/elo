@@ -143,7 +143,7 @@ def test_introduction_is_career_guidance_copy():
 def model_settings(**updates):
     return AISettings(**{'enabled':True,'model':'synthetic','api_key':'synthetic',
         'base_url':'https://example.test/v1','response_mode':'json_schema_strict',
-        'context_tokens':16384,'max_output_tokens':8192,**updates})
+        'context_tokens':16384,**updates})
 
 
 @pytest.mark.parametrize('context_tokens',[16384,65536])
@@ -162,7 +162,7 @@ def test_discovery_history_fits_token_budget_without_clipping_messages(context_t
     assert retained[-1]==current.model_dump()
     assert retained[0]['role']=='user'
     assert incoming['context']==json.loads(context)
-    assert input_tokens(payload)<=min(32768,context_tokens-payload['max_tokens']-max(1024,context_tokens//10))
+    assert input_tokens(payload)<=min(32768,context_tokens-max(1024,context_tokens//10))
     assert input_tokens(payload)-input_tokens(base)<=8192
 
 

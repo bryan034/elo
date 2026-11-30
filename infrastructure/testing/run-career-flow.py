@@ -38,7 +38,7 @@ def run(args):
         'GOOGLE_CLIENT_ID':'test-client.apps.googleusercontent.com',
         'GATEWAY_PORT':str(args.port),
         'AI_ENABLED':'true','CAREER_LLM_RESPONSE_MODE':'json_schema_strict',
-        'CAREER_LLM_TOKEN_PARAMETER':'max_tokens','AI_CONTEXT_TOKENS':'16384','AI_MAX_OUTPUT_TOKENS':'8192',
+        'AI_CONTEXT_TOKENS':'16384',
         'AI_RETRIES':'0',
         'CAREER_LLM_MODEL':'synthetic-career-fixture','CAREER_LLM_BASE_URL':'http://127.0.0.1:8000/__synthetic__',
         'CAREER_LLM_API_KEY':'synthetic-fixture-key','CAREER_RESEARCH_API_KEY':'','OPPORTUNITY_ENABLED':'true',

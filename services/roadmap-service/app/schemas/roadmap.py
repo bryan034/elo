@@ -619,7 +619,7 @@ class WeekPlanning(Contract):
     action:Literal['plan_this','plan_next','review']|None
     week_start:str|None
     available:bool
-    reason:Literal['week_unplanned','week_done','plan_day','waiting','preview_ready']|None
+    reason:Literal['week_unplanned','week_done','plan_day','waiting','preview_ready','starter_week']|None
     unfinished_count:int=0
     notice:str|None=None
 class WeekOverview(SavedWeekObjective):
@@ -652,6 +652,7 @@ class PlannerView(Contract):
     retry_week:RetryWeek|None=None
     confirmations:dict[str,ConfirmationRecord]
     signals:list[Signal]
+    free_week_available:bool=False
     outline_generated:bool=Field(default=False,description='Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.')
 
 class SessionChanges(Contract):

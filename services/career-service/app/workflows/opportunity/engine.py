@@ -1,6 +1,6 @@
 """Checkpointed single-call research with durable jobs and independently saved categories."""
 from contextlib import suppress
-from elo_shared.model_budget import budget_owner
+from app.repositories.research_budget import research_budget, ResearchLimit
 import asyncio
 import logging
 import time
@@ -14,9 +14,9 @@ from langsmith import tracing_context
 from starlette.concurrency import run_in_threadpool as thread
 from app.ai.recovery import validation_detail
 from app.ai.metrics import COUNTERS,usage_observer
-from app.ai.opportunity_contracts import OUTPUT_TOKENS,PROMPT_VERSION,ResearchAnswer,parse_answer,requested_fields,research_prompt,research_question
+from app.ai.opportunity_contracts import PROMPT_VERSION,ResearchAnswer,parse_answer,requested_fields,research_prompt,research_question
 from app.workflows.model_waits import resume_obsolete_model_waits
-from app.clients.search_sources import SearchAllowanceExceeded,SearchBackendError,SourceRateLimit,search_country
+from app.clients.search_sources import SearchBackendError,SourceRateLimit,search_country
 from app.repositories.goals import GoalError,now
 from app.schemas.analysis import ResearchContext,InterviewResearch,Generation
 from app.schemas.opportunity import CATEGORIES,FIELDS,SEARCH_ALLOWANCE_WAIT,SUMMARY_UNAVAILABLE,CategoryResult,OpportunityReport,Summary
@@ -86,12 +86,11 @@ class OpportunityEngine:
         skills=weighted_skills(job.get('skills') or [],job['public'],{}) if set(requested)==set(CATEGORIES) else []
         usage=[];observer=usage_observer.set(usage.append);started=time.monotonic();dispatched=True
         try:
-            with budget_owner(job['owner']):
+            with research_budget(self.db,job['owner'],'opportunity',str(job['_id'])):
                 lines=await self.source.cited_answer(research_prompt(requested,skills),research_question(job['public'],now().year,skills),
-                    country=search_country(job['public']['location']),max_tokens=OUTPUT_TOKENS,timeout=self.settings.timeout_seconds)
-        except SearchAllowanceExceeded:
+                    country=search_country(job['public']['location']),timeout=self.settings.timeout_seconds)
+        except ResearchLimit:
             dispatched=False
-            await thread(self.store.update,job['_id'],job['worker_token'],asked=False)
             raise
         finally:
             usage_observer.reset(observer)
@@ -112,13 +111,13 @@ class OpportunityEngine:
         if not requested:return {}
         await self.announce(job,*(ACTIVITIES[k] for k in requested))
         await thread(self.store.update,job['_id'],job['worker_token'],**{f'categories.{k}.status':'running' for k in requested})
-        answer=ResearchAnswer();error_code=None;wait=None;attempted=True;started=time.monotonic()
+        answer=ResearchAnswer();error_code=None;attempted=True;started=time.monotonic()
         try:answer=ResearchAnswer.model_validate(job['answer']) if job.get('answer') else await self.ask(job,requested)
-        except SourceRateLimit as error:
+        except SourceRateLimit:
             error_code='source_rate_limited'
-            if isinstance(error,SearchAllowanceExceeded):
-                attempted=False
-                if job.get('rate_limit_waits',0)<self.settings.retries:wait=error
+        except ResearchLimit as error:
+            error_code=error.code
+            attempted=False
         except SearchBackendError as error:
             error_code='source_timeout' if error.reason=='timeout' else 'source_unavailable'
             logger.warning('node=research error_code=%s reason=%s',error_code,error.reason)
@@ -128,23 +127,23 @@ class OpportunityEngine:
         updates={};results={k:CategoryResult.model_validate(v) for k,v in job['categories'].items()}
         for category in requested:
             results[category],retained=self.category_result(job,category,findings[category],sources[category],
-                error_code=error_code,pending=bool(wait),attempted=attempted,answered=bool(answer.lines),rejected=answer.rejected+len(answer.facts)-kept,latency=latency)
+                error_code=error_code,attempted=attempted,answered=bool(answer.lines),rejected=answer.rejected+len(answer.facts)-kept,latency=latency)
             updates[f'categories.{category}']=results[category].model_dump(mode='json')
             updates[f'retained_sources.{category}']=[s.model_dump(mode='json') for s in retained]
         if kept and set(requested)==set(CATEGORIES):updates['skill_levels']=rated_skills(answer,job.get('skills') or [],results)
-        if wait:updates.update(next_attempt_at=now()+timedelta(seconds=wait.reset_after),provider=wait.provider,limit_scope=wait.limit_scope,rate_limit_waits=job.get('rate_limit_waits',0)+1)
         await thread(self.store.update,job['_id'],job['worker_token'],**updates)
         return {}
 
-    def category_result(self,job,category,found,sources,*,error_code,pending,attempted,answered,rejected,latency):
+    def category_result(self,job,category,found,sources,*,error_code,attempted,answered,rejected,latency):
         """Merge new findings into the category's saved ones and explain its outcome."""
         stamp=now();old=CategoryResult.model_validate(job['categories'][category])
         pages=pool([*job.get('retained_sources',{}).get(category,[]),*[s.model_dump(mode='json') for s in sources]])
         findings,retained=retain_useful(category,one_name_per_round(dedupe_findings(category,[*old.findings,*found])),pages)
-        outcome=None if pending else 'validation_failed' if error_code=='invalid_output' else 'provider_failed' if error_code else 'findings_found' if findings else 'information_not_found' if answered else 'no_relevant_sources'
-        status='pending' if pending else 'partial' if error_code and findings else 'failed' if error_code else 'completed'
+        outcome='validation_failed' if error_code=='invalid_output' else 'provider_failed' if error_code else 'findings_found' if findings else 'information_not_found' if answered else 'no_relevant_sources'
+        status='partial' if error_code and findings else 'failed' if error_code else 'completed'
         missing=[field for field in FIELDS[category] if field not in {f.field for f in findings}]
         warnings=[]
+        if error_code=='research_budget_exhausted':warnings.append('This run reached its search request or token limit.')
         if rejected:warnings.append('Unsupported claims were excluded; only independently validated citations are shown.')
         if not findings and not error_code:warnings.append(NOT_FOUND_WARNING)
         if any(f.confidence in ('low','insufficient_evidence') for f in findings):warnings.append('Some findings have limited confidence; inspect their sources before relying on them.')

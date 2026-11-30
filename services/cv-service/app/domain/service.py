@@ -100,7 +100,7 @@ class CvService:
         self.repository, self.files, self.settings = repository, files, settings
         self.capacity = UploadCapacity(repository, files, settings)
         self.deletion = CvDeletion(repository, files, self.capacity)
-        self.model_usage = ModelUsage(repository.model_usage, files.root, settings)
+        self.model_usage = ModelUsage(files.root, settings)
 
     def get(self, owner, identifier):
         document = self.repository.get(owner, identifier)
@@ -211,8 +211,8 @@ class CvService:
                 raise Conflict('This upload was deleted. Start a new upload with a new request identity.')
             if previous['upload_fingerprint'] != fingerprint: raise Conflict('This upload key was already used for a different file.')
             return previous
-        generation = self.capacity.reserve(owner, identifier, len(data), mutation_id, fingerprint, plan=plan)
         timestamp = now()
+        generation = self.capacity.reserve(owner, identifier, len(data), mutation_id, fingerprint, plan=plan, admitted_at=timestamp)
         document = {'_id': identifier, 'user_id': owner, 'file_name': name, 'file_type': file_type,
             'source_hash': source_hash, 'upload_key': mutation_id, 'upload_fingerprint': fingerprint,
             'revision': 1, 'version': 1, 'effective_version': 0, 'extraction_version': 0,

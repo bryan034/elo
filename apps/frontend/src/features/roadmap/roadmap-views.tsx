@@ -49,7 +49,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  const target = plan.config.target_date; const left = target ? daysBetween(today, target) : null;
  const { list, index } = currentMilestone(plan);
  const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
- const lockedObjective = viewedWeek && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek) : undefined;
+ const lockedObjective = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek) : undefined;
  return <div className="rv">
   <header className="rv-head">
    <div><h1>Roadmap</h1>

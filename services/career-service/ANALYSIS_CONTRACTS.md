@@ -63,9 +63,9 @@ search key is independent of the model key; no provider fallback occurs. See
 
 `app/workflows/chat.py` routes JD questions through fixed topic names, projected
 MongoDB reads and a small answer contract. Clear questions are routed without AI;
-ambiguous questions use `question_route` (256 output tokens) with goal metadata and at
+ambiguous questions use `question_route` with goal metadata and at
 most two short recent messages. Explicit requests to change any saved goal field use the guided goal_edit contract. Short answers to a pending edit bypass question routing and use its structured intent/question.
-`focused_answer` (768 output tokens) receives bounded matching facts, not whole goals,
+`focused_answer` receives bounded matching facts, not whole goals,
 Brave summaries or edit instructions. Questions asking for explanations/evidence may
 include up to four matching skills and their supporting excerpts/attributed claims;
 other skill questions omit that evidence. Follow-ups include at most
@@ -231,10 +231,8 @@ extra proposal call within its original operation deadline. Prompt/schema output
 | `CAREER_LLM_MODEL` | the configured `OPENROUTER_MODEL`; one explicit model override shared by every stage |
 | `CAREER_LLM_BASE_URL` | OpenRouter by default; HTTPS only (HTTP only with `CAREER_LLM_ALLOW_HTTP=true` and `APP_ENV=development` for synthetic fixtures); no credentials/query/fragment |
 | `CAREER_LLM_RESPONSE_MODE` | `json_schema_strict` by default; `json_object` puts the schema in the prompt for providers without native schema support (Discovery then reports `unsupported_structured_output`); backend validation always applies |
-| `AI_MAX_OUTPUT_TOKENS` | Blank: each stage's own completion cap applies (JD extraction 8192, identification 4096, chat 1024, unlisted stages 8192). When set (at least 128): can only lower those caps |
 | `AI_CONTEXT_TOKENS` | Blank: requests are sent whole and the provider enforces its context window. When set (at least 2048): local input admission; match the actual model context |
 | `AI_TIMEOUT_SECONDS`, `AI_RETRIES` | 60-second model-call deadline (maximum 60), one bounded 5xx retry |
-| `CAREER_LLM_TOKEN_PARAMETER` | `max_tokens`; select `max_completion_tokens` for compatible models requiring it |
 | Legacy provider/model switches | `CAREER_LLM_PROVIDER`, `CAREER_LOCAL_TIMEOUT_SECONDS`, `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, `AI_RESPONSE_MODE`, `AI_TOKEN_PARAMETER`, `GEMINI_ENABLED`, `GEMINI_MODEL`, `OPPORTUNITY_GEMINI_MODEL` (obsolete) ignored by production reasoning |
 | `CAREER_RESEARCH_PROVIDER` | `brave` (default and only supported value) |
 | `CAREER_RESEARCH_API_KEY` | Server-only Brave key; never inherited from the model provider |
@@ -309,11 +307,10 @@ replicated deployment needs affinity or a shared job registry before distributin
 Previously validated current goals/research stay durable throughout waits/failures.
 
 There is no application-enforced requests-per-minute or tokens-per-minute limit.
-The model provider quotas, context validation and task output ceilings remain enforced.
+Provider quotas and context validation still apply.
 The Docker image bundles its tokenizer cache to avoid runtime downloads.
 
-Task output caps are chat 1024, interview synthesis 2048, JD identification 4096 and JD
-extraction 8192; a set AI_MAX_OUTPUT_TOKENS can only lower them. Timeouts, context/input validation, bounded
+The provider controls output limits. Timeouts, context and input validation, bounded
 5xx/correction retries, ownership, authentication, stale-result protection and parser
 resource bounds remain. Numeric provider usage logs contain no private text. Graph
 memory does not create provider-side memory; nodes send relevant bounded context.
@@ -665,7 +662,7 @@ and zero revisions without repeatedly downloading the full workspace.
 
 Model calls default to 60 seconds, with a 60-second maximum; search HTTP and full-workflow budgets are independent. Early
 research planning uses this model deadline too. Opportunity planning and structuring
-each reserve up to 4,096 output tokens under the existing global ceiling. JSON Object
+use the model provider's output limit. JSON Object
 mode includes the research schema in the prompt. All five plan categories, query bounds, source references and evidence
 checks remain authoritative. Research repair logs include only safe field paths and
 issue codes; truncation feedback is distinguished from schema failure.

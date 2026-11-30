@@ -137,7 +137,7 @@ def test_cv_requests_send_no_vendor_extensions_for_any_host(monkeypatch, base_ur
         assert payload['response_format']['json_schema']['strict'] is True
     else:
         assert payload['response_format'] == {'type': 'json_object'}
-    assert payload['max_tokens'] == (12000 if operation == 'extract' else 5000)
+    assert 'max_tokens' not in payload
     assert 'thinking' not in payload
     assert 'reasoning_effort' not in payload
 

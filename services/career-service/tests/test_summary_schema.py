@@ -15,7 +15,7 @@ from tests.test_goal_chat_presentation import environment
 def settings(**values):
     return AISettings(**{'enabled': True, 'model': 'synthetic', 'api_key': 'synthetic',
         'base_url': 'https://example.test/v1', 'response_mode': 'json_schema_strict',
-        'context_tokens': 16384, 'max_output_tokens': 8192, **values})
+        'context_tokens': 16384, **values})
 
 
 @pytest.mark.parametrize('mode', ['json_schema', 'json_schema_strict'])
@@ -33,7 +33,7 @@ def test_summary_sends_native_blocks_grammar_and_explicit_prompt(mode):
     assert block['properties']['references']['minItems'] == 1
     assert schema['properties']['blocks']['maxItems'] == 12
     assert 'Never put references at the' in payload['messages'][0]['content']
-    assert input_tokens(payload) + payload['max_tokens'] + 1638 <= 16384
+    assert input_tokens(payload) + 1638 <= 16384
     assert output['json_schema']['strict'] is (mode == 'json_schema_strict')
 
 
@@ -79,7 +79,7 @@ def test_summary_uses_tokens_for_full_prompt_instead_of_utf8_bytes():
     context = json.dumps({'goal': {'role': 'Analyst', 'summary': 'SQL data analysis. ' * 650}})
     adapter = AIAdapter(settings(), None)
     payload = adapter._payload(AIInput(stage='goal_summary', context=context))
-    input_budget = 16384 - payload['max_tokens'] - 1638
+    input_budget = 16384 - 1638
     assert sum(len(message['content'].encode()) for message in payload['messages']) > input_budget
     assert input_tokens(payload) <= input_budget
     assert json.loads(payload['messages'][1]['content'])['context']['goal']['summary'] == 'SQL data analysis. ' * 650

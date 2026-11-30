@@ -5,7 +5,6 @@ from types import SimpleNamespace as NS
 from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
-from elo_shared.model_budget import current_budget_owner
 from elo_shared.runtime import MemoryStore, Problem
 from app.chats import KEPT_TURNS, MODEL_TURNS
 from app.domain import OutputProblem
@@ -380,24 +379,6 @@ def test_chat_about_a_goal_skill_without_a_judgement_still_replies():
     [sent] = model.chats
     assert sent['judgement'] is None and sent['sources'] == []
     assert [(requirement['name'], requirement['priority']) for requirement in sent['requirements']] == [('Kubernetes', 'preferred')]
-
-
-def test_skills_helper_model_calls_are_charged_to_the_signed_in_account():
-    class Owners(Adviser):
-        def __init__(self):
-            super().__init__('I built a scraper on my own at a hackathon.');self.owners = []
-        async def generate(self, schema, instructions, context):
-            self.owners.append((schema.__name__, current_budget_owner()))
-            return await super().generate(schema, instructions, context)
-
-    sources, model = Sources(), Owners()
-    client = _evaluated(sources, model)
-    model.owners.clear()
-    assert _chat(client, 'Python', 'I built a scraper on my own at a hackathon.').status_code == 200
-    sources.source['declarations'].append(_declaration('d2', 'Python', 'Built a scraper on my own at a hackathon.'))
-    sources.source['declarations_version'] = 2
-    assert client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H).status_code == 200
-    assert model.owners == [('SkillChatOutput', OWNER), ('SkillBatch', OWNER)]
 
 
 def test_chat_needs_a_finished_evaluation_and_a_message():

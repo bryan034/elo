@@ -14,12 +14,12 @@ from zoneinfo import ZoneInfo
 from uuid import NAMESPACE_URL, uuid5
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
-from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, PREMIUM_REQUIRED, account_type
+from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, operation_view, stamp
 from app.planning.capacity import Capacity, Placer, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations, week_target
-from app.planning.generator import MAX_ATTEMPTS, PLAN_MAX_TOKENS, PLANNING_SECONDS, set_stage
+from app.planning.generator import MAX_ATTEMPTS, PLANNING_SECONDS, set_stage
 from app.planning.practice import gain_errors, save_completed_legacy_gains, known_levels, known_skills, saved_gains, split_gains
 from app.planning.state import config_digest, evaluation_current, planner_state, saved_config, schedule_digest, shape_digest, planning_source_changed
 from app.planning.tasks import ensure_tasks, project_assignments
@@ -64,13 +64,22 @@ def bounded_size(value,limit,message):
 def day_of(value):
     return date.fromisoformat(str(value))
 
-def week_detail_locked(account,outline,week):
-    if account_type(account)=='premium':return False
-    included=sorted(item['week_start'] for item in outline.get('weeks',[]))[:FREE_ROADMAP_DETAIL_WEEKS]
-    return week.isoformat() not in included
+def starter_weeks(outline):
+    return sorted(item['week_start'] for item in outline.get('weeks', []))[:FREE_ROADMAP_DETAIL_WEEKS]
 
-def premium_week():
-    return Problem('Generating task details after the first two weeks is part of elo Premium.',402,PREMIUM_REQUIRED)
+
+def free_week_available(state, now):
+    month = singapore_month(now)
+    outline = state.get('outline_active') or state.get('outline_candidate') or {}
+    created = outline.get('created_at')
+    first_month = state.get('first_outline_month') or (singapore_month(datetime.fromisoformat(created)) if created else month)
+    return first_month < month and state.get('extra_week_month', '') < month
+
+
+def check_week_allowance(account, state, outline, week, now):
+    if account_type(account) != 'premium' and week.isoformat() not in starter_weeks(outline) and not free_week_available(state, now):
+        raise Problem('Your next Free week of task details is available next Singapore calendar month.', 429, 'roadmap_monthly_allowance')
+
 
 def week_interval(week_start,config,now):
     """The inclusive first and exclusive last local date of a week, clipped to today and the roadmap."""
@@ -108,7 +117,7 @@ def unfinished(plan,capacity):
     if len(result)>MAX_UNFINISHED:raise Problem('More than 40 unfinished tasks need review. Review the backlog before planning another week; no work was omitted.',413,'week_capacity')
     return result
 
-def planning(state,now,config=None,ignore_candidate=False):
+def planning(state,now,config=None,ignore_candidate=False,*,free=False):
     """Which week can be planned now, and why."""
     outline=state.get('outline_active');active=state.get('active')
     if not outline or not active:return None
@@ -128,8 +137,9 @@ def planning(state,now,config=None,ignore_candidate=False):
     elif not week_is_planned(state,base,config,now):
         result.update(action='plan_this',week_start=base.isoformat(),available=True,reason='week_unplanned')
     elif not week_is_planned(state,following,config,now):
-        opened=done or today>=plan_date
-        result.update(action='plan_next',week_start=following.isoformat(),available=opened,reason='week_done' if done else 'plan_day' if opened else 'waiting')
+        starter=free and following.isoformat() in starter_weeks(outline)[1:]
+        opened=starter or done or today>=plan_date
+        result.update(action='plan_next',week_start=following.isoformat(),available=opened,reason='starter_week' if starter else 'week_done' if done else 'plan_day' if opened else 'waiting')
     return result
 
 def check_basis(state,source,outline,accepted=True):
@@ -374,9 +384,9 @@ async def prepare_week(app,row,account,read_context,*,initial=False,into=None):
         week=first_open_week(state,outline,config,now);revise=False;feedback=None
         if not week:return False
     else:week=day_of(body['week_start']);revise=body.get('revision',False);feedback=body.get('feedback')
-    if week_detail_locked(account,outline,week):
-        if initial:return False
-        raise premium_week()
+    if initial and account_type(account) != 'premium' and week.isoformat() not in starter_weeks(outline):
+        return False
+    check_week_allowance(account, state, outline, week, now)
     block=week_block(state,week)
     if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
     if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
@@ -409,7 +419,7 @@ async def prepare_week(app,row,account,read_context,*,initial=False,into=None):
     errors=[];operation_id=row['pending']['id']
     for attempt in range(1,MAX_ATTEMPTS+1):
         if errors:await set_stage(app,row,account['id'],'correcting')
-        draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS,{**context,'validation_errors':errors},max_tokens=PLAN_MAX_TOKENS)
+        draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS,{**context,'validation_errors':errors})
         errors=check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)
         if errors:
             log_rejection(operation_id,attempt,draft,target,errors);continue
@@ -438,7 +448,13 @@ async def prepare_week(app,row,account,read_context,*,initial=False,into=None):
         'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
         'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v3'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
-    state=destination();state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
+    state=destination();published_at=app.state.clock()
+    if initial and account_type(latest) != 'premium' and week.isoformat() not in starter_weeks(outline):
+        return False
+    check_week_allowance(latest, state, outline, week, published_at)
+    if account_type(latest) != 'premium' and week.isoformat() not in starter_weeks(outline):
+        state['extra_week_month']=singapore_month(published_at)
+    state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
     return True
 
 def build_carryover(draft,pending,config):
@@ -591,7 +607,7 @@ def accept_week(state,source,identifier,now):
 def register_week_routes(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner/weeks'
     @app.post(prefix+'/generate',status_code=202,response_model=OperationAccepted,
-        responses={402:{'model':ErrorView,'description':'Generating later roadmap week details requires elo Premium.'}})
+        responses={429:{'model':ErrorView,'description':'The free calendar-month week allowance is unavailable.'}})
     async def generate(body:GenerateWeek,request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
         repeated=any(r['id']==str(body.mutation_id) for r in row['receipts']) or (row.get('pending') or {}).get('id')==str(body.mutation_id)
@@ -600,12 +616,12 @@ def register_week_routes(app,context,mutate,worker):
             check_basis(state,source,outline)
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
             week_interval(body.week_start,config,now)
-            if week_detail_locked(account,outline,body.week_start):raise premium_week()
+            check_week_allowance(account,state,outline,body.week_start,now)
             if body.revision:
                 if not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
             else:
                 if block:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
-                open_week=planning(state,now,config,ignore_candidate=True)
+                open_week=planning(state,now,config,ignore_candidate=True,free=account_type(account)=='free')
                 if not open_week or open_week['week_start']!=body.week_start.isoformat():
                     raise Problem('This week cannot be planned yet. Plan the current week first.',409,'week_not_open')
                 if not open_week['available']:

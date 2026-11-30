@@ -12,7 +12,9 @@ from app.ai.contracts import AIInput, Message
 from app.api.v1.dependencies import identifier, owner, plan, request_key
 from app.repositories.goals import GoalError, fingerprint, now
 from app.schemas.goals import Answer, AssessmentStatus, CvContext, GoalDraft, QUESTIONS, SendAnswer, StartExploration, Turn
-from app.schemas.preview import PREMIUM_RESPONSE
+from app.schemas.preview import MONTHLY_GOAL_RESPONSE
+from app.schemas.analysis import Contract, DomainId
+from pydantic import Field
 from app.domain.competence import calibrated_goal
 
 router=APIRouter(prefix='/api/v1/career', tags=['J08 exploration / J09 goal confirmation'])
@@ -73,7 +75,7 @@ async def assessment_status(request: Request, account=Depends(owner)):
         return AssessmentStatus(status='unavailable',cv_uploaded=uploaded,skills_evaluated=None)
 
 
-@router.post('/explorations', responses=PREMIUM_RESPONSE)
+@router.post('/explorations', responses=MONTHLY_GOAL_RESPONSE)
 async def start(body: StartExploration, request: Request, account=Depends(owner), key=Depends(request_key), account_type=Depends(plan)):
     repository=store(request)
     await run_in_threadpool(repository.check_replacement,account,account_type)
@@ -188,3 +190,14 @@ async def current(request: Request, account=Depends(owner)):
         record=await run_in_threadpool(research_store.read,account,goal.id,current=True,goal_version=goal.version) if research_store else None
         current['goal']=calibrated_goal(goal,record)
     return jsonable_encoder(current,by_alias=True)
+
+
+class DeleteGoal(Contract):
+    goal_id: DomainId
+    expected_selection_version: int = Field(strict=True, ge=1)
+
+
+@router.delete('/goals/current')
+async def delete_current(body: DeleteGoal, request: Request, account=Depends(owner), key=Depends(request_key)):
+    current = await run_in_threadpool(store(request).delete_current, account, key, body.goal_id, body.expected_selection_version)
+    return jsonable_encoder(current, by_alias=True)

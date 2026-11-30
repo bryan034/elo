@@ -5,8 +5,6 @@ import time
 from urllib.parse import urlparse
 import httpx
 from httpx import Client
-from elo_shared.model_budget import ModelBudgetExceeded, ModelBudgetUnavailable, current_budget_owner
-from app.domain.model_usage import ModelAdmissionError
 from elo_shared.model_sdk import resolve_model_api_key, sync_model_response
 from elo_shared.competence_scale import GRADING_TEXT, SCALE_TEXT
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
@@ -90,15 +88,7 @@ skill_name must be one of the item's skill_names (or its title for a skill item)
 
 
 class Extractor:
-    def reserve_dispatch(self, payload):
-        if self.reserve_call is not None:
-            try:
-                self.reserve_call(current_budget_owner(), payload)
-            except (ModelBudgetExceeded, ModelBudgetUnavailable) as exc:
-                raise ModelAdmissionError(str(exc)) from None
-
-    def __init__(self, *, reserve_call=None):
-        self.reserve_call = reserve_call
+    def __init__(self):
         self.model = os.getenv('CV_LLM_MODEL', '')
         self.response_mode = os.getenv('CV_LLM_RESPONSE_MODE', 'json_schema')
         if self.response_mode not in ('json_schema', 'json_object'):
@@ -133,7 +123,7 @@ class Extractor:
             "When uncertain, do not approve. Return only the JSON object {\"supported\":[indexes of supported summaries]}; "
             "use the supplied zero-based indexes, once each, and no other fields.")
         ids = {ref['block_id'] for ref in refs}
-        payload = {'model': self.model, 'temperature': 0, 'max_tokens': 12000,
+        payload = {'model': self.model, 'temperature': 0,
             'response_format': ({'type': 'json_schema', 'json_schema': {'name': 'cv_evidence_support', 'strict': True, 'schema': schema}}
                 if self.response_mode == 'json_schema' else {'type': 'json_object'}),
             'messages': [{'role': 'system', 'content': prompt}, {'role': 'user', 'content': json.dumps({
@@ -160,8 +150,7 @@ class Extractor:
                    'response_format': response_format,
                    'messages': [{'role': 'system', 'content': SYSTEM + json.dumps(EXAMPLE) + ('\nSchema: ' + json.dumps(extraction_schema()) if schema_in_prompt else '') + (REPAIR_INSTRUCTIONS if repair else '') + (PREVIOUS_FAILURE_INSTRUCTIONS if previous_failure else '')},
                                 {'role': 'user', 'content': json.dumps({'source_blocks': blocks, **(repair or {}),
-                                    **({'previous_attempt_failure': previous_failure} if previous_failure else {})})}],
-                   'max_tokens': 12000}
+                                    **({'previous_attempt_failure': previous_failure} if previous_failure else {})})}]}
         return self._complete(payload, timeout_seconds=timeout_seconds, usage_stage="extraction_repair" if repair else "extraction")
 
     def _complete(self, payload, *, timeout_seconds=None, usage_stage="extraction"):
@@ -174,7 +163,6 @@ class Extractor:
             deadline = time.monotonic() + timeout
             request_timeout = httpx.Timeout(timeout, connect=min(10, timeout))
             with Client(timeout=request_timeout, follow_redirects=False, trust_env=True) as client:
-                self.reserve_dispatch(payload)
                 with sync_model_response(client, self.base_url, self.api_key,
                                          request_timeout, payload, telemetry={"service": "cv", "stage": usage_stage,
                                              "prompt_version": PROMPT_VERSION, "schema_version": SCHEMA_VERSION}) as response:

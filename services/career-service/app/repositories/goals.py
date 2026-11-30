@@ -13,7 +13,7 @@ from pymongo.errors import DuplicateKeyError
 from app.schemas.analysis import CareerGoal, mongo_document, goal_skill_groups
 from app.schemas.goals import GoalDraft
 from elo_shared.skills import MAPPING_VERSION
-from elo_shared.plans import PREMIUM_REQUIRED
+from elo_shared.plans import singapore_month
 
 
 class GoalError(Exception):
@@ -22,16 +22,11 @@ class GoalError(Exception):
         super().__init__(message)
 
 
-class PremiumRequired(GoalError):
-    code = PREMIUM_REQUIRED
+class MonthlyGoalLimit(GoalError):
+    code = 'career_monthly_allowance'
 
     def __init__(self):
-        super().__init__('Changing your career goal is part of elo Premium.', 402)
-
-
-def require_new_goal(plan, state):
-    if plan == 'free' and state.get('goal_id'):
-        raise PremiumRequired()
+        super().__init__('Free accounts can set one career goal per Singapore calendar month. Try again next month.', 429)
 
 
 def discovery_cleanup(goal, discovery_id=None):
@@ -129,9 +124,48 @@ class GoalStore:
                 'dependent_results_need_review': state.get('dependent_results_need_review', False),
                 'review_selection':state.get('selected_review') or ({'id':str(goal['source_review_id']),'version':goal['source_review_version']} if goal and goal.get('source_review_id') else None)}
 
+    def last_goal_month(self, owner, state):
+        if state.get('last_goal_month'):
+            return state['last_goal_month']
+        if state.get('goal_id'):
+            goal = self.goals.find_one({'_id': state['goal_id'], 'user_id': owner}, {'created_at': 1})
+            if goal and goal.get('created_at'):
+                return singapore_month(goal['created_at'])
+        return None
+
+    def require_new_goal(self, owner, plan, state, month):
+        if plan == 'free' and (self.last_goal_month(owner, state) or '') >= month:
+            raise MonthlyGoalLimit()
+
     def check_replacement(self, owner, plan):
         if plan == 'free':
-            require_new_goal(plan, self.state.find_one({'_id': owner}, {'goal_id': 1}) or {})
+            state = self.state.find_one({'_id': owner}, {'goal_id': 1, 'last_goal_month': 1}) or {}
+            self.require_new_goal(owner, plan, state, singapore_month(now()))
+
+    def delete_current(self, owner, key, goal_id, expected_version):
+        state = self.state.find_one({'_id': owner}) or {}
+        receipt = {'key': key, 'goal_id': goal_id, 'version': expected_version}
+        previous = state.get('goal_deletion') or {}
+        if previous == receipt:
+            return self.finish_delete(owner, goal_id)
+        if previous.get('key') == key:
+            raise GoalError('This request key was used to delete another goal.')
+        if state.get('goal_id') != ObjectId(goal_id) or state.get('version') != expected_version:
+            raise GoalError('Your career goal changed. Reload before deleting it.')
+        month = self.last_goal_month(owner, state) or singapore_month(now())
+        changed = self.state.update_one({'_id': owner, 'goal_id': ObjectId(goal_id), 'version': expected_version},
+            {'$set': {'goal_id': None, 'last_goal_month': month, 'goal_deletion': receipt,
+                      'dependent_results_need_review': True, 'discovery_cleanup': {'at': now(), 'keep': None}},
+             '$unset': {'workspace': '', 'selected_review': '', 'cv_confirmation': '', 'active_discovery': '', 'incoming': ''},
+             '$inc': {'version': 1}})
+        if not changed.matched_count and not self.state.find_one({'_id': owner, 'goal_deletion': receipt}):
+            raise GoalError('Your career goal changed. Reload before deleting it.')
+        return self.finish_delete(owner, goal_id)
+
+    def finish_delete(self, owner, goal_id):
+        self.goals.delete_one({'_id': ObjectId(goal_id), 'user_id': owner})
+        self.clear_discoveries(owner)
+        return self.current(owner)
 
     def persist_target(self, goal):
         """Shared final persistence for JD, discovery and reviewed goal revisions."""
@@ -163,7 +197,8 @@ class GoalStore:
                 raise GoalError('This request key was already used with different goal details.')
             self.clear_discoveries(owner)
             return self.current(owner)
-        require_new_goal(plan, state)
+        month = singapore_month(now())
+        self.require_new_goal(owner, plan, state, month)
         if discovery_id and state.get('active_discovery')!=discovery_id:
             raise GoalError('A newer conversation replaced this discovery.')
         selection_query={'_id':owner,'version':state['version']}
@@ -185,8 +220,9 @@ class GoalStore:
         if goal.discovery:
             discovery_workspace={'workspace':{'session_id':goal.source_review_id,'kind':'exploration','review_id':goal.source_review_id,'revision':goal.source_review_version,
                 'run_id':str(ObjectId()),'phase':'ready','research_id':None,'coverage':[],'error':None,'error_code':None,'retry_after':None,'expires_at':now()+timedelta(hours=24)}}
+        allowance = {'last_goal_month': month} if plan is not None else {}
         changed = self.state.update_one(selection_query,
-            {'$set': {**discovery_workspace,'goal_id': payload['_id'], 'dependent_results_need_review': bool(previous),
+            {'$set': {**discovery_workspace, **allowance,'goal_id': payload['_id'], 'dependent_results_need_review': bool(previous),
                        'discovery_cleanup': discovery_cleanup(goal, discovery_id),
                        'selected_review':{'id':goal.source_review_id,'version':goal.source_review_version} if goal.source_review_id else None},
              '$inc': {'version': 1}, '$push': {'receipts': {'$each': [receipt], '$slice': -100}}}).modified_count

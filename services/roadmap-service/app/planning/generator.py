@@ -3,7 +3,6 @@ from starlette.concurrency import run_in_threadpool as thread
 from app.planning.state import ASSESSMENT_FIELDS
 
 MAX_ATTEMPTS=3
-PLAN_MAX_TOKENS=24000
 PLANNING_SECONDS=240
 
 def planning_assessment(result):

@@ -6,7 +6,6 @@ class OpportunitySettings(BaseModel):
     model_config=ConfigDict(extra='forbid',frozen=True)
     enabled:bool=True
     timeout_seconds:float=Field(default=60,ge=1,le=120)
-    retries:int=Field(default=1,ge=0,le=2)
     freshness_hours:int=Field(default=168,ge=1,le=720)
     incomplete_hours:int=Field(default=1,ge=1,le=24)
     run_seconds:int=Field(default=300,ge=60,le=600)

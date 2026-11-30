@@ -22,7 +22,6 @@ def saver():
     return LatestStateSaver(MemoryExtractionStateStore(), 'synthetic-cv', 'owner-a')
 from tests.conftest import docx, upload
 from tests.test_extraction_failures import provider
-from tests.test_model_usage import count
 
 
 SOURCES = ['Synthetic University (2024 to 2025). ' + 'A' * 510,
@@ -105,7 +104,7 @@ def test_repair_recovers_overlong_quotes_and_conflicting_dates(harness, monkeypa
     assert result['extraction_version'] == 1 and len(result['items']) == 2
     assert result['items'][1]['ongoing'] and result['items'][1]['end_date'] is None
     assert [item['title'] for item in result['items']] == ['Synthetic University', 'Project Finch']
-    assert len(calls) == count(app.state.repository) == 2
+    assert len(calls) == 2
     assert calls[0]['response_format'] == calls[1]['response_format']
     assert calls[0]['response_format']['json_schema']['strict'] is True
     repair = json.loads(calls[1]['messages'][1]['content'])
@@ -125,7 +124,7 @@ def test_valid_first_pass_needs_no_repair(harness, monkeypatch):
     app.state.worker.run_once()
     result = read_result(client, queued)
     assert result['status'] == 'ready' and result['extraction']['repair_attempts'] == 0
-    assert len(calls) == count(app.state.repository) == 1
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize('failure', ['schema', 'evidence'])
@@ -141,7 +140,7 @@ def test_failed_repair_is_bounded_and_cannot_publish(harness, monkeypatch, failu
     assert result['status'] == 'failed' and result['error']['repair_attempted']
     assert result['error']['failure_stage'] == 'extraction_validation'
     assert result['error']['failure_category'] == ('schema_validation' if failure == 'schema' else 'evidence_validation')
-    assert len(calls) == count(app.state.repository) == (3 if failure == 'evidence' else 2)
+    assert len(calls) == (3 if failure == 'evidence' else 2)
     assert result['items'] == [] and result['extraction_version'] == 0
 
 
@@ -213,7 +212,7 @@ def test_review_quote_repair_uses_exact_anchor_and_preserves_fact(harness, monke
     result = read_result(client, queued)
     assert result['status'] == 'ready' and result['error'] is None
     assert result['extraction']['repair_attempts'] == 1
-    assert len(calls) == count(app.state.repository) == 3
+    assert len(calls) == 3
     feedback = json.loads(calls[1]['messages'][1]['content'])['validation_feedback']
     assert feedback[0]['field'] == 'items[1].review_evidence[0].evidence[0].quote'
     assert feedback[0]['issue'] == 'review_quote'
@@ -238,7 +237,7 @@ def test_repeated_nonexact_review_quote_fails_without_publishing(harness, monkey
     assert result['error']['failure_stage'] == 'extraction_validation'
     assert result['error']['failure_category'] == 'evidence_validation'
     assert result['items'] == [] and result['extraction_version'] == 0
-    assert len(calls) == count(app.state.repository) == 2
+    assert len(calls) == 2
 
 
 def test_provider_failure_during_repair_keeps_status_and_stage(harness, monkeypatch):
@@ -249,18 +248,17 @@ def test_provider_failure_during_repair_keeps_status_and_stage(harness, monkeypa
     error = read_result(client, queued)['error']
     assert error['failure_stage'] == 'model_repair'
     assert error['failure_category'] == 'provider_http_error' and error['provider_status_code'] == 503
-    assert error['repair_attempted'] and len(calls) == count(app.state.repository) == 2
+    assert error['repair_attempted'] and len(calls) == 2
     assert 'PRIVATE' not in json.dumps(error)
 
 
-def test_repair_cannot_bypass_daily_budget(harness, monkeypatch):
-    invalid, _ = candidates()
-    client, app, queued, calls = setup_provider(harness, monkeypatch, [invalid])
-    app.state.worker.model_usage.settings = replace(app.state.settings, model_calls_per_owner_per_day=1)
+def test_repair_can_run_after_the_retired_daily_attempt_limit(harness, monkeypatch):
+    invalid, valid = candidates()
+    monkeypatch.setenv('CV_MODEL_CALLS_PER_OWNER_PER_DAY', '1')
+    client, app, queued, calls = setup_provider(harness, monkeypatch, [invalid, valid])
     app.state.worker.run_once()
-    error = read_result(client, queued)['error']
-    assert error['failure_stage'] == 'model_repair' and error['failure_category'] == 'model_admission'
-    assert error['repair_attempted'] and len(calls) == count(app.state.repository) == 1
+    assert read_result(client, queued)['status'] == 'ready'
+    assert len(calls) == 2
 
 
 @pytest.mark.parametrize('change', ['short_lease', 'lost_lease', 'expired_lease'])
@@ -277,7 +275,7 @@ def test_repair_requires_time_and_live_lease(harness, monkeypatch, change):
     client, app, queued, calls = setup_provider(harness, monkeypatch, [invalid], change_lease)
     app.state.worker.run_once()
     result = read_result(client, queued)
-    assert len(calls) == count(app.state.repository) == 1
+    assert len(calls) == 1
     assert result['items'] == [] and result['extraction_version'] == 0
     if change == 'short_lease':
         assert result['status'] == 'failed' and result['error']['failure_category'] == 'timeout'

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Settings:
-    max_file_bytes: int = 10 * 1024 * 1024
+    max_file_bytes: int = 2 * 1024 * 1024
     max_text_chars: int = 100_000
     original_retention_hours: int = 24
     lease_seconds: int = 180
@@ -15,25 +15,27 @@ class Settings:
     storage_path: str = '/tmp/elo-cv'
     max_saved_cvs_per_owner: int = 3
     max_original_bytes_per_owner: int = 100 * 1024 * 1024
-    model_calls_per_owner_per_day: int = 120
     model_concurrent_per_owner: int = 1
     interview_max_target_attempts: int = 1
 
     @classmethod
     def environment(cls):
-        maximum = int(os.getenv('CV_MAX_FILE_BYTES', str(10 * 1024 * 1024)))
-        if not 1024 <= maximum <= 20 * 1024 * 1024:
-            raise RuntimeError('CV_MAX_FILE_BYTES must be between 1024 and 20971520.')
+        maximum = int(os.getenv('CV_MAX_FILE_BYTES', str(2 * 1024 * 1024)))
+        if maximum < 1024:
+            raise RuntimeError('CV_MAX_FILE_BYTES must be at least 1024.')
+        maximum = min(maximum, 2 * 1024 * 1024)
         limits = {}
         for name, default, upper in (
-            ('max_saved_cvs_per_owner', 3, 20_000),
             ('max_original_bytes_per_owner', 100 * 1024 * 1024, 1024 ** 4),
-            ('model_calls_per_owner_per_day', 120, 1_000_000),
             ('interview_max_target_attempts', 1, 5), ('model_concurrent_per_owner', 1, 31)):
             value = int(os.getenv('CV_' + name.upper(), str(default)))
             if not 1 <= value <= upper: raise RuntimeError('CV_' + name.upper() + f' must be between 1 and {upper}.')
             limits[name] = value
-        return cls(max_file_bytes=maximum, storage_path=os.getenv('CV_STORAGE_PATH', '/tmp/elo-cv'), **limits)
+        saved_cap = int(os.getenv('CV_MAX_SAVED_CVS_PER_OWNER', '3'))
+        if saved_cap < 1:
+            raise RuntimeError('CV_MAX_SAVED_CVS_PER_OWNER must be at least 1.')
+        return cls(max_file_bytes=maximum, max_saved_cvs_per_owner=min(3, saved_cap),
+                   storage_path=os.getenv('CV_STORAGE_PATH', '/tmp/elo-cv'), **limits)
 
     def policy(self):
         return {'formats': ['pdf', 'docx'], 'max_file_bytes': self.max_file_bytes,
@@ -42,5 +44,4 @@ class Settings:
                 'original_retention_hours': self.original_retention_hours,
                 'ocr_supported': False, 'max_saved_cvs': self.max_saved_cvs_per_owner,
                 'max_stored_original_bytes': self.max_original_bytes_per_owner,
-                'max_model_calls_per_day': self.model_calls_per_owner_per_day,
                 'max_concurrent_model_calls': self.model_concurrent_per_owner}

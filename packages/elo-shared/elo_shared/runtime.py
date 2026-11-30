@@ -12,8 +12,6 @@ from uuid import uuid4
 from urllib.parse import urlsplit
 
 import httpx
-from elo_shared.model_budget import (ModelBudgetExceeded, ModelBudgetUnavailable, budget_owner,
-                                     current_budget_owner, reserve_provider_call)
 from elo_shared.dev_reset import dev_reset_enabled, reset_owner_data
 from elo_shared.model_sdk import async_model_response, resolve_model_api_key
 from elo_shared.model_telemetry import fingerprint, operation_scope
@@ -78,26 +76,22 @@ class Upstream:
 MAX_CONTEXT_BYTES=120000
 
 class Model:
-    def __init__(self, client, prefix, max_context_bytes=MAX_CONTEXT_BYTES, *, reserve_call=None):
-        self.reserve_call = reserve_call
+    def __init__(self, client, prefix, max_context_bytes=MAX_CONTEXT_BYTES):
         self.client, self.prefix, self.max_context_bytes = client, prefix, max_context_bytes
         self.base_url=os.getenv(prefix+'_LLM_BASE_URL','https://openrouter.ai/api/v1').rstrip('/')
         parsed=urlsplit(self.base_url)
         development_http=parsed.scheme=='http' and os.getenv('APP_ENV')=='development' and os.getenv(prefix+'_LLM_ALLOW_HTTP')=='true'
         if (parsed.scheme!='https' and not development_http) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError(prefix+'_LLM_BASE_URL requires HTTPS or explicitly enabled development HTTP, without credentials, query or fragment.')
-        self.token_parameter=os.getenv(prefix+'_LLM_TOKEN_PARAMETER','max_tokens').strip() or 'max_tokens'
-        if self.token_parameter not in ('max_tokens','max_completion_tokens'):
-            raise ValueError(prefix+'_LLM_TOKEN_PARAMETER must be max_tokens or max_completion_tokens.')
         self.timeout=55
     @property
     def api_key(self):
         return resolve_model_api_key(self.base_url, os.getenv(self.prefix + '_LLM_API_KEY', ''))
     @property
     def configured(self): return bool(self.api_key)
-    async def generate(self, schema, instructions, context, max_tokens=8192):
-        return await self._generate(schema,instructions,context,max_tokens)
-    async def _generate(self, schema, instructions, context, max_tokens):
+    async def generate(self, schema, instructions, context):
+        return await self._generate(schema,instructions,context)
+    async def _generate(self, schema, instructions, context):
         if not self.configured: raise Problem('Your adviser is unavailable. Your saved work is retained; please try again later.',503,'model_not_configured')
         content = json.dumps(context, ensure_ascii=False, default=str)
         if len(content.encode()) > self.max_context_bytes: raise Problem('The evidence exceeds this model request budget. No evidence was silently removed.',413,'model_context')
@@ -109,14 +103,7 @@ class Model:
         for attempt in range(3):
             try:
                 payload={'model':os.getenv(self.prefix+'_LLM_MODEL','openai/gpt-4o-mini'), 'messages':messages,
-                         self.token_parameter:max_tokens,'response_format':response_format}
-                if self.reserve_call is not None:
-                    try:
-                        await run_in_threadpool(self.reserve_call, current_budget_owner(), payload)
-                    except ModelBudgetExceeded as exc:
-                        raise Problem(str(exc), 429, 'model_daily_allowance', exc.retry_after) from None
-                    except ModelBudgetUnavailable as exc:
-                        raise Problem(str(exc), 503, 'model_budget_unavailable') from None
+                         'response_format':response_format}
                 async with async_model_response(self.client,self.base_url,
                     self.api_key,self.timeout,payload, telemetry={"service": self.prefix.lower(),
                     "stage": schema.__name__, "prompt_version": fingerprint(instructions),
@@ -247,7 +234,7 @@ def application(title,prefix,*,store=None,upstream=None,model=None,max_context_b
                     mongo=MongoClient(os.environ['MONGODB_URI'],tz_aware=True,serverSelectionTimeoutMS=5000)
                 app.state.store=Store(mongo[os.getenv('MONGODB_DATABASE','elo_'+prefix.lower())] if mongo is not None else None, 'skill_gap_analyses' if prefix=='ASSESSMENT' else 'roadmaps')
             app.state.upstream=upstream or Upstream(client)
-            app.state.model=model or Model(cloud_client,prefix,max_context_bytes,reserve_call=reserve_provider_call)
+            app.state.model=model or Model(cloud_client,prefix,max_context_bytes)
             app.state.tasks={}; app.state.slots=asyncio.Semaphore(3)
             yield
             tasks=list(app.state.tasks.values())
@@ -307,10 +294,7 @@ def begin(store,owner,body,kind,work_seconds=None,bind_kind=False):
         return row
     failed=row.get('last_operation') or {}
     remaining=max(0,math.ceil((failed.get('retry_at') or 0)-time.time()))
-    if remaining:
-        saved_error = failed.get('error') or {}
-        if saved_error.get('code') == 'model_daily_allowance':
-            raise Problem(saved_error['detail'], 429, 'model_daily_allowance', remaining)
+    if remaining and (failed.get('error') or {}).get('code') != 'model_daily_allowance':
         raise Problem('The adviser is waiting for provider capacity. Retry after the saved delay.',429,'model_quota',remaining)
     retry=failed.get('id')==key and failed.get('status')=='failed'
     if retry and failed['hash']!=fingerprint: raise Problem('This retry key was used with different content.')
@@ -334,7 +318,7 @@ async def run_operation(app,owner,token,worker):
             account=await app.state.upstream.account(token)
             if account['id']!=owner: raise Problem('The account changed.',401,'session')
             working=copy.deepcopy(row)
-            with operation_scope(pending['id']), budget_owner(owner):
+            with operation_scope(pending['id']):
                 updated=await asyncio.wait_for(worker(working,account),timeout=worker_seconds)
             account=await app.state.upstream.account(token)
             if account['id']!=owner: raise Problem('The account changed.',401,'session')

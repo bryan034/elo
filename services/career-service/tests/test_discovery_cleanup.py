@@ -60,5 +60,5 @@ def test_premium_starts_a_new_chat_that_a_repeated_cleanup_keeps(flow):
 def test_a_free_account_with_a_goal_cannot_start_another_chat(flow):
     wait(flow, start(flow))
     blocked = flow[0].post(DISCOVERIES, headers=headers(), json={'consent': True})
-    assert blocked.status_code == 402 and blocked.json()['code'] == 'premium_required'
+    assert blocked.status_code == 429 and blocked.json()['code'] == 'career_monthly_allowance'
 

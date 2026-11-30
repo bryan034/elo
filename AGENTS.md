@@ -134,7 +134,7 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 - Python 3.12 and newer print different HTTP status phrases for 413/422; Assessment/Roadmap contract tests fix them explicitly. Do not regenerate OpenAPI snapshots on another interpreter without checking.
 - CI Mongo jobs use `ubuntu-22.04` and `mongo:8.2` for kernel compatibility (see `docs/testing.md`).
 - Career needs the `o200k_harmony` tiktoken encoding cached before network-isolated tests (`TIKTOKEN_CACHE_DIR`).
-- Uploads: gateway limit is 11 MB on CV/JD document routes while `CV_MAX_FILE_BYTES` is 10 MiB; change both together.
+- Uploads: CV files are capped at 2 MiB and use a 3 MiB gateway limit. JD document imports keep the 11 MiB gateway limit.
 - Existing installs keep old private env values and volumes; changing `.env.example` does not change a private `.env`, and renamed defaults do not migrate volumes (see `docs/setup.md#renamed-installations`).
 - Frontend tests run against synthetic fixtures; unavailable services render empty states rather than errors.
 

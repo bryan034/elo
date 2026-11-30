@@ -514,7 +514,6 @@ class Policy(BaseModel):
     max_description_chars: int
     max_saved_cvs: int
     max_stored_original_bytes: int
-    max_model_calls_per_day: int
     max_concurrent_model_calls: int
 
 

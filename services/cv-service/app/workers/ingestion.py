@@ -73,7 +73,7 @@ class IngestionWorker:
         self.repository, self.files, self.settings = repository, files, settings
         self.extractor, self.parser = extractor, parser
         self.capacity = capacity or UploadCapacity(repository, files, settings)
-        self.model_usage = model_usage or ModelUsage(repository.model_usage, files.root, settings)
+        self.model_usage = model_usage or ModelUsage(files.root, settings)
         self.deletion = CvDeletion(repository, files, self.capacity)
         self.processing_cursor = None
         self.cleanup_cursor = None

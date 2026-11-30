@@ -4,11 +4,13 @@ One ledger CAS reserves both a record and its bytes. An uncertain publication st
 charged until recovery establishes whether the CV record committed.
 """
 from copy import deepcopy
+from datetime import datetime, timezone
 from heapq import nsmallest
 from time import time
 from uuid import UUID, uuid4
 from bson import BSON
-from app.domain.errors import Conflict, CvError, PremiumRequired
+from elo_shared.plans import singapore_month, singapore_month_start
+from app.domain.errors import Conflict, CvError, MonthlyUploadLimit
 
 
 MAX_LEDGER_ENTRIES = 20_000
@@ -93,12 +95,15 @@ class UploadCapacity:
         if document is None: raise CapacityUnavailable()
         return document['entries'].get(identifier)
 
-    def reserve(self, owner, identifier, byte_count, key, fingerprint, existing=False, *, plan=None):
+    def reserve(self, owner, identifier, byte_count, key, fingerprint, existing=False, *, plan=None, admitted_at=None):
         """Caller holds the file lock through publication and commit/recovery.
 
-        A free owner's one slot stays used by any saved record, deletion tombstones included. A tombstone
-        completes before its entry leaves the ledger, so reading records after the ledger keeps the check atomic.
+        Read uploads after the ledger snapshot so a concurrent reservation causes the ledger CAS to retry.
         """
+        timestamp = time() if admitted_at is None else admitted_at
+        month = singapore_month(datetime.fromtimestamp(timestamp, timezone.utc))
+        cutoff = singapore_month_start(month).timestamp()
+
         def change(document):
             if document.get('blocked'): raise CapacityError(document['blocked'])
             entries = document['entries']
@@ -111,18 +116,21 @@ class UploadCapacity:
                     return current['generation']
             owner_entries = [entry for entry in entries.values() if entry['owner'] == owner]
             new_record = current is None
-            if new_record and plan == 'free' and (owner_entries or self.repository.ever_saved(owner)):
-                raise PremiumRequired()
+            if new_record and plan == 'free' and (
+                any(entry['state'] == 'pending' and not entry['record'] and entry['at'] >= cutoff for entry in owner_entries)
+                or self.repository.uploaded_since(owner, cutoff)
+            ):
+                raise MonthlyUploadLimit()
             if new_record and len(entries) >= MAX_LEDGER_ENTRIES:
                 raise CapacityUnavailable()
-            if new_record and len(owner_entries) >= self.settings.max_saved_cvs_per_owner:
+            if new_record and plan != 'free' and len(owner_entries) >= self.settings.max_saved_cvs_per_owner:
                 raise CapacityError('You have reached the saved CV limit. Existing sources remain available; reuse a saved source or contact the administrator.')
             owner_bytes = sum(entry['bytes'] for entry in owner_entries)
             if owner_bytes + byte_count > self.settings.max_original_bytes_per_owner:
                 raise CapacityError('Your private upload storage is full. Existing CVs are safe; wait for original-file expiry before uploading more.')
             generation = str(uuid4())
             entries[identifier] = {'owner': owner, 'record': bool(current or existing), 'bytes': byte_count,
-                'generation': generation, 'state': 'pending', 'key': key, 'fingerprint': fingerprint, 'at': time()}
+                'generation': generation, 'state': 'pending', 'key': key, 'fingerprint': fingerprint, 'at': timestamp}
             return generation
         return self._change(change)
 

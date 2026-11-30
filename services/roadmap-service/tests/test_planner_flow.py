@@ -53,9 +53,9 @@ class Scripted:
     """Returns each supplied outline once. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
     configured=True
     def __init__(self,plans=(),chats=(),weeks=()):
-        self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.tokens=[];self.schemas=[];self.first_week=[]
-    async def generate(self,schema,instructions,context,max_tokens=8192):
-        self.contexts.append(copy.deepcopy(context));self.tokens.append(max_tokens);self.schemas.append(schema.__name__)
+        self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.schemas=[];self.first_week=[]
+    async def generate(self,schema,instructions,context):
+        self.contexts.append(copy.deepcopy(context));self.schemas.append(schema.__name__)
         if schema is ChatTurn:return ChatTurn.model_validate(self.chats.pop(0))
         if schema is OutlineDraft:
             item=self.plans.pop(0)
@@ -386,7 +386,7 @@ def later_weeks():
     return [week_draft([assignment()]),second,third]
 
 @pytest.mark.parametrize('plan',['free',None,'premium'])
-def test_free_accounts_get_task_detail_for_the_first_two_outline_weeks_only(plan):
+def test_free_accounts_get_task_detail_for_the_first_two_outline_weeks_in_month_one(plan):
     clock=Clock()
     with client_for(Scripted([long_draft()],weeks=later_weeks()),sources=Sources(plan),clock=clock) as client:
         state=accepted(client);clock.now=SUNDAY
@@ -401,7 +401,7 @@ def test_free_accounts_get_task_detail_for_the_first_two_outline_weeks_only(plan
             third=finish(client)
             assert third['operation']['status']=='succeeded',third['operation']
             return
-        assert third.status_code==402 and third.json()['code']=='premium_required'
+        assert third.status_code==429 and third.json()['code']=='roadmap_monthly_allowance'
         assert read(client)['planner']['week_candidate'] is None
 
 def test_a_week_queued_before_a_plan_change_is_not_detailed_for_a_free_account():
@@ -416,7 +416,7 @@ def test_a_week_queued_before_a_plan_change_is_not_detailed_for_a_free_account()
         state=read(client);sources.account=downgraded
         assert request(client,'/weeks/generate',state,week_start='2030-01-21').status_code==202
         failed=finish(client)
-        assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='premium_required'
+        assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
         assert failed['planner']['week_candidate'] is None
 
 def test_a_missed_planning_window_plans_the_current_week_from_today():
@@ -521,7 +521,6 @@ def test_the_panel_shows_the_goal_and_skills_passed_to_the_model():
         generate(client,configure(client))
         sent=model.contexts[0]
         assert sent['goal']['role']=='Developer' and set(sent['assessment']['evidence'])=={i['ref'] for i in [*inputs['skills'],*inputs['experience']]}
-        assert model.tokens[0]>8192
 
 def test_missing_assessment_requires_explicit_evaluation_before_planning():
     sources=Sources();sources.result=None;model=Scripted([draft()])
@@ -783,3 +782,27 @@ def learning_plan():
     return {'id':'plan1','config':settings(),'gaps':[gap('sql',name='SQL',priority=2),gap('python'),gap('rust',name='Rust',status='unknown',priority=3)],
         'milestones':[{**milestone(gap_ids=['python','sql']),'id':'m1'}],
         'assignments':[session('a1',status='completed'),session('a2',gap_id='sql',date='2030-01-14',task='Write a join.'),session('a3',gap_id='python',date='2030-01-15',task='Add a route.')]}
+
+
+def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used():
+    clock=Clock(datetime(2029,12,31,15,59,59,tzinfo=timezone.utc))
+    model=Scripted([long_draft()],weeks=later_weeks())
+    with client_for(model,sources=Sources('free'),clock=clock) as client:
+        state=accepted(client)
+        assert len(model.sent('WeekDraft'))==1
+        assert not state['planner']['free_week_available']
+        clock.now=NOW
+        state=read(client)
+        assert state['planner']['free_week_available']
+        assert state['planner']['week_planning']['reason']=='starter_week'
+        clock.now=SUNDAY
+        second=plan_week(client,read(client),'2030-01-14')
+        assert second['operation']['status']=='succeeded',second['operation']
+        accept_week(client,second)
+        clock.now=SUNDAY+timedelta(days=7)
+        extra=plan_week(client,read(client),'2030-01-21')
+        assert extra['operation']['status']=='succeeded', extra['operation']
+        assert not extra['planner']['free_week_available']
+        discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
+        denied=request(client,'/weeks/generate',discarded,week_start='2030-01-21')
+        assert denied.status_code==429 and denied.json()['code']=='roadmap_monthly_allowance'

@@ -5,7 +5,7 @@ from app.schemas.analysis import ResearchContext
 from app.clients.research import normalize_sources
 from app.repositories.goals import GoalError
 from app.workflows.activity import activity
-from app.clients.search_sources import SourceRateLimit, SearchAllowanceExceeded
+from app.clients.search_sources import SourceRateLimit
 from app.ai.waiting import quota_progress, quota_reason
 from app.domain.source_scope import SINGAPORE,target_place
 
@@ -62,8 +62,6 @@ async def research_question(request, title, focus, check, *, query=None):
         try:
             sources = normalize_sources(await collect(context, query))[:6]
             break
-        except SearchAllowanceExceeded:
-            raise
         except SourceRateLimit as error:
             observer = quota_progress.get()
             if observer is None or attempt == SEARCH_ATTEMPTS - 1:

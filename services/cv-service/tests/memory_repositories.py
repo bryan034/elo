@@ -73,22 +73,6 @@ class MemoryAdmissionLedger:
             return True
 
 
-class MemoryModelUsageStore:
-    def __init__(self):
-        self.document = None
-        self.lock = RLock()
-
-    def read(self):
-        with self.lock: return deepcopy(self.document)
-
-    def replace(self, previous, document):
-        with self.lock:
-            if (self.document is None) != (previous is None): return False
-            if previous is not None and self.document['revision'] != previous['revision']: return False
-            self.document = deepcopy(document)
-            return True
-
-
 class MemoryExtractionStateStore:
     def __init__(self):
         self.documents = {}
@@ -133,7 +117,6 @@ class MemoryCvRepository:
     def __init__(self):
         self.conversations = MemoryConversationRepository()
         self.admission = MemoryAdmissionLedger()
-        self.model_usage = MemoryModelUsageStore()
         self.extraction_states = MemoryExtractionStateStore()
         self.documents, self.selections = {}, {}
         self.lock = RLock()
@@ -189,9 +172,10 @@ class MemoryCvRepository:
             doc = self.documents.get(identifier)
             return {key: deepcopy(doc[key]) for key in CAPACITY_FIELDS if key in doc} if doc else None
 
-    def ever_saved(self, owner):
+    def uploaded_since(self, owner, timestamp):
         with self.lock:
-            return any(doc['user_id'] == owner for doc in self.documents.values())
+            return any(doc['user_id'] == owner and doc.get('created_at', doc.get('deletion', {}).get('at', 0)) >= timestamp
+                       for doc in self.documents.values())
 
     def visible_ids(self, identifiers):
         with self.lock:

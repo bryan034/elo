@@ -112,12 +112,12 @@
               }
             }
           },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -250,12 +250,12 @@
               }
             }
           },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -1212,12 +1212,12 @@
               }
             }
           },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -1525,12 +1525,12 @@
               }
             }
           },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -1618,12 +1618,12 @@
               }
             }
           },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -1895,12 +1895,12 @@
               }
             }
           },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -2039,6 +2039,59 @@
             "HTTPBearer": []
           }
         ]
+      },
+      "delete": {
+        "tags": [
+          "J08 exploration / J09 goal confirmation"
+        ],
+        "summary": "Delete Current",
+        "operationId": "delete_current_api_v1_career_goals_current_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteGoal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/career/imports/url": {
@@ -2130,11 +2183,11 @@
             }
           },
           "429": {
-            "description": "Too Many Requests",
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportErrorView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -2145,16 +2198,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportErrorView"
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
                 }
               }
             }
@@ -2266,11 +2309,11 @@
             }
           },
           "429": {
-            "description": "Too Many Requests",
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ImportErrorView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -2281,16 +2324,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImportErrorView"
-                }
-              }
-            }
-          },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
                 }
               }
             }
@@ -2321,12 +2354,12 @@
               }
             }
           },
-          "402": {
-            "description": "Changing a saved career goal requires elo Premium.",
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PremiumRequiredView"
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -8288,7 +8321,27 @@
         "type": "object",
         "title": "RoundPreview"
       },
-      "PremiumRequiredView": {
+      "DeleteGoal": {
+        "properties": {
+          "goal_id": {
+            "type": "string",
+            "title": "Goal Id"
+          },
+          "expected_selection_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Selection Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "goal_id",
+          "expected_selection_version"
+        ],
+        "title": "DeleteGoal"
+      },
+      "MonthlyGoalLimitView": {
         "properties": {
           "detail": {
             "type": "string",
@@ -8296,7 +8349,7 @@
           },
           "code": {
             "type": "string",
-            "const": "premium_required",
+            "const": "career_monthly_allowance",
             "title": "Code"
           }
         },
@@ -8305,7 +8358,7 @@
           "detail",
           "code"
         ],
-        "title": "PremiumRequiredView"
+        "title": "MonthlyGoalLimitView"
       }
     },
     "securitySchemes": {

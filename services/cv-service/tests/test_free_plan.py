@@ -26,7 +26,7 @@ def test_cv_upload_limits_preserve_first_upload_and_replays(harness, plan):
         profile.account_type = 'free'
         assert upload(client, mutation_id=reprocess_key, **reprocess).json()['operation_id'] == accepted.json()['operation_id']
     else:
-        assert second.status_code == 402 and second.json()['code'] == 'premium_required'
+        assert second.status_code == 429 and second.json()['code'] == 'cv_monthly_allowance'
         reprocess = upload(client, data=docx(['A different CV.']), cv_id=cv['id'], expected_version=cv['version'])
         assert reprocess.status_code == 402 and reprocess.json()['code'] == 'premium_required'
         assert [value['id'] for value in client.get('/api/v1/cv').json()['cvs']] == [cv['id']]
@@ -52,7 +52,7 @@ def test_concurrent_first_uploads_get_one_free_slot(harness):
     profile.account_type = 'free'
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda _: upload(client), range(2)))
-    assert sorted(response.status_code for response in responses) == [202, 402]
+    assert sorted(response.status_code for response in responses) == [202, 429]
     assert len(client.get('/api/v1/cv').json()['cvs']) == 1
 
 
@@ -66,7 +66,7 @@ def test_deleting_the_only_cv_does_not_free_the_slot(harness):
     assert deleted.status_code == 200, deleted.text
     assert client.get('/api/v1/cv').json()['cvs'] == []
     blocked = upload(client, name='second.docx')
-    assert blocked.status_code == 402 and blocked.json()['code'] == 'premium_required'
+    assert blocked.status_code == 429 and blocked.json()['code'] == 'cv_monthly_allowance'
     profile.account_type = 'premium'
     assert upload(client, name='second.docx').status_code == 202
 
@@ -80,4 +80,22 @@ def test_a_cv_deleted_before_the_limit_still_counts(harness, repository):
     assert repository.admission.read()['entries'] == {}
     profile.account_type = 'free'
     blocked = upload(client, name='second.docx')
-    assert blocked.status_code == 402 and blocked.json()['code'] == 'premium_required'
+    assert blocked.status_code == 429 and blocked.json()['code'] == 'cv_monthly_allowance'
+
+
+def test_free_upload_renews_at_midnight_in_singapore(harness, monkeypatch):
+    from datetime import datetime, timezone
+
+    client, _, _, _, profile = harness
+    profile.account_type = 'free'
+    before = datetime(2030, 1, 31, 15, 59, 59, tzinfo=timezone.utc).timestamp()
+    clock = [before]
+    monkeypatch.setattr('app.domain.service.now', lambda: clock[0])
+    first = upload(client)
+    assert first.status_code == 202, first.text
+    cv = first.json()
+    assert client.request('DELETE', '/api/v1/cv/' + cv['id'], json=mutation(cv['version'])).status_code == 200
+    assert upload(client).status_code == 429
+    clock[0] += 1
+    assert upload(client).status_code == 202
+    assert upload(client).status_code == 429

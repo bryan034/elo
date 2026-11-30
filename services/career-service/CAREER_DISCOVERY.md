@@ -401,22 +401,10 @@ is governed by `OPPORTUNITY_ENABLED`. Optional tuning values are passed by Compo
 | Brave URL contexts per query | At most 5 |
 | Brave context per query | At most 16,384 approximate tokens total |
 | Brave context per URL | 2,048 approximate tokens |
-| The model input, including instructions/schema/context | At most 32,768 estimated tokens per call |
-| The model extraction output | At most 8,192 tokens per call |
-| The model discovery conversation output | At most 4,096 tokens, bounded by shared configured output cap |
-| The model relevance assessment output | At most 2,048 tokens |
+| Model input with `AI_CONTEXT_TOKENS` set | Up to 32,768 estimated tokens per call |
+| Search per research run | Up to 25 provider requests and 20,000 search tokens |
 
-With `AI_CONTEXT_TOKENS` blank (the default), Discovery sends the full request
-without a local input budget; each stage keeps its completion safety cap. When
-`AI_CONTEXT_TOKENS` is set, the model input uses the existing tokenizer as an
-estimate, not a byte-count proxy; actual provider counts can differ. The effective
-input budget is then the smaller of 32,768 and `AI_CONTEXT_TOKENS` minus the output
-allowance and safety margin. Evidence is split rather than silently shortened at this
-boundary. Discovery extraction always sends an explicit 8,192-token maximum,
-independently of `AI_MAX_OUTPUT_TOKENS`. This is a ceiling, not a target length or minimum:
-The model may finish earlier. Other stages/workflows retain their existing caps and
-shared configuration behavior. There is no new setting, provider, dependency or
-local tokens-per-minute limit.
+When `AI_CONTEXT_TOKENS` is set, Career estimates model input and leaves a safety margin. It rejects oversized evidence rather than cutting it. The provider controls Discovery model output limits.
 
 Brave currently documents a 32,768-token total context maximum and 8,192 per URL.
 Model context limits depend on the configured OpenRouter model; they are

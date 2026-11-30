@@ -47,7 +47,7 @@ def test_sdk_model_switch_preserves_request_shape_and_does_not_own_http_client(m
             assert isinstance(adapter.sdk,AsyncOpenAI) and adapter.sdk.max_retries==0
             await adapter.generate(AIInput(stage='career_guidance',context='{}',conversation=[{'role':'user','content':'Hello'}]),Operation('synthetic','1','career_guidance'),current_revision=lambda:'1')
             payload=json.loads(calls[0].content)
-            assert payload['model']=='synthetic-other-model' and parameter in payload
+            assert payload['model']=='synthetic-other-model' and parameter not in payload
             assert str(calls[0].url)=='https://compatible.example.test/v1/chat/completions'
             await adapter.sdk.close()
             assert not http.is_closed

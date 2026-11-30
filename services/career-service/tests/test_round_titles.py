@@ -149,7 +149,7 @@ def test_provider_request_is_small_structured_title_only_json():
     adapter = AIAdapter(AISettings(provider='compatible', response_mode='json_schema'), None)
     payload = adapter._payload(AIInput(stage='interview_round_titles', context=json.dumps({'rounds': [{'round_number': 2, 'names': [LONG]}]})))
     assert payload['response_format']['json_schema']['name'] == 'interview_round_titles'
-    assert payload['max_tokens'] == 512
+    assert 'max_tokens' not in payload
     assert 'one to three words' in payload['messages'][0]['content']
     assert 'Technical interview with the hiring manager' in payload['messages'][1]['content']
 

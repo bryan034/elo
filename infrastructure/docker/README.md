@@ -6,7 +6,7 @@ The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV
 
 - `web` connects the gateway and frontend; `backend` carries API dependencies and permitted outbound provider traffic; the isolated `database` network keeps MongoDB private.
 - Profile owns account/manual-declaration data. CV owns `elo_ingestion`, its worker and private `cv_uploads` volume. Career owns `elo_career` and its public research/checkpoint metadata.
-- CV upload routes retain their 11 MiB multipart gateway allowance, disabled buffering and upload rate limit. Provider credentials are server-side. CV parsing dependencies and private writable upload ownership are required.
+- CV upload routes use a 3 MiB multipart gateway allowance, disabled buffering and upload rate limit. Provider credentials are server-side. CV parsing dependencies and private writable upload ownership are required.
 - Career uses a non-root read-only container and bounded private tmpfs for temporary previews. Its database-user initialization also provisions missing CV users on existing volumes without resetting credentials or deleting data.
 - `mongodb_data` persists structured data independently from temporary CV originals. Do not delete it when applying code, routing, credentials or index-compatibility changes.
 

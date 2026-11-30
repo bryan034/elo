@@ -2,7 +2,7 @@
 
 Career owns transient job inputs, the account's canonical goal and guided chat, conversational discovery and cited public research. JD intake and discovery share the same structured goal persistence path. Configured model/search access is required for live interpretation and research; previews make no model calls. Synthetic tests do not establish live quality or provider cost.
 
-Free plan: once a goal exists, a free account can refine it and use its chat, but not replace it. `POST /workspace/jd`, `/workspace/direction`, `/imports/url`, `/imports/document`, `/explorations`, `/explorations/cv/document`, `/discoveries` and `/discoveries/{id}/publish` return 402 with code `premium_required`; replaying the request that saved the goal returns its result.
+Free accounts can set one career goal per Singapore calendar month. They can refine and research their existing goal between resets. Deleting the current goal leaves that month's allowance used. Admission returns HTTP 429 with `career_monthly_allowance` when the allowance is used. Premium accounts can replace their goal at any time.
 
 Saving a new goal by any path (JD intake, direction, discovery publication) deletes every other discovery chat saved before it, with its LangGraph checkpoints, for every plan. The discovery that produced the goal stays. Its activation writes `discovery_cleanup` with the goal; the deletion runs right after and again on replay, and the discovery sweeper cancels research whose chat is gone. A deleted chat returns 404, and the discovery page falls back to the new-chat entry.
 
@@ -32,14 +32,7 @@ concurrently with a 60-second default / 60-second maximum deadline.
 
 Pasted text stays in browser memory until explicitly submitted for extraction. `POST /api/v1/career/imports/url` and `/imports/document` return bounded temporary previews; `/explorations/cv/document` supplies optional temporary CV context. Inputs and originals are not retained as raw JD/CV text. URL/document safeguards are detailed in [SPECIFICATION.md](SPECIFICATION.md).
 
-JD inputs retain an 8,000-character cap. Every model stage keeps its own completion
-safety cap (JD extraction 8,192 tokens, identification 4,096); `AI_MAX_OUTPUT_TOKENS`
-can only lower them. `AI_CONTEXT_TOKENS` is blank
-by default, meaning no local input limit. When
-`AI_CONTEXT_TOKENS` is set, JD context admission accounts for the full instructions,
-source, schema and repair feedback in estimated tokens, plus output space and a
-safety margin; over-limit requests fail without truncating the JD. Existing private
-completion settings can still lower these budgets; agents never read/change them.
+JD inputs are capped at 8,000 characters. Temporary CV files are capped at 2 MiB. The optional `AI_CONTEXT_TOKENS` setting lets Career check the full prompt before sending it. The provider controls generation output limits.
 
 ## Canonical goal and chat — J02–J05 / J09
 
@@ -47,7 +40,8 @@ completion settings can still lower these budgets; agents never read/change them
 - `POST /api/v1/career/workspace/jd` starts or reconnects to versioned JD intake. A validated identity precedes full extraction. Successful extraction saves the goal, then research starts; combined chat output waits for extraction and research to complete.
 - `POST /api/v1/career/workspace/summary` presents the saved goal and finished revision-linked research, including partial reports with explicit limitations. It formats single-call reports directly from saved findings. Older reports can still use the AI overview. The endpoint supports owner-scoped background operations and snapshot retries.
 - `POST /api/v1/career/workspace/messages` asks scoped questions or refines the current goal. Ambiguous edits retain a private pending question; valid edits save with owner/version checks and retry receipts. While an edit is pending, clarification answers take precedence over direct public-question shortcuts; unrelated task execution remains refused. With `mode=refine`, questions are answered first (edit requests fall through to the guided edit flow) and general career questions, including exploring new career paths, are allowed via the `career_guidance` route: unverified general guidance with no citations, never saved to the goal. `mode=question` stays limited to the saved goal.
-- `/api/v1/career/goals/current` exposes the canonical current state, including the same `skill_groups` as the workspace. Goals edit in place with versions. A replacement becomes current only after validated saving.
+- `GET /api/v1/career/goals/current` returns the current goal and its version.
+- `DELETE /api/v1/career/goals/current` requires the current goal ID, the expected selection version, and an idempotency key. It removes the current goal and its chat from the workspace. Earlier snapshots remain available to their owning services.
 
 Observed progress describes completed/running stages, never hidden model reasoning. Temporary chat/workflow context and 24-hour checkpoints are distinct from persistent goals and immutable research.
 
@@ -56,8 +50,7 @@ After extraction and research finish, chat automatically loads the saved report 
 Inference uses the OpenAI Python SDK with Pydantic-derived JSON schemas.
 Schema compaction preserves field descriptions, including exact date wording and
 source-evidence instructions, while removing generated titles and defaults.
-`CAREER_LLM_TOKEN_PARAMETER` selects `max_tokens` or `max_completion_tokens` when
-switching models. The default is `json_schema_strict` for every stage,
+The default is `json_schema_strict` for every stage,
 including routing, research planning, questions and edits. SDK retries are disabled;
 existing workflow deadlines, bounded retries and response-size limits remain in force.
 
@@ -65,8 +58,7 @@ Goal summaries use bounded corrections for invalid model output, with at most si
 repairs. Native schema modes constrain the complete nested job/skill/condition
 extraction response; backend validation remains mandatory. Summaries use the `blocks` structure
 with the complete schema supplied natively or, in JSON Object mode, in their prompt;
-prompt/schema input, reserved output and safety margin are budgeted in estimated
-tokens. JSON Object mode remains supported without assuming native schema
+the configured input window includes the prompt, schema, and safety margin. JSON Object mode remains supported without assuming native schema
 support. The model returns plain-text blocks with backend-assigned fact references; Python
 escapes model text and attaches only saved source links beside each point. Unknown fact
 references fail validation. Each summary request restricts reference strings to the exact saved-fact catalogue in its decoding schema. If the overview remains invalid after bounded repairs, or exceeds its context allowance, Python formats the saved goal and cited findings with explicit coverage limits. Rejected model prose is discarded; the fallback does not run more research or change its status. Follow-up answers resolve inline fact references to saved
@@ -181,7 +173,7 @@ as described in [setup](../../docs/setup.md#career-model-and-search-configuratio
 
 Ordinary Q&A sends only relevant projected fields and matching facts, without full
 research summaries or the edit schema. Missing facts and refused requests need no
-answering call. Every question uses a 256-output-token router; grounded answers use at most 768 output tokens, subject to the existing caps.
+answering call. Every question uses a router before generating a grounded answer.
 Independent questions omit chat history; follow-ups include only two short recent
 messages. Unrelated tasks are refused. Q&A may perform up to three distinct searches for missing/current public information.
 The router summarises the specific public question into a bounded keyword phrase;
