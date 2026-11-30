@@ -240,7 +240,6 @@ log=logging.getLogger('uvicorn.error.research_search')
 
 OPENROUTER_BASE_URL='https://openrouter.ai/api/v1'
 # Native OpenAI web search needs GPT-4.1 / GPT-5 / o-series models.
-SEARCH_MODEL='openai/gpt-4.1-mini'
 SEARCH_PROVIDERS=('openrouter','brave')
 SEARCH_OUTPUT_TOKENS=1536
 SEARCH_RESPONSE_BYTES=256*1024
@@ -311,7 +310,7 @@ def openrouter_search_key():
 class SourceAPIs:
     provider='brave'
     def __init__(self,client,*,brave_key='',brave_mode='llm_context',metered=False,searches_per_account=None,max_urls=None,
-                 backend,fallback=None,openrouter_key='',search_model=SEARCH_MODEL,max_tool_calls=3,search_timeout=15):
+                 backend,fallback=None,openrouter_key='',search_model='',max_tool_calls=3,search_timeout=15):
         self.client,self.brave_key,self.brave_mode=client,brave_key,'llm_context'
         self.metered,self.searches_per_account,self.max_urls=metered,searches_per_account,max_urls
         if backend not in SEARCH_PROVIDERS or fallback not in (None,'brave'):raise ValueError('Unsupported research provider.')
@@ -334,7 +333,7 @@ class SourceAPIs:
             except ValueError:value=None
             if value is None or not low<=value<=high:raise ValueError(f'Invalid {name}. Use a whole number from {low} to {high}, or leave it blank.')
             return value
-        model=os.getenv('CAREER_RESEARCH_MODEL','').strip() or SEARCH_MODEL
+        model=os.getenv('CAREER_RESEARCH_MODEL','').strip() or os.getenv('CAREER_LLM_MODEL','').strip()
         if len(model)>MAX_MODEL_NAME:raise ValueError('Invalid CAREER_RESEARCH_MODEL.')
         return cls(client,brave_key=os.getenv('CAREER_RESEARCH_API_KEY',os.getenv('BRAVE_API_KEY','')).strip(),metered=True,
             searches_per_account=setting('CAREER_RESEARCH_SEARCHES_PER_ACCOUNT_PER_DAY',0,100000),
@@ -350,9 +349,13 @@ class SourceAPIs:
         return 'public-interview-brave-context-v9:'+self.brave_mode
 
     @property
+    def openrouter_ready(self):
+        return bool(self.openrouter_key.strip() and self.search_model.strip())
+
+    @property
     def configured(self):
         if self.backend=='openrouter':
-            return bool(self.openrouter_key.strip()) or bool(self.fallback and self.brave_key.strip())
+            return self.openrouter_ready or bool(self.fallback and self.brave_key.strip())
         return bool(self.brave_key.strip())
 
     def for_opportunity(self):
@@ -360,10 +363,10 @@ class SourceAPIs:
 
     async def search(self,query,**kwargs):
         if self.backend!='openrouter':return await self.brave(query,**kwargs)
-        if not self.configured:raise GoalError('The running career service has no research search key. Configure OPENROUTER_API_KEY (or CAREER_RESEARCH_API_KEY for the Brave fallback), recreate the career-service container and retry.',503)
+        if not self.configured:raise GoalError('The running career service has no research search key. Configure OPENROUTER_API_KEY and CAREER_RESEARCH_MODEL or CAREER_LLM_MODEL (or CAREER_RESEARCH_API_KEY for the Brave fallback), recreate the career-service container and retry.',503)
         await self.charge()
         kwargs=self.bounded(kwargs)
-        if not self.openrouter_key.strip():return await self.brave_search(query,**kwargs)
+        if not self.openrouter_ready:return await self.brave_search(query,**kwargs)
         started=time.monotonic()
         try:
             sources=await self.openrouter_search(query,**kwargs)

@@ -11,11 +11,11 @@ import '@/styles/skills.css';
 import '@/styles/workspace-pages.css';
 import type { CvDetail, CvSummary, Declarations, SkillsProfile } from './types';
 import Link from 'next/link';
-import { useCallback, useEffect, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { dateSpan } from './dates';
-import { ReviewComplete, ReviewNotFinished, useReviewTopics } from './skills-states';
+import { ReviewComplete, ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
 
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
 const cvKind = (kind: string) => kind === 'work' ? 'experience' : kind;
@@ -73,8 +73,18 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  ].filter(Boolean).join(' ') : null;
  const notFinished = Boolean(cv && cv.status === 'ready' && !reviewed && !firstUpload);
  const reviewTopics = useReviewTopics(token, notFinished ? cv!.id : null, `${cv?.effective_version}:${cv?.updated_at}:${pending}`);
+ const finishing = notFinished && reviewFinishing(reviewTopics);
+ const reload = useRef(onSkillsChanged);
+ useEffect(() => { reload.current = onSkillsChanged; }, [onSkillsChanged]);
+ useEffect(() => {
+  if (!finishing) return;
+  const timer = setInterval(() => reload.current?.(), 3000);
+  return () => clearInterval(timer);
+ }, [finishing]);
  const reviewedKey = reviewed ? `${cv?.id}:${cv?.effective_version}` : '';
  useEffect(() => { if (reviewedKey) announceInputsChanged(); }, [reviewedKey]);
+ if (finishing && cv) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Your CV review is done. elo is adding your skills now.</p></div></header>
+  <ReviewFinishing cv={cv} review={() => review(cv.id)}/></div>;
  if (notFinished && cv) return <div className="skills-home skills-unfinished-page"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Your skills appear here once your CV review is finished.</p></div></header>
   {error && <div role="alert" className="cv-error"><p>{error}</p><button type="button" className="btn ghost sm" onClick={retry}>Retry skills profile</button></div>}
   <ReviewNotFinished cv={cv} topics={reviewTopics?.topics ?? null} goalRole={goalRole} review={() => review(cv.id)} saveCv={saveCv} savingCv={savingCv} pending={pending} upload={upload} chat={build}/></div>;

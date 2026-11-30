@@ -366,7 +366,12 @@ reload/segment rollover and invalidates when the source changes.
 
 The owner can skip a whole topic at any time with `command: "skip_topic"` and its
 `item_id`, skip every uncovered topic with `command: "skip_remaining"`, or reopen a
-topic they skipped with `command: "review_topic"` and its `item_id`. The send endpoint
+topic they skipped with `command: "review_topic"` and its `item_id`. A typed message
+that asks, in any wording, to stop being asked about the current topic is classified by
+the interpreter as `skip_topic` and skips the active topic the same way. Its optional
+`skip_reason` must be an exact quote from the message; it is kept as `user_reason` on the
+`deferred_topics` entry and given to the skill-level rater, and the reply confirms the
+reason was noted. A topic skip cannot change factual evidence. The send endpoint
 refuses a request that cannot apply (a covered topic, a topic that was not skipped,
 or nothing left to skip) with 409 before saving the message; the harness re-checks
 under its lease. A skipped topic is a private `deferred_topics` entry with

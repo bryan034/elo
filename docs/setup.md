@@ -364,8 +364,8 @@ fixture providers in disposable development stacks; they require `APP_ENV=develo
 and must not be used as a production shortcut.
 
 `CAREER_RESEARCH_PROVIDER=openrouter` (template default) sends one bounded Chat
-Completions request per search to `CAREER_RESEARCH_MODEL` (default
-`openai/gpt-4.1-mini`) with the `openrouter:web_search` server tool on engine
+Completions request per search to `CAREER_RESEARCH_MODEL` (blank
+uses Career's `CAREER_LLM_MODEL`, which can be an `@preset/<slug>`) with the `openrouter:web_search` server tool on engine
 `native`, so the model's provider runs its own web search. With an OpenRouter BYOK
 key, the provider bills that search to the linked account. The model must support
 native search (OpenAI: GPT-4.1 family, GPT-5 and later, o3, o4-mini); OpenRouter

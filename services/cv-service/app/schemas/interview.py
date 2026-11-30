@@ -19,14 +19,17 @@ class InterviewInterpretation(StrictModel):
 
 class InterviewTurn(ConversationRoute):
     topic_relevant: bool = True
-    intent: Literal['answer', 'side_question', 'stop', 'skip', 'change']
+    intent: Literal['answer', 'side_question', 'stop', 'skip', 'skip_topic', 'change']
+    skip_reason: str | None = Field(default=None, min_length=1, max_length=500)
     memory_notes: list[ReviewQuote] = Field(default_factory=list, max_length=4)
     interpretations: list[InterviewInterpretation] = Field(default_factory=list, max_length=5)
 
     @model_validator(mode='after')
     def safe_intent(self):
-        if self.intent in {'side_question', 'stop'} and (self.actions or self.interpretations):
-            raise ValueError('Questions and stop requests cannot change factual evidence.')
+        if self.intent in {'side_question', 'stop', 'skip_topic'} and (self.actions or self.interpretations):
+            raise ValueError('Questions, topic skips and stop requests cannot change factual evidence.')
+        if self.skip_reason and self.intent != 'skip_topic':
+            raise ValueError('Only a topic skip carries a skip reason.')
         ids = [value.item_id for value in self.interpretations]
         if len(ids) != len(set(ids)): raise ValueError('Duplicate source interpretations.')
         if set(ids) - {a.item_id for a in self.actions if a.kind in {'clarify', 'correct'}}:

@@ -141,6 +141,23 @@ it('reports what the review changed and shows the review note in the skill panel
  expect(within(panel).getByText(/You wrote the ETL scripts yourself\./)).toBeVisible();
 });
 
+it('shows a finishing state once every topic is reviewed or skipped, then the profile when the CV is marked reviewed',async()=>{
+ const pending={...savedCv('done'),profile_reviewed_effective_version:null};
+ const reviewed={...pending,version:2,updated_at:'2026-11-30T00:00:05Z',profile_reviewed_effective_version:pending.effective_version};
+ let marked=false;
+ vi.mocked(cvApi.list).mockImplementation(async()=>({cvs:[marked?reviewed:pending],selection:{cv_id:'done',version:1}}));
+ vi.mocked(cvApi.get).mockImplementation(async()=>marked?reviewed:pending);
+ vi.mocked(cvApi.conversations).mockResolvedValue({conversations:[{id:'now',cv_id:'done',updated_at:'2026-11-12T00:00:00Z',read_only:false,message_count:4}]});
+ vi.mocked(cvApi.conversation).mockResolvedValue({...chat,id:'now',cv_id:'done',purpose:'skills_profile',interview:{status:'reviewing',reviewed_items:2,total_items:2,estimates:[],topics:[{id:'a',title:'First job',status:'reviewed'},{id:'b',title:'Side project',status:'deferred'}]}});
+ render(<ResumePreview/>);
+ expect(await screen.findByText('Finishing your review')).toBeVisible();
+ expect(screen.queryByText('Review not finished')).not.toBeInTheDocument();
+ expect(screen.queryByRole('heading',{name:'Finish your CV review to build your profile'})).not.toBeInTheDocument();
+ marked=true;
+ expect(await screen.findByRole('region',{name:'Your CV review is complete'},{timeout:5000})).toBeVisible();
+ expect(screen.queryByText('Finishing your review')).not.toBeInTheDocument();
+},10000);
+
 it('shows where an unfinished review stands, read from the saved conversation, and holds back skills',async()=>{
  const cv={...savedCv('half'),profile_reviewed_effective_version:null};
  vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:'half',version:1}});vi.mocked(cvApi.get).mockResolvedValue(cv);

@@ -37,9 +37,11 @@ SKIP_REQUEST = re.compile(r"(please\s+)?(let'?s\s+)?(skip|pass|(i\s+)?(don'?t|do
 
 
 def schema_rejection(exc):
-    """Name each failed field and rule without echoing the rejected values."""
-    errors = exc.errors(include_input=False, include_url=False, include_context=False)[:5]
-    return ('Schema rejected: ' + '; '.join('.'.join(map(str, e['loc'])) + ': ' + e['msg'] for e in errors))[:500]
+    """Name each failed field and rule; only a rejected label value is echoed, never free text."""
+    errors = exc.errors(include_url=False, include_context=False)[:5]
+    return ('Schema rejected: ' + '; '.join('.'.join(map(str, e['loc'])) + ': ' + e['msg']
+        + (f" (got {e['input'][:40]!r})" if e['type'] == 'literal_error' and isinstance(e['input'], str) else '')
+        for e in errors))[:500]
 
 
 def is_skip_request(text):
@@ -295,6 +297,13 @@ class InterviewHarness:
             if result.intent == 'stop':
                 return await self.pause(account, identifier, route['id'], token, memory,
                     'We can stop here. Your answers are saved; remaining details stay uncertain.')
+            if result.intent == 'skip_topic':
+                topic = active['item_id'] if active else memory.get('focus_item_id')
+                if topic in memory.get('topic_ids', []) and topic not in memory['coverage']:
+                    reason = result.skip_reason if result.skip_reason and result.skip_reason in route['_text'] else None
+                    return await self.topic_command(app, account, conversation, document,
+                        {**route, '_item_id': topic, '_skip_reason': reason}, token, memory, 'skip_topic')
+                return await self.process(app, account, conversation, {**route, '_command': 'skip'}, token)
             if result.intent == 'skip' or (result.actions and all(a.kind == 'skip' for a in result.actions)):
                 return await self.process(app, account, conversation, {**route, '_command': 'skip'}, token)
             stored = service.get(owner, identifier)
@@ -358,7 +367,7 @@ class InterviewHarness:
                 raise ValueError('Interpretation refers to an unavailable source.')
             validate_review_interpretation({**interpretation.model_dump(mode='json'), 'answer_revision': 1},
                                            items[interpretation.item_id], {'answer_revision': 1})
-        if (result.intent in {'side_question', 'stop', 'skip'}
+        if (result.intent in {'side_question', 'stop', 'skip', 'skip_topic'}
                 or (result.actions and all(a.kind == 'skip' for a in result.actions))):
             return []
         interpretations = {i.item_id: i.model_dump(mode='json') for i in result.interpretations}
@@ -436,11 +445,14 @@ class InterviewHarness:
         if active and active['item_id'] in skipped:
             document = await self.skip_active(account, conversation, document, route, token, memory)
             conversation, active = {**conversation, 'active_question': None}, None
+        reason = route.get('_skip_reason')
         for item_id in skipped:
-            memory.setdefault('deferred_topics', {})[item_id] = {'reason': 'user_skip', 'remaining_ownership': 'uncertain'}
+            memory.setdefault('deferred_topics', {})[item_id] = {'reason': 'user_skip', 'remaining_ownership': 'uncertain',
+                                                                 **({'user_reason': reason} if reason else {})}
             memory['coverage'][item_id] = {'item_id': item_id, 'status': 'deferred', 'evidence_refs': []}
         if memory.get('focus_item_id') in skipped: memory['focus_item_id'] = None
-        self.lead = (f"Skipped {items[target]['title']}. I’ll use your CV as written for it. " if command == 'skip_topic'
+        self.lead = (f"Skipped {items[target]['title']}. I’ve noted your reason and won’t ask about it again. " if reason
+                     else f"Skipped {items[target]['title']}. I’ll use your CV as written for it. " if command == 'skip_topic'
                      else 'Skipped the remaining topics. I’ll use your CV as written for them. ')
         if active:
             memory['focus_item_id'] = active['item_id']
@@ -683,10 +695,12 @@ class InterviewHarness:
             if document['operation']['status'] != 'ready' or document.get('candidate'): return
             finished = memory.get('status') in {'reviewed', 'reviewed_with_gaps'}
             statuses = {item_id: value['status'] for item_id, value in memory.get('coverage', {}).items()}
+            skip_reasons = {item_id: value['user_reason'] for item_id, value in memory.get('deferred_topics', {}).items()
+                            if value.get('user_reason')}
             items = [item for item in effective_items(document)
                      if not item['removed'] and (finished or item['id'] in statuses)]
             failures = document.get('skill_level_failures') or {}
-            pending = [source for source in pending_sources(document, items, statuses) if rating_ready(source, failures, now())]
+            pending = [source for source in pending_sources(document, items, statuses, skip_reasons) if rating_ready(source, failures, now())]
             for start in range(0, len(pending), BATCH):
                 batch = pending[start:start + BATCH]
                 try:
