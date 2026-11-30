@@ -4,6 +4,7 @@ import { Backlog, ReschedulePanel } from './backlog';
 import { BusyLabels, DayTimeline, TaskList, Tick, studyBlockLine, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
 import { currentMilestone, inDays, isDone, listOrder, milestoneProgress, minutesOf, nextCheckpoint, onDay, orderedMilestones, shortLength, studyBlocks, timeRange, toMinutes, weekSummary } from './roadmap-day';
+import { SkillTags, TaskGains } from './skill-gains';
 import { TaskGuide } from './task-form';
 import type { Session } from './types';
 
@@ -98,7 +99,7 @@ export function TodayView({ context, day, editor }: { context: ViewContext; day:
    <p className="rv-lab" style={{ marginTop: 22 }}>{studyBlockLine(context, day)}</p>
    <TaskList day={day} items={items} context={context} editor={editor} nextId={upNext(context)} canAdd={day >= today} />
    {!items.length && day < today && <p className="rv-empty">Nothing was planned for {fullDate(day)}.</p>}
-   <p className="rv-note" style={{ margin: '12px 8px 0' }}>Ticking records what you did. It doesn’t change your assessed skills.</p>
+   <p className="rv-note" style={{ margin: '12px 8px 0' }}>Ticking a task adds its points to your skill levels. Unticking takes them away.</p>
   </section>
   <aside className="rv-rail" aria-label="This week at a glance">
    <WeeklyGoal context={context} onFill={() => { if (!isToday) go('day', today); setFill(value => value + 1); }} />
@@ -106,7 +107,7 @@ export function TodayView({ context, day, editor }: { context: ViewContext; day:
     <div className="rv-row-between" style={{ alignItems: 'baseline' }}><h2 id="next-h">Next 2 days</h2><button type="button" className="rv-link" onClick={() => go('week', day)}>See week</button></div>
     {[1, 2].map(offset => { const date = addDays(day, offset); const list = onDay(sessions, date).sort(listOrder); return <div key={date}>
      <h3>{date === addDays(today, 1) ? 'Tomorrow' : weekdayName(date)}, {shortDate(date)} <span>· {list.length ? `${count(list.length, 'task')}, ${shortLength(minutesOf(list))}` : 'nothing planned'}</span></h3>
-     <ol>{list.map(item => <li key={item.id}><span>{timeRange(item)}</span><span>{item.title}<small>{shortLength(item.duration_minutes)}{item.skills.length ? ` · ${item.skills.map(skill => skill.name).join(', ')}` : ''}</small></span></li>)}</ol>
+     <ol>{list.map(item => <li key={item.id}><span>{timeRange(item)}</span><span>{item.title}<small>{shortLength(item.duration_minutes)}{item.skill_gains?.length ? <> · <SkillTags skills={item.skills} gains={item.skill_gains}/></> : item.skills.length ? ` · ${item.skills.map(skill => skill.name).join(', ')}` : ''}</small></span></li>)}</ol>
     </div>; })}
    </section>
    <NextCheckpoint context={context} />
@@ -224,7 +225,7 @@ export function MonthView({ context, day }: { context: ViewContext; day: string 
     <dl className="rv-dl-list"><dt>When</dt><dd>{dayTitle(session.date)}, {session.start_time ? timeRange(session) : 'any time'}</dd><dt>Length</dt><dd>{shortLength(session.duration_minutes)}</dd>{session.label && <><dt>For</dt><dd>{session.label}</dd></>}<dt>Skills</dt><dd>{session.skills.length ? session.skills.map(skill => skill.name).join(', ') : 'No specific skill'}</dd><dt>Milestone</dt><dd>{milestoneOf(session)}</dd></dl>
     <h3 style={{ margin: '18px 0 4px', fontSize: 14, fontWeight: 600 }}>Done when</h3>
     <p className="rv-note" style={{ fontSize: 14, color: 'var(--ink)' }}>{session.completion_criterion}</p>
-    <div className="rv-guide"><TaskGuide description={session.description} materials={session.materials} /></div>
+    <div className="rv-guide"><TaskGains gains={session.skill_gains} /><TaskGuide description={session.description} materials={session.materials} /></div>
     {session.missed && <p className="rv-rs-rest" style={{ marginTop: 16, fontSize: 14 }}>You didn’t tick this off. It’s waiting in your backlog.</p>}
     <div className="rv-chips" style={{ marginTop: 18 }}>
      {!isDone(session) && <button className="rv-btn sm pri" type="button" disabled={frozen} onClick={() => void actions.setDone(session, true)}>Mark done</button>}

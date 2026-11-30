@@ -1,5 +1,5 @@
 import { browserRequest } from './browser-request';
-import type { Assessment } from '@/features/roadmap/types';
+import type { Assessment, EvaluatedSkill } from '@/features/roadmap/types';
 const base = '/api/v1';
 const statuses = ['supported', 'partial', 'uncertain', 'confirmed_shortfall'] as const;
 export type SkillMatch = typeof statuses[number] | 'covered';
@@ -50,7 +50,7 @@ export const skillRatings = (token: string, signal?: AbortSignal) => assessmentA
 export const rateSkill = (token: string, body: { expected_version: number; name: string; canonical_skill_id: string | null; score: number | null }) =>
  assessmentApi<SkillRatings>('/skill-ratings', token, body);
 /** Re-judges one skill after the person added evidence for it; only that skill's evidence reaches the model. */
-export type ReevaluatedSkill = { version: number; skill: { name: string; canonical_skill_id: string | null; competence_score: number | null; required_score: number | null; relevance: string; explanation: string } };
+export type ReevaluatedSkill = { version: number; skill: Pick<EvaluatedSkill, 'name' | 'canonical_skill_id' | 'competence_score' | 'required_score' | 'relevance' | 'explanation' | 'assessed_score' | 'practice_points' | 'next_step'> };
 export const reevaluateSkill = (token: string, body: { name: string; canonical_skill_id: string | null }, signal?: AbortSignal) =>
  assessmentApi<ReevaluatedSkill>('/skills/reevaluate', token, body, signal);
 /** A saved turn of one skill's Skills Helper conversation; `level` marks elo re-judging the skill. */
@@ -59,11 +59,14 @@ type ChatSkill = { name: string; canonical_skill_id: string | null };
 /** The saved conversation about one skill, oldest turn first. */
 export const skillChatHistory = (token: string, skill: ChatSkill, signal?: AbortSignal) =>
  assessmentApi<{ turns: SkillChatEntry[] }>(`/skills/chat?${new URLSearchParams(skill.canonical_skill_id ? { name: skill.name, canonical_skill_id: skill.canonical_skill_id } : { name: skill.name })}`, token, undefined, signal);
-/** elo's reply; `evidence` is new first-person experience to save and re-evaluate, or null. The service saves both turns. */
+/** elo's reply; `evidence` is what the person described or explained, to save and re-evaluate, or null. The service saves both turns. */
 export type SkillChatReply = { reply: string; evidence: string | null };
 export const skillChat = (token: string, body: ChatSkill & { message: string }, signal?: AbortSignal) =>
  assessmentApi<SkillChatReply>('/skills/chat', token, body, signal);
 export const ratingKey = (skill: { canonicalId?: string | null; name: string }) => skill.canonicalId || skill.name.trim().toLowerCase();
+
+export type NextStep = { level: number; message: string };
+export type SkillLevel = { name: string; canonical_skill_id: string | null; level: number | null; assessed_level?: number | null; practice_points?: number; next_step?: NextStep | null; target?: number | null };
 
 /** Derived by Assessment from the saved result and live source revisions. */
 export type EvaluationStatus = {

@@ -877,7 +877,7 @@
             {
               "maximum": 10,
               "minimum": 1,
-              "type": "integer"
+              "type": "number"
             },
             {
               "type": "null"
@@ -1000,6 +1000,28 @@
         "evidence_excerpt"
       ],
       "title": "InterpretedDates",
+      "type": "object"
+    },
+    "NextStep": {
+      "properties": {
+        "level": {
+          "maximum": 10,
+          "minimum": 2,
+          "title": "Level",
+          "type": "integer"
+        },
+        "message": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "message"
+      ],
+      "title": "NextStep",
       "type": "object"
     },
     "ProcessingProgress": {
@@ -1512,13 +1534,24 @@
             {
               "maximum": 10,
               "minimum": 1,
-              "type": "integer"
+              "type": "number"
             },
             {
               "type": "null"
             }
           ],
           "title": "Level"
+        },
+        "next_step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "status": {
           "default": "rated",

@@ -4,7 +4,7 @@ It is independent of any career goal; only sufficiently evidenced levels survive
 """
 from copy import deepcopy
 import pytest
-from app.domain.capabilities import effective_items, skills_for, validate_extraction, validate_interpretation
+from app.domain.capabilities import effective_items, skills_for, validate_extraction, validate_interpretation, validate_review_interpretation
 from app.schemas.cv import CvSkill, Extraction
 
 BLOCKS = [{'id': 'b1', 'location': 'Page 1', 'text': 'Data Engineer, Acme (2019-2024): led the design of a Python ETL framework used by 40 analysts.'}]
@@ -32,9 +32,10 @@ def test_supported_cv_level_reaches_claim_and_skill():
     assert items[0]['skill_levels'][0]['evidence'] == [{'id': 'b1', 'location': 'Page 1', 'excerpt': QUOTE['quote']}]
     document = {'original_items': items, 'overlays': {}, 'clarifications': []}
     claim = effective_items(document)[0]['skill_claims'][0]
-    assert claim['skill_level']['level'] == 3 and claim['skill_level']['source'] == 'cv'
+    assert claim['skill_level']['level'] == 6 and claim['skill_level']['source'] == 'cv'
     skill = CvSkill.model_validate(skills_for(effective_items(document))[0])
-    assert skill.skill_level.level == 3 and skill.skill_level.status == 'rated' and skill.sources[0].skill_level.rationale
+    assert skill.skill_level.level == 6 and skill.skill_level.status == 'rated' and skill.sources[0].skill_level.rationale
+    assert skill.skill_level.next_step.level == 7
 
 
 @pytest.mark.parametrize('bad', [
@@ -56,6 +57,8 @@ def test_duplicate_level_for_one_skill_keeps_the_first():
 def test_level_requires_rationale_and_evidence():
     with pytest.raises(ValueError): Extraction.model_validate(extraction([judged(evidence=[])]))
     with pytest.raises(ValueError): Extraction.model_validate(extraction([judged(level=11)]))
+    with pytest.raises(ValueError): Extraction.model_validate(extraction([judged(level=True)]))
+    with pytest.raises(ValueError): Extraction.model_validate(extraction([judged(level='7.4')]))
 
 
 def source():
@@ -87,6 +90,19 @@ def support():
 def test_review_answer_can_set_a_level():
     result = validate_interpretation(level_payload(), source(), question(), support())
     assert result['claims'][0]['skill_level'] == 7
+
+
+@pytest.mark.parametrize('validate', [validate_interpretation, validate_review_interpretation])
+def test_explaining_a_concept_can_set_a_decimal_level_without_known_attribution(validate):
+    explanation = 'Generators yield values lazily, preserving local state between iterations.'
+    payload = level_payload(attribution='unknown', assistance='unknown', skill_level=7.4,
+                            evidence_excerpt=explanation, changed_fields=['attribution', 'skill_level'])
+    payload.update(resolution='partial', resolved_uncertainties=[], remaining_uncertainties=['personal_contribution'])
+    assert validate(payload, source(), {**question(), 'answer': explanation})['claims'][0]['skill_level'] == 7.4
+    excluded = source()
+    excluded['skill_claims'][0]['attribution'] = 'observed'
+    with pytest.raises(ValueError, match='observed'):
+        validate(payload, excluded, {**question(), 'answer': explanation})
 
 
 @pytest.mark.parametrize('change', [
@@ -126,11 +142,12 @@ def test_review_level_overrides_cv_level_and_aggregates_highest():
 def test_ceiling_rates_understanding_not_independence():
     from app.domain.capabilities import level_ceiling
     project = {'kind': 'project', 'review_evidence': []}
-    assert level_ceiling(project, {'skill_id': 'skill:python', 'attribution': 'personal', 'assistance': 'independent'}) == 3
-    assert level_ceiling(project, {'skill_id': 'skill:python', 'attribution': 'unknown', 'assistance': 'independent'}) == 3
+    assert level_ceiling(project, {'skill_id': 'skill:python', 'attribution': 'personal', 'assistance': 'independent'}) == 6
+    assert level_ceiling(project, {'skill_id': 'skill:python', 'attribution': 'unknown', 'assistance': 'independent'}) == 6
     explained = {'kind': 'project', 'review_evidence': [{'status': 'supported', 'field': 'complexity', 'skill_name': 'Python'}]}
     assert level_ceiling(explained, {'skill_id': 'skill:python', 'attribution': 'personal', 'assistance': 'unknown'}) == 10
-    assert level_ceiling(explained, {'skill_id': 'skill:python', 'attribution': 'unknown'}) == 3
+    assert level_ceiling(explained, {'skill_id': 'skill:python', 'attribution': 'unknown'}) == 10
     listed = {'kind': 'skill', 'review_evidence': []}
-    assert level_ceiling(listed, {'skill_id': 'skill:python'}) == 2
-    assert level_ceiling(listed, {'skill_id': 'skill:english', 'proficiency': 'native'}) == 5
+    assert level_ceiling(listed, {'skill_id': 'skill:python'}) == 3
+    assert level_ceiling(listed, {'skill_id': 'skill:english', 'proficiency': 'native'}) == 6
+    assert level_ceiling(listed, {'skill_id': 'skill:python'}, answered=True) == 10

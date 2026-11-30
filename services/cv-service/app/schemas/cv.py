@@ -194,6 +194,11 @@ class Evidence(BaseModel):
     location: str
 
 
+class NextStep(BaseModel):
+    level: int = Field(ge=2, le=10)
+    message: str = Field(min_length=1, max_length=300)
+
+
 class SkillLevelInfo(BaseModel):
     """The skill's own 1-10 level on the shared competence scale (not a goal comparison).
 
@@ -201,6 +206,7 @@ class SkillLevelInfo(BaseModel):
     `assumed` is a conservative level used when no supported rating is available yet.
     """
     level: SkillLevel | None
+    next_step: NextStep | None = None
     status: Literal['rated', 'assumed', 'uncertain'] = 'rated'
     rationale: str
     source: Literal['cv', 'review'] = Field(description="cv: judged at extraction from the saved CV; review: judged during the CV review from the CV and the user's answers.")

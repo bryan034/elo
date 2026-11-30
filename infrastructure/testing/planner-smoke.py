@@ -69,19 +69,24 @@ class Model:
  configured=True
  async def generate(self,schema,instructions,context,max_tokens=8192):
   if schema is ChatTurn:
-   return ChatTurn.model_validate({'reply':'Review the settings and generate your outline.','settings':{'target_date':'2030-02-01','weekly_minutes':180,'blocks':BLOCKS,'blackouts':[{'frequency':'once','start_date':'2030-01-12'}]}})
+   return ChatTurn.model_validate({'reply':'Review the settings and generate your outline.','settings':{'target_date':'2030-02-01','weekly_minutes':180,'break_minutes_per_hour':0,'blocks':BLOCKS,'blackouts':[{'frequency':'once','start_date':'2030-01-12'}]}})
   if schema is OutlineDraft:
    weeks=[{'week_start':row['week_start'],'objective':'Explain the API decisions.' if index==0 else 'Keep this week clear after finishing the explanation.',
-           'expected_outcome':OUTCOME,'estimated_minutes':60 if index==0 else 0,'milestone_key':'explain','gap_ids':[]}
+           'expected_outcome':OUTCOME,'estimated_minutes':180 if index==0 else 0,'milestone_key':'explain','gap_ids':[]}
           for index,row in enumerate(context['weekly_capacity'])]
    return OutlineDraft.model_validate({'summary':'Practise explaining your existing API experience.',
-    'milestones':[{'key':'explain','title':'Explain your API decisions','estimated_minutes':60,'projected_start':'2030-01-09','projected_end':'2030-01-13','demonstrable_outcome':OUTCOME}],
+    'milestones':[{'key':'explain','title':'Explain your API decisions','estimated_minutes':180,'projected_start':'2030-01-09','projected_end':'2030-01-13','demonstrable_outcome':OUTCOME}],
     'weeks':weeks,'deadline_outcome':{'summary':'Explain the API decisions by the target date.','achievable_by_target':[OUTCOME],'fits_in_runway':True}})
   assert schema is WeekDraft
   return WeekDraft.model_validate({'summary':'Document the project decisions.','tasks':[{
-    'key':'first','milestone_key':'explain','title':'Explain two API design choices','duration_minutes':60,
+    'key':'first','milestone_key':'explain','title':'Explain two API design choices','label':'API design decisions','duration_minutes':60,
     'description':'1. Choose two API decisions. 2. Compare an alternative to each. 3. Record the trade-offs.',
-    'instructions':'Describe two trade-offs in the synthetic API project.','completion_outcome':OUTCOME}]})
+    'instructions':'Describe two trade-offs in the synthetic API project.','completion_outcome':OUTCOME,
+    'skill_gains':[{'skill':'Python','points':0.2}]},{
+    'key':'second','milestone_key':'explain','title':'Compare API error responses','label':'API design decisions','duration_minutes':120,
+    'description':'1. Send invalid requests. 2. Check which errors help clients correct their input. 3. Document the results.',
+    'instructions':'Compare two Python API validation approaches.','completion_outcome':'Record two responses and explain the trade-offs.',
+    'skill_gains':[{'skill':'Python','points':0.3}]}]})
 # Wednesday 2030-01-09, 08:00 in Singapore: a partial first week with one blackout.
 app=create_app(model=Model(),clock=lambda:datetime(2030,1,9,0,0,tzinfo=timezone.utc))
 '''
@@ -126,7 +131,7 @@ def main():
             state=finish();assert state['operation']['status']=='succeeded',state['operation']
             runway=state['planner']['runway']
             assert runway['can_generate'] and runway['weeks'][0]['partial'] and runway['weeks'][0]['usable_minutes']==180
-            assert (runway['weeks'][0]['preferred_minutes'],runway['weeks'][0]['overflow_minutes'])==(60,120)
+            assert (runway['weeks'][0]['preferred_minutes'],runway['weeks'][0]['overflow_minutes'])==(90,90),runway['weeks'][0]
             assert state['planner']['inputs']['experience'] and not state['planner']['outline_candidate']
             assessment_url=f'http://127.0.0.1:{assess_port}/api/v1/assessments'
             before=http.get(assessment_url+'/current')
@@ -148,6 +153,7 @@ def main():
             assert state['assessment']['job_skill_gaps'][0]['match_status']=='supported'
             accept={'expected_version':state['version'],'mutation_id':str(uuid4())}
             preview=state['planner']['week_candidate']
+            assert preview,state['planner']['outline_candidate'].get('first_week_error')
             assert preview['outline_id']==state['planner']['outline_candidate']['id'] and preview['tasks'][0]['schedule'][0]['duration_minutes']==60
             accept_path='/api/v1/roadmaps/planner/outlines/'+state['planner']['outline_candidate']['id']+'/accept'
             response=http.post(accept_path,json=accept);assert response.status_code==200,response.text;state=response.json()
@@ -155,7 +161,10 @@ def main():
             assert http.post(accept_path,json=accept).json()['planner']['active']['id']==identifier
             response=http.post('/api/v1/roadmaps/planner/assignments/status',json={'expected_version':state['version'],'mutation_id':str(uuid4()),'assignment_id':session,'status':'completed','evidence_note':'Explanation written.'})
             assert response.status_code==200,response.text
-            completed=response.json()['planner']['active']
+            updated=response.json()
+            completed=updated['planner']['active']
+            skill=next(skill for skill in updated['context']['skill_levels'] if skill['name']=='Python')
+            assert skill['practice_points']==0.2 and skill['level']==round(skill['assessed_level']+0.2,2)
             roadmap.terminate();roadmap.wait(timeout=10);start(ROADMAP,'roadmap',roadmap_port)
             state=read();assert state['planner']['active']==completed and state['planner']['active']['assignments'][0]['evidence_note']=='Explanation written.' and len(state['messages'])==2
             assert http.get('/api/v1/roadmaps/history/'+completed['id']).json()['schema_version']=='roadmap-v2'
@@ -175,7 +184,7 @@ def main():
             assert cleaned['version']==saved['version'] and [r['start_date'] for r in cleaned['planner']['config']['blackouts']]==[r['start_date'] for r in rules]
             state=read();assert state['planner']['active']['assignments']==completed['assignments'] and state['version']==before['version']
             assert http.get('/api/v1/roadmaps/history/'+completed['id']).status_code==200
-            print(json.dumps({'status':'passed','checks':['real cross-service HTTP snapshots','separate Assessment comparison','explicit partial research','chat-collected settings','calculated runway','validated timed plan','reviewed acceptance','idempotent lost-response retry','session completion and evidence','restart persistence','owner isolation','no external provider calls']}))
+            print(json.dumps({'status':'passed','checks':['real cross-service HTTP snapshots','separate Assessment comparison','explicit partial research','chat-collected settings','calculated runway','validated timed plan','reviewed acceptance','idempotent lost-response retry','session completion and evidence','Assessment practice points','restart persistence','owner isolation','no external provider calls']}))
     finally:
         for process in processes:
             if process.poll() is None:process.terminate()

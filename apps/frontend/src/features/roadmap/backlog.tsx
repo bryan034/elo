@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { addDays, monthName, dayOfMonth, shortDate, weekStart, weekdayName } from './roadmap-calendar';
 import { minutesOf, shortLength, toClock, toMinutes } from './roadmap-day';
+import { SkillTags } from './skill-gains';
 import type { ViewContext } from './day-list';
 import type { BacklogProposal, FreeDay, Session } from './types';
 
@@ -112,7 +113,7 @@ export function Backlog({ context, panel = false, autoOpen = 0 }: { context: Vie
   {panel && !items.length && <p className="rv-status" style={{ margin: 0 }}>Backlog clear. Nice work.</p>}
   <ul className="rv-backlog-list">{items.map(item => [
    <li className="rv-backlog-item" key={item.id}><Grip />
-    <div className="rv-task-body"><div className="rv-ttl">{item.title}</div><div className="rv-task-meta"><span>Missed {weekdayName(item.date)}, {shortDate(item.date)}</span><span>{shortLength(item.duration_minutes)}</span>{item.skills.map(skill => <span className="rv-tag sk" key={skill.name}>{skill.name}</span>)}</div></div>
+    <div className="rv-task-body"><div className="rv-ttl">{item.title}</div><div className="rv-task-meta"><span>Missed {weekdayName(item.date)}, {shortDate(item.date)}</span><span>{shortLength(item.duration_minutes)}</span><SkillTags skills={item.skills} gains={item.skill_gains} /></div></div>
     <button className="rv-btn sm" type="button" aria-expanded={openId === item.id} aria-label={`Reschedule ${item.title}`} onClick={() => { setProposal(null); setOpenId(openId === item.id ? null : item.id); }}>Reschedule</button>
    </li>,
    openId === item.id && <li key={`${item.id}-panel`} style={{ listStyle: 'none' }}><ReschedulePanel session={item} context={context} onClose={() => setOpenId(null)} onMoved={text => { setOpenId(null); setMessage(text); }} /></li>,

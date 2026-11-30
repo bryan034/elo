@@ -404,12 +404,12 @@ it('shows reached milestone stops and the route to the goal', async () => {
 const taskName = 'Mark done: Write one tested Python endpoint.';
 const completed = (note: string | null) => { const plan = roadmap(); return roadmap({ assignments: [{ ...plan.assignments[0], status: 'completed', completed_at: '2030-01-09T12:00:00+00:00', evidence_note: note }] }); };
 
-it('ticks a session off the to-do list, then adds what was produced, separately from proficiency', async () => {
+it('ticks a session off the to-do list, then adds what was produced', async () => {
  serve(withActive(), { '/planner/tasks/status': () => withActive(completed(null)) }); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: taskName }));
  await screen.findByRole('button', { name: 'Mark not done: Write one tested Python endpoint.' });
  expect(calls('/planner/tasks/status')[0][2]).toMatchObject({ task_id: 'a1', status: 'completed' });
- expect(screen.getByText('Ticking records what you did. It doesn’t change your assessed skills.')).toBeVisible();
+ expect(screen.getByText('Ticking a task adds its points to your skill levels. Unticking takes them away.')).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Write one tested Python endpoint.' }));
  expect(screen.getByRole('textbox', { name: 'Notes for Write one tested Python endpoint.' })).toBeVisible();
 });

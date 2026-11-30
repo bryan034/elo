@@ -1,5 +1,7 @@
 "use client";
 import type { Assessment, EvaluatedSkill } from '@/features/roadmap/types';
+import { formatLevel } from '@/features/assessment/levels';
+import type { NextStep } from '@/lib/api/assessment';
 import type {ReactNode} from 'react';
 import {sameSkillName} from '@/lib/skill-identity';
 import type {ApplicationLevel, ListedSkill, SkillLevelInfo, SkillList, SkillListSource} from './types';
@@ -13,7 +15,7 @@ export type Skill = {key: string; name: string; canonicalId?: string | null; own
 
 function label(skill: ListedSkill) {
  const level = skill.level?.level;
- if (level != null) return skill.level?.status === 'assumed' ? `${level} / 10 · estimated` : `${level} / 10`;
+ if (level != null) return skill.level?.status === 'assumed' ? `${formatLevel(level)} / 10 · estimated` : `${formatLevel(level)} / 10`;
  if (skill.application) return applicationLabel[skill.application];
  if (skill.basis === 'proficiency' && skill.proficiency) return skill.proficiency;
  return basisLabel[skill.basis] ?? 'Level not established';
@@ -50,7 +52,7 @@ export const compareStrength = (a: Skill, b: Skill) =>
  (b.ownLevel?.level ?? 0) - (a.ownLevel?.level ?? 0) || applicationRank(b.application) - applicationRank(a.application) || Number(b.established) - Number(a.established);
 
 export type Relevance='high'|'medium'|'low'|'none';
-export type Status={relevance:Relevance|null;state:'score'|'not_needed'|'not_recorded'|'unknown'|'not_compared';score?:number;need?:number|null;explanation?:string|null};
+export type Status={relevance:Relevance|null;state:'score'|'not_needed'|'not_recorded'|'unknown'|'not_compared';score?:number;need?:number|null;explanation?:string|null;nextStep?:NextStep|null;practicePoints?:number};
 export function evaluatedSkill(skill:Pick<Skill,'canonicalId'|'name'>,comparison?:Assessment|null):EvaluatedSkill|undefined{
  const skills=comparison?.skill_profile?.skills??[];
  return skills.find(item=>skill.canonicalId&&item.canonical_skill_id===skill.canonicalId)??skills.find(item=>(!skill.canonicalId || !item.canonical_skill_id) && sameSkillName(item.name,skill.name));
@@ -59,7 +61,7 @@ export function skillStatus(skill:Skill,comparison?:Assessment|null):Status{
  if(!comparison)return {relevance:null,state:'not_compared'};
  const judged=evaluatedSkill(skill,comparison);
  if(judged){
-  if(judged.competence_score!=null)return {relevance:judged.relevance,state:'score',score:judged.competence_score,need:judged.required_score,explanation:judged.explanation};
+  if(judged.competence_score!=null)return {relevance:judged.relevance,state:'score',score:judged.competence_score,need:judged.required_score,explanation:judged.explanation,nextStep:judged.next_step,practicePoints:judged.practice_points};
   return {relevance:judged.relevance,state:judged.relevance==='none'?'not_needed':'unknown',explanation:judged.explanation};
  }
  const related=comparison.job_skill_gaps.filter(outcome=>skill.canonicalId&&outcome.canonical_skill_id===skill.canonicalId || outcome.components.some(component=>component.evidence_refs.some(ref=>{const name=comparison.evidence?.[ref]?.name;return Boolean(name&&sameSkillName(name,skill.name));})));

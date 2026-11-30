@@ -78,6 +78,34 @@
     "EvaluatedSkill": {
       "additionalProperties": false,
       "properties": {
+        "assessed_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assessed Score"
+        },
+        "practice_points": {
+          "default": 0,
+          "title": "Practice Points",
+          "type": "number"
+        },
+        "next_step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -135,7 +163,7 @@
         "competence_score": {
           "anyOf": [
             {
-              "type": "integer"
+              "type": "number"
             },
             {
               "type": "null"
@@ -347,9 +375,57 @@
       "title": "InputVersions",
       "type": "object"
     },
+    "NextStep": {
+      "additionalProperties": false,
+      "description": "What reaching the next whole level expects the person to understand.",
+      "properties": {
+        "level": {
+          "title": "Level",
+          "type": "integer"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        }
+      },
+      "required": [
+        "level",
+        "message"
+      ],
+      "title": "NextStep",
+      "type": "object"
+    },
     "Outcome": {
       "additionalProperties": true,
       "properties": {
+        "assessed_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assessed Score"
+        },
+        "practice_points": {
+          "default": 0,
+          "title": "Practice Points",
+          "type": "number"
+        },
+        "next_step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextStep"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "ref": {
           "title": "Ref",
           "type": "string"

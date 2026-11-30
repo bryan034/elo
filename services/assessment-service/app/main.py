@@ -4,20 +4,26 @@ from fastapi import Depends, Query
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.model_budget import budget_owner
 from elo_shared.runtime import application, authenticated, Problem, begin, launch, operation_view, stamp, digest
-from app.schemas import Generate, Result, Context, Current, DashboardSource, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, batch_schema
+from app.schemas import Generate, Result, Context, Current, DashboardSource, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, batch_schema
 from app.inputs import capture
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence, ASSESSMENT_CONTEXT_BYTES
 from app.skills import evaluate_skills, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
+from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.freshness import evaluation_status
 
-def create_app(store=None,upstream=None,model=None,chats=None):
+def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model,max_context_bytes=ASSESSMENT_CONTEXT_BYTES)
-    app.state.chats=chats
+    app.state.chats=chats;app.state.practice=practice
     def saved_chats():
         if app.state.chats is None:app.state.chats=SkillChats(getattr(app.state.store,'database',None))
         return app.state.chats
+    def saved_practice():
+        if app.state.practice is None:app.state.practice=practice_store(app.state.store)
+        return app.state.practice
+    async def practice_points(owner):
+        return earned(await thread(saved_practice().read,owner))
     async def worker(row,account):
         snapshot=await capture(app.state.upstream,account)
         if not snapshot['ready']:raise Problem('Complete the selected CV and Career goal before assessment.',409,'inputs_missing')
@@ -101,7 +107,12 @@ def create_app(store=None,upstream=None,model=None,chats=None):
         """What an evaluation would read, and which setup step is still open. Never starts one."""
         snapshot=await capture(app.state.upstream,account)
         row=await thread(app.state.store.load,account['id'])
-        return {k:snapshot.get(k) for k in ('ready','issues','goal','cv','input_hash','inputs','research_coverage','evidence','cv_reviewed','research_pending')} | {'model_available':app.state.model.configured,'evaluation':evaluation_status(row,snapshot)}
+        evaluation=evaluation_status(row,snapshot)
+        view={k:snapshot.get(k) for k in ('ready','issues','goal','cv','input_hash','inputs','research_coverage','evidence','cv_reviewed','research_pending')} | {'model_available':app.state.model.configured,'evaluation':evaluation}
+        if not snapshot['ready']:return view
+        saved=await thread(saved_practice().read,account['id'])
+        return {**view,'practice_digest':saved['digest'],
+            'skill_levels':skill_levels(snapshot,row['result'] if evaluation['freshness']=='current' else None,saved)}
 
     @app.get('/api/v1/assessments/current',response_model=Current)
     async def current(account=Depends(authenticated)):
@@ -113,7 +124,7 @@ def create_app(store=None,upstream=None,model=None,chats=None):
             unavailable=True;snapshot={'ready':False,'issues':[]}
         row=await thread(app.state.store.load,account['id'])
         if row.get('pending') and not unavailable:launch(app,account['id'],account['token'],worker)
-        result=row.get('result');evaluation=evaluation_status(row,snapshot,unavailable)
+        result=practised_result(row.get('result'),await practice_points(account['id']));evaluation=evaluation_status(row,snapshot,unavailable)
         return {'version':row['version'],'operation':operation_view(row),'result':result,'evaluation':evaluation,
             'stale':bool(result and evaluation['freshness']!='current'),'ready':snapshot['ready'],'issues':snapshot['issues']}
 
@@ -131,7 +142,7 @@ def create_app(store=None,upstream=None,model=None,chats=None):
         latest=await thread(app.state.store.load,owner)
         if latest['version']!=row['version'] or (latest.get('result') or {}).get('id')!=(row.get('result') or {}).get('id'):
             raise Problem('Assessment changed while preparing dashboard data. Retry.',409,'source_changed')
-        result=row.get('result')
+        result=practised_result(row.get('result'),await practice_points(owner))
         if failure:
             freshness=failure
         elif not result:
@@ -163,7 +174,7 @@ def create_app(store=None,upstream=None,model=None,chats=None):
         row=await thread(app.state.store.load,account['id'])
         return {'version':row['version'],'operation':operation_view(row),
             'retry_request':(row.get('last_operation') or {}).get('body'),
-            'result':row.get('result') if not row.get('pending') else None}
+            'result':practised_result(row.get('result'),await practice_points(account['id'])) if not row.get('pending') else None}
 
     def ratings_view(row):
         return {'version':row['version'],'ratings':sorted((row.get('skill_ratings') or {}).values(),key=lambda r:r['name'].casefold())}
@@ -212,15 +223,16 @@ def create_app(store=None,upstream=None,model=None,chats=None):
         except OutputProblem as error:raise Problem('This skill could not be re-evaluated just now. Your answer is saved.',502,'assessment_output') from error
         fresh=await thread(app.state.store.load,account['id'])
         if fresh['version']!=row['version']:raise Problem('Your workspace changed. Try again.',409,'version_conflict')
-        key=judged['canonical_skill_id'] or judged['name'].casefold()
-        before=next((item.get('competence_score') for item in profile['skills'] if (item.get('canonical_skill_id') or item['name'].casefold())==key),None)
-        skills=[judged if (item.get('canonical_skill_id') or item['name'].casefold())==key else item for item in profile['skills']]
+        key=skill_key(judged)
+        before=next((item for item in profile['skills'] if skill_key(item)==key),None)
+        skills=[judged if skill_key(item)==key else item for item in profile['skills']]
         if judged not in skills:skills.append(judged)
         row['result']={**result,'skill_profile':{**profile,'skills':skills},'evidence':now,'inputs':snapshot['inputs'],'input_hash':snapshot['input_hash'],'source_snapshot':snapshot['source_snapshot']}
         saved=await thread(app.state.store.cas,account['id'],row['version'],row)
+        points=await practice_points(account['id']);after=practised_skill(judged,points)
         await thread(saved_chats().append,account['id'],chat_key(body.name,body.canonical_skill_id),body.name,
-                     elo_turn(judged['explanation'],level={'before':before,'after':judged['competence_score']}))
-        return {'version':saved['version'],'skill':judged}
+                     elo_turn(judged['explanation'],level={'before':practised_skill(before,points)['competence_score'] if before else None,'after':after['competence_score']}))
+        return {'version':saved['version'],'skill':after}
 
     @app.get('/api/v1/assessments/skills/chat',response_model=SkillChatHistory)
     async def skill_chat_history(name:Annotated[str,Query(min_length=1,max_length=120)],
@@ -237,7 +249,7 @@ def create_app(store=None,upstream=None,model=None,chats=None):
         result=(await thread(app.state.store.load,account['id'])).get('result')
         profile=(result or {}).get('skill_profile')
         if not profile or profile.get('status') not in ('evaluated','partial'):raise Problem('Evaluate your skills against your goal first.',409,'evaluation_required')
-        context=skill_context(result,body.name,body.canonical_skill_id)
+        context=skill_context(practised_result(result,await practice_points(account['id'])),body.name,body.canonical_skill_id)
         key=chat_key(body.name,body.canonical_skill_id)
         conversation=model_conversation(await thread(saved_chats().turns,account['id'],key),body.message)
         with budget_owner(account['id']):
@@ -247,6 +259,12 @@ def create_app(store=None,upstream=None,model=None,chats=None):
 
     @app.get('/api/v1/assessments/{identifier}',response_model=Result)
     async def history(identifier:str,account=Depends(authenticated)):
-        return await thread(app.state.store.result,account['id'],identifier)
+        return practised_result(await thread(app.state.store.result,account['id'],identifier),{})
+
+    @app.post('/internal/v1/assessments/skill-practice',response_model=SkillPracticeSaved)
+    async def save_practice(body:SkillPracticeInput,account=Depends(authenticated)):
+        """Replace the owner's points from completed roadmap tasks. Never routed by the gateway, and never part of the evaluation inputs."""
+        saved=body.model_dump(mode='json')
+        return {'digest':await thread(saved_practice().replace,account['id'],saved['expected_digest'],saved['skills'])}
     return app
 app=create_app()

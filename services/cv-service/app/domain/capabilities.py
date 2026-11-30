@@ -8,7 +8,7 @@ from app.domain.extraction_errors import EvidenceValidationError
 from app.domain.names import normalized_name
 from app.schemas.interview_evidence import ReviewFact, fact_key, fact_statement, unique_facts
 from pydantic import ValidationError
-from elo_shared.competence_scale import UNEXPLAINED_CEILING, MODERATE_LEVEL, MAX_LEVEL, MENTION_CEILING, clamp_level
+from elo_shared.competence_scale import UNEXPLAINED_CEILING, MAX_LEVEL, MENTION_CEILING, clamp_level, next_step
 
 
 def skill_id(name): return 'skill:' + normalized_name(name)
@@ -164,26 +164,21 @@ def validate_other_information(refs, blocks, semantic_support=frozenset()):
 
 
 def level_ceiling(item, claim, answered=False):
-    """The highest level this source can support, read pessimistically.
-
-    Project or work use shows understanding only when the person's own part is stated and they explained it in review;
-    otherwise it stays at basic. A skill that is only named cannot rise above little understanding.
-    """
-    facts = [f for f in item.get('review_evidence', []) if f['status'] == 'supported'
-             and (not f.get('skill_name') or skill_id(f['skill_name']) == claim['skill_id'])]
-    if item['kind'] in {'project', 'experience'}:
-        personal = claim.get('attribution') == 'personal' or any(
-            f['field'] in {'skill_use', 'personal_contribution'} and f.get('attribution') == 'personal' for f in facts)
-        explained = answered or bool(facts) or (claim.get('skill_level') or {}).get('source') == 'review'
-        return MAX_LEVEL if personal and explained else UNEXPLAINED_CEILING
-    described = claim.get('proficiency') or claim.get('experience_months') is not None or facts
-    return MODERATE_LEVEL if described else MENTION_CEILING
+    explained = answered or (claim.get('skill_level') or {}).get('source') == 'review' or any(
+        f['status'] == 'supported' and (not f.get('skill_name') or skill_id(f['skill_name']) == claim['skill_id'])
+        for f in item.get('review_evidence', []))
+    if explained:
+        return MAX_LEVEL
+    described = item['kind'] in {'project', 'experience'} or (
+        item['kind'] == 'skill' and (claim.get('proficiency') or claim.get('experience_months') is not None))
+    return UNEXPLAINED_CEILING if described else MENTION_CEILING
 
 
 def cap_skill_level(item, claim):
     judged = claim.get('skill_level')
     if judged and judged.get('level') is not None:
         judged['level'] = clamp_level(judged['level'], level_ceiling(item, claim))
+        judged['next_step'] = next_step(judged['level'])
 
 
 def _base_claims(item):
@@ -456,7 +451,7 @@ def interpretation_semantic_checks(payload, question, item=None):
             raise ValueError('Interpretation cited text not present in the answer.')
         for field in claim.changed_fields:
             value = getattr(claim, field)
-            if field == 'experience_months' or value in (None, 'unknown'): continue
+            if field in {'experience_months', 'skill_level'} or value in (None, 'unknown'): continue
             statement = (f"For {claim.name}, attribution is {value}. Personal means the user actually performed it; team means teammates only; observed means watching only; denied means explicitly not personally performed."
                 if field == 'attribution' else f"For the user's {claim.name} work, {field} is {value}.")
             block_id = str(len(blocks))
@@ -485,6 +480,21 @@ def interpretation_semantic_checks(payload, question, item=None):
     return blocks, refs, fields
 
 
+def _validate_interpreted_level(claim, item, answer):
+    if 'skill_level' not in claim.changed_fields:
+        if claim.skill_level is not None or claim.skill_level_rationale is not None:
+            raise ValueError('Interpretation supplied a skill level outside its declared changes.')
+        return
+    excluded = {'team', 'observed', 'denied'}
+    if claim.attribution in excluded or any(
+            prior['skill_id'] == claim.skill_id and prior['attribution'] in excluded
+            for prior in item.get('skill_claims', [])):
+        raise ValueError('A skill level cannot use team-only, observed or denied participation.')
+    excerpt = claim.evidence_excerpt
+    if claim.skill_level is None or not claim.skill_level_rationale or not excerpt or excerpt not in answer:
+        raise ValueError('A skill level needs its rationale and the supporting answer excerpt.')
+
+
 def validate_review_interpretation(payload, item, question):
     """Review statements are user declarations, not claims to prove against a CV.
 
@@ -499,6 +509,7 @@ def validate_review_interpretation(payload, item, question):
     for claim in result.claims:
         if skill_id(claim.name) != claim.skill_id or len(set(claim.changed_fields)) != len(claim.changed_fields):
             raise ValueError('Interpretation returned an invalid skill or field identity.')
+        _validate_interpreted_level(claim, item, question['answer'])
     facts = [fact_key(f.model_dump(mode='json')) for f in result.review_evidence]
     if len(set(facts)) != len(facts):
         raise ValueError('Interview evidence duplicated a field.')
@@ -536,17 +547,10 @@ def validate_interpretation(payload, item, question, semantic_support=frozenset(
                 not excerpt or (not re.search(r'(?<!\w)' + re.escape(normalized_name(claim.name)) + r'(?!\w)', normalized_name(excerpt))
                                 and (claim.skill_id, 'attribution') not in semantic_support)):
             raise ValueError('A new skill requires an explicit personal mention in the answer.')
-        for field, declared in (('proficiency', 'proficiency'), ('experience_months', 'experience_months'),
-                                ('skill_level', 'skill_level'), ('skill_level_rationale', 'skill_level')):
-            if getattr(claim, field) is not None and declared not in fields:
+        for field in ('proficiency', 'experience_months'):
+            if getattr(claim, field) is not None and field not in fields:
                 raise ValueError('Interpretation supplied an attribute outside its declared changes.')
-        if 'skill_level' in fields:
-            existing_claim = next((c for c in item.get('skill_claims', []) if c['skill_id'] == claim.skill_id), None)
-            personal = claim.attribution == 'personal' if 'attribution' in fields else bool(existing_claim and existing_claim['attribution'] == 'personal')
-            if claim.skill_level is None or not claim.skill_level_rationale or not excerpt:
-                raise ValueError('A skill level needs its rationale and the supporting answer excerpt.')
-            if not personal:
-                raise ValueError('A skill level requires the user’s personal work with that skill.')
+        _validate_interpreted_level(claim, item, answer)
         if claim.proficiency is not None and (not excerpt or (normalized_name(claim.proficiency) not in normalized_name(excerpt)
                 and (claim.skill_id, 'proficiency') not in semantic_support)):
             raise ValueError('Proficiency must preserve the user’s wording.')

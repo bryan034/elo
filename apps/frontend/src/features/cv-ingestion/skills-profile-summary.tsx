@@ -1,5 +1,6 @@
 "use client";
-import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
+import { announceInputsChanged, type Comparison } from '@/features/assessment/comparison';
+import { skillLevelOf } from '@/features/assessment/levels';
 import { EvaluateBanner } from '@/features/assessment/evaluate-banner';
 import {skillCardGroups, skillCards} from './skill-cards';
 import {SkillsOverview} from './skills-overview';
@@ -29,16 +30,15 @@ export const skillsUsed = (cv: CvDetail, item: CvDetail['items'][number]) => {
  return names.filter(name => { const key = name.trim().toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
 };
 
-export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, error, upload, build, review, retry, save, saving, saveCv, savingCv, pending, chat, firstUpload=false, cvs=[], activeCvId=null, viewCv, makeActive, removeCv, busy=false, uploadPanel, onSkillsChanged}: {
+export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison, error, upload, build, review, retry, save, saving, saveCv, savingCv, pending, chat, firstUpload=false, cvs=[], activeCvId=null, viewCv, makeActive, removeCv, busy=false, uploadPanel, onSkillsChanged}: {
  uploadPanel?: ReactNode; onSkillsChanged?: () => void;
  chat?:()=>void; firstUpload?: boolean; cvs?: CvSummary[]; activeCvId?: string|null; viewCv?: (id: string) => void; makeActive?: (id: string) => void; removeCv?: (cv: CvSummary) => void; busy?: boolean; token?: string; title?: ReactNode; profile: SkillsProfile | null; cv: CvDetail | null; declarations: Declarations | null; error: string;
- recentReview?: CvSummary;
+ recentReview?: CvSummary; comparison: Comparison;
  upload: () => void; build: () => void; review: (id: string) => void; retry: () => void;
  save: () => void; saving: boolean;
  saveCv: () => void; savingCv: boolean;
  pending: boolean;
 }) {
- const comparison = useComparison(token, `${cv?.id}:${cv?.effective_version}:${profile?.version}:${declarations?.version}`);
  const goalSection = useSection(loadGoal, token);
  const cvId = cv?.id;
  const cvVersion = cv?.status === 'ready' ? cv.version : undefined;
@@ -65,6 +65,12 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  const hasExperience = experience.length > 0 || Boolean(profile?.entries.length) || answered.length > 0;
  const experiences = experience.length + (profile?.entries.length ?? 0);
  const goalRole = comparison.context?.goal?.role;
+ const otherCv = (source: { inputs?: { cv_id: string | null } | null } | null) => Boolean(source?.inputs?.cv_id && source.inputs.cv_id !== cv?.id);
+ const skillLevels = otherCv(comparison.context) ? null : comparison.context?.skill_levels;
+ const hasPractisedSkill = skillLevels?.some(skill => skill.level != null && (skill.practice_points ?? 0) > 0);
+ const hasRatedGoalSkill = goalSection.state.status === 'ready' && goalSection.state.data.goal?.skills.some(skill =>
+  skill.priority !== 'conflicting' && skillLevelOf(skillLevels, { name: skill.name, canonicalId: skill.canonical_skill_id })?.level != null);
+ const hasOverview = skills.length > 0 || hasPractisedSkill || hasRatedGoalSkill;
  const reviewed = cv ? cv.profile_reviewed_effective_version === cv.effective_version : false;
  const topCategories = groupSkills(skills, skill => skill.name, categories).slice(0, 2).map(group => group.name.toLowerCase());
  const understood = cv && cv.status === 'ready' ? [
@@ -110,10 +116,10 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   {!!skillList?.unavailable?.length && <div role="alert" className="ws-error"><p>Some skill sources are temporarily unavailable.</p><button type="button" className="ws-mini" onClick={skillSection.retry}>Retry skills</button></div>}
   {pending && <p role="status" className="ws-sub">Finish or cancel the pending conversation updates before saving your profile. You can review your current saved draft below.</p>}
   {!profile && !error && <CardSkeleton label="Loading your skills profile…"/>}
-  {profile && skillList && !skillList.unavailable?.length && !skills.length && !cv && <p className="ws-empty">Start with your CV or a conversation. Your experience and skills will appear here as you build your profile.</p>}
+  {profile && skillList && !skillList.unavailable?.length && !hasOverview && !cv && <p className="ws-empty">Start with your CV or a conversation. Your experience and skills will appear here as you build your profile.</p>}
   {saveDraft && <div className="ws-status"><p><b>Draft saved.</b> Review the details below. You can save a partial profile; unknown details stay uncertain.</p><button className="go" type="button" disabled={saving || pending} onClick={save}>{saving ? 'Saving profile…' : 'Save profile'}</button></div>}
-  {skills.length > 0 && <SkillsOverview token={token} skills={skills} categories={categories} assessment={comparison.result?.inputs?.cv_id && comparison.result.inputs.cv_id !== cv?.id ? null : comparison.result} comparison={comparison} goal={goalSection.state} goalRole={goalRole} onChanged={onSkillsChanged}/>}
-  {skillList && !skillList.unavailable?.length && skills.length === 0 && cv && <p className="ws-empty">No skills have been saved from this CV yet. They will appear here once they are available.</p>}
+  {hasOverview && <SkillsOverview token={token} skills={skills} categories={categories} assessment={otherCv(comparison.result) ? null : comparison.result} comparison={comparison} skillLevels={skillLevels} goal={goalSection.state} goalRole={goalRole} onChanged={onSkillsChanged}/>}
+  {skillList && !skillList.unavailable?.length && !hasOverview && cv && <p className="ws-empty">No skills have been saved from this CV yet. They will appear here once they are available.</p>}
   <div className="ws-cv">
    {cv ? <section className="ws-cvcard" aria-label="Your CV">
     <div className="ws-cvtop"><Icon name="doc"/><b>{cv.display_name ?? cv.file_name}</b>{cv.id === activeCvId && <span className="ws-tag">Active</span>}{reviewed && cv.status === 'ready' && <span className="ws-tag grey">Reviewed</span>}</div>

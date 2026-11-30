@@ -15,8 +15,10 @@ import '@/styles/goal.css';
 import '@/styles/workspace-pages.css';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
 import { EvaluateBanner } from '@/features/assessment/evaluate-banner';
-import { LEVEL_COLORS, LEVEL_LABELS, levelStatus, namesSkill, type LevelStatus } from '@/features/assessment/levels';
+import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, namesSkill, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
+import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
+import type { NextStep, SkillLevel } from '@/lib/api/assessment';
 import { linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { PageFlow } from '@/components/ui/page-flow';
 import { loadRoadmap, loadSkills, useSection, type ProfileLevel } from '@/lib/api/workspace-summary';
@@ -74,13 +76,17 @@ const skillImportance=(skill:ReviewSkill):Importance=>skill.priority==='required
 const inferredImportance=(skill:ReviewSkill)=>(skill.priority_origin??skill.origin)==='generated_guidance';
 const tidy=(value:number)=>Math.round(value*10)/10;
 
-export function goalSkillLevel(skill:ReviewSkill,outcome?:Requirement,profileLevels:ProfileLevel[]=[]):{level:number|null;target:number|null}{
+type GoalLevel={level:number|null;target:number|null;nextStep?:NextStep|null;practicePoints?:number;assessedLevel?:number|null};
+export function goalSkillLevel(skill:ReviewSkill,outcome?:Requirement,profileLevels:ProfileLevel[]=[],skillLevels?:SkillLevel[]|null):GoalLevel{
  const target=outcome?.required_score??skill.competence_target?.level??null;
  const evaluated=outcome?.demonstrated_score??(outcome?.competence_score!=null&&target!=null?tidy(outcome.competence_score*target/10):outcome?.competence_score??null);
- const profile=profileLevels.find(item=>namesSkill([item],{name:skill.name,canonicalId:skill.canonical_skill_id}))?.level;
- return {level:evaluated??profile??null,target};
+ if(evaluated!=null)return {level:evaluated,target,nextStep:outcome?.next_step,practicePoints:outcome?.practice_points,assessedLevel:outcome?.assessed_score};
+ const identity={name:skill.name,canonicalId:skill.canonical_skill_id},live=skillLevelOf(skillLevels,identity);
+ if(live?.level!=null)return {level:live.level,target,nextStep:live.next_step,practicePoints:live.practice_points,assessedLevel:live.assessed_level};
+ const profile=profileLevels.find(item=>namesSkill([item],identity));
+ return {level:profile?.level??null,target,nextStep:profile?.nextStep};
 }
-type Row={skill:ReviewSkill;outcome?:Requirement;level:number|null;target:number|null;status:LevelStatus;key:string;pending:boolean;linked:ProfileSkillRef[];parts:{name:string;reason:string;has:boolean}[]};
+type Row=GoalLevel&{skill:ReviewSkill;outcome?:Requirement;status:LevelStatus;key:string;pending:boolean;linked:ProfileSkillRef[];parts:{name:string;reason:string;has:boolean}[]};
 
 function Evidence({row,evidence}:{row:Row;evidence?:Record<string,{name?:string;text:string}>}){
  const {skill,outcome}=row,importance=skillImportance(skill),inferred=inferredImportance(skill);
@@ -91,7 +97,7 @@ function Evidence({row,evidence}:{row:Row;evidence?:Record<string,{name?:string;
    <h4>Your evidence</h4>
    {!outcome?.score_explanation?.trim()&&<p>{outcome?'elo found no evidence for this skill in your CV and review.':'Evaluate your skills to see the evidence elo used.'}</p>}
    {refs.map((item,index)=><blockquote key={index}>{item.name?<><b>{item.name}.</b> </>:null}{item.text}</blockquote>)}
-   {outcome&&<><h4>From your Skills Profile</h4>{linked.length?<ul>{linked.map(item=><li key={item.canonical_skill_id||item.name}><Link href="/cv">{item.name}</Link>{item.competence_score!=null?` · ${item.competence_score} / 10`:''}</li>)}</ul>:<p>No skill in your Skills Profile covers this yet.</p>}</>}
+   {outcome&&<><h4>From your Skills Profile</h4>{linked.length?<ul>{linked.map(item=><li key={item.canonical_skill_id||item.name}><Link href="/cv">{item.name}</Link>{item.competence_score!=null?` · ${formatLevel(item.competence_score)} / 10`:''}</li>)}</ul>:<p>No skill in your Skills Profile covers this yet.</p>}</>}
   </div>
   <div>
    <h4>What the role expects</h4>
@@ -119,31 +125,32 @@ function TargetReasons({target}:{target:NonNullable<ReviewSkill['competence_targ
 function RatingReasons({row}:{row:Row}){
  const {skill,outcome,level,target,status}=row,goal=skill.competence_target;
  const targetReason=goal&&target===goal.level&&goal.explanation.trim()?goal:null;
- const levelReason=status!=='unrated'?outcome?.score_explanation?.trim():null;
+ const levelReason=status!=='unrated'&&level!=null?outcome?.score_explanation?.trim():null;
  if(!targetReason&&!levelReason)return null;
  return <dl className="ws-why">
   {targetReason&&<div><dt>Why the target is {target} / 10</dt><dd><TargetReasons target={targetReason}/></dd></div>}
-  {levelReason&&<div><dt>Why you’re at {level} / 10</dt><dd>{levelReason}</dd></div>}
+  {levelReason&&level!=null&&<div><dt>{row.assessedLevel!=null&&row.assessedLevel!==level?`Assessed at ${formatLevel(row.assessedLevel)} / 10`:`Why you’re at ${formatLevel(level)} / 10`}</dt><dd>{levelReason}</dd></div>}
  </dl>;
 }
 function SkillRow({row,evidence,talk}:{row:Row;evidence?:Record<string,{name?:string;text:string}>;talk:(row:Row,mode:'talk'|'build')=>void}){
  const [open,setOpen]=useState(false),[showEvidence,setShowEvidence]=useState(false),id=useId();
  const {skill,level,target,status}=row,importance=importanceLabels[skillImportance(skill)];
- const short=level!=null&&target!=null?tidy(target-level):null;
+ const short=level!=null&&target!=null?formatLevel(target-level):null;
  return <li className={`ws-skill${open?' open':''}${status==='unrated'?' unrated':''}`}>
   <button className="ws-sk-row" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(value=>!value)}>
    <span className="ws-sk-name"><b>{skill.name}{row.pending&&<span className="ws-pending">In roadmap</span>}</b><span>{importance}{inferredImportance(skill)?' · inferred by elo':''}</span></span>
    {status==='unrated'
     ?<span className="ws-lvlbar" aria-hidden="true">{target!=null&&<span className="target" style={{left:`${target*10}%`}}/>}</span>
-    :<span className="ws-lvlbar" role="img" aria-label={`${level} out of 10${target!=null?`, target ${target}`:''}`}><span className="fill" style={{width:`${level!*10}%`,background:LEVEL_COLORS[status]}}/>{target!=null&&<span className="target" style={{left:`${target*10}%`}}/>}</span>}
-   <span className="ws-score">{status==='unrated'?<>Not rated{target!=null&&<small> / {target}</small>}</>:<>{level} <small>/ {target??10}</small></>}</span>
+    :<span className="ws-lvlbar" role="img" aria-label={`${formatLevel(level!)} out of 10${target!=null?`, target ${target}`:''}`}><span className="fill" style={{width:`${level!*10}%`,background:LEVEL_COLORS[status]}}/>{target!=null&&<span className="target" style={{left:`${target*10}%`}}/>}</span>}
+   <span className="ws-score">{status==='unrated'?<>Not rated{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level!)} <small>/ {target??10}</small></>}</span>
    <svg className="ws-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
   </button>
   <div className="ws-sk-more" id={id} hidden={!open}>
    {status==='unrated'
-    ?<p>{row.outcome?'elo didn’t find enough in your CV to rate this yet. Tell elo where you’ve used it and it will be rated.':'This skill hasn’t been compared with your Skills Profile yet.'}</p>
+    ?<p>{row.outcome?'elo didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.':'This skill hasn’t been compared with your Skills Profile yet.'}</p>
     :<p><b>{LEVEL_LABELS[status]}.</b> {status==='ready'?'You’ve met the target for this role.':short!=null?`${short} more to reach the target of ${target} for this ${importance.toLowerCase()} skill.`:'The role’s target for this skill isn’t set yet.'}</p>}
    <RatingReasons row={row}/>
+   <NextStepNote step={row.nextStep} points={row.practicePoints}/>
    <button className="ws-mini solid" type="button" onClick={()=>talk(row,'talk')}>{status==='unrated'?'Rate this skill':'Talk it through'}</button>
    <button className="ws-mini" type="button" aria-expanded={showEvidence} onClick={()=>setShowEvidence(value=>!value)}>{showEvidence?'Hide evidence':'See evidence'}</button>
    {status!=='ready'&&!row.pending&&<button className="ws-mini" type="button" onClick={()=>talk(row,'build')}>Add to roadmap</button>}
@@ -157,18 +164,18 @@ function SkillBreakdown({row}:{row:Row}){
  const linked=row.linked.some(item=>!same(item.name))?row.linked:[];
  if(!linked.length&&!row.parts.length)return null;
  return <div className="ws-sk-parts">
-  {linked.length>0&&<div><span className="ws-parts-t">Your skills that count</span><ul aria-label={`Your skills that count towards ${row.skill.name}`}>{linked.map(item=><li key={item.canonicalId||item.name} className="ws-part have">{item.name}{item.level!=null&&<small>{item.level}/10</small>}</li>)}</ul></div>}
+  {linked.length>0&&<div><span className="ws-parts-t">Your skills that count</span><ul aria-label={`Your skills that count towards ${row.skill.name}`}>{linked.map(item=><li key={item.canonicalId||item.name} className="ws-part have">{item.name}{item.level!=null&&<small>{formatLevel(item.level)}/10</small>}</li>)}</ul></div>}
   {row.parts.length>0&&<div><span className="ws-parts-t">Breaks down into</span><ul aria-label={`${row.skill.name} breaks down into`}>{row.parts.map(part=><li key={part.name} className={`ws-part${part.has?' have':''}`} title={part.reason}>{part.has&&<span className="visually-hidden">In your skills: </span>}{part.name}</li>)}</ul></div>}
  </div>;
 }
 const filters:{key:'all'|LevelStatus;label:string}[]=[{key:'all',label:'All'},{key:'ready',label:'Ready'},{key:'getting',label:'Getting there'},{key:'build',label:'To build'},{key:'unrated',label:'Not rated'}];
-export function SkillsNeeded({skills,categories,outcomes,profileLevels,profileSkills=profileLevels??[],evidence,pending=()=>false,talk=()=>{}}:{skills:ReviewSkill[];categories?:SkillGroupMap;outcomes?:Record<string,Requirement>|null;profileLevels?:ProfileLevel[];profileSkills?:ProfileSkillRef[];evidence?:Record<string,{name?:string;text:string}>;pending?:(skill:ReviewSkill)=>boolean;talk?:(row:Row,mode:'talk'|'build')=>void}){
+export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLevels,profileSkills=profileLevels??[],evidence,pending=()=>false,talk=()=>{}}:{skills:ReviewSkill[];categories?:SkillGroupMap;outcomes?:Record<string,Requirement>|null;profileLevels?:ProfileLevel[];skillLevels?:SkillLevel[]|null;profileSkills?:ProfileSkillRef[];evidence?:Record<string,{name?:string;text:string}>;pending?:(skill:ReviewSkill)=>boolean;talk?:(row:Row,mode:'talk'|'build')=>void}){
  const [filter,setFilter]=useState<'all'|LevelStatus>('all');
  const rows=new Map<ReviewSkill,Row>(skills.map(skill=>{
-  const outcome=skill.item_id?outcomes?.[skill.item_id]:undefined,{level,target}=goalSkillLevel(skill,outcome,profileLevels);
-  const linked=linkedProfileSkills(skill,outcome,profileSkills).map(item=>({...item,level:item.level??outcome?.profile_skills?.find(other=>namesSkill([other],item))?.competence_score??null}));
+  const outcome=skill.item_id?outcomes?.[skill.item_id]:undefined,shown=goalSkillLevel(skill,outcome,profileLevels,skillLevels);
+  const linked=linkedProfileSkills(skill,outcome,profileSkills).map(item=>({...item,level:skillLevelOf(skillLevels,item)?.level??item.level??outcome?.profile_skills?.find(other=>namesSkill([other],item))?.competence_score??null}));
   const parts=skillParts(skill,skills).map(item=>({name:item.name,reason:item.reason,has:profileSkills.some(own=>namesSkill([item],{name:own.name}))}));
-  return [skill,{skill,outcome,level,target,status:levelStatus(level,target),key:skill.item_id||skill.name,pending:pending(skill),linked,parts}];
+  return [skill,{...shown,skill,outcome,status:levelStatus(shown.level,shown.target),key:skill.item_id||skill.name,pending:pending(skill),linked,parts}];
  }));
  const count=(key:'all'|LevelStatus)=>key==='all'?skills.length:[...rows.values()].filter(row=>row.status===key).length;
  const ordered=[...skills].sort((a,b)=>priorityRank[a.priority]-priorityRank[b.priority]).filter(skill=>filter==='all'||rows.get(skill)!.status===filter);
@@ -242,12 +249,13 @@ export function CareerGoalOverview({workspace,loadError='',onReload,view='skills
  const pending=(skill:ReviewSkill)=>scheduled.some(item=>item.origin==='user'&&namesSkill(item.skills,{name:skill.name,canonicalId:skill.canonical_skill_id}));
  const goalLabel=[goal.role,goal.company].filter(Boolean).join(' at ');
  const profileLevels=profile.state.status==='ready'?profile.state.data.levels:undefined,profileSkills=profile.state.status==='ready'?profile.state.data.skills:undefined;
+ const skillLevels=comparison.context?.skill_levels;
  const talkSkill=useMemo(():TalkSkill|null=>{
   const skill=talking&&goal.skills.find(item=>(item.item_id||item.name)===talking.key);
   if(!skill)return null;
-  const {level,target}=goalSkillLevel(skill,skill.item_id?outcomes?.[skill.item_id]:undefined,profileLevels);
-  return {key:`${talking!.key}:${talking!.mode}`,name:skill.name,canonicalId:skill.canonical_skill_id,level,target,meaning:skill.competence_target?.explanation,tasks:(skill.learning_items??[]).map(item=>({name:item.name,reason:item.reason}))};
- },[talking,goal.skills,outcomes,profileLevels]);
+  const shown=goalSkillLevel(skill,skill.item_id?outcomes?.[skill.item_id]:undefined,profileLevels,skillLevels);
+  return {key:`${talking!.key}:${talking!.mode}`,name:skill.name,canonicalId:skill.canonical_skill_id,...shown,meaning:skill.competence_target?.explanation,tasks:(skill.learning_items??[]).map(item=>({name:item.name,reason:item.reason}))};
+ },[talking,goal.skills,outcomes,profileLevels,skillLevels]);
  const research=(section:'interview'|'role')=><OpportunityIntelligence key={`${goal._id}:${section}`} section={section} goalId={goal._id} goal={section==='role'?{requirements:goal.non_skill_requirements.map(item=>item.description),duties:goal.responsibilities}:undefined}/>;
  return <section className={`page on ws-page goal-overview career-briefing${view==='role'?' is-wide':''}`}>
   <section className="ws-hero ws-goal" id="target" aria-label="Your target role">
@@ -270,7 +278,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,view='skills
   {view==='skills'&&<>
    {!working&&<EvaluateBanner comparison={comparison} here="/career-goal"/>}
    <CvGoalConfirmationCard pill key={confirmationKey} goal={goal} selectionVersion={workspace.current.selection_version} token={token} onReload={onReload}/>
-   <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
+   <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
    <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>
   </>}
   {view!=='skills'&&research(view)}

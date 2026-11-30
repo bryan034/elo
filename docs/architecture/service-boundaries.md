@@ -5,7 +5,7 @@
 | Profile | P01-P16; C07 manual declarations | Existing accounts/email verification/revocable sessions, canonical onboarding and education, declared deadline/capacity/temporary availability, profile versions; account-embedded manual capability declarations and their own revision |
 | CV | C01-C09, with C07 composition | Saved CVs, ingestion state, the latest extraction graph state per CV, extracted facts/skills and bounded evidence, CV-specific correction/removal overlays, clarification questions/answers, processing operations, explicit saved-CV selection and private resumable CV conversations |
 | Career | J01–J13; G01–G07; SCRUM-282/310 | Canonical career_goals, one career_state workspace and CV confirmation stamp, public interview/opportunity research, workflow checkpoints and read-only assessment input exports; raw JD text stays transient |
-| Assessment | G01–G07 | Private immutable skill_gap_analyses, captured evidence/version vectors, comparison checkpoints and current result |
+| Assessment | G01–G07 | Private immutable skill_gap_analyses, captured evidence/version vectors, comparison checkpoints, current result and skill points from completed Roadmap tasks |
 | Roadmap | R01-R09; E01-E07; T01-T06; A02-A04 | Study settings, consumed planning-input snapshots, milestones, timed sessions, progress history, self-reported outcomes and confirmations, proposed/applied revisions |
 | Jobs | No Jira stories yet | Live public Singapore listings from employer boards; private self-reported application snapshots, including user-supplied job links that Jobs never fetches |
 | Socials | Chats & Socials pilot | Curated experts, bookable windows, credits, booking requests and decisions, private follow-up, and reports |
@@ -24,7 +24,7 @@
 - Career -> Profile: validate the account/session and completed onboarding.
 - Career -> CV: read owner-scoped saved metadata and effective evidence through the CV API; preserve CV identifiers and provenance in its internal projection. New Assessment comparison uses shared canonical identities and complete input revalidation; this Career CV projection remains a compatibility read.
 - Assessment -> Profile/CV/Career: authenticated source snapshots, current versions, effective evidence and owner-linked research; no foreign database reads.
-- Roadmap -> Assessment: comparison/context, source assessment ID/hash and freshness; immutable evidence remains addressable through the Assessment API. CV/Career context reaches Roadmap through Assessment, rather than direct CV/Career calls.
+- Roadmap -> Assessment: Read comparison, context and freshness. Send the owner’s current skill point totals to the private Assessment API. Assessment applies points on read and keeps saved comparisons immutable. Roadmap obtains CV and Career context through Assessment.
 - Roadmap -> Profile: session validation, baseline planning inputs and declarations; explicitly confirmed practice evidence is written through the Profile capabilities API. Roadmap owns plan-specific study blocks, previews, active roadmaps and sessions.
 - Planned Career -> Profile: versioned background/planning inputs; manual additions use the Profile declaration API, while CV-specific corrections use CV.
 - Jobs -> Profile: validate the account/session and completed onboarding; `sort=recommended` additionally reads manual declarations.
@@ -167,7 +167,7 @@ Career's 512 KiB CV transport/projection admission limit is separate from CV's 1
 
 The user's revised architecture separates Assessment from Career and places its UI in Roadmap. Assessment owns a separate database containing `skill_gap_analyses` and operational `workspaces`; Roadmap owns `roadmaps` and its own `workspaces`. Career's old analysis-v1 contracts remain compatibility code, with no automatic data migration. Producer exports preserve owner/reference/version checks. Shared canonical IDs/registry versions are additive; legacy CV/Profile skill keys and source IDs remain stable.
 
-Profile continues to own baseline P04–P06 defaults. User-chosen preparation target/ongoing horizon, weekly/day budgets and learning preferences are specific to the Roadmap plan and do not silently edit the Profile baseline. Day-specific scheduling supersedes the old equal-seven-day assumption only in this planner. The adviser provides recommendations and the user chooses scope and activation; completion does not mutate assessed capability. See [Assessment](../../services/assessment-service/SPEC.md) and [Roadmap](../../services/roadmap-service/SPEC.md) for implemented behaviour and remaining limits.
+Profile continues to own baseline P04–P06 defaults. User-chosen preparation target/ongoing horizon, weekly/day budgets and learning preferences are specific to the Roadmap plan and do not silently edit the Profile baseline. Day-specific scheduling supersedes the old equal-seven-day assumption only in this planner. The adviser provides recommendations and the user chooses scope and activation. The current skill level includes points from completed Roadmap tasks. Reopening a task removes its points. See [Assessment](../../services/assessment-service/SPEC.md) and [Roadmap](../../services/roadmap-service/SPEC.md) for implemented behaviour and remaining limits.
 
 ## Guided Skills Profile
 

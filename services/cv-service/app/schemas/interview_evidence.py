@@ -85,7 +85,7 @@ class SkillEstimate(BaseModel):
     evidence_refs: list[str] = Field(min_length=1, max_length=12)
 
 
-SkillLevel = Annotated[int, Field(ge=1, le=10, strict=True)]
+SkillLevel = Annotated[float, Field(ge=1, le=10, strict=True)]
 
 
 class ExtractedSkillLevel(BaseModel):

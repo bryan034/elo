@@ -3,7 +3,7 @@ import {beforeEach, expect, it, vi} from 'vitest';
 import {SkillsOverview,targetGap} from './skills-overview';
 import {evaluatedSkill, skillCards, skillCardGroups, skillStatus} from './skill-cards';
 import type {Comparison} from '@/features/assessment/comparison';
-import {rateSkill, reevaluateSkill, skillChat, skillChatHistory, skillRatings} from '@/lib/api/assessment';
+import {rateSkill, reevaluateSkill, skillChat, skillChatHistory, skillRatings, type SkillLevel} from '@/lib/api/assessment';
 
 vi.mock('@/lib/api/assessment', async original => ({...await original<typeof import('@/lib/api/assessment')>(), skillRatings: vi.fn(), rateSkill: vi.fn(), reevaluateSkill: vi.fn(), skillChat: vi.fn(), skillChatHistory: vi.fn()}));
 import type {CvDetail, CvSkill, ListedSkill, SkillEstimate, SkillList} from './types';
@@ -37,9 +37,9 @@ const fromCv = (detail: CvDetail | null) => response((detail?.skills ?? []).map(
  return listed(skill.name, {canonical_skill_id: skill.canonical_skill_id, level: skill.skill_level, application,
   basis: skill.skill_level ? 'level' : application ? 'application' : 'none', note: detail?.review_summary?.skill_notes?.[skill.skill_id]});
 }), {...Object.fromEntries((detail?.skills ?? []).filter(skill => skill.category !== 'unspecified').map(skill => [skill.name, skill.category])), ...groups});
-const view=(detail:CvDetail|null,_profile:null=null,_declarations:null=null,assessment:Assessment|null=null,goal=ready())=>{
+const view=(detail:CvDetail|null,_profile:null=null,_declarations:null=null,assessment:Assessment|null=null,goal=ready(),skillLevels?:SkillLevel[])=>{
  const data = fromCv(detail);
- return render(<SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={assessment} comparison={noComparison} goal={goal} goalRole="Product Manager"/>);
+ return render(<SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={assessment} comparison={noComparison} skillLevels={skillLevels} goal={goal} goalRole="Product Manager"/>);
 };
 const chip=(name:string)=>screen.getByRole('button',{name:new RegExp(`^${name},`)});
 const dialog=(name:string)=>screen.getByRole('dialog',{name});
@@ -88,7 +88,8 @@ it('opens the Skills Helper on a skill, with the role’s target, review note an
  const panel=dialog('Python');
  expect(within(panel).getByRole('heading',{name:'Why is Python rated 6 out of 10?'})).toBeVisible();
  expect(within(panel).getByText('You wrote the ETL scripts yourself. Target: 8.')).toBeVisible();
- expect(within(panel).getByText('Without clear evidence, elo assumes you had guidance.')).toBeVisible();
+ expect(within(panel).getByText('Ask me why').closest('p')).toHaveTextContent('Ask me why, or explain what you understand about Python in your own words.');
+ expect(within(panel).queryByText(/assumes you had guidance|Projects not on your CV|unguided/)).not.toBeInTheDocument();
  expect(within(panel).getByText('Skills Helper')).toBeVisible();
  expect(within(panel).getByText('Ask me why')).toBeVisible();
  expect(within(panel).getByRole('textbox',{name:'Your message'})).toBeVisible();
@@ -165,7 +166,7 @@ it('shows the saved conversation for that skill when the helper opens again',asy
  const panel=dialog('SQL');
  expect(await within(panel).findByText('I cleaned café sales data myself.')).toBeVisible();
  expect(within(panel).getByText('That helps. I’ll save it and check SQL again.')).toBeVisible();
- expect(within(panel).getByText('Your experience: “I cleaned café sales data with SQL on my own.”')).toBeVisible();
+ expect(within(panel).getByText('You shared: “I cleaned café sales data with SQL on my own.”')).toBeVisible();
  expect(within(panel).getByText('SQL: Not rated → 5')).toBeVisible();
  expect(within(panel).getByText('You cleaned sales data yourself.')).toBeVisible();
  expect(skillChatHistory).toHaveBeenCalledWith('synthetic',{name:'SQL',canonical_skill_id:null},expect.any(AbortSignal));
@@ -279,8 +280,70 @@ it('shows a saved own rating on the chip when elo has no score for the skill',as
  await waitFor(()=>expect(chip('FastAPI')).toHaveAccessibleName('FastAPI, Level 7 out of 10, your rating. Talk it through'));
 });
 
+const live=(name:string,fields:Partial<SkillLevel>={}):SkillLevel=>({name,canonical_skill_id:null,level:null,assessed_level:null,practice_points:0,next_step:null,target:null,...fields});
+const rated=(level:number,status:'rated'|'assumed'='rated')=>({level,status,rationale:'You explained joins.',source:'review' as const,evidence:[],next_step:{level:Math.floor(level)+1,message:'Explain what the CV review asked for.'}});
+
+it('shows the live level with roadmap points over the CV level, matched by identity and then by name',()=>{
+ const python={...skill('Python'),canonical_skill_id:'python',skill_level:rated(5.5)},sql={...skill('SQL'),skill_level:rated(4)};
+ view(cv([python,sql]),null,null,null,ready(),[live('Python 3',{canonical_skill_id:'python',level:5.85,assessed_level:5.5,practice_points:0.35}),live(' sql ',{level:4.2,assessed_level:4,practice_points:0.2})]);
+ expect(chip('Python')).toHaveAccessibleName('Python, Level 5.85 out of 10. Talk it through');
+ expect(chip('Python').querySelector('.lv')).toHaveTextContent('5.85');
+ expect(chip('SQL')).toHaveAccessibleName('SQL, Level 4.2 out of 10. Talk it through');
+});
+
+it('keeps the CV level and its next step when the live list has none for the skill',()=>{
+ view(cv([{...skill('Python'),skill_level:rated(5.5)}]),null,null,null,ready(),[live('Python')]);
+ expect(chip('Python')).toHaveAccessibleName('Python, Level 5.5 out of 10. Talk it through');
+ fireEvent.click(chip('Python'));
+ const panel=dialog('Python');
+ expect(within(panel).getByText('To reach 6:').closest('p')).toHaveTextContent('To reach 6: Explain what the CV review asked for.');
+ expect(within(panel).queryByText(/from completed roadmap tasks/)).not.toBeInTheDocument();
+});
+
+it('opens the Skills Helper with what the next level expects and the points from finished tasks',()=>{
+ const step={level:6,message:'Explain decorators and generators.'};
+ view(cv([{...skill('Python'),skill_level:rated(5)}]),null,null,null,ready(),[live('Python',{level:5.4,assessed_level:5,practice_points:0.4,next_step:step})]);
+ fireEvent.click(chip('Python'));
+ const panel=dialog('Python');
+ expect(within(panel).getByRole('heading',{name:'Why is Python rated 5.4 out of 10?'})).toBeVisible();
+ expect(within(panel).getByText('To reach 6:').closest('p')).toHaveTextContent('To reach 6: Explain decorators and generators.');
+ expect(within(panel).getByText('+0.4 from completed roadmap tasks')).toBeVisible();
+ expect(panel.querySelector('.helper-status')).toHaveTextContent('Python · 5.4 / 10');
+});
+
+it('shows the level of a goal skill the CV does not mention once roadmap tasks have added points',()=>{
+ const goal=ready({skills:[{name:'Python',priority:'required'},{name:'Kubernetes',canonical_skill_id:'kubernetes',priority:'required',competence_target:{level:6,explanation:'Deploys a service.'}}]});
+ view(cv([skill('Python')]),null,null,null,goal,[live('Kubernetes',{canonical_skill_id:'kubernetes',level:1.3,practice_points:0.3,next_step:{level:2,message:'Describe what Kubernetes is for.'}})]);
+ expect(chip('Kubernetes')).toHaveAccessibleName('Kubernetes, Expected by your goal, Level 1.3 out of 10, target 6. Talk it through');
+ expect(chip('Kubernetes')).toHaveTextContent('Kubernetes1.3/6');
+ expect(chip('Kubernetes')).toHaveClass('missing');
+});
+
+it('keeps points for a skill from a previous goal visible in the profile',()=>{
+ const goal=ready({skills:[{name:'Python',priority:'required'}]});
+ view(cv([skill('Python')]),null,null,null,goal,[live('Kubernetes',{canonical_skill_id:'kubernetes',level:1.3,practice_points:0.3,next_step:{level:2,message:'Describe what Kubernetes is for.'}})]);
+ fireEvent.click(screen.getByRole('button',{name:'Show all skills (1 more)'}));
+ expect(chip('Kubernetes')).toHaveAccessibleName('Kubernetes, Level 1.3 out of 10. Talk it through');
+ fireEvent.click(chip('Kubernetes'));
+ expect(within(dialog('Kubernetes')).getByText('+0.3 from completed roadmap tasks')).toBeVisible();
+});
+
+it('marks a live level as estimated only while the CV’s assumed level is still the assessed one',()=>{
+ const assumed={...skill('Python'),skill_level:rated(3,'assumed')};
+ const first=view(cv([assumed]),null,null,null,ready(),[live('Python',{level:3.2,assessed_level:3,practice_points:0.2})]);
+ expect(chip('Python')).toHaveAccessibleName('Python, Estimated level 3.2 out of 10. Talk it through');
+ first.unmount();
+ view(cv([assumed]),null,null,null,ready(),[live('Python',{level:6.5,assessed_level:6.5})]);
+ expect(chip('Python')).toHaveAccessibleName('Python, Level 6.5 out of 10. Talk it through');
+});
+
+it('lists the highest shown level first',()=>{
+ view(cv([{...skill('FastAPI'),skill_level:rated(5)},{...skill('Python'),skill_level:rated(4.5)}]),null,null,null,ready(),[live('Python',{level:5.1,assessed_level:4.5,practice_points:0.6})]);
+ expect(within(screen.getByRole('region',{name:'Technical coding'})).getAllByRole('button').map(button=>button.getAttribute('aria-label')?.split(',')[0])).toEqual(['Python','FastAPI']);
+});
+
 it('colours a rating by its distance from the target',()=>{
- expect([targetGap(9,8),targetGap(8,8),targetGap(6,8),targetGap(5,8),targetGap(2,9),targetGap(4,null)]).toEqual(['met','met','near','far','far',null]);
+ expect([targetGap(9,8),targetGap(8,8),targetGap(7.99,8),targetGap(6,8),targetGap(5.95,8),targetGap(5,8),targetGap(2,9),targetGap(4,null)]).toEqual(['met','met','near','near','far','far','far',null]);
 });
 
 it('labels assumed CV ratings as estimates on the skill chip', () => {

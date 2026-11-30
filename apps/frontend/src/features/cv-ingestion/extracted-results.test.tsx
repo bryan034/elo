@@ -48,6 +48,29 @@ describe('ExtractedResults', () => {
   expect(within(detail).getByText('Removed after your answers.')).toBeInTheDocument();
  });
 
+ it('shows the selected skill’s level, why it was given and what the next level expects', () => {
+  const cv = reviewedCv();
+  cv.skills[0] = { ...cv.skills[0], skill_level: { level: 5.5, status: 'rated', rationale: 'You explained how generators work.', source: 'review', evidence: [], next_step: { level: 6, message: 'Explain the trade-offs between approaches.' } } };
+  render(<ExtractedResults cv={cv} onBack={vi.fn()} />);
+  const detail = screen.getByRole('complementary', { name: 'Python' });
+  expect(within(detail).getByText('5.5 / 10').closest('p')).toHaveTextContent('5.5 / 10 from your CV and review. You explained how generators work.');
+  expect(within(detail).getByText('To reach 6:').closest('p')).toHaveTextContent('To reach 6: Explain the trade-offs between approaches.');
+  fireEvent.click(screen.getByRole('button', { name: 'Excel' }));
+  expect(screen.queryByText('To reach 6:')).not.toBeInTheDocument();
+ });
+
+ it('shows the practice points and the next step for the new level alongside the CV rationale', () => {
+  const cv = reviewedCv();
+  cv.skills[0] = { ...cv.skills[0], canonical_skill_id: 'python', skill_level: { level: 5.9, status: 'rated', rationale: 'You explained how generators work.', source: 'review', evidence: [], next_step: { level: 6, message: 'Explain generators and iterators.' } } };
+  render(<ExtractedResults cv={cv} skillLevels={[{ name: 'Python 3', canonical_skill_id: 'python', level: 6.15, assessed_level: 5.9, practice_points: 0.25, next_step: { level: 7, message: 'Explain how descriptors and decorators work.' } }]} onBack={vi.fn()} />);
+  const detail = within(screen.getByRole('complementary', { name: 'Python' }));
+  expect(detail.getByText('6.15 / 10')).toBeVisible();
+  expect(detail.getByText('+0.25 from completed roadmap tasks')).toBeVisible();
+  expect(detail.getByText('To reach 7:').closest('p')).toHaveTextContent('Explain how descriptors and decorators work.');
+  expect(detail.getByText(/You explained how generators work/)).toBeVisible();
+  expect(detail.queryByText('To reach 6:')).not.toBeInTheDocument();
+ });
+
  it('regroups skills by where they came from', () => {
   render(<ExtractedResults cv={reviewedCv()} onBack={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: 'Where it came from' }));

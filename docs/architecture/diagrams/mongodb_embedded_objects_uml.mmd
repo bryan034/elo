@@ -842,12 +842,18 @@ note for CompetenceTarget "Career prepares weighted role targets. Current goal, 
 note for ReviewFact "self_rating is an explicitly stated skill-specific whole number 1..10, saved as a string with an exact answer quote. It informs review but never overrides evidence-based competence."
 
 class SkillLevelInfo {
-    +Integer level? [1_to_10]
+    +Float level? [1_to_10]
+    +NextStep next_step?
     +String status [rated_assumed_or_uncertain]
     +String rationale
     +String source [cv_or_review]
     +Evidence[] evidence
 }
+class NextStep {
+    +Integer level [2_to_10]
+    +String message
+}
+SkillLevelInfo *-- NextStep
 class RequiredSkillLevel {
     +String skill
     +Integer level [1_to_10]
@@ -864,7 +870,7 @@ RequiredSkillLevel *-- SkillLevelExample
 CvSkill *-- SkillLevelInfo
 SkillClaim *-- SkillLevelInfo
 OpportunityReport *-- RequiredSkillLevel
-note for SkillLevelInfo "Shared understanding scale (understanding-1-10-v2): 1-3 no/little/basic understanding, 4-6 moderate, 7-8 good, 9-10 expert. Skill use without demonstrated understanding is capped at 3; a named skill without described use is capped at 2. Independent delivery is not the criterion. Review ratings are fingerprint-bound overlays stored on the CV; goal comparison remains Assessment-owned."
+note for SkillLevelInfo "Shared understanding scale (understanding-1-10-v3). Conceptual understanding determines the level. Experience provides context. CV stores review ratings with the fingerprint of the reviewed evidence. Assessment adds completed task points to the current level on read."
 
 
 class EvaluationStatus {
@@ -884,13 +890,21 @@ class RoadmapCheckpoint {
 }
 class RoadmapTaskDetails {
     +TaskSkill[] skills?
+    +TaskSkillGain[] skill_gains?
     +Date anytime_date?
     +Object original? [title_completion_criterion]
     +Object self_rating? [confidence_difficulty]
     +DateTime backlog_moved_at?
 }
+class TaskSkillGain {
+    +String name
+    +String canonical_skill_id?
+    +String gap_id?
+    +Float points
+}
+RoadmapTaskDetails *-- TaskSkillGain
 note for RoadmapCheckpoint "Embedded in roadmap milestones; dates and names are model-generated and validated. Reached timestamps are explicit user reports."
-note for RoadmapTaskDetails "Embedded editable task fields in Roadmap workspaces and accepted snapshots. Sessions are derived API projections; notes and ratings do not update Assessment."
+note for RoadmapTaskDetails "Embedded editable task fields in Roadmap workspaces and accepted snapshots. The session response includes the skill points awarded for completing its task."
 
 class RoadmapWeeklyObjective {
     +Date week_start

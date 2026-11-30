@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Assessment, Operation } from '@/features/roadmap/types';
 import { errorText } from '@/lib/errors';
-import { assessmentApi, skillMatches, skillOutcomes, type EvaluationStatus } from '@/lib/api/assessment';
+import { assessmentApi, skillMatches, skillOutcomes, type EvaluationStatus, type SkillLevel } from '@/lib/api/assessment';
 
 type Command = { expected_version: number; mutation_id: string; allow_partial: boolean };
 type Current = { evaluation?: EvaluationStatus; version: number; operation: Operation | null; result: Assessment | null; stale: boolean; ready: boolean; issues: { message: string; href: string; source?: string }[] };
 export type InputRevisions = { cv_id: string | null; goal_id: string; goal_version: number; goal_selection_version?: number };
-type Context = { evaluation?: EvaluationStatus; ready: boolean; model_available: boolean; research_coverage?: string; goal?: { role: string; target_type?: string }; cv?: { name: string }; inputs?: InputRevisions; input_hash?: string; issues?: Current['issues']; cv_reviewed?: boolean | null; research_pending?: boolean | null };
+type Context = { evaluation?: EvaluationStatus; ready: boolean; model_available: boolean; research_coverage?: string; goal?: { role: string; target_type?: string }; cv?: { name: string }; inputs?: InputRevisions; input_hash?: string; issues?: Current['issues']; cv_reviewed?: boolean | null; research_pending?: boolean | null; skill_levels?: SkillLevel[] | null };
 
 export const COMPARISON_REFRESH = 'elo:comparison-refresh';
 export function announceInputsChanged() { if (typeof window !== 'undefined') window.dispatchEvent(new Event(COMPARISON_REFRESH)); }

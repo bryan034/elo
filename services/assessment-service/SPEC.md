@@ -79,7 +79,7 @@ Historical input vectors without source_mode remain readable with the CV default
 
 Each outcome reserves nullable `relevance`, `competence_score` (0–10), `required_score` (0–10, the role's stated level on the same scale, null when no level is stated),
 `score_explanation` and `scoring_rubric_version`, plus `score_status`.
-The approved `evidence-role-v2` rubric below populates these planning estimates.
+The `evidence-role-v6` rubric below defines these planning estimates.
 Historical results remain immutable and retain their earlier rubric identifier.
 
 ## Per-skill profile evaluation
@@ -90,28 +90,23 @@ across reviewed CV skill claims and Profile declarations. The model reads each
 skill's scoped sources: attribution, assistance, application level, review answers
 and the experience they came from. It also reads the goal's job-skill requirements
 with their priority, stated level and comparison status. Skills go in batches of at
-most 15. The result's `skill_profile` (`rubric_version: evidence-role-v2`) holds,
+most 15. The result's `skill_profile` (`rubric_version: evidence-role-v6`) holds,
 per skill:
 
 - `category`: one of the shared display categories (`elo_shared.skill_groups.GROUP_NAMES`).
 - `subcategory`: an optional short label, such as Languages, Frameworks or Tools.
 - `relevance`: `high`, `medium`, `low` or `none` for the goal.
-- `competence_score` and `required_score`: whole-number planning estimates on one
-  0–10 scale, subject to the evidence ceilings below.
+- `competence_score` is the person's level on the 1–10 scale and accepts decimals.
+  `required_score` is the whole-number role target.
 - `explanation`: a short user-facing explanation.
 - `evidence_refs` and `requirement_refs`: what the judgement relied on.
 
 Local validation requires one judgement per skill. Evidence references must come
 from that skill's own sources, and requirement references from the goal. A
 competence score needs a cited source. Team, observed and denied sources cannot
-support personal competence; ambiguous project participation has only a provisional
-level 3, with low confidence, and does not establish capability match status. Once the
-CV review is finished (including topics the user skipped), a source whose personal part
-stayed unconfirmed keeps the model's own level, capped at 5 with low confidence and an
-explanation that it is a rough estimate from the CV as written. Before the review is
-finished, such a score is rejected with “Finish your CV review so elo can rate your
-competence.” The same rule applies to requirement `demonstrated_level`. `required_score`
-is dropped when relevance is `none`. A rejected batch gets one correction with
+support personal competence. Unclear attribution can inform a level estimate but
+cannot establish a capability match. `required_score` is absent when relevance is
+`none`. A rejected batch gets one correction with
 fixed feedback. If it still fails, that batch is left out and `status` becomes
 `partial`, or `failed` when no batch passed. The requirement comparison is
 still published either way. A profile with no skills is `empty` and makes no
@@ -128,9 +123,9 @@ was never judged, such as a goal skill with no evidence), its sources without re
 marked `cited` when the judgement relied on them, and the goal requirements the
 judgement links to (by name when there is no judgement). It explains the level against
 the understanding scale and never sets a score. `evidence` is a faithful first-person
-restatement of new experience the person described, or null. Saved turns that offered
+restatement of new experience or a concept the person explained, or null. Saved turns that offered
 evidence or recorded a level check are spelled out to the model, so it does not offer to
-save the same experience twice. The route never changes the evaluation and never reads
+save the same evidence twice. The route never changes the evaluation and never reads
 upstream services; the client saves `evidence` as a declaration and calls
 `POST /skills/reevaluate`. It needs a configured model (`503 model_unavailable`) and a
 finished evaluation (`409 evaluation_required`).
@@ -168,46 +163,39 @@ also starts comparisons through it. Each result is saved immutably in
 `skill_gap_analyses`. Roadmap reads it through `GET /current` and plans from its
 `job_skill_gaps`.
 
-For each job skill, Career supplies a `competence_target` with a level, basis,
-explanation and source URLs. Familiarity requires at least level 8; advanced or
-proficient work targets 9, expert mastery 10. Explicit beginner requirements target
-7; unstated legacy requirements default to 8 (advanced 9). These are elo planning
-standards, not claimed employer pass marks. Fresh, nonconflicting medium/high-confidence
-public preparation findings naming the same skill can raise the target from their
-cited passages; stale, weak or unrelated findings cannot. Research never lowers a
-stated target. Without qualifying research the target is labelled inferred or JD-based.
+Career supplies a whole-number `competence_target` for each job skill, with its
+basis, explanation, and source URLs. Assessment uses that target when available.
+Without it, Assessment uses level 7 for an advanced requirement and level 5 for
+other requirements.
 
-Both requirement and per-profile-skill judgements use these backend ceilings:
-
-- Ambiguous project/experience participation or guided application: 3. Unclear personal
-  contribution is explicitly provisional, with low confidence; it never proves a match.
-- Explicit independent application without a recorded successful outcome: 4.
-- Independent successful delivery: 5.
-- Additional skill-specific complexity and problem solving: up to 7.
-- Complex successful work with explicit frequency/recency and at least 24 months of
-  skill experience: up to 9. Ten is not awarded from these self-reported sources.
-
-Explicit low replication confidence, conflicting facts or failed outcomes constrain
-estimates. Team-only, observed or denied work remains unscored. Review `self_rating`
-is an optional, quoted skill-specific 1–10 user baseline; it cannot replace the analysis
-or inflate the evidence ceiling. General project complexity cannot inflate all skills.
-The model can propose a lower level above the basic tiers, but cannot exceed the
-backend ceiling or choose a weaker role target. Scores remain planning estimates.
+Both requirement and profile skill judgements use the shared 1–10 understanding
+scale. A clear explanation of concepts supports a level at any tenure. The model
+can raise or lower a score based on the user's explanation. Experience provides
+context when evidence is limited. Unexplained project or experience claims can
+support up to level 6. A bare skill mention can support up to level 3.
+Self-ratings do not set the skill level.
 
 Outcomes store `demonstrated_score` (the evidence level), `required_score` (the role
 target), `score_confidence`, and role-relative `competence_score`:
 `min(10, floor(100 × demonstrated / required) / 10)`. Level 5 against target 8 is
-6.2/10; a provisional 3 is 3.7/10. Only actually meeting/exceeding the role target
+6.2/10. Only actually meeting/exceeding the role target
 reaches 10/10. Profile skill scores remain absolute evidence levels, not this ratio.
 
-`scoring_rubric_version` and the profile `rubric_version` are `evidence-role-v2`.
-The input hash includes this version, making older comparisons stale without changing
-history. Pre-v2 pending checkpoints restart under v2 only if the exact source revision
-vector still matches. New checkpoints resume completed v2 work normally. Profile links retain the same ceilings and role
-target when filling an unscored requirement. Scores never change match status, gaps
-or priorities. The Career Goal page marks current progress on each skill line and
-explains that 10/10 satisfies this specific role's goal, based on available evidence.
+The input hash includes the scoring rubric version. A rubric change makes earlier
+comparisons stale and preserves their history. The Career Goal page shows current
+progress toward the whole-number role target.
 
+## Current skill levels and Roadmap points
+
+Ready `GET /context` responses include `skill_levels` and `practice_digest`. Each
+level shows the assessed level, points from completed tasks, and guidance for
+reaching the next whole level. The current level is capped at 10. A skill
+with points and no assessed level starts at 1 before points are added.
+
+Roadmap sends owner-scoped point totals through
+`POST /internal/v1/assessments/skill-practice`. Assessment checks the previous
+digest before replacing the totals. Historical comparison reads keep their saved
+scores. Points apply to live views and do not change comparison freshness.
 
 ## Saved evaluation freshness and level reuse
 
@@ -225,9 +213,7 @@ CV selection/versions, declarations, profile, goal selection/versions, research 
 time-sensitive dates, skill registry and scoring rubric are also checked. Results lacking the
 current skill profile/rubric must be explicitly refreshed. No historical result is rewritten.
 
-The v4 scoring path reuses reviewed CV levels for the goal comparison and per-skill judgement,
-subject to the existing ownership, uncertainty and evidence ceilings. Model-generated goal
-relevance and links remain necessary; absent levels and manual evidence retain their validated
-fallback scoring. Goal changes do not independently re-rate an unchanged CV review. Source
-fingerprints are rechecked during processing and before publication. Assessment worker and
-model-call timeouts are unchanged.
+Assessment reuses reviewed CV levels for goal comparisons and profile skill
+judgements. A declaration that explains the skill can change the level.
+The model still determines relevance and links to goal requirements. Assessment
+checks source fingerprints during processing and before publication.

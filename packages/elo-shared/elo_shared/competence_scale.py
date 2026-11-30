@@ -1,13 +1,11 @@
-"""One 1-10 scale for how well a skill is understood: the level a role expects and the level a person has shown.
+import math
 
-Career rates each required skill on it, CV rates each of the person's skills on it, and Assessment
-compares the two. What is not stated or explained is assumed not to be understood.
-"""
-SCALE_VERSION = 'understanding-1-10-v2'
+SCALE_VERSION = 'understanding-1-10-v3'
 MIN_LEVEL, MAX_LEVEL = 1, 10
 MODERATE_LEVEL = 5
-UNEXPLAINED_CEILING = 3
-MENTION_CEILING = 2
+PRACTICAL_USE_LEVEL = 3.0
+UNEXPLAINED_CEILING = 6.0
+MENTION_CEILING = 3.0
 
 ANCHORS = {
     1: 'No understanding: only named, or cannot answer questions about the skill.',
@@ -22,7 +20,19 @@ ANCHORS = {
     10: 'Expert understanding at the deepest level: authoritative knowledge that others consult.',
 }
 
-SCALE_TEXT = ('Understanding scale, whole numbers 1-10. It rates how well the skill is UNDERSTOOD, not whether the person can do the tasks '
+NEXT_LEVEL_EXPECTATIONS = {
+    2: 'Describe in your own words what the skill is for.',
+    3: 'Explain the basic ideas and vocabulary of the skill.',
+    4: 'Explain the main concepts, even if some gaps remain.',
+    5: 'Explain the main concepts and why they work.',
+    6: 'Explain the trade-offs between approaches and answer common follow-up questions.',
+    7: 'Explain the core concepts clearly and how they connect to each other.',
+    8: 'Explain edge cases as well as the core concepts, and answer probing questions.',
+    9: 'Explain how the skill works internally, with its trade-offs and limits.',
+    10: 'Explain the subject at the depth of someone others consult about it.',
+}
+
+SCALE_TEXT = ('Understanding scale, 1-10. It rates how well the skill is UNDERSTOOD, not whether the person can do the tasks '
               'alone; AI tools can produce work for anyone, so having done or delivered work is not itself understanding. '
               '1-3 = no, little or basic understanding: if questioned, could not proficiently answer most questions on the skill. '
               '4-6 = moderate understanding: enough to explain the concepts, with a decent level of understanding. '
@@ -30,19 +40,41 @@ SCALE_TEXT = ('Understanding scale, whole numbers 1-10. It rates how well the sk
               '9-10 = expert understanding with deep knowledge.\n'
               + '\n'.join(f'{level} = {text}' for level, text in ANCHORS.items()))
 
-PESSIMISM_TEXT = ('Be pessimistic about a person\'s level: choose the lower level whenever the evidence allows two readings. '
-                  'Judge understanding from what the person explains or demonstrates they know, such as their review answers '
-                  'and how they describe concepts, reasons and trade-offs. '
-                  'What is not stated or explained is not understood. Using a skill, delivering results or finishing a project does '
-                  'not show understanding by itself, because AI may have done the work; whether it was done independently is '
-                  'irrelevant to the level. '
-                  f'If the evidence shows a skill was used but nothing shows the person understands it, give at most level {UNEXPLAINED_CEILING}. '
-                  f'A skill that is only named, with no described use, is at most level {MENTION_CEILING}. '
-                  f'Levels {MODERATE_LEVEL} and above need explanations that show the concepts are understood; 7-8 need clear, '
-                  'articulate explanation of the core concepts; 9-10 need deep knowledge shown through detail, trade-offs and edge cases. '
-                  'Titles, tenure, team results, tool lists and self-ratings alone never raise a level.')
+GRADING_TEXT = ('A person\'s level is a number from 1 to 10 with at most one decimal place, such as 5.5. Use decimals for understanding between two levels. '
+                'Understanding of the concepts decides the level, and the level moves both ways: clear, correct explanations of concepts, '
+                'reasons, connections, trade-offs or edge cases raise it, in whatever form they are given; confused, incorrect or contradicted '
+                'explanations lower it. Choose the level the evidence best supports, neither the harshest nor the most generous reading. '
+                'A correct explanation counts in full on its own. Never require a specific example, project, story, outcome, number, personal '
+                'contribution, independence, proof of work or length of experience before giving any level, including 7-10. '
+                'Experience is only a guideline: duration, frequency, recency, seniority and described use help place the level when little is '
+                'explained and may move it slightly within a band, but they never cap a level or stand in for understanding. '
+                f'As a guide, described use with nothing explained is about {PRACTICAL_USE_LEVEL:g}, up to {UNEXPLAINED_CEILING:g} when the description itself shows sound '
+                f'understanding; a skill that is only named is at most {MENTION_CEILING:g}. '
+                'Self-ratings and work explicitly done only by others do not set a level.')
+
+NEXT_STEP_TEXT = ('next_step is one plain sentence, at most 30 words, addressed to the person, saying what understanding would take them to the '
+                  'next whole level above theirs on this scale (for 5 or 5.5, level 6). Name the concepts of this skill to be able to explain. '
+                  'Never ask for specific examples, projects, outcomes or a length of experience. Null at level 10 or when there is no level.')
 
 
 def clamp_level(level, ceiling=MAX_LEVEL):
-    """A whole-number level within the scale and under an evidence ceiling."""
-    return max(MIN_LEVEL, min(int(level), ceiling, MAX_LEVEL))
+    """A level within the scale, to one decimal place, under an evidence ceiling."""
+    return round(max(MIN_LEVEL, min(float(level), ceiling, MAX_LEVEL)), 1)
+
+
+def practised_level(level, points):
+    """A level with the points of completed tasks added. An unrated skill starts from the bottom of the scale."""
+    if not points:
+        return level
+    return round(min(MAX_LEVEL, (MIN_LEVEL if level is None else level) + points), 2)
+
+
+def next_step(level, message=None, judged_level=None):
+    """What reaching the next whole level expects. `message` applies only while `level` has not passed the whole level it was written for."""
+    if level is None or not MIN_LEVEL <= level < MAX_LEVEL:
+        return None
+    target = math.floor(level) + 1
+    written_for = level if judged_level is None else judged_level
+    if not message or math.floor(written_for) + 1 != target:
+        message = NEXT_LEVEL_EXPECTATIONS[target]
+    return {'level': target, 'message': message}

@@ -2,6 +2,7 @@
 import copy
 from datetime import timedelta
 from app.planning.capacity import Capacity
+from app.planning.practice import split_gains
 from app.planning.sessions import session_views
 from app.planning.state import completed_sessions, outline_generated, plan_inputs, plan_review, planner_state, retry_body, revision_signals, saved_config
 from app.planning.tasks import ensure_tasks, project_assignments, schedule_warnings
@@ -32,7 +33,11 @@ def preview_sessions(state,now):
     shown=set()
     for entry in candidate['carryover']:
         if entry['action'] in ('carry','split') and entry['task_id'] in tasks:
-            tasks[entry['task_id']]['schedule']=copy.deepcopy(entry['schedule']);shown.add(entry['task_id'])
+            task=tasks[entry['task_id']]
+            task['schedule']=copy.deepcopy(entry['schedule']);shown.add(task['id'])
+            if entry['action']=='split':
+                if task.get('skill_gains'):task['skill_gains'],_=split_gains(task,entry['minutes'])
+                task['estimated_minutes']=entry['minutes']
     plan['editable_tasks'].extend(copy.deepcopy(candidate['tasks']));shown.update(t['id'] for t in candidate['tasks'])
     project_assignments(plan)
     return [row for row in session_views(plan,now) if row['task_id'] in shown and candidate['start_date']<=row['date']<candidate['end_exclusive']]

@@ -65,6 +65,7 @@ CV --> CVDB
 Career --> CareerDB
 Assessment --> AssessmentDB
 Roadmap --> RoadmapDB
+Roadmap --> Assessment : Context and completed task skill points
 Jobs --> JobsDB
 Socials --> SocialsDB
 Init --> Mongo : Bootstrap service users / databases

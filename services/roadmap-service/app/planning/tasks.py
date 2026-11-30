@@ -68,6 +68,24 @@ def legacy_inference_source_is_safe(plan,task):
     return task_link_source_is_current(plan,task)
 
 
+def linked_gaps(plan,task):
+    source=task.get('source_assignment') or {}
+    refs=task.get('requirement_refs') or []
+    explicit=task.get('origin')=='user' or 'requirement_refs' in (task.get('overrides') or [])
+    gaps=plan.get('gaps',[])
+    if refs:
+        matched=[gap['id'] for gap in gaps if gap.get('requirement_ref')==refs[0]] if len(refs)==1 and task_link_source_is_current(plan,task) else []
+    elif explicit or not legacy_inference_source_is_safe(plan,task):
+        matched=[]
+    elif source.get('gap_id'):
+        matched=[gap['id'] for gap in gaps if gap['id']==source['gap_id']]
+    else:
+        milestone=next((item for item in plan.get('milestones',[]) if item['key']==task.get('milestone_key')),{})
+        milestone_gaps=set(milestone.get('gap_ids',[]))
+        matched=[gap['id'] for gap in gaps if gap['id'] in milestone_gaps]
+    return matched if len(matched)==1 else []
+
+
 def project_assignments(plan):
     """Build old-format sessions with unique keys and stable session IDs.
 
@@ -104,19 +122,7 @@ def project_assignments(plan):
         source=task.get('source_assignment') or {}
         refs=task.get('requirement_refs') or []
         explicit=task.get('origin')=='user' or 'requirement_refs' in (task.get('overrides') or [])
-        current_link=task_link_source_is_current(plan,task)
-        gaps=plan.get('gaps',[])
-        if refs:
-            matched=[gap['id'] for gap in gaps if gap.get('requirement_ref')==refs[0]] if len(refs)==1 and current_link else []
-        elif not explicit and legacy_inference_source_is_safe(plan,task) and source.get('gap_id'):
-            matched=[gap['id'] for gap in gaps if gap['id']==source['gap_id']]
-        elif not explicit and legacy_inference_source_is_safe(plan,task):
-            milestone=next((item for item in plan.get('milestones',[]) if item['key']==task['milestone_key']),{})
-            milestone_gaps=set(milestone.get('gap_ids',[]))
-            matched=[gap['id'] for gap in gaps if gap['id'] in milestone_gaps]
-        else:
-            matched=[]
-        skill_gap_ids=matched if len(matched)==1 else []
+        skill_gap_ids=linked_gaps(plan,task)
         gap_id=skill_gap_ids[0] if skill_gap_ids and (explicit or refs or source.get('gap_id')) else None
         history=copy.deepcopy(task.get('history',[]))
         for event in history:

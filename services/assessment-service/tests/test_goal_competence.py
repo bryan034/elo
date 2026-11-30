@@ -23,7 +23,8 @@ def batch(refs, **levels):
 def test_model_levels_cannot_inflate_the_evidence_or_lower_the_role_target():
     [outcome] = validate_batch(batch(['cv:item1:claim:0'], demonstrated_level=10, required_level=2), [REQUIREMENT], EVIDENCE)
     assert (outcome['competence_score'], outcome['demonstrated_score'], outcome['required_score']) == (6, 3, 5)
-    assert outcome['scoring_rubric_version'] == 'evidence-role-v5'
+    assert 'the most this evidence supports' in outcome['score_explanation']
+    assert outcome['scoring_rubric_version'] == 'evidence-role-v6'
     assert outcome['relevance'] == 'high' and outcome['score_status'] == 'estimated'
 
 
@@ -32,9 +33,21 @@ def test_a_demonstrated_level_without_personal_evidence_stays_unrated():
     assert outcome['demonstrated_score'] is None and outcome['competence_score'] is None
 
 
+def test_unknown_attribution_can_support_a_score_but_leaves_the_match_uncertain():
+    ref = 'cv:item1:claim:0'
+    evidence = {ref: {'text': 'I compared indexing trade-offs.', 'attribution': 'unknown',
+                      'review_facts': [{'field': 'skill_use', 'status': 'supported'}]}}
+    value = batch([ref], demonstrated_level=7.5)
+    [outcome] = validate_batch(value, [REQUIREMENT], evidence)
+    assert outcome['demonstrated_score'] == 7.5 and outcome['match_status'] == 'uncertain'
+    value.outcomes[0].components[0].status = 'supported'
+    with pytest.raises(OutputProblem, match='Uncertain support'):
+        validate_batch(value, [REQUIREMENT], evidence)
+
+
 def test_only_a_required_level_leaves_the_score_unknown():
     [outcome] = validate_batch(batch([], required_level=8), [REQUIREMENT], EVIDENCE)
-    assert outcome['competence_score'] is None and outcome['scoring_rubric_version'] == 'evidence-role-v5'
+    assert outcome['competence_score'] is None and outcome['scoring_rubric_version'] == 'evidence-role-v6'
 
 
 def test_levels_are_ignored_outside_job_skills():
@@ -55,7 +68,7 @@ def test_goal_skills_link_to_profile_skills_and_borrow_their_estimate_only_when_
                 {'ref': 'interview:1', 'kind': 'interview_preparation'}]
     testing, python, docker, interview = link_profile(outcomes, profile)
     assert [s['name'] for s in testing['profile_skills']] == ['pytest'] and testing['competence_score'] == 5
-    assert testing['scoring_rubric_version'] == 'evidence-role-v5' and 'pytest' in testing['score_explanation']
+    assert testing['scoring_rubric_version'] == 'evidence-role-v6' and 'pytest' in testing['score_explanation']
     assert python['competence_score'] == 9 and python['scoring_rubric_version'] == 'llm-ratio-v1'
     assert python['profile_skills'][0]['name'] == 'Python'
     assert docker['profile_skills'] == [] and docker['competence_score'] is None
@@ -156,17 +169,16 @@ SKIPPED = {'cv:item2': {'kind': 'skills', 'text': 'Skills: SQL', 'attribution': 
            'cv:item2:claim:0': {'kind': 'skill', 'name': 'SQL', 'text': 'SQL', 'attribution': 'unknown', 'source_kind': 'skills', 'reviewed': True}}
 
 
-def test_a_finished_review_with_skipped_topics_keeps_the_models_capped_level():
+def test_a_skill_that_is_only_listed_stays_at_the_mention_ceiling():
     [outcome] = validate_batch(batch(['cv:item2:claim:0'], demonstrated_level=7, required_level=8), [REQUIREMENT], SKIPPED)
-    assert (outcome['demonstrated_score'], outcome['required_score']) == (5, 5)
+    assert (outcome['demonstrated_score'], outcome['required_score']) == (3, 5)
     assert outcome['score_status'] == 'estimated' and outcome['score_confidence'] == 'low'
-    assert 'rough estimate' in outcome['score_explanation']
 
 
-def test_an_unfinished_review_leaves_the_level_unrated_without_failing():
+def test_an_unfinished_review_does_not_hold_the_level_back():
     evidence = {ref: {**record, 'reviewed': False} for ref, record in SKIPPED.items()}
     [outcome] = validate_batch(batch(['cv:item2:claim:0'], demonstrated_level=6, required_level=8), [REQUIREMENT], evidence)
-    assert outcome['demonstrated_score'] is None and outcome['score_status'] == 'insufficient_evidence'
+    assert outcome['demonstrated_score'] == 3 and outcome['score_status'] == 'estimated'
 
 
 def test_team_only_work_stays_unrated_even_after_review():
@@ -198,16 +210,19 @@ def test_repair_feedback_names_the_failing_requirement():
     assert "'job:1'" in error.value.feedback and 'capability' in error.value.feedback
 
 
-def test_assessment_never_rates_above_the_cv_reviews_own_level():
-    from app.competence import evidence_level, reviewed_estimate, role_level
-    record = {'attribution': 'personal', 'assistance': 'independent', 'source_kind': 'project', 'reviewed': True,
-              'review_facts': [{'field': 'outcome', 'status': 'supported', 'value': 'delivered and deployed'}]}
-    assert evidence_level([record]) == 5
-    assert evidence_level([{**record, 'cv_level': 3}]) == 3
-    assert evidence_level([{**record, 'cv_level': 8}]) == 5
-    assert evidence_level([record, {'attribution': 'team', 'cv_level': 1}]) == 5
-    unclear = {'attribution': 'unknown', 'reviewed': True, 'cv_level': 2}
-    assert reviewed_estimate([unclear], 5) == 2
+def test_a_reviewed_cv_level_is_reused_until_a_declaration_explains_the_skill():
+    from app.competence import evidence_level, role_level
+    record = {'kind': 'skill', 'attribution': 'personal', 'source_kind': 'project', 'reviewed': True}
+    declaration = {'kind': 'user_declaration', 'attribution': 'personal'}
+    assert evidence_level([record]) == 3
+    assert evidence_level([{**record, 'cv_level': 4.5}], 8) == 4.5
+    assert evidence_level([{**record, 'cv_level': 8}], 5) == 8
+    assert evidence_level([{**record, 'cv_level': 8, 'reviewed': False}], 7) == 6
+    assert evidence_level([record, {'attribution': 'team', 'cv_level': 9, 'reviewed': True}], 5) == 5
+    assert evidence_level([{**record, 'cv_level': 4.5}, declaration], 7.2) == 7.2
+    assert evidence_level([{**record, 'cv_level': 4.5}, declaration], 2.5) == 2.5
+    assert evidence_level([{**record, 'cv_level': 4.5}, declaration]) == 4.5
+    assert evidence_level([{'attribution': 'team', 'cv_level': 9, 'reviewed': True}], 9) is None
     assert role_level({}) == 5 and role_level({'required_proficiency': 'advanced'}) == 7
     assert role_level({'competence_target': {'level': 3}}) == 3
 
@@ -221,8 +236,8 @@ def test_cv_skill_level_reaches_the_evidence_record():
              'support_uncertain': False, 'evidence_type': 'explicit', 'evidence': []}
     sources.source['items'] = [{'id': 'item1', 'kind': 'project', 'title': 'Project', 'description': 'Used Python.', 'provenance': 'explicit',
         'evidence': [], 'removed': False, 'skill_claims': [
-            {**claim, 'skill_level': {'level': 3, 'status': 'rated', 'rationale': 'Guided use.', 'source': 'review', 'evidence': []}},
+            {**claim, 'skill_level': {'level': 3.5, 'status': 'rated', 'rationale': 'Guided use.', 'source': 'review', 'evidence': []}},
             {**claim, 'name': 'SQL', 'skill_level': {'level': None, 'status': 'uncertain', 'rationale': 'Conflict.', 'source': 'review', 'evidence': []}},
             {**claim, 'name': 'Go'}]}]
     evidence = asyncio.run(capture(sources, asyncio.run(sources.account('synthetic'))))['evidence']
-    assert [evidence[f'cv:item1:claim:{i}']['cv_level'] for i in range(3)] == [3, None, None]
+    assert [evidence[f'cv:item1:claim:{i}']['cv_level'] for i in range(3)] == [3.5, None, None]

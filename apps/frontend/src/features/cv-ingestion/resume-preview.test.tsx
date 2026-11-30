@@ -4,8 +4,10 @@ import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {ResumePreview} from './resume-preview';
 import {CvReview} from './cv-review';
 import {CapabilityDeclarations} from './capability-declarations';
+import { assessmentApi } from '@/lib/api/assessment';
 import {cvApi,CvApiError} from '@/lib/api/cv';
 import {emptySkillList,policy,savedCv,emptyDeclarations,clarificationState,confirmedTarget} from '../../../tests/fixtures/cv';
+import careerWorkspace from '../../../tests/fixtures/career-workspace.json';
 import type {CvDetail,CvConversation,CvList} from './types';
 const session=vi.hoisted(()=>({token:'synthetic-session' as string|undefined,account:{id:'owner-a'}}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>session}));
@@ -14,6 +16,26 @@ const emptyConversation:CvConversation={id:'conversation',cv_id:null,revision:1,
 function renderWorkspace(){const view=render(<ResumePreview/>);return view;}
 beforeEach(()=>{window.history.replaceState(null,'','/cv');vi.clearAllMocks();vi.mocked(cvApi.skills).mockImplementation(async (_token,_signal,id)=>({...emptySkillList,cv_id:id??null,cv_version:id?1:null}));vi.mocked(cvApi.select).mockImplementation(async body=>({cv_id:body.cv_id,version:body.expected_version+1}));vi.mocked(cvApi.skillsProfile).mockResolvedValue({version:0,status:'empty',saved_at:null,areas:{},entries:[]});vi.mocked(cvApi.openConversation).mockImplementation(async body=>({...emptyConversation,cv_id:body.cv_id}));vi.mocked(cvApi.sendMessage).mockImplementation(async(id)=>({...emptyConversation,id,revision:2,active_question:{id:'start',item_id:'work',title:'Work',question:'Tell me about your experience.'}}));session.token='synthetic-session';session.account={id:'owner-a'};vi.mocked(cvApi.policy).mockResolvedValue(policy);vi.mocked(cvApi.list).mockResolvedValue({cvs:[],selection:{cv_id:null,version:0}});vi.mocked(cvApi.declarations).mockResolvedValue(emptyDeclarations);vi.mocked(cvApi.questions).mockResolvedValue(clarificationState(savedCv()));vi.mocked(cvApi.get).mockImplementation(async id=>savedCv(id));});
 describe('saved CV workspace',()=>{
+ it('shows a practised goal skill when the selected CV has no saved skills', async () => {
+  const saved = savedCv('cv-one');
+  const cv = { ...saved, skills: [], profile_reviewed_effective_version: saved.effective_version };
+  vi.mocked(cvApi.list).mockResolvedValue({ cvs: [cv], selection: { cv_id: cv.id, version: 1 } });
+  vi.mocked(cvApi.get).mockResolvedValue(cv);
+  const assessment = vi.mocked(assessmentApi);
+  const original = assessment.getMockImplementation();
+  assessment.mockImplementation(async (path, ...args) => path === '/context'
+   ? { ready: true, model_available: true, inputs: { cv_id: cv.id }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] }
+   : original?.(path, ...args));
+  const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(careerWorkspace.current));
+  try {
+   renderWorkspace();
+   await waitFor(() => expect(screen.getByRole('button', { name: 'SQL, Expected by your goal, Level 1.25 out of 10. Talk it through' })).toBeVisible());
+  } finally {
+   fetchGoal.mockRestore();
+   if (original) assessment.mockImplementation(original);
+  }
+ });
+
  it('opens the extracted results page from View extracted results and offers no corrections section',async()=>{
   const cv=savedCv('cv-one');vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:cv.id,version:1}});vi.mocked(cvApi.get).mockResolvedValue(cv);
   renderWorkspace();expect(screen.queryByText('CV details and corrections')).toBeNull();

@@ -1730,7 +1730,7 @@
     "/api/v1/roadmaps/planner/sessions/save": {
       "post": {
         "summary": "Save",
-        "description": "Save a task's details in one step. Notes and ratings never change status or assessed skills.",
+        "description": "Save a task's details in one step. Notes and ratings never change status or skill levels.",
         "operationId": "save_api_v1_roadmaps_planner_sessions_save_post",
         "requestBody": {
           "content": {
@@ -5915,6 +5915,21 @@
             ],
             "title": "Skills",
             "description": "Chosen skills; null derives them from the task's requirement links."
+          },
+          "skill_gains": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskSkillGain"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Gains",
+            "description": "The planned points of each skill this task improves; null uses a default from its length."
           },
           "anytime_date": {
             "anyOf": [
@@ -10660,6 +10675,14 @@
             "type": "array",
             "title": "Skills"
           },
+          "skill_gains": {
+            "items": {
+              "$ref": "#/components/schemas/TaskSkillGain"
+            },
+            "type": "array",
+            "title": "Skill Gains",
+            "description": "What finishing the whole task adds to each skill, repeated on each of its sessions."
+          },
           "edited": {
             "type": "boolean",
             "title": "Edited",
@@ -11790,6 +11813,52 @@
         "title": "TaskSkill",
         "description": "A skill a task works on. Identity is canonical_skill_id; gap_id links a skill gap of this plan."
       },
+      "TaskSkillGain": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "gap_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Id"
+          },
+          "points": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "points"
+        ],
+        "title": "TaskSkillGain",
+        "description": "A skill a task improves, and the points completing it adds to the person's 1-10 level."
+      },
       "TaskSlot": {
         "properties": {
           "date": {
@@ -12056,6 +12125,21 @@
             ],
             "title": "Skills",
             "description": "Chosen skills; null derives them from the task's requirement links."
+          },
+          "skill_gains": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskSkillGain"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Gains",
+            "description": "The planned points of each skill this task improves; null uses a default from its length."
           },
           "anytime_date": {
             "anyOf": [

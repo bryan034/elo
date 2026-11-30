@@ -19,7 +19,10 @@ describe('CV service boundary',()=>{
   response(value);expect((await cvApi.get(cv.id,'token',signal())).skills[0].skill_level).toEqual(rating);
   response({...value,skills:[{...value.skills[0],skill_level:{...rating,level:null,status:'uncertain'}}]});
   expect((await cvApi.get(cv.id,'token',signal())).skills[0].skill_level?.status).toBe('uncertain');
-  for(const invalid of [{level:11},{level:2.5},{level:null},{status:'uncertain'},{source:'career'}]){
+  const decimal={...rating,level:5.5,next_step:{level:6,message:'Explain the trade-offs between approaches.'}};
+  response({...value,skills:[{...value.skills[0],skill_level:decimal}]});
+  expect((await cvApi.get(cv.id,'token',signal())).skills[0].skill_level).toEqual(decimal);
+  for(const invalid of [{level:11},{level:0.5},{level:10.5},{level:'5'},{level:null},{status:'uncertain'},{source:'career'},{next_step:{level:6}},{next_step:{level:6.5,message:'Explain more.'}},{next_step:'Explain more.'}]){
    response({...value,skills:[{...value.skills[0],skill_level:{...rating,...invalid}}]});
    await expect(cvApi.get(cv.id,'token',signal())).rejects.toThrow('incomplete response');
   }

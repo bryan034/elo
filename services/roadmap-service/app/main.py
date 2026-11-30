@@ -1,6 +1,7 @@
 """One saved adviser conversation with proposed and active plans beside it."""
 import asyncio
 import copy
+import logging
 from contextlib import asynccontextmanager
 from datetime import datetime,timezone
 from uuid import uuid5,NAMESPACE_URL
@@ -12,6 +13,7 @@ from app.planning.chat import chat_turn
 from app.planning.generator import PLANNING_SECONDS
 from app.planning.outlines import accept_outline, prepare_outline
 from app.planning.retired_settings import remove_retired_settings
+from app.planning.practice import practice_digest,practice_totals
 from app.planning.routes import register_planner
 from app.planning.state import planner_state,retry_body
 from app.planning.state import plan_review, planning_source_changed
@@ -97,6 +99,20 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         else:raise Problem('This kind of request is no longer supported. Start it again from the roadmap page.',409,'operation_retired')
         return row
 
+    async def sync_saved_practice(account,row,assessment_before_workspace):
+        if assessment_before_workspace.get('ready') is not True or assessment_before_workspace.get('availability')=='unavailable' or 'practice_digest' not in assessment_before_workspace:return assessment_before_workspace
+        skills=practice_totals(planner_state(row)['active'])
+        expected_digest=assessment_before_workspace['practice_digest']
+        if practice_digest(skills)==expected_digest:return assessment_before_workspace
+        try:
+            await app.state.upstream.write('assessment','/internal/v1/assessments/skill-practice',account['token'],{'expected_digest':expected_digest,'skills':skills})
+        except Problem as error:
+            if error.status in (401,403):raise
+            logging.getLogger('uvicorn.error').warning('Could not confirm skill practice update: %s',error.code)
+            return assessment_before_workspace
+        refreshed=await context(account,tolerate_unavailable=True)
+        return assessment_before_workspace if refreshed.get('availability')=='unavailable' else refreshed
+
     def visible(row,source,time_zone=None):
         return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
             'assessment':row.get('assessment'),'operation':operation_view(row),'context':{k:v for k,v in source.items() if k!='evidence'},
@@ -105,9 +121,10 @@ def create_app(store=None,upstream=None,model=None,clock=None):
 
     @app.get('/api/v1/roadmaps/workspace',response_model=Workspace)
     async def workspace(request:Request,time_zone:str|None=None,account=Depends(authenticated)):
+        source=await context(account,tolerate_unavailable=True)
         row=await thread(app.state.store.load,account['id'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return visible(row,await context(account,tolerate_unavailable=True),time_zone)
+        return visible(row,await sync_saved_practice(account,row,source),time_zone)
     @app.get('/api/v1/roadmaps/progress',response_model=OperationAccepted)
     async def progress(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.progress,account['id'])
@@ -138,7 +155,9 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         prior=next((r for r in row['receipts'] if r['id']==key),None)
         if prior:
             if prior['hash']!=fingerprint:raise Problem('This request key was used for a different change.')
-            return visible(row,await context(account,tolerate_unavailable=True))
+            source=await context(account,tolerate_unavailable=True)
+            row=await thread(app.state.store.load,account['id'])
+            return visible(row,await sync_saved_practice(account,row,source))
         if row.get('pending'):raise Problem('Wait for the current adviser response before applying a change.')
         if row['version']!=body.expected_version:raise Problem('Your plan changed in another session. Reload before applying the change.')
         if len(row['receipts'])>=1000:raise Problem('This workspace reached its retained-operation capacity.',413,'workspace_capacity')
@@ -157,7 +176,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             accepted['request_hash']=fingerprint
             updated['planner']['active']=await thread(app.state.store.save_result,account['id'],accepted)
         saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
-        return visible(saved,fresh)
+        return visible(saved,await sync_saved_practice(fresh_account,saved,fresh))
 
     register_planner(app,context,mutate,worker)
 

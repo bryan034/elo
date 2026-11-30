@@ -17,6 +17,10 @@ def elo_turn(text, evidence=None, level=None):
     return {'role': 'elo', 'text': text, 'evidence': evidence, 'level': level, 'created_at': stamp()}
 
 
+def _level(value):
+    return 'not rated' if value is None else f'{value:g}'
+
+
 def model_conversation(turns, message):
     """The newest saved turns plus the person's new message, with saved evidence and level checks spelled out."""
     def spoken(turn):
@@ -24,8 +28,8 @@ def model_conversation(turns, message):
         if turn.get('evidence'):
             text += "\nSaved to the person's Skills Profile: " + turn['evidence']
         if turn.get('level'):
-            text = ('elo re-judged this skill with what the person said: level ' + str(turn['level']['before'] or 'not rated')
-                    + ' -> ' + str(turn['level']['after'] or 'not rated') + '. ' + text)
+            text = ('elo re-judged this skill with what the person said: level '
+                    f"{_level(turn['level']['before'])} -> {_level(turn['level']['after'])}. {text}")
         return {'role': turn['role'], 'text': text}
     return [spoken(turn) for turn in turns[-(MODEL_TURNS - 1):]] + [{'role': 'person', 'text': message}]
 

@@ -18,6 +18,10 @@ class CarryChoice(Contract):
 class ReviewCarryover(Mutation):
     decisions:list[CarryChoice]=Field(min_length=1,max_length=60)
 
+class SkillGain(Contract):
+    skill:Title=Field(description='A name from skills, copied exactly.')
+    points:float=Field(strict=True,ge=0.01,le=1.0,description='How much completing the task raises the level of this skill on the 1-10 scale.')
+
 class WeekTask(Contract):
     """What to do and for how long. The service chooses the dates and times."""
     key:Key
@@ -31,7 +35,7 @@ class WeekTask(Contract):
     duration_minutes:int=Field(strict=True,ge=5,le=1200)
     kind:Literal['study','diagnostic']='study'
     gap_id:Key|None=None
-
+    skill_gains:list[SkillGain]=Field(default_factory=list,max_length=4,description='The skills a study task improves and by how much. Empty for a diagnostic.')
 
 class CarryDecision(Contract):
     task_id:Key
