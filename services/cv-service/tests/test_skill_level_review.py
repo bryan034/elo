@@ -1,7 +1,9 @@
 """Review-time skill levels: rated by the model per skill, including skipped topics, from conclusive evidence."""
+import asyncio
 import time
 import pytest
 from elo_shared.competence_scale import SCALE_VERSION
+from app.conversation import interview
 from app.domain.service import detail
 from app.domain.skill_levels import apply_skill_level_reviews, coverage, pending_sources, ratable, rating_failure, rating_ready, review_source, validate_level_review
 from tests.test_cv_interview import send, start_two_topics
@@ -137,6 +139,40 @@ class Rater:
             for source in context['sources'] for skill in source['skills']]}, METADATA
 
 
+def test_overlapping_skill_ratings_grade_each_source_once(harness, monkeypatch):
+    _, app, *_ = harness
+    cv, chat, provider = start_two_topics(harness)
+    provider.rate_skill_levels = rater = Rater()
+    service = app.state.conversations
+    conversation = service.get('owner-a', chat['id'])
+    conversation['interview_memory']['status'] = 'reviewed_with_gaps'
+    run_in_threadpool = interview.run_in_threadpool
+
+    async def concurrent_ratings():
+        entered = asyncio.Event()
+        release = asyncio.Event()
+
+        async def delay_first_rating(operation, *args, **kwargs):
+            if operation == service.rate_skill_levels and not entered.is_set():
+                entered.set()
+                await release.wait()
+            return await run_in_threadpool(operation, *args, **kwargs)
+
+        monkeypatch.setattr(interview, 'run_in_threadpool', delay_first_rating)
+        owner = {'id': 'owner-a'}
+        publishing = asyncio.create_task(interview.InterviewHarness(service).rate_skill_levels(owner, conversation))
+        await asyncio.wait_for(entered.wait(), timeout=5)
+        reading = asyncio.create_task(interview.InterviewHarness(service).rate_skill_levels(owner, conversation))
+        await asyncio.sleep(0)
+        release.set()
+        await asyncio.gather(publishing, reading)
+
+    asyncio.run(concurrent_ratings())
+    stored = service.cv.get('owner-a', cv['id'])
+    assert len(stored['skill_level_reviews']) == 2
+    assert len(rater.calls) == 1
+
+
 def test_skipped_topics_are_rated_from_the_cv(harness):
     client, app, *_ = harness
     cv, chat, provider = start_two_topics(harness)
@@ -166,8 +202,6 @@ def test_skipped_topics_are_rated_from_the_cv(harness):
 
 
 def test_rating_failure_never_loses_the_turn(harness):
-    import asyncio
-    from app.conversation.interview import InterviewHarness
     client, app, *_ = harness
     cv, chat, provider = start_two_topics(harness)
     provider.rate_skill_levels = rater = Rater(fail=True)
@@ -179,7 +213,7 @@ def test_rating_failure_never_loses_the_turn(harness):
     assert coverage(detail(stored)['items'])['share'] >= 0.9
     assert pending_sources(stored, detail(stored)['items'])
     conversation = app.state.conversations.get('owner-a', chat['id'])
-    asyncio.run(InterviewHarness(app.state.conversations).rate_skill_levels({'id': 'owner-a'}, conversation))
+    asyncio.run(interview.InterviewHarness(app.state.conversations).rate_skill_levels({'id': 'owner-a'}, conversation))
     assert len(rater.calls) == 1
 
 
