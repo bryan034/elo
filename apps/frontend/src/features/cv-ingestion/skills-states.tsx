@@ -2,7 +2,9 @@
 import Link from 'next/link';
 import {useEffect, useState, type ReactNode} from 'react';
 import {cvApi} from '@/lib/api/cv';
-import type {InterviewTopic} from './types';
+import type {InterviewProgress, InterviewTopic} from './types';
+
+type InterviewStatus = InterviewProgress['status'];
 import { Icon } from '@/components/ui/icon';
 import { formatDate } from '@/lib/format';
 import { useComparison } from '@/features/assessment/comparison';
@@ -81,7 +83,7 @@ export function ReviewComplete({cv}: {cv: CvDetail | null}) {
 }
 
 export function useReviewTopics(token: string | undefined, cvId: string | null, version: string) {
- const [state, setState] = useState<{key: string; topics: InterviewTopic[] | null; failed: boolean} | null>(null);
+ const [state, setState] = useState<{key: string; topics: InterviewTopic[] | null; status: InterviewStatus | null; failed: boolean} | null>(null);
  const key = `${cvId}:${version}`;
  useEffect(() => {
   if (!token || !cvId) return;
@@ -90,9 +92,9 @@ export function useReviewTopics(token: string | undefined, cvId: string | null, 
    try {
     const {conversations} = await cvApi.conversations(cvId, token, controller.signal);
     const current = [...conversations].sort((a, b) => Number(a.read_only) - Number(b.read_only) || b.updated_at.localeCompare(a.updated_at))[0];
-    const topics = current ? (await cvApi.conversation(current.id, token, controller.signal)).interview?.topics ?? null : null;
-    if (!controller.signal.aborted) setState({key, topics, failed: false});
-   } catch { if (!controller.signal.aborted) setState({key, topics: null, failed: true}); }
+    const interview = current ? (await cvApi.conversation(current.id, token, controller.signal)).interview ?? null : null;
+    if (!controller.signal.aborted) setState({key, topics: interview?.topics ?? null, status: interview?.status ?? null, failed: false});
+   } catch { if (!controller.signal.aborted) setState({key, topics: null, status: null, failed: true}); }
   })();
   return () => controller.abort();
  }, [token, cvId, key]);
@@ -101,8 +103,35 @@ export function useReviewTopics(token: string | undefined, cvId: string | null, 
 
 const lockIcon = <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3"/></svg>;
 
+const coveredTopic = (status: string) => ['reviewed', 'reviewed_with_gaps', 'deferred'].includes(status);
+
+export function reviewFinishing(review: {topics: InterviewTopic[] | null; status: InterviewStatus | null} | null) {
+ if (!review) return false;
+ if (review.status === 'reviewed' || review.status === 'reviewed_with_gaps') return true;
+ return Boolean(review.topics?.length && review.topics.every(topic => coveredTopic(topic.status)));
+}
+
+export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}) {
+ const [slow, setSlow] = useState(false);
+ useEffect(() => { const timer = setTimeout(() => setSlow(true), 30000); return () => clearTimeout(timer); }, []);
+ return <section className="card skills-run-card" aria-labelledby="skills-finishing-title" aria-busy="true">
+  <div className="skills-run-file">
+   <Icon name="doc"/>
+   <div><h2 id="skills-finishing-title">{cv.display_name ?? cv.file_name}</h2><p>Every topic is reviewed or skipped</p></div>
+  </div>
+  <div className="skills-run-body">
+   <div className="skills-run-meter">
+    <div><p id="skills-finishing-label">Finishing your review</p><p className="skills-run-percent"><span>In progress</span></p></div>
+    <div className="skills-run-track is-indeterminate" role="progressbar" aria-labelledby="skills-finishing-label" aria-valuemin={0} aria-valuemax={100} aria-valuetext="In progress"><span style={{width: '35%'}}/></div>
+   </div>
+   <p role="status" className="skills-run-note">{slow ? 'This is taking longer than usual. An answer may still need attention in your review.' : 'elo is applying your answers and using your CV as written for skipped topics. Your skills will appear here in a moment.'}</p>
+   {slow && <button type="button" className="btn ghost sm" onClick={review}>Open review</button>}
+  </div>
+ </section>;
+}
+
 export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingCv, pending, upload, chat}: {cv: CvDetail; topics: InterviewTopic[] | null; goalRole?: string; review: () => void; saveCv: () => void; savingCv: boolean; pending: boolean; upload: () => void; chat: () => void}) {
- const covered = (status: string) => ['reviewed', 'reviewed_with_gaps', 'deferred'].includes(status);
+ const covered = coveredTopic;
  const list = topics ?? [];
  const done = list.filter(topic => covered(topic.status)).length;
  const skipped = list.filter(topic => topic.status === 'deferred').length;

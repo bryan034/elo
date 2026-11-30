@@ -51,15 +51,14 @@ describe('saved CV conversation', () => {
   expect(screen.getByText('My original contribution is saved.')).toBeVisible();
   expect(screen.queryByRole('button',{name:'Skip and continue'})).not.toBeInTheDocument();
  });
- it('hides insufficient-evidence estimates in restored conversations from older servers', async () => {
+ it('does not show skill estimates during the CV review', async () => {
   vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({purpose:'skills_profile',interview:{status:'reviewing',reviewed_items:0,total_items:1,topics:[],estimates:[
    {item_id:'project-one',skill_name:'Python',level:'guided_application',explanation:'Used personally with guidance.',evidence_refs:['internal-ref']},
    {item_id:'project-one',skill_name:'SQL',level:'insufficient_evidence',explanation:'Internal missing-field diagnostic.',evidence_refs:['internal-ref']},
   ]},messages:[message('m1','Which part of the pipeline did you implement?')]}));
   render(<CvConversationPanel {...props()} purpose="skills_profile"/>);
   await screen.findByText('Which part of the pipeline did you implement?');
-  expect(screen.getByText(/Python · .* · guided application/)).toBeVisible();
-  expect(screen.queryByText(/insufficient evidence|Internal missing-field diagnostic|SQL ·/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Python ·|SQL ·|Used personally with guidance|Internal missing-field diagnostic|practical proficiency/)).not.toBeInTheDocument();
  });
  it('renders the cleaned assistant reply and preserves the user transcript', async () => {
   const source='12b476847583f093b7e8aaf5dac8d5d5';
