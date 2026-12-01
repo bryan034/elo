@@ -27,6 +27,12 @@ The gateway forwards `/api/v1/socials/` to the pilot service with the same brows
 
 The active gateway also forwards `/api/v1/dashboard` to the stateless dashboard service on the private backend network, with a 60-second upstream timeout. The dashboard validates the owner session and reads Roadmap and Assessment through their APIs.
 
+Profile billing status, Checkout and portal requests use the same browser
+session translation and a 4 KiB body limit. The billing bucket allows 60 requests
+per minute per IP with a burst of 10. `/api/v1/profile/billing/webhook` accepts
+up to 256 KiB and forwards `Stripe-Signature` to Profile. The gateway strips
+session cookies and bearer credentials on that route.
+
 ## Browser session boundary
 
 Profile sets `elo_session=<public marker>.<server credential>` with HttpOnly,

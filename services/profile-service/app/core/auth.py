@@ -55,11 +55,15 @@ def verify_google(credential, audience, nonce):
         raise HTTPException(401, 'Google sign-in expired or invalid. Start again.') from exc
 
 
-def current_owner(request: FastAPIRequest,
-                  credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> str:
+def current_account(request: FastAPIRequest,
+                    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> dict:
     if credentials is None:
         raise HTTPException(401, 'Sign in to access your profile.')
     accounts = getattr(request.app.state, 'accounts', None)
     if accounts is None:
         raise HTTPException(503, 'Account storage unavailable. Please retry.')
-    return accounts.session(credentials.credentials, request.app.state.auth_settings)['owner']
+    return accounts.session(credentials.credentials, request.app.state.auth_settings)
+
+
+def current_owner(account: Annotated[dict, Depends(current_account)]) -> str:
+    return account['owner']

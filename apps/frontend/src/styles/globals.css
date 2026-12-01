@@ -409,4 +409,15 @@ h2, h3{font-family:var(--font-heading);letter-spacing:-.02em}
 .premium-dialog h2{margin:0;font-size:18px;font-weight:600}
 .premium-dialog p:not(.premium-dialog-tag){margin:10px 0 0;font-size:14px;line-height:1.5}
 .premium-dialog .small{color:var(--mute);font-size:13px}
-.premium-dialog-actions{display:flex;justify-content:flex-end;margin-top:20px}
+.premium-dialog-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:20px}
+
+.billing-card{max-width:680px;display:grid;gap:16px}
+.billing-card p,.billing-card h2,.billing-card h3{margin:0}
+.billing-plan-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.billing-upgrade{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:12px;justify-items:start}
+.billing-benefits{width:100%;margin:0}
+.billing-benefits div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
+.billing-benefits dt{font-weight:600}
+.billing-benefits dd{margin:0;color:var(--mute)}
+.billing-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:480px){.billing-benefits div{grid-template-columns:1fr;gap:2px}}

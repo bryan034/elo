@@ -180,6 +180,62 @@ Sign-out/account changes clear other tabs, which require explicit sign-in. Deplo
 not a complete public production hosting configuration. School lookups still need
 no API key or download.
 
+## Stripe Premium billing
+
+Use a Stripe sandbox and a separate Elo database to try the full flow. Leave
+all four `STRIPE_*` values blank to run Elo with billing disabled.
+
+1. In Stripe, create an elo Premium product with a positive, fixed recurring
+   Price. Choose the amount, currency and billing interval in Stripe. Enable
+   card payments for Checkout.
+2. Enable the Stripe customer portal. Allow payment method updates, invoice
+   history and cancellation. Keep subscription and quantity changes disabled
+   for the single Premium plan. [Configure the Stripe customer portal](https://docs.stripe.com/customer-management/configure-portal)
+3. For local development, run the Stripe CLI in the same sandbox and keep it
+   listening while you test. [Install the Stripe CLI](https://docs.stripe.com/stripe-cli)
+
+   ```sh
+   stripe listen \
+     --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.paused,customer.subscription.resumed,invoice.paid,invoice.payment_failed \
+     --forward-to http://127.0.0.1:8080/api/v1/profile/billing/webhook
+   ```
+
+4. Set these values in your private `infrastructure/docker/.env`.
+
+   | Variable | Value |
+   |---|---|
+   | `STRIPE_SECRET_KEY` | API secret key from the same sandbox as the Price. |
+   | `STRIPE_WEBHOOK_SECRET` | Signing secret printed by `stripe listen`. |
+   | `STRIPE_PREMIUM_PRICE_ID` | Recurring Price ID beginning with `price_`. |
+   | `STRIPE_APP_ORIGIN` | The exact browser origin, such as `http://127.0.0.1:8080`. Use the configured gateway port. |
+
+5. Build and recreate Profile and the frontend. Reload the gateway to apply its
+   new billing routes. With the rest of the stack running, use your usual Compose
+   command. For the development override use:
+
+   ```sh
+   source infrastructure/docker/dev-shell.sh
+   dc up -d --build profile-service frontend
+   dc restart gateway
+   ```
+
+6. Sign in to a Free account and open **My profile**, then **Plan and billing**.
+   Complete Stripe Checkout with test card `4242 4242 4242 4242`, any future
+   expiration date and any three-digit CVC. Confirm that the plan shows
+   **Premium**. Open **Manage billing**, cancel the subscription and verify that
+   Free access returns when cancellation takes effect. [Stripe test payment methods](https://docs.stripe.com/testing)
+
+For production, use the live API key, live recurring Price and public HTTPS
+origin. In Stripe Workbench create a snapshot webhook for events from your
+account. Subscribe to the same events as the CLI command and use the public
+`/api/v1/profile/billing/webhook` endpoint. Set `STRIPE_WEBHOOK_SECRET` to that
+endpoint's signing secret. Configure the live customer portal separately.
+[Register a Stripe webhook endpoint](https://docs.stripe.com/webhooks#register-webhook-endpoint)
+
+Profile sends purchasers' verified email addresses to Stripe for Checkout and
+billing. Stripe hosts the payment form and stores payment details. Use Stripe
+to manage refunds and end the subscription when access should end.
+
 ## Career goal and CV confirmation
 
 Career supports temporary text/URL/PDF/DOCX/TXT previews without model calls or persisted raw sources. Explicit JD extraction and conversational discovery use the configured model and separate public-research provider and save structured canonical goals/research. The current goal and chat appear at `/career-goal`; successful goal saves are automatic, while a new JD preserves the old goal until validated replacement. Provider failures retain saved progress. See the [Career service](../services/career-service/README.md).
@@ -449,7 +505,7 @@ For Career interpretation/research, configure `AI_ENABLED` and an OpenRouter key
 
 With the development override (`dc`), workspace pages (except the full-screen CV review and Career chat) show a **Development** strip with the signed-in account's plan (**Free** or **Premium**), a **Switch to …** button and a **Start afresh** button.
 
-**Switch to …** calls `PUT /api/v1/profile/dev/account-type` with `{"account_type": "free" | "premium"}` on the signed-in account and reloads the page. Career, CV and Roadmap read the plan from the session on every request, so the new plan's limits apply at once. Existing data is kept: switching a Premium account with several CVs back to Free keeps those CVs and applies the calendar-month allowance to new uploads.
+**Switch to …** calls `PUT /api/v1/profile/dev/account-type` with `{"account_type": "free" | "premium"}` to change the signed-in account's manual grant and reload the page. Active Stripe subscriptions continue to grant Premium. Career, CV and Roadmap read the effective plan from the session on every request. Switching back to Free keeps existing CVs and applies the calendar-month allowance to new uploads.
 
 **Start afresh**, after confirmation, calls `POST /api/v1/<prefix>/dev/reset` on the Career, CV, Assessment, Roadmap, Jobs and Profile services. These delete the signed-in account's goal and chats, CVs and uploaded files, assessments, roadmaps, job applications, and manual skills, which also frees a Free account's one career goal, one CV and one roadmap outline so they can be tried again. The browser also forgets its pending career-goal extraction and remembered job-apply visits. The account, plan, session, onboarding answers and shared job postings stay. The routes exist only when `APP_ENV=development` (set by `compose.dev.yaml`), are not in the OpenAPI contracts, and return 404 otherwise. In-flight background work is not cancelled.
 

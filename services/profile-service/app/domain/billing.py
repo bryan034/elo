@@ -1,0 +1,22 @@
+from dataclasses import dataclass
+from typing import Literal
+
+from elo_shared.plans import AccountType, account_type
+
+SubscriptionState = Literal['none', 'active', 'incomplete', 'payment_required']
+
+
+@dataclass(frozen=True)
+class CheckoutAttempt:
+    key: str
+    started_at: int
+    price_id: str
+    return_url: str
+    session_id: str | None = None
+
+
+def effective_account_type(account: dict, livemode: bool | None) -> AccountType:
+    billing = account.get('billing', {})
+    if billing.get('subscription_state') == 'active' and (livemode is None or billing.get('livemode') is livemode):
+        return 'premium'
+    return account_type(account)

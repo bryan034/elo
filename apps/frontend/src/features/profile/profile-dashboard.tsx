@@ -48,7 +48,7 @@ export function ProfileDashboard() {
       </section>}
     </div>
     <div className="profile-preferences-link"><span>Your study schedule lives in the Roadmap planner.</span><Link className="text-link" href="/roadmap">Planning preferences</Link></div>
-    <section className="card pad" aria-label="Account settings"><h2>Account settings</h2><Link className="btn ghost" href="/forgot-password">Change password</Link><p className="small">Use an emailed verification code to reset your password.</p><p>Account deletion and data export are not available yet.</p></section>
+    <section className="card pad" aria-label="Account settings"><h2>Account settings</h2><Link className="btn ghost" href="/profile/billing">Plan and billing</Link>{' '}<Link className="btn ghost" href="/forgot-password">Change password</Link><p className="small">Use an emailed verification code to reset your password.</p><p>Account deletion and data export are not available yet.</p></section>
     {developmentToolsEnabled && <section className="profile-development" aria-label="Development tools"><div><span className="chip">Development</span><h3>Walk through the welcome experience.</h3><p>Preview every question again. Preview answers won’t change your saved profile.</p></div><Link className="btn ghost" href="/onboarding/preview">Preview onboarding</Link></section>}
   </section>;
 }

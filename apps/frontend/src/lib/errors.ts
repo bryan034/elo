@@ -19,7 +19,7 @@ const FRIENDLY_CODES: Record<string, string> = {
  result_capacity: 'elo couldn’t finish this step. Try again.',
  storage: 'Your work is saved, but elo couldn’t load it just now. Try again.',
  upstream: 'Part of elo isn’t responding right now. Try again in a moment.',
- [PREMIUM_REQUIRED]: 'This is part of elo Premium. Upgrades are coming soon.',
+ [PREMIUM_REQUIRED]: 'This is part of elo Premium.',
 };
 
 const TECHNICAL = [/source-scoped/i, /schema/i, /validation failed/i, /traceback/i, /unexpected token/i, /json/i, /interpretation is unavailable/i, /^\s*\d{3}\b/];

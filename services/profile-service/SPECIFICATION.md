@@ -4,6 +4,37 @@ P01–P16 and C07 account declaration endpoints are implemented. Jira acceptance
 truth. The [README](README.md) lists available endpoints, and the
 [OpenAPI contract](../../contracts/api/profile.yaml) defines request/response fields.
 
+## Premium subscriptions
+
+Stripe owns recurring billing. Profile owns the subscription state that Elo uses
+for access. A verified account starts one subscription through Stripe Checkout
+for the server-configured Price. Profile binds the Stripe Customer ID to the
+account UUID before creating a Checkout Session. Checkout tags the subscription
+with that UUID and the chosen Price ID. Existing subscriptions retain that Price
+when you change the configured Price for new checkouts.
+
+The optional `accounts.billing` object stores the Customer ID, Stripe mode,
+subscription state and revision, and the latest checkout attempt. Concurrent
+requests reuse the open Stripe session or its idempotency key. Profile saves the
+Stripe session ID before returning its link. After five minutes Profile can
+replace a reservation whose link was never returned, and the old request can no
+longer publish its link. Existing account records need no migration.
+
+Signed webhook events and authenticated visits to Plan and billing fetch the
+current Stripe subscriptions for that customer. Profile checks customer,
+account metadata and Price before granting access. Revision checks prevent a
+slower read from overwriting a newer update. A repeat or delayed webhook reads
+current Stripe state again. Stripe can retry after a temporary failure. The
+Checkout return URL shows progress and sends the user back to Plan and billing.
+
+An `active` subscription grants Premium. When a customer schedules cancellation
+at the end of a period, Premium continues while Stripe reports `active`. When
+Stripe reports an incomplete, past-due, unpaid, paused or ended subscription,
+the Stripe grant is inactive. A pending or unpaid subscription blocks new
+checkouts until the user resolves or ends it. Each account keeps its existing
+manual `account_type` grant independently. Ordinary session reads use MongoDB,
+so other Elo services do not call Stripe.
+
 ## Manual capabilities — C07
 
 - The logical `users` authority is the existing `accounts` record. Its server-owned

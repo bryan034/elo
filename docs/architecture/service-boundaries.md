@@ -2,7 +2,7 @@
 
 | Service | Story groups | Owned data |
 |---|---|---|
-| Profile | P01-P16; C07 manual declarations | Existing accounts/email verification/revocable sessions, canonical onboarding and education, declared deadline/capacity/temporary availability, profile versions; account-embedded manual capability declarations and their own revision |
+| Profile | P01-P16; C07 manual declarations; Premium billing | Accounts, email verification, revocable sessions, the Stripe customer link and Premium access, canonical onboarding and education, planning preferences, profile versions and manual capability declarations |
 | CV | C01-C09, with C07 composition | Saved CVs, ingestion state, the latest extraction graph state per CV, extracted facts/skills and bounded evidence, CV-specific correction/removal overlays, clarification questions/answers, processing operations, explicit saved-CV selection and private resumable CV conversations |
 | Career | J01–J13; G01–G07; SCRUM-282/310 | Canonical career_goals, one career_state workspace and CV confirmation stamp, public interview/opportunity research, workflow checkpoints and read-only assessment input exports; raw JD text stays transient |
 | Assessment | G01–G07 | Private immutable skill_gap_analyses, captured evidence/version vectors, comparison checkpoints, current result and skill points from completed Roadmap tasks |
@@ -39,6 +39,10 @@ Browser authentication uses Profile-issued HttpOnly cookies. The gateway require
 the matching public tab marker and browser custom header, then supplies the existing
 owner bearer to private services. Services continue to validate that bearer through
 Profile; no service reads another service's session collection.
+
+Profile calls Stripe for Checkout, the customer portal and subscription status.
+Stripe delivers signed webhooks through the gateway. Career, CV and Roadmap
+continue to read the effective plan through the Profile session API.
 
 Records are read through APIs, never another service's collections. Public endpoints
 verify ownership. Current CV/Profile calls forward the revocable owner bearer and

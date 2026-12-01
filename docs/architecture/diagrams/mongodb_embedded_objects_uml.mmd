@@ -1,6 +1,24 @@
 classDiagram
 direction TB
 
+class StripeBilling {
+    +String customer_id
+    +Boolean livemode
+    +String subscription_state
+    +Integer revision
+    +CheckoutAttempt checkout?
+}
+
+class CheckoutAttempt {
+    +String key [idempotency key]
+    +Integer started_at [epoch seconds]
+    +String price_id
+    +String return_url
+    +String session_id?
+}
+
+StripeBilling *-- CheckoutAttempt
+
 class CvSkill {
     +SkillLevelInfo skill_level?
     +String skill_id [legacy source key]

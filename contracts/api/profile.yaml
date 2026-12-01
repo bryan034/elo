@@ -1131,6 +1131,181 @@
         ]
       }
     },
+    "/api/v1/profile/billing": {
+      "get": {
+        "tags": [
+          "Premium billing"
+        ],
+        "summary": "Billing Status",
+        "operationId": "billing_status_api_v1_profile_billing_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "429": {
+            "description": "Too many billing requests. Wait before retrying."
+          },
+          "503": {
+            "description": "Stripe billing or account storage is unavailable."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/billing/checkout": {
+      "post": {
+        "tags": [
+          "Premium billing"
+        ],
+        "summary": "Billing Checkout",
+        "operationId": "billing_checkout_api_v1_profile_billing_checkout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "429": {
+            "description": "Too many billing requests. Wait before retrying."
+          },
+          "503": {
+            "description": "Stripe billing or account storage is unavailable."
+          },
+          "409": {
+            "description": "This account cannot start this billing session."
+          },
+          "413": {
+            "description": "Billing request exceeds 4 KiB."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/billing/portal": {
+      "post": {
+        "tags": [
+          "Premium billing"
+        ],
+        "summary": "Billing Portal",
+        "operationId": "billing_portal_api_v1_profile_billing_portal_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "429": {
+            "description": "Too many billing requests. Wait before retrying."
+          },
+          "503": {
+            "description": "Stripe billing or account storage is unavailable."
+          },
+          "409": {
+            "description": "This account cannot start this billing session."
+          },
+          "413": {
+            "description": "Billing request exceeds 4 KiB."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/profile/billing/webhook": {
+      "post": {
+        "tags": [
+          "Premium billing"
+        ],
+        "summary": "Stripe Webhook",
+        "operationId": "stripe_webhook_api_v1_profile_billing_webhook_post",
+        "parameters": [
+          {
+            "name": "Stripe-Signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stripe-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Done"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid Stripe signature or webhook event."
+          },
+          "413": {
+            "description": "Stripe webhook exceeds 256 KiB."
+          },
+          "503": {
+            "description": "Stripe billing or account storage is unavailable. Retry delivery."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/profile/capabilities": {
       "get": {
         "tags": [
@@ -1735,6 +1910,57 @@
           "generation"
         ],
         "title": "Begin"
+      },
+      "BillingRedirect": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "title": "BillingRedirect"
+      },
+      "BillingView": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "account_type": {
+            "type": "string",
+            "enum": [
+              "free",
+              "premium"
+            ],
+            "title": "Account Type"
+          },
+          "subscription_state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "active",
+              "incomplete",
+              "payment_required"
+            ],
+            "title": "Subscription State"
+          },
+          "can_manage": {
+            "type": "boolean",
+            "title": "Can Manage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "account_type",
+          "subscription_state",
+          "can_manage"
+        ],
+        "title": "BillingView"
       },
       "CapabilityAttachment": {
         "properties": {

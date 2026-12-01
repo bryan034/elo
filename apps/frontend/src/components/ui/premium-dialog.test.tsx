@@ -3,7 +3,7 @@ import {expect,it,vi} from 'vitest';
 import {PremiumDialog} from './premium-dialog';
 import {openPremium} from '@/lib/api/premium';
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({account:null})}));
-it('names the blocked feature, makes no request and returns focus when closed',()=>{
+it('links to billing, makes no payment request and returns focus when closed',()=>{
  const fetch=vi.fn();vi.stubGlobal('fetch',fetch);
  render(<><button>Upload CV</button><PremiumDialog/></>);
  expect(screen.queryByRole('dialog')).toBeNull();
@@ -11,9 +11,13 @@ it('names the blocked feature, makes no request and returns focus when closed',(
  act(()=>openPremium('cv'));
  const dialog=screen.getByRole('dialog',{name:'Re-uploading a saved CV file'});
  expect(dialog).toHaveAttribute('aria-modal','true');
- expect(dialog).toHaveTextContent('Re-uploading a saved CV file is part of elo Premium. Upgrades are coming soon.');
+ expect(dialog).toHaveTextContent('Re-uploading a saved CV file is part of elo Premium.');
+ const billing=screen.getByRole('link',{name:'View Premium plan'});
+ expect(billing).toHaveAttribute('href','/profile/billing');
  expect(screen.getAllByRole('button').filter(button=>dialog.contains(button)).map(button=>button.textContent)).toEqual(['Close']);
  expect(screen.getByRole('button',{name:'Close'})).toHaveFocus();
+ fireEvent.keyDown(dialog,{key:'Tab'});expect(billing).toHaveFocus();
+ fireEvent.keyDown(dialog,{key:'Tab'});expect(screen.getByRole('button',{name:'Close'})).toHaveFocus();
  fireEvent.click(screen.getByRole('button',{name:'Close'}));
  expect(screen.queryByRole('dialog')).toBeNull();expect(trigger).toHaveFocus();
  act(()=>openPremium('roadmap'));

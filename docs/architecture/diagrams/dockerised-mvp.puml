@@ -16,6 +16,7 @@ cloud "Model APIs\nOpenAI Python SDK; OpenRouter defaults\nIndependent service s
 cloud "Public research\nOpenRouter native web search\nGPT-6 Luna via OpenAI only" as Research
 cloud "Live employer job boards\nGreenhouse / Lever / Ashby" as Boards
 cloud "Google sign-in (optional)\nSMTP email provider" as Identity
+cloud "Stripe\nCheckout and customer portal" as Stripe
 
 node "Docker Compose — elo-profile" {
   node "NGINX gateway\n127.0.0.1:${GATEWAY_PORT:-8080}\nJoins web and backend networks" as Gateway
@@ -23,7 +24,7 @@ node "Docker Compose — elo-profile" {
     node "Next.js frontend\nReact / TypeScript\nPage routes and assets" as Web
   }
   package "backend network — service-to-service HTTP" {
-    node "Profile\n/api/v1/profile\nAccounts, background and declarations" as Profile
+    node "Profile\n/api/v1/profile\nAccounts, Premium access, background and declarations" as Profile
     node "CV\n/api/v1/cv\nEvidence, extraction, review and conversations" as CV
     node "Career\n/api/v1/career\nCanonical goal, discovery and public research" as Career
     node "Assessment\n/api/v1/assessments\nImmutable versioned comparisons" as Assessment
@@ -49,6 +50,8 @@ node "Docker Compose — elo-profile" {
 }
 
 Browser --> Gateway : Pages, assets and /api/v1 requests
+Browser --> Stripe : Hosted Checkout and customer portal
+Stripe --> Gateway : Signed billing webhooks
 Gateway --> Web : Non-API routes
 Gateway --> Profile : /api/v1/profile
 Gateway --> CV : /api/v1/cv
@@ -77,6 +80,7 @@ Roadmap --> Models
 Career --> Research
 Jobs --> Boards
 Profile --> Identity
+Profile --> Stripe : Checkout, portal and subscriptions API
 
 legend bottom
   Source: compose.yaml, gateway/nginx.conf and service implementations.

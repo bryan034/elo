@@ -16,7 +16,7 @@ type Session = {
  completeAccess: (input: Credentials) => Promise<boolean>;
  verifyEmail: (code: string) => Promise<boolean>; resendVerification: () => Promise<void>;
  cancelAccess: () => void;
- signOut: () => void; retryLogout: () => void; reload: () => void; retrySession: () => Promise<void>; setProfile: (profile: Profile) => boolean;
+ signOut: () => void; retryLogout: () => void; reload: () => void; retrySession: () => Promise<void>; refreshSession: () => Promise<void>; setProfile: (profile: Profile) => boolean;
 };
 const Context = createContext<Session | null>(null);
 const SESSION = 'elo.session';
@@ -147,6 +147,10 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   return flight.promise;
  }, [clear, signOut, sessionError]);
  const retrySession = useCallback(() => validateSession(), [validateSession]);
+ const refreshSession = useCallback(async () => {
+  await validation.current?.promise;
+  await validateSession(false, false);
+ }, [validateSession]);
  useEffect(() => () => { validation.current?.controller.abort(); validation.current = null; }, []);
  useEffect(() => {
   function changed(event: StorageEvent) {
@@ -265,7 +269,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const timer = expiry === null ? undefined : window.setTimeout(() => { if (activeToken.current === token) signOut(); }, Math.max(0, expiry));
   return () => { clearInterval(poll); if (timer !== undefined) clearTimeout(timer); };
  }, [token, account, signOut, validateSession]);
- return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, retryLogout, reload, retrySession, setProfile: acceptProfile }}>{children}</Context.Provider>;
+ return <Context.Provider value={{ mode, googleEnabled, developmentToolsEnabled, verification, token, account, profile, categories, loading, configError, loadError, logoutError, sessionError, sessionChecking, beginAccess, completeAccess, verifyEmail, resendVerification, cancelAccess, signOut, retryLogout, reload, retrySession, refreshSession, setProfile: acceptProfile }}>{children}</Context.Provider>;
 }
 export function useProfile() {
  const session = useContext(Context); if (!session) throw new Error('ProfileProvider is required.'); return session;

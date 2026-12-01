@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { useProfile } from '@/features/profile/profile-provider';
 
@@ -19,6 +20,7 @@ export function PremiumDialog() {
  const premium = useProfile().account?.account_type === 'premium';
  const [open, setOpen] = useState<{ feature: PremiumFeature; premium: boolean } | null>(null);
  const close = useRef<HTMLButtonElement>(null);
+ const plans = useRef<HTMLAnchorElement>(null);
  const returnTo = useRef<HTMLElement | null>(null);
  useEffect(() => {
   const show = (event: Event) => {
@@ -37,12 +39,19 @@ export function PremiumDialog() {
  const copy = COPY[open.feature];
  return <div className="premium-dialog-veil" onClick={event => { if (event.target === event.currentTarget) dismiss(); }}>
   <div className="premium-dialog" role="dialog" aria-modal="true" aria-labelledby="premium-dialog-title" aria-describedby="premium-dialog-description"
-   onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); dismiss(); } else if (event.key === 'Tab') { event.preventDefault(); close.current?.focus(); } }}>
+   onKeyDown={event => {
+    if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
+    if (event.key === 'Tab') {
+     event.preventDefault();
+     if (document.activeElement === close.current) plans.current?.focus();
+     else close.current?.focus();
+    }
+   }}>
    <p className="premium-dialog-tag">Premium feature</p>
    <h2 id="premium-dialog-title">{copy.title}</h2>
-   <p id="premium-dialog-description">{copy.title} is part of elo Premium. Upgrades are coming soon.</p>
+   <p id="premium-dialog-description">{copy.title} is part of elo Premium.</p>
    <p className="small">{copy.free}</p>
-   <div className="premium-dialog-actions"><button ref={close} type="button" className="btn pri" onClick={dismiss}>Close</button></div>
+   <div className="premium-dialog-actions"><button ref={close} type="button" className="btn ghost" onClick={dismiss}>Close</button><Link ref={plans} href="/profile/billing" prefetch={false} className="btn pri" onClick={dismiss}>View Premium plan</Link></div>
   </div>
  </div>;
 }

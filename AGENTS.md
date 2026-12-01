@@ -16,7 +16,7 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 
 | Service (folder under `services/`) | API prefix | Database | Status | Owns |
 |---|---|---|---|---|
-| `profile-service` | `/api/v1/profile` | `elo_profile` | Live | Accounts, email/OTP, sessions, onboarding, background, planning defaults, manual skill declarations |
+| `profile-service` | `/api/v1/profile` | `elo_profile` | Live | Accounts, email/OTP, sessions, Stripe Premium access, onboarding, background, planning defaults, manual skill declarations |
 | `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs/uploads (volume `cv_uploads`), extraction, clarification, private CV conversations, CV selection |
 | `career-service` | `/api/v1/career` | `elo_career` | Live | Canonical goal + chat, JD extraction, public research, discovery, Opportunity Intelligence, CV confirmation stamp |
 | `assessment-service` | `/api/v1/assessments` | `elo_assessment` | Live | Immutable versioned skill-gap comparisons |

@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
-from elo_shared.plans import account_type
+from app.domain.billing import effective_account_type
 from app.core.mail import normalize_email
 from app.core.passwords import hasher, password_matches
 from app.core.security import digest, keyed, now
@@ -14,9 +14,10 @@ from app.repositories.password_reset import PasswordResetRepository
 
 
 class AccountRepository:
-    def __init__(self, database, mailer=None):
+    def __init__(self, database, mailer=None, *, billing_livemode: bool | None = None):
         self.accounts, self.flows, self.sessions = database.accounts, database.auth_flows, database.auth_sessions
         self.mailer = mailer
+        self.billing_livemode = billing_livemode
         self.verification = VerificationRepository(database)
         self.password_reset = PasswordResetRepository(database, self.verification)
         self.accounts.create_index('identity', unique=True)
@@ -252,7 +253,7 @@ class AccountRepository:
             raise HTTPException(401, 'Verify your email and sign in again.')
         if session.get('credential_hash') != account.get('password_hash'):
             raise HTTPException(401, 'Your password changed. Please sign in again.')
-        return {**account, 'account_type': account_type(account),
+        return {**account, 'account_type': effective_account_type(account, self.billing_livemode),
                 'expires_at': session['expires_at'].replace(tzinfo=now().tzinfo)}
 
     def logout(self, token):
