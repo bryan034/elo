@@ -11,7 +11,7 @@ from app.domain.review import MAPPING_VERSION
 from app.schemas.analysis import ResearchContext
 from app.workflows.opportunity.domain import public_opportunity
 
-POLICY='public-interview-brave-process-v4:answers'
+POLICY='public-interview-research-v5'
 FRESHNESS=timedelta(days=7)
 
 class ResearchStore:

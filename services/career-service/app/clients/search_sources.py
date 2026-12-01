@@ -1,16 +1,11 @@
-"""Bounded public web search: OpenRouter model-native search, Brave LLM Context fallback.
-
-Both backends return the same ResearchSource records.
-"""
+"""Bounded public web search through OpenRouter."""
 import asyncio
 import hashlib
 import html
 import json
-import logging
 import math
 import os
 import re
-import time
 from dataclasses import dataclass
 from types import SimpleNamespace
 from urllib.parse import urlsplit
@@ -19,10 +14,10 @@ from pydantic import SecretStr, ValidationError
 from elo_shared.model_sdk import completion_response, model_client, resolve_model_api_key
 from starlette.concurrency import run_in_threadpool
 from app.repositories.research_budget import active_budget, SEARCH_TOKENS, ResearchLimit
-from app.ai.usage import input_tokens, text_tokens
+from app.ai.usage import input_tokens
 from app.repositories.goals import GoalError,now
 from app.schemas.analysis import ResearchSource
-from app.ai.discovery_config import MAX_URLS_PER_QUERY, BRAVE_CONTEXT_TOKENS
+from app.ai.discovery_config import MAX_URLS_PER_QUERY
 from app.ai.metrics import observe_usage
 from app.clients.research import normalize_sources
 from app.schemas.discovery import DiscoverySource
@@ -31,11 +26,6 @@ from http import HTTPStatus
 SENTENCE_LOOKBACK = 160
 EXCERPT_LEAD = 100
 MAX_ERROR_EXCERPT = 600
-MAX_JSON_DEPTH = 8
-MAX_ORGANIZATION_NAME = 160
-MAX_MODEL_NAME = 160
-
-MAX_REJECTION_BYTES = 16 * 1024
 
 MAX_URLS_LIMIT=6
 
@@ -45,7 +35,7 @@ INTERVIEW_TERMS=re.compile(r'\b(?:interview|rounds?|stages?|assessments?|coding|
 
 
 def interview_excerpt(value,terms=INTERVIEW_TERMS,budget=600):
-    # Rank windows before truncation: LLM Context passages often start with navigation.
+    # Rank windows before truncation: retrieved passages often start with navigation.
     text=re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]*>',' ',value))).strip()
     if len(text)<=budget:return text
     starts={0}
@@ -84,10 +74,6 @@ def search_evidence(result,focus=None,*,budget=600):
         selected.append(piece);remaining-=len(piece)+1
     return '\n'.join(selected)
 
-# Supported Search country enum; Singapore must remain in q with country=ALL.
-SEARCH_COUNTRIES=frozenset('AR AU AT BE BR CA CL DK FI FR DE GR HK IN ID IT JP KR MY MX NL NZ NO CN PL PT PH RU SA ZA ES SE CH TW TR GB US ALL'.split())
-
-
 def search_country(location):
     return 'SG' if re.search(r'\b(?:singapore|sg)\b',(location or '').casefold()) else 'ALL'
 
@@ -104,48 +90,6 @@ def error_excerpt(text):
     return bool(re.fullmatch(r'(?:error[: ]+)?(?:(?:api |subscription )?key (?:is )?(?:not specified|not provided|missing|invalid)|missing (?:api |subscription )?key|unauthori[sz]ed|authentication failed|access denied|no results found)',value))
 
 
-def context_results(payload, *, discovery=False):
-    if not isinstance(payload,dict) or payload.get('error') or payload.get('type')=='ErrorResponse':
-        raise GoalError('Brave LLM Context returned an error instead of research results.',503)
-    grounding=payload.get('grounding')
-    if not isinstance(grounding,dict) or not isinstance(grounding.get('generic'),list):
-        raise GoalError('Brave LLM Context did not return valid grounding data.',503)
-    metadata=payload.get('sources',{})
-    metadata=metadata if isinstance(metadata,dict) else {}
-    groups={}
-    for item in grounding['generic'][:50]:
-        if not isinstance(item,dict) or not isinstance(item.get('url'),str) or not isinstance(item.get('snippets'),list):continue
-        snippets=[v for v in item['snippets'][:20] if isinstance(v,str) and v.strip() and not error_excerpt(v)]
-        if not snippets:continue
-        url=item['url'];meta=metadata.get(url,{})
-        meta=meta if isinstance(meta,dict) else {}
-        if url not in groups:groups[url]={'url':url,'title':item.get('title') or meta.get('title'),'extra_snippets':[]}
-        groups[url]['extra_snippets'].extend(snippets)
-    if discovery:
-        for group in groups.values():group['company']=discovery_employer(group['extra_snippets'])
-    return list(groups.values())
-
-
-def discovery_employer(snippets):
-    """Copy only explicit JobPosting employer data from Brave's structured snippets; missing or ambiguous data stays unknown."""
-    def names(value,depth=0):
-        if depth>MAX_JSON_DEPTH:return []
-        if isinstance(value,list):return [name for item in value[:50] for name in names(item,depth+1)]
-        if not isinstance(value,dict):return []
-        result=[]
-        organization=value.get('hiringOrganization')
-        if isinstance(organization,dict):organization=organization.get('name')
-        if isinstance(organization,str) and 0<len(organization.strip())<=MAX_ORGANIZATION_NAME:result.append(organization.strip())
-        for key in ('@graph','jobPosting','JobPosting'):
-            result.extend(names(value.get(key),depth+1))
-        return result
-    employers=set()
-    for snippet in snippets:
-        try:employers.update(names(json.loads(snippet)))
-        except (ValueError,TypeError,RecursionError):continue
-    return next(iter(employers)) if len(employers)==1 else None
-
-
 class SourceRateLimit(GoalError):
     def __init__(self,retry_after,provider):
         self.provider=provider
@@ -156,73 +100,10 @@ class SourceRateLimit(GoalError):
         super().__init__('Research API rate limit reached (HTTP 429). Wait before retrying interview research.',503)
 
 
-BRAVE_CODES={
-    'INTERNAL':'Brave reported an internal API error. Retry shortly.',
-    'QUOTA_LIMITED':'Brave API quota was reached. Check the subscription quota.',
-    'RATE_LIMITED':'Brave API rate limit was reached. Wait before retrying.',
-    'SUBSCRIPTION_TOKEN_INVALID':'Brave rejected the subscription token for this endpoint.',
-    'SUBSCRIPTION_NOT_FOUND':'Brave found no subscription for this endpoint.',
-    'RESOURCE_NOT_ALLOWED':'This Brave subscription does not allow the requested endpoint. Check LLM Context API access.',
-    'OPTION_NOT_IN_PLAN':'A requested Brave API option is not included in this subscription.',
-    'USAGE_LIMIT_EXCEEDED':'Brave subscription usage limit was exceeded.',
-    'INVALID_URL':'Brave rejected a URL in the API request.',
-    'CREDIT_EXHAUSTED':'Brave API credits are exhausted.',
-}
-BRAVE_FIELDS={'model','messages','role','content','stream','enable_citations','enable_research','max_completion_tokens','country','q','count','extra_snippets','text_decorations','maximum_number_of_urls','maximum_number_of_tokens','maximum_number_of_tokens_per_url','maximum_number_of_snippets','maximum_number_of_snippets_per_url','context_threshold_mode','enable_local','search_lang','operators','operators_fallback','spellcheck','enable_source_metadata'}
-
-async def rejection_details(response):
-    data=bytearray()
-    async for chunk in response.aiter_bytes():
-        data.extend(chunk)
-        if len(data)>MAX_REJECTION_BYTES:return ''
-    try:payload=json.loads(data)
-    except (ValueError,UnicodeError):return ''
-    if not isinstance(payload,dict):return ''
-    error=payload.get('error',{})
-    if not isinstance(error,dict):return ''
-    code=error.get('code')
-    if isinstance(code,str) and code in BRAVE_CODES:
-        return f' Brave code: {code}. {BRAVE_CODES[code]}'
-    meta=error.get('meta');fields=set()
-    if isinstance(meta,dict) and isinstance(meta.get('errors'),list):
-        for item in meta['errors'][:20]:
-            if not isinstance(item,dict) or not isinstance(item.get('loc'),list):continue
-            fields.update(v for v in item['loc'] if isinstance(v,str) and v in BRAVE_FIELDS)
-    return ' Rejected fields: '+', '.join(sorted(fields))+'.' if fields else ''
-
-async def body(client,method,url,**kwargs):
-    try:
-        async with client.stream(method,url,timeout=kwargs.pop('timeout',15),follow_redirects=False,**kwargs) as response:
-            if response.status_code in (401,403):
-                raise GoalError('Brave LLM Context API credentials or access need checking.',503)
-            if response.status_code==HTTPStatus.TOO_MANY_REQUESTS:raise SourceRateLimit(response.headers.get('retry-after'),'brave')
-            if response.status_code!=HTTPStatus.OK:
-                status=response.status_code
-                if status==HTTPStatus.PAYMENT_REQUIRED:message='Brave API quota or billing access is exhausted (HTTP 402). Check the plan for this API key.'
-                elif status==HTTPStatus.TOO_MANY_REQUESTS:message='Brave API rate limit reached (HTTP 429). Wait before retrying interview research.'
-                elif status in (400,422):message=f'Brave rejected the research request (HTTP {status}). Check the API integration and request parameters.'
-                elif status>=HTTPStatus.INTERNAL_SERVER_ERROR:message=f'Brave API is temporarily unavailable (HTTP {status}). Retry shortly.'
-                else:message=f'Brave research request failed (HTTP {status}). Check endpoint access.'
-                message+=await rejection_details(response)
-                raise GoalError(message,503)
-            data=bytearray()
-            async for chunk in response.aiter_bytes():
-                data.extend(chunk)
-                if len(data)>256*1024:raise GoalError('The source API response exceeded its limit.',503)
-            return bytes(data)
-    except httpx.TimeoutException:raise GoalError('Brave API timed out. Retry interview research shortly.',503) from None
-    except httpx.HTTPError:raise GoalError('Could not connect to Brave API. Check the server network connection and retry.',503) from None
-    except ValueError:raise GoalError('Brave returned an unreadable response. Retry interview research.',503) from None
-
-log=logging.getLogger('uvicorn.error.research_search')
-
 OPENROUTER_BASE_URL='https://openrouter.ai/api/v1'
-# Native OpenAI web search needs GPT-4.1 / GPT-5 / o-series models.
-SEARCH_PROVIDERS=('openrouter','brave')
+NATIVE_SEARCH_MODEL='openai/gpt-6-luna'
 SEARCH_RESPONSE_BYTES=256*1024
-SEARCH_DEADLINE_SECONDS=28
-MIN_FALLBACK_SECONDS=8
-BRAVE_TIMEOUT_SECONDS=30
+MAX_SEARCH_TIMEOUT_SECONDS=20
 SUMMARY_LABEL='Search model summary of this page, not a quote: '
 SEARCH_PROMPT=('You are a public web research tool. Use the web search tool to search the public web for the query. '
     'Do not answer from memory. Then list what the sources say as short bullet points, one specific fact per line, '
@@ -231,7 +112,7 @@ SEARCH_PROMPT=('You are a public web research tool. Use the web search tool to s
 
 
 class SearchBackendError(GoalError):
-    """An OpenRouter search failure that the Brave fallback may recover from."""
+    """An OpenRouter search failure."""
     def __init__(self,reason,message,retry_after=None):
         self.reason=reason;self.retry_after=retry_after
         super().__init__(message,503)
@@ -299,7 +180,7 @@ def cited_lines(payload):
 
 
 def citation_results(payload):
-    """Group url_citation annotations into the same shape as Brave grounding results."""
+    """Group URL citations and evidence by source."""
     message=search_choice(payload)['message'];text=answer_text(message)
     groups={}
     for url,title,citation in url_citations(message):
@@ -323,24 +204,18 @@ def openrouter_search_key():
 
 
 class SourceAPIs:
-    provider='brave'
-    def __init__(self,client,*,brave_key='',brave_mode='llm_context',metered=False,max_urls=None,
-                 backend,fallback=None,openrouter_key='',search_model='',max_tool_calls=3,search_timeout=15):
-        self.client,self.brave_key,self.brave_mode=client,brave_key,'llm_context'
+    provider='openrouter'
+
+    def __init__(self,client,*,metered=False,max_urls=None,openrouter_key='',search_model='',max_tool_calls=3,search_timeout=15):
+        self.client=client
         self.metered,self.max_urls=metered,max_urls
-        if backend not in SEARCH_PROVIDERS or fallback not in (None,'brave'):raise ValueError('Unsupported research provider.')
-        self.backend,self.fallback=backend,fallback if backend=='openrouter' else None
         self.openrouter_key,self.search_model=openrouter_key,search_model
         self.max_tool_calls=max_tool_calls
-        self.search_timeout=min(search_timeout,SEARCH_DEADLINE_SECONDS-MIN_FALLBACK_SECONDS)
+        self.search_timeout=min(search_timeout,MAX_SEARCH_TIMEOUT_SECONDS)
         self.sdk=None
 
     @classmethod
     def from_environment(cls,client):
-        provider=os.getenv('CAREER_RESEARCH_PROVIDER','').strip() or 'openrouter'
-        if provider not in SEARCH_PROVIDERS:raise ValueError('Invalid CAREER_RESEARCH_PROVIDER. Use openrouter or brave.')
-        fallback=os.getenv('CAREER_RESEARCH_FALLBACK_PROVIDER','brave').strip() or None
-        if fallback not in (None,'brave'):raise ValueError('Invalid CAREER_RESEARCH_FALLBACK_PROVIDER. Use brave, or leave it blank.')
         def setting(name,low,high,default=None):
             raw=os.getenv(name,'').strip()
             if not raw:return default
@@ -348,60 +223,35 @@ class SourceAPIs:
             except ValueError:value=None
             if value is None or not low<=value<=high:raise ValueError(f'Invalid {name}. Use a whole number from {low} to {high}, or leave it blank.')
             return value
-        model=os.getenv('CAREER_RESEARCH_MODEL','').strip() or os.getenv('CAREER_LLM_MODEL','').strip()
-        if len(model)>MAX_MODEL_NAME:raise ValueError('Invalid CAREER_RESEARCH_MODEL.')
-        return cls(client,brave_key=os.getenv('CAREER_RESEARCH_API_KEY',os.getenv('BRAVE_API_KEY','')).strip(),metered=True,
-            max_urls=setting('CAREER_RESEARCH_MAX_URLS_PER_SEARCH',1,MAX_URLS_LIMIT),
-            backend=provider,fallback=fallback,
-            openrouter_key=openrouter_search_key() if provider=='openrouter' else '',
-            search_model=model,max_tool_calls=setting('CAREER_RESEARCH_MAX_TOOL_CALLS',1,10,3),
-            search_timeout=setting('CAREER_RESEARCH_TIMEOUT_SECONDS',5,SEARCH_DEADLINE_SECONDS-MIN_FALLBACK_SECONDS,15))
+        model=os.getenv('CAREER_RESEARCH_MODEL','').strip() or NATIVE_SEARCH_MODEL
+        if model!=NATIVE_SEARCH_MODEL:
+            raise ValueError(f'CAREER_RESEARCH_MODEL must be {NATIVE_SEARCH_MODEL} or blank for native web search.')
+        return cls(client,metered=True,max_urls=setting('CAREER_RESEARCH_MAX_URLS_PER_SEARCH',1,MAX_URLS_LIMIT),
+            openrouter_key=openrouter_search_key(),search_model=model,
+            max_tool_calls=setting('CAREER_RESEARCH_MAX_TOOL_CALLS',1,10,3),
+            search_timeout=setting('CAREER_RESEARCH_TIMEOUT_SECONDS',5,MAX_SEARCH_TIMEOUT_SECONDS,15))
 
     @property
     def cache_policy(self):
-        if self.backend=='openrouter':return 'public-interview-openrouter-native-v1:'+self.search_model
-        return 'public-interview-brave-context-v9:'+self.brave_mode
-
-    @property
-    def openrouter_ready(self):
-        return bool(self.openrouter_key.strip() and self.search_model.strip())
+        return 'public-interview-openrouter-native-v3:'+self.search_model
 
     @property
     def configured(self):
-        if self.backend=='openrouter':
-            return self.openrouter_ready or bool(self.fallback and self.brave_key.strip())
-        return bool(self.brave_key.strip())
+        return bool(self.openrouter_key.strip() and self.search_model.strip())
 
     async def search(self,query,**kwargs):
-        if self.backend!='openrouter':return await self.brave(query,**kwargs)
-        if not self.configured:raise GoalError('The running career service has no research search key. Configure OPENROUTER_API_KEY and CAREER_RESEARCH_MODEL or CAREER_LLM_MODEL (or CAREER_RESEARCH_API_KEY for the Brave fallback), recreate the career-service container and retry.',503)
-        kwargs=self.bounded(kwargs)
-        if not self.openrouter_ready:return await self.brave_search(query,**kwargs)
-        started=time.monotonic()
+        if not self.configured:raise GoalError('Configure OPENROUTER_API_KEY, recreate the career-service container and retry.',503)
         try:
-            sources=await self.openrouter_search(query,**kwargs)
-            if sources:return sources
-            failure=SearchBackendError('no_sources','OpenRouter search returned no cited public sources.')
-        except SearchBackendError as error:failure=error
-        if not (self.fallback=='brave' and self.brave_key.strip()):
-            if failure.reason=='no_sources':return []
-            if failure.reason=='rate_limited':raise SourceRateLimit(failure.retry_after,self.provider)
-            raise failure
-        log.warning('research_search_fallback from=openrouter to=brave reason=%s',failure.reason)
-        remaining=SEARCH_DEADLINE_SECONDS-(time.monotonic()-started)
-        return await self.brave_search(query,**kwargs,deadline=max(1.0,remaining))
+            return await self.openrouter_search(query,**self.bounded(kwargs))
+        except SearchBackendError as error:
+            if error.reason=='rate_limited':raise SourceRateLimit(error.retry_after,self.provider) from None
+            raise
 
-    def query(self,context,round):
-        fields=[context.company,context.role,context.location,context.field] if round else [context.company,context.role,context.location,context.seniority_level]
-        return ' '.join(v for v in fields if v)[:420]+' interview stages assessments skills'
-
-    async def collect_platform(self,context,platform,round=0):
-        query=self.query(context,round)
-        if platform in ('brave',self.provider):return await self.search(query,country=search_country(context.location))
-        raise GoalError('Unsupported research platform.',422)
-
-    async def collect(self,context):
-        return await self.collect_platform(context,'brave')
+    async def collect(self,context,round=0):
+        fields=([context.company,context.role,context.location,context.field] if round
+                else [context.company,context.role,context.location,context.seniority_level])
+        query=' '.join(v for v in fields if v)[:420]+' interview stages assessments skills'
+        return await self.collect_query(context,query)
 
     async def collect_query(self,context,query):
         return await self.search(query,country=search_country(context.location))
@@ -411,7 +261,7 @@ class SourceAPIs:
 
     async def collect_discovery_query(self,context,query):
         return await self.search(query,country=search_country(context.location),focus=query,
-            max_sources=MAX_URLS_PER_QUERY,evidence_chars=8000,context_tokens=BRAVE_CONTEXT_TOKENS,search_count=50,threshold='strict',discovery=True)
+            max_sources=MAX_URLS_PER_QUERY,evidence_chars=8000,discovery=True)
 
     async def reserve(self, requested, minimum):
         budget = active_budget()
@@ -426,45 +276,18 @@ class SourceAPIs:
         if self.max_urls is not None:kwargs={**kwargs,'max_sources':min(kwargs.get('max_sources',6),self.max_urls)}
         return kwargs
 
-    async def brave(self,query,**kwargs):
-        """Direct Brave search: checks its key and charges one search."""
-        if not self.brave_key:raise GoalError('The running career service has no research API key. After configuring CAREER_RESEARCH_API_KEY, recreate the career-service container and retry.',503)
-        return await self.brave_search(query,**self.bounded(kwargs))
-
-    async def brave_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,
-                    context_tokens=8192,search_count=30,threshold='balanced',discovery=False,deadline=None):
-        if deadline is not None:
-            try:
-                async with asyncio.timeout(deadline):
-                    return await self.brave_search(query,country=country,focus=focus,max_sources=max_sources,evidence_chars=evidence_chars,
-                        context_tokens=context_tokens,search_count=search_count,threshold=threshold,discovery=discovery)
-            except TimeoutError:raise GoalError('Brave API timed out. Retry interview research shortly.',503) from None
-        headers={'X-Subscription-Token':self.brave_key,'Accept':'application/json'}
-        country=country if country in SEARCH_COUNTRIES else 'ALL'
-        prompt_tokens = text_tokens(query)
-        budget, reserved = await self.reserve(context_tokens + prompt_tokens, prompt_tokens + 1)
-        context_tokens = reserved - prompt_tokens
-        raw=await body(self.client,'GET','https://api.search.brave.com/res/v1/llm/context',headers=headers,timeout=BRAVE_TIMEOUT_SECONDS,
-            params={'q':query,'country':country,'count':search_count,'maximum_number_of_urls':max_sources,
-                'maximum_number_of_tokens':context_tokens,'maximum_number_of_tokens_per_url':2048,
-                'maximum_number_of_snippets':30,'maximum_number_of_snippets_per_url':6,
-                'context_threshold_mode':threshold,'enable_local':'false',
-                'search_lang':'en','operators':'true','operators_fallback':'false',
-                'spellcheck':'false','enable_source_metadata':'true'})
-        try:results=context_results(json.loads(raw),discovery=discovery)
-        except (ValueError,UnicodeError,TypeError):raise GoalError('Brave returned invalid LLM context data.',503) from None
-        if budget is not None:
-            evidence = '\n'.join(snippet for result in results for snippet in result.get('extra_snippets', []) if isinstance(snippet, str))
-            await run_in_threadpool(budget.settle, reserved, prompt_tokens + text_tokens(evidence))
-        return self.sources(results,focus=focus,evidence_chars=evidence_chars,max_sources=max_sources,discovery=discovery)
-
-    def search_payload(self,system,user,country,*,max_tool_calls,**parameters):
-        parameters={'engine':'native',**parameters}
+    def search_payload(self,system,user,country,*,max_tool_calls,max_results=None):
+        parameters={'engine':'native'}
+        if max_results is not None:parameters['max_results']=max_results
         if country=='SG':parameters['user_location']={'type':'approximate','country':'SG','timezone':'Asia/Singapore'}
         return {'model':self.search_model,
             'messages':[{'role':'system','content':system},{'role':'user','content':user}],
             'tools':[{'type':'openrouter:web_search','parameters':parameters}],
-            'extra_body':{'max_tool_calls':max_tool_calls}}
+            'extra_body':{
+                'max_tool_calls':max_tool_calls,
+                'provider':{'only':['openai'],'allow_fallbacks':False},
+                'plugins':[{'id':'web','enabled':False}],
+            }}
 
     async def complete_search(self,payload,timeout):
         """Send one search-model request and return its JSON response; failures raise SearchBackendError."""
@@ -502,7 +325,7 @@ class SourceAPIs:
         return payload
 
     async def cited_answer(self,system,user,*,country,timeout):
-        """One request that searches once and answers in cited lines; it is never resent and has no fallback."""
+        """Use one OpenRouter request to return cited lines."""
         try:
             return cited_lines(await self.complete_search(self.search_payload(system,user,country,max_tool_calls=1),timeout))
         except SearchBackendError as error:
@@ -511,7 +334,7 @@ class SourceAPIs:
         except (ResearchLimit,SourceRateLimit):raise
         except GoalError:raise SearchBackendError('unavailable','Public research could not be started. Retry shortly.') from None
 
-    async def openrouter_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False,**_brave_only):
+    async def openrouter_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False):
         payload=await self.complete_search(self.search_payload(SEARCH_PROMPT,'Search query: '+query[:500],country,
             max_tool_calls=self.max_tool_calls,max_results=max_sources),self.search_timeout)
         return self.sources(citation_results(payload),focus=focus,evidence_chars=evidence_chars,max_sources=max_sources,discovery=discovery)
@@ -526,7 +349,7 @@ class SourceAPIs:
         for value in results:
             evidence=search_evidence(value,focus,budget=evidence_chars)
             if not evidence or error_excerpt(evidence):continue
-            try:source=self.source('brave',value['url'],value.get('title') if isinstance(value.get('title'),str) else None,evidence)
+            try:source=self.source('openrouter',value['url'],value.get('title') if isinstance(value.get('title'),str) else None,evidence)
             except (ValidationError,ValueError):continue
             try:
                 normalized=normalize_sources([source])

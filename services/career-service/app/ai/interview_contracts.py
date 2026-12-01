@@ -34,7 +34,7 @@ def evidence_items(request):
         for claim in summary.claims:
             ids=list(dict.fromkeys(s for s in claim.source_ids if s in known))[:3]
             if ids:
-                items.append({'ref':f'e{len(items)+1}','origin':'brave_summary','text':claim.text,
+                items.append({'ref':f'e{len(items)+1}','origin':'attributed_summary','text':claim.text,
                     'source_ids':ids,'summary_id':summary.summary_id})
     unique=[];seen=set()
     for item in items:

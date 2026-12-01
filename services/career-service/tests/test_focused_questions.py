@@ -128,9 +128,9 @@ def test_process_only_research_is_persisted_and_its_round_count_reaches_the_answ
     from app.schemas.research import SourcedTopics
     text='There are three interview rounds. A technical interview includes SQL.'
     client,db,ai,sources=flow
-    async def collect(context,platform,round=0):
+    async def collect(context,round=0):
         return [ResearchSource(source_id='rounds-source',platform='other',url='https://example.test/interviews',evidence=text)]
-    sources.collect_platform=collect;original=ai.generate
+    sources.collect=collect;original=ai.generate
     async def generate(request,operation,**kwargs):
         result=await original(request,operation,**kwargs)
         if request.stage=='interview_synthesis':
@@ -174,7 +174,7 @@ def test_supporting_evidence_is_only_sent_for_questions_that_need_it():
     explained,_,_=facts_for(route,goal,{},include_evidence=True)
     assert 'evidence' not in plain[0]['data']
     assert explained[0]['data']['evidence']=='SQL is required.'
-    research={'skills':[{'name':'SQL','source_ids':['s1'],'summary_id':'a1','evidence_origin':'brave_summary'}],
+    research={'skills':[{'name':'SQL','source_ids':['s1'],'summary_id':'a1','evidence_origin':'attributed_summary'}],
         'summaries':[{'summary_id':'a1','text':'UNNEEDED FULL SUMMARY','claims':[{'text':'SQL assessment was reported.','source_ids':['s1']}]}],
         'sources':[{'source_id':'s1','url':'https://example.test/report','evidence':'Unrelated source excerpt.'}]}
     facts,_,_=facts_for(QuestionRoute(topic='interview_skills',terms=['SQL']),{},research,include_evidence=True)

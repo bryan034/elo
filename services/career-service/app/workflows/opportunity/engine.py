@@ -42,7 +42,7 @@ def availability_issues(settings,ai,source):
     if not settings.enabled:return ['research_disabled']
     issues=[]
     if not getattr(getattr(ai,'settings',None),'enabled',False):issues.append('reasoning_disabled')
-    if source.backend!='openrouter' or not source.openrouter_ready:issues.append('search_not_configured')
+    if not source.configured or not callable(getattr(source,'cited_answer',None)):issues.append('search_not_configured')
     return issues
 
 def valid_levels(levels,categories):
@@ -60,8 +60,7 @@ class OpportunityEngine:
         self.app=app;self.settings=settings;self.ai=ai;self.store=OpportunityStore(db,settings);self.db=self.store.db
         self.tasks={};self.stopping=False
         self.source=app.state.research_client
-        if self.source.backend!='brave':
-            self.store.research.policy+=':'+self.source.cache_policy
+        self.store.research.policy+=':'+self.source.cache_policy
         self.availability_issues=availability_issues(settings,ai,self.source)
         self.available=not self.availability_issues
         graph=StateGraph(State)
@@ -182,7 +181,7 @@ class OpportunityEngine:
         record=InterviewResearch(_id=str(ObjectId()),version=cache['version'],skill_mapping_version=MAPPING_VERSION,created_at=stamp,updated_at=stamp,
             **context.model_dump(),intelligence=report,sources=sources,
             research_status='failed' if failed else 'succeeded' if any(v.findings for v in categories.values()) else 'no_findings',last_researched_at=stamp,
-            generation=Generation(provider=self.source.backend,model=self.source.search_model,prompt_version=PROMPT_VERSION,generated_at=stamp))
+            generation=Generation(provider=self.source.provider,model=self.source.search_model,prompt_version=PROMPT_VERSION,generated_at=stamp))
         record=await thread(self.store.research.finish,context,cache['token'],record)
         if not pending:await self.announce(job,'research_failed' if failed else 'research_partial' if status=='partial' else 'research_complete')
         failure=next((v.error_code for v in categories.values() if v.error_code),None)

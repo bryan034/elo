@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from pydantic import Field, model_validator
 from app.schemas.goals import ExplorationOutput
 from app.schemas.jd import ChatText, JDExtraction
-from app.schemas.analysis import (Contract, BraveAnswer, ResearchContext, ResearchSource, Text, SourceUrl)
+from app.schemas.analysis import (Contract, ResearchSummary, ResearchContext, ResearchSource, Text, SourceUrl)
 
 MAX_SEARCH_QUERY = 180
 
@@ -23,7 +23,7 @@ class AIInput(Contract):
     conversation: list[Message | DiscoveryHistoryMessage] = Field(default_factory=list, max_length=30, repr=False)
     context: str = Field(default='', repr=False)
     sources: list[ResearchSource] = Field(default_factory=list, max_length=100)
-    summaries: list[BraveAnswer] = Field(default_factory=list,max_length=2)
+    summaries: list[ResearchSummary] = Field(default_factory=list,max_length=2)
     search_queries:list[str]=Field(default_factory=list,max_length=6)
     research_hints:list[Text]=Field(default_factory=list,max_length=8)
     source_urls: list[SourceUrl] = Field(default_factory=list, max_length=10)
@@ -36,7 +36,7 @@ class AIInput(Contract):
         if (self.search_queries or self.research_hints) and self.stage not in ('research_plan','research_assess'):
             raise ValueError('Search planning fields belong to public research only.')
         if any(len(query)>MAX_SEARCH_QUERY for query in self.search_queries):raise ValueError('Search query exceeds its limit.')
-        if self.summaries and self.stage!='interview_synthesis':raise ValueError('Brave summaries belong to public interview synthesis only.')
+        if self.summaries and self.stage!='interview_synthesis':raise ValueError('Attributed summaries belong to public interview synthesis only.')
         if self.stage in ('jd_extraction','jd_scope') and not self.source_text:
             raise ValueError('Extraction requires transient JD text.')
         if self.stage not in ('jd_extraction','jd_scope') and self.source_text is not None:

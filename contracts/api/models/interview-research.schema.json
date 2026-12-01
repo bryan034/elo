@@ -28,55 +28,6 @@
       "title": "AnswerClaim",
       "type": "object"
     },
-    "BraveAnswer": {
-      "additionalProperties": false,
-      "properties": {
-        "summary_id": {
-          "maxLength": 160,
-          "minLength": 1,
-          "title": "Summary Id",
-          "type": "string"
-        },
-        "provider": {
-          "const": "brave",
-          "default": "brave",
-          "title": "Provider",
-          "type": "string"
-        },
-        "text": {
-          "maxLength": 2400,
-          "minLength": 1,
-          "title": "Text",
-          "type": "string"
-        },
-        "source_ids": {
-          "items": {
-            "maxLength": 160,
-            "minLength": 1,
-            "type": "string"
-          },
-          "maxItems": 6,
-          "minItems": 1,
-          "title": "Source Ids",
-          "type": "array"
-        },
-        "claims": {
-          "items": {
-            "$ref": "#/$defs/AnswerClaim"
-          },
-          "maxItems": 4,
-          "title": "Claims",
-          "type": "array"
-        }
-      },
-      "required": [
-        "summary_id",
-        "text",
-        "source_ids"
-      ],
-      "title": "BraveAnswer",
-      "type": "object"
-    },
     "CategoryResult": {
       "additionalProperties": false,
       "properties": {
@@ -400,7 +351,7 @@
           "default": "source_excerpt",
           "enum": [
             "source_excerpt",
-            "brave_summary"
+            "attributed_summary"
           ],
           "title": "Evidence Origin",
           "type": "string"
@@ -508,7 +459,7 @@
           "default": "source_excerpt",
           "enum": [
             "source_excerpt",
-            "brave_summary"
+            "attributed_summary"
           ],
           "title": "Evidence Origin",
           "type": "string"
@@ -798,7 +749,7 @@
       "properties": {
         "platform": {
           "enum": [
-            "brave",
+            "web",
             "reddit"
           ],
           "title": "Platform",
@@ -993,6 +944,49 @@
         "url"
       ],
       "title": "ResearchSource",
+      "type": "object"
+    },
+    "ResearchSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "summary_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Summary Id",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/AnswerClaim"
+          },
+          "maxItems": 4,
+          "title": "Claims",
+          "type": "array"
+        }
+      },
+      "required": [
+        "summary_id",
+        "text",
+        "source_ids"
+      ],
+      "title": "ResearchSummary",
       "type": "object"
     },
     "SkillLevelExample": {
@@ -1257,7 +1251,7 @@
     },
     "summaries": {
       "items": {
-        "$ref": "#/$defs/BraveAnswer"
+        "$ref": "#/$defs/ResearchSummary"
       },
       "maxItems": 2,
       "title": "Summaries",

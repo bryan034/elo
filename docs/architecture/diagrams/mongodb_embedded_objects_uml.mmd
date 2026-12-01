@@ -41,7 +41,7 @@ class TargetSkill {
 }
 
 class InterviewSkill {
-    +String evidence_origin [source_excerpt|brave_summary]
+    +String evidence_origin [source_excerpt|attributed_summary]
     +String summary_id?
     +String skill_id? [null_while_unmapped]
     +String name
@@ -112,7 +112,7 @@ class ReviewContent {
 }
 
 class interview_research {
-    +BraveAnswer[] summaries
+    +ResearchSummary[] summaries
     +ResearchCoverage[] coverage
     +InterviewSkill[] skills
     +ResearchSource[] sources
@@ -202,15 +202,14 @@ career_goals *-- RoleSuggestion : draft suggestions
 career_goals *-- CvContext : optional context
 
 class ResearchCoverage {
-    +String platform [brave; reddit for historical records only]
+    +String platform [web; reddit for historical records only]
     +String status
     +Number round [0|1]
 }
 interview_research *-- ResearchCoverage : API availability
 
-class BraveAnswer {
+class ResearchSummary {
     +String summary_id
-    +String provider [brave]
     +String text [max_2400_chars]
     +String[] source_ids
     +AnswerClaim[] claims
@@ -219,9 +218,9 @@ class AnswerClaim {
     +String text [AI_synthesis_not_source_quote]
     +String[] source_ids
 }
-interview_research *-- BraveAnswer : AI synthesis
-BraveAnswer *-- AnswerClaim : attributed spans
-InterviewSkill --> BraveAnswer : summary_id_optional
+interview_research *-- ResearchSummary : AI synthesis
+ResearchSummary *-- AnswerClaim : attributed spans
+InterviewSkill --> ResearchSummary : summary_id_optional
 
 class InterviewProcess {
     +Number round_count? [explicit_only]

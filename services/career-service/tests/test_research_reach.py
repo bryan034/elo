@@ -2,7 +2,6 @@ from tests.api_views import saved_research
 """ContextModel query planning and useful-source coverage; synthetic public API fixtures."""
 import json
 from types import SimpleNamespace
-from urllib.parse import parse_qs
 import asyncio
 import httpx
 import pytest
@@ -24,7 +23,7 @@ def source(name,useful=True,url=None,evidence=None):
 
 
 class Search:
-    brave_mode='search';provider='brave';backend='brave'
+    provider='openrouter'
     cache_policy='synthetic-planned-research'
     def __init__(self,batches):self.batches=batches;self.calls=[]
     async def collect_query(self,context,query):
@@ -74,12 +73,14 @@ def test_search_planning_payloads_are_public_bounded_and_country_matches_address
         calls=[]
         def search(req):
             calls.append(req)
-            assert req.url.path.endswith('/llm/context')
-            assert req.url.params['country']=='ALL' and req.url.params['maximum_number_of_urls']=='6'
-            assert req.url.params['q']=='DBS technology internship Singapore interview process'
-            return httpx.Response(200,json={'grounding':{'generic':[]},'sources':{}})
+            payload=json.loads(req.content)
+            tool=payload['tools'][0]['parameters']
+            assert req.url.host=='openrouter.ai'
+            assert tool['user_location']['country']=='SG' and tool['max_results']==6
+            assert payload['messages'][1]['content']=='Search query: DBS technology internship Singapore interview process'
+            return httpx.Response(200,json={'choices':[{'message':{'content':'No public sources.'}}]})
         async with httpx.AsyncClient(transport=httpx.MockTransport(search)) as client:
-            assert await SourceAPIs(client,brave_key='fixture',backend='brave').collect_query(context,'DBS technology internship Singapore interview process')==[]
+            assert await SourceAPIs(client,openrouter_key='fixture',search_model='fixture').collect_query(context,'DBS technology internship Singapore interview process')==[]
         assert len(calls)==1
     asyncio.run(run())
 

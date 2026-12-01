@@ -41,7 +41,7 @@ def run(args):
         'AI_CONTEXT_TOKENS':'16384',
         'AI_RETRIES':'0',
         'CAREER_LLM_MODEL':'synthetic-career-fixture','CAREER_LLM_BASE_URL':'http://127.0.0.1:8000/__synthetic__',
-        'CAREER_LLM_API_KEY':'synthetic-fixture-key','CAREER_RESEARCH_API_KEY':'','OPPORTUNITY_ENABLED':'true',
+        'CAREER_LLM_API_KEY':'synthetic-fixture-key','OPPORTUNITY_ENABLED':'true',
         'NEXT_TELEMETRY_DISABLED':'1',
         'PROFILE_E2E_BASE_URL':f'http://localhost:{args.port}',
         'ELO_TEST_GMAIL_ADDRESS':gmail_address,'ELO_TEST_GMAIL_APP_PASSWORD':gmail_password,

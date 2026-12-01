@@ -40,7 +40,7 @@ from app.api.v1.discovery import router as discovery_router
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from app.domain.preview import run_preview
-from app.schemas.preview import MAX_BODY, MAX_FILE, MAX_JD_TEXT, Preview, JDPreview, UrlInput, ImportErrorView, MONTHLY_GOAL_RESPONSE
+from app.schemas.preview import MAX_BODY, MAX_FILE, MAX_FILE_MIB, MAX_JD_TEXT, Preview, JDPreview, UrlInput, ImportErrorView, MONTHLY_GOAL_RESPONSE
 
 
 class BodyLimit:
@@ -54,7 +54,7 @@ class BodyLimit:
         try: declared = int(headers.get(b'content-length', b'0'))
         except ValueError: declared = maximum + 1
         if declared < 0 or declared > maximum:
-            return await JSONResponse({'detail':'The request exceeds the upload limit. Choose a file up to 10 MiB.'},413,
+            return await JSONResponse({'detail':f'The request exceeds the upload limit. Choose a file up to {MAX_FILE_MIB} MiB.'},413,
                 headers={'Cache-Control':'no-store'})(scope, receive, send)
         size = 0
         async def limited_receive():
@@ -62,7 +62,7 @@ class BodyLimit:
             message = await receive()
             size += len(message.get('body', b''))
             if size > maximum:
-                raise HTTPException(413, 'The request exceeds the upload limit. Choose a file up to 10 MiB.')
+                raise HTTPException(413, f'The request exceeds the upload limit. Choose a file up to {MAX_FILE_MIB} MiB.')
             return message
         await self.app(scope, limited_receive, send)
 
@@ -242,7 +242,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
     @app.post('/api/v1/career/imports/document', response_model=JDPreview, responses=errors, tags=['J07 document preview'],
         dependencies=[Depends(new_goal_preview)],
         openapi_extra={'requestBody': {'required': True, 'content': {'multipart/form-data': {'schema': {
-            'type': 'object', 'required': ['file'], 'properties': {'file': {'type': 'string', 'format': 'binary'}},
+            'type': 'object', 'required': ['file'], 'properties': {'file': {'type': 'string', 'format': 'binary', 'description': f'Maximum file size is {MAX_FILE_MIB} MiB.'}},
             'additionalProperties': False}}}}})
     async def document(request: Request):
         if not request.headers.get('content-type','').lower().startswith('multipart/form-data;'):
@@ -256,12 +256,9 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             types = {'.pdf':{'application/pdf'}, '.docx':{'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, '.txt':{'text/plain'}}
             if extension not in types or file.content_type not in types[extension] | {'application/octet-stream'}:
                 raise HTTPException(422, 'Choose a PDF, DOCX or UTF-8 TXT file whose format matches its extension.')
-            cv_document = request.url.path == '/api/v1/career/explorations/cv/document'
-            max_mib = 2 if cv_document else MAX_FILE // (1024 * 1024)
-            max_bytes = max_mib * 1024 * 1024
-            data = await file.read(max_bytes + 1)
-            if not data or len(data) > max_bytes:
-                raise HTTPException(413 if data else 422, f'Choose a non-empty file up to {max_mib} MiB.')
+            data = await file.read(MAX_FILE + 1)
+            if not data or len(data) > MAX_FILE:
+                raise HTTPException(413 if data else 422, f'Choose a non-empty file up to {MAX_FILE_MIB} MiB.')
             result = await run_in_threadpool(processor, 'document', data, extension)
             if request.url.path == '/api/v1/career/imports/document' and len(result['text']) > MAX_JD_TEXT:
                 raise HTTPException(422, 'The job description exceeds 8,000 characters. Paste a shorter description; nothing was truncated.')

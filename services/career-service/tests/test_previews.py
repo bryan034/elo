@@ -130,8 +130,13 @@ def test_file_size_boundaries_and_body_limit():
     with patch('app.domain.documents.validate_text',return_value='synthetic'):
         assert document_text(b'x'*MAX_FILE,'.txt')['text']=='synthetic'
     with pytest.raises(ValueError):document_text(b'x'*(MAX_FILE+1),'.txt')
-    with fixture_client() as client:
-        assert client.post(BASE+'/document',files={'file':('role.txt',b'x'*(MAX_FILE+1),'text/plain')},headers=AUTH).status_code==413
+    with fixture_client(processor=lambda *_: {'text': 'Synthetic job description'}) as client:
+        maximum = 2 * 1024 * 1024
+        accepted = client.post(BASE+'/document',files={'file':('role.txt',b'x'*maximum,'text/plain')},headers=AUTH)
+        assert accepted.status_code==200
+        rejected = client.post(BASE+'/document',files={'file':('role.txt',b'x'*(maximum+1),'text/plain')},headers=AUTH)
+        assert rejected.status_code==413
+        assert '2 MiB' in rejected.json()['detail']
         assert client.post(BASE+'/document',content=b'x'*(MAX_BODY+1),headers=AUTH).status_code==413
         assert client.post(BASE+'/document',content=(b'x'*65536 for _ in range(170)),headers={**AUTH,'Content-Type':'multipart/form-data; boundary=test'}).status_code in {400,413}
 
@@ -321,7 +326,7 @@ def test_chunked_upload_is_bounded_even_without_content_length():
     prefix=b'--preview\r\nContent-Disposition: form-data; name="file"; filename="role.txt"\r\nContent-Type: text/plain\r\n\r\n'
     def chunks():
         yield prefix
-        for _ in range(162):yield b'x'*65536
+        for _ in range(MAX_BODY // 65536 + 1):yield b'x'*65536
         yield b'\r\n--preview--\r\n'
     with fixture_client() as client:
         response=client.post(BASE+'/document',content=chunks(),headers={**AUTH,'Content-Type':'multipart/form-data; boundary=preview'})

@@ -278,7 +278,7 @@ chat, summaries and edits. Model inference and public search are configured inde
 Apply the following settings yourself in the existing private `infrastructure/docker/.env`,
 preserving other settings and credentials. Agents do not read or edit that file.
 
-The public template selects OpenRouter through the OpenAI-compatible API for Career, CV, Assessment and Roadmap. Their shared key remains server-side. Career's public search defaults to OpenRouter model-native web search (`CAREER_RESEARCH_PROVIDER=openrouter`), with Brave LLM Context as a fallback that uses its own `CAREER_RESEARCH_API_KEY`.
+The public template selects OpenRouter through the OpenAI-compatible API for Career, CV, Assessment and Roadmap. Their shared key remains server-side. Career's public search uses OpenRouter model-native web search.
 
 For a new installation, copy the public template as described above and privately fill `OPENROUTER_API_KEY`. For an existing installation, edit the existing private `infrastructure/docker/.env` yourself rather than copying over its database passwords or other settings. Set the following entries, replacing existing entries of the same names instead of adding duplicates:
 
@@ -321,7 +321,7 @@ Keep `AI_ENABLED=true` for Career inference and configure public search independ
 
 Career, CV, Assessment and Roadmap use the provider's output limits. Elo has no daily model call or token cap for individual accounts or the deployment. Per-operation retries, timeouts, response sizes and provider quotas still apply.
 
-Career public research has a separate budget of 25 provider requests and 20,000 search tokens per run. Provider retries and Brave fallback requests count separately. The service reserves search tokens before dispatch. It uses provider-reported usage for OpenRouter and estimated evidence tokens for Brave. A request without verifiable usage keeps its reservation. Native search providers can include context beyond Elo's input estimate. When reported usage exceeds the reservation, Elo keeps that response and blocks further searches in the run. Later research starts with a fresh budget. `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` can lower the default source count.
+Career public research has a separate budget of 25 provider requests and 20,000 search tokens per run. Each provider request counts against the budget. The service reserves search tokens before dispatch. It uses OpenRouter’s reported usage to settle each reservation. A request without verifiable usage keeps its reservation. Native search providers can include context beyond Elo's input estimate. When reported usage exceeds the reservation, Elo keeps that response and blocks further searches in the run. Later research starts with a fresh budget. `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` can lower the default source count.
 
 Career uses the OpenAI Python SDK for Chat Completions over HTTPS. Every stage defaults
 to strict JSON Schema, generated from the existing Pydantic output models. Backend
@@ -347,43 +347,38 @@ changing model settings. The `*_LLM_ALLOW_HTTP` flags exist only for synthetic
 fixture providers in disposable development stacks; they require `APP_ENV=development`
 and must not be used as a production shortcut.
 
-`CAREER_RESEARCH_PROVIDER=openrouter` (template default) sends one bounded Chat
-Completions request per search to `CAREER_RESEARCH_MODEL` (blank
-uses Career's `CAREER_LLM_MODEL`, which can be an `@preset/<slug>`) with the `openrouter:web_search` server tool on engine
-`native`, so the model's provider runs its own web search. With an OpenRouter BYOK
-key, the provider bills that search to the linked account. The model must support
-native search (OpenAI: GPT-4.1 family, GPT-5 and later, o3, o4-mini); OpenRouter
-substitutes Exa for older models such as `gpt-4o-mini`. The key is
-`CAREER_LLM_API_KEY` when Career's model endpoint is OpenRouter, otherwise
-`OPENROUTER_API_KEY`. `CAREER_RESEARCH_MAX_TOOL_CALLS` (1–10, default 3) bounds
-server-side tool steps and `CAREER_RESEARCH_TIMEOUT_SECONDS` (5–20, default 15)
-is a total deadline for the request. One search, fallback included, finishes within
-28 seconds, below Discovery's 30-second per-search limit. Only cited `url_citation` annotations become sources: the
-provider's excerpt when returned, otherwise the model's cited answer line, prefixed
-"Search model summary of this page, not a quote:" so synthesis and readers do not
-take it as page text. OpenRouter results use their own cache policy, so switching
-provider does not serve research cached under the other backend. Native search returns few
-structured job-posting fields, so Discovery identifies employers less often than
-with Brave.
+Career sends each public search to `openai/gpt-6-luna` through OpenRouter. It
+restricts routing to OpenAI, disables provider fallbacks, requests the `native`
+engine, and opts out of the legacy `web` plugin. If you have an existing
+`CAREER_RESEARCH_MODEL` override in `infrastructure/docker/.env`, clear it or
+set it to `openai/gpt-6-luna` before recreating Career. Other values prevent
+Career from starting.
 
-`CAREER_RESEARCH_FALLBACK_PROVIDER=brave` retries the same search with Brave when
-OpenRouter returns HTTP 429/402/401/403/5xx, times out, returns an unreadable
-response or no cited sources. It needs `CAREER_RESEARCH_API_KEY`; leave either
-blank to disable it. With no OpenRouter key, searches go straight to Brave without
-logging a fallback. Fallbacks log only a fixed reason code and are not charged as
-a second search. `CAREER_RESEARCH_PROVIDER=brave` uses only the existing
-`GET /res/v1/llm/context` API. Only returned page snippets are accepted as
-evidence. Saved-goal question queries stay within 128 characters while retaining
-their public context/focus. Response size, source counts, URL validation, retries
+For each workspace that supplies a Career search key, open OpenRouter's
+**Settings → Server Tools**. Set Web Search to allow only **Native** and turn
+on **Prevent overrides**. This blocks OpenRouter from substituting another
+search engine if native search is unavailable. In **Settings → Plugins**,
+disable the legacy **Web Search** plugin. See [OpenRouter workspace tool
+settings](https://openrouter.ai/docs/guides/features/server-tools/web-search#workspace-settings).
+
+With OpenRouter BYOK, the provider bills search to the linked account. Career
+uses a configured `CAREER_LLM_API_KEY` for search when the Career model endpoint
+is OpenRouter. Otherwise, it uses `OPENROUTER_API_KEY`.
+`CAREER_RESEARCH_MAX_TOOL_CALLS` (1–10, default 3) bounds
+server-side tool steps and `CAREER_RESEARCH_TIMEOUT_SECONDS` (5–20, default 15)
+sets the total deadline for the request. Each source comes from a `url_citation`
+annotation. It uses the provider's excerpt when available or the model's cited answer line, prefixed
+"Search model summary of this page, not a quote:" so synthesis and readers do not
+take it as page text. Discovery reports employer coverage from verified source metadata.
+Employer names are unknown when the search response omits that metadata.
+
+Saved-goal question queries stay within 128 characters and keep their public context.
+Response size, source counts, URL validation, retries
 and citation checks remain bounded. Search results are untrusted. No raw JD, private
 CV or chat message is sent to search.
 
 Career defaults to OpenRouter (`CAREER_LLM_BASE_URL=https://openrouter.ai/api/v1`, `CAREER_LLM_RESPONSE_MODE=json_schema_strict`). Explicit nonblank model values override
 the default, so update the model as well when switching providers.
-Direct non-Compose processes may use the deprecated `BRAVE_API_KEY` alias
-only for Brave when the canonical key is absent. Compose requires
-the canonical `CAREER_*` keys; rename old private entries yourself before recreating
-Career. This prevents a provider switch from forwarding another provider's key.
 The old `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, `AI_RESPONSE_MODE`,
 `AI_TOKEN_PARAMETER`, and the obsolete `GEMINI_*` switches
 settings remain unused. Assessment, Roadmap and CV retain their independent model settings.
@@ -448,7 +443,7 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/compose.yaml restart gateway
 ```
 
-For Career interpretation/research, configure `AI_ENABLED`, an OpenRouter key or `CAREER_LLM_API_KEY`, and the separate `CAREER_RESEARCH_API_KEY` yourself. Without those settings, temporary import previews and saved reads remain available; model-backed extraction, discovery and research report their unavailable state. Use the implemented Resume & Tracker upload/review for durable CV context, or deliberately continue Career without a CV. Temporary Career attachments are not durable CV extraction. Structured goals save through the canonical workspace; explicit CV confirmation does not claim job readiness or completed analysis.
+For Career interpretation/research, configure `AI_ENABLED` and an OpenRouter key. Without those settings, temporary import previews and saved reads remain available; model-backed extraction, discovery and research report their unavailable state. Use the implemented Resume & Tracker upload/review for durable CV context, or deliberately continue Career without a CV. Temporary Career attachments are not durable CV extraction. Structured goals save through the canonical workspace; explicit CV confirmation does not claim job readiness or completed analysis.
 
 ## Development tools: plan switch and Start afresh
 
@@ -475,14 +470,12 @@ or inspect your environment files. Dependencies/image changes still need rebuild
 
 Rebuild the Career image once after installing the new LangGraph/checkpointer/tokenizer dependencies. Subsequent source edits use the existing Docker hot reload setup. No LangSmith account or additional database server is required.
 
-Use `AI_ENABLED=true` with a configured OpenRouter key or `CAREER_LLM_API_KEY`. Configure `CAREER_RESEARCH_API_KEY` when you use Brave. `AI_TIMEOUT_SECONDS` and `AI_RETRIES` control Career inference retries and deadlines.
+Use `AI_ENABLED=true` with a configured OpenRouter key or `CAREER_LLM_API_KEY`. `AI_TIMEOUT_SECONDS` and `AI_RETRIES` control Career inference retries and deadlines.
 
 Most model and search workflows pause on HTTP 429 using the provider's retry delay.
 Opportunity Intelligence ends that run after its one request. Saved goals and completed
 research steps remain available.
 
-Every Brave retrieval uses `/llm/context` with the fuller-content parameters in the
-[Career contract](../services/career-service/ANALYSIS_CONTRACTS.md).
 All model stages, including public query planning and usefulness assessment, use
 the configured Career model. Research keeps the six-query/three-useful-source bound and exact
 citation checks; no Google grounding or additional credential is introduced.
@@ -492,8 +485,7 @@ Rebuild/recreate Career after applying these code/configuration changes.
 
 The saved goal researches interviews, internship experience, career progression, conversion outcomes
 and company culture with one request to the configured search model. `OPPORTUNITY_ENABLED=true`
-enables it when `AI_ENABLED`, Career storage and OpenRouter search (`CAREER_RESEARCH_PROVIDER=openrouter`
-with a key and model) are configured. It does not use the Brave fallback.
+enables it when `AI_ENABLED`, Career storage, and OpenRouter search with a key and model are configured.
 
 Compose passes `OPPORTUNITY_ENABLED` (true), the request deadline (60s), local allowance resumes (1),
 freshness (168h), incomplete freshness (1h) and the worker deadline (300s). Removed `OPPORTUNITY_*`
@@ -520,13 +512,11 @@ There is no new five-minute inactivity lock. Recoverable session checks preserve
 
 Startup/configuration commands in this guide are for the user to run with private settings. Agents may read/edit the public `infrastructure/docker/.env.example` template and validate it against Compose. Agents must not read or load private environment files. Automated verification uses isolated resources and explicit synthetic settings. Existing recordings from before an integration demonstrate that earlier build, not the newly merged application.
 
-When retaining a previous key, migrate it to `CAREER_LLM_API_KEY`
-and `BRAVE_API_KEY` to `CAREER_RESEARCH_API_KEY` in private settings. Legacy names
-are fallback aliases only when the corresponding new name is absent. An explicitly
-blank new name suppresses the legacy alias; for an OpenRouter endpoint the blank
-model key still permits the shared `OPENROUTER_API_KEY` fallback. Follow the
-[OpenRouter migration instructions](#career-model-and-search-configuration) when
-changing providers, including clearing old per-service model keys.
+Store a Career-specific model key in `CAREER_LLM_API_KEY`.
+For OpenRouter search, set `OPENROUTER_API_KEY` or use the Career-specific key when
+Career inference also uses OpenRouter. Remove obsolete search settings from your
+private file using the [public template](../infrastructure/docker/.env.example)
+as the list of active settings.
 
 ## Jobs service
 

@@ -11,7 +11,7 @@ export async function importCareer(path: 'url' | 'document', body: string | Form
  const result = await response.json().catch(() => ({}));
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', { detail: token }));
-  const error = new CareerApiError(record(result)&&typeof result.detail === 'string' ? result.detail : response.status === 413 ? 'Choose a file up to 10 MiB.' : 'The preview service is unavailable. Retry or paste the description.', response.status, record(result)&&typeof result.code === 'string' ? result.code : undefined);
+  const error = new CareerApiError(record(result)&&typeof result.detail === 'string' ? result.detail : response.status === 413 ? 'Choose a file up to 2 MiB.' : 'The preview service is unavailable. Retry or paste the description.', response.status, record(result)&&typeof result.code === 'string' ? result.code : undefined);
   if (isPremiumRequired(error)) openPremium('career');
   throw error;
  }
@@ -78,7 +78,7 @@ export type SavedReview={current:{goal:SavedGoal}};
 export type JDReview=SavedReview&{turns:{message:string;reply:string}[];proposals:ReviewSkill[]|null};
 
 export type ResearchSource={source_id:string;platform:string;url:string;title:string|null;evidence?:string|null;retrieved_at?:string|null;published_date:string|null;reported_date:string|null;role_match:string;reliability:string;report_group:string|null};
-export type InterviewTopic={canonical_skill_id?:string|null;skill_registry_version?:string;evidence_origin?:'source_excerpt'|'brave_summary';summary_id?:string|null;skill_id:string|null;name:string;category:string;interview_stage:string|null;assessment_type:string|null;difficulty:string;question_patterns:string[];independent_report_count:number;source_ids:string[]};
+export type InterviewTopic={canonical_skill_id?:string|null;skill_registry_version?:string;evidence_origin?:'source_excerpt'|'attributed_summary';summary_id?:string|null;skill_id:string|null;name:string;category:string;interview_stage:string|null;assessment_type:string|null;difficulty:string;question_patterns:string[];independent_report_count:number;source_ids:string[]};
 export type ResearchCoverage={platform:string;status:string;round?:number;useful_sources?:number|null;target_sources?:number|null;limit_reached?:boolean};
 
 export type CareerWorkspace={activities?:string[];session_id:string|null;revision:number;kind:'jd'|'exploration'|null;phase:string;current:CurrentGoal;research_id:string|null;research_version:number|null;coverage:ResearchCoverage[];edit_question?:string|null;error_code?:string|null;error:string|null;limit_scope?:'user'|'provider'|null;provider?:string|null;retry_after:number|null;expires_at:string|null;exploration_id:string|null};
@@ -90,7 +90,7 @@ export type IntelligenceFinding={finding_id:string;field:string;value:string;con
 export type ResearchOutcome='findings_found'|'no_relevant_sources'|'information_not_found'|'validation_failed'|'provider_failed';
 export type IntelligenceResult={source_ids?:string[];outcome?:ResearchOutcome|null;status:'pending'|'running'|'completed'|'partial'|'failed'|'not_applicable';findings:IntelligenceFinding[];missing_fields:string[];warnings:string[];error_code:string|null;researched_at:string|null;expires_at:string|null;searches:number;model_calls:number;latency_ms:number;estimated_cost_usd:number|null};
 export type IntelligenceSummary={overview_refs:string[];key_takeaway_refs:string[];consideration_refs:string[]};
-export type OpportunityAvailabilityIssue='research_disabled'|'reasoning_disabled'|'brave_not_configured'|'brave_llm_context_required'|'model_not_configured'|'search_not_configured';
+export type OpportunityAvailabilityIssue='research_disabled'|'reasoning_disabled'|'model_not_configured'|'search_not_configured';
 export type SavedQuestionResearch={research_id:string;research_version:number;focus:string;findings:IntelligenceFinding[];sources:ResearchSource[];updated_at:string};
 export type OpportunityView={available:boolean;availability_issues?:OpportunityAvailabilityIssue[];job_id:string|null;career_target_id:string;status:'pending'|'running'|'partial'|'completed'|'failed';finished?:boolean;historical?:boolean;question_research?:SavedQuestionResearch[];categories:Partial<Record<IntelligenceCategory,IntelligenceResult>>;sources?:ResearchSource[];round_titles?:Record<string,string>;round_previews?:Record<string,{expectation_id:string|null;question_id:string|null;preparation_id:string|null}>;summary?:IntelligenceSummary;research_id?:string|null;research_version?:number|null;updated_at?:string|null;error_code:string|null;retry_after?:number|null};
 

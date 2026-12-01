@@ -9,29 +9,20 @@ update immediately becomes the latest goal; owner/version checks preserve
 analysis references. Existing legacy API routes remain compatible.
 
 `app/workflows/career.py` uses LangGraph for transient JD interpretation/validation,
-optional exploration skill generation, research reuse, Brave searches,
+optional exploration skill generation, research reuse, OpenRouter searches,
 evidence assessment, synthesis and publication. `app/workflows/exploration.py` handles
 exploratory model turns separately. The saved goal cards update as soon as extraction validates. The chat waits for the saved JD and a finished linked research report, then automatically
 requests a concise combined explanation without leaving the chat. Finished partial
 coverage can be summarised with its limitations; actively running categories still wait. Progress remains visible during the wait.
 Technical failure offers retry; no-findings explicitly means insufficient evidence.
 
-A query plan uses public role/field/company/location/seniority. Missing company means
-general role research. Every Brave acquisition uses `GET /res/v1/llm/context`;
-legacy `BRAVE_SEARCH_MODE` values are ignored. Web Search and Answers acquisition
-are removed; historical saved answer attribution remains readable.
-At most six deduplicated sources reach synthesis across the workflow. The model plans
-up to four initial focused queries and permits at most six distinct searches, stopping
-at three useful URLs. Each request considers 30 results and returns up to six URLs,
-8,192 total context tokens, 2,048 tokens per URL, 30 snippets total and six per URL.
-It uses English, balanced context, operators enabled without fallback, spellcheck off,
-local results off and source metadata on. Singapore stays in the query with `country=ALL`;
-unsupported country hints also fall back to ALL. No page scraping or user-entered URLs.
-Extracted grounding snippets are ranked by relevance, deduplicated and bounded to
-2,400 characters per source. Metadata alone never counts as evidence. Citation
-passages are split into exact substrings of at most 600 characters before synthesis,
-preserving the existing quote contract and 1,000-token evidence allowance.
-The model extracts source_excerpt findings from source snippets or brave_summary findings
+A query plan uses public role, field, company, location, and seniority. Missing
+company means general role research. OpenRouter native web search returns cited
+source evidence. The model plans up to four initial focused queries and permits
+at most six distinct searches, stopping at three useful URLs. At most six
+deduplicated sources reach synthesis. Citation passages are split into substrings
+of at most 600 characters before synthesis, within a 1,000-token evidence allowance.
+The model extracts source_excerpt findings from source snippets or attributed_summary findings
 from exact attributed claim text. The model receives a compact evidence list (ref,
 origin and text) and returns semantic topic fields plus one evidence_ref. The backend
 resolves that reference to verified source IDs, exact evidence and summary attribution;
@@ -42,22 +33,9 @@ referenced by model output. Instructions/schema are additional to that budget. U
 The persisted contract still stores evidence_origin and summary_id. No AI answer
 wording is passed off as a website quotation or verified employer fact. The UI exposes
 the summary and original links with explicit labels. The UI uses provider-neutral labels while retaining evidence links and AI attribution.
-LLM Context uses a 30-second HTTP timeout, bounded responses and a 40-second node
-timeout; the 180-second planned/60-second legacy execution budget excludes
-quota waits and corrective model turns. No silent fallback occurs after denied access.
-Brave LLM Context is the only acquisition API. Source pages may include public forum reports.
-Historical source/coverage labels remain readable. Updated retrieval cache policies
-refresh earlier shallow or alternate-mode results. No Reddit credentials or direct
-Reddit API calls are used.
-API permission, access and storage rights must cover the deployed use case.
-
-## Model/search configuration — 31 October 2026
-
-The public template selects HTTPS model inference through the OpenAI Python SDK plus
-Brave search. Earlier model/Brave-specific descriptions below refer to that original
-provider path. Search summaries are never converted to original source quotes. The
-search key is independent of the model key; no provider fallback occurs. See
-[model/search settings](../../docs/setup.md#career-model-and-search-configuration).
+The OpenRouter search deadline defaults to 15 seconds. Source pages may include
+public forum reports. Historical reports keep their source links and attribution.
+See [model and search settings](../../docs/setup.md#career-model-and-search-configuration).
 
 ## Focused JD questions
 
@@ -66,7 +44,7 @@ MongoDB reads and a small answer contract. Clear questions are routed without AI
 ambiguous questions use `question_route` with goal metadata and at
 most two short recent messages. Explicit requests to change any saved goal field use the guided goal_edit contract. Short answers to a pending edit bypass question routing and use its structured intent/question.
 `focused_answer` receives bounded matching facts, not whole goals,
-Brave summaries or edit instructions. Questions asking for explanations/evidence may
+attributed summaries or edit instructions. Questions asking for explanations/evidence may
 include up to four matching skills and their supporting excerpts/attributed claims;
 other skill questions omit that evidence. Follow-ups include at most
 two recent messages truncated to 300 characters each; independent questions include none.
@@ -80,7 +58,7 @@ attempts retain task context/output/time limits and provider quota handling.
 
 Interview research includes optional `process`: explicit `round_count`, count evidence
 and up to eight sourced stages/assessment types. Round count is never inferred from
-stage mentions. Each stage/count resolves to excerpts or attributed Brave claims;
+stage mentions. Each stage/count resolves to excerpts or attributed claims;
 unknown counts remain null. Older records default to an empty process. A new cache
 policy refreshes pre-process research on new runs; existing linked records stay readable.
 The initial UI overview is generated by the model through `POST /workspace/summary` from
@@ -113,7 +91,7 @@ Python appends exactly one closing line:
 `Ask me anything about this goal set!`
 Async summary presentation uses bounded repair (up to six corrections), with owner/version
 checks before each generation and publication. Only presentation is retried; saved research
-and Brave retrieval are reused. Failed response text is never retained.
+and public retrieval are reused. Failed response text is never retained.
 Follow-up answers resolve inline fact markers such as `[f1, f3]` or `[web0]` through
 the answer's declared fact references to saved source URLs. Each claim receives its
 saved source links beside its text; repeated URLs within a grouped marker are deduplicated.
@@ -129,7 +107,7 @@ no raw conversation, additional domain records or persisted summaries are introd
 
 Configured-model context routing can select a public research focus for missing/current details or explicit
 further research: location, compensation, eligibility, dates, role details, interviews,
-workplace, career progression or conversion. Python searches the Brave LLM Context API using
+workplace, career progression or conversion. Python searches through OpenRouter using
 saved public employer/role/location and the selected focus. The router additionally extracts
 `public_search_terms`, a concise public keyword phrase (3–100 English letters/spaces/hyphens).
 Raw user messages, resolved questions, conversation and CV data are not passed to search.
@@ -234,16 +212,17 @@ extra proposal call within its original operation deadline. Prompt/schema output
 | `AI_CONTEXT_TOKENS` | Blank: requests are sent whole and the provider enforces its context window. When set (at least 2048): local input admission; match the actual model context |
 | `AI_TIMEOUT_SECONDS`, `AI_RETRIES` | 60-second model-call deadline (maximum 60), one bounded 5xx retry |
 | Legacy provider/model switches | `CAREER_LLM_PROVIDER`, `CAREER_LOCAL_TIMEOUT_SECONDS`, `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, `AI_RESPONSE_MODE`, `AI_TOKEN_PARAMETER`, `GEMINI_ENABLED`, `GEMINI_MODEL`, `OPPORTUNITY_GEMINI_MODEL` (obsolete) ignored by production reasoning |
-| `CAREER_RESEARCH_PROVIDER` | `brave` (default and only supported value) |
-| `CAREER_RESEARCH_API_KEY` | Server-only Brave key; never inherited from the model provider |
-| `BRAVE_SEARCH_MODE` | Deprecated and ignored; every Brave request uses LLM Context |
+| `CAREER_RESEARCH_MODEL` | `openai/gpt-6-luna`. A blank value selects the same model. |
+| `CAREER_RESEARCH_TIMEOUT_SECONDS` | Request deadline, 15 seconds by default |
+| `CAREER_RESEARCH_MAX_TOOL_CALLS` | Maximum search tool calls per request, 3 by default |
+| `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` | Optional lower limit on source URLs per request |
 
 Every production stage uses the configured Career model, with one shared adapter for reasoning
 and coordination. `CAREER_LLM_API_KEY` is its canonical credential setting. Model calls
 stay concurrent. There is no local token-per-minute admission limit. Unleased pending jobs for unsupported model
 providers become due on the model recovery; checkpoints/cursors remain intact and
-Brave/model waits are retained.
-Model/Brave provider quotas, task output ceilings, context guards and timeouts remain.
+current provider waits are retained.
+Model and search provider quotas, task output ceilings, context guards and timeouts remain.
 Provider rejections accept either a direct error object or a single-element error
 array. Diagnostics retain only allowlisted status codes and request field names;
 provider prose, generated output and credentials are never returned or logged.
@@ -291,7 +270,7 @@ raw provider diagnostics stay out of the interface. No raw JD is added to storag
 execution deadline while sleeping, rechecks cancellation/revision every five seconds during long waits, then retries only the
 unfinished payload. A quota rejection is not an invalid-output correction attempt and
 is not charged to the token ledger. It does not repeat completed routing/retrieval steps.
-Public question research applies the same workspace/review checks during Brave
+Public question research applies the same workspace/review checks during public
 cooldowns, preserving the full provider delay and four-attempt retrieval ceiling.
 Foreground jobs run outside gateway HTTP timeouts; the UI waits without another POST or
 approval. Research continues to use its MongoDB checkpoint/lease pause path, isolated
@@ -424,14 +403,14 @@ stale/session/ownership checks still apply. Disabled AI returns a configuration 
 
 ## Expanded the model-planned interview search
 
-When the model and LLM Context are enabled, cache → research_plan → retrieval →
+When the model and OpenRouter search are configured, cache → research_plan → retrieval →
 research_assess repeats until three useful distinct source URLs or six searches, then
 synthesis/publish. Planning/assessment use the model Flash-Lite; final evidence extraction
 uses the primary model. These model stages accept only public role/company/location/
 seniority/field, up to eight public skill-name hints, bounded query history and snippets;
 no raw JD, CV, account or conversation context is accepted. The model supplies query
-text, never an endpoint/key/HTTP options. LLM Context responses remain bounded to six
-URLs and 2,400 characters/source. Interview-bearing windows are selected before truncation, including later passages in LLM Context chunks. Assessment sees the complete stored excerpt so supporting quotes are not hidden by a second 180-token cut.
+text, never an endpoint/key/HTTP options. Search responses remain bounded to six
+URLs and 2,400 characters/source. Interview-bearing windows are selected before truncation, including later passages in a cited excerpt. Assessment sees the complete stored excerpt so supporting quotes are not hidden by a second 180-token cut.
 
 Usefulness requires concrete role/company-related interview stages, rounds, assessments,
 tested skills or question patterns. Bare career pages/job adverts do not count. Source
@@ -447,17 +426,7 @@ Valid limited-coverage/no-findings records are reused for seven days under the c
 Each active node renews owner/research leases; the graph permits enough steps for all
 six searches, stopping sooner after two rounds without new useful sources or when the remaining active budget cannot accommodate another retrieval, assessment and synthesis. Coverage marks a limited result. A later acquisition failure preserves already assessed evidence and its unavailable coverage; a failure without useful evidence remains retryable. API failures still surface safely instead of hammering invalid credentials.
 No new environment keys or Google Search grounding charges are introduced; normal
-The model tokens and Brave LLM Context requests apply. There is no local token-per-minute admission limit.
-
-### LLM Context retrieval
-
-`GET /res/v1/llm/context` considers 30 candidates and requests at most six URLs,
-8,192 context tokens total and 2,048 tokens per URL, with 30 snippets total and six
-per URL. It uses balanced relevance, English, operators enabled without fallback,
-spellcheck off, source metadata on and local results disabled. Only `grounding.generic[].snippets` supplies evidence; `sources`
-provides title metadata. Empty grounding yields no findings; malformed/error envelopes
-remain provider errors. Web Search and Answers endpoints are never called.
-
+Model and search request limits apply. There is no local token-per-minute admission limit.
 
 ## Saved goal overview and assessment handoff
 
@@ -631,10 +600,8 @@ budgets still bound every structuring request.
 
 Transient chat routing, focused answers, edits and summaries pass live, thread-pooled workspace checks into the model adapter. The guard accepts existing synchronous callbacks and asynchronous callbacks. It rechecks session/canonical-review revision through provider cooldowns, exits stale work without another provider request and releases the transient operation slot.
 
-Deployment uses the service-scoped `CAREER_LLM_API_KEY` and
-`CAREER_RESEARCH_API_KEY` names. `BRAVE_API_KEY` is a deprecated
-fallback only when the canonical variable is absent; an explicitly
-blank canonical variable wins. Provider/model selection and task budgets are unchanged.
+Deployment configures OpenRouter search separately from the reasoning model.
+See [model and search settings](../../docs/setup.md#career-model-and-search-configuration).
 
 ## Separate Assessment authority — 30 October 2026
 

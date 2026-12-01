@@ -222,7 +222,7 @@ A saved report loading after workspace completion shows a loading state, never a
 spurious Resume research button. Finished partial reports can be summarised with
 coverage limits. Report-read and summary retries do not restart completed research. Progress is removed once this answer is ready. Summary retries preserve their
 operation key. Follow-up questions stay in the same conversation and can initiate public
-Brave research through the backend model context route; their observed steps disappear
+web research through the backend model context route; their observed steps disappear
 when the cited reply arrives. Public answers do not silently edit the saved goal.
 Polling continues while any research category is pending, even after interview completion.
 Unrelated document intake shows a fixed career-only scope explanation. Client scope

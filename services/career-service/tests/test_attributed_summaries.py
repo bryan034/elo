@@ -1,4 +1,4 @@
-"""Brave summary context retains original-source attribution and fits model budgets."""
+"""Attributed summary context retains original-source attribution and fits model budgets."""
 import json
 import pytest
 from app.ai.adapter import AIAdapter
@@ -9,26 +9,26 @@ from app.ai.usage import input_tokens
 from app.clients.research import normalize_batch
 from app.domain.interview import topics_from
 from app.repositories.goals import GoalError
-from app.schemas.analysis import ResearchSource,BraveAnswer,AnswerClaim
+from app.schemas.analysis import ResearchSource,ResearchSummary,AnswerClaim
 from app.schemas.research import SourcedTopics,ResearchBatch
 
 TEXT='Candidates report a technical interview and SQL assessment.'
 
 def evidence():
     source=ResearchSource(source_id='s1',platform='other',url='https://example.test/interview',evidence='SQL exercise was reported.')
-    summary=BraveAnswer(summary_id='answer1',text=TEXT,source_ids=['s1'],claims=[AnswerClaim(text=TEXT,source_ids=['s1'])])
+    summary=ResearchSummary(summary_id='answer1',text=TEXT,source_ids=['s1'],claims=[AnswerClaim(text=TEXT,source_ids=['s1'])])
     return source,summary
 
 def topic(**changes):
     return {'name':'SQL','category':'Technical','interview_stage':'technical interview','assessment_type':'SQL assessment',
-        'source_ids':['s1'],'quotes':[TEXT],'evidence_origin':'brave_summary','summary_id':'answer1',**changes}
+        'source_ids':['s1'],'quotes':[TEXT],'evidence_origin':'attributed_summary','summary_id':'answer1',**changes}
 
 
 def test_cited_summary_can_supply_a_stage_without_masquerading_as_a_source_quote():
     source,summary=evidence()
     skills=topics_from(SourcedTopics(topics=[topic()]),[source],[summary])
     assert skills[0].interview_stage=='technical interview' and skills[0].assessment_type=='SQL assessment'
-    assert skills[0].evidence_origin=='brave_summary' and skills[0].summary_id==summary.summary_id
+    assert skills[0].evidence_origin=='attributed_summary' and skills[0].summary_id==summary.summary_id
     assert skills[0].independent_report_count==0
     with pytest.raises(AIError):topics_from(SourcedTopics(topics=[topic(evidence_origin='source_excerpt',summary_id=None)]),[source],[summary])
 
@@ -52,12 +52,12 @@ def test_connector_summary_claims_must_match_text_and_real_source_references():
 def test_summary_rich_synthesis_stays_below_4000_input_tokens_and_keeps_claims():
     text=('Public reports describe technical interviews, SQL assessments and coding exercises. '*40)[:2400]
     sources=[ResearchSource(source_id=f's{i}',platform='other',url=f'https://example.test/{i}',evidence=(f'Interview {i} SQL coding assessment. '*30)[:600]) for i in range(6)]
-    summaries=[BraveAnswer(summary_id=f'a{i}',text=text,source_ids=[s.source_id for s in sources],claims=[AnswerClaim(text=text[j:j+500],source_ids=['s0']) for j in (0,500,1000,1500)]) for i in range(2)]
+    summaries=[ResearchSummary(summary_id=f'a{i}',text=text,source_ids=[s.source_id for s in sources],claims=[AnswerClaim(text=text[j:j+500],source_ids=['s0']) for j in (0,500,1000,1500)]) for i in range(2)]
     adapter=AIAdapter(AISettings(enabled=True,model='openai/gpt-4o-mini',api_key='fixture'),None)
     payload=adapter._payload(AIInput(stage='interview_synthesis',public_context={'role':'Analyst','field':'Data'},sources=sources,summaries=summaries))
     assert input_tokens(payload)<=4000 and 'max_tokens' not in payload
     sent=json.loads(payload['messages'][1]['content'])
-    assert any(v['origin']=='brave_summary' and v['text']==summaries[0].claims[0].text for v in sent['evidence'])
+    assert any(v['origin']=='attributed_summary' and v['text']==summaries[0].claims[0].text for v in sent['evidence'])
     assert 'summaries' not in sent and 'sources' not in sent
 
 
@@ -74,7 +74,7 @@ def test_answers_findings_round_trip_through_provider_contract_and_backend_attri
             sent=json.loads(payload['messages'][1]['content'])
             assert sent['evidence']==[
                 {'ref':'e1','origin':'source_excerpt','text':source.evidence},
-                {'ref':'e2','origin':'brave_summary','text':TEXT}]
+                {'ref':'e2','origin':'attributed_summary','text':TEXT}]
             assert 'source_ids' not in payload['messages'][1]['content']
             schema=(json.loads(payload['messages'][0]['content'].rsplit('\nJSON schema: ',1)[1])
                     if mode=='json_object' else payload['response_format']['json_schema']['schema'])
@@ -89,7 +89,7 @@ def test_answers_findings_round_trip_through_provider_contract_and_backend_attri
             result=await adapter.generate(request,Operation('owner','r1',request.stage),current_revision=lambda:'r1')
         topic=result.data.topics[0]
         assert topic.source_ids==['s1'] and topic.summary_id=='answer1'
-        assert topic.quotes==[TEXT] and topic.evidence_origin=='brave_summary'
+        assert topic.quotes==[TEXT] and topic.evidence_origin=='attributed_summary'
         assert topics_from(result.data,[source],[summary])[0].interview_stage=='technical interview'
     asyncio.run(run())
 
@@ -151,7 +151,7 @@ def test_research_evidence_is_deduplicated_and_budgeted_with_stable_verified_ref
     sources=[ResearchSource(source_id=f's{i}',platform='other',url=f'https://example.test/{i}',
         evidence=(f'Technical interview round {i}: SQL assessment. '+('Public role guidance. '*35))[:600]) for i in range(6)]
     claim='The technical interview includes a SQL assessment.'
-    summaries=[BraveAnswer(summary_id=f'a{i}',text=claim,source_ids=['s0'],claims=[AnswerClaim(text=claim,source_ids=['s0'])]) for i in range(2)]
+    summaries=[ResearchSummary(summary_id=f'a{i}',text=claim,source_ids=['s0'],claims=[AnswerClaim(text=claim,source_ids=['s0'])]) for i in range(2)]
     request=AIInput(stage='interview_synthesis',public_context={'role':'Analyst','field':'Data'},sources=sources,summaries=summaries)
     items=evidence_items(request);sent=interview_input(request)['evidence']
     assert len(tiktoken.get_encoding('o200k_harmony').encode(json.dumps(sent,ensure_ascii=False,separators=(',',':'))))<=RESEARCH_EVIDENCE_TOKENS

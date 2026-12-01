@@ -1,4 +1,4 @@
-"""Validate original excerpts and explicitly attributed Brave synthesis separately."""
+"""Validate original excerpts and explicitly attributed model synthesis separately."""
 from app.ai.errors import AIError
 from app.domain.review import ALIASES
 from app.domain.skills import canonical_skill_id
@@ -10,8 +10,8 @@ def topics_from(output,sources,summaries=()):
     for topic in output.topics:
         if len(topic.source_ids)!=len(topic.quotes) or len(set(topic.source_ids))!=len(topic.source_ids) or any(s not in lookup for s in topic.source_ids):
             raise AIError('invalid_output',True,reason='provenance')
-        summary=answers.get(topic.summary_id) if topic.evidence_origin=='brave_summary' else None
-        if topic.evidence_origin=='brave_summary':
+        summary=answers.get(topic.summary_id) if topic.evidence_origin=='attributed_summary' else None
+        if topic.evidence_origin=='attributed_summary':
             if not summary or not any(set(topic.source_ids)<=set(c.source_ids) for c in summary.claims):raise AIError('invalid_output',True,reason='provenance')
             evidence={s:[c.text for c in summary.claims if s in c.source_ids] for s in topic.source_ids}
         else:

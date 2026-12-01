@@ -37,7 +37,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 
 MongoDB 8.2 runs locally with one-shot `mongodb-*-init` containers that run `infrastructure/mongodb/init-*.js`. Production DB proposal is MongoDB Atlas, external to containers.
 
-AI: all model calls use the OpenAI Python SDK, routed to OpenRouter by default (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses OpenRouter model-native web search (`CAREER_RESEARCH_*`), with Brave LLM Context as fallback; Opportunity Intelligence uses one OpenRouter request per run and has no fallback. Tests use synthetic providers; live-model quality is unverified.
+AI: all model calls use the OpenAI Python SDK, routed to OpenRouter by default (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses OpenRouter model-native web search (`CAREER_RESEARCH_*`). Opportunity Intelligence uses one OpenRouter request per run. Tests use synthetic providers; live-model quality is unverified.
 
 ## Where things are
 
@@ -134,7 +134,7 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 - Python 3.12 and newer print different HTTP status phrases for 413/422; Assessment/Roadmap contract tests fix them explicitly. Do not regenerate OpenAPI snapshots on another interpreter without checking.
 - CI Mongo jobs use `ubuntu-22.04` and `mongo:8.2` for kernel compatibility (see `docs/testing.md`).
 - Career needs the `o200k_harmony` tiktoken encoding cached before network-isolated tests (`TIKTOKEN_CACHE_DIR`).
-- Uploads: CV files are capped at 2 MiB and use a 3 MiB gateway limit. JD document imports keep the 11 MiB gateway limit.
+- Uploads: CV files and Career document imports are capped at 2 MiB. Their upload routes have a 3 MiB gateway limit for multipart overhead.
 - Existing installs keep old private env values and volumes; changing `.env.example` does not change a private `.env`, and renamed defaults do not migrate volumes (see `docs/setup.md#renamed-installations`).
 - Frontend tests run against synthetic fixtures; unavailable services render empty states rather than errors.
 

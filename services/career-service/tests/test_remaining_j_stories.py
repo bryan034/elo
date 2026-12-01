@@ -35,9 +35,9 @@ class AI:
         if kwargs.get('validate_output'):kwargs['validate_output'](value)
         return SimpleNamespace(data=value,generation=provenance())
 class Sources:
-    provider='brave';backend='brave'
+    provider='openrouter';configured=False;cache_policy='synthetic-web'
     def __init__(self):self.contexts=[];self.fail=False
-    async def collect(self,context):
+    async def collect(self,context,round=0):
         self.contexts.append(context)
         if self.fail:raise GoalError('Public material unavailable',503)
         return [ResearchSource(source_id='source-1',platform='other',url='https://example.test/interview',

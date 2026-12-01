@@ -10,27 +10,21 @@ Research also rates each goal skill’s required competence on the shared 1–10
 
 ## Model and search providers
 
-All Career stages share the configured model through the OpenAI Python SDK over
-HTTPS. The public template selects OpenRouter for models and for search: with
-`CAREER_RESEARCH_PROVIDER=openrouter`, `CAREER_RESEARCH_MODEL` (blank uses `CAREER_LLM_MODEL`)
-runs its provider's own web search tool (`openrouter:web_search`, engine `native`). Brave LLM Context is the
-fallback (`CAREER_RESEARCH_FALLBACK_PROVIDER=brave`) when OpenRouter hits a rate or
-credit limit, fails, times out or returns no cited sources. It can also be selected
-as the only provider. Both return the same bounded source records, so citation and
-provenance checks are unchanged. Persisted records and API enums keep the historical
-`brave` channel name for either backend.
+Career uses the OpenAI Python SDK over HTTPS. Public research uses GPT-6 Luna on
+OpenAI through OpenRouter native web search with provider fallbacks disabled.
+Saved research keeps its original citations and distinguishes source excerpts
+from attributed summaries.
 Follow-up questions automatically retrieve public evidence when saved facts are
 missing or the answering model returns `not_found`, with up to three distinct scoped searches
 per unanswered turn and reuse during answer repairs. Ambiguous/off-topic/edit requests do not
 search. See [exact model and search settings](../../docs/setup.md#career-model-and-search-configuration).
-Older model/Brave names below describe the original provider path; the same domain
-validation and workflow apply to the selected providers. No live model quality
+Synthetic tests do not establish live model quality
 or deployment verification is claimed by synthetic tests. Model calls run
 concurrently with a 60-second default / 60-second maximum deadline.
 
 ## JD inputs — J01 / J06 / J07
 
-Pasted text stays in browser memory until explicitly submitted for extraction. `POST /api/v1/career/imports/url` and `/imports/document` return bounded temporary previews; `/explorations/cv/document` supplies optional temporary CV context. Inputs and originals are not retained as raw JD/CV text. URL/document safeguards are detailed in [SPECIFICATION.md](SPECIFICATION.md).
+Pasted text stays in browser memory until explicitly submitted for extraction. `POST /api/v1/career/imports/url` and `/imports/document` return bounded temporary previews. JD documents have a 2 MiB file limit. `/explorations/cv/document` supplies optional temporary CV context. Inputs and originals are not retained as raw JD/CV text. URL/document safeguards are detailed in [SPECIFICATION.md](SPECIFICATION.md).
 
 JD inputs are capped at 8,000 characters. Temporary CV files are capped at 2 MiB. The optional `AI_CONTEXT_TOKENS` setting lets Career check the full prompt before sending it. The provider controls generation output limits.
 
@@ -153,8 +147,8 @@ attachment's limitations. Choosing a direction automatically makes it current.
 Research starts after the goal is saved. One request to the configured OpenRouter search model
 searches once, returns cited facts for all five categories and rates the goal's skills.
 Python checks each fact against the links the provider attested. A provider error ends the run.
-It needs `OPPORTUNITY_ENABLED`, `AI_ENABLED` and OpenRouter search, and has no Brave
-fallback. Availability responses name the missing capability without exposing configuration.
+It needs `OPPORTUNITY_ENABLED`, `AI_ENABLED` and OpenRouter search.
+Availability responses name the missing capability without exposing configuration.
 The research tabs only read saved results. Existing results remain available if the provider
 fails. No raw JD/CV/chat is added to shared research, and no personal capability gaps or roadmap
 are generated. See [design, API, limits and settings](OPPORTUNITY_INTELLIGENCE.md).
@@ -168,7 +162,7 @@ answers receive up to 1,600 fact tokens. The same configured model handles compa
 goal edits, JD extraction and interview synthesis. Citation and ownership checks
 remain mandatory. Follow-up chat can search for missing/current public details; unknown details stay unknown when no usable evidence is returned.
 `AI_ENABLED` is the master switch; unused provider/model/chat settings are ignored.
-No model provider fallback exists (search has the Brave fallback above). Model and search providers are independently selected
+Deployments configure the reasoning model and OpenRouter search model independently
 as described in [setup](../../docs/setup.md#career-model-and-search-configuration).
 
 Ordinary Q&A sends only relevant projected fields and matching facts, without full
@@ -178,8 +172,7 @@ Independent questions omit chat history; follow-ups include only two short recen
 messages. Unrelated tasks are refused. Q&A may perform up to three distinct searches for missing/current public information.
 The router summarises the specific public question into a bounded keyword phrase;
 Python adds the saved employer/role/location (Singapore when no location is saved) to
-the first search. Searches are not limited to one country (Brave `country=ALL`): the
-second search uses another place the router finds named in the saved goal's summary or
+the first search. The query can cover more than one country. The second search uses another place the router finds named in the saved goal's summary or
 conditions (`related_locations`), such as a base office. Otherwise it searches for
 the employer and role worldwide. The third query adds official careers keywords for
 the listed market. Empty results or an answering-model `not_found`
@@ -240,7 +233,7 @@ introduction excluded from model history. The first message creates an initial
 session; **New chat** immediately persists a distinct empty session. Opening or
 creating an empty chat makes no model/search calls. Chat remains open during research
 and supports source-linked follow-up questions.
-Discovery assesses and ranks candidates by relevance and available Brave employer metadata;
+Discovery assesses and ranks candidates by relevance and available employer metadata;
 faithful paraphrases are accepted and rejected evidence gets one replacement search;
 usable sources survive replacement shortfalls, with honest coverage warnings;
 truncated extraction batches split without discarding completed source work.

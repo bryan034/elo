@@ -30,6 +30,7 @@ from app.clients.research import normalize_sources,normalize_batch
 from app.domain.interview import topics_from
 from app.domain.review import MAPPING_VERSION, METADATA
 from app.repositories.goals import GoalError,now
+from app.repositories.workspace import research_thread_id
 import json
 from app.schemas.research import ResearchBatch
 
@@ -67,11 +68,11 @@ class CareerWorkflow:
         self.app=app;self.db=database;self.tasks={};self.stopping=False
         saver=MongoDBSaver(database.client,db_name=database.name,checkpoint_collection_name='career_checkpoints',writes_collection_name='career_checkpoint_writes',ttl=86400)
         graph=StateGraph(Progress)
-        for name,fn in [('guidance',self.guidance),('cache',self.cache),('plan_search',self.plan_search),('brave',self.brave),('assess',self.assess),('synthesize',self.synthesize),('publish',self.publish)]:graph.add_node(name,structured_node(fn) if name in ('guidance','plan_search','assess','synthesize') else fn)
+        for name,fn in [('guidance',self.guidance),('cache',self.cache),('plan_search',self.plan_search),('search',self.search),('assess',self.assess),('synthesize',self.synthesize),('publish',self.publish)]:graph.add_node(name,structured_node(fn) if name in ('guidance','plan_search','assess','synthesize') else fn)
         graph.add_edge(START,'guidance');graph.add_edge('guidance','cache')
-        graph.add_conditional_edges('cache',lambda s:[END] if s.get('opportunity_deferred') else ['publish'] if s.get('research_id') else ['plan_search'] if s.get('smart_search') else ['brave'])
-        graph.add_edge('plan_search','brave')
-        graph.add_edge('brave','assess')
+        graph.add_conditional_edges('cache',lambda s:[END] if s.get('opportunity_deferred') else ['publish'] if s.get('research_id') else ['plan_search'] if s.get('smart_search') else ['search'])
+        graph.add_edge('plan_search','search')
+        graph.add_edge('search','assess')
         graph.add_conditional_edges('assess',self.after_assess)
         graph.add_edge('synthesize','publish');graph.add_edge('publish',END)
         self.graph=graph.compile(checkpointer=saver)
@@ -148,41 +149,38 @@ class CareerWorkflow:
 
     async def plan_search(self,state):return await research_search.plan(self,state)
 
-    async def platform(self,state,platform):
+    async def search(self,state):
         goal=await self.goal(state);provider=self.app.state.research_client
-        with research_budget(self.db,state['owner'],'goal',state['run']):return await self._platform(state,platform,goal,provider)
+        with research_budget(self.db,state['owner'],'goal',state['run']):return await self._search(state,goal,provider)
 
-    async def _platform(self,state,platform,goal,provider):
+    async def _search(self,state,goal,provider):
         try:
             if state.get('smart_search'):
                 await research_search.renew(self,state)
                 query=research_search.next_query(state,context_for(goal))
                 if query is None:raise GoalError('No additional distinct interview searches could be planned.',503)
                 sources=await asyncio.wait_for(provider.collect_query(context_for(goal),query),40)
-            elif hasattr(provider,'collect_platform'):sources=await asyncio.wait_for(provider.collect_platform(context_for(goal),platform,state.get('round',0)),40)
-            elif platform=='brave':sources=await asyncio.wait_for(provider.collect(context_for(goal)),40)
+            else:sources=await asyncio.wait_for(provider.collect(context_for(goal),state.get('round',0)),40)
             batch=normalize_batch(sources);sources=batch.sources
             if state.get('smart_search'):
                 return {'sources':[s.model_dump(mode='json') for s in sources],
                         'query_history':[*state.get('query_history',[]),query],
                         'latest_source_ids':[s.source_id for s in sources], 'source_error':None}
-            return {'sources':[s.model_dump(mode='json') for s in sources], 'summaries':[v.model_dump(mode='json') for v in batch.summaries], 'source_error':None, 'coverage':[{'platform':getattr(provider,'provider',platform),'status':'succeeded' if sources else 'no_findings','round':state.get('round',0)}]}
+            return {'sources':[s.model_dump(mode='json') for s in sources], 'summaries':[v.model_dump(mode='json') for v in batch.summaries], 'source_error':None, 'coverage':[{'platform':'web','status':'succeeded' if sources else 'no_findings','round':state.get('round',0)}]}
         except ResearchLimit as error:
             return {'source_error':error.message,'search_exhausted':True,'latest_source_ids':[],
-                    'coverage':[{'platform':getattr(provider,'provider',platform),'status':'unavailable',
+                    'coverage':[{'platform':'web','status':'unavailable',
                                  'limit_reached':True,'round':state.get('round',0)}]}
         except (GoalError,TimeoutError,ValueError) as error:
             message=error.message if isinstance(error,GoalError) else ('Public research timed out. Retry shortly.' if isinstance(error,TimeoutError) else 'The search provider returned research data that could not be validated. Retry interview research.')
-            return {'source_error':message,'coverage':[{'platform':getattr(provider,'provider',platform),'status':'unavailable','round':state.get('round',0)}]}
-
-    async def brave(self,state):return await self.platform(state,'brave')
+            return {'source_error':message,'coverage':[{'platform':'web','status':'unavailable','round':state.get('round',0)}]}
 
     def after_assess(self,state):
         if state.get('smart_search'):
             more=not state.get('search_exhausted') and state['round']<research_search.MAX_SEARCHES and len(state.get('useful_source_ids',[]))<research_search.TARGET_SOURCES
         else:
             more=state['round']==1 and len(self.unique(state))<MIN_FIRST_ROUND_SOURCES and not any(v.get('claims') for v in state.get('summaries',[]))
-        return ['brave'] if more else ['synthesize']
+        return ['search'] if more else ['synthesize']
 
     async def assess(self,state):
         await self.valid(state)
@@ -219,7 +217,7 @@ class CareerWorkflow:
         await thread(self.workspaces.phase,state['owner'],state['session'],state['run'],'ready',coverage=state.get('coverage',[]),research_id=record.id,error=None,error_code=None,retry_after=None)
 
     def config(self,owner,workspace):
-        return {'configurable':{'thread_id':owner+':'+workspace['session_id']+':'+workspace['run_id']},'recursion_limit':40,'callbacks':[]}
+        return {'configurable':{'thread_id':research_thread_id(owner,workspace['session_id'],workspace['run_id'])},'recursion_limit':40,'callbacks':[]}
 
     def launch(self,owner,replace=False):
         if self.stopping:return

@@ -265,7 +265,7 @@ def test_chat_search_preserves_interview_provider_scope(monkeypatch):
     async def run():
         calls=[]
         async def search(query,**options):calls.append(options['country'])
-        provider=SourceAPIs(None,backend='brave')
+        provider=SourceAPIs(None)
         monkeypatch.setattr(provider,'search',search)
         context=ResearchContext(role='Analyst',field='Data',location='Singapore')
         await provider.collect_question_query(context,'Analyst Singapore salary')

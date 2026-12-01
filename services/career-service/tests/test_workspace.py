@@ -60,13 +60,13 @@ class AI:
         if kwargs.get('validate_output'):kwargs['validate_output'](output)
         return SimpleNamespace(data=output,generation=Generation(provider='fixture',model='fixture',prompt_version='test',generated_at=now()))
 class Sources:
-    provider='brave';backend='brave'
+    provider='openrouter';configured=False;cache_policy='synthetic-web'
     def __init__(self):self.calls=[];self.block=False;self.empty=False
-    async def collect_platform(self,context,platform,round=0):
-        self.calls.append((context,platform,round))
+    async def collect(self,context,round=0):
+        self.calls.append((context,'web',round))
         if self.block:raise TimeoutError()
         if self.empty:return []
-        return [ResearchSource(source_id=platform+'-1',platform='other',url='https://example.test/'+platform,evidence=TEXT,reliability='unverified')]
+        return [ResearchSource(source_id='web-1',platform='other',url='https://example.test/web',evidence=TEXT,reliability='unverified')]
 @pytest.fixture
 def flow(request):
     uri=os.getenv('MONGODB_TEST_URI')
@@ -167,7 +167,7 @@ def test_jd_graph_autosaves_current_goal_and_gates_chat_on_both_inputs(flow):
     assert response.status_code==202,response.text
     initial=response.json();assert initial['current']['goal']['skills'][0]['name']=='SQL'
     current=wait(flow);assert saved_research(flow,current)['skills'][0]['assessment_type']=='SQL exercise'
-    assert {v[1] for v in sources.calls}=={'brave'}
+    assert {v[1] for v in sources.calls}=={'web'}
     answer=client.post(BASE+'/messages',headers=headers(),json={'session_id':current['session_id'],'expected_version':current['revision'],'message':'What should I practise?'})
     assert answer.status_code==200,answer.text
     assert ingest(flow,key=key).json()['session_id']==current['session_id']
@@ -268,25 +268,25 @@ def test_pending_context_is_still_the_latest_goal_and_invalid_scope_never_half_s
     assert current['current']['goal']['version']==current['revision']==latest['revision']
 
 
-def test_brave_summary_survives_graph_storage_and_cross_user_cache_reuse(flow):
-    from app.schemas.analysis import BraveAnswer,AnswerClaim
+def test_attributed_summary_survives_graph_storage_and_cross_user_cache_reuse(flow):
+    from app.schemas.analysis import ResearchSummary,AnswerClaim
     from app.schemas.research import ResearchBatch
     client,db,ai,sources=flow
     text='Candidates report a technical screen and SQL assessment.'
-    summary=BraveAnswer(summary_id='answer1',text=text,source_ids=['s1'],claims=[AnswerClaim(text=text,source_ids=['s1'])])
-    async def collect(context,platform,round=0):
-        sources.calls.append((context,platform,round))
+    summary=ResearchSummary(summary_id='answer1',text=text,source_ids=['s1'],claims=[AnswerClaim(text=text,source_ids=['s1'])])
+    async def collect(context,round=0):
+        sources.calls.append((context,'web',round))
         return ResearchBatch(sources=[ResearchSource(source_id='s1',platform='other',url='https://example.test/public',evidence='Candidate SQL exercise report.')],summaries=[summary])
-    sources.collect_platform=collect
+    sources.collect=collect
     original=ai.generate
     async def generate(request,operation,**kwargs):
         if request.stage!='interview_synthesis':return await original(request,operation,**kwargs)
         ai.calls.append(request);assert request.summaries[0].text==text
         return SimpleNamespace(data=SourcedTopics(topics=[{'name':'SQL','category':'Technical','interview_stage':'technical screen','assessment_type':'SQL assessment',
-            'source_ids':['s1'],'quotes':[text],'evidence_origin':'brave_summary','summary_id':'answer1'}]),generation=Generation(provider='fixture',model='fixture',prompt_version='test',generated_at=now()))
+            'source_ids':['s1'],'quotes':[text],'evidence_origin':'attributed_summary','summary_id':'answer1'}]),generation=Generation(provider='fixture',model='fixture',prompt_version='test',generated_at=now()))
     ai.generate=generate
     ingest(flow);value=wait(flow)
-    assert saved_research(flow,value)['summaries'][0]['text']==text and saved_research(flow,value)['skills'][0]['evidence_origin']=='brave_summary'
+    assert saved_research(flow,value)['summaries'][0]['text']==text and saved_research(flow,value)['skills'][0]['evidence_origin']=='attributed_summary'
     assert saved_research(flow,value)['skills'][0]['interview_stage']=='technical screen'
     assert saved_research(flow,value)['sources'][0]['evidence']!=text
     assert len(sources.calls)==1
@@ -298,19 +298,30 @@ def test_brave_summary_survives_graph_storage_and_cross_user_cache_reuse(flow):
     assert other['phase']=='ready' and other['research_id']==value['research_id']
     assert len(sources.calls)==1
 
+    db.interview_research.update_one({'_id':ObjectId(value['research_id'])},{'$set':{
+        'summaries.0.provider':'retired-provider',
+        'skills.0.evidence_origin':'retired_summary',
+        'coverage.0.platform':'retired-provider',
+    }})
+    historical=client.app.state.research_store.records.get_research(value['research_id']).model_dump(mode='json')
+    assert historical['summaries'][0]==summary.model_dump(mode='json')
+    assert historical['skills'][0]['evidence_origin']=='attributed_summary'
+    assert historical['skills'][0]['source_ids']==['s1']
+    assert historical['coverage'][0]['platform']=='web'
+
 
 def test_context_access_failure_preserves_goal_and_explains_the_required_access(flow):
     from app.repositories.goals import GoalError
     client,db,ai,sources=flow
-    async def collect(*args,**kwargs):raise GoalError('Brave LLM Context API credentials or access need checking.',503)
-    sources.collect_platform=collect
+    async def collect(*args,**kwargs):raise GoalError('OpenRouter search credentials or access need checking.',503)
+    sources.collect=collect
     ingest(flow);value=wait(flow,'research_failed')
     assert value['current']['goal']['skills']
-    assert 'LLM Context API credentials' in value['error'] and value['research_id'] is None
+    assert 'search credentials' in value['error'] and value['research_id'] is None
 
 
 @pytest.mark.parametrize('failure,expected',[
-    ('http','Brave API rate limit reached (HTTP 429). Wait before retrying interview research.'),
+    ('http','Research API rate limit reached (HTTP 429). Wait before retrying interview research.'),
     ('timeout','Public research timed out.'),
     ('validation','The search provider returned research data that could not be validated.')])
 def test_research_failure_category_survives_workflow_without_exposing_details(flow,failure,expected):
@@ -320,7 +331,7 @@ def test_research_failure_category_survives_workflow_without_exposing_details(fl
         if failure=='http':raise GoalError(expected,503)
         if failure=='timeout':raise TimeoutError('PRIVATE timeout details')
         raise ValueError('PRIVATE invalid data')
-    sources.collect_platform=collect
+    sources.collect=collect
     ingest(flow);value=wait(flow,'research_failed')
     assert expected in value['error'] and 'PRIVATE' not in value['error']
     assert value['current']['goal']['skills']

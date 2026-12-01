@@ -49,7 +49,7 @@ def facts_for(route,goal,research,include_evidence=False):
         for v in items:
             data={k:v[k] for k in ('name','category','interview_stage','assessment_type','difficulty','question_patterns','evidence_origin') if v.get(k) is not None}
             if include_evidence:
-                if v.get('evidence_origin')=='brave_summary':
+                if v.get('evidence_origin')=='attributed_summary':
                     quotes=[c['text'] for summary in research.get('summaries',[]) if summary.get('summary_id')==v.get('summary_id') for c in summary.get('claims',[]) if set(v.get('source_ids',[]))<=set(c.get('source_ids',[]))]
                 else:quotes=[s['evidence'] for s in research.get('sources',[]) if s.get('source_id') in v.get('source_ids',[]) and s.get('evidence')]
                 data['supporting_evidence']=quotes[:2]

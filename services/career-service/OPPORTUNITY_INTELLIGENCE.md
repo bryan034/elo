@@ -16,7 +16,6 @@ flowchart LR
    skill names. Research starts only after the goal is saved. Saving a JD makes no research request.
 2. **Research.** `SourceAPIs.cited_answer` sends one OpenRouter chat completion to
    `CAREER_RESEARCH_MODEL` with native web search, `max_tool_calls=1` and the remaining 20,000-token research budget.
-   There is no Brave fallback, planner, page triage, schema repair or second search.
 3. **Summarize.** Python picks overview references from the saved findings. No model call is made.
    Career chat also formats its overview from this report's saved goal and cited findings.
 4. **Validate and persist.** Python validates the report and saves it as an immutable
@@ -117,7 +116,7 @@ All routes require a verified session and completed onboarding, and answer with 
   statuses, findings, sources and summary. Reading resumes due work. `research_id` reads one exact
   owner-linked version. `available` reports configured capability, not provider billing or access.
   `availability_issues` holds fixed codes: `research_disabled`, `reasoning_disabled` (AI is off) or
-  `search_not_configured` (no OpenRouter key and model, or the Brave backend is selected).
+  `search_not_configured` (OpenRouter key or model is missing).
 - `POST /api/v1/career/goals/{goal_id}/opportunity-research` starts, reuses or refreshes research and
   returns 202. It needs a UUID `Idempotency-Key`, `expected_version` and
   `expected_selection_version`. Optional `refresh` refreshes every category, or only `category`.
@@ -146,9 +145,9 @@ ignored.
 | `OPPORTUNITY_INCOMPLETE_HOURS` | 1 | Freshness of categories with missing fields or errors |
 | `OPPORTUNITY_RUN_SECONDS` | 300 | Deadline of one worker attempt (60–600) |
 
-It also needs `AI_ENABLED`, MongoDB, `CAREER_RESEARCH_PROVIDER=openrouter`, an OpenRouter key and a
-search model (`CAREER_RESEARCH_MODEL`, or `CAREER_LLM_MODEL` when blank) with native web search. Each run uses one request from its research budget. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
-`CAREER_RESEARCH_TIMEOUT_SECONDS`, `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` and the Brave fallback apply
+It also needs `AI_ENABLED`, MongoDB, an OpenRouter key and a
+search model (`openai/gpt-6-luna`) with native web search. Each run uses one request from its research budget. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
+`CAREER_RESEARCH_TIMEOUT_SECONDS` and `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` apply
 to other research only.
 
 ## Report shape

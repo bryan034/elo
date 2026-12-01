@@ -9,6 +9,9 @@ from app.schemas.analysis import CareerGoal
 
 EXPLORATION_LIFETIME = timedelta(hours=24)
 
+def research_thread_id(owner,session,run):
+    return f'career-v2:{owner}:{session}:{run}'
+
 class WorkspaceStore:
     def __init__(self,goals,reviews):self.goals,self.reviews,self.rows=goals,reviews,goals.state
 
@@ -111,7 +114,7 @@ class WorkspaceStore:
 
     def touch(self,owner,session):
         row=self.check(owner,session);w=row['workspace']
-        thread_id=owner+':'+session+':'+w['run_id']
+        thread_id=research_thread_id(owner,session,w['run_id'])
         for collection in ('career_checkpoints','career_checkpoint_writes'):
             self.goals.db[collection].update_many({'thread_id':thread_id},{'$set':{'created_at':now()}})
         self.rows.update_one({'_id':owner,'workspace.session_id':session},{'$set':{'workspace.expires_at':now()+timedelta(hours=24)}})

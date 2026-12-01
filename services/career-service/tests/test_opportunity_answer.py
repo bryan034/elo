@@ -29,7 +29,7 @@ def ask(reply,**kwargs):
         return response
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            api=SourceAPIs(client,backend='openrouter',openrouter_key='synthetic',search_model='synthetic/search',fallback='brave',brave_key='synthetic',**kwargs)
+            api=SourceAPIs(client,openrouter_key='synthetic',search_model='synthetic/search',**kwargs)
             return await api.cited_answer('system','user',country='SG',timeout=5)
     try:return asyncio.run(run()),requests
     except search_sources.GoalError as error:return error,requests
@@ -55,6 +55,7 @@ def test_lines_keep_their_text_and_only_a_provider_annotated_link():
     assert lines[1].text.endswith('| Free lunch.') and (lines[1].url,lines[1].title)==(None,None)
     assert lines[2]==CitedLine('S1 | 7 | F1 | Tested in interviews. |') and len(lines)==3
     assert requests==[{'model':'synthetic/search','max_tokens':requests[0]['max_tokens'],'max_tool_calls':1,
+        'provider':{'only':['openai'],'allow_fallbacks':False},'plugins':[{'id':'web','enabled':False}],
         'messages':[{'role':'system','content':'system'},{'role':'user','content':'user'}],
         'tools':[{'type':'openrouter:web_search','parameters':{'engine':'native','user_location':{'type':'approximate','country':'SG','timezone':'Asia/Singapore'}}}]}]
 
@@ -73,7 +74,7 @@ def test_a_truncated_answer_drops_its_last_line(finish,expected):
 @pytest.mark.parametrize('reply,reason',[(httpx.Response(402),'quota'),(httpx.Response(403),'access'),(httpx.Response(500),'unavailable'),
     (httpx.Response(200,content=b'not json'),'invalid_response'),(httpx.Response(200,json={'choices':[]}),'invalid_response'),
     (httpx.ReadTimeout('synthetic'),'timeout'),(httpx.ConnectError('synthetic'),'unavailable')])
-def test_a_failed_request_is_reported_once_without_resending_or_brave(reply,reason):
+def test_a_failed_request_is_reported_once(reply,reason):
     error,requests=ask(reply)
     assert isinstance(error,SearchBackendError) and error.reason==reason and len(requests)==1
 

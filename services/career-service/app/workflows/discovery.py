@@ -189,7 +189,7 @@ class PublicationPending(Exception):
 class DiscoveryEngine:
     def __init__(self,app,db,ai,source):
         self.app,self.ai,self.source=app,ai,source
-        self.policy=POLICY if source.backend=='brave' else POLICY+':'+source.cache_policy
+        self.policy=POLICY+':'+source.cache_policy
         self.settings=DiscoverySettings.from_env()
         self.rows=app.state.goal_store.db.research_contexts
         self.tasks={};self.stopping=False

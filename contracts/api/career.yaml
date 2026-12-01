@@ -102,22 +102,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
           "429": {
             "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -240,22 +240,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
           "429": {
             "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1202,22 +1202,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
           "429": {
             "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1505,6 +1505,16 @@
               }
             }
           },
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Failed AI operation with its ID and safe validation diagnostics.",
             "content": {
@@ -1521,16 +1531,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "The free calendar-month career goal allowance has been used.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -1608,22 +1608,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
           "429": {
             "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1885,22 +1885,22 @@
               }
             }
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          },
           "429": {
             "description": "The free calendar-month career goal allowance has been used.",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2024,6 +2024,11 @@
         ],
         "summary": "Current",
         "operationId": "current_api_v1_career_goals_current_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2033,12 +2038,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       },
       "delete": {
         "tags": [
@@ -2224,7 +2224,8 @@
                 "properties": {
                   "file": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "Maximum file size is 2 MiB."
                   }
                 },
                 "additionalProperties": false,
@@ -3867,6 +3868,26 @@
         ],
         "title": "Decision"
       },
+      "DeleteGoal": {
+        "properties": {
+          "goal_id": {
+            "type": "string",
+            "title": "Goal Id"
+          },
+          "expected_selection_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Selection Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "goal_id",
+          "expected_selection_version"
+        ],
+        "title": "DeleteGoal"
+      },
       "Direction": {
         "properties": {
           "expected_version": {
@@ -4208,7 +4229,7 @@
                 "type": "string",
                 "enum": [
                   "compatible",
-                  "brave"
+                  "openrouter"
                 ]
               },
               {
@@ -5317,6 +5338,25 @@
         ],
         "title": "Message"
       },
+      "MonthlyGoalLimitView": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "code": {
+            "type": "string",
+            "const": "career_monthly_allowance",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail",
+          "code"
+        ],
+        "title": "MonthlyGoalLimitView"
+      },
       "NonSkillRequirement": {
         "properties": {
           "requirement_id": {
@@ -5609,7 +5649,7 @@
                 "type": "string",
                 "enum": [
                   "compatible",
-                  "brave"
+                  "openrouter"
                 ]
               },
               {
@@ -5675,10 +5715,8 @@
               "enum": [
                 "research_disabled",
                 "reasoning_disabled",
-                "brave_not_configured",
                 "model_not_configured",
-                "search_not_configured",
-                "brave_llm_context_required"
+                "search_not_configured"
               ]
             },
             "type": "array",
@@ -6457,7 +6495,7 @@
           "platform": {
             "type": "string",
             "enum": [
-              "brave",
+              "web",
               "reddit"
             ],
             "title": "Platform"
@@ -7118,6 +7156,46 @@
           "status"
         ],
         "title": "RoleBriefView"
+      },
+      "RoundPreview": {
+        "properties": {
+          "expectation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectation Id"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "preparation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preparation Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RoundPreview"
       },
       "Scope": {
         "properties": {
@@ -8034,7 +8112,7 @@
                 "type": "string",
                 "enum": [
                   "compatible",
-                  "brave"
+                  "openrouter"
                 ]
               },
               {
@@ -8222,7 +8300,7 @@
                 "type": "string",
                 "enum": [
                   "compatible",
-                  "brave"
+                  "openrouter"
                 ]
               },
               {
@@ -8280,85 +8358,6 @@
           "exploration_id"
         ],
         "title": "WorkspaceView"
-      },
-      "RoundPreview": {
-        "properties": {
-          "expectation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expectation Id"
-          },
-          "question_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Question Id"
-          },
-          "preparation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preparation Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "RoundPreview"
-      },
-      "DeleteGoal": {
-        "properties": {
-          "goal_id": {
-            "type": "string",
-            "title": "Goal Id"
-          },
-          "expected_selection_version": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Expected Selection Version"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "goal_id",
-          "expected_selection_version"
-        ],
-        "title": "DeleteGoal"
-      },
-      "MonthlyGoalLimitView": {
-        "properties": {
-          "detail": {
-            "type": "string",
-            "title": "Detail"
-          },
-          "code": {
-            "type": "string",
-            "const": "career_monthly_allowance",
-            "title": "Code"
-          }
-        },
-        "type": "object",
-        "required": [
-          "detail",
-          "code"
-        ],
-        "title": "MonthlyGoalLimitView"
       }
     },
     "securitySchemes": {

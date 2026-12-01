@@ -59,10 +59,10 @@ def test_only_unleased_obsolete_model_waits_resume_without_losing_work(kind):
         'finished':False,'lease_until':stamp,'worker_until':stamp,
         'evidence':{'saved':['synthetic public report']},'evaluated':['completed query']}
     values=[{'_id':'retired',**common},{'_id':'old-local',**common,'provider':None,'limit_scope':'user'},
-        {'_id':'compatible',**common,'provider':'compatible'},{'_id':'brave',**common,'provider':'brave'},
+        {'_id':'compatible',**common,'provider':'compatible'},{'_id':'openrouter',**common,'provider':'openrouter'},
         {'_id':'active',**common,'lease_until':future,'worker_until':future},
         {'_id':'complete',**common,'status':'completed','finished':True}]
-    if kind=='opportunity_job':values.append({'_id':'parallel-brave',**common,
+    if kind=='opportunity_job':values.append({'_id':'parallel-search',**common,
         'categories':{'internship_insights':{'status':'pending','error_code':'source_rate_limited'}}})
     try:
         rows.insert_many(values)
@@ -78,7 +78,7 @@ def test_only_unleased_obsolete_model_waits_resume_without_losing_work(kind):
 
 
 @pytest.mark.parametrize('provider,expected',[
-    ('compatible','compatible'),('brave','brave'),('retired-provider',None),(None,None)])
+    ('compatible','compatible'),('openrouter','openrouter'),('retired-provider',None),(None,None)])
 def test_public_responses_normalise_historical_provider_names(provider,expected):
     from pydantic import TypeAdapter
     from app.schemas.providers import ResearchProvider

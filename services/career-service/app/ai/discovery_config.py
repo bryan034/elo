@@ -3,7 +3,6 @@ import os
 from pydantic import BaseModel,ConfigDict,Field
 
 MAX_URLS_PER_QUERY = 5
-BRAVE_CONTEXT_TOKENS = 16384
 
 class DiscoverySettings(BaseModel):
     model_config=ConfigDict(extra='forbid',frozen=True)
