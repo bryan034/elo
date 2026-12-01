@@ -3,7 +3,22 @@
 Stores each user's background, education and planning preferences so future
 assessments and roadmaps can use their saved information. P01–P16 are available.
 
-Account type: new accounts store `account_type: "free"`; accounts without the field read as free. `GET /api/v1/profile/auth/session` returns `account_type` (`free` or `premium`), which Career, CV and Roadmap use for their free-plan limits. No production endpoint changes it yet: an operator sets `account_type: "premium"` directly on the account record in `elo_profile`. In development only, `PUT /api/v1/profile/dev/account-type` sets the caller's plan (see [Development tools](../../docs/setup.md#development-tools-plan-switch-and-start-afresh)); it is excluded from OpenAPI and absent outside development.
+## Premium billing
+
+The session reports `account_type` as `premium` for an active Stripe Premium
+subscription or an existing manual grant. Career, CV and Roadmap use that value
+for plan limits. Configure Stripe to enable the upgrade and billing portal in
+**My profile → Plan and billing**. See the [Stripe setup guide](../../docs/setup.md#stripe-premium-billing).
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/v1/profile/billing` | Read the caller's plan and reconcile their Stripe subscription when billing is enabled. |
+| `POST /api/v1/profile/billing/checkout` | Open or resume Stripe Checkout for the configured recurring Premium Price. |
+| `POST /api/v1/profile/billing/portal` | Open the caller's Stripe customer portal for payment methods, invoices and cancellation. |
+| `POST /api/v1/profile/billing/webhook` | Verify the `Stripe-Signature` header and reconcile the linked account. |
+
+Checkout and portal requests use the caller's verified session and take no body.
+See the [billing lifecycle](SPECIFICATION.md#premium-subscriptions).
 
 ## Manual capabilities — C07
 
@@ -97,7 +112,6 @@ The authenticated account response exposes the server-owned CV review policy:
 all accounts use item scope. Its existing version 1 wire contract keeps older CV
 deployments compatible while the CV service upgrades saved policy snapshots.
 Existing account records need no update.
-There is no payment or self-service tier API.
 Duplicate registration returns 409 with an explicit email-already-registered message.
 Signing in with an unregistered email returns 404 and offers **Create new account**
 on the sign-in screen. An existing account with an incorrect password returns 401.

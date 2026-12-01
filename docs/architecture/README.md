@@ -2,7 +2,7 @@
 
 The current Compose stack runs Next.js behind NGINX with Profile, CV, Career, Assessment, Roadmap, Jobs, Socials and Dashboard. Each service owns a separate MongoDB database except the stateless Dashboard API. Review remains a scaffold.
 
-Profile owns accounts, background and manual declarations. CV owns saved evidence, source corrections, resumable extraction and private conversations. Career owns the canonical goal, its explicit CV confirmation stamp and public research. Assessment owns immutable versioned comparisons; Roadmap owns plans, sessions and progress. Jobs searches employer boards live and stores self-reported application snapshots. Synthetic checks establish workflow and contract behavior, not live-model quality.
+Profile owns accounts, Premium access, background and manual declarations. CV owns saved evidence, source corrections, resumable extraction and private conversations. Career owns the canonical goal, its explicit CV confirmation stamp and public research. Assessment owns immutable versioned comparisons; Roadmap owns plans, sessions and progress. Jobs searches employer boards live and stores self-reported application snapshots. Synthetic checks establish workflow and contract behavior, not live-model quality.
 
 ## Architecture diagrams
 
@@ -22,7 +22,7 @@ The [original PostgreSQL diagram](diagrams/reference/dockerised-mvp.puml) is ret
 ```mermaid
 flowchart TB
     Browser[User browser]
-    External["External providers<br/>Model APIs; Career public research<br/>Jobs employer boards; Profile identity/email"]
+    External["External providers<br/>Model APIs; Career public research<br/>Jobs employer boards; Profile identity, email and Stripe billing"]
 
     subgraph Deployment[Docker Compose: elo-profile]
         Gateway[NGINX gateway: web and backend networks]

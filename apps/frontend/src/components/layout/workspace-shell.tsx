@@ -23,6 +23,7 @@ const more = [
 const tabLabels: Record<string, string> = { '/dashboard': 'Home', '/career-goal': 'Goal', '/cv': 'Skills', '/roadmap': 'Roadmap', '/jobs': 'Jobs' };
 export function pageTitle(pathname: string) {
  if (pathname.startsWith('/settings')) return 'Settings';
+ if (pathname === '/profile/billing') return 'Plan and billing';
  if (pathname === '/profile' || pathname.startsWith('/profile/')) return 'My profile';
  return [...nav, ...more].find(item => pathname === item.href || pathname.startsWith(`${item.href}/`))?.label ?? 'elo';
 }

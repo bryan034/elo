@@ -14,7 +14,13 @@ CREDENTIAL = 'a' * 64
 UPSTREAM = '''from http.server import BaseHTTPRequestHandler, HTTPServer
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        authenticated = self.headers.get('Authorization') == 'Bearer ' + 'a' * 64
+        if self.path == '/api/v1/profile/billing/webhook':
+            body = self.rfile.read(int(self.headers.get('Content-Length', '0')))
+            authenticated = (self.headers.get('Stripe-Signature') == 'synthetic-signature'
+                             and not self.headers.get('Authorization') and not self.headers.get('Cookie')
+                             and body == b'{"test": true}')
+        else:
+            authenticated = self.headers.get('Authorization') == 'Bearer ' + 'a' * 64
         self.send_response(200 if authenticated else 401)
         self.send_header('Content-Type', 'application/json')
         self.end_headers()
@@ -31,9 +37,9 @@ def docker(*args):
 
 
 def verify(base):
-    def request(path, headers, method='GET'):
+    def request(path, headers, method='GET', data=None):
         try:
-            with urlopen(Request(base + path, headers=headers, method=method), timeout=3) as response:
+            with urlopen(Request(base + path, headers=headers, method=method, data=data), timeout=3) as response:
                 return response.status
         except HTTPError as error:
             return error.code
@@ -48,7 +54,7 @@ def verify(base):
             time.sleep(0.2)
     cookie = {'Cookie': f'elo_session={MARKER}.{CREDENTIAL}'}
     browser = {'X-Elo-Browser': '1', 'X-Elo-Session': MARKER}
-    for prefix in ['profile', 'career/', 'cv', 'assessments', 'roadmaps', 'dashboard', 'jobs']:
+    for prefix in ['profile', 'profile/billing', 'career/', 'cv', 'assessments', 'roadmaps', 'dashboard', 'jobs']:
         path = '/api/v1/' + prefix
         assert request(path, cookie) == 401, f'{prefix}: cookie alone authenticated'
         assert request(path, browser) == 401, f'{prefix}: marker alone authenticated'
@@ -57,6 +63,13 @@ def verify(base):
         assert request(path, {'Authorization': 'Bearer ' + CREDENTIAL}) == 200, f'{prefix}: explicit bearer failed'
         assert request(path, {**browser, 'Authorization': 'Bearer ' + CREDENTIAL}) == 401, f'{prefix}: browser bearer override authenticated'
         assert request(path, {**browser, **cookie}, 'POST') == 200, f'{prefix}: matched mutation failed'
+    billing = '/api/v1/profile/billing'
+    assert request(billing + '/checkout', {**browser, **cookie}, 'POST') == 200
+    assert request(billing + '/portal', {**browser, **cookie}, 'POST', b'x' * (4096 + 1)) == 413
+    webhook = billing + '/webhook'
+    assert request(webhook, {'Stripe-Signature': 'synthetic-signature', **cookie,
+                             'Authorization': 'Bearer ' + CREDENTIAL}, 'POST', b'{"test": true}') == 200
+    assert request(webhook, {}, 'POST', b'x' * (256 * 1024 + 1)) == 413
     assert request('/internal/v1/private', {**browser, **cookie}) == 404
 
 
@@ -69,7 +82,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix='elo-gateway-security-') as directory:
             server = Path(directory) / 'server.py'
             server.write_text(UPSTREAM)
-            aliases = [value for service in ['profile', 'career', 'cv', 'assessment', 'roadmap', 'dashboard', 'jobs']
+            aliases = [value for service in ['profile', 'career', 'cv', 'assessment', 'roadmap', 'dashboard', 'jobs', 'socials']
                        for value in ['--network-alias', service + '-service']]
             upstream, gateway = name + '-upstream', name + '-gateway'
             docker('run', '-d', '--rm', '--name', upstream, '--network', network, *aliases,
@@ -80,7 +93,7 @@ def main():
             containers.append(gateway)
             port = docker('port', gateway, '80').split(':')[-1]
             verify('http://127.0.0.1:' + port)
-            print('Passed 49 browser authentication checks and the private-route check.')
+            print('Passed browser authentication, billing webhook forwarding, body limit and private-route checks.')
     finally:
         for container in reversed(containers):
             subprocess.run(['docker', 'rm', '-f', container], capture_output=True, check=False)
