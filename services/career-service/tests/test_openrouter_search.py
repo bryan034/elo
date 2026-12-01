@@ -1,4 +1,4 @@
-"""OpenRouter model-native web search with a Brave LLM Context fallback (synthetic transports only)."""
+"""OpenRouter model-native web search (synthetic transports only)."""
 import asyncio
 import json
 import httpx
@@ -27,27 +27,22 @@ def completion(text=ANSWER,annotations=None):
         'usage':{'prompt_tokens':10,'completion_tokens':20,'server_tool_use_details':{'web_search_requests':1}}}
 
 
-BRAVE={'grounding':{'generic':[{'url':'https://brave.test/c','title':'Brave report','snippets':['A case study interview is reported.']}]}}
-
-
 def transport(openrouter,calls):
     def handler(request):
         calls.append(request)
-        if request.url.host=='openrouter.ai':
-            return openrouter(request) if callable(openrouter) else openrouter
-        assert request.url.host=='api.search.brave.com'
-        return httpx.Response(200,json=BRAVE)
+        assert request.url.host=='openrouter.ai'
+        return openrouter(request) if callable(openrouter) else openrouter
     return httpx.MockTransport(handler)
 
 
 MODEL='@preset/synthetic-search'
 
 
-def sources_for(openrouter,*,fallback='brave',brave_key='synthetic-brave',openrouter_key='synthetic-openrouter',search_model=MODEL,**kwargs):
+def sources_for(openrouter,*,calls=None,openrouter_key='synthetic-openrouter',search_model=MODEL,**kwargs):
+    calls=[] if calls is None else calls
     async def run():
-        calls=[]
         async with httpx.AsyncClient(transport=transport(openrouter,calls)) as client:
-            api=SourceAPIs(client,backend='openrouter',fallback=fallback,brave_key=brave_key,openrouter_key=openrouter_key,search_model=search_model,**kwargs)
+            api=SourceAPIs(client,openrouter_key=openrouter_key,search_model=search_model,**kwargs)
             return await api.collect_query(SG,'Analyst Singapore interview'),calls
     return asyncio.run(run())
 
@@ -74,70 +69,39 @@ def test_openrouter_request_asks_the_model_to_search_natively_and_keeps_cited_pu
     second=next(s for s in sources if s.url=='https://example.test/b')
     assert first.evidence.startswith(search_sources.SUMMARY_LABEL)
     assert 'three interview rounds' in first.evidence and 'https://' not in first.evidence and '](' not in first.evidence
-    assert first.title=='Interview report' and first.source_id.startswith('brave-')
+    assert first.title=='Interview report' and first.source_id.startswith('openrouter-')
     assert 'hiring manager is reported by candidates' in second.evidence
     assert search_sources.SUMMARY_LABEL not in second.evidence and 'behavioural interview with a hiring manager' not in second.evidence
 
 
 @pytest.mark.parametrize('response,reason',[
-    (httpx.Response(429,headers={'retry-after':'7'},json={'error':{'message':'synthetic'}}),'rate_limited'),
-    (httpx.Response(402,json={'error':{'message':'synthetic'}}),'quota'),
-    (httpx.Response(403,json={'error':{'message':'synthetic'}}),'access'),
-    (httpx.Response(503,json={'error':{'message':'synthetic'}}),'unavailable'),
-    (httpx.Response(200,json=completion(text='No search was run.',annotations=[])),'no_sources'),
+    (httpx.Response(402),'quota'),
+    (httpx.Response(403),'access'),
+    (httpx.Response(503),'unavailable'),
     (httpx.Response(200,content=b'not json'),'invalid_response'),
 ])
-def test_openrouter_limits_and_failures_fall_back_to_brave(caplog,response,reason):
-    with caplog.at_level('WARNING',logger='uvicorn.error.research_search'):
-        sources,calls=sources_for(response)
-    assert [c.url.host for c in calls]==['openrouter.ai','api.search.brave.com']
-    assert [s.url for s in sources]==['https://brave.test/c']
-    assert f'reason={reason}' in caplog.text and 'synthetic-openrouter' not in caplog.text
+def test_openrouter_failures_report_the_provider_error_after_one_request(response,reason):
+    calls=[]
+    with pytest.raises(SearchBackendError) as error:sources_for(response,calls=calls)
+    assert error.value.reason==reason
+    assert len(calls)==1
+    if reason=='unavailable':
+        assert 'temporarily unavailable' in str(error.value).casefold()
 
 
-def test_server_errors_use_the_retryable_phrase_without_a_fallback():
-    with pytest.raises(SearchBackendError) as error:sources_for(httpx.Response(503),fallback=None)
-    assert 'temporarily unavailable' in str(error.value).casefold()
-
-
-def test_a_slowly_streamed_response_hits_the_total_deadline_and_falls_back():
+def test_openrouter_response_has_a_total_deadline():
     async def slow(request):
         await asyncio.sleep(1)
         return httpx.Response(200,json=completion())
-    sources,calls=sources_for(slow,search_timeout=0.05)
-    assert [s.url for s in sources]==['https://brave.test/c'] and calls[-1].url.host=='api.search.brave.com'
-
-
-def test_the_brave_fallback_has_a_total_deadline(monkeypatch):
-    monkeypatch.setattr(search_sources,'SEARCH_DEADLINE_SECONDS',0.1)
-    async def handler(request):
-        if request.url.host=='openrouter.ai':return httpx.Response(503)
-        await asyncio.sleep(1)
-        return httpx.Response(200,json=BRAVE)
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            api=SourceAPIs(client,backend='openrouter',fallback='brave',brave_key='b',openrouter_key='o',search_model=MODEL)
-            return await api.collect_query(SG,'query')
-    with pytest.raises(GoalError) as error:asyncio.run(run())
-    assert 'timed out' in str(error.value)
-
-
-def test_openrouter_timeout_is_capped_to_leave_the_fallback_time():
-    api=SourceAPIs(None,backend='openrouter',openrouter_key='k',search_model=MODEL,search_timeout=25)
-    assert api.search_timeout==search_sources.SEARCH_DEADLINE_SECONDS-search_sources.MIN_FALLBACK_SECONDS
-
-
-def test_cache_policy_differs_by_backend():
-    brave=SourceAPIs(None,brave_key='k',backend='brave')
-    openrouter=SourceAPIs(None,backend='openrouter',openrouter_key='k',search_model=MODEL)
-    assert brave.cache_policy=='public-interview-brave-context-v9:llm_context'
-    assert openrouter.cache_policy!=brave.cache_policy and 'openrouter' in openrouter.cache_policy
+    calls=[]
+    with pytest.raises(SearchBackendError) as error:sources_for(slow,calls=calls,search_timeout=0.05)
+    assert error.value.reason=='timeout' and len(calls)==1
 
 
 def test_close_releases_the_sdk_client():
     async def run():
         async with httpx.AsyncClient(transport=transport(httpx.Response(200,json=completion()),[])) as client:
-            api=SourceAPIs(client,backend='openrouter',openrouter_key='o',search_model=MODEL)
+            api=SourceAPIs(client,openrouter_key='o',search_model=MODEL)
             await api.collect_query(SG,'query')
             sdk=api.sdk
             await api.aclose()
@@ -146,41 +110,30 @@ def test_close_releases_the_sdk_client():
     asyncio.run(run())
 
 
-def test_timeouts_fall_back_to_brave():
+def test_openrouter_transport_timeout_reports_one_failed_request():
     def timeout(request):raise httpx.ReadTimeout('synthetic',request=request)
-    sources,calls=sources_for(timeout)
-    assert [s.url for s in sources]==['https://brave.test/c'] and calls[-1].url.host=='api.search.brave.com'
+    calls=[]
+    with pytest.raises(SearchBackendError) as error:sources_for(timeout,calls=calls)
+    assert error.value.reason=='timeout' and len(calls)==1
 
 
-def test_without_a_fallback_rate_limits_stay_resumable_and_empty_searches_return_nothing():
+def test_openrouter_rate_limits_stay_resumable():
+    calls=[]
     with pytest.raises(SourceRateLimit) as error:
-        sources_for(httpx.Response(429,headers={'retry-after':'9'}),fallback=None)
-    assert error.value.retry_after==9
-    sources,calls=sources_for(httpx.Response(200,json=completion(text='Nothing.',annotations=[])),fallback=None)
+        sources_for(httpx.Response(429,headers={'retry-after':'9'}),calls=calls)
+    assert error.value.retry_after==9 and len(calls)==1
+
+
+def test_openrouter_answers_without_citations_return_no_sources():
+    sources,calls=sources_for(httpx.Response(200,json=completion(text='Nothing.',annotations=[])))
     assert sources==[] and len(calls)==1
-    with pytest.raises(SearchBackendError):sources_for(httpx.Response(402),fallback=None)
 
 
-def test_a_blank_brave_key_disables_the_fallback():
-    with pytest.raises(SourceRateLimit):sources_for(httpx.Response(429),brave_key='')
-
-
-def test_missing_openrouter_key_uses_brave_directly_when_configured(caplog):
-    with caplog.at_level('WARNING',logger='uvicorn.error.research_search'):
-        sources,calls=sources_for(httpx.Response(500),openrouter_key='')
-    assert [c.url.host for c in calls]==['api.search.brave.com'] and len(sources)==1
-    assert 'research_search_fallback' not in caplog.text
-
-
-def test_no_search_key_at_all_is_unconfigured():
-    api=SourceAPIs(None,backend='openrouter',fallback='brave')
-    assert not api.configured
-    with pytest.raises(GoalError) as error:asyncio.run(api.collect_query(SG,'query'))
-    assert 'OPENROUTER_API_KEY' in str(error.value)
-    assert SourceAPIs(None,backend='openrouter',openrouter_key='k',search_model=MODEL).configured
-    assert not SourceAPIs(None,backend='openrouter',openrouter_key='k').configured
-    assert SourceAPIs(None,backend='openrouter',fallback='brave',brave_key='k').configured
-    assert not SourceAPIs(None,backend='openrouter',brave_key='k').configured
+def test_missing_openrouter_key_reports_unconfigured_search():
+    calls=[]
+    with pytest.raises(GoalError,match='OPENROUTER_API_KEY'):
+        sources_for(httpx.Response(500),openrouter_key='',calls=calls)
+    assert calls==[]
 
 
 def test_configured_url_cap_limits_openrouter_results():
@@ -203,25 +156,22 @@ def test_cited_line_strips_markup_and_rejects_bad_offsets():
 
 
 def clear(monkeypatch):
-    for name in ('CAREER_RESEARCH_PROVIDER','CAREER_RESEARCH_FALLBACK_PROVIDER','CAREER_RESEARCH_MODEL','CAREER_RESEARCH_API_KEY',
-                 'BRAVE_API_KEY','OPENROUTER_API_KEY','CAREER_LLM_API_KEY','CAREER_LLM_BASE_URL','CAREER_LLM_MODEL',
+    for name in ('CAREER_RESEARCH_MODEL',
+                 'OPENROUTER_API_KEY','CAREER_LLM_API_KEY','CAREER_LLM_BASE_URL','CAREER_LLM_MODEL',
                  'CAREER_RESEARCH_MAX_TOOL_CALLS','CAREER_RESEARCH_TIMEOUT_SECONDS'):
         monkeypatch.delenv(name,raising=False)
 
 
-def test_environment_selects_openrouter_with_brave_fallback(monkeypatch):
+def test_environment_loads_configured_search_settings(monkeypatch):
     clear(monkeypatch)
-    monkeypatch.setenv('CAREER_RESEARCH_PROVIDER','openrouter')
-    monkeypatch.setenv('CAREER_RESEARCH_FALLBACK_PROVIDER','brave')
-    monkeypatch.setenv('CAREER_RESEARCH_API_KEY','synthetic-brave')
     monkeypatch.setenv('OPENROUTER_API_KEY','synthetic-shared')
     monkeypatch.setenv('CAREER_RESEARCH_MODEL','openai/gpt-5-mini')
     monkeypatch.setenv('CAREER_RESEARCH_MAX_TOOL_CALLS','4')
     monkeypatch.setenv('CAREER_RESEARCH_TIMEOUT_SECONDS','15')
     api=SourceAPIs.from_environment(None)
-    assert (api.backend,api.fallback,api.brave_key,api.openrouter_key)==('openrouter','brave','synthetic-brave','synthetic-shared')
+    assert api.openrouter_key=='synthetic-shared'
     assert (api.search_model,api.max_tool_calls,api.search_timeout)==('openai/gpt-5-mini',4,15)
-    assert api.provider=='brave'
+    assert api.provider=='openrouter'
 
 
 def test_environment_defaults_match_the_template(monkeypatch):
@@ -229,7 +179,7 @@ def test_environment_defaults_match_the_template(monkeypatch):
     monkeypatch.setenv('OPENROUTER_API_KEY','synthetic-shared')
     monkeypatch.setenv('CAREER_LLM_MODEL','@preset/synthetic-career')
     api=SourceAPIs.from_environment(None)
-    assert (api.backend,api.fallback,api.openrouter_key)==('openrouter','brave','synthetic-shared')
+    assert api.openrouter_key=='synthetic-shared'
     assert (api.search_model,api.max_tool_calls,api.search_timeout)==('@preset/synthetic-career',3,15)
 
 
@@ -242,30 +192,19 @@ def test_without_any_configured_model_openrouter_search_is_unconfigured(monkeypa
     assert 'CAREER_RESEARCH_MODEL' in str(error.value)
 
 
-def test_a_blank_fallback_setting_disables_the_fallback(monkeypatch):
-    clear(monkeypatch)
-    monkeypatch.setenv('CAREER_RESEARCH_FALLBACK_PROVIDER','')
-    assert SourceAPIs.from_environment(None).fallback is None
-    monkeypatch.setenv('CAREER_RESEARCH_PROVIDER','brave')
-    assert SourceAPIs.from_environment(None).backend=='brave'
-
-
 @pytest.mark.parametrize('base,expected',[('', 'synthetic-career'),('https://openrouter.ai/api/v1/','synthetic-career'),
                                           ('https://api.openai.com/v1','synthetic-shared')])
 def test_career_key_is_reused_only_for_an_openrouter_model_endpoint(monkeypatch,base,expected):
     clear(monkeypatch)
-    monkeypatch.setenv('CAREER_RESEARCH_PROVIDER','openrouter')
     monkeypatch.setenv('OPENROUTER_API_KEY','synthetic-shared')
     monkeypatch.setenv('CAREER_LLM_API_KEY','synthetic-career')
     if base:monkeypatch.setenv('CAREER_LLM_BASE_URL',base)
     assert SourceAPIs.from_environment(None).openrouter_key==expected
 
 
-@pytest.mark.parametrize('name,value',[('CAREER_RESEARCH_PROVIDER','exa'),('CAREER_RESEARCH_FALLBACK_PROVIDER','openrouter'),
-                                       ('CAREER_RESEARCH_MAX_TOOL_CALLS','0'),('CAREER_RESEARCH_TIMEOUT_SECONDS','21')])
+@pytest.mark.parametrize('name,value',[('CAREER_RESEARCH_MAX_TOOL_CALLS','0'),('CAREER_RESEARCH_TIMEOUT_SECONDS','21')])
 def test_invalid_search_settings_fail_startup_without_echoing_values(monkeypatch,name,value):
     clear(monkeypatch)
-    monkeypatch.setenv('CAREER_RESEARCH_PROVIDER','openrouter')
     monkeypatch.setenv(name,value)
     with pytest.raises(ValueError) as error:SourceAPIs.from_environment(None)
     assert name in str(error.value)

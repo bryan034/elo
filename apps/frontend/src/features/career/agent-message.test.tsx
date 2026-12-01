@@ -119,10 +119,10 @@ it('explains disabled AI without displaying private configuration diagnostics',(
 
 
 it('shows only fixed public progress labels and deduplicates observed steps',()=>{
- render(<AgentProgress steps={['searching_interviews','PRIVATE Brave tool output','searching_interviews']}/>);
+ render(<AgentProgress steps={['searching_interviews','PRIVATE search tool output','searching_interviews']}/>);
  expect(screen.getByRole('status',{name:'Career goal progress'})).toHaveTextContent('Searching for relevant interview experiences');
  expect(screen.getAllByRole('listitem')).toHaveLength(1);
- expect(screen.queryByText(/PRIVATE|Brave/)).toBeNull();
+ expect(screen.queryByText(/PRIVATE/)).toBeNull();
 });
 
 it('explains career-only scope without exposing provider diagnostics',()=>{

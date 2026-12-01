@@ -84,7 +84,7 @@ class AI:
         return SimpleNamespace(data=result,generation=Generation(provider='synthetic',model='synthetic',prompt_version='test',generated_at=now()))
 
 class Sources:
-    configured=True;brave_mode='llm_context';provider='brave';backend='brave'
+    configured=True;provider='openrouter';cache_policy='synthetic-discovery'
     def __init__(self):self.calls=[];self.empty=False;self.fail=False
     async def collect_discovery_query(self,context,query):
         self.calls.append(query)
@@ -657,7 +657,7 @@ def replacement_provider(flow, *, fail_quota_once=False):
         if fail_quota_once and not quota:
             from app.clients.search_sources import SourceRateLimit
             quota=True
-            raise SourceRateLimit(1,'brave')
+            raise SourceRateLimit(1,'openrouter')
         return [ResearchSource(source_id=f'replacement-{i}',platform='employer',
             url=f'https://example.test/jobs/{i}',company=f'Employer {i}',
             title=f'Employer {i} · Software Engineer',
@@ -716,7 +716,7 @@ def test_replacement_search_quota_wait_resumes_without_spending_another_retry(fl
         return result
     flow[2].result_override=override
     row=wait(flow,start(flow),'waiting')
-    assert row['provider']=='brave'
+    assert row['provider']=='openrouter'
     row=wait(flow,row)
     assert row['status']=='review' and row['listings_analysed']==14
     assert flow[1].research_contexts.find_one({'_id':row['id']})['replacement_searches']==1

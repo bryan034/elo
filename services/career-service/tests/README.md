@@ -71,19 +71,17 @@ use synthetic HTTP transport; these checks do not measure live token savings.
 Bounded output, insufficient follow-up time, specific API errors and
 safe reasoning/cache/finish-reason metrics. No live credentials are used.
 
-Brave-only research checks verify that acquisition contacts only the Brave API,
-public forum citations remain labelled as anecdotes, the old mixed-provider cache
-is refreshed without deleting historical evidence, and quota/restart recovery
-does not repeat completed searches. No Reddit credentials or live calls are used.
+OpenRouter transport checks verify cited evidence, public query scope, provider
+errors, and rate-limit delays. Historical report tests verify that source citations
+and summary attribution survive a read from MongoDB.
 
 `test_user_usage.py` verifies prompt/schema size estimates, repeated concurrent
 Model requests beyond 8,000 input tokens without local admission or output reduction,
 provider HTTP 429 handling and distinct context-versus-provider-limit messages.
 Frontend checks cover countdowns, retained drafts and retry readiness.
 
-`test_brave_summaries.py` covers attributed AI claims, forged references, original
-excerpt separation and summary-rich input budgets. Connector tests cover fragmented
-streaming and plan-access failures; workspace tests cover MongoDB persistence/reuse.
+`test_attributed_summaries.py` covers attributed AI claims, forged references, original
+excerpt separation and summary-rich input budgets. Workspace tests cover MongoDB persistence and reuse.
 
 Research regressions cover model requests beyond 8,000 input tokens, concurrent requests
 without a local minute quota and independent provider 429s, late interview passages, full assessment
@@ -109,7 +107,7 @@ link-publication races. CV-list regressions follow cursors while preserving a
 single 512 KiB intake budget and reject malformed/repeated continuation pages.
 
 `test_discovery_reliability.py` and Discovery workflow regressions cover the separate
-Brave candidate budget, later relevant sources, index/template exclusion, checked
+search source limits, later relevant sources, index/template exclusion, checked
 relevance references, employer diversity, adaptive truncation splits, compact single-source
 retry, partial results and quota/restart reuse. Provider-budget tests use synthetic
 HTTP transport; workflow recovery checks use disposable MongoDB. No live provider

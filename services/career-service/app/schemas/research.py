@@ -1,14 +1,14 @@
 """Public synthesis input and private request contracts."""
 from typing import Literal
 from pydantic import Field
-from app.schemas.analysis import Contract, Text, Evidence, ResearchSource, BraveAnswer, InterviewProcess
+from app.schemas.analysis import Contract, Text, Evidence, EvidenceOrigin, ResearchSource, ResearchSummary, InterviewProcess
 
 class ResearchBatch(Contract):
     sources: list[ResearchSource] = Field(default_factory=list,max_length=6)
-    summaries: list[BraveAnswer] = Field(default_factory=list,max_length=2)
+    summaries: list[ResearchSummary] = Field(default_factory=list,max_length=2)
 
 class Topic(Contract):
-    evidence_origin: Literal['source_excerpt','brave_summary'] = 'source_excerpt'
+    evidence_origin: EvidenceOrigin = 'source_excerpt'
     summary_id: Text | None = None
     name: Text
     category: Text

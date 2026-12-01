@@ -23,7 +23,7 @@ def test_startup_enables_research_with_an_openrouter_key_and_model(monkeypatch):
     mongo=MongoClient(uri,serverSelectionTimeoutMS=3000);db=mongo['elo_startup_test_'+uuid4().hex]
     monkeypatch.setattr(AISettings,'from_env',classmethod(lambda cls:AISettings(enabled=True,api_key='synthetic-key')))
     monkeypatch.setattr(OpportunitySettings,'from_env',classmethod(lambda cls:OpportunitySettings()))
-    monkeypatch.setattr(SourceAPIs,'from_environment',classmethod(lambda cls,client:SourceAPIs(client,backend='openrouter',openrouter_key='synthetic',search_model='synthetic/search')))
+    monkeypatch.setattr(SourceAPIs,'from_environment',classmethod(lambda cls,client:SourceAPIs(client,openrouter_key='synthetic',search_model='synthetic/search')))
     profile=httpx.AsyncClient(base_url='http://profile.test',transport=httpx.MockTransport(lambda _:httpx.Response(200,json={})))
     try:
         with TestClient(create_app(database=db,profile_client=profile)) as client:
@@ -43,12 +43,10 @@ def test_startup_enables_research_with_an_openrouter_key_and_model(monkeypatch):
     ({'primary':False},['reasoning_disabled']),
     ({'openrouter_key':''},['search_not_configured']),
     ({'search_model':''},['search_not_configured']),
-    ({'openrouter_key':'','brave_key':'PRIVATE_SYNTHETIC_KEY','fallback':'brave'},['search_not_configured']),
-    ({'backend':'brave','brave_key':'PRIVATE_SYNTHETIC_KEY'},['search_not_configured']),
 ])
 def test_unavailability_identifies_the_failed_gate_without_exposing_credentials(changes,expected):
     ai=SimpleNamespace(settings=SimpleNamespace(enabled=changes.pop('primary',True)));enabled=changes.pop('enabled',True)
-    source=SourceAPIs(None,**{'backend':'openrouter','openrouter_key':'PRIVATE_SYNTHETIC_KEY','search_model':'synthetic/search',**changes})
+    source=SourceAPIs(None,**{'openrouter_key':'PRIVATE_SYNTHETIC_KEY','search_model':'synthetic/search',**changes})
     issues=availability_issues(OpportunitySettings(enabled=enabled),ai,source)
     assert issues==expected and 'PRIVATE' not in str(issues)
 

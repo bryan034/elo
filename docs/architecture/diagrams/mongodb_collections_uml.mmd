@@ -167,7 +167,7 @@ note for role_summaries "Private, owner-scoped AI digest of the About the role c
 
 note for research_briefs "Private, owner-scoped version 2 briefs retained for the existing API; the web app renders interview_research findings directly for both research tabs and never requests these briefs. Replaced per goal version, research revision and format. Never shared and never stored in interview_research."
 
-note for interview_research "Immutable public-context revisions; shared seven-day reuse. Private career_state links constrain user reads. Operational research_contexts holds leases/cache pointers and kind=round_titles one-attempt short-title results; original round names and immutable research remain intact. OpenRouter native web search acquires evidence by default, with Brave LLM Context as fallback except for Opportunity Intelligence, which sends one request per run. Operational LangGraph checkpoints expire after 24h inactivity; current goals persist. Unavailable acquisition preserves saved goals/research."
+note for interview_research "Immutable public-context revisions; shared seven-day reuse. Private career_state links constrain user reads. Operational research_contexts holds leases/cache pointers and kind=round_titles one-attempt short-title results; original round names and immutable research remain intact. Public research uses OpenRouter native web search. Opportunity Intelligence sends one OpenRouter request per run. Operational LangGraph checkpoints expire after 24h inactivity; current goals persist. Unavailable acquisition preserves saved goals/research."
 
 class cv_selections {
     <<operational>>

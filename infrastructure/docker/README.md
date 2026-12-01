@@ -12,16 +12,13 @@ The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV
 
 ## Configuration
 
-The public [`.env.example`](.env.example) lists deployment inputs. Keep private values in the single ignored `infrastructure/docker/.env`; preserve existing database passwords and never commit real keys. The template configures Career, CV, Assessment and Roadmap for OpenRouter with one `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`. Career public research uses its own provider and key. See [model and search setup](../../docs/setup.md#career-model-and-search-configuration), including migration for existing private files. With `AI_ENABLED=true`, Career requires a model key to start; set it to false until the key is configured if starting without inference.
+The public [`.env.example`](.env.example) lists deployment inputs. Keep private values in the single ignored `infrastructure/docker/.env`; preserve existing database passwords and never commit real keys. The template configures Career, CV, Assessment and Roadmap for OpenRouter with one `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`. Career public research uses OpenRouter native web search. See [model and search setup](../../docs/setup.md#career-model-and-search-configuration), including migration for existing private files. With `AI_ENABLED=true`, Career requires a model key to start; set it to false until the key is configured if starting without inference.
 
 The shared OpenRouter credential is injected only into the four services that use it. Each service uses its own non-empty `*_LLM_API_KEY` first; the shared key is used only for HTTPS `openrouter.ai` on the default port or port 443. Future model-backed services should explicitly inject `OPENROUTER_API_KEY` only when needed, use `resolve_model_api_key(base_url, service_key)` from `packages/elo-shared/elo_shared/model_sdk.py` before creating the model client, and test that credentials cannot be sent to other endpoints. Do not inject it into the frontend, unrelated services or images. Configuration is not automatically inherited by new features.
 
-Career service-specific credentials are named `CAREER_LLM_API_KEY` and `CAREER_RESEARCH_API_KEY`.
-Rename the previous `BRAVE_API_KEY` entry yourself, preserving
-its value when retaining Brave. Compose requires these canonical names; it no
-longer relabels a legacy credential when providers change. Direct non-Compose
-processes still support each legacy alias only for its own provider and only when
-the canonical key is absent. An explicitly blank canonical key suppresses the old provider alias; when Career uses OpenRouter, a blank model key can still fall back to `OPENROUTER_API_KEY`. The research key remains exclusive to Career; the shared OpenRouter key is explicitly injected only into the four model services.
+Use `CAREER_LLM_API_KEY` for a Career-specific model credential. Public research uses
+`OPENROUTER_API_KEY` or the Career-specific key when Career inference also uses
+the OpenRouter endpoint.
 CV extraction/repair defaults to schema-constrained decoding with `CV_LLM_RESPONSE_MODE=json_schema`. Rebuild the CV image to install its LangGraph runtime, then retry saved uploads. Only providers that support schema output should use this mode; providers without it require explicitly setting `CV_LLM_RESPONSE_MODE=json_object` yourself, which opts out of constrained decoding. The runtime allows one validated repair within the existing worker lease and shared model budgets.
 
 CV may use the shared OpenRouter key or its own `CV_LLM_API_KEY` override; no service-specific `.env` file is needed for Compose. Fixed internal API URLs/database wiring and the CV volume path remain

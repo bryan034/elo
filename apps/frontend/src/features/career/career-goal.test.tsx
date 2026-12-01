@@ -49,13 +49,13 @@ describe('temporary Career Goal inputs',()=>{
   vi.mocked(importCareer).mockClear();renderPage(<CareerGoal/>);fireEvent.click(screen.getByRole('tab',{name:'Upload document'}));
   fireEvent.change(screen.getByLabelText('Job description document'),{target:{files:[new File([],'empty.txt',{type:'text/plain'})]}});
   expect(await screen.findByRole('alert')).toHaveTextContent('non-empty');
-  fireEvent.change(screen.getByLabelText('Job description document'),{target:{files:[new File([new Uint8Array(10*1024*1024+1)],'large.txt',{type:'text/plain'})]}});
-  expect(screen.getByRole('alert')).toHaveTextContent('10 MiB');expect(importCareer).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText('Job description document'),{target:{files:[new File([new Uint8Array(2*1024*1024+1)],'large.txt',{type:'text/plain'})]}});
+  expect(screen.getByRole('alert')).toHaveTextContent('2 MiB');expect(importCareer).not.toHaveBeenCalled();
  });
  it('submits documents as multipart form data and shows the returned preview',async()=>{
   vi.mocked(importCareer).mockResolvedValue({...preview,kind:'document',source_name:'role.txt'});
   renderPage(<CareerGoal/>);fireEvent.click(screen.getByRole('tab',{name:'Upload document'}));
-  const file=new File(['Analyst\nSQL'],'role.txt',{type:'text/plain'});
+  const file=new File([new Uint8Array(2*1024*1024)],'role.txt',{type:'text/plain'});
   fireEvent.change(screen.getByLabelText('Job description document'),{target:{files:[file]}});
   await screen.findByRole('textbox',{name:'Review and edit the preview'});
   const args=vi.mocked(importCareer).mock.calls.at(-1)!;expect(args[0]).toBe('document');expect((args[1] as FormData).get('file')).toBe(file);

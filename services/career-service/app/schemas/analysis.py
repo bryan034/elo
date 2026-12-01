@@ -251,14 +251,29 @@ class ResearchSource(Contract):
         return value
 
 
+def evidence_origin(value):
+    if isinstance(value,str) and value.endswith('_summary'):
+        return 'attributed_summary'
+    return value
+
+
+EvidenceOrigin = Annotated[Literal['source_excerpt','attributed_summary'], BeforeValidator(evidence_origin)]
+
+
 class AnswerClaim(Contract):
     text: Evidence
     source_ids: list[Text] = Field(min_length=1,max_length=6)
 
 
-class BraveAnswer(Contract):
+class ResearchSummary(Contract):
     summary_id: Text
-    provider: Literal['brave'] = 'brave'
+    @model_validator(mode='before')
+    @classmethod
+    def remove_provider_metadata(cls,value):
+        if isinstance(value,dict) and 'provider' in value:
+            return {key:item for key,item in value.items() if key!='provider'}
+        return value
+
     text: str = Field(min_length=1,max_length=2400)
     source_ids: list[Text] = Field(min_length=1,max_length=6)
     claims: list[AnswerClaim] = Field(default_factory=list,max_length=4)
@@ -272,7 +287,7 @@ class InterviewSkill(Contract):
         object.__setattr__(self, 'canonical_skill_id', resolve(self.name, self.category))
         object.__setattr__(self, 'skill_registry_version', MAPPING_VERSION)
         return self
-    evidence_origin: Literal['source_excerpt','brave_summary'] = 'source_excerpt'
+    evidence_origin: EvidenceOrigin = 'source_excerpt'
     summary_id: Text | None = None
     skill_id: SkillId | None = None
     name: Text
@@ -420,7 +435,12 @@ class ResearchContext(Contract):
 
 
 class ResearchCoverage(Contract):
-    platform: Literal['brave','reddit']
+    platform: Literal['web','reddit']
+
+    @field_validator('platform',mode='before')
+    @classmethod
+    def normalize_historical_platform(cls,value):
+        return 'web' if isinstance(value,str) and value!='reddit' else value
     status: Literal['succeeded','no_findings','unavailable','not_connected']
     round: int = Field(default=0,ge=0,le=5)
     useful_sources:int|None=Field(default=None,ge=0,le=6)
@@ -429,7 +449,7 @@ class ResearchCoverage(Contract):
 
 
 class InterviewEvidence(Contract):
-    evidence_origin: Literal['source_excerpt','brave_summary']='source_excerpt'
+    evidence_origin: EvidenceOrigin='source_excerpt'
     summary_id: Text | None=None
     source_ids: list[Text]=Field(min_length=1,max_length=3)
     text: Evidence
@@ -463,7 +483,7 @@ class InterviewResearch(Document, ResearchContext):
     question_focus: QuestionFocus | None = None
     question_findings: list[Finding] = Field(default_factory=list,max_length=12)
     process: InterviewProcess=Field(default_factory=InterviewProcess)
-    summaries: list[BraveAnswer] = Field(default_factory=list,max_length=2)
+    summaries: list[ResearchSummary] = Field(default_factory=list,max_length=2)
     coverage: list[ResearchCoverage] = Field(default_factory=list,max_length=6)
     skills: list[InterviewSkill] = Field(default_factory=list, max_length=200)
     sources: list[ResearchSource] = Field(default_factory=list, max_length=100)
@@ -505,7 +525,7 @@ class InterviewResearch(Document, ResearchContext):
         elif self.process.round_count_evidence is not None:raise ValueError('Unknown round count has no supporting count claim.')
         for link in process_links:
             if len(set(link.source_ids))!=len(link.source_ids) or not set(link.source_ids)<=sources.keys():raise ValueError('Interview process references must resolve.')
-            if link.evidence_origin=='brave_summary':
+            if link.evidence_origin=='attributed_summary':
                 summary=summaries.get(link.summary_id)
                 if not summary or not any(set(link.source_ids)<=set(c.source_ids) and link.text in c.text for c in summary.claims):raise ValueError('Interview process needs attributed summary evidence.')
             elif link.summary_id is not None or any(link.text not in (sources[s].evidence or '') for s in link.source_ids):raise ValueError('Interview process needs original evidence.')
@@ -515,7 +535,7 @@ class InterviewResearch(Document, ResearchContext):
             if not supported_round_count(self.process.round_count,self.process.round_count_evidence.text):raise ValueError('Round count must be explicit in evidence.')
         if self.research_status!='succeeded' and (self.process.stages or self.process.round_count is not None):raise ValueError('Only successful research may publish an interview process.')
         for skill in self.skills:
-            if skill.evidence_origin=='brave_summary':
+            if skill.evidence_origin=='attributed_summary':
                 summary=summaries.get(skill.summary_id)
                 if not summary or not any(set(skill.source_ids)<=set(c.source_ids) for c in summary.claims):raise ValueError('Summary finding requires attributed claim references.')
             elif skill.summary_id is not None:raise ValueError('Direct evidence cannot be labelled as summary evidence.')

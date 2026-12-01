@@ -78,7 +78,7 @@ test('late Career imports cannot restore content after the page is left',async({
 
 function prepared(){
  const extraction={role:'Analyst',field:'Data',company:null,location:'Singapore',seniority_level:null,job_url:null,summary:'Interpret data for decisions.',responsibilities:['Analyse data'],skills:[{item_id:'sql',name:'SQL',category:'Technical',priority:'required',origin:'employer',evidence:'SQL required.'}],non_skill_requirements:[]};
- return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',review:{review_id:'000000000000000000000081',version:1,target_type:'specific_job',extraction,metadata_origins:{},requirements_need_review:false,is_confirmed:false,generation:{}},current:{selection_version:1,goal:null,dependent_results_need_review:false},research:{_id:'000000000000000000000091',version:1,research_status:'succeeded',last_researched_at:'2026-01-01T00:00:00Z',skills:[{name:'SQL',category:'Technical',skill_id:null,interview_stage:'Technical interview',assessment_type:'SQL exercise',source_ids:['s1'],question_patterns:[],independent_report_count:0}],sources:[{source_id:'s1',platform:'reddit',title:'Public interview report',url:'https://example.test/report',evidence:'Reported SQL exercise',reliability:'anecdotal',role_match:'related',published_date:null}]},coverage:[{platform:'brave',status:'succeeded'},{platform:'reddit',status:'succeeded'}],error:null,retry_after:null,expires_at:null,exploration_id:null};
+ return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',review:{review_id:'000000000000000000000081',version:1,target_type:'specific_job',extraction,metadata_origins:{},requirements_need_review:false,is_confirmed:false,generation:{}},current:{selection_version:1,goal:null,dependent_results_need_review:false},research:{_id:'000000000000000000000091',version:1,research_status:'succeeded',last_researched_at:'2026-01-01T00:00:00Z',skills:[{name:'SQL',category:'Technical',skill_id:null,interview_stage:'Technical interview',assessment_type:'SQL exercise',source_ids:['s1'],question_patterns:[],independent_report_count:0}],sources:[{source_id:'s1',platform:'reddit',title:'Public interview report',url:'https://example.test/report',evidence:'Reported SQL exercise',reliability:'anecdotal',role_match:'related',published_date:null}]},coverage:[{platform:'web',status:'succeeded'},{platform:'reddit',status:'succeeded'}],error:null,retry_after:null,expires_at:null,exploration_id:null};
 }
 
 test('a paused JD extraction shows the processing screen at once, survives same-page navigation and reaches the saved goal without a 409 loop',async({page})=>{
@@ -181,7 +181,7 @@ test('switching tabs and healthy revalidation preserve JD drafts after five minu
 
 test('JD extraction stays in chat with observed progress, typed summaries and saved cards',async({page})=>{
  await workspace(page);let complete=false;
- const operation={operation_id:'f'.repeat(32),status:'running',retry_after:null,result:null,activities:['identifying_job','extracting_requirements','searching_interviews','PRIVATE Brave tool output']};
+ const operation={operation_id:'f'.repeat(32),status:'running',retry_after:null,result:null,activities:['identifying_job','extracting_requirements','searching_interviews','PRIVATE search tool output']};
  await page.route('**/api/v1/career/**',route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/workspace/jd'))return route.fulfill({status:202,json:careerFixture(route.request().url(),operation)});
@@ -196,7 +196,7 @@ test('JD extraction stays in chat with observed progress, typed summaries and sa
  await page.getByRole('button',{name:'Extract career goal'}).click();
  const progress=page.getByRole('status',{name:'Career goal progress'});
  await expect(progress).toContainText('Searching for relevant interview experiences');
- await expect(progress).not.toContainText(/Brave|API|PRIVATE/);
+ await expect(progress).not.toContainText(/API|PRIVATE/);
  await page.screenshot({path:test.info().outputPath('jd-chat-progress-mobile.png'),fullPage:true});
  complete=true;
  await expect(page.getByRole('heading',{name:'Your career goal',exact:true})).toBeVisible();

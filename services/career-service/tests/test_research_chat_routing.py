@@ -46,7 +46,7 @@ def test_saved_goal_questions_automatically_search_when_more_information_is_need
         searches=[];answers=[];repaired=False
         async def collect(context,query):
             searches.append(query)
-            return [SourceAPIs.source('brave','https://public.test/interviews','Interview','The role has an online interview.')]
+            return [SourceAPIs.source('openrouter','https://public.test/interviews','Interview','The role has an online interview.')]
         request.app.state.research_client=NS(collect_query=collect)
         async def generate(payload,operation,**kwargs):
             nonlocal repaired
@@ -94,14 +94,14 @@ def test_url_cap_only_lowers_each_workflows_built_in_limit(cap,workflow,expected
     from app.schemas.analysis import ResearchContext
     params=[]
     def handler(request):
-        params.append(dict(request.url.params))
-        return httpx.Response(200,json={'grounding':{'generic':[]},'sources':{}})
+        params.append(json.loads(request.content)['tools'][0]['parameters'])
+        return httpx.Response(200,json={'choices':[{'message':{'content':'No public sources.'}}]})
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            source=SourceAPIs(client,brave_key='synthetic',max_urls=cap,backend='brave')
+            source=SourceAPIs(client,openrouter_key='synthetic',search_model='fixture',max_urls=cap)
             await getattr(source,workflow)(ResearchContext(role='Analyst',field='Data',location='Singapore'),'Analyst interviews')
     asyncio.run(run())
-    assert params[0]['maximum_number_of_urls']==str(expected)
+    assert params[0]['max_results']==expected
 
 
 @pytest.mark.parametrize('name,value',[('CAREER_RESEARCH_MAX_URLS_PER_SEARCH','0'),('CAREER_RESEARCH_MAX_URLS_PER_SEARCH','7')])

@@ -35,7 +35,7 @@ def test_real_search_dispatch_stops_at_the_aggregate_token_budget(flow):
             'usage':{'total_tokens':10_000}})
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            source=SourceAPIs(client,backend='openrouter',openrouter_key='synthetic',search_model='fixture',metered=True)
+            source=SourceAPIs(client,openrouter_key='synthetic',search_model='fixture',metered=True)
             with research_budget(db,'owner','goal','bounded'):
                 assert await source.search('Analyst interviews')==[]
                 assert await source.search('Analyst skills')==[]

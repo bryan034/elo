@@ -242,17 +242,15 @@ to check for imports inside functions.
 
 
 LangGraph single-workspace checks use real disposable MongoDB with synthetic models
-and Brave HTTP responses. They cover automatic current-goal saves, session
+and OpenRouter HTTP responses. They cover automatic current-goal saves, session
 replacement, stale-session/owner rejection, saved-goal chat during research failures, persisted
 checkpoints, quota pause/resume without repeating searches, no-findings and expiry.
 Token-limit tests verify large and concurrent model requests without a local
 minute quota, provider retry delays and bounded output. Browser checks cover the
 new single-chat flow and mobile evidence. No live model/search credentials are used.
 
-Brave Answers checks cover fragmented SSE, cited AI summaries versus source excerpts,
-invalid/missing references, uncited-answer rejection, output limits, public-scope queries,
-versioned context cache policies, MongoDB summary persistence/reuse and bounded model requests.
-All external responses are synthetic; live Answers access must be configured separately.
+Research checks cover cited summaries, invalid references, output limits, public
+query scope, cache policies, and summary persistence in MongoDB.
 
 Career overview coverage checks category membership, research-in-progress display,
 CV assessment absence versus service failure, guided refinement, safe goal replacement

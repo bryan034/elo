@@ -274,7 +274,7 @@ it('counts down a per-user token wait and retains the unsent message',async()=>{
 it('presents category summaries with source links without duplicate interview structures',async()=>{
  await chat();
  expect(screen.getByRole('log')).toHaveTextContent('Technical interview');
- expect(screen.getByRole('log')).not.toHaveTextContent('Brave');
+ expect(screen.getByRole('log')).not.toHaveTextContent('OpenRouter');
  expect(active).not.toHaveProperty('research');
 });
 
@@ -303,7 +303,7 @@ it('shows initial research activity in the chat and replaces it when research is
   await act(async()=>{view=mount();});
   const card=screen.getByRole('region',{name:'Skills needed'});
   expect(card).toHaveTextContent('Researching the role');
-  expect(card).not.toHaveTextContent('Brave');
+  expect(card).not.toHaveTextContent('OpenRouter');
   expect(screen.getByRole('heading',{name:'Engineer'})).toBeVisible();
   expect(screen.queryByRole('log')).toBeNull();
   expect(screen.queryByRole('textbox',{name:'Message elo'})).toBeNull();
@@ -323,7 +323,7 @@ it('requests an AI overview after research completes',async()=>{
 });
 
 it('keeps background research diagnostics out of the UI and offers resume',async()=>{
- active={...active,phase:'research_failed',research_id:null,error_code:'research_unavailable',error:'PRIVATE Brave OPTION_NOT_IN_PLAN diagnostic'};
+ active={...active,phase:'research_failed',research_id:null,error_code:'research_unavailable',error:'PRIVATE provider diagnostic'};
  mount();await screen.findByRole('button',{name:'Resume research'});
  expect(screen.queryByText(/PRIVATE/)).toBeNull();
  expect(screen.queryByRole('alert')).toBeNull();
@@ -447,12 +447,12 @@ it('restores the latest guided edit question from the saved workspace',async()=>
 
 
 it.each([0,1,3])('shows assessed source coverage honestly for %i useful sources',async(count)=>{
- active.coverage=[{platform:'brave',status:count?'succeeded':'no_findings',round:5,
+ active.coverage=[{platform:'web',status:count?'succeeded':'no_findings',round:5,
   useful_sources:count,target_sources:3,limit_reached:count<3}];
  await chat();const log=screen.getByRole('log');
  expect(log).toHaveTextContent(`${count} distinct sources`);
  expect(log.textContent?.includes('Findings remain limited.')).toBe(count<3);
- expect(log).not.toHaveTextContent('Brave');
+ expect(log).not.toHaveTextContent('OpenRouter');
 });
 
 
@@ -469,7 +469,7 @@ it('shows observed research steps during JD extraction without exposing provider
   view=render(<CareerSessionProvider><Import/></CareerSessionProvider>);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Import test JD'}));});
   expect(screen.getByRole('status',{name:'Career goal progress'})).toHaveTextContent('Searching for relevant interview experiences');
-  expect(screen.getByRole('region',{name:'Skills needed'})).not.toHaveTextContent(/Brave|API/);
+  expect(screen.getByRole('region',{name:'Skills needed'})).not.toHaveTextContent(/OpenRouter|API/);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
   expect(replace).not.toHaveBeenCalledWith('/career-goal');

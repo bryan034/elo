@@ -21,24 +21,22 @@ def source(index,company='Employer'):
         company=company,title=f'{company} Portfolio Manager',evidence=f'{company} Portfolio Manager manages investment portfolios. Bloomberg is required.')
 
 
-def test_discovery_requests_five_ranked_url_contexts():
+def test_discovery_requests_at_most_five_cited_sources():
     async def run():
         calls=[]
         def handler(request):
-            calls.append(dict(request.url.params))
-            return httpx.Response(200,json={'grounding':{'generic':[
-                {'url':f'https://example.test/job/{i}','title':f'Employer {i} Portfolio Manager',
-                 'snippets':[f'Employer {i} Portfolio Manager manages investment portfolios. Bloomberg is required.']}
-                for i in (7,14,19,22,29)]}})
+            calls.append(json.loads(request.content))
+            return httpx.Response(200,json={'choices':[{'message':{'annotations':[
+                {'type':'url_citation','url_citation':{'url':f'https://example.test/job/{i}',
+                    'title':f'Portfolio Manager {i}','content':f'Portfolio Manager {i} manages portfolios.'}}
+                for i in range(6)]}}]})
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            provider=SourceAPIs(client,brave_key='synthetic',backend='brave')
+            provider=SourceAPIs(client,openrouter_key='synthetic',search_model='fixture')
             context=ResearchContext(field='Finance',role='Portfolio Management')
             found=await provider.collect_discovery_query(context,'Finance Portfolio Management employer vacancy')
-        assert len(found)==5
-        assert {v.url for v in found}=={f'https://example.test/job/{i}' for i in (7,14,19,22,29)}
-        assert calls[0]['count']=='50' and calls[0]['maximum_number_of_urls']=='5'
-        assert calls[0]['maximum_number_of_tokens']=='16384' and calls[0]['maximum_number_of_tokens_per_url']=='2048'
-        assert calls[0]['context_threshold_mode']=='strict'
+        assert {v.url for v in found}=={f'https://example.test/job/{i}' for i in range(5)}
+        assert calls[0]['tools'][0]['parameters']['max_results']==5
+        assert all(v.company is None for v in found)
     asyncio.run(run())
 
 
@@ -76,7 +74,7 @@ def test_rejected_same_title_other_field_does_not_enter_selected_sources():
     assert ranked_sources([wrong,right],assessments,[],[],20)==[right]
 
 
-def test_assessment_accepts_paraphrases_and_uses_only_brave_employer_metadata():
+def test_assessment_accepts_paraphrases_and_uses_only_verified_employer_metadata():
     correct=SourceAssessment(ref=0,relevant=True,score=3,quote='Oversees a portfolio of investments.')
     result=validate_assessments(SourceAssessments(sources=[correct]),[source(0)])
     assert result['s0']['quote']=='Oversees a portfolio of investments.'
@@ -139,28 +137,4 @@ def test_discovery_does_not_silently_shorten_evidence_to_fit_small_context():
             adapter=AIAdapter(AISettings(enabled=True,api_key='synthetic',context_tokens=6000),client)
             context=json.dumps({'sources':[{'excerpt':'alpha1 beta2 gamma3 '*1800}]})
             with pytest.raises(AIError,match='context_limit'):adapter._payload(AIInput(stage='discovery_extract',context=context))
-    asyncio.run(run())
-
-
-def test_employer_is_copied_from_brave_structured_data_not_publisher_or_the_model():
-    async def run():
-        def handler(request):
-            url='https://example.test/job/1'
-            return httpx.Response(200,json={
-                'grounding':{'generic':[{'url':url,'title':'Analyst vacancy',
-                    'snippets':[json.dumps({'@type':'JobPosting','hiringOrganization':{'name':'Example Bank'}}),
-                                'Analyst works with financial statements.']}]},
-                'sources':{url:{'site_name':'Example Job Board'}}})
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            provider=SourceAPIs(client,brave_key='synthetic',backend='brave')
-            context=ResearchContext(field='Finance',role='Finance')
-            found=await provider.collect_discovery_query(context,'Finance jobs')
-            other=await provider.collect_query(context,'Finance interview')
-        assert found[0].company=='Example Bank'
-        assert 'company' not in other[0].model_dump()
-        from app.clients.search_sources import discovery_employer
-        assert discovery_employer(['Ordinary page text']) is None
-        assert discovery_employer([json.dumps({'site_name':'Job Board'})]) is None
-        assert discovery_employer([json.dumps({'hiringOrganization':{'name':'A'}}),
-                                   json.dumps({'hiringOrganization':{'name':'B'}})]) is None
     asyncio.run(run())

@@ -21,7 +21,7 @@ MAX_SEARCHES=6
 def enabled(workflow):
     provider=workflow.app.state.research_client
     return bool(getattr(workflow.app.state.ai,'context_enabled',False) and
-        callable(getattr(provider,'collect_query',None)) and getattr(provider,'brave_mode','llm_context') in ('llm_context','search'))
+        callable(getattr(provider,'collect_query',None)))
 
 
 def candidates(state):
@@ -105,7 +105,7 @@ async def assess(workflow,state):
     reserve=40+getattr(context,'timeout_seconds',45)+primary+5
     out_of_time=budget is not None and budget.when() is not None and budget.when()-asyncio.get_running_loop().time()<reserve
     exhausted=state.get('search_exhausted',False) or round>=MAX_SEARCHES or stalled>=MAX_STALLED_ROUNDS or out_of_time
-    coverage={'platform':workflow.app.state.research_client.provider,'status':'succeeded' if useful else 'no_findings','round':round-1,
+    coverage={'platform':'web','status':'succeeded' if useful else 'no_findings','round':round-1,
               'useful_sources':len(useful),'target_sources':TARGET_SOURCES,
               'limit_reached':exhausted and len(useful)<TARGET_SOURCES}
     await thread(workflow.workspaces.phase,state['owner'],state['session'],state['run'],'researching',

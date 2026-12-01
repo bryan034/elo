@@ -4,7 +4,7 @@ from zipfile import ZipFile
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 from pypdf import PdfReader
-from app.schemas.preview import MAX_FILE, MAX_TEXT
+from app.schemas.preview import MAX_FILE, MAX_FILE_MIB, MAX_TEXT
 
 FIRST_PRINTABLE = ' '
 MAX_PDF_PAGES = 100
@@ -23,7 +23,7 @@ def validate_text(text, *, max_text=MAX_TEXT):
 
 def document_text(data, extension):
     if not data or len(data) > MAX_FILE:
-        raise ValueError('Choose a non-empty file up to 10 MiB.')
+        raise ValueError(f'Choose a non-empty file up to {MAX_FILE_MIB} MiB.')
     notices = ['Check the extracted text, especially bullet lists, tables and page order. This preview is temporary.']
     if extension == '.txt':
         try:

@@ -1,10 +1,7 @@
 # Conversational Career Discovery
 
 Current provider configuration: all model stages use the configured HTTPS
-OpenAI-compatible Career model (OpenRouter by default). Retrieval uses Brave LLM
-Context, the only search provider. Earlier model/Brave names below describe the
-original path. Missing employer metadata stays unknown. See
-[model/search setup](../../docs/setup.md#career-model-and-search-configuration).
+OpenAI-compatible Career model. Discovery retrieves public evidence through OpenRouter native web search.
 
 
 Career discovery is a career guidance conversation that can create a researched
@@ -179,7 +176,7 @@ Malformed/truncated JSON is never salvaged by guessing its missing contents.
 Changed fields clear obsolete field/role/field-interest answers and retire previous
 active research; other interests, stage, location and general work preferences are
 retained. Other interests inform personalisation during synthesis, and do not become
-compulsory unrelated industry/job filters or automatically require new Brave searches.
+compulsory unrelated industry/job filters or automatically require new searches.
 No separate scope confirmation is required once the six topics are addressed.
 Completed validated results automatically update the current goal without a separate
 save or confirmation action. The fixed Python introduction explains that questions
@@ -212,23 +209,12 @@ direction. Synthesis checks the conversation version and recomputes if new answe
 arrive before publication. Research progress never overwrites user messages/memory.
 The output publishes the validated goal automatically; readiness and the separate CV-context acknowledgement remain independent.
 
-The model plans related titles and searches. Brave LLM Context retrieves bounded
-excerpts, with at most four initial queries and two targeted follow-ups, two requests
-at once. Searches retain the selected field and area, optional location/stage and
-current year; field context disambiguates similarly named occupations.
+The model plans related titles and searches. OpenRouter returns up to five cited
+sources per query. Discovery runs at most four initial queries and two targeted
+follow-ups, with two requests at a time. Queries retain the selected field, area,
+and available location and stage. The model checks each returned source for
+relevance. A query can contribute fewer than five useful sources.
 
-Discovery has its own Brave retrieval method: each query considers up to 50 search
-results using strict relevance ranking, then returns at most five URL contexts
-with a 16,384-token total context budget and 2,048 tokens per URL. Opportunity research
-keeps its existing three-URL and 8,192-token retrieval settings; other JD/search
-paths retain their existing budgets. No top-five cutoff
-is used for the Discovery evidence sample.
-
-The five contexts are Brave's relevance-filtered selection from its search results,
-not a local slice of the first five unassessed pages. The model still validates every
-returned candidate; an irrelevant or invalid context is excluded, so a query may
-contribute fewer than five useful sources. The existing bounded follow-up queries
-can improve coverage; no additional same-query retrieval bypasses the five-URL cap.
 All returned candidates across queries are deduplicated before evidence selection.
 Known search-index/template URL shapes are excluded in code. The model assesses the
 remaining candidates against field, area, stage and location. Its assessment schema
@@ -236,20 +222,17 @@ contains ref/relevant/score/quote, without a kind taxonomy or employer field. Le
 model-supplied kind/company fields are ignored rather than validated. Only
 positively relevant individual listings enter the target; rejected sources are not
 relabeled relevant. Python checks source references and schema bounds, not literal
-quote/name equality. The model may paraphrase Brave evidence faithfully, preserving
+quote/name equality. The model may paraphrase cited evidence faithfully, preserving
 negations, required/preferred wording, conditions and alternatives. Semantic fidelity
 is model-interpreted, not independently proven by Python string checks.
 
-Employer names come only from explicit `hiringOrganization` data in structured
-snippets returned by Brave; missing or ambiguous names stay null. Brave's `site_name`
-is a publisher, potentially a job board, and is not treated as an employer. The model
-neither supplies nor verifies companies. Known employer/title/location reposts are
-deduplicated, and ranking prefers employer diversity when metadata supports it.
-Unknown employer coverage is disclosed without guessing names. The selected sample
-is bounded by `DISCOVERY_MAX_LISTINGS`.
+Employer names require verified source metadata. OpenRouter search citations
+do not populate the employer field, so employer coverage can be unknown. The model
+cannot supply employer names. The selected sample is bounded by
+`DISCOVERY_MAX_LISTINGS`.
 
 A rejected candidate, invalid assessment/extraction response, or unsupported listing
-triggers one replacement Brave query for the same field/area/stage/location. Accepted
+triggers one replacement query for the same field/area/stage/location. Accepted
 candidates, assessments and completed extractions are retained. Previously returned
 URLs do not count as replacements. Invalid output is not regenerated using the same
 evidence. The error-replacement budget is one search per research run (persisted
@@ -380,11 +363,9 @@ feature does not implement them.
 
 ## Configuration
 
-Use `AI_ENABLED=true`, server-only `CAREER_LLM_API_KEY`, `CAREER_RESEARCH_API_KEY`, and Career
-MongoDB. All discovery/research/chat/extraction stages use the configured Career model through
-the same adapter; legacy provider/model/chat switches no longer alter routing.
-No new API key, dependency or service is needed. Existing research context creation
-is governed by `OPPORTUNITY_ENABLED`. Optional tuning values are passed by Compose:
+Use `AI_ENABLED=true`, a configured Career model, an OpenRouter key and search
+model, and Career MongoDB. Enable research with `OPPORTUNITY_ENABLED`. Compose
+passes these optional Discovery settings:
 
 | Setting | Default |
 |---|---:|
@@ -398,26 +379,18 @@ is governed by `OPPORTUNITY_ENABLED`. Optional tuning values are passed by Compo
 
 | Boundary | Current Discovery budget |
 |---|---:|
-| Brave URL contexts per query | At most 5 |
-| Brave context per query | At most 16,384 approximate tokens total |
-| Brave context per URL | 2,048 approximate tokens |
+| Cited source URLs per query | At most 5 |
 | Model input with `AI_CONTEXT_TOKENS` set | Up to 32,768 estimated tokens per call |
 | Search per research run | Up to 25 provider requests and 20,000 search tokens |
 
 When `AI_CONTEXT_TOKENS` is set, Career estimates model input and leaves a safety margin. It rejects oversized evidence rather than cutting it. The provider controls Discovery model output limits.
 
-Brave currently documents a 32,768-token total context maximum and 8,192 per URL.
-Model context limits depend on the configured OpenRouter model; they are
-provider maxima, not the amounts elo sends or requests.
-
-Model IDs/endpoints follow the provider documentation:
-[OpenRouter models](https://openrouter.ai/models),
-[Brave LLM Context](https://api-dashboard.search.brave.com/documentation/services/llm-context).
+Model context limits depend on the configured [OpenRouter model](https://openrouter.ai/models).
 Configured account access still needs live verification; synthetic tests do not prove billing/plan access.
 
 ## Provider waits and research reliability
 
-There is no local token-per-minute admission limit. The model and Brave may still return HTTP 429 with a retry
+There is no local token-per-minute admission limit. The model and search provider may return HTTP 429 with a retry
 delay. Background work checkpoints completed searches/evaluations and resumes the
 unfinished step after that provider delay. A 407/600-second provider cooldown is not
 shortened or presented as a local token reset.

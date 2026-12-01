@@ -121,9 +121,8 @@ disabled for imports; request bodies/URL fields/documents are not logged.
   users review completeness and remove unrelated content. A URL cannot guarantee
   a real job listing. Blocked/login/paywall/CAPTCHA or inaccessible content gets paste/upload fallback.
   JavaScript pages may use the bounded renderer above; access checks are preserved.
-- Document: one file, 10 MiB; multipart total at most 10 MiB + 64 KiB. Limit fields,
-  files, formats and actual content. The gateway permits 11 MiB only on the upload
-  route. PDF: unencrypted, at most 100 pages; scanned/empty/partial pages are
+- Document: one file, 2 MiB; multipart total at most 2 MiB + 64 KiB. Limit fields,
+  files, formats and actual content. The gateway allows a 3 MiB request body on the upload route. PDF: unencrypted, at most 100 pages; scanned/empty/partial pages are
   explained. DOCX: safe XML, at most 1,000 ZIP members and 32 MiB uncompressed;
   reject encrypted/macro documents, never extract archive members to disk or
   follow external relationships. TXT: UTF-8 (optional BOM), no binary controls.
@@ -162,7 +161,7 @@ permitted. Saved review editing, reclassification and confirmation follow
 calls or database writes. Sources remain transient, and reload restores only
 structured information. J05 importance review and J10 advisory exploration skills use this same review
 boundary. J12/J13 research orchestration, versioned storage and review UI are
-implemented with model/Brave source adapters and an injectable synthetic test boundary. Unconfigured or unavailable acquisition preserves previous goal/research state.
+implemented with model and OpenRouter search adapters and an injectable synthetic test boundary. Unconfigured or unavailable acquisition preserves previous goal/research state.
 The separate Assessment and Roadmap services now own comparison and user-directed planning; Career only supplies versioned inputs. See their service specifications.
 
 ## Canonical confirmation for CV review

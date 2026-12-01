@@ -20,7 +20,7 @@ const methods = [
 ] as const;
 type Method = typeof methods[number]['id'];
 type Draft = { text: string; preview?: CareerPreview };
-const MAX_TEXT = 8_000, MAX_FILE = 10 * 1024 * 1024;
+const MAX_TEXT = 8_000, MAX_FILE = 2 * 1024 * 1024;
 const BLOCKED_SITE = 'could not be extracted from this website';
 const GENERIC_BLOCKED_ADVICE = 'Copy and paste the job description instead.';
 const blockedGuidance = (error:string) => {
@@ -83,7 +83,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
   event?.preventDefault();if(method==='text'||(busy&&!selectedFile))return;setError('');
   const readingFile=selectedFile||file;
   if(!token){setError('Sign in again to import a description.');return;}
-  if(method==='document'&&(!readingFile||!readingFile.size||readingFile.size>MAX_FILE)){setError('Choose a non-empty PDF, DOCX or TXT file up to 10 MiB.');return;}
+  if(method==='document'&&(!readingFile||!readingFile.size||readingFile.size>MAX_FILE)){setError('Choose a non-empty PDF, DOCX or TXT file up to 2 MiB.');return;}
   if(draft.text&&!window.confirm('Replace this temporary preview? Your edits to this preview will be discarded.'))return;
   const target=method, sequence=++request.current;controller.current?.abort();const abort=new AbortController();controller.current=abort;setBusy(true);
   try{
@@ -139,7 +139,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
    <div id="goal-panel" role="tabpanel" aria-labelledby={`goal-tab-${method}`} className="goal-panel">
     <h2>{active.hint}</h2><p className="small goal-help">{active.detail}</p>
     {method!=='text'&&<form className="goal-import" onSubmit={startImport}>
-     {method==='url'?<><label htmlFor="job-url">Job description URL</label><input id="job-url" type="url" maxLength={2048} placeholder="https://company.com/careers/your-next-role" value={url} onChange={event=>setUrl(event.target.value)} disabled={busy} required/><p className="small">Public HTTP/HTTPS pages only. We won’t sign into websites or bypass access restrictions.</p></>:<><label htmlFor="job-document">Job description document</label><input ref={input} id="job-document" type="file" accept=".pdf,.docx,.txt" disabled={busy} onChange={event=>{const next=event.target.files?.[0];setFile(next);setError('');if(next)void startImport(undefined,next);}}/><p className="small">PDF, DOCX or UTF-8 TXT · Up to 10 MiB · Scanned PDFs need a text alternative.</p>{file&&<p className="small goal-filename">Selected: {file.name}</p>}</>}
+     {method==='url'?<><label htmlFor="job-url">Job description URL</label><input id="job-url" type="url" maxLength={2048} placeholder="https://company.com/careers/your-next-role" value={url} onChange={event=>setUrl(event.target.value)} disabled={busy} required/><p className="small">Public HTTP/HTTPS pages only. We won’t sign into websites or bypass access restrictions.</p></>:<><label htmlFor="job-document">Job description document</label><input ref={input} id="job-document" type="file" accept=".pdf,.docx,.txt" disabled={busy} onChange={event=>{const next=event.target.files?.[0];setFile(next);setError('');if(next)void startImport(undefined,next);}}/><p className="small">PDF, DOCX or UTF-8 TXT · Up to 2 MiB · Scanned PDFs need a text alternative.</p>{file&&<p className="small goal-filename">Selected: {file.name}</p>}</>}
      {(method==='url'||!!error)&&<button className="btn pri" disabled={busy||(method==='url'?!url:!file)}>{busy?'Preparing preview…':method==='url'?'Import job page':'Retry reading document'}</button>}
     </form>}
     {busy&&<p role="status" className="goal-status">Preparing a temporary preview. You can switch methods to cancel.</p>}
