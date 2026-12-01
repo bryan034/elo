@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from elo_shared.dev_reset import dev_reset_enabled, reset_owner_data
 from app.api.v1.dependencies import owner, plan
+from app.dev_sample import save_sample_goal
 from app.ai.adapter import AIAdapter
 from app.ai.config import AISettings
 from app.ai.routing import ModelRouter,opportunity_models
@@ -226,6 +227,13 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             store = request.app.state.goal_store
             if store is None: raise HTTPException(503, 'Career storage is not configured.')
             return {'deleted': await run_in_threadpool(reset_owner_data, store.db, account)}
+
+        @app.post('/api/v1/career/dev/sample', include_in_schema=False)
+        async def dev_sample(request: Request, account: str = Depends(owner)):
+            store = request.app.state.goal_store
+            if store is None: raise HTTPException(503, 'Career storage is not configured.')
+            current = await run_in_threadpool(save_sample_goal, store, account)
+            return {'goal_id': current['goal'].id, 'selection_version': current['selection_version']}
 
     errors = {**{status: {'model': ImportErrorView} for status in (400,401,403,413,415,422,429,503)}, **MONTHLY_GOAL_RESPONSE}
 

@@ -94,6 +94,33 @@ it('keeps the page open and names the failed service when a page reset fails',as
  expect(reload).not.toHaveBeenCalled();
 });
 
+it('loads sample data after resetting every service, in dependency order, and opens the stage page',async()=>{
+ const fetch=vi.fn().mockResolvedValue(new Response('{}',{status:200}));vi.stubGlobal('fetch',fetch);
+ sessionStorage.setItem('elo-career-extraction','{"owner":"synthetic-id"}');
+ render(<DevTools/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load sample data'}));
+ fireEvent.change(screen.getByRole('combobox',{name:'Sample'}),{target:{value:'assessments'}});
+ fireEvent.click(screen.getByRole('button',{name:'Load'}));
+ await waitFor(()=>expect(assign).toHaveBeenCalledWith('/cv'));
+ const urls=fetch.mock.calls.map(([url])=>url as string);
+ expect(urls.slice(0,6).sort()).toEqual(['assessments','career','cv','jobs','profile','roadmaps'].map(prefix=>`/api/v1/${prefix}/dev/reset`));
+ expect(urls.slice(6)).toEqual(['cv','career','assessments'].map(prefix=>`/api/v1/${prefix}/dev/sample`));
+ expect(sessionStorage.getItem('elo-career-extraction')).toBeNull();
+});
+
+it('stops at the failed sample stage and shows its reason',async()=>{
+ const fetch=vi.fn((url:string)=>Promise.resolve(url.endsWith('/assessments/dev/sample')
+  ?new Response('{"detail":"Complete the selected CV and Career goal before assessment."}',{status:409})
+  :new Response('{}',{status:200})));
+ vi.stubGlobal('fetch',fetch);
+ render(<DevTools/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load sample data'}));
+ fireEvent.click(screen.getByRole('button',{name:'Load'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Could not load sample data: assessments (Complete the selected CV and Career goal before assessment.).');
+ expect(fetch.mock.calls.map(([url])=>url)).not.toContain('/api/v1/roadmaps/dev/sample');
+ expect(assign).not.toHaveBeenCalled();
+});
+
 it('renders nothing outside development',()=>{
  enabled=false;
  const {container}=render(<DevTools/>);

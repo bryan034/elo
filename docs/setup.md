@@ -501,9 +501,9 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 
 For Career interpretation/research, configure `AI_ENABLED` and an OpenRouter key. Without those settings, temporary import previews and saved reads remain available; model-backed extraction, discovery and research report their unavailable state. Use the implemented Resume & Tracker upload/review for durable CV context, or deliberately continue Career without a CV. Temporary Career attachments are not durable CV extraction. Structured goals save through the canonical workspace; explicit CV confirmation does not claim job readiness or completed analysis.
 
-## Development tools: plan switch and Start afresh
+## Development tools: plan switch, Start afresh and sample data
 
-With the development override (`dc`), workspace pages (except the full-screen CV review and Career chat) show a **Development** strip with the signed-in account's plan (**Free** or **Premium**), a **Switch to …** button and a **Start afresh** button.
+With the development override (`dc`), workspace pages (except the full-screen CV review and Career chat) show a **Development** strip with the signed-in account's plan (**Free** or **Premium**), a **Switch to …** button, a **Start afresh** button and a **Load sample data** button.
 
 **Switch to …** calls `PUT /api/v1/profile/dev/account-type` with `{"account_type": "free" | "premium"}` to change the signed-in account's manual grant and reload the page. Active Stripe subscriptions continue to grant Premium. Career, CV and Roadmap read the effective plan from the session on every request. Switching back to Free keeps existing CVs and applies the calendar-month allowance to new uploads.
 
@@ -512,6 +512,14 @@ With the development override (`dc`), workspace pages (except the full-screen CV
 On the Skills Profile (`/cv`), Career goal (`/career-goal/…`), Roadmap (`/roadmap`, `/settings/roadmap`) and Jobs (`/jobs`) pages, the confirmation also offers **Reset … only**, which resets just the services behind that page and reloads it: CV, Profile manual skills and Assessment for the Skills Profile; Career (and the browser's pending goal extraction) for the Career goal; Roadmap for the Roadmap; Jobs (and the browser's remembered apply visits) for Jobs. Other services' data is kept, so it can refer to what was deleted (for example, a roadmap built from a deleted assessment). Other pages offer only the full reset.
 
 The CV reset also releases the account's saved-CV and original-file quota reservations after removing the files. It repairs stale reservations from earlier resets even when the saved-CV list is already empty. Other accounts' reservations remain unchanged. If file cleanup fails, reset returns an error and keeps the affected capacity charged; retry **Start afresh** to finish cleanup.
+
+**Load sample data** replaces the signed-in account's data with a canned sample, without any model call, so pages after a generation step can be tried without OpenRouter. Choose how far to go: **CV**, **CV and career goal**, **CV, goal and skill evaluation**, or **CV, goal, evaluation and roadmap**. It first runs the full Start afresh reset, then calls `POST /api/v1/<prefix>/dev/sample` on CV, Career, Assessment and Roadmap in that order, stopping at the chosen stage or the first failure, and opens the matching page.
+
+- CV uploads a small generated DOCX (`elo-sample-cv.docx`) through the normal upload and extraction worker. The extractor recognises only that document and answers it from a fixed extraction; any other upload still goes to the configured model.
+- Career saves a ready Junior Data Analyst goal, as if extracted from a pasted job description, and selects it.
+- Assessment and Roadmap run their normal operation (Roadmap with fixed planning settings and automatic acceptance), with answers built from the live inputs instead of a model call. The answers pass the usual validation, so the saved evaluation and roadmap are current and usable like real ones.
+
+Sample data counts as the account's real data: on Free it uses the month's career goal, CV upload and roadmap outline, as a manual run would. Use **Switch to Premium** or **Start afresh** to try generation again. Like the reset routes, the sample routes exist only with `APP_ENV=development` and are not in the OpenAPI contracts.
 
 ## Docker hot reload
 

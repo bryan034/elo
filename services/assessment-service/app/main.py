@@ -2,6 +2,8 @@ from uuid import uuid5, NAMESPACE_URL
 from typing import Annotated
 from fastapi import Depends, Query
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.dev_reset import dev_reset_enabled
+from elo_shared.dev_sample import run_sample, sample_mutation
 from elo_shared.runtime import application, authenticated, Problem, begin, launch, operation_view, stamp, digest
 from app.schemas import Generate, Result, Context, Current, DashboardSource, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, batch_schema
 from app.inputs import capture
@@ -11,6 +13,7 @@ from app.skills import evaluate_skills, link_profile, find_skill, reevaluate_ski
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.freshness import evaluation_status
+from app.dev_sample import respond as sample_answers
 
 def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model,max_context_bytes=ASSESSMENT_CONTEXT_BYTES)
@@ -264,5 +267,12 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         """Replace the owner's points from completed roadmap tasks. Never routed by the gateway, and never part of the evaluation inputs."""
         saved=body.model_dump(mode='json')
         return {'digest':await thread(saved_practice().replace,account['id'],saved['expected_digest'],saved['skills'])}
+
+    if dev_reset_enabled():
+        @app.post('/api/v1/assessments/dev/sample',include_in_schema=False)
+        async def dev_sample(account=Depends(authenticated)):
+            row=await thread(app.state.store.load,account['id'])
+            saved=await run_sample(app,account,Generate(**sample_mutation(row,allow_partial=True)),'assessment',worker,sample_answers)
+            return {'assessment_id':saved['result']['id']}
     return app
 app=create_app()

@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import asynccontextmanager, AsyncExitStack, suppress
 import os
+from uuid import uuid4
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
@@ -19,6 +20,7 @@ from app.clients.extractor import Extractor
 from app.clients.interpretation import Interpreter
 from app.clients.career import CareerTargetProvider, service_url
 from app.core.config import Settings
+from app.dev_sample import SAMPLE_FILE_NAME, SampleExtractor, sample_docx
 from app.domain.errors import CvError
 from app.domain.service import CvService
 from app.repositories.cv import CvRepository
@@ -67,6 +69,7 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
                 follow_redirects=False, trust_env=False))
             app.state.settings = settings
             app.state.extractor = extractor or Extractor()
+            if dev_reset_enabled(): app.state.extractor = SampleExtractor(app.state.extractor)
             app.state.interpreter = interpreter or Interpreter()
             app.state.files = FileStore(settings.storage_path)
             app.state.service = CvService(app.state.repository, app.state.files, settings)
@@ -110,6 +113,20 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
                 if released: deleted['cv_upload_capacity'] = released
                 return deleted
             return {'deleted': await run_in_threadpool(work)}
+
+        @app.post('/api/v1/cv/dev/sample', include_in_schema=False)
+        async def dev_sample(request: Request, account=Depends(authenticated)):
+            service = request.app.state.service
+            document = await run_in_threadpool(service.upload, account['id'], account['profile_version'], SAMPLE_FILE_NAME,
+                                               'docx', sample_docx(), str(uuid4()), plan=account['account_type'])
+            for _ in range(120):
+                await run_in_threadpool(request.app.state.worker.run_once)
+                document = await run_in_threadpool(service.get, account['id'], document['_id'])
+                if document['operation']['status'] not in ('queued', 'processing'): break
+                await asyncio.sleep(0.25)
+            if document['operation']['status'] != 'ready':
+                raise HTTPException(502, (document['operation'].get('error') or {}).get('message') or 'The sample CV is still processing.')
+            return {'cv_id': document['_id']}
 
     @app.middleware('http')
     async def private(request, call_next):

@@ -7,15 +7,21 @@ from datetime import datetime,timezone
 from uuid import uuid5,NAMESPACE_URL
 from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.dev_reset import dev_reset_enabled
+from elo_shared.dev_sample import run_sample,sample_mutation
 from elo_shared.runtime import application,authenticated,Problem,begin,launch,operation_view,stamp,digest
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
+from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
+from app.planning.capacity import Capacity,normalized
+from app.planning.dev_sample import respond as sample_answers,sample_config
+from app.planning.outlines import OUTLINE_SECONDS
 from app.planning.chat import chat_turn
 from app.planning.generator import PLANNING_SECONDS
 from app.planning.outlines import accept_outline, prepare_outline
 from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals
 from app.planning.routes import register_planner
-from app.planning.state import planner_state,retry_body
+from app.planning.state import planner_state,retry_body,with_periods
 from app.planning.state import plan_review, planning_source_changed
 from app.planning.tasks import ensure_tasks,project_assignments,task_readiness
 from app.planning.views import planner_view
@@ -179,6 +185,20 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         return visible(saved,await sync_saved_practice(fresh_account,saved,fresh),fresh_account)
 
     register_planner(app,context,mutate,worker)
+
+    if dev_reset_enabled():
+        @app.post('/api/v1/roadmaps/dev/sample',include_in_schema=False)
+        async def dev_sample(account=Depends(authenticated)):
+            row=await thread(app.state.store.load,account['id'])
+            today=Capacity(PlannerConfig(),app.state.clock()).today
+            body=SaveConfig(**sample_mutation(row,config=sample_config(today)))
+            def apply(current,source):
+                config=with_periods(body.config,(source.get('planning_defaults') or {}).get('availability_periods'))
+                planner_state(current)['config']=normalized(config,today).model_dump(mode='json')
+                return current
+            configured=await mutate(body,account,apply)
+            saved=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,OUTLINE_SECONDS,True)
+            return {'roadmap_id':planner_state(saved)['active']['id']}
 
     @app.get('/api/v1/roadmaps/history/{identifier}',response_model=PlannedRoadmap|Plan)
     async def history(identifier:str,request:Request,account=Depends(authenticated)):

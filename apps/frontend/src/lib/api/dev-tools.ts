@@ -17,6 +17,24 @@ export async function resetWorkspace(token: string, prefixes: readonly ResetPref
   }));
   return { failed: settled.filter((item): item is { prefix: string; message: string } => item !== null) };
 }
+/** Sample stages in dependency order. Each `POST <prefix>/dev/sample` saves canned data through the service's real pipeline without a model call. */
+export const sampleStages = ['cv', 'career', 'assessments', 'roadmaps'] as const;
+export type SampleStage = typeof sampleStages[number];
+/** Resets every service, then loads sample data up to and including `last`. Stops at the first stage that fails. */
+export async function loadSampleData(token: string, last: SampleStage): Promise<ResetResult> {
+  const reset = await resetWorkspace(token);
+  if (reset.failed.length) return reset;
+  for (const prefix of sampleStages.slice(0, sampleStages.indexOf(last) + 1)) {
+    let response: Response;
+    try { response = await fetch(`${base}/${prefix}/dev/sample`, browserRequest({ method: 'POST', cache: 'no-store' }, token)); }
+    catch { return { failed: [{ prefix, message: 'unreachable' }] }; }
+    if (!response.ok) {
+      const detail = await response.json().then(body => typeof body?.detail === 'string' ? body.detail : '', () => '');
+      return { failed: [{ prefix, message: response.status === 404 ? `sample data is ${DISABLED}` : detail || `HTTP ${response.status}` }] };
+    }
+  }
+  return { failed: [] };
+}
 export async function switchAccountType(token: string, accountType: AccountType): Promise<void> {
   let response: Response;
   try {
