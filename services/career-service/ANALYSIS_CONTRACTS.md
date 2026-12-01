@@ -212,7 +212,7 @@ extra proposal call within its original operation deadline. Prompt/schema output
 | `AI_CONTEXT_TOKENS` | Blank: requests are sent whole and the provider enforces its context window. When set (at least 2048): local input admission; match the actual model context |
 | `AI_TIMEOUT_SECONDS`, `AI_RETRIES` | 60-second model-call deadline (maximum 60), one bounded 5xx retry |
 | Legacy provider/model switches | `CAREER_LLM_PROVIDER`, `CAREER_LOCAL_TIMEOUT_SECONDS`, `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, `AI_RESPONSE_MODE`, `AI_TOKEN_PARAMETER`, `GEMINI_ENABLED`, `GEMINI_MODEL`, `OPPORTUNITY_GEMINI_MODEL` (obsolete) ignored by production reasoning |
-| `CAREER_RESEARCH_MODEL` | OpenRouter search model; blank uses `CAREER_LLM_MODEL` |
+| `CAREER_RESEARCH_MODEL` | `openai/gpt-6-luna`. A blank value selects the same model. |
 | `CAREER_RESEARCH_TIMEOUT_SECONDS` | Request deadline, 15 seconds by default |
 | `CAREER_RESEARCH_MAX_TOOL_CALLS` | Maximum search tool calls per request, 3 by default |
 | `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` | Optional lower limit on source URLs per request |

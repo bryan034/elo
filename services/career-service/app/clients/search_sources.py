@@ -26,7 +26,6 @@ from http import HTTPStatus
 SENTENCE_LOOKBACK = 160
 EXCERPT_LEAD = 100
 MAX_ERROR_EXCERPT = 600
-MAX_MODEL_NAME = 160
 
 MAX_URLS_LIMIT=6
 
@@ -102,7 +101,7 @@ class SourceRateLimit(GoalError):
 
 
 OPENROUTER_BASE_URL='https://openrouter.ai/api/v1'
-# Native OpenAI web search needs GPT-4.1 / GPT-5 / o-series models.
+NATIVE_SEARCH_MODEL='openai/gpt-6-luna'
 SEARCH_RESPONSE_BYTES=256*1024
 MAX_SEARCH_TIMEOUT_SECONDS=20
 SUMMARY_LABEL='Search model summary of this page, not a quote: '
@@ -224,8 +223,9 @@ class SourceAPIs:
             except ValueError:value=None
             if value is None or not low<=value<=high:raise ValueError(f'Invalid {name}. Use a whole number from {low} to {high}, or leave it blank.')
             return value
-        model=os.getenv('CAREER_RESEARCH_MODEL','').strip() or os.getenv('CAREER_LLM_MODEL','').strip()
-        if len(model)>MAX_MODEL_NAME:raise ValueError('Invalid CAREER_RESEARCH_MODEL.')
+        model=os.getenv('CAREER_RESEARCH_MODEL','').strip() or NATIVE_SEARCH_MODEL
+        if model!=NATIVE_SEARCH_MODEL:
+            raise ValueError(f'CAREER_RESEARCH_MODEL must be {NATIVE_SEARCH_MODEL} or blank for native web search.')
         return cls(client,metered=True,max_urls=setting('CAREER_RESEARCH_MAX_URLS_PER_SEARCH',1,MAX_URLS_LIMIT),
             openrouter_key=openrouter_search_key(),search_model=model,
             max_tool_calls=setting('CAREER_RESEARCH_MAX_TOOL_CALLS',1,10,3),
@@ -233,14 +233,14 @@ class SourceAPIs:
 
     @property
     def cache_policy(self):
-        return 'public-interview-openrouter-native-v2:'+self.search_model
+        return 'public-interview-openrouter-native-v3:'+self.search_model
 
     @property
     def configured(self):
         return bool(self.openrouter_key.strip() and self.search_model.strip())
 
     async def search(self,query,**kwargs):
-        if not self.configured:raise GoalError('Configure OPENROUTER_API_KEY and a search model (CAREER_RESEARCH_MODEL or CAREER_LLM_MODEL), recreate the career-service container and retry.',503)
+        if not self.configured:raise GoalError('Configure OPENROUTER_API_KEY, recreate the career-service container and retry.',503)
         try:
             return await self.openrouter_search(query,**self.bounded(kwargs))
         except SearchBackendError as error:
@@ -276,13 +276,18 @@ class SourceAPIs:
         if self.max_urls is not None:kwargs={**kwargs,'max_sources':min(kwargs.get('max_sources',6),self.max_urls)}
         return kwargs
 
-    def search_payload(self,system,user,country,*,max_tool_calls,**parameters):
-        parameters={'engine':'native',**parameters}
+    def search_payload(self,system,user,country,*,max_tool_calls,max_results=None):
+        parameters={'engine':'native'}
+        if max_results is not None:parameters['max_results']=max_results
         if country=='SG':parameters['user_location']={'type':'approximate','country':'SG','timezone':'Asia/Singapore'}
         return {'model':self.search_model,
             'messages':[{'role':'system','content':system},{'role':'user','content':user}],
             'tools':[{'type':'openrouter:web_search','parameters':parameters}],
-            'extra_body':{'max_tool_calls':max_tool_calls}}
+            'extra_body':{
+                'max_tool_calls':max_tool_calls,
+                'provider':{'only':['openai'],'allow_fallbacks':False},
+                'plugins':[{'id':'web','enabled':False}],
+            }}
 
     async def complete_search(self,payload,timeout):
         """Send one search-model request and return its JSON response; failures raise SearchBackendError."""

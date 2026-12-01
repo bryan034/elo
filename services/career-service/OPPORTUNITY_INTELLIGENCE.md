@@ -146,7 +146,7 @@ ignored.
 | `OPPORTUNITY_RUN_SECONDS` | 300 | Deadline of one worker attempt (60–600) |
 
 It also needs `AI_ENABLED`, MongoDB, an OpenRouter key and a
-search model (`CAREER_RESEARCH_MODEL`, or `CAREER_LLM_MODEL` when blank) with native web search. Each run uses one request from its research budget. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
+search model (`openai/gpt-6-luna`) with native web search. Each run uses one request from its research budget. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
 `CAREER_RESEARCH_TIMEOUT_SECONDS` and `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` apply
 to other research only.
 

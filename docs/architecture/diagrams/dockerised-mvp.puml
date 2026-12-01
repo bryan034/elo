@@ -13,7 +13,7 @@ skinparam databaseBackgroundColor #EFF6FA
 
 actor "User browser" as Browser
 cloud "Model APIs\nOpenAI Python SDK; OpenRouter defaults\nIndependent service settings" as Models
-cloud "Public research\nOpenRouter native web search" as Research
+cloud "Public research\nOpenRouter native web search\nGPT-6 Luna via OpenAI only" as Research
 cloud "Live employer job boards\nGreenhouse / Lever / Ashby" as Boards
 cloud "Google sign-in (optional)\nSMTP email provider" as Identity
 

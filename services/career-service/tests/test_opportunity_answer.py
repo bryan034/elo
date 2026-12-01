@@ -55,6 +55,7 @@ def test_lines_keep_their_text_and_only_a_provider_annotated_link():
     assert lines[1].text.endswith('| Free lunch.') and (lines[1].url,lines[1].title)==(None,None)
     assert lines[2]==CitedLine('S1 | 7 | F1 | Tested in interviews. |') and len(lines)==3
     assert requests==[{'model':'synthetic/search','max_tokens':requests[0]['max_tokens'],'max_tool_calls':1,
+        'provider':{'only':['openai'],'allow_fallbacks':False},'plugins':[{'id':'web','enabled':False}],
         'messages':[{'role':'system','content':'system'},{'role':'user','content':'user'}],
         'tools':[{'type':'openrouter:web_search','parameters':{'engine':'native','user_location':{'type':'approximate','country':'SG','timezone':'Asia/Singapore'}}}]}]
 

@@ -35,7 +35,7 @@ def transport(openrouter,calls):
     return httpx.MockTransport(handler)
 
 
-MODEL='@preset/synthetic-search'
+MODEL='openai/gpt-6-luna'
 
 
 def sources_for(openrouter,*,calls=None,openrouter_key='synthetic-openrouter',search_model=MODEL,**kwargs):
@@ -58,7 +58,11 @@ def test_openrouter_request_asks_the_model_to_search_natively_and_keeps_cited_pu
     assert [c.url.host for c in calls]==['openrouter.ai']
     body=seen[0]
     assert body['model']==MODEL and 0 < body['max_tokens'] < 20_000
+    assert 'models' not in body
+    assert body['provider']=={'only':['openai'],'allow_fallbacks':False}
+    assert body['plugins']==[{'id':'web','enabled':False}]
     assert body['max_tool_calls']==2
+    assert len(body['tools'])==1
     tool=body['tools'][0]
     assert tool['type']=='openrouter:web_search' and tool['parameters']['engine']=='native'
     assert tool['parameters']['max_results']==6
@@ -75,6 +79,7 @@ def test_openrouter_request_asks_the_model_to_search_natively_and_keeps_cited_pu
 
 
 @pytest.mark.parametrize('response,reason',[
+    (httpx.Response(404),'unavailable'),
     (httpx.Response(402),'quota'),
     (httpx.Response(403),'access'),
     (httpx.Response(503),'unavailable'),
@@ -85,7 +90,7 @@ def test_openrouter_failures_report_the_provider_error_after_one_request(respons
     with pytest.raises(SearchBackendError) as error:sources_for(response,calls=calls)
     assert error.value.reason==reason
     assert len(calls)==1
-    if reason=='unavailable':
+    if response.status_code==503:
         assert 'temporarily unavailable' in str(error.value).casefold()
 
 
@@ -165,31 +170,33 @@ def clear(monkeypatch):
 def test_environment_loads_configured_search_settings(monkeypatch):
     clear(monkeypatch)
     monkeypatch.setenv('OPENROUTER_API_KEY','synthetic-shared')
-    monkeypatch.setenv('CAREER_RESEARCH_MODEL','openai/gpt-5-mini')
+    monkeypatch.setenv('CAREER_RESEARCH_MODEL',MODEL)
     monkeypatch.setenv('CAREER_RESEARCH_MAX_TOOL_CALLS','4')
     monkeypatch.setenv('CAREER_RESEARCH_TIMEOUT_SECONDS','15')
     api=SourceAPIs.from_environment(None)
     assert api.openrouter_key=='synthetic-shared'
-    assert (api.search_model,api.max_tool_calls,api.search_timeout)==('openai/gpt-5-mini',4,15)
+    assert (api.search_model,api.max_tool_calls,api.search_timeout)==(MODEL,4,15)
     assert api.provider=='openrouter'
 
 
-def test_environment_defaults_match_the_template(monkeypatch):
+@pytest.mark.parametrize('research_model',[None,''])
+def test_environment_defaults_to_luna_independently_of_the_career_model(monkeypatch,research_model):
     clear(monkeypatch)
     monkeypatch.setenv('OPENROUTER_API_KEY','synthetic-shared')
     monkeypatch.setenv('CAREER_LLM_MODEL','@preset/synthetic-career')
+    if research_model is not None:monkeypatch.setenv('CAREER_RESEARCH_MODEL',research_model)
     api=SourceAPIs.from_environment(None)
     assert api.openrouter_key=='synthetic-shared'
-    assert (api.search_model,api.max_tool_calls,api.search_timeout)==('@preset/synthetic-career',3,15)
+    assert (api.search_model,api.max_tool_calls,api.search_timeout)==(MODEL,3,15)
+    assert api.configured
 
 
-def test_without_any_configured_model_openrouter_search_is_unconfigured(monkeypatch):
+@pytest.mark.parametrize('model',['openai/gpt-4o-mini','@preset/example',MODEL+':online'])
+def test_environment_rejects_models_that_could_enable_fallback_search(monkeypatch,model):
     clear(monkeypatch)
-    monkeypatch.setenv('OPENROUTER_API_KEY','synthetic-shared')
-    api=SourceAPIs.from_environment(None)
-    assert api.search_model=='' and not api.configured
-    with pytest.raises(GoalError) as error:asyncio.run(api.collect_query(SG,'query'))
-    assert 'CAREER_RESEARCH_MODEL' in str(error.value)
+    monkeypatch.setenv('CAREER_RESEARCH_MODEL',model)
+    with pytest.raises(ValueError,match='CAREER_RESEARCH_MODEL must be openai/gpt-6-luna'):
+        SourceAPIs.from_environment(None)
 
 
 @pytest.mark.parametrize('base,expected',[('', 'synthetic-career'),('https://openrouter.ai/api/v1/','synthetic-career'),

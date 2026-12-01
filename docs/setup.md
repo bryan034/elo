@@ -347,15 +347,24 @@ changing model settings. The `*_LLM_ALLOW_HTTP` flags exist only for synthetic
 fixture providers in disposable development stacks; they require `APP_ENV=development`
 and must not be used as a production shortcut.
 
-Career sends one bounded Chat
-Completions request per search to `CAREER_RESEARCH_MODEL` (blank
-uses Career's `CAREER_LLM_MODEL`, which can be an `@preset/<slug>`) with the `openrouter:web_search` server tool on engine
-`native`, so the model's provider runs its own web search. With an OpenRouter BYOK
-key, the provider bills that search to the linked account. The model must support
-native search (OpenAI: GPT-4.1 family, GPT-5 and later, o3, o4-mini); OpenRouter
-substitutes Exa for older models such as `gpt-4o-mini`. The key is
-`CAREER_LLM_API_KEY` when Career's model endpoint is OpenRouter, otherwise
-`OPENROUTER_API_KEY`. `CAREER_RESEARCH_MAX_TOOL_CALLS` (1–10, default 3) bounds
+Career sends each public search to `openai/gpt-6-luna` through OpenRouter. It
+restricts routing to OpenAI, disables provider fallbacks, requests the `native`
+engine, and opts out of the legacy `web` plugin. If you have an existing
+`CAREER_RESEARCH_MODEL` override in `infrastructure/docker/.env`, clear it or
+set it to `openai/gpt-6-luna` before recreating Career. Other values prevent
+Career from starting.
+
+For each workspace that supplies a Career search key, open OpenRouter's
+**Settings → Server Tools**. Set Web Search to allow only **Native** and turn
+on **Prevent overrides**. This blocks OpenRouter from substituting another
+search engine if native search is unavailable. In **Settings → Plugins**,
+disable the legacy **Web Search** plugin. See [OpenRouter workspace tool
+settings](https://openrouter.ai/docs/guides/features/server-tools/web-search#workspace-settings).
+
+With OpenRouter BYOK, the provider bills search to the linked account. Career
+uses a configured `CAREER_LLM_API_KEY` for search when the Career model endpoint
+is OpenRouter. Otherwise, it uses `OPENROUTER_API_KEY`.
+`CAREER_RESEARCH_MAX_TOOL_CALLS` (1–10, default 3) bounds
 server-side tool steps and `CAREER_RESEARCH_TIMEOUT_SECONDS` (5–20, default 15)
 sets the total deadline for the request. Each source comes from a `url_citation`
 annotation. It uses the provider's excerpt when available or the model's cited answer line, prefixed

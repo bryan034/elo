@@ -10,10 +10,10 @@ Research also rates each goal skill’s required competence on the shared 1–10
 
 ## Model and search providers
 
-All Career stages share the configured model through the OpenAI Python SDK over
-HTTPS. Career public research uses `CAREER_RESEARCH_MODEL` (blank uses `CAREER_LLM_MODEL`)
-with OpenRouter native web search. Saved research keeps its original citations and
-distinguishes source excerpts from attributed summaries.
+Career uses the OpenAI Python SDK over HTTPS. Public research uses GPT-6 Luna on
+OpenAI through OpenRouter native web search with provider fallbacks disabled.
+Saved research keeps its original citations and distinguishes source excerpts
+from attributed summaries.
 Follow-up questions automatically retrieve public evidence when saved facts are
 missing or the answering model returns `not_found`, with up to three distinct scoped searches
 per unanswered turn and reuse during answer repairs. Ambiguous/off-topic/edit requests do not
