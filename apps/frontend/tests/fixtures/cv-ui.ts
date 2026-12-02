@@ -25,9 +25,25 @@ export async function mockEmptyConversation(page: Page) {
   });
 }
 
-export async function openCvLibrary(page: Page) {
+export async function openCvPanel(page: Page) {
   await expect(page.getByLabel('Selected CV', {exact:true})).toContainText(/No active CV yet|Active CV:/);
-  await expect(page.getByRole('heading', {name:'Your CVs', exact:true})).toBeVisible();
+  await expect(page.locator('.cv-pick')).toBeVisible();
+}
+
+export async function expectActiveCv(page: Page, cvId: string) {
+  await expect(page.locator('.cv-pick')).toHaveAttribute('data-active-cv', cvId);
+}
+
+export async function openCvMenu(page: Page) {
+  const trigger = page.getByRole('button', {name:/Switch CV/});
+  if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+  return page.getByRole('menu', {name:'Saved CVs', exact:true});
+}
+
+export async function chooseCv(page: Page, cvId: string) {
+  if (await page.locator('.cv-pick').getAttribute('data-shown-cv') === cvId) return;
+  await (await openCvMenu(page)).locator(`[data-cv-id="${cvId}"]`).click();
+  await expect(page.locator('.cv-pick')).toHaveAttribute('data-shown-cv', cvId);
 }
 
 export async function openCvReviewTools(page: Page) {
@@ -44,7 +60,7 @@ export async function openCvReviewTools(page: Page) {
   await expect(uploadNew.or(page.getByLabel('CV document', {exact:true})).first()).toBeVisible();
   if (await uploadNew.count()) await uploadNew.click();
   await expect(page.getByLabel('CV document', {exact:true})).toBeVisible();
-  if(await page.getByRole('heading',{name:'Your CVs',exact:true}).count())await openCvLibrary(page);
+  if(await page.locator('.cv-pick').count())await openCvPanel(page);
   await expect(page.getByText('Loading saved CVs…', {exact: true})).toHaveCount(0);
   const tools=page.getByRole('button',{name:'Review details and corrections',exact:true});
   if(await tools.count()&&await tools.getAttribute('aria-expanded')==='false')await tools.click();

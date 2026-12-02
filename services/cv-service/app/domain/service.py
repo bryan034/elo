@@ -230,6 +230,9 @@ class CvService:
         self.capacity.commit(identifier, generation)
         return saved
 
+    def upload_allowance(self, owner, plan):
+        return self.capacity.upload_allowance(owner, plan, now())
+
     @staticmethod
     def new_operation():
         return {'id': str(uuid4()), 'status': 'queued', 'attempt': 0, 'lease_token': None,

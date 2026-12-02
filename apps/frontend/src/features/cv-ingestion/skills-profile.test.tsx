@@ -52,7 +52,7 @@ it('accepts a dropped CV and starts guided review automatically',async()=>{
  const cv=savedCv('uploaded');vi.mocked(cvApi.upload).mockResolvedValue(cv);vi.mocked(cvApi.get).mockResolvedValue(cv);
  render(<ResumePreview/>);
  await screen.findByLabelText('CV document');
- fireEvent.drop(screen.getByText('Drag a file here, or choose one from your device.').parentElement!,{dataTransfer:{files:[new File(['synthetic CV'],'profile.pdf')]}});
+ fireEvent.drop(screen.getByText('Drag a PDF or DOCX here').parentElement!,{dataTransfer:{files:[new File(['synthetic CV'],'profile.pdf')]}});
  fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));
  await screen.findByRole('heading',{name:'Review your CV'});
  await waitFor(()=>expect(cvApi.openConversation).toHaveBeenCalledWith(expect.objectContaining({cv_id:cv.id,purpose:'skills_profile'}),'synthetic-token',expect.any(AbortSignal)));
@@ -115,7 +115,7 @@ it('shows a page-level reading screen with real progress while the only CV is pr
  expect(screen.queryByText('Team dashboard')).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Experiences found so far'})).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Skills by category'})).not.toBeInTheDocument();
- expect(screen.getByRole('heading',{name:'Upload your CV'})).toBeInTheDocument();
+ expect(screen.getByRole('heading',{name:'Upload a new CV'})).toBeInTheDocument();
 });
 
 it('says the review is complete and points at the roadmap and jobs once the active CV is reviewed',async()=>{

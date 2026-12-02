@@ -260,7 +260,7 @@ validated research and refinements automatically update the current goal. See [C
 
 ## Saved conversational CV review
 
-The CV workspace starts with a skills summary. Upload sits beside **Your CVs**, which provides saved CV cards and explicit baseline selection. **Review CV** opens a full-page conversation; **Your CV summary** provides saved evidence and direct review tools. Users can answer, add context or ask questions in one composer. Ordinary explanations save through validated interpretation; corrections, removals and manual additions retain explicit action cards. Unknown details and skips remain uncertain.
+The CV workspace starts with a skills summary. Upload sits beside the **Your CV** panel, whose CV selector provides preview and explicit baseline selection. **Review CV** opens a full-page conversation; **Your CV summary** provides saved evidence and direct review tools. Users can answer, add context or ask questions in one composer. Ordinary explanations save through validated interpretation; corrections, removals and manual additions retain explicit action cards. Unknown details and skips remain uncertain.
 
 History is stored by CV and resumes after reload, including manual-only conversations with no uploaded CV. Messages are paginated in retained bounded segments. The client does not store CV text in browser storage. Message receipt, interpretation progress and factual save are distinct. Retry retains the original request after an unknown network outcome, and delayed responses cannot update a different displayed CV/account. Older loaded action pages refresh their statuses; full segments expose outstanding work before continuation.
 
@@ -295,12 +295,12 @@ CV-context acknowledgement stays separate.
 
 Skills Profile has no manual refresh button: it rechecks saved CVs when the window regains focus or comes back online, and every few seconds while a CV is processing (the review screen keeps a **Check progress** button). Its caveats sit in the **i** tooltip beside the title. Home, Roadmap and Skills Profile read the same `loadSkills` summary, so skill and experience counts match on every page.
 
-Skills Profile shows upload beside a fixed-height, internally scrolling **Your CVs**
-library. Cards support persisted titles, Rename, Review CV, View extracted results,
-Make active and confirmed deletion. An accepted upload opens the
+Skills Profile shows upload beside the **Your CV** panel. Its CV selector previews
+saved CVs and offers persisted titles, Rename, Review CV, View details, Make active
+and confirmed deletion. An accepted upload opens the
 full-viewport `/cv?review=<cv_id>` screen for processing and guided questions.
 **Save and review later** returns to Skills Profile. The named shortcut restores
-the saved transcript and current question. **View extracted results** opens the
+the saved transcript and current question. **View details** opens the
 classified CV directly. Renaming keeps the original filename and evidence intact.
 
 
@@ -328,13 +328,13 @@ Screens follow the "elo — Redesigned Screens" design canvas (sample content on
   target date, week n of m, next checkpoint), an empty reserved card and a daily tip or interview question
   taken from saved, cited Career research.
 - Career Goal: three tab pages; see the [Career Goal README](src/features/career/README.md).
-- Skills Profile: header with counts, the compared goal and Chat to edit; your skills as chips (those the
+- Skills Profile: header with counts and the compared goal; your skills as chips (those the
   goal needs first, with level against the role's target; the rest behind Show all skills). A chip opens
   **Talk it through**, a side chat for telling elo about experience that is not on the CV (saved as a Profile
   declaration, with Undo; the level changes when the evaluation is next updated), getting one task that builds
-  the skill and adding it to the Roadmap, or setting your own level for a skill elo could not rate. The CV card
-  (Refine CV, View extracted results), the upload drop zone, experience behind the skills and the saved-CV
-  list follow.
+  the skill and adding it to the Roadmap, or setting your own level for a skill elo could not rate. The CV panel
+  (CV selector, View details, Refine CV, counts and what elo read) sits beside the upload drop zone, followed by
+  a filterable flat list of the experience behind the skills.
 - Roadmap (after generation): the header reads "N days until <target> · Week n of m"; "Add a task" opens a small task page (title, day, skill, time slot, duration) that saves through the existing tasks API; practice-note evidence appears as a mint "Add this to your Skills Profile?" banner with Not now / Add to Skills Profile.
 - Roadmap sessions have a Word-like notes page with a toolbar (bold, italic, underline,
   heading, lists, checkbox, choice) that saves automatically; no file uploads.

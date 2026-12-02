@@ -8,7 +8,7 @@ Free accounts can upload one CV per Singapore calendar month. Deleting a CV leav
 
 | Stories | Available endpoints under `/api/v1/cv` |
 |---|---|
-| C01–C02 | `GET /policy`, `POST /uploads`, `GET /operations/{id}`, `POST /operations/{id}/retry`, `GET /{id}` save uploads, recover processing, and review bounded structured evidence. `DELETE /{id}` deletes an owner/version-checked saved source, its original and CV conversation history. |
+| C01–C02 | `GET /policy`, `POST /uploads`, `GET /operations/{id}`, `POST /operations/{id}/retry`, `GET /{id}` save uploads, recover processing, and review bounded structured evidence. `GET /policy` also reports a Free account's monthly upload allowance (`upload_allowance`: limit, used, next Singapore month start; `null` for Premium). `DELETE /{id}` deletes an owner/version-checked saved source, its original and CV conversation history. |
 | C03–C05 / C08 | `GET /{id}/clarifications`, `POST /{id}/clarifications/prepare`, `PUT /{id}/clarifications/{question_id}` use confirmed skill/condition context and source-bound answer/skip state. `POST /{id}/clarifications/{question_id}/interpretation/retry` recovers saved interpretations. |
 | C06 / C01 reconciliation | `PATCH /{id}/items/{item_id}` corrects/removes claims and optional partial dates. `GET`/`POST /{id}/reconciliation` reviews/resolves a retained candidate; `POST /{id}/reconciliation/compare` explicitly compares a replacement with an earlier CV. |
 | C07 | Account declarations remain in [Profile](../profile-service/README.md). `GET /declaration-links` assesses source relationships without changing the saved declarations. |

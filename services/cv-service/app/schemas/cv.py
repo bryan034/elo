@@ -4,7 +4,7 @@ from app.schemas.interview_evidence import ReviewFact, SkillEstimate, SkillLevel
 from app.domain.extraction_errors import FailureStage, FailureCategory, ProviderReason, ProviderParameter
 from typing import Annotated, Literal
 import calendar
-from datetime import date
+from datetime import date, datetime
 import re
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
@@ -501,6 +501,12 @@ class CapabilityInput(BaseModel):
     normalization_version: Literal['1']
 
 
+class UploadAllowance(BaseModel):
+    monthly_limit: int
+    used: int
+    resets_at: datetime
+
+
 class Policy(BaseModel):
     max_file_bytes: int
     formats: list[Literal['pdf', 'docx']]
@@ -515,6 +521,7 @@ class Policy(BaseModel):
     max_saved_cvs: int
     max_stored_original_bytes: int
     max_concurrent_model_calls: int
+    upload_allowance: UploadAllowance | None
 
 
 class ApiError(BaseModel):
