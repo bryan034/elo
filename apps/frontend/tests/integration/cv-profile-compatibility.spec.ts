@@ -1,4 +1,4 @@
-import { openCvReviewTools } from '../fixtures/cv-ui';
+import { expectActiveCv, openCvReviewTools } from '../fixtures/cv-ui';
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -43,8 +43,7 @@ for (const scenario of cases) {
     }, { timeout: 30_000 }).toBe('ready');
     await openCvReviewTools(page);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    const activeBadge = page.getByRole('article', { name: `CV ${cvId}`, exact: true }).getByText('Active CV', { exact: true });
-    await expect(activeBadge).toBeVisible();
+    await expectActiveCv(page, cvId);
     await expect(page.getByLabel('Selected CV', { exact: true })).toHaveText('Active CV: synthetic-cv.docx');
     await expect(page.getByText(`Source Profile version ${background.version}`, { exact: false })).toBeVisible();
     const saved = await (await account.get(`/api/v1/cv/${cvId}`)).json();
@@ -57,7 +56,7 @@ for (const scenario of cases) {
     expect(current.version).toBeGreaterThan(background.version);
     expect(current.onboarding_complete).toBe(true);
     await page.reload();await openCvReviewTools(page);
-    await expect(activeBadge).toBeVisible();
+    await expectActiveCv(page, cvId);
     await expect(page.getByLabel('Selected CV', { exact: true })).toHaveText('Active CV: synthetic-cv.docx');
     await expect(page.getByRole('region', {name: 'Manual capabilities', exact: true}).getByText('I presented a synthetic group project.', { exact: true })).toBeVisible();
     expect(await (await account.get('/api/v1/profile/capabilities')).json()).toEqual(declarations);

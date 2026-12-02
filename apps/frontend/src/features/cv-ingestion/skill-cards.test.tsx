@@ -85,11 +85,10 @@ it('opens the Pip chat on a skill, with the role’s target, review note and whe
  const goal=ready({skills:[{name:'Python',canonical_skill_id:'python',competence_target:{level:8,explanation:'You can ship it unaided.'},learning_items:[{name:'Build a CLI',reason:'Shows independent delivery.'}]}]});
  view({...cv([python]),review_summary:{answered_questions:1,experiences:1,skills_added:0,skills_corrected:0,skills_removed:0,added_skill_ids:[],skill_notes:{python:'You wrote the ETL scripts yourself.'}}} as unknown as CvDetail,null,null,judged([{name:'Python',canonical_skill_id:'python',competence_score:6,required_score:8}]),goal);
  const launcher=chip('Python');
- const pip=launcher.querySelector('img');
- if (!pip) throw new Error('The skill launcher is missing Pip.');
- expect(pip).toHaveAttribute('src','/brand/pip-the-sprout.svg');
+ expect(launcher.querySelector('img')).toBeNull();
+ expect(launcher).toHaveAttribute('aria-haspopup','dialog');
  launcher.focus();
- fireEvent.click(pip);
+ fireEvent.click(launcher);
  const panel=dialog('Python');
  expect(within(panel).getByRole('heading',{name:'Why is Python rated 6 out of 10?'})).toBeVisible();
  expect(within(panel).getByText('You wrote the ETL scripts yourself. Target: 8.')).toBeVisible();

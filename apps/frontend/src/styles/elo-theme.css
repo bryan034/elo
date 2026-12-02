@@ -325,7 +325,6 @@ h1{ font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -.05em; }
 .skill-row-details blockquote{ margin: 8px 0 0; }
 .skills-summary-note{ margin-top: 14px; }
 .cv-baseline-status{ margin: 32px 0 14px; }
-.cv-upload-panel, .cv-library.cv-saved{ min-height: clamp(360px, 50dvh, 520px); }
 
 .briefing-target{ padding: 20px 24px; margin-bottom: 0; align-items: center; flex-wrap: wrap; }
 .briefing-target .briefing-eyebrow{ margin-bottom: 4px; }
@@ -397,7 +396,7 @@ html{ scroll-padding-top: var(--top-offset); }
 .app > main{ width: 100%; min-width: 0; max-width: none; padding: 40px clamp(24px, 4vw, 64px) 72px; }
 .app:has(.cv-review-screen) > main{ padding: 0; }
 .app:has(.cv-review-screen) > .workspace-menu, .app:has(.cv-review-screen) > .workspace-topbar{ display: none !important; }
-.cv-library.cv-saved, .briefing-context:not(.briefing-context-banner){ top: var(--top-offset); }
+.briefing-context:not(.briefing-context-banner){ top: var(--top-offset); }
 
 .ptitle{ align-items: flex-end; margin-bottom: 32px; }
 .ptitle h1, .roadmap-heading h1{ font-size: clamp(40px, 5vw, 72px); font-weight: 500; letter-spacing: -.05em; line-height: 1.04; }
@@ -643,37 +642,6 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 .app .cv-workspace .cv-chat .cv-chat-inline-actions{ margin-top: 24px; }
 .app .career-agent-page .agent-message{ margin-bottom: 32px; }
 
-.app .cv-library.cv-saved{ position: static; contain: none; min-height: 0; height: auto; padding: 0; gap: 0; overflow: hidden; border-radius: 24px; }
-.app .cv-library .cv-library-scroll{ max-height: min(60dvh, 480px); overflow-y: auto; padding: 0; }
-.cv-library-head{ display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 20px; padding: 22px 24px 16px; }
-.cv-library-head h2{ margin: 0 0 4px; font-size: 18px; font-weight: 600; }
-.cv-library-head p{ margin: 0; color: var(--slate, #475569); font-size: 13px; }
-.cv-library-count{ display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--slate, #475569); padding-top: 4px; }
-.cv-library-meter{ display: block; width: 88px; height: 8px; border-radius: 4px; background: #e5e7eb; overflow: hidden; }
-.cv-library-meter > i{ display: block; height: 100%; min-width: 4px; background: var(--forest, #2a5a47); border-radius: 4px; }
-.cv-library .cv-list{ display: block; }
-.cv-card{ display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px 18px; padding: 18px 24px 20px; border-top: 1px solid var(--line); background: var(--white); position: relative; }
-.cv-card.is-active{ background: #f2faf5; }
-.cv-card.is-active::before{ content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--forest, #2a5a47); }
-.cv-card-tile{ display: grid; place-items: center; width: 42px; height: 54px; margin-top: 2px; border: 1.5px solid var(--haze-strong); border-radius: 10px; background: var(--white); font-size: 11px; font-weight: 700; color: var(--slate, #475569); }
-.cv-card.is-active .cv-card-tile{ border-color: var(--mint-line-strong); color: var(--forest, #2a5a47); }
-.cv-card-main{ min-width: 0; display: grid; gap: 6px; align-content: start; }
-.cv-card-title{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.cv-card-title h3{ margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-.cv-state-pill, .cv-active-pill{ display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.cv-state-pill{ border: 1px solid var(--mint-line); background: var(--mint-mist); color: var(--forest, #2a5a47); }
-.cv-state-pill.is-failed{ border-color: #fca5a5; background: #fef2f2; color: #b91c1c; }
-.cv-state-pill.is-queued, .cv-state-pill.is-processing{ border-color: var(--warn-line); background: var(--warn-bg); color: #92400e; }
-.cv-active-pill{ background: var(--forest, #2a5a47); color: #fff; }
-.cv-card-meta{ margin: 0; color: var(--slate, #475569); font-size: 13px; }
-.cv-card .cv-card-details{ font-size: 12px; color: var(--slate, #475569); }
-.cv-card .cv-actions{ margin-top: 6px; gap: 8px; }
-.cv-card .cv-actions .btn{ min-height: 36px; padding: 0 14px; font-size: 13px; border-radius: 999px; }
-.cv-card-side{ display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; gap: 12px; }
-.cv-link{ border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--forest, #2a5a47); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.cv-link.is-danger{ color: #b91c1c; }
-.cv-link:disabled{ opacity: .5; cursor: not-allowed; }
-@media (max-width: 700px) { .cv-card{ grid-template-columns: minmax(0, 1fr); padding: 16px 20px; } .cv-card-tile{ display: none; } .cv-card-side{ flex-direction: row; justify-content: flex-start; } .cv-library-head{ padding: 20px; } }
 
 .page.on.career-agent-page{ --chat-input-min: clamp(32px, calc(30dvh - 230px), 120px); }
 .app .career-agent-page .agent-compose-row{ grid-template-columns: minmax(0, 1fr) 44px; }
@@ -745,9 +713,6 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .token.warn i{ color: var(--growing-ink); }
 :root[data-theme="dark"] .token.empty{ background: none; }
 :root[data-theme="dark"] .token.off{ background: var(--cloud); }
-:root[data-theme="dark"] .cv-card.is-active{ background: var(--mint-mist); }
-:root[data-theme="dark"] .cv-state-pill.is-failed{ background: var(--build-bg); }
-:root[data-theme="dark"] .cv-library-meter{ background: var(--haze); }
 :root[data-theme="dark"] .ai-made-legend .ai-made{ background: var(--gap-bg); }
 :root[data-theme="dark"] .side-bottom .me .avatar{ background: var(--cloud); }
 :root[data-theme="dark"] .app .evaluate-banner, :root[data-theme="dark"] .app .evaluate-banner-mark.is-busy{ border-color: var(--line); }
