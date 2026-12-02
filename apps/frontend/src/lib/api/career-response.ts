@@ -69,10 +69,14 @@ const httpUrl:Check=value=>{
 const source=shape({source_id:nonempty,platform:nonempty,url:httpUrl,title:nullable(text)});
 const researchProgress=shape({status:text,finished:boolean,result_version:nullable(text),categories:value=>record(value)&&
  Object.values(value).every(shape({status:text,error_code:nullable(text)}))});
+const beats={happens:array(nonempty,20),asks:array(nonempty,20),prepare:array(nonempty,20)};
+const story=shape({rounds:array(shape({...beats,number:value=>positive(value)&&Number(value)<=10,title:nonempty,summary:nullable(nonempty)}),10),
+ general:shape(beats),experience:array(nonempty,20)});
 const evidence=shape({finding_id:nonempty,quotes:strings,sources:array(source,30)});
 const research=shape({available:boolean,job_id:nullable(text),career_target_id:nonempty,status:oneOf('pending','running','partial','completed','failed'),
  finished:optional(boolean),research_id:optional(nullable(text)),categories,sources:optional(array(source,100)),error_code:nullable(text),
  round_titles:optional(value=>record(value)&&Object.entries(value).every(([key,title])=>/^(?:[1-9]|10)$/.test(key)&&typeof title==='string'&&title.trim().length>0&&title.length<=80&&title.trim().split(/\s+/).length<=3)),
+ interview_story:optional(story),
  summary:optional(shape({overview_refs:strings,key_takeaway_refs:strings,consideration_refs:strings})),retry_after:retryAfter});
 
 export const careerPreview=shape({kind:oneOf('url','document'),text:value=>nonempty(value)&&Array.from(value as string).length<=20_000,
