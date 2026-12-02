@@ -68,11 +68,11 @@ const filters = [
  { kind: 'work', label: 'Work and internships' },
  { kind: 'project', label: 'Projects' },
  { kind: 'education', label: 'Education' },
- { kind: 'interest', label: 'Interests' },
 ] as const;
 type Filter = typeof filters[number]['kind'] | 'all';
+type Kind = Filter | 'interest';
 const kindLabel: Record<string, string> = { experience: 'Work', work: 'Work', project: 'Project', education: 'Education', interest: 'Interest' };
-type Row = { id: string; kind: Exclude<Filter, 'all'>; when: string | null; title: string; description: string; tags: string[]; warning?: string };
+type Row = { id: string; kind: Exclude<Kind, 'all'>; when: string | null; title: string; description: string; tags: string[]; warning?: string };
 
 const entryRow = (entry: ProfileEntry): Row => ({
  id: `entry:${entry.id}`, kind: entry.kind, when: null, title: entry.title,
