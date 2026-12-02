@@ -2,7 +2,7 @@ import type { Planner, PlanMilestone } from '@/features/roadmap/types';
 
 export type HomeSession = {
  id: string; taskId: string | null; title: string; instructions: string; criterion: string; date: string; startTime: string | null;
- minutes: number; done: boolean; completedAt: string | null; milestoneKey: string | null; skills: string[];
+ minutes: number; done: boolean; missed: boolean; completedAt: string | null; milestoneKey: string | null; skills: string[];
 };
 
 const noon = (date: string) => new Date(`${date}T12:00:00Z`);
@@ -15,48 +15,44 @@ export const shortDate = (date: string) => noon(date).toLocaleDateString('en-GB'
 export const longDay = (date: string) => noon(date).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 export const monthName = (date: string) => noon(date).toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' });
 export const hours = (minutes: number) => `${Math.round(minutes / 60)}h`;
+export const duration = (minutes: number) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
 
 export function homeSessions(planner: Planner | null): HomeSession[] {
  if (!planner?.active) return [];
- if (planner.active_sessions) return planner.active_sessions.map(item => ({ id: item.id, taskId: item.task_id, title: item.title, instructions: item.instructions, criterion: item.completion_criterion, date: item.date, startTime: item.start_time, minutes: item.duration_minutes, done: item.status === 'completed', completedAt: item.completed_at ?? null, milestoneKey: item.milestone_key, skills: item.skills.map(skill => skill.name) }));
+ if (planner.active_sessions) return planner.active_sessions.map(item => ({ id: item.id, taskId: item.task_id, title: item.title, instructions: item.instructions, criterion: item.completion_criterion, date: item.date, startTime: item.start_time, minutes: item.duration_minutes, done: item.status === 'completed', missed: item.missed && item.status !== 'completed', completedAt: item.completed_at ?? null, milestoneKey: item.milestone_key, skills: item.skills.map(skill => skill.name) }));
  const gapNames = new Map(planner.active.gaps.map(gap => [gap.id, gap.name]));
- return planner.active.assignments.map(item => ({ id: item.id, taskId: item.task_id ?? null, title: item.title || item.task, instructions: item.task, criterion: item.completion_criterion, date: item.date, startTime: item.start_time, minutes: item.duration_minutes, done: item.status === 'completed', completedAt: item.completed_at, milestoneKey: item.milestone_key, skills: (item.gap_ids ?? (item.gap_id ? [item.gap_id] : [])).map(id => gapNames.get(id)).filter((name): name is string => Boolean(name)) }));
+ const missed = new Set(planner.active_review?.missed_assignment_ids ?? []);
+ return planner.active.assignments.map(item => ({ id: item.id, taskId: item.task_id ?? null, title: item.title || item.task, instructions: item.task, criterion: item.completion_criterion, date: item.date, startTime: item.start_time, minutes: item.duration_minutes, done: item.status === 'completed', missed: missed.has(item.id) && item.status !== 'completed', completedAt: item.completed_at, milestoneKey: item.milestone_key, skills: (item.gap_ids ?? (item.gap_id ? [item.gap_id] : [])).map(id => gapNames.get(id)).filter((name): name is string => Boolean(name)) }));
 }
 const order = (a: HomeSession, b: HomeSession) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? ''));
 
-export function nextTasks(sessions: HomeSession[]) {
- const todo = sessions.filter(item => !item.done).sort(order);
- return { next: todo[0] ?? null, after: todo[1] ?? null };
+export function todayPlan(sessions: HomeSession[], today: string) {
+ const items = sessions.filter(item => item.date === today).sort(order);
+ const next = sessions.filter(item => !item.done && item.date > today).sort(order)[0] ?? null;
+ return { items, done: items.filter(item => item.done).length, minutes: items.reduce((sum, item) => sum + item.minutes, 0), doneMinutes: items.filter(item => item.done).reduce((sum, item) => sum + item.minutes, 0), next };
 }
 
-export type WeekDay = { date: string; letter: string; state: 'none' | 'planned' | 'done'; today: boolean };
+export type WeekDay = { date: string; letter: string; state: 'none' | 'planned' | 'done' | 'missed'; today: boolean };
 export function weekDays(sessions: HomeSession[], today: string): WeekDay[] {
  const start = weekStart(today);
  return Array.from({ length: 7 }, (_, index) => {
   const date = addDays(start, index), day = sessions.filter(item => item.date === date);
-  return { date, letter: 'MTWTFSS'[index], today: date === today, state: !day.length ? 'none' : day.every(item => item.done) ? 'done' : 'planned' };
+  return { date, letter: 'MTWTFSS'[index], today: date === today, state: !day.length ? 'none' : day.every(item => item.done) ? 'done' : day.some(item => item.missed) ? 'missed' : 'planned' };
  });
 }
 
-export function weeksOnTrack(sessions: HomeSession[], today: string, planStart: string | null) {
- const first = planStart ? weekStart(planStart) : sessions.length ? weekStart(sessions.map(item => item.date).sort()[0]) : weekStart(today);
- const current = weekStart(today);
- const state = (week: string): 'on' | 'off' | 'none' => {
-  const rows = sessions.filter(item => weekStart(item.date) === week);
-  return !rows.length ? 'none' : rows.every(item => item.done) ? 'on' : 'off';
+export function weekPace(sessions: HomeSession[], today: string) {
+ const start = weekStart(today), end = addDays(start, 6);
+ const week = sessions.filter(item => item.date >= start && item.date <= end);
+ const backlog = sessions.filter(item => item.missed).sort(order);
+ const ahead = week.some(item => item.done && item.date > today);
+ return {
+  total: week.length, done: week.filter(item => item.done).length,
+  minutes: week.reduce((sum, item) => sum + item.minutes, 0), doneMinutes: week.filter(item => item.done).reduce((sum, item) => sum + item.minutes, 0),
+  backlog: { count: backlog.length, minutes: backlog.reduce((sum, item) => sum + item.minutes, 0), since: backlog[0]?.date ?? null },
+  status: backlog.length ? 'behind' as const : ahead ? 'ahead' as const : 'on' as const,
+  next: sessions.filter(item => !item.done && item.date > end).sort(order)[0] ?? null,
  };
- let count = 0, cursor = state(current) === 'on' ? current : addDays(current, -7);
- while (cursor >= first && state(cursor) === 'on') { count++; cursor = addDays(cursor, -7); }
- const total = Math.max(1, Math.round(daysBetween(first, current) / 7) + 1);
- const shown = Math.min(6, total);
- const dots = Array.from({ length: shown }, (_, index) => { const week = addDays(current, -7 * (shown - 1 - index)); return { on: state(week) === 'on', now: week === current }; });
- return { count, week: total, dots };
-}
-
-export function recentWins(sessions: HomeSession[], milestones: PlanMilestone[], limit = 3) {
- const wins: { at: string; text: string }[] = sessions.filter(item => item.done && item.completedAt).map(item => ({ at: item.completedAt!, text: `Finished “${item.title}”` }));
- for (const milestone of milestones) for (const checkpoint of milestone.checkpoints ?? []) if (checkpoint.reached_at) wins.push({ at: checkpoint.reached_at, text: `Reached “${checkpoint.title}”` });
- return wins.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
 
 export function nextCheckpoint(milestones: PlanMilestone[], sessions: HomeSession[], today: string) {

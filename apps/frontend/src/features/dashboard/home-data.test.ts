@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { daysBetween, homeSessions, monthTicks, nextCheckpoint, nextTasks, recentWins, timeline, weekDays, weekStart, weeksOnTrack, type HomeSession } from './home-data';
+import { daysBetween, duration, homeSessions, monthTicks, nextCheckpoint, timeline, todayPlan, weekDays, weekPace, weekStart, type HomeSession } from './home-data';
 import type { Planner, PlanMilestone } from '@/features/roadmap/types';
 
-const session = (id: string, date: string, done = false, extra: Partial<HomeSession> = {}): HomeSession => ({ id, taskId: `t-${id}`, title: `Task ${id}`, instructions: '', criterion: '', date, startTime: '19:00', minutes: 30, done, completedAt: done ? `${date}T20:00:00Z` : null, milestoneKey: 'm1', skills: [], ...extra });
+const session = (id: string, date: string, done = false, extra: Partial<HomeSession> = {}): HomeSession => ({ id, taskId: `t-${id}`, title: `Task ${id}`, instructions: '', criterion: '', date, startTime: '19:00', minutes: 30, done, missed: false, completedAt: done ? `${date}T20:00:00Z` : null, milestoneKey: 'm1', skills: [], ...extra });
 const milestone = (key: string, start: string, end: string, checkpoints: { title: string; date: string; reached?: boolean }[] = []) => ({ id: `id-${key}`, key, title: `Milestone ${key}`, estimated_minutes: 3000, projected_start: start, projected_end: end, checkpoints: checkpoints.map((item, index) => ({ key: `c${index}`, title: item.title, date: item.date, reached_at: item.reached ? `${item.date}T10:00:00Z` : null })) }) as unknown as PlanMilestone;
 
 describe('dates', () => {
@@ -16,45 +16,37 @@ describe('dates', () => {
  });
 });
 
-describe('next steps and this week', () => {
- it('names the earliest unfinished session, then the one after it, and none when everything is done', () => {
-  const all = [session('c', '2026-11-26'), session('a', '2026-11-24', true), session('b', '2026-11-25'), session('late', '2026-11-20')];
-  expect(nextTasks(all).next?.id).toBe('late');
-  expect(nextTasks(all).after?.id).toBe('b');
-  expect(nextTasks([session('a', '2026-11-24', true)])).toEqual({ next: null, after: null });
+describe('today and this week', () => {
+ it('lists today’s sessions in time order with what is done, and the next session after today', () => {
+  const all = [session('late', '2026-11-11', false, { startTime: '20:00' }), session('early', '2026-11-11', true, { startTime: '08:00', minutes: 45 }), session('old', '2026-11-10', false, { missed: true }), session('tomorrow', '2026-11-12')];
+  const day = todayPlan(all, '2026-11-11');
+  expect(day.items.map(item => item.id)).toEqual(['early', 'late']);
+  expect(day).toMatchObject({ done: 1, minutes: 75, doneMinutes: 45 });
+  expect(day.next?.id).toBe('tomorrow');
+  expect(todayPlan([], '2026-11-11')).toMatchObject({ items: [], done: 0, next: null });
  });
- it('marks each day of the current week as none, planned or done', () => {
-  const days = weekDays([session('a', '2026-11-09', true), session('b', '2026-11-11'), session('c', '2026-11-11', true)], '2026-11-15');
+ it('marks each day of the current week as none, planned, missed or done', () => {
+  const days = weekDays([session('a', '2026-11-09', true), session('b', '2026-11-10', false, { missed: true }), session('c', '2026-11-11'), session('d', '2026-11-11', true)], '2026-11-15');
   expect(days.map(day => day.letter).join('')).toBe('MTWTFSS');
-  expect(days.map(day => day.state)).toEqual(['done', 'none', 'planned', 'none', 'none', 'none', 'none']);
+  expect(days.map(day => day.state)).toEqual(['done', 'missed', 'planned', 'none', 'none', 'none', 'none']);
   expect(days[6]).toMatchObject({ date: '2026-11-15', today: true });
  });
-});
-
-describe('weeks on track', () => {
- const start = '2026-10-19';
- it('counts consecutive weeks in which every session was finished', () => {
-  const sessions = [session('a', '2026-10-19', true), session('b', '2026-10-26', true), session('c', '2026-11-02', false), session('d', '2026-11-09', true), session('e', '2026-11-10', true)];
-  expect(weeksOnTrack(sessions, '2026-11-12', start).count).toBe(1);
-  expect(weeksOnTrack(sessions.map(item => item.id === 'c' ? { ...item, done: true } : item), '2026-11-12', start).count).toBe(4);
+ it('counts the week’s sessions and is on target when nothing is missed', () => {
+  const pace = weekPace([session('a', '2026-11-09', true), session('b', '2026-11-11'), session('c', '2026-11-13'), session('n', '2026-11-17')], '2026-11-11');
+  expect(pace).toMatchObject({ total: 3, done: 1, minutes: 90, doneMinutes: 30, status: 'on', backlog: { count: 0, minutes: 0, since: null } });
+  expect(pace.next?.id).toBe('n');
  });
- it('does not let an unfinished current week break the run, and starts at zero', () => {
-  const sessions = [session('a', '2026-11-02', true), session('b', '2026-11-09', false)];
-  expect(weeksOnTrack(sessions, '2026-11-10', '2026-11-02').count).toBe(1);
-  expect(weeksOnTrack([session('a', '2026-11-24')], '2026-11-15', '2026-11-24').count).toBe(0);
+ it('is behind by every missed session, including earlier weeks, and ahead when a later session is already done', () => {
+  const behind = weekPace([session('old', '2026-11-03', false, { missed: true }), session('b', '2026-11-10', false, { missed: true, minutes: 60 }), session('c', '2026-11-13', true)], '2026-11-11');
+  expect(behind).toMatchObject({ status: 'behind', backlog: { count: 2, minutes: 90, since: '2026-11-03' } });
+  expect(weekPace([session('c', '2026-11-13', true)], '2026-11-11').status).toBe('ahead');
  });
- it('shows at most six weeks, the current one last and marked now', () => {
-  const result = weeksOnTrack([session('a', '2026-11-24', true)], '2026-12-30', '2026-11-24');
-  expect(result.dots).toHaveLength(6);
-  expect(result.dots.at(-1)).toEqual({ on: false, now: true });
+ it('writes durations in minutes, then hours and minutes', () => {
+  expect([duration(30), duration(60), duration(90)]).toEqual(['30 min', '1h', '1h 30m']);
  });
 });
 
-describe('wins, checkpoints and the timeline', () => {
- it('lists the latest finished sessions and reached checkpoints first', () => {
-  const wins = recentWins([session('a', '2026-11-24', true), session('b', '2026-11-25', true), session('c', '2026-11-26')], [milestone('m1', '2026-11-24', '2026-11-29', [{ title: 'Flow recorded', date: '2026-11-26', reached: true }])]);
-  expect(wins.map(win => win.text)).toEqual(['Reached “Flow recorded”', 'Finished “Task b”', 'Finished “Task a”']);
- });
+describe('checkpoints and the timeline', () => {
  it('finds the next checkpoint not yet reached with its milestone’s progress', () => {
   const plan = [milestone('m1', '2026-11-24', '2026-11-29', [{ title: 'Done one', date: '2026-11-25', reached: true }, { title: 'Flow recorded', date: '2026-11-26' }])];
   const found = nextCheckpoint(plan, [session('a', '2026-11-24', true), session('b', '2026-11-25')], '2026-11-15');
@@ -72,9 +64,11 @@ describe('wins, checkpoints and the timeline', () => {
  it('reads sessions from the task view, or from assignments when the service sent none', () => {
   const plan = { gaps: [{ id: 'g1', name: 'SQL' }], milestones: [], assignments: [{ id: 'x', task: 'Write joins', title: null, completion_criterion: 'It runs', date: '2026-11-24', start_time: '19:00', duration_minutes: 30, status: 'completed', completed_at: '2026-11-24T20:00:00Z', milestone_key: 'm1', gap_id: 'g1' }] };
   const fromAssignments = homeSessions({ active: plan } as unknown as Planner);
-  expect(fromAssignments[0]).toMatchObject({ title: 'Write joins', done: true, skills: ['SQL'] });
-  const fromTasks = homeSessions({ active: plan, active_sessions: [{ id: 's', task_id: 't', title: 'Join practice', instructions: 'Do it', completion_criterion: 'Done', date: '2026-11-24', start_time: null, duration_minutes: 20, status: 'scheduled', milestone_key: 'm1', skills: [{ name: 'SQL' }] }] } as unknown as Planner);
-  expect(fromTasks[0]).toMatchObject({ id: 's', taskId: 't', done: false, startTime: null, skills: ['SQL'] });
+  expect(fromAssignments[0]).toMatchObject({ title: 'Write joins', done: true, missed: false, skills: ['SQL'] });
+  const missedPlan = { ...plan, assignments: [{ ...plan.assignments[0], status: 'scheduled', completed_at: null }] };
+  expect(homeSessions({ active: missedPlan, active_review: { missed_assignment_ids: ['x'] } } as unknown as Planner)[0].missed).toBe(true);
+  const fromTasks = homeSessions({ active: plan, active_sessions: [{ id: 's', task_id: 't', title: 'Join practice', instructions: 'Do it', completion_criterion: 'Done', date: '2026-11-24', start_time: null, duration_minutes: 20, status: 'scheduled', missed: true, milestone_key: 'm1', skills: [{ name: 'SQL' }] }] } as unknown as Planner);
+  expect(fromTasks[0]).toMatchObject({ id: 's', taskId: 't', done: false, missed: true, startTime: null, skills: ['SQL'] });
   expect(homeSessions(null)).toEqual([]);
  });
 });

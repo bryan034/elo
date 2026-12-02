@@ -12,7 +12,7 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | URL | Status |
 |---|---|
 | `/` | Public account entry, with distinct sign-in and create-account actions |
-| `/dashboard` | Protected **Home**: welcome hero with the next planned session (Mark as done) and the roadmap timeline, goal match, roadmap week and next checkpoint, weeks on track and recent wins, saved-job dates and a cited tip or practice question; see the [dashboard README](src/features/dashboard/README.md) |
+| `/dashboard` | Protected **Home**: welcome hero with the roadmap timeline, today's to-do list, this week's progress and backlog, roadmap and next checkpoint, and a cited tip or practice question; see the [dashboard README](src/features/dashboard/README.md) |
 | `/career-goal` | Saved career briefing with the skills the role needs by category, marked from a saved comparison when one exists, collapsible role/research context, guided refinement and CV handoff; new accounts see JD inputs/exploration |
 | `/career-goal/discovery` | Chat with bounded memory, automatic concurrent research, cited skill recommendations and explicit shared-goal confirmation |
 | `/career-goal?new=1` | Replace the goal using a new text, URL or document JD; preserve the previous goal until extraction succeeds |
@@ -321,13 +321,12 @@ Screens follow the "elo — Redesigned Screens" design canvas (sample content on
 - Navigation: Home, Career Goal, Skills Profile, Roadmap, Search Jobs, then Conversations
   and Calendar below a divider. Phones get a five-item bottom tab bar.
 - Home: dated "Welcome back" hero. While set-up is unfinished it shows the four set-up steps and
-  the one step still open; afterwards it shows the roadmap timeline (milestones, checkpoints, buffer to
-  the target date) and the next planned session with Mark as done and See details. Below: Goal match (the
-  saved comparison's Have/Partial/Gap/Unknown bar and top three skills to strengthen), Roadmap
-  (days to the target date, week n of m, this week, next checkpoint), Your progress (weeks on track and
-  recent wins, both read from the saved roadmap's sessions and checkpoints), Coming up (saved-job deadlines
-  and follow-ups) and a daily tip or interview question taken from saved, cited Career research.
-  There is no reminder feature: Coming up shows only dates the person saved.
+  the one step still open; afterwards it shows only the roadmap timeline (milestones, checkpoints, buffer
+  to the target date). Below: Today (the day's sessions as a to-do list that ticks tasks done or not done,
+  or a done-for-today or rest-day message), This week (sessions done, a missed/planned/done day strip and
+  the backlog of missed sessions with a link to reschedule them in the roadmap), Roadmap (days to the
+  target date, week n of m, next checkpoint), an empty reserved card and a daily tip or interview question
+  taken from saved, cited Career research.
 - Career Goal: three tab pages; see the [Career Goal README](src/features/career/README.md).
 - Skills Profile: header with counts, the compared goal and Chat to edit; your skills as chips (those the
   goal needs first, with level against the role's target; the rest behind Show all skills). A chip opens
