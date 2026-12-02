@@ -493,10 +493,40 @@ it('stops the to-do list moving past the plan and offers a way back to today', a
  expect(screen.getByRole('button', { name: taskName })).toBeVisible();
 });
 
-it('shows each skill the plan builds with its sessions', async () => {
- serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
+it('lists each skill the goal requires once, with plan coverage, gaps, levels and sessions', async () => {
+ const base = toDoPlan();
+ const plan = { ...base, assessment: { ...base.assessment, job_skill_gaps: [...base.assessment.job_skill_gaps, { ref: 'job:sql', name: 'SQL', canonical_skill_id: 'sql', competence_score: 1, required_score: 3, match_status: 'partial' as const, components: [] }, { ref: 'job:git', name: 'Git', match_status: 'supported' as const, components: [] }] } };
+ const goalPlanner = planner({ active: plan, active_review: review(plan) });
+ goalPlanner.inputs.goal = { ...goalPlanner.inputs.goal!, skills: [{ name: 'python' }, { name: ' SQL ' }, { name: 'Kubernetes' }] };
+ serve(workspace({ planner: goalPlanner })); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Milestones' }));
- expect(screen.getByRole('region', { name: 'Skills these build' })).toHaveTextContent('Python');
+ const section = screen.getByRole('region', { name: 'Skills required' });
+ const rows = within(section).getAllByRole('listitem');
+ expect(rows.map(row => within(row).getByRole('strong').textContent)).toEqual(['Python', 'Docker', 'SQL', 'Git', 'Kubernetes']);
+ expect(rows[0]).toHaveTextContent('In your plan'); expect(rows[0]).toHaveTextContent(`Milestone 1: ${plan.milestones[0].title}`); expect(rows[0]).toHaveTextContent(/\d+ of \d+ sessions? done/);
+ expect(rows[1]).toHaveTextContent('In your plan');
+ expect(rows[2]).toHaveTextContent('Gap'); expect(rows[2]).toHaveTextContent('Level 1 / 3'); expect(rows[2]).not.toHaveTextContent('In your plan');
+ for (const row of rows.slice(3)) { expect(row).not.toHaveTextContent('Gap'); expect(row).not.toHaveTextContent('In your plan'); }
+ expect(screen.queryByRole('region', { name: 'Skills these build' })).not.toBeInTheDocument();
+});
+
+it('says when the goal lists no required skills', async () => {
+ const plan = { ...roadmap({ gaps: [] }), assessment: { ...roadmap().assessment, job_skill_gaps: [] } };
+ const goalPlanner = planner({ active: plan, active_review: review(plan) });
+ goalPlanner.inputs.goal = { ...goalPlanner.inputs.goal!, skills: [] };
+ serve(workspace({ planner: goalPlanner })); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Milestones' }));
+ expect(screen.getByRole('region', { name: 'Skills required' })).toHaveTextContent('Your career goal doesn’t list required skills yet.');
+});
+
+it('shows the task editor on Today but not on Milestones', async () => {
+ serve(withActive()); render(<RoadmapPlanner />);
+ expect(await screen.findByRole('heading', { name: 'Edit tasks' })).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Milestones' }));
+ expect(screen.getByRole('region', { name: 'Skills required' })).toBeInTheDocument();
+ expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+ expect(screen.getByRole('heading', { name: 'Edit tasks' })).toBeInTheDocument();
 });
 
 
