@@ -1,5 +1,5 @@
 import { addDays, weekDates, weekStart } from './roadmap-calendar';
-import type { PlanMilestone, PlannedRoadmap, Planner, PlannerConfig, Session } from './types';
+import type { BlackoutRule, PlanMilestone, PlannedRoadmap, Planner, PlannerConfig, Session } from './types';
 
 export const toMinutes = (clock: string) => { const [hour, minute] = clock.split(':').map(Number); return hour * 60 + minute; };
 export const toClock = (minutes: number) => { const value = Math.min(Math.max(minutes, 0), 1439); return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`; };
@@ -40,7 +40,19 @@ export function studyBlocks(config: PlannerConfig, day: string) {
  for (const [start, end] of spans) { const last = merged[merged.length - 1]; if (last && start <= last[1]) last[1] = Math.max(last[1], end); else merged.push([start, end]); }
  return merged;
 }
-export const blockLabel = (blocks: number[][]) => blocks.map(([start, end]) => `${toClock(start)}–${end >= 1440 ? '24:00' : toClock(end)}`).join(', ');
+
+const dayNumber = (day: string) => Number(day.slice(8));
+const monthLength = (day: string) => new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).getUTCDate();
+export function blackoutOn(rule: BlackoutRule, day: string) {
+ if (day < rule.start_date || (rule.end_date && day > rule.end_date)) return false;
+ const interval = Math.max(rule.interval, 1);
+ if (rule.frequency === 'once') return day === rule.start_date;
+ if (rule.frequency === 'daily') return daysBetween(rule.start_date, day) % interval === 0;
+ if (rule.frequency === 'weekly') return rule.weekdays.includes(weekdayIndex(day)) && daysBetween(weekStart(rule.start_date), weekStart(day)) / 7 % interval === 0;
+ const months = (Number(day.slice(0, 4)) - Number(rule.start_date.slice(0, 4))) * 12 + Number(day.slice(5, 7)) - Number(rule.start_date.slice(5, 7));
+ return months % interval === 0 && dayNumber(day) === Math.min(dayNumber(rule.start_date), monthLength(day));
+}
+export const blockedOutDay = (config: PlannerConfig, day: string) => (config.blackouts ?? []).some(rule => !rule.start_time && !rule.end_time && blackoutOn(rule, day));
 
 export function nextFree(config: PlannerConfig, day: string, others: Session[], minutes: number, from = 0) {
  const busy = others.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes]);

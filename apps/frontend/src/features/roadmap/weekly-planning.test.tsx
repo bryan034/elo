@@ -27,7 +27,8 @@ it('creates and displays the active tasks without an outline timeline or accepta
  expect(api.mock.calls.find(c=>c[0]==='/planner/outlines/generate')?.[2]).toMatchObject({auto_accept:true});
  expect(api.mock.calls.some(c=>c[0].endsWith('/accept'))).toBe(false);
  expect(screen.queryByRole('heading',{name:'Review your roadmap'})).toBeNull();
- for(const view of ['Week','Month','Milestones']) {
+ for(const view of ['Week','Month','Progress','Backlog','All milestones']) {
+  if(view==='All milestones') fireEvent.click(screen.getByRole('button',{name:'Today'}));
   fireEvent.click(screen.getByRole('button',{name:view}));
   expect(screen.queryByText('Test edge cases')).toBeNull();
   expect(screen.queryByText('Build an endpoint')).toBeNull();

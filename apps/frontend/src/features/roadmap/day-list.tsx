@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { shortDate, weekdayName } from './roadmap-calendar';
-import { blockLabel, busyRanges, hourWidths, isDone, listOrder, nextFree, onDay, shortLength, studyBlocks, timeRange, timelineLanes, toClock } from './roadmap-day';
+import { busyRanges, hourWidths, isDone, listOrder, nextFree, onDay, shortLength, studyBlocks, timeRange, timelineLanes, toClock } from './roadmap-day';
 import { SkillTags } from './skill-gains';
 import { TaskForm, UnsavedDialog, blankDraft, changedParts, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
 import type { BacklogPlan, FreeTimes, NewSession, PlanGap, PlanMilestone, PlanReview, PlannedRoadmap, Session, SessionChanges, Confirmation } from './types';
@@ -18,7 +18,7 @@ export type RoadmapActions = {
  reachCheckpoint: (milestone: PlanMilestone, key: string, reached: boolean) => void;
  confirm: (gap: PlanGap, answer: Confirmation['answer']) => void;
 };
-export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress';
+export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress' | 'backlog';
 export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; actions: RoadmapActions; go: (view: ViewName, date?: string) => void };
 
 export function useNowMinute(timeZone: string) {
@@ -103,13 +103,13 @@ export function TaskList({ day, items, context, editor, nextId = null, canAdd = 
     {readOnly ? <span className="rv-ck static" aria-hidden="true" /> : <button type="button" className="rv-ck" aria-pressed={done} aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${session.title}`} disabled={frozen} onClick={() => tick(session, !done)}>{done && <Tick />}</button>}
     <div className="rv-task-body">
      {editor ? <button type="button" className="rv-ttl" aria-expanded={open} onClick={() => editor.open(session.id)}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
-     <div className="rv-task-meta"><span>{timeRange(session)}</span><span>{shortLength(session.duration_minutes)}</span>
+     <div className="rv-task-meta"><span className="rv-task-time">{timeRange(session)}</span><span className="rv-tag">{shortLength(session.duration_minutes)}</span>
       {session.label && <span className="rv-tag">{session.label}</span>}
       <SkillTags skills={session.skills} gains={session.skill_gains} />
-      {session.id === nextId && !done && <span className="rv-tag dk">Up next</span>}
-      {session.kind === 'diagnostic' && <span className="rv-tag">Diagnostic</span>}
-      {session.moved_from_backlog && <span className="rv-tag am">Moved from backlog</span>}
-      {session.origin === 'user' && !session.moved_from_backlog && <span className="rv-tag">Your task</span>}
+      {session.id === nextId && !done && <span className="rv-tag quiet">Up next</span>}
+      {session.kind === 'diagnostic' && <span className="rv-tag quiet">Diagnostic</span>}
+      {session.moved_from_backlog && <span className="rv-tag quiet am">Moved from backlog</span>}
+      {session.origin === 'user' && !session.moved_from_backlog && <span className="rv-tag quiet">Your task</span>}
      </div>
     </div>
     {editor && <button className="rv-ico" type="button" aria-label={`Details for ${session.title}`} aria-expanded={open} onClick={() => editor.open(session.id)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h0" /></svg></button>}
@@ -121,11 +121,16 @@ export function TaskList({ day, items, context, editor, nextId = null, canAdd = 
    </li>];
   })}
   {editor && !readOnly && canAdd && !adding && <li style={{ listStyle: 'none' }}><button type="button" className="rv-addrow" disabled={frozen} onClick={() => editor.startNew(day)}><span className="rv-ring" aria-hidden="true" />{addLabel}</button></li>}
-  {editor && adding && <li style={{ listStyle: 'none' }}>
-   <TaskForm mode="new" draft={adding.draft} base={adding.base} date={day} where={where} others={onDay(sessions, day)} config={plan.config} nowMinute={day === today ? nowMinute : null}
-    catalog={catalog} disabled={frozen || editor.busy} problem={editor.problem} onChange={editor.changeNew} onSubmit={allow => void editor.add(allow)} onCancel={editor.cancelNew} onEscape={editor.cancelNew} />
-  </li>}
+  {editor && canAdd && adding && <li style={{ listStyle: 'none' }}><NewTaskForm day={day} context={context} editor={editor} /></li>}
  </ul>;
+}
+
+export function NewTaskForm({ day, context, editor }: { day: string; context: ViewContext; editor: TaskEditor }) {
+ const { frozen, today, sessions, plan, nowMinute, catalog } = context;
+ const adding = editor.adding?.date === day ? editor.adding : null;
+ if (!adding) return null;
+ return <TaskForm mode="new" draft={adding.draft} base={adding.base} date={day} where={dayPhrase(day, today)} others={onDay(sessions, day)} config={plan.config} nowMinute={day === today ? nowMinute : null}
+  catalog={catalog} disabled={frozen || editor.busy} problem={editor.problem} onChange={editor.changeNew} onSubmit={allow => void editor.add(allow)} onCancel={editor.cancelNew} onEscape={editor.cancelNew} />;
 }
 
 const HOUR = 60;
@@ -140,7 +145,7 @@ export function DayTimeline({ day, items, context, editor }: { day: string; item
  useEffect(() => { const box = scroller.current; if (box) box.scrollLeft = Math.max(0, first / 60 * HOUR - box.clientWidth * 0.45); }, [day, first]);
  const label = placed.length ? `${placed.length} ${placed.length === 1 ? 'task' : 'tasks'} with a set time: ${placed.map(item => `${timeRange(item.session)} ${item.session.title}`).join('; ')}` : 'No tasks with a set time';
  return <section className="rv-dl" aria-label="Your day, 00:00 to 24:00">
-  <div className="rv-row-between" style={{ alignItems: 'baseline' }}><h3>Your day</h3><span className="rv-note" style={{ fontSize: 12 }}>Hover over an hour to zoom in. Scroll sideways for all 24 hours; choose a task to open it below.</span></div>
+  <div className="rv-row-between" style={{ alignItems: 'baseline' }}><h3>Your day</h3><span className="rv-note" style={{ fontSize: 12 }}>Hover over an hour to zoom in. Scroll sideways for all 24 hours; choose a task to open it in the list.</span></div>
   <div className="rv-dl-scroll" ref={scroller}>
    <div className="rv-dl-track" role="group" aria-label={label} style={{ width: scale.total, height: 44 + lanes * 40 + 6 }}
     onMouseMove={event => { const cell = (event.target as HTMLElement).closest?.('[data-h]'); const hour = cell ? Number(cell.getAttribute('data-h')) : null; if (hour !== hovered) setHovered(hour); }} onMouseLeave={() => setHovered(null)}>
@@ -156,4 +161,3 @@ export function DayTimeline({ day, items, context, editor }: { day: string; item
  </section>;
 }
 
-export const studyBlockLine = (context: ViewContext, day: string) => { const blocks = studyBlocks(context.plan.config, day); return blocks.length ? `Your study ${blocks.length === 1 ? 'block' : 'blocks'} ${blockLabel(blocks)}` : 'A rest day in your plan'; };

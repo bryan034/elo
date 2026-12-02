@@ -55,12 +55,15 @@ it('shows the points in the task details and hides them while the skills have un
  expect(within(details).queryByText('Python +0.2')).not.toBeInTheDocument();
 });
 
-it('shows the points in the month details and in the backlog', async () => {
+it('shows the points in the month and week details and in the backlog', async () => {
  serve(withSessions(session(), session({ id: 's2', task_id: 't2', title: 'Write the README.', date: '2030-01-08', missed: true, skills: [], skill_gains: [{ name: 'Technical writing', points: 0.05 }] }))); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
  fireEvent.click(screen.getByRole('button', { name: /^Details: Build an expense tracker\./ }));
  expect(within(screen.getByRole('region', { name: 'Build an expense tracker.' })).getByText('FastAPI +0.15')).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+ fireEvent.click(screen.getByRole('button', { name: /^Build an expense tracker\./ }));
+ expect(within(screen.getByRole('region', { name: 'Build an expense tracker.' })).getByText('FastAPI +0.15')).toBeVisible();
+ fireEvent.click(within(screen.getByRole('navigation', { name: 'Roadmap views' })).getByRole('button', { name: 'Backlog' }));
  expect(within(screen.getByRole('region', { name: 'Backlog' })).getByText('Technical writing +0.05')).toBeVisible();
 });
 

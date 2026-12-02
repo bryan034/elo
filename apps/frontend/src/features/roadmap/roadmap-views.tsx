@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { MonthView, TodayView, WeekView } from './calendar-views';
 import { useNowMinute, useTaskEditor, type RoadmapActions, type ViewContext, type ViewName } from './day-list';
+import { Backlog } from './backlog';
 import { MilestonesView, ProgressView } from './progress-views';
 import { LockedWeek, PartialOutlineNotice, detailLocked } from './weekly-planning';
 import { fullDate, weekStart } from './roadmap-calendar';
@@ -10,7 +11,9 @@ import type { SkillOption } from './task-form';
 import type { PlanReview, PlannedRoadmap, Planner } from './types';
 import '@/styles/roadmap-views.css';
 
-const tabs: [ViewName, string][] = [['day', 'Today'], ['week', 'Week'], ['month', 'Month'], ['milestones', 'Milestones'], ['progress', 'Progress']];
+const tabs: [ViewName, string][] = [['day', 'Today'], ['week', 'Week'], ['month', 'Month'], ['progress', 'Progress'], ['backlog', 'Backlog']];
+const views: ViewName[] = ['day', 'week', 'month', 'milestones', 'progress', 'backlog'];
+const tabOf = (view: ViewName): ViewName => view === 'milestones' ? 'progress' : view;
 const isDay = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`));
 
 export function skillCatalog(plan: PlannedRoadmap, planner: Planner): SkillOption[] {
@@ -24,11 +27,11 @@ export function skillCatalog(plan: PlannedRoadmap, planner: Planner): SkillOptio
 function readAddress(today: string): { view: ViewName; date: string } {
  if (typeof window === 'undefined') return { view: 'day', date: today };
  const params = new URLSearchParams(window.location.search); const view = params.get('view'); const date = params.get('date');
- return { view: tabs.some(([name]) => name === view) ? view as ViewName : 'day', date: isDay(date) ? date : today };
+ return { view: views.includes(view as ViewName) ? view as ViewName : 'day', date: isDay(date) ? date : today };
 }
 
-export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, premium = false }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; premium?: boolean;
+export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, taskEditor, premium = false }: {
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; taskEditor?: ReactNode; premium?: boolean;
 }) {
  const today = review.remaining.resolved.today;
  const [place, setPlace] = useState(() => readAddress(today));
@@ -49,6 +52,8 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  const target = plan.config.target_date; const left = target ? daysBetween(today, target) : null;
  const { list, index } = currentMilestone(plan);
  const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
+ const thisWeek = weekStart(today, plan.config.week_start_day);
+ const objective = (planner.weeks?.find(week => week.week_start === thisWeek) ?? planner.outline_active?.weeks?.find(week => week.week_start === thisWeek))?.objective ?? null;
  const lockedObjective = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek) : undefined;
  return <div className="rv">
   <header className="rv-head">
@@ -61,12 +66,14 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   </header>
   <PartialOutlineNotice outline={planner.outline_active}/>
   {weeklyPlanning}
-  <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={place.view === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
-  {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
+  <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
+  {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} objective={objective} />}
   {place.view === 'week' && <>{lockedObjective && <LockedWeek weekStart={lockedObjective.week_start} objective={lockedObjective}/>}<WeekView context={context} day={place.date} editor={editor} /></>}
   {place.view === 'month' && <MonthView context={context} day={place.date} />}
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} />}
   {place.view === 'progress' && <ProgressView context={context} />}
+  {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
+  {place.view !== 'milestones' && taskEditor}
   {editor.dialog}
  </div>;
 }
