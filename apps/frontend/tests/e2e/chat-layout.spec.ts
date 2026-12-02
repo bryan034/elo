@@ -40,7 +40,7 @@ for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:3
    return route.fulfill({json:cv});
   });
   await page.goto(`/cv?review=${cv.id}`);
-  await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
   await expect(page.getByText(question,{exact:true})).toHaveCount(1);
   await expect(page.locator('.cv-chat-current-topic')).toHaveCount(0);
   await expect(page.locator('.cv-chat-messages').getByRole('button',{name:'Skip this question'})).toBeInViewport();
@@ -49,7 +49,7 @@ for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:3
   const history=await page.locator('.cv-chat-messages').boundingBox();
   expect(input!.y-(history!.y+history!.height)).toBeLessThan(24);
   expect(history!.height/viewport.height).toBeGreaterThanOrEqual(.7);
-  await expect(page.getByRole('textbox',{name:'Message elo'})).toBeInViewport();
+  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeInViewport();
   const actions=await page.locator('.cv-chat-inline-actions').boundingBox();
   expect(input!.y-(actions!.y+actions!.height)).toBeLessThan(64);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -58,11 +58,11 @@ for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:3
   await expect(page.getByRole('button',{name:'Review profile summary'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'View Skills Profile',exact:true})).toHaveCount(0);
   await page.screenshot({path:testInfo.outputPath('chat-layout.png'),fullPage:true});
-  await page.getByRole('textbox',{name:'Message elo'}).fill('I built the reporting screens.');
+  await page.getByRole('textbox',{name:'Message Pip'}).fill('I built the reporting screens.');
   await page.getByRole('button',{name:'Send message'}).click();
   await expect(page.getByText('What did you do in your internship?',{exact:true})).toBeVisible();
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow','1');
-  await page.getByRole('textbox',{name:'Message elo'}).fill('I helped with stakeholder interviews.');
+  await page.getByRole('textbox',{name:'Message Pip'}).fill('I helped with stakeholder interviews.');
   await page.getByRole('button',{name:'Send message'}).click();
   await expect(page.getByRole('button',{name:'View Skills Profile',exact:true})).toBeEnabled();
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow','2');

@@ -2,7 +2,7 @@ import Image from 'next/image';
 import type { ComponentProps } from 'react';
 
 export function PipAvatar() {
- return <Image className="pip-avatar" src="/brand/pip-avatar.svg" alt="" width={36} height={36} />;
+ return <Image className="pip-avatar" src="/brand/pip-avatar.svg" alt="" width={48} height={48} />;
 }
 
 export function PipLauncher({ children = 'Chat with Pip', className, ...props }: ComponentProps<'button'>) {

@@ -29,22 +29,22 @@ it('starts with an upload-first screen and a chat alternative without opening ch
  expect(screen.getByRole('button',{name:'Add skills by chat'})).toBeEnabled();
  expect(screen.getByRole('heading',{name:'What happens next'})).toBeVisible();
  expect(screen.getByText(/Until you add a CV, elo can’t generate a roadmap/)).toBeVisible();
- expect(screen.queryByRole('textbox',{name:'Message elo'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
  expect(cvApi.openConversation).not.toHaveBeenCalled();
  expect(cvApi.sendMessage).not.toHaveBeenCalled();
 });
 
 it('opens manual intake explicitly and preserves the unsent draft when returning to the summary',async()=>{
  render(<ResumePreview/>);fireEvent.click(await screen.findByRole('button',{name:'Add skills by chat'}));
- const input=await screen.findByRole('textbox',{name:'Message elo'});
+ const input=await screen.findByRole('textbox',{name:'Message Pip'});
  await waitFor(()=>expect(input).toBeEnabled());
  expect(cvApi.openConversation).toHaveBeenCalledWith(expect.objectContaining({cv_id:null,purpose:'skills_profile'}),'synthetic-token',expect.any(AbortSignal));
  await waitFor(()=>expect(cvApi.sendMessage).toHaveBeenCalledWith('chat',expect.objectContaining({command:'review'}),'synthetic-token',expect.any(AbortSignal)));
  fireEvent.change(input,{target:{value:'A contribution I have not sent yet.'}});
  fireEvent.click(screen.getByRole('button',{name:'Back to Skills Profile'}));
- expect(screen.queryByRole('textbox',{name:'Message elo'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Add skills by chat'}));
- expect(screen.getByRole('textbox',{name:'Message elo'})).toHaveValue('A contribution I have not sent yet.');
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('A contribution I have not sent yet.');
  expect(cvApi.openConversation).toHaveBeenCalledTimes(1);
 });
 

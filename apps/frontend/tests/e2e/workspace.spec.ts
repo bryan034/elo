@@ -47,6 +47,14 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
   return route.fulfill({json:saved});
  });
  await page.goto('/profile/edit');
+ const pip = page.getByRole('button', { name: 'Open Pip' });
+ await expect(pip).toBeVisible();
+ await pip.click();
+ const pipPanel = page.getByRole('region', { name: 'Chat with Pip' });
+ await expect(pipPanel.getByRole('link', { name: 'Discuss your career goal' })).toBeVisible();
+ await page.keyboard.press('Escape');
+ await expect(pipPanel).toBeHidden();
+ await expect(pip).toBeFocused();
 
  await expect(page.getByRole('button',{name:'Save background'})).toBeEnabled();
  await page.getByRole('combobox',{name:'Occupational status'}).selectOption('student');
@@ -67,7 +75,7 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
   await link.click();
   await expect(link).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('heading',{level:1,name:heading})).toBeVisible();
-  if(label==='Skills Profile'){await page.screenshot({path:testInfo.outputPath('skills-desktop.png'),fullPage:true});await expect(page.getByRole('heading',{name:'Upload your CV'})).toBeVisible();await expect(page.getByRole('textbox',{name:'Message elo'})).toHaveCount(0);}
+  if(label==='Skills Profile'){await page.screenshot({path:testInfo.outputPath('skills-desktop.png'),fullPage:true});await expect(page.getByRole('heading',{name:'Upload your CV'})).toBeVisible();await expect(page.getByRole('textbox',{name:'Message Pip'})).toHaveCount(0);}
   else if(label==='Search Jobs'){
    await expect(page.getByRole('textbox',{name:'Job title or keywords'})).toBeVisible();
    await page.getByRole('textbox',{name:'Job title or keywords'}).fill('Data analyst');
@@ -102,6 +110,7 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await expect(page.locator('[aria-label="Month calendar"] .dh')).toHaveCount(7);
  await expect(page.getByRole('button',{name:'+ Add',exact:true})).toHaveCount(0);
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Skills Profile'}).click();
+ await expect(pip).toBeVisible();
  await expect(page.getByRole('button',{name:'Analyse CV',exact:true})).toBeDisabled();
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Roadmap',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Finish these first'})).toBeVisible();

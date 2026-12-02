@@ -58,7 +58,7 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await page.screenshot({path:test.info().outputPath('goal-overview-mobile.png'),fullPage:true});
  await page.getByRole('link',{name:'Refine goal',exact:true}).click();
  await expect(page.getByRole('log')).toContainText('What would you like to refine');
- await page.getByRole('textbox',{name:'Message elo'}).fill('Help me refine my goal');
+ await page.getByRole('textbox',{name:'Message Pip'}).fill('Help me refine my goal');
  await page.getByRole('button',{name:'Send message'}).click();
  await expect(page.getByRole('log')).toContainText('Which part would you like to change');
  await page.getByRole('button',{name:'← Career Goal'}).click();
@@ -79,7 +79,7 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await expect(page).toHaveURL(/\/cv$/);
  await expect(page.getByRole('heading',{name:'Skills Profile',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Upload your CV'})).toBeVisible();
- await expect(page.getByRole('textbox',{name:'Message elo'})).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'Message Pip'})).toHaveCount(0);
  await expect(page.getByLabel('CV document',{exact:true})).toBeEnabled();
 });
 

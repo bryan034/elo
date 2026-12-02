@@ -33,8 +33,7 @@ const liveData = (url: string, o: Overrides = {}): any => {
  return { version: 1, occupational_status: 'student', school_category: 'university', current_study_year: 3, education_review_required: false, education: { course: 'Synthetic Course' } };
 };
 const stub = (o: Overrides = {}, calls: { url: string; init?: RequestInit }[] = []) => vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => { calls.push({ url, init }); return new Response(JSON.stringify(liveData(url, o))); }));
-const comparison = (statuses: Record<string, string>) => ({ version: 1, stale: false, ready: true, model_available: true, operation: null, issues: [], result: { groups: [], research_coverage: 'available', job_skill_gaps: Object.entries(statuses).map(([ref, match_status]) => ({ ref: `job:${ref}`, match_status })) } });
-const withRoadmap = (sessions: object[]) => ({ '/roadmaps/workspace': { version: 4, messages: [], operation: null, active: null, draft: null, assessment: null, stale: false, context: { ready: true, issues: [], model_available: true }, planner: planner({ active, active_sessions: sessions, active_review: { next_assignment_id: null, missed_assignment_ids: [], remaining: {}, milestones: {} } }) } });
+const withRoadmap = (sessions: object[], missed: string[] = []) => ({ '/roadmaps/workspace': { version: 4, messages: [], operation: null, active: null, draft: null, assessment: null, stale: false, context: { ready: true, issues: [], model_available: true }, planner: planner({ active, active_sessions: sessions, active_review: { next_assignment_id: null, missed_assignment_ids: missed, remaining: {}, milestones: {} } }) } });
 const skillsReady = { '/profile/skills-profile': { version: 1, status: 'saved', saved_at: null, areas: {}, entries: [{ id: 'e1', kind: 'work', title: 'Intern', fields: {}, skills: [] }] } };
 afterEach(() => vi.unstubAllGlobals());
 
@@ -49,40 +48,12 @@ test('while set-up is unfinished the hero names the one open step and counts the
  expect(screen.getByText('Once your roadmap is accepted, your daily tasks will appear here.')).toBeVisible();
 });
 
-test('Goal match counts the saved comparison, lists the top skills to strengthen and links to the Skills Profile', async () => {
- stub({ ...skillsReady, '/assessments/current': comparison({ a: 'supported', b: 'confirmed_shortfall', c: 'partial' }) });
- render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- const match = await screen.findByRole('article', { name: /Goal match/ });
- expect(await within(match).findByText(/of 3 goal skills you already have/)).toBeVisible();
- expect(within(match).getByRole('img', { name: 'Have 1, partial 1, gap 1, unknown 0' })).toBeInTheDocument();
- expect(within(match).getByRole('link', { name: /Synthetic Analyst at Example/ })).toHaveAttribute('href', '/career-goal');
- const rows = within(match).getAllByRole('listitem');
- expect(rows.map(row => row.querySelector('.gname')!.textContent)).toEqual(['Testing', 'Excel']);
- expect(within(rows[0]).getByText('Essential')).toBeVisible();expect(within(rows[0]).getByText('Gap')).toBeVisible();expect(within(rows[1]).getByText('Partial')).toBeVisible();
- expect(within(match).getByText('Importance to the role')).toBeVisible();
- expect(within(match).getByRole('link', { name: 'View Skills Profile' })).toHaveAttribute('href', '/cv');
- expect(within(match).getByText(/Based on/)).toHaveTextContent('Based on 1 skill in your profile');
-});
-
-test('Goal match ranks required and preferred skills equally within the same gap status', async () => {
- const orderedSkills = [skills[2], skills[0], skills[1], { ...skills[0], item_id: 'd', name: 'Python' }];
- stub({ ...skillsReady, '/career/goals/current': goal(orderedSkills), '/assessments/current': comparison({
-  a: 'confirmed_shortfall', b: 'confirmed_shortfall', c: 'confirmed_shortfall', d: 'confirmed_shortfall',
- }) });
- render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- const match = await screen.findByRole('article', { name: /Goal match/ });
- await within(match).findByRole('heading', { name: 'Top 3 to strengthen' });
- const rows = within(match).getAllByRole('listitem');
- expect(rows.map(row => row.querySelector('.gname')!.textContent)).toEqual(['Excel', 'SQL', 'Testing']);
- expect(within(match).getAllByText('Essential', { selector: '.ws-pill.ess' })).toHaveLength(3);
-});
-
 test('a failed service is reported where it belongs and never counted as done or as next', async () => {
  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/career/goals/current') ? new Response(JSON.stringify({ detail: 'Career service unavailable.' }), { status: 503 }) : new Response(JSON.stringify(liveData(url)))));
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- expect(await screen.findByRole('button', { name: 'Retry career goal' })).toBeVisible();
- expect(screen.queryByText(/steps done/)).not.toBeInTheDocument();
  expect(await screen.findByText(/Some of your information could not be loaded/)).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Retry career goal' })).toBeVisible();
+ expect(screen.queryByText(/steps done/)).not.toBeInTheDocument();
 });
 
 test('journey states wait for every stop before naming the next one', () => {
@@ -91,84 +62,66 @@ test('journey states wait for every stop before naming the next one', () => {
  expect(journeyStates([true, true])).toEqual(['done', 'done']);
 });
 
-test('with a roadmap, Home shows the timeline, the next session, the week and the next checkpoint from the saved plan', async () => {
- stub({ ...skillsReady, ...withRoadmap([session('a', '2026-11-06', 'completed'), session('b', '2026-11-09', 'scheduled'), session('c', '2026-11-10', 'scheduled')]) });
+test('with a roadmap, the hero shows only the timeline and the cards show today, this week and the roadmap', async () => {
+ stub({ ...skillsReady, ...withRoadmap([session('a', '2026-11-03', 'completed'), session('b', '2026-11-06', 'scheduled', { start_time: '20:00' }), session('c', '2026-11-06', 'completed', { start_time: '08:00' }), session('d', '2026-11-10', 'scheduled')]) });
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- expect(await screen.findByRole('heading', { name: 'Task b' })).toBeVisible();
- expect(screen.getByText('Foundations')).toBeVisible();expect(screen.getByText('Workflow')).toBeVisible();
+ const today = await screen.findByRole('article', { name: /Today · 6 Nov/ });
  expect(screen.getByRole('img', { name: /Timeline of 2 milestones/ })).toBeInTheDocument();
- expect(screen.getByText(/After this:/)).toHaveTextContent('After this: Task c, 10 Nov, 19:00');
+ expect(screen.queryByText('Your next step')).not.toBeInTheDocument();
+ expect(screen.queryByRole('button', { name: 'Mark as done' })).not.toBeInTheDocument();
+ expect(within(today).getAllByRole('checkbox').map(box => [box.getAttribute('aria-label'), box.getAttribute('aria-checked')])).toEqual([['Task c', 'true'], ['Task b', 'false']]);
+ expect(within(today).getByRole('progressbar', { name: 'Today’s tasks done' })).toHaveAttribute('aria-valuenow', '1');
+ expect(within(today).getByText('1h planned')).toBeVisible();
+ const week = screen.getByRole('article', { name: /This week/ });
+ expect(within(week).getByText('On target')).toBeVisible();
+ expect(within(week).getByText(/of 3 sessions done/).parentElement).toHaveTextContent('2of 3 sessions done');
+ expect(within(week).getByText('Nothing to catch up on.')).toBeVisible();
  const roadmap = screen.getByRole('article', { name: /Roadmap/ });
  expect(within(roadmap).getByText(/days to 4 May 2027/).parentElement).toHaveTextContent('179days to 4 May 2027');
- expect(within(roadmap).getByRole('progressbar', { name: 'Weeks into your roadmap' })).toHaveAttribute('aria-valuemax', '25');
  expect(within(roadmap).getByText('Flow recorded')).toBeVisible();
- expect(within(roadmap).getByText('1 of 3 sessions done')).toBeVisible();
- const progress = screen.getByRole('article', { name: /Your progress/ });
- expect(within(progress).getByText('Finished “Task a”')).toBeVisible();
+ expect(screen.queryByRole('article', { name: /Goal match|Your progress|Coming up/ })).not.toBeInTheDocument();
 });
 
-test('Mark as done completes the next session through the Roadmap command and refreshes the plan', async () => {
+test('ticking a task completes it, and unticking reopens it, through the Roadmap command', async () => {
  const calls: { url: string; init?: RequestInit }[] = [];
- stub({ ...skillsReady, '/planner/tasks/status': withRoadmap([])['/roadmaps/workspace'], ...withRoadmap([session('b', '2026-11-09', 'scheduled')]) }, calls);
+ stub({ ...skillsReady, '/planner/tasks/status': withRoadmap([])['/roadmaps/workspace'], ...withRoadmap([session('b', '2026-11-06', 'scheduled'), session('c', '2026-11-06', 'completed')]) }, calls);
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- fireEvent.click(await screen.findByRole('button', { name: 'Mark as done' }));
- await waitFor(() => expect(calls.some(call => call.url.endsWith('/roadmaps/planner/tasks/status'))).toBe(true));
- const body = JSON.parse(String(calls.find(call => call.url.endsWith('/planner/tasks/status'))!.init!.body));
- expect(body).toMatchObject({ expected_version: 4, task_id: 'task-b', status: 'completed', mutation_id: expect.any(String) });
+ fireEvent.click(await screen.findByRole('checkbox', { name: 'Task b' }));
  expect(await screen.findByText('Marked as done')).toBeVisible();
+ await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Task c' })).toBeEnabled());
+ fireEvent.click(screen.getByRole('checkbox', { name: 'Task c' }));
+ await waitFor(() => expect(calls.filter(call => call.url.endsWith('/roadmaps/planner/tasks/status'))).toHaveLength(2));
+ const bodies = calls.filter(call => call.url.endsWith('/planner/tasks/status')).map(call => JSON.parse(String(call.init!.body)));
+ expect(bodies[0]).toMatchObject({ expected_version: 4, task_id: 'task-b', status: 'completed', mutation_id: expect.any(String) });
+ expect(bodies[1]).toMatchObject({ task_id: 'task-c', status: 'not_started' });
+ expect(bodies[0].mutation_id).not.toBe(bodies[1].mutation_id);
 });
 
-test('See details shows the task’s instructions and what done looks like', async () => {
- stub({ ...skillsReady, ...withRoadmap([session('b', '2026-11-09', 'scheduled')]) });
+test('with every task for today finished the card says the day is done and names the next session', async () => {
+ stub({ ...skillsReady, ...withRoadmap([session('a', '2026-11-06', 'completed'), session('n', '2026-11-09', 'scheduled')]) });
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- fireEvent.click(await screen.findByRole('button', { name: 'See details' }));
- expect(screen.getByText(/Do task b carefully\./)).toHaveTextContent('Done when: b works');
- fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
- expect(screen.queryByText(/Do task b carefully\./)).not.toBeInTheDocument();
+ const today = await screen.findByRole('article', { name: /Today/ });
+ expect(await within(today).findByRole('heading', { name: 'You’re done for today' })).toBeVisible();
+ expect(within(today).getByText(/1 of 1 task/)).toHaveTextContent('1 of 1 task · 30 min studied');
+ expect(within(today).getByText(/Next:/)).toHaveTextContent('Next: Task n, 9 Nov, 19:00');
+ expect(within(today).queryByRole('checkbox')).not.toBeInTheDocument();
 });
 
-test('completing the next session starts the following session with its details closed', async () => {
- const overrides = { ...skillsReady, ...withRoadmap([session('b', '2026-11-09', 'scheduled'), session('c', '2026-11-10', 'scheduled')]) };
- vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-  if (url.endsWith('/planner/tasks/status')) {
-   overrides['/roadmaps/workspace'] = withRoadmap([session('b', '2026-11-09', 'completed'), session('c', '2026-11-10', 'scheduled')])['/roadmaps/workspace'];
-   return new Response(JSON.stringify(overrides['/roadmaps/workspace']));
-  }
-  return new Response(JSON.stringify(liveData(url, overrides)));
- }));
+test('a day with nothing planned is a rest day', async () => {
+ stub({ ...skillsReady, ...withRoadmap([session('n', '2026-11-09', 'scheduled')]) });
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- fireEvent.click(await screen.findByRole('button', { name: 'See details' }));
- expect(screen.getByText(/Do task b carefully\./)).toBeVisible();
- fireEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
- expect(await screen.findByRole('heading', { name: 'Task c' })).toBeVisible();
- expect(screen.getByRole('button', { name: 'See details' })).toHaveAttribute('aria-expanded', 'false');
- expect(screen.queryByText(/Do task [bc] carefully\./)).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole('button', { name: 'See details' }));
- expect(screen.getByText(/Do task c carefully\./)).toHaveTextContent('Done when: c works');
+ const today = await screen.findByRole('article', { name: /Today/ });
+ expect(await within(today).findByRole('heading', { name: 'Rest day' })).toBeVisible();
 });
 
-test('with every planned task finished the hero says all caught up', async () => {
- stub({ ...skillsReady, ...withRoadmap([session('a', '2026-11-06', 'completed')]) });
+test('missed sessions put the week behind and send the person to reschedule them in the roadmap', async () => {
+ stub({ ...skillsReady, ...withRoadmap([session('m1', '2026-11-03', 'scheduled', { missed: true }), session('m2', '2026-11-04', 'scheduled', { missed: true, duration_minutes: 60 }), session('t', '2026-11-06', 'scheduled')]) });
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- expect(await screen.findByRole('heading', { name: 'You’ve finished the planned tasks' })).toBeVisible();
- expect(screen.getByRole('link', { name: 'Plan next steps' })).toHaveAttribute('href', '/roadmap');
- expect(screen.getByText('week on track')).toBeVisible();
-});
-
-test('Coming up lists saved-job deadlines and follow-ups in date order, and says so when there are none', async () => {
- const job = (id: string, extra: object) => ({ id, posting_id: id, version: 1, status: 'saved', posting_status: 'open', snapshot: { title: `Intern ${id}`, company: 'Synthetic Co', location: 'Singapore', job_type: 'internship', listing_url: 'https://example.test', apply_url: 'https://example.test' }, history: [], created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z', ...extra });
- stub({ '/jobs/applications': { items: [job('b', { status: 'applied', follow_up_at: '2026-11-20' }), job('a', { deadline: '2026-11-10' }), job('c', { deadline: '2026-10-01' })] } });
- const view = render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- const upcoming = await screen.findByRole('article', { name: /Coming up/ });
- await within(upcoming).findByText('Application deadline');
- expect(within(upcoming).getAllByRole('listitem').map(item => item.querySelector('strong')!.textContent)).toEqual(['Application deadline', 'Follow up']);
- expect(upcoming).toHaveTextContent('Intern a · Synthetic Co · in 4 days');
- expect(upcoming).not.toHaveTextContent('Intern c');
- view.unmount();
- stub();
- render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- expect(await screen.findByText(/No deadlines or follow-ups yet/)).toBeVisible();
- expect(screen.getByRole('link', { name: 'Search jobs' })).toHaveAttribute('href', '/jobs');
+ const week = await screen.findByRole('article', { name: /This week/ });
+ expect(await within(week).findByText('2 behind')).toBeVisible();
+ expect(within(week).getByRole('heading', { name: '2 sessions in your backlog' })).toBeVisible();
+ expect(within(week).getByText(/Missed since/)).toHaveTextContent('Missed since 3 Nov · 1h 30m in total');
+ expect(within(week).getByRole('link', { name: 'Reschedule in roadmap' })).toHaveAttribute('href', '/roadmap?view=day');
 });
 
 test('the daily tip and practice question come from cited research and link to their source or interview practice', async () => {
