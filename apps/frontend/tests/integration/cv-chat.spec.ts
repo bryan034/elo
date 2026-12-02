@@ -31,7 +31,7 @@ test('manual-only chat persists without a fake CV and recovers saved failed mess
   const before = await readChat(account, null); await page.reload();
   await page.getByRole('button', {name: /^Update through chat/}).click();
   await expect(page.getByRole('button', {name: 'Skip this question', exact: true})).toBeEnabled();
-  await expect(page.getByRole('textbox', {name: 'Message elo', exact: true})).toBeEnabled();
+  await expect(page.getByRole('textbox', {name: 'Message Pip', exact: true})).toBeEnabled();
   await expect(page.getByRole('list',{name:'Saved conversation messages'})).toContainText('What can you share about your work?');
   const resumed = await readChat(account, null);
   expect(resumed.active_question?.question).toContain('What can you share about your work?');
@@ -78,7 +78,7 @@ test('ambiguous and stale proposals cannot edit the wrong source; duplicate send
   await expect.poll(async () => (await readChat(account, cvId)).messages.flatMap(message => message.actions).some(action => action.status === 'pending')).toBe(false);
   expect((await readChat(account, cvId)).messages.filter(message => message.role === 'user' && message.text === body.text)).toHaveLength(1);
   expect(await cv()).toEqual(before);
-  await page.reload(); await expect(page.getByRole('textbox', {name: 'Message elo', exact: true})).toBeEnabled();
+  await page.reload(); await expect(page.getByRole('textbox', {name: 'Message Pip', exact: true})).toBeEnabled();
 
   await sendChat(page, 'SYNTHETIC_CHAT_INVALID_SOURCE');
   expect(await cv()).toEqual(before);

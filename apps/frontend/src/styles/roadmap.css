@@ -529,7 +529,6 @@
 
 .roadmap-adviser .adviser-conversation{background:var(--white)}
 .adviser-conversation .adviser-intro{gap:12px;padding:14px 18px;background:var(--white)}
-.adviser-conversation .adviser-intro .pip-avatar{width:44px;height:44px;flex:none}
 .adviser-intro h2{font-size:17px;line-height:1.2}
 .adviser-intro p{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin-top:2px;line-height:1.45}
 .adviser-context{display:inline-flex;align-items:center;padding:1px 8px;border-radius:99px;background:var(--mint-mist);border:1px solid var(--mint-line);color:var(--forest-ink);font-size:11px;font-weight:600}
@@ -540,7 +539,6 @@
 .roadmap-adviser .adviser-messages .adviser-message{display:flex;align-items:flex-end;gap:8px;max-width:86%;margin:0;padding:0;background:none;border-radius:0}
 .roadmap-adviser .adviser-messages .adviser-message.user{align-self:flex-end;justify-content:flex-end;margin-left:auto;background:none;color:inherit}
 .roadmap-adviser .adviser-messages .adviser-message.assistant{align-self:flex-start;margin-right:auto}
-.adviser-messages .adviser-message .pip-avatar{width:28px;height:28px;flex:none}
 .adviser-bubble{min-width:0;padding:9px 13px;font-size:14px;line-height:1.5;border-radius:16px;overflow-wrap:anywhere}
 .adviser-message.assistant .adviser-bubble{background:var(--white);border:1px solid var(--line);color:var(--ink);border-top-left-radius:4px}
 .adviser-message.user .adviser-bubble{background:var(--mint-mist);border:1px solid var(--mint-line);color:var(--ink);border-top-right-radius:4px}

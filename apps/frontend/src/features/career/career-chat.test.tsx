@@ -61,12 +61,12 @@ it('shows live summary steps and automatically replaces them with the completed 
   await act(async()=>{view=mount();});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Preparing your summary');
   expect(screen.getByRole('status',{name:'Career goal progress'})).toHaveTextContent('Preparing your career-goal summary');
-  expect(screen.queryByRole('textbox',{name:'Message elo'})).toBeNull();
+  expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Refining the response');
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('log')).toHaveTextContent('Your automatic career summary.');
-  expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
   expect(screen.queryByText('Current step')).toBeNull();
   expect(api.mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);
  }finally{view?.unmount();vi.useRealTimers();}
@@ -77,11 +77,11 @@ it('reloads an early research snapshot when the workspace completes with the sam
   active={...initial(),phase:'researching'};
   research={...report(),finished:true,status:'partial',categories:{interview_intelligence:{...report().categories.interview_intelligence!,status:'pending',findings:[]}}};
   await act(async()=>{view=mount();});
-  expect(screen.queryByRole('textbox',{name:'Message elo'})).toBeNull();
+  expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   active=initial();research=report();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
   expect(screen.getByRole('log')).toHaveTextContent('Ask me anything about this goal set!');
-  expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
   expect(vi.mocked(careerApi).mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);
  }finally{view?.unmount();vi.useRealTimers();}
 });
@@ -98,6 +98,11 @@ it('keeps the imported JD chat mounted when an older workspace read returns empt
  expect(screen.queryByText(/Hi, I’m your career agent/)).toBeNull();
 });
 async function chat(){mount();await screen.findByText(/Let’s look at Engineer/);}
+it('labels the career assistant as Pip and never as elo',async()=>{
+ await chat();
+ expect(screen.getAllByText('Pip',{selector:'.agent-message-label'}).length).toBeGreaterThan(0);
+ expect(screen.queryByText('elo',{exact:true})).toBeNull();
+});
 
 it('reloads research JSON after an answer',async()=>{
  await chat();
@@ -110,7 +115,7 @@ it('reloads research JSON after an answer',async()=>{
   }
   return original(path,token,options);
  });
- fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'What is the salary?'}});
+ fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'What is the salary?'}});
  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
  await screen.findByText('Salary information has been saved.');
  await waitFor(()=>expect(api.mock.calls.filter(([path])=>path.includes('/opportunity-research')).length).toBeGreaterThanOrEqual(2));
@@ -134,7 +139,7 @@ describe('single career conversation',()=>{
   expect(screen.queryByText('Previous conversations')).toBeNull();
  });
  it('sends session/version and bounded turns without resending raw JD',async()=>{
-  await chat();fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'How should I prepare?'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
+  await chat();fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'How should I prepare?'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
   await screen.findByText('Practise Python for the reported coding exercise.');
   const body=JSON.parse(vi.mocked(careerApi).mock.calls.find(v=>v[0]==='/workspace/messages')![2]!.body as string);
   expect(body).toMatchObject({session_id:active.session_id,expected_version:1});expect(body).not.toHaveProperty('context');expect(body).not.toHaveProperty('text');
@@ -142,7 +147,7 @@ describe('single career conversation',()=>{
  it('shows the processing screen instead of the composer while interview research waits',async()=>{
   active={...active,phase:'waiting_quota',research_id:null,retry_after:60};mount();
   await screen.findByText(/Waiting for the research service to resume/);
-  expect(screen.queryByRole('textbox',{name:'Message elo'})).toBeNull();
+  expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   expect(screen.queryByText(/Let’s look at Engineer/)).toBeNull();
   expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
  });
@@ -157,7 +162,7 @@ describe('single career conversation',()=>{
    }
    return original(path,token,options);
   });
-  const box=screen.getByRole('textbox',{name:'Message elo'});
+  const box=screen.getByRole('textbox',{name:'Message Pip'});
   fireEvent.change(box,{target:{value:'Change my goal'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
   await screen.findByText('Which detail would you like to change: role, location or a skill?');
   followup=true;fireEvent.change(box,{target:{value:'Change the location to London'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
@@ -167,7 +172,7 @@ describe('single career conversation',()=>{
   expect(api.mock.calls.filter(c=>c[0]==='/workspace/review')).toHaveLength(0);
  });
  it('reuses the same message key after a failed conversational edit',async()=>{
-  failChat=true;await chat();const box=screen.getByRole('textbox',{name:'Message elo'});
+  failChat=true;await chat();const box=screen.getByRole('textbox',{name:'Message Pip'});
   fireEvent.change(box,{target:{value:'Change my company to Example'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
   await screen.findByRole('button',{name:'Retry'});
   expect(box).toHaveValue('Change my company to Example');
@@ -183,9 +188,9 @@ describe('single career conversation',()=>{
   active = empty;
   mount();
   await screen.findByText(/Hi, I’m your career agent/);
-  const composer = screen.getByRole('textbox', {name: 'Message elo'});
+  const composer = screen.getByRole('textbox', {name:'Message Pip'});
   await waitFor(() => expect(composer).toBeEnabled());
-  fireEvent.click(screen.getByRole('checkbox', {name: /Allow elo/}));
+  fireEvent.click(screen.getByRole('checkbox', {name:/Allow elo/}));
   fireEvent.change(composer, {target: {value: 'I enjoy data'}});
   await waitFor(() => expect(screen.getByRole('button', {name: 'Send message'})).toBeEnabled());
   fireEvent.click(screen.getByRole('button', {name: 'Send message'}));
@@ -195,7 +200,7 @@ describe('single career conversation',()=>{
  it('keeps a pending-context goal current and explains that its requirements need review',async()=>{
   active.current.goal!.requirements_need_review=true;await chat();
   expect(screen.getByRole('log')).toHaveTextContent('The role context changed');
-  fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'Which requirements need review?'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Which requirements need review?'}});
   expect(screen.getByRole('button',{name:'Send message'})).toBeEnabled();
   expect(screen.queryByRole('button',{name:/Confirm.*goal/})).toBeNull();
  });
@@ -256,7 +261,7 @@ it('counts down a per-user token wait and retains the unsent message',async()=>{
   if(path==='/workspace/messages')throw Object.assign(new Error('The AI provider quota was reached. Retry after 3 seconds.'),{code:'rate_limited',retryAt:Date.now()+3000});
   return original(path,token,options);
  });
- const box=screen.getByRole('textbox',{name:'Message elo'});
+ const box=screen.getByRole('textbox',{name:'Message Pip'});
  fireEvent.change(box,{target:{value:'Explain Python'}});
  vi.useFakeTimers();
  try{
@@ -283,7 +288,7 @@ it('shows activity inside the pending reply and replaces it with formatted outpu
  let resolve!:(value:never)=>void;
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation((path,token,options)=>path==='/workspace/messages'?new Promise(done=>{resolve=done;}):original(path,token,options));
- fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'Explain SQL'}});
+ fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Explain SQL'}});
  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
  const status=screen.getByRole('status');
  expect(screen.getByRole('log')).toContainElement(status);
@@ -306,7 +311,7 @@ it('shows initial research activity in the chat and replaces it when research is
   expect(card).not.toHaveTextContent('OpenRouter');
   expect(screen.getByRole('heading',{name:'Engineer'})).toBeVisible();
   expect(screen.queryByRole('log')).toBeNull();
-  expect(screen.queryByRole('textbox',{name:'Message elo'})).toBeNull();
+  expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
   active=initial();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
@@ -401,14 +406,14 @@ it('keeps a chat turn pending and delivers the reply automatically when its quot
  });
  vi.useFakeTimers();
  try{
-  fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'Explain Python'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Explain Python'}});
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Send message'}));});
   expect(screen.getByRole('status')).toHaveTextContent('Resuming automatically in 2 seconds');
   expect(screen.getByRole('button',{name:'Send message'})).toBeDisabled();
   expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
   expect(screen.getByRole('log')).toHaveTextContent('Automatic reply');
-  expect(screen.getByRole('textbox',{name:'Message elo'})).toHaveValue('');
+  expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
   expect(api.mock.calls.filter(c=>c[0]==='/workspace/messages')).toHaveLength(1);
  }finally{vi.useRealTimers();}
 });
@@ -425,7 +430,7 @@ it('keeps schema correction details in the operation response and displays the r
  });
  vi.useFakeTimers();
  try{
-  fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'Explain Python'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Explain Python'}});
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Send message'}));});
   expect(screen.getByRole('status')).toHaveTextContent('Refining the response');
   expect(screen.queryByRole('alert')).toBeNull();expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
@@ -441,7 +446,7 @@ it('keeps schema correction details in the operation response and displays the r
 it('restores the latest guided edit question from the saved workspace',async()=>{
  active={...active,edit_question:'Which city or country should the job be based in?'};
  await chat();expect(screen.getByRole('log')).toHaveTextContent('Which city or country should the job be based in?');
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(screen.queryByRole('button',{name:'Edit career goal'})).toBeNull();
 });
 
@@ -471,7 +476,7 @@ it('shows observed research steps during JD extraction without exposing provider
   expect(screen.getByRole('status',{name:'Career goal progress'})).toHaveTextContent('Searching for relevant interview experiences');
   expect(screen.getByRole('region',{name:'Skills needed'})).not.toHaveTextContent(/OpenRouter|API/);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
-  expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
   expect(replace).not.toHaveBeenCalledWith('/career-goal');
   expect(screen.queryByRole('status',{name:'Career goal progress'})).toBeNull();
  }finally{view?.unmount();vi.useRealTimers();}
@@ -493,7 +498,7 @@ it('publishes no initial JD text until the completed research snapshot arrives, 
   expect(goal).toBe(research);
   expect(goal).toHaveTextContent('Build backend services');
   expect(goal).toHaveTextContent('Technical interview');
-  expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  }finally{view?.unmount();vi.useRealTimers();}
 });
 
@@ -519,14 +524,14 @@ it('does not publish a failed research record belonging to a different goal',asy
  expect(screen.queryByRole('heading',{name:'Your career goal'})).toBeNull();
  expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/workspace/summary')).toBe(false);
- expect(screen.queryByRole('textbox',{name:'Message elo'})).toBeNull();
+ expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
 });
 
 
 it.each(['research_failed','expired'])('keeps the saved goal chat usable after research stops: %s',async phase=>{
  active={...active,phase,research_id:null,error_code:'not_configured',error:'PRIVATE provider diagnostic'};
  mount();
- expect(await screen.findByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(await screen.findByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(screen.queryByRole('button',{name:'Role and research details'})).toBeNull();
  expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
  expect(screen.queryByText('PRIVATE provider diagnostic')).toBeNull();
@@ -552,12 +557,12 @@ it('waits for the generated overview and sends its exact saved snapshot',async()
  mount();await waitFor(()=>expect(api.mock.calls.some(([path])=>path==='/workspace/summary')).toBe(true));
  expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Preparing your summary');
  expect(screen.queryByText(/Let’s look at Engineer/)).toBeNull();
- expect(screen.queryByRole('textbox',{name:'Message elo'})).toBeNull();
+ expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
  const call=api.mock.calls.find(([path])=>path==='/workspace/summary')!;
  expect(JSON.parse(call[2]!.body as string)).toEqual({session_id:active.session_id,expected_version:1,research_id:active.research_id});
  await act(async()=>complete());
  await screen.findByText(/Let’s look at Engineer/);
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(screen.queryByText('Preparing your career-goal summary…')).toBeNull();
 });
 
@@ -584,13 +589,13 @@ it('removes focused research progress when the cited follow-up answer arrives',a
  });
  vi.useFakeTimers();
  try{
-  fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'Find the internship location'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Find the internship location'}});
   await act(async()=>fireEvent.click(screen.getByRole('button',{name:'Send message'})));
   expect(screen.getByRole('status',{name:'Career goal progress'})).toHaveTextContent('Searching public sources');
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('log')).toHaveTextContent('The internship is in Singapore');
   expect(screen.queryByRole('status',{name:'Career goal progress'})).toBeNull();
-  expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  }finally{vi.useRealTimers();}
 });
 
@@ -610,7 +615,7 @@ it('loads saved research before automatically summarising without flashing Resum
  expect(api.mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);
  expect(api.mock.calls.some(([path])=>path==='/workspace/retry')).toBe(false);
  expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
 });
 
 it('summarises saved results when research finished with partial coverage',async()=>{
@@ -620,7 +625,7 @@ it('summarises saved results when research finished with partial coverage',async
  expect(screen.getByRole('log')).toHaveTextContent('Technical interview');
  expect(screen.getByRole('log')).toHaveTextContent('Ask me anything about this goal set!');
  expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/workspace/retry')).toBe(false);
 });
 
@@ -677,7 +682,7 @@ it.each(['ready','research_failed'] as const)('automatically displays a failed r
  expect(screen.getByText('Findings:',{selector:'strong'})).toBeVisible();
  expect(screen.getByRole('log')).toHaveTextContent('context or token allowance');
  expect(screen.getByRole('button',{name:'Resume research'})).toBeEnabled();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(screen.queryByText('Research is complete. Available findings have been saved.')).toBeNull();
  expect(api.mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);
  expect(api.mock.calls.some(([path])=>path==='/workspace/retry')).toBe(false);
@@ -688,7 +693,7 @@ it('clears extracted-goal messages immediately and keeps the next draft after a 
  let resolve!:(value:never)=>void;
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation((path,token,options)=>path==='/workspace/messages'?new Promise(done=>{resolve=done;}):original(path,token,options));
- const box=screen.getByRole('textbox',{name:'Message elo'});
+ const box=screen.getByRole('textbox',{name:'Message Pip'});
  fireEvent.change(box,{target:{value:'Explain SQL'}});
  fireEvent.keyDown(box,{key:'Enter'});
  expect(box).toHaveValue('');expect(box).toBeEnabled();
@@ -709,7 +714,7 @@ it('queues multiple messages and dispatches them with the latest goal version an
   if(path==='/workspace/messages'&&++count===1)return new Promise(resolve=>{finish=resolve;});
   return original(path,token,options);
  });
- const box=screen.getByRole('textbox',{name:'Message elo'});
+ const box=screen.getByRole('textbox',{name:'Message Pip'});
  for(const text of ['Change my location to London','What skills matter?','What should I practise?']){
   fireEvent.change(box,{target:{value:text}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
  }
@@ -736,7 +741,7 @@ it('removes a queued message before it is sent',async()=>{
   if(path==='/workspace/messages'&&++count===1)return new Promise(resolve=>{finish=resolve;});
   return original(path,token,options);
  });
- const box=screen.getByRole('textbox',{name:'Message elo'});
+ const box=screen.getByRole('textbox',{name:'Message Pip'});
  for(const text of ['Explain SQL','Explain Python']){fireEvent.change(box,{target:{value:text}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));}
  fireEvent.click(screen.getByRole('button',{name:'Remove queued message: Explain Python'}));
  expect(screen.queryByRole('list',{name:'Queued messages'})).not.toBeInTheDocument();
@@ -748,7 +753,7 @@ it('removes a queued message before it is sent',async()=>{
 it('fills the composer from a starter prompt and sends it on Enter',async()=>{
  await chat();
  fireEvent.click(screen.getByRole('button',{name:'What should I learn first?'}));
- const box=screen.getByRole('textbox',{name:'Message elo'});
+ const box=screen.getByRole('textbox',{name:'Message Pip'});
  expect(box).toHaveValue('What should I learn first?');
  await waitFor(()=>expect(box).toHaveFocus());
  fireEvent.keyDown(box,{key:'Enter'});
@@ -759,7 +764,7 @@ it('fills the composer from a starter prompt and sends it on Enter',async()=>{
 
 it.each(['research_failed'] as const)('answers saved-goal questions while research is %s',async phase=>{
  active={...active,phase,research_id:null};mount();
- const box=await screen.findByRole('textbox',{name:'Message elo'});
+ const box=await screen.findByRole('textbox',{name:'Message Pip'});
  fireEvent.change(box,{target:{value:'Explain the Python requirement'}});
  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
  await screen.findByText('Practise Python for the reported coding exercise.');
@@ -774,10 +779,10 @@ it('shows no composer during initial JD extraction and opens the chat once the g
  render(<CareerSessionProvider><Import/></CareerSessionProvider>);
  fireEvent.click(screen.getByRole('button',{name:'Import test JD'}));
  expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Reading the job description');
- expect(screen.queryByRole('textbox',{name:'Message elo'})).toBeNull();
+ expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
  expect(api.mock.calls.some(([path])=>path==='/workspace/messages')).toBe(false);
  await act(async()=>finish({...initial()} as never));
- expect(await screen.findByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(await screen.findByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(screen.queryByRole('region',{name:'Skills needed'})).toBeNull();
 });
 
@@ -789,7 +794,7 @@ it('continues queued messages after a failure and retries the failed turn with i
   if(path==='/workspace/messages'&&first){first=false;return new Promise((_resolve,reject)=>{fail=reject;});}
   return original(path,token,options);
  });
- const box=screen.getByRole('textbox',{name:'Message elo'});
+ const box=screen.getByRole('textbox',{name:'Message Pip'});
  for(const text of ['Explain SQL','Explain Python']){
   fireEvent.change(box,{target:{value:text}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
  }
@@ -810,7 +815,7 @@ it('retries a failed extracted-goal message without replacing the next draft',as
  let reject!:(error:Error)=>void;
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation((path,token,options)=>path==='/workspace/messages'?new Promise((_done,no)=>{reject=no;}):original(path,token,options));
- const box=screen.getByRole('textbox',{name:'Message elo'});
+ const box=screen.getByRole('textbox',{name:'Message Pip'});
  fireEvent.change(box,{target:{value:'Explain SQL'}});
  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
  expect(box).toHaveValue('');
@@ -832,7 +837,7 @@ it('retries a failed extracted-goal message without replacing the next draft',as
 
 it('retains the summary, earlier replies and failed questions through errors and new messages',async()=>{
  await chat();
- const box=screen.getByRole('textbox',{name:'Message elo'});
+ const box=screen.getByRole('textbox',{name:'Message Pip'});
  fireEvent.change(box,{target:{value:'My first question'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
  await screen.findByText('Practise Python for the reported coding exercise.');
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
@@ -906,7 +911,7 @@ it('reconnects to an existing answer operation after a gateway error without sub
    return original(path,token,options);
   });
   await act(async()=>{view=mount();});
-  fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'What skills should I practise?'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'What skills should I practise?'}});
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Send message'}));});
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('log')).toHaveTextContent('Understanding your question');

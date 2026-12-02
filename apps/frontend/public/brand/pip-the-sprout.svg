@@ -1,6 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 494" width="494" height="494" role="img" aria-label="Pip the Sprout">
   <title>Pip the Sprout</title>
   <desc>A glossy green sprout with two curved leaves, rosy cheeks, and a raised hand.</desc>
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      :is(#idle, #wave):target ~ g [data-pip-part] { transform-box: view-box; transform-origin: 0 0; }
+      :is(#idle, #wave):target ~ g [data-pip-part="head"] { animation: pip-breathe 3.4s ease-in-out infinite; }
+      :is(#idle, #wave):target ~ g [data-pip-part^="eye-"] { animation: pip-blink 5.8s ease-in-out infinite; }
+      :is(#idle, #wave):target ~ g [data-pip-part^="leaf-"] { animation: pip-sway 3.4s ease-in-out infinite; }
+      #wave:target ~ g [data-pip-part="arm"] { animation: pip-lift 1.4s ease-in-out infinite; }
+      #wave:target ~ g [data-pip-part="hand"] { animation: pip-wave 1.4s ease-in-out infinite; }
+    }
+    @keyframes pip-breathe { 50% { transform: translateY(-3px) scale(1.014, .986); } }
+    @keyframes pip-blink { 46%, 52% { transform: scaleY(1); } 48%, 50% { transform: scaleY(.09); } }
+    @keyframes pip-sway { 50% { transform: rotate(2.5deg); } }
+    @keyframes pip-lift { 12%, 62% { transform: rotate(-6deg); } 78%, 100% { transform: none; } }
+    @keyframes pip-wave {
+      10%, 36% { transform: rotate(-15deg); }
+      23%, 51% { transform: rotate(20deg); }
+      75%, 100% { transform: none; }
+    }
+  </style>
   <defs>
     <radialGradient id="elo-pip-ground">
       <stop stop-color="#102e26" stop-opacity=".34"/>
@@ -95,6 +114,8 @@
       <stop offset="1" stop-color="#101827"/>
     </radialGradient>
   </defs>
+  <g id="idle"/>
+  <g id="wave"/>
   <g transform="translate(17 20) scale(.93) translate(-53 -87)">
     <g data-pip-part="shadow" fill="url(#elo-pip-ground)">
       <ellipse cx="304" cy="551" rx="113" ry="23"/>

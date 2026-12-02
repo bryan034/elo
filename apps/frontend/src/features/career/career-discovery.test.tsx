@@ -23,7 +23,7 @@ function configure(handler:(path:string,options?:RequestInit)=>unknown){
 }
 async function open(){render(<CareerDiscovery/>);await screen.findByText(introduction);}
 function send(message='Software engineering, keep it broad'){
- fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:message}});
+ fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:message}});
  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
 }
 beforeEach(()=>{vi.clearAllMocks();profileState.token='synthetic';});
@@ -47,7 +47,7 @@ it('renders bundled clarification as questions without the repeated preface',asy
  expect(screen.getByText(questions[0])).toBeInTheDocument();
  expect(within(screen.getByRole('log')).getAllByRole('listitem')).toHaveLength(6);
  expect(screen.queryByText(/Let’s clarify the remaining context/)).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toHaveValue('');
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.endsWith('/research'))).toBe(false);
 });
 
@@ -64,23 +64,23 @@ it('starts a session and automatic research only after the user sends a message'
  configure(()=>({available:true,session:{...base,status:'researching',stage:'plan_research',messages:[...empty.messages,{role:'user',content:'Software engineering, keep it broad'},{role:'assistant',content:'Researching Software Engineering.'}]}}));
  await open();
  expect(screen.queryByRole('checkbox',{name:/Allow elo/})).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  send();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toHaveValue('');
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
  await screen.findByText('Planning job-listing searches');
  const start=vi.mocked(careerApi).mock.calls.find(([path])=>path==='/discoveries')!;
  expect(JSON.parse(start[2]!.body as string)).toEqual({consent:true});
  expect(screen.getAllByText(introduction)).toHaveLength(1);
  expect(screen.queryByRole('button',{name:'Confirm area and research jobs'})).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.endsWith('/research')||path==='/goals/confirm')).toBe(false);
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
 });
 
 it('clears immediately and preserves a new draft typed while a response is pending',async()=>{
  let respond!:(value:unknown)=>void;
  configure(()=>new Promise<unknown>(resolve=>{respond=resolve;}));
  await open();send('I prefer backend work');
- const input=screen.getByRole('textbox',{name:'Message elo'});
+ const input=screen.getByRole('textbox',{name:'Message Pip'});
  expect(input).toHaveValue('');expect(input).toBeEnabled();
  fireEvent.change(input,{target:{value:'What does that involve?'}});
  await waitFor(()=>expect(respond).toBeTypeOf('function'));
@@ -93,7 +93,7 @@ it('retains a failed message for retry without overwriting the next draft',async
  let reject!:(error:Error)=>void;
  configure(()=>new Promise<unknown>((_resolve,no)=>{reject=no;}));
  await open();send('Explore backend work');
- const input=screen.getByRole('textbox',{name:'Message elo'});
+ const input=screen.getByRole('textbox',{name:'Message Pip'});
  fireEvent.change(input,{target:{value:'My next draft'}});
  await waitFor(()=>expect(reject).toBeTypeOf('function'));
  await act(async()=>reject(new Error('Synthetic connection failure')));
@@ -142,7 +142,7 @@ it('shows provider waits after sending without hiding the composer',async()=>{
  configure(()=>({available:true,introduction,session:{...base,status:'waiting',retry_after:407,limit_scope:'provider',provider:'compatible'}}));
  await open();send();await screen.findByText('The AI service is rate limiting requests');
  expect(screen.getByRole('status')).toHaveTextContent('Resuming in 407 seconds');
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(screen.queryByRole('button',{name:'Confirm and save goal'})).toBeNull();
 });
 
@@ -159,14 +159,14 @@ it('shows all five suggested career directions',async()=>{
 it('New chat persists an empty session and clears history, recommendations, scope and the draft',async()=>{
  configure(()=>({available:true,introduction,session:{...base,messages:[...empty.messages,{role:'user',content:'My old direction'},{role:'assistant',content:'Earlier advice'}]}}));
  await open();send('My old direction');await screen.findByText('Earlier advice');
- fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'Unsent draft'}});
+ fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Unsent draft'}});
  const posts=vi.mocked(careerApi).mock.calls.filter(([, ,options])=>options?.method==='POST').length;
  fireEvent.click(screen.getByRole('button',{name:'New chat'}));await waitFor(()=>expect(screen.queryByText('Earlier advice')).toBeNull());
  expect(screen.getByRole('log').querySelectorAll('.agent-message')).toHaveLength(1);
  expect(screen.queryByText('Earlier advice')).toBeNull();expect(screen.queryByText('My old direction')).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toHaveValue('');
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
  expect(screen.queryByRole('checkbox',{name:/Allow elo/})).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(vi.mocked(careerApi).mock.calls.filter(([, ,options])=>options?.method==='POST')).toHaveLength(posts+1);
 });
 
@@ -265,10 +265,10 @@ it('reveals new replies progressively, preserves drafts and leaves earlier repli
  send('What next?');
  await screen.findByRole('button',{name:'Show full response'});
  expect(screen.getByText(answer)).toBeInTheDocument();
- fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'My next draft'}});
+ fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'My next draft'}});
  fireEvent.click(screen.getByRole('button',{name:'Show full response'}));
  expect(screen.getByText('Next build a small project.')).toBeInTheDocument();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toHaveValue('My next draft');
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('My next draft');
 });
 
 it('reveals decision-only replies and their question together',async()=>{
@@ -296,10 +296,10 @@ it('clears private history on account changes and ignores an earlier account rea
  });
  const mounted=render(<CareerDiscovery/>);
  await waitFor(()=>expect(oldRead).toBeTypeOf('function'));
- fireEvent.change(screen.getByRole('textbox',{name:'Message elo'}),{target:{value:'Private draft'}});
+ fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Private draft'}});
  profileState.token='other-account';mounted.rerender(<CareerDiscovery/>);
  await screen.findByText('New account conversation');
- expect(screen.getByRole('textbox',{name:'Message elo'})).toHaveValue('');
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
  await act(async()=>oldRead({available:true,session:{...base,messages:[{role:'assistant',content:'Old private conversation'}]}}));
  expect(screen.queryByText('Old private conversation')).toBeNull();
  expect(screen.getByText('New account conversation')).toBeInTheDocument();
@@ -326,6 +326,6 @@ it('keeps an unsent message and opens the new chat entry when its discovery was 
  send('I prefer backend work');
  await screen.findByText(introduction);
  expect(screen.queryByText('Tell me more.')).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message elo'})).toHaveValue('I prefer backend work');
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('I prefer backend work');
  expect(screen.queryByRole('alert')).toBeNull();
 });
