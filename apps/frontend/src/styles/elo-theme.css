@@ -145,7 +145,7 @@ h1{ font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -.05em; }
 .cv-chat-mark{ width: 38px; }
 .cv-chat-composer{ border-color: var(--line); }
 .cv-chat-composer:focus-within{ border-color: var(--slate); box-shadow: 0 0 0 2px var(--mint-mist); }
-.agent-message.user, .agent-message-user, .cv-chat-message-user .cv-chat-bubble, .roadmap-adviser .adviser-message.user{ background: var(--mint); color: var(--ink); }
+.agent-message.user, .agent-message-user, .cv-chat-message-user .cv-chat-bubble, .side-chat .adviser-message.user{ background: var(--mint); color: var(--ink); }
 .cv-chat{ box-shadow: none; border-radius: 16px; }
 .cv-chat-context{ background: var(--mint-mist); color: var(--slate); }
 .cv-chat-context .text-link, .cv-chat-receipt .cv-chat-action-status{ color: var(--green); }
@@ -630,9 +630,9 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 
 .app .cv-workspace .cv-chat .cv-chat-messages{ padding-left: 24px; padding-right: 24px; }
 .app .cv-workspace .cv-chat .cv-chat-composer-wrap{ padding-left: 24px; padding-right: 24px; }
-.app .cv-workspace .cv-chat .cv-chat-message, .app .cv-workspace .cv-chat .cv-chat-message-assistant, .app .cv-workspace .cv-chat .cv-chat-message-user, .app .career-agent-page .agent-message, .app .career-agent-page .agent-message.user, .app .agent-message, .app .agent-message.user, .app .roadmap-adviser .adviser-message{ max-width: 75%; width: auto; box-sizing: border-box; }
-.app .cv-workspace .cv-chat .cv-chat-message-assistant, .app .agent-message.assistant, .app .roadmap-adviser .adviser-message{ margin-right: auto; margin-left: 0; align-self: flex-start; }
-.app .cv-workspace .cv-chat .cv-chat-message-user, .app .agent-message.user, .app .roadmap-adviser .adviser-message.user{ margin-left: auto; margin-right: 0; align-self: flex-end; }
+.app .cv-workspace .cv-chat .cv-chat-message, .app .cv-workspace .cv-chat .cv-chat-message-assistant, .app .cv-workspace .cv-chat .cv-chat-message-user, .app .career-agent-page .agent-message, .app .career-agent-page .agent-message.user, .app .agent-message, .app .agent-message.user, .app .side-chat .adviser-message{ max-width: 75%; width: auto; box-sizing: border-box; }
+.app .cv-workspace .cv-chat .cv-chat-message-assistant, .app .agent-message.assistant, .app .side-chat .adviser-message{ margin-right: auto; margin-left: 0; align-self: flex-start; }
+.app .cv-workspace .cv-chat .cv-chat-message-user, .app .agent-message.user, .app .side-chat .adviser-message.user{ margin-left: auto; margin-right: 0; align-self: flex-end; }
 .app .cv-workspace .cv-chat .cv-chat-message-assistant{ grid-template-columns: 30px minmax(0, 1fr); }
 .app .career-agent-page .agent-transcript, .app .career-agent-page .agent-composer{ padding-left: 24px; padding-right: 24px; }
 
@@ -685,8 +685,8 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 @media (max-width: 820px) { .page.on.career-agent-page{ height: calc(100dvh - 76px); } }
 @media (max-width: 640px) { .app .career-agent-page .agent-compose-row{ padding: 4px 10px; } }
 
-.app .agent-compose-row > button, .app .adviser-composer .adviser-compose-foot > button.btn, .app .cv-chat-composer-footer > button[type="submit"], .app .cv-workspace .cv-chat .cv-chat-composer-footer > button.btn[type="submit"], .app .helper-compose-foot > button{ font-size: 0; line-height: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; padding: 0; }
-.app .agent-compose-row > button::after, .app .adviser-composer .adviser-compose-foot > button.btn::after, .app .cv-chat-composer-footer > button[type="submit"] > span, .app .cv-workspace .cv-chat .cv-chat-composer-footer > button.btn[type="submit"] > span, .app .helper-compose-foot > button::after{
+.app .agent-compose-row > button, .app .adviser-composer .adviser-compose-foot > button.btn, .app .cv-chat-composer-footer > button[type="submit"], .app .cv-workspace .cv-chat .cv-chat-composer-footer > button.btn[type="submit"] { font-size: 0; line-height: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; padding: 0; }
+.app .agent-compose-row > button::after, .app .adviser-composer .adviser-compose-foot > button.btn::after, .app .cv-chat-composer-footer > button[type="submit"] > span, .app .cv-workspace .cv-chat .cv-chat-composer-footer > button.btn[type="submit"] > span{
   content: ""; display: block; flex: none; margin: 0; width: 20px; height: 20px; font-size: 0; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5 12l7-7 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5 12l7-7 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -734,8 +734,8 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] ::selection{ background: rgb(52 211 153 / .28); }
 :root[data-theme="dark"] .btn.ghost{ background: var(--white); color: var(--ink); }
 :root[data-theme="dark"] .btn.ghost:hover:not(:disabled){ background: var(--cloud); }
-:root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri, .skills-unfinished-cta, .ws-composer button, .helper-compose-foot button){ background: var(--btn-pri); border-color: var(--btn-pri); color: var(--on-btn-pri); box-shadow: none; }
-:root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri, .skills-unfinished-cta, .ws-composer button, .helper-compose-foot button):hover:not(:disabled){ background: var(--btn-pri-hover); border-color: var(--btn-pri-hover); color: var(--on-btn-pri); }
+:root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri, .skills-unfinished-cta){ background: var(--btn-pri); border-color: var(--btn-pri); color: var(--on-btn-pri); box-shadow: none; }
+:root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri, .skills-unfinished-cta):hover:not(:disabled){ background: var(--btn-pri-hover); border-color: var(--btn-pri-hover); color: var(--on-btn-pri); }
 :root[data-theme="dark"] .ws-page{ --ws-line: rgb(148 163 184 / .16); --ws-muted: var(--slate); --ws-mint-ink: #5cc9a0; --ws-amber: #e0a84a; --ws-amber-bg: var(--growing-bg); --ws-build: #6b7889; --ws-unknown: #465264; }
 :root[data-theme="dark"] .rv{ --rv-edge: rgb(148 163 184 / .32); --rv-hair: rgb(148 163 184 / .12); }
 :root[data-theme="dark"] :is(.ws-hero, .job-hero){ border: 1px solid var(--line); }
@@ -755,7 +755,7 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .ws-stop.is-done .ws-stop-node{ border-color: var(--on-fill); }
 :root[data-theme="dark"] :is(.cv-review-rail, .cv-item){ --flag-bg: #3a3118; }
 :root[data-theme="dark"] :is(.results-skill, .results-key, .results-tag){ --o-line: var(--haze-strong); }
-:root[data-theme="dark"] :is(.app .adviser-composer .adviser-compose-foot > button.btn, .cv-chat-composer-footer > button.btn[type="submit"], .helper-compose-foot button):disabled{ background: var(--cloud); border-color: var(--cloud); color: var(--slate); }
+:root[data-theme="dark"] :is(.app .adviser-composer .adviser-compose-foot > button.btn, .cv-chat-composer-footer > button.btn[type="submit"]):disabled{ background: var(--cloud); border-color: var(--cloud); color: var(--slate); }
 :root[data-theme="dark"] .job-card-actions .btn.pri .small{ color: rgb(11 31 23 / .75); }
 :root[data-theme="dark"] .brand-logo{content:url('/brand/elo-logo-dark.svg')}
 :root[data-theme="dark"] .brand-symbol{content:url('/brand/elo-mark-dark.svg')}

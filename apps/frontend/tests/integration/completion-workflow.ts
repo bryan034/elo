@@ -38,7 +38,7 @@ export async function completionWorkflow(page: Page, account: Account, chapter: 
  await chapter('1. Review the target requirements', 'The test account uses a pre-seeded synthetic canonical goal. The displayed skills and diploma requirement are saved by Career; this walkthrough does not evaluate live extraction.', page.getByRole('heading',{name:'Synthetic data analyst internship',exact:true}));
  await expect(page.getByText(qualification,{exact:true}).first()).toBeVisible();
  await page.getByRole('link',{name:'Skills needed',exact:true}).click();
- await chapter('2. Confirm this goal for CV review', 'Automatic saving is separate from explicit confirmation. Review the displayed requirements, then acknowledge this exact goal version before CV questions use it.',page.getByRole('region',{name:'Goal confirmation for CV review'}));
+ await chapter('2. Confirm this goal for CV review', 'Automatic saving is separate from explicit confirmation. The test confirms this exact goal version through the API before CV questions use it.',page.getByRole('heading',{name:'Synthetic data analyst internship',exact:true}));
  const context=await confirmCanonicalGoal(page,account,target);
  expect(context.conditions).toEqual(expect.arrayContaining([expect.objectContaining({description:qualification,evidence:qualification})]));
 

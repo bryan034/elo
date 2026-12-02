@@ -70,7 +70,7 @@ it('shows a saved partial profile and its uncertainty without inventing a skill 
  expect(screen.getByText('Weekly reports')).toBeVisible();
  expect(screen.queryByRole('region',{name:'Work and internships'})).not.toBeInTheDocument();
  fireEvent.click(await screen.findByRole('button',{name:/^Data processing/}));
- expect(within(screen.getByRole('dialog',{name:'Chat with Pip about Data processing'})).getByText(/I couldn’t find enough in your CV to rate this/)).toBeVisible();
+ expect(within(screen.getByRole('region',{name:'Chat with Pip about Data processing'})).getByText(/I couldn’t find enough in your CV to rate this/)).toBeVisible();
  expect(screen.queryByText('Advanced')).not.toBeInTheDocument();
  expect(cvApi.openConversation).not.toHaveBeenCalled();
 });
@@ -137,7 +137,7 @@ it('reports what the review changed and shows the review note in the skill panel
  const banner=await screen.findByRole('region',{name:'Your CV review is complete'});
  expect(banner).toHaveTextContent('You answered 21 questions across 8 experiences. From your answers, elo added 3 skills, corrected 2 and removed 1.');
  fireEvent.click(await screen.findByRole('button',{name:/^Python/}));
- const panel=screen.getByRole('dialog',{name:'Chat with Pip about Python'});
+ const panel=screen.getByRole('region',{name:'Chat with Pip about Python'});
  expect(within(panel).getByText(/You wrote the ETL scripts yourself\./)).toBeVisible();
 });
 

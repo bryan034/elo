@@ -56,7 +56,6 @@ export function InterviewResearch({result,sources,roundTitles,roundPreviews}:{re
     <p className="brief-round-description">{round.description?<FindingText value={round.description.value}/>:running?'Research for this round is still in progress.':'A description of this round was not found in the sources.'}</p>
    </li>)}</ol>}
   </section>
-  {['failed','partial'].includes(result.status)&&<p role="status" className="notice">Some interview research could not finish. Available findings are shown below.</p>}
   {generalSections(overview)}
   {grouped.length>0&&<section className="brief-rounds" aria-labelledby="interview-rounds-title">
    <h3 id="interview-rounds-title" className="brief-sr">Interview rounds</h3>

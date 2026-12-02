@@ -42,7 +42,6 @@ export function RoleResearch({categories,sources}:{categories:Categories;sources
  const content=groups(categories);
  const missing=content.flatMap(section=>section.groups.filter(group=>categories[group.category]&&!['pending','running','not_applicable'].includes(categories[group.category]!.status)&&!group.findings.length).map(group=>group.title));
  return <CitationProvider prefix="role" sources={sources}>
-  {roleCategories.some(category=>['failed','partial'].includes(categories[category]?.status||''))&&<p role="status" className="notice">Some role research could not finish. Available findings are shown below.</p>}
   {content.map(section=>section.groups.some(group=>group.findings.length>0)&&<SectionPanel key={section.id} id={`${section.id}-title`} title={section.title}>
    {section.groups.filter(group=>group.findings.length>0).map(group=><div key={`${group.category}-${group.title}`} className="brief-reports brief-topic">
     <h4>{group.title}</h4>
