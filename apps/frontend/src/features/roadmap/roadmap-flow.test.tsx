@@ -456,10 +456,74 @@ it('opens on Today and shows each session and skill in Week', async () => {
  serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
  await screen.findByRole('button', { name: taskName });
  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
- const list = screen.getByRole('region', { name: /This week/ });
- expect(within(list).getByText('Write one tested Python endpoint.')).toBeVisible();
- expect(within(list).getByText('Add input validation.')).toBeVisible();
- expect(within(list).getAllByText('Python').length).toBeGreaterThan(1);
+ const week = screen.getByRole('region', { name: 'Week of Mon, 7 Jan 2030' });
+ expect(within(week).getByText('Write one tested Python endpoint.')).toBeVisible();
+ expect(within(week).getByText('Add input validation.')).toBeVisible();
+ fireEvent.click(within(week).getByRole('button', { name: /^Add input validation\./ }));
+ expect(within(screen.getByRole('region', { name: 'Add input validation.' })).getByText('Python')).toBeVisible();
+});
+
+const weekOf = async (plan: PlannedRoadmap) => {
+ serve(withActive(plan), { '/planner/tasks/status': () => withActive(plan) }); render(<RoadmapPlanner />);
+ await screen.findByRole('button', { name: taskName });
+ fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+ return screen.getByRole('region', { name: 'Week of Mon, 7 Jan 2030' });
+};
+const column = (week: HTMLElement, name: string) => within(week).getByRole('group', { name });
+
+it('shows seven day columns with sessions, empty days and blocked-out days', async () => {
+ const week = await weekOf(toDoPlan());
+ expect(within(week).getAllByRole('group')).toHaveLength(7);
+ expect(column(week, 'Mon 7 Jan')).toHaveTextContent('No sessions');
+ expect(column(week, 'Wed 9 Jan, today')).toHaveTextContent('Write one tested Python endpoint.1h');
+ expect(column(week, 'Thu 10 Jan')).toHaveTextContent('Blocked out');
+ expect(column(week, 'Sun 13 Jan')).toHaveTextContent('Blocked out');
+ expect(within(column(week, 'Tue 8 Jan')).getByRole('button', { name: 'Read the framework guide., 18:00–19:00, 1h, done' })).toBeVisible();
+ expect(within(column(week, 'Mon 7 Jan')).queryByRole('button', { name: /^Add a task/ })).not.toBeInTheDocument();
+ expect(within(column(week, 'Fri 11 Jan')).getByRole('button', { name: 'Add a task to Fri 11 Jan' })).toBeVisible();
+});
+
+it('marks a day blocked out by an all-day blackout even when it has study blocks', async () => {
+ const plan = roadmap({ config: config({ blocks: [{ day: 0, start_time: '19:00', duration_minutes: 120, kind: 'preferred' }, { day: 2, start_time: '19:00', duration_minutes: 90, kind: 'preferred' }, { day: 5, start_time: '09:00', duration_minutes: 120, kind: 'preferred' }] }) });
+ const week = await weekOf(plan);
+ expect(column(week, 'Sat 12 Jan')).toHaveTextContent('Blocked out');
+ expect(column(week, 'Mon 7 Jan')).toHaveTextContent('No sessions');
+});
+
+it('opens a week task’s details and marks it done', async () => {
+ const week = await weekOf(toDoPlan());
+ const tile = within(week).getByRole('button', { name: 'Add input validation., 18:00–19:00, 1h' });
+ expect(tile).toHaveAttribute('aria-pressed', 'false');
+ fireEvent.click(tile);
+ expect(tile).toHaveAttribute('aria-pressed', 'true');
+ const details = screen.getByRole('region', { name: 'Add input validation.' });
+ expect(within(details).getByText('Scheduled')).toBeVisible();
+ fireEvent.click(within(details).getByRole('button', { name: 'Mark done' }));
+ await waitFor(() => expect(calls('/planner/tasks/status')[0][2]).toMatchObject({ task_id: 'a2', status: 'completed' }));
+ fireEvent.click(within(week).getByRole('button', { name: /^Write one tested Python endpoint\./ }));
+ expect(screen.queryByRole('region', { name: 'Add input validation.' })).not.toBeInTheDocument();
+ fireEvent.click(within(screen.getByRole('region', { name: 'Write one tested Python endpoint.' })).getByRole('button', { name: 'Close task details' }));
+ expect(screen.queryByRole('region', { name: 'Write one tested Python endpoint.' })).not.toBeInTheDocument();
+});
+
+it('names a missed week task as missed', async () => {
+ const base = toDoPlan();
+ const week = await weekOf(roadmap({ assignments: [...base.assignments, { ...base.assignments[0], id: 'a4', key: 'a4', date: '2030-01-08', start_time: '19:00', task: 'Sketch the data model.' }] }));
+ const tile = within(column(week, 'Tue 8 Jan')).getByRole('button', { name: 'Sketch the data model., 19:00–20:00, 1h, missed' });
+ expect(tile).toHaveClass('missed');
+ fireEvent.click(tile);
+ expect(within(screen.getByRole('region', { name: 'Sketch the data model.' })).getByText('Missed')).toBeVisible();
+});
+
+it('adds a task to a later day from Week by opening that day in Today', async () => {
+ const week = await weekOf(toDoPlan());
+ fireEvent.click(within(column(week, 'Fri 11 Jan')).getByRole('button', { name: 'Add a task to Fri 11 Jan' }));
+ expect(screen.getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
+ expect(window.location.search).toContain('view=day');
+ expect(window.location.search).toContain('date=2030-01-11');
+ const form = screen.getByRole('group', { name: 'New task' });
+ expect(form).toHaveTextContent(/^New task for Fri 11 Jan/);
+ expect(within(form).getByRole('textbox', { name: 'Task' })).toHaveFocus();
 });
 
 it('picks another day from the week strip, including a past day', async () => {
@@ -495,6 +559,22 @@ it('opens a calendar day from Month in Today', async () => {
  expect(screen.getByRole('heading', { name: 'January 2030' })).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Open Fri, 11 Jan 2030 in Today' }));
  expect(screen.getByRole('button', { name: 'Mark done: Add input validation.' })).toBeVisible();
+});
+
+it('marks today in Month and shows each task as a titled chip', async () => {
+ const base = toDoPlan();
+ serve(withActive(roadmap({ assignments: [...base.assignments, { ...base.assignments[0], id: 'a4', key: 'a4', date: '2030-01-08', start_time: '19:00', task: 'Sketch the data model.' }] }))); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
+ const todayCell = screen.getByRole('button', { name: 'Open Wed, 9 Jan 2030 in Today' }).closest('.rv-cell')!;
+ expect(todayCell).toHaveClass('today');
+ expect(todayCell.querySelector('.rv-cell-num')).toHaveTextContent('9');
+ const chip = screen.getByRole('button', { name: 'Details: Write one tested Python endpoint., 19:00' });
+ expect(chip).toHaveTextContent(/^Write one tested Python endpoint\.$/);
+ expect(chip).toHaveAttribute('title', 'Write one tested Python endpoint.');
+ expect(screen.getByRole('button', { name: 'Details: Done · Read the framework guide., 18:00' })).toHaveTextContent('✓ Read the framework guide.');
+ expect(screen.getByRole('button', { name: 'Details: Missed · Sketch the data model., 19:00' })).toHaveTextContent(/^Sketch the data model\.$/);
+ fireEvent.click(chip);
+ expect(within(screen.getByRole('region', { name: 'Write one tested Python endpoint.' })).getByText('Today')).toBeVisible();
 });
 
 it('stops the to-do list moving past the plan and offers a way back to today', async () => {
