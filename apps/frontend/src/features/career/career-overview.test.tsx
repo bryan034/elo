@@ -2,9 +2,7 @@ import {cleanup,act,fireEvent,render,screen,waitFor,within} from '@testing-libra
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {CareerGoalHome,CareerGoalOverview,SkillsNeeded,goalSkillLevel} from './career-overview';
 import {CareerSessionProvider} from './career-session';
-import {getCvGoalConfirmation,confirmCvGoal} from '@/lib/api/career-cv-confirmation';
 import {careerApi,deleteCareerGoal,refreshWorkspace,type CareerWorkspace} from '@/lib/api/career';
-vi.mock('@/lib/api/career-cv-confirmation',()=>({getCvGoalConfirmation:vi.fn(),confirmCvGoal:vi.fn()}));
 const push=vi.fn(),params=new URLSearchParams();
 vi.mock('next/navigation',()=>({useRouter:()=>({push,replace:vi.fn()}),useSearchParams:()=>params}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-token'})}));
@@ -14,7 +12,7 @@ const workspace:CareerWorkspace={session_id:'session',revision:1,kind:'jd',phase
 
 function overview(value=workspace){return render(<CareerSessionProvider><CareerGoalOverview workspace={value} onReload={vi.fn()}/></CareerSessionProvider>);}
 afterEach(()=>vi.useRealTimers());
-beforeEach(()=>{vi.resetAllMocks();vi.mocked(refreshWorkspace).mockImplementation(async(_previous,token,signal)=>careerApi('/workspace',token,{signal}));vi.mocked(getCvGoalConfirmation).mockResolvedValue({goal_id:'goal',goal_version:1,selection_version:1,confirmed:false,context:null,reason:null});params.forEach((_,key)=>params.delete(key));vi.mocked(careerApi).mockImplementation(async(path)=>path==='/workspace'?workspace as never:{status:'no_cv',cv_uploaded:false,skills_evaluated:false} as never);});
+beforeEach(()=>{vi.resetAllMocks();vi.mocked(refreshWorkspace).mockImplementation(async(_previous,token,signal)=>careerApi('/workspace',token,{signal}));params.forEach((_,key)=>params.delete(key));vi.mocked(careerApi).mockImplementation(async(path)=>path==='/workspace'?workspace as never:{status:'no_cv',cv_uploaded:false,skills_evaluated:false} as never);});
 const serve=(context:object,current:object={})=>vi.stubGlobal('fetch',vi.fn(async(url:string,init?:RequestInit)=>new Response(JSON.stringify(init?.method==='POST'?{version:1,operation:{id:'op',status:'pending'}}:String(url).endsWith('/context')?{ready:true,model_available:true,cv_reviewed:true,research_pending:false,goal:{role:'Backend Software Engineer'},...context}:{version:0,ready:true,operation:null,stale:false,result:null,issues:[],...current}),{status:init?.method==='POST'?202:200})));
 const outcome=(extra:object={})=>({ref:'job:sql',name:'SQL',match_status:'partial' as const,components:[],...extra});
 const sql={...extraction.skills[0],competence_target:{level:8,basis:'job_description' as const,explanation:'Write joins and window queries unaided.',source_urls:[]}};
@@ -46,23 +44,14 @@ it('shows each skill’s level against the role target from the saved comparison
  expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();expect(screen.getByRole('button',{name:/^Teamwork/})).toBeVisible();
  vi.unstubAllGlobals();
 });
-it('offers the evaluation once the goal is set and the Skills Profile is reviewed',async()=>{
- serve({});overview();
- fireEvent.click(await screen.findByRole('button',{name:'Evaluate skills'}));
- expect(screen.getByRole('heading',{name:'Evaluate skills with career goal'})).toBeVisible();
- await waitFor(()=>expect(vi.mocked(fetch).mock.calls.filter(call=>call[1]?.method==='POST')).toHaveLength(1));
- expect(JSON.parse(String(vi.mocked(fetch).mock.calls.find(call=>call[1]?.method==='POST')![1]!.body))).toMatchObject({expected_version:0,allow_partial:true,mutation_id:expect.any(String)});
- vi.unstubAllGlobals();
-});
-it('hides the banner once a current evaluation exists and asks again when it is stale',async()=>{
- const result={input_hash:'h',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8,competence_score:10}]};
- serve({input_hash:'h'},{result});const view=overview();
- expect(await within(row('SQL')).findByText('9')).toBeVisible();
+it('shows no evaluation, CV confirmation or failed-research banners',async()=>{
+ serve({});
+ render(<CareerSessionProvider><CareerGoalOverview workspace={{...workspace,phase:'research_failed'}} onReload={vi.fn()}/></CareerSessionProvider>);
+ expect(await within(row('SQL')).findByRole('button',{name:/^SQL/})).toBeVisible();
  expect(screen.queryByRole('button',{name:'Evaluate skills'})).not.toBeInTheDocument();
- view.unmount();serve({},{result:{...result,input_hash:undefined},stale:true});overview();
- expect(await screen.findByRole('heading',{name:'Your goal or skills changed'})).toBeVisible();
- expect(screen.getByRole('button',{name:'Evaluate again'})).toBeEnabled();
- expect(within(row('SQL')).queryByText('9')).not.toBeInTheDocument();
+ expect(screen.queryByText('Use this goal in your CV review?')).not.toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Retry research'})).not.toBeInTheDocument();
+ expect(screen.queryByText(/Opportunity research could not finish/)).not.toBeInTheDocument();
  vi.unstubAllGlobals();
 });
 it('shows levels with roadmap points from the live context while the saved evaluation is out of date',async()=>{
@@ -72,20 +61,11 @@ it('shows levels with roadmap points from the live context while the saved evalu
  await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('5.7'));
  fireEvent.click(within(row('SQL')).getByRole('button',{name:/^SQL/}));
  fireEvent.click(within(row('SQL')).getByRole('button',{name:'Chat with Pip'}));
- const dialog=await screen.findByRole('dialog',{name:'Chat with Pip about SQL'});
+ const dialog=await screen.findByRole('region',{name:'Chat with Pip about SQL'});
  expect(within(dialog).getByRole('heading',{name:'Why is SQL rated 5.7 out of 10?'})).toBeVisible();
  expect(within(dialog).getByText('To reach 6:').closest('p')).toHaveTextContent(step.message);
  expect(within(dialog).getByText('+0.2 from completed roadmap tasks')).toBeVisible();
  vi.unstubAllGlobals();
-});
-it('asks for the goal to be confirmed in one line and confirms it',async()=>{
- vi.mocked(confirmCvGoal).mockResolvedValue({goal_id:'goal',goal_version:1,selection_version:1,confirmed:true,context:{id:'goal',version:1,selection_version:1,confirmed:true},reason:null});
- overview();
- expect(await screen.findByText('Use this goal in your CV review?')).toBeVisible();
- fireEvent.click(screen.getByRole('button',{name:'Confirm goal'}));
- await waitFor(()=>expect(confirmCvGoal).toHaveBeenCalled());
- expect(await screen.findByText('Goal confirmed.')).toBeVisible();
- expect(screen.getByRole('link',{name:'Review CV'})).toHaveAttribute('href','/cv');
 });
 it('keeps provenance and safe sources, and shows the job’s own words only as evidence the person opens',()=>{
  const goal={...workspace.current.goal!,skills:[{...sql,group_id:'alternatives',group_operator:'any' as const,context:'Maintain relational data.',evidence:'SQL or another query language.',source_urls:['https://example.test/job','javascript:alert(1)']},{...extraction.skills[1],origin:'generated_guidance' as const,priority:'suggested' as const}]};
@@ -215,11 +195,11 @@ it('opens the drawer from a skill row on the Career Goal page',async()=>{
  overview();
  fireEvent.click(row('SQL').querySelector('button')!);
  fireEvent.click(within(row('SQL')).getByRole('button',{name:'Rate with Pip'}));
- const dialog=await screen.findByRole('dialog',{name:'Chat with Pip about SQL'});
+ const dialog=await screen.findByRole('region',{name:'Chat with Pip about SQL'});
  expect(within(dialog).getByText('Ask me why')).toBeVisible();
  expect(within(dialog).queryByText(/assumes you had guidance/)).not.toBeInTheDocument();
- fireEvent.click(within(dialog).getByRole('button',{name:'Close chat'}));
- await waitFor(()=>expect(screen.queryByRole('dialog',{name:'SQL'})).not.toBeInTheDocument());
+ fireEvent.click(within(dialog).getByRole('button',{name:'Close chat with Pip'}));
+ await waitFor(()=>expect(screen.queryByRole('region',{name:'Chat with Pip about SQL'})).not.toBeInTheDocument());
 });
 it('links the three goal pages as tabs and keeps eligibility on About the role',async()=>{
  overview();
@@ -248,15 +228,6 @@ it('new-goal mode keeps the saved goal untouched and opens the input methods',()
  params.set('new','1');render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);
  expect(screen.getByRole('textbox',{name:'Job description'})).toBeVisible();expect(careerApi).not.toHaveBeenCalled();
  expect(screen.getByRole('link',{name:'← Back to saved goal'})).toHaveAttribute('href','/career-goal');
-});
-
-it('retries a failed research job without replacing the saved goal',async()=>{
- const reload=vi.fn();
- render(<CareerSessionProvider><CareerGoalOverview workspace={{...workspace,phase:'research_failed'}} onReload={reload}/></CareerSessionProvider>);
- fireEvent.click(screen.getByRole('button',{name:'Retry research'}));
- await waitFor(()=>expect(careerApi).toHaveBeenCalledWith('/workspace/retry','synthetic-token',{method:'POST'}));
- await waitFor(()=>expect(reload).toHaveBeenCalledOnce());
- expect(screen.getByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
 });
 
 it('refreshes automatically when returning to a goal page updated by discovery',async()=>{

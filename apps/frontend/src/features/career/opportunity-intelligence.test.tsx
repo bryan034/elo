@@ -124,7 +124,7 @@ it('retains partial role findings even when research providers are unavailable',
  research.categories.internship_insights!.status='partial';research.categories.internship_insights!.error_code='unavailable';
  renderRole();
  expect(await screen.findByText(roleResearch.internship_insights!.findings[2].value)).toBeVisible();
- expect(screen.getByRole('status')).toHaveTextContent('Some role research could not finish');
+ expect(screen.queryByText(/Some role research could not finish/)).not.toBeInTheDocument();
  expect(screen.getByText(/Saved findings remain readable/)).toBeVisible();
  expect(screen.queryByRole('alert')).toBeNull();
 });
@@ -208,7 +208,7 @@ it('shows empty interview topics as gaps and preserves available partial researc
  result.status='partial';result.error_code='unavailable';result.findings=result.findings.filter(finding=>finding.field==='interview_questions');
  renderInterview();
  expect((await screen.findAllByText(interviewResearch.findings[4].value))[0]).toBeVisible();
- expect(screen.getByRole('status')).toHaveTextContent('Some interview research could not finish');
+ expect(screen.queryByText(/Some interview research could not finish/)).not.toBeInTheDocument();
  expect(screen.queryByRole('region',{name:'How to prepare'})).toBeNull();
  expect(within(panel('Not found yet')).getByText('How to prepare')).toBeVisible();
  expect(screen.getByRole('note')).toHaveTextContent('1 public source.');

@@ -256,7 +256,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;
  const weeklyPlanning = <WeeklyPlanning planner={planner} premium={premium} frozen={frozen} change={(path,data,method) => change(path,data,false,method)} acceptBlocked={sourceChanged || !context.ready || (!!context.evaluation && context.evaluation.freshness !== 'current')} settings={() => setConfiguring(true)}/>;
- return <section className="roadmap-adviser">
+ return <section className="roadmap-adviser side-chat">
   <div className={`roadmap-workspace${helperOpen ? ' helper-open' : ''}`}><div className="roadmap-main">
   {!showRoadmap && <header className="roadmap-heading"><div><h1>Roadmap</h1><p>{plan ? 'Plan settings: change your schedule, then update your roadmap.' : 'Make room for the career you want.'}</p></div>
    <div className="roadmap-heading-side">

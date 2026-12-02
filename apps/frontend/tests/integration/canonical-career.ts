@@ -18,17 +18,11 @@ export async function seedCanonicalGoal(account:Account,input:SyntheticGoal):Pro
  return value;
 }
 
-export async function confirmCanonicalGoal(page:Page,account:Account,goal:SeededGoal,throughUI=true){
+export async function confirmCanonicalGoal(page:Page,account:Account,goal:SeededGoal){
  const before=await (await account.get('/api/v1/career/goals/current/cv-confirmation')).json();
  expect(before).toMatchObject({goal_id:goal.id,goal_version:goal.version,selection_version:goal.selection_version,confirmed:false,context:null});
- if(throughUI){
-  await page.goto('/career-goal');const panel=page.getByRole('region',{name:'Goal confirmation for CV review'});
-  await panel.getByRole('button',{name:'Confirm goal',exact:true}).click();
-  await expect(panel).toContainText('Goal confirmed.');
- }else{
-  const response=await page.request.post('/api/v1/career/goals/current/cv-confirmation',{headers:account.headers,data:{expected_goal_id:goal.id,expected_goal_version:goal.version,expected_selection_version:goal.selection_version,mutation_id:crypto.randomUUID()}});
-  expect(response.ok()).toBeTruthy();
- }
+ const response=await page.request.post('/api/v1/career/goals/current/cv-confirmation',{headers:account.headers,data:{expected_goal_id:goal.id,expected_goal_version:goal.version,expected_selection_version:goal.selection_version,mutation_id:crypto.randomUUID()}});
+ expect(response.ok()).toBeTruthy();
  const result=await (await account.get('/api/v1/career/goals/current/confirmed-context')).json();
  expect(result).toMatchObject({id:goal.id,version:goal.version,selection_version:goal.selection_version,confirmed:true});
  return result;

@@ -73,11 +73,9 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await expect(page.getByRole('heading',{name:'Data Engineer',exact:true})).toBeVisible();
  expect(extractions).toBe(1);
  await page.reload();await expect(page.getByRole('heading',{name:'Data Engineer',exact:true})).toBeVisible();
- await expect(page.getByRole('heading',{name:'Add your skills first'})).toBeVisible();
- for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await page.locator('.evaluate-banner').screenshot({path:testInfo.outputPath(`evaluate-banner-${width}.png`)});}
- await page.setViewportSize({width:1280,height:900});
+ await expect(page.locator('.evaluate-banner')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Evaluate skills'})).toHaveCount(0);
- await page.getByRole('link',{name:'Go to Skills Profile'}).click();
+ await page.goto('/cv');
  await expect(page).toHaveURL(/\/cv$/);
  await expect(page.getByRole('heading',{name:'Skills Profile',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Upload your CV'})).toBeVisible();

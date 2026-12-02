@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FreeTimes, Workspace } from '@/features/roadmap/types';
 import { reevaluateSkill, skillChat, skillChatHistory, type NextStep, type SkillChatEntry, type SkillChatReply } from '@/lib/api/assessment';
 import { cvApi } from '@/lib/api/cv';
@@ -8,8 +8,7 @@ import { roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
-import { PipAvatar } from '@/components/ui/pip-chat';
-import { HelperComposer, HelperHeader, HelperOpening, HelperStatus } from '@/components/ui/helper-chat';
+import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
 import { announceInputsChanged, type Comparison } from './comparison';
 import { formatLevel, levelText } from './levels';
 import { NextStepNote } from './next-step';
@@ -31,6 +30,7 @@ type Props = {
 type Message = { id: number; kind: 'elo' | 'me' | 'task' | 'alert' | 'result' | 'wait'; body: ReactNode };
 type Reply = { label: string; solid?: boolean; href?: string; run?: () => void; retry?: boolean };
 
+const THINKING = 'Thinking…';
 const words = (value: string) => value.trim().split(/\s+/).filter(Boolean);
 export function ratingReason(skill: Pick<TalkSkill, 'name' | 'level' | 'sources' | 'note' | 'estimated' | 'assessedLevel'>) {
  if (skill.note && words(skill.note).length < 20) return skill.note;
@@ -70,14 +70,14 @@ export function TalkItThrough(props: Props) {
   document.addEventListener('keydown', key);
   return () => { clearTimeout(timer); document.removeEventListener('keydown', key); opener.current?.focus(); };
  }, [open]);
- return <>
-  <div className={`ws-scrim${open ? ' on' : ''}`} onClick={onClose}/>
-  <aside ref={drawer} className={`ws-drawer${open ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label={skill ? `Chat with Pip about ${skill.name}` : 'Chat with Pip'} aria-hidden={!open} inert={!open}>
-   <HelperHeader title="Pip" onClose={onClose} closeRef={close}/>
-   {skill && <HelperStatus><strong>{skill.name}</strong> · {levelText(skill.level, skill.target)}</HelperStatus>}
-   {skill && <Conversation key={skill.key} {...props} skill={skill}/>}
-  </aside>
- </>;
+ if (!skill) return null;
+ return <div className="side-chat side-chat-dock helper-open">
+  <section ref={drawer} className="adviser-conversation" aria-label={`Chat with Pip about ${skill.name}`}>
+   <SideChatHeader context={props.mode === 'build' ? 'Practice' : 'Skill rating'} note="Ask why, or tell me what you know. Everything you add stays yours to change." onClose={onClose} closeRef={close}/>
+   <SideChatStatus><strong>{skill.name}</strong> · {levelText(skill.level, skill.target)}</SideChatStatus>
+   <Conversation key={skill.key} {...props} skill={skill}/>
+  </section>
+ </div>;
 }
 
 function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged }: Props & { skill: TalkSkill }) {
@@ -103,7 +103,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
  async function share(what: string, again = false) {
   if (!token || busy) return;
   if (!again) push('me', what);
-  setDraft(''); setReplies(all => all.filter(reply => !reply.retry)); setBusy(true); push('wait', 'Thinking…');
+  setDraft(''); setReplies(all => all.filter(reply => !reply.retry)); setBusy(true); push('wait', THINKING);
   const signal = lifetime.current.signal;
   let answer: SkillChatReply;
   try {
@@ -194,33 +194,29 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   } finally { if (!signal.aborted) setBusy(false); }
  }
 
- function submit(event: FormEvent) {
-  event.preventDefault();
+ function send() {
   const value = draft.trim();
   if (value && !busy) void share(value);
  }
  return <>
-  <div className="ws-msgs" ref={list} role="log" aria-label="Messages with Pip">
-   <div className="pip-incoming"><PipAvatar />
-   <HelperOpening title={skill.level == null ? `Why isn’t ${skill.name} rated?` : `Why is ${skill.name} ${skill.estimated ? 'estimated at' : 'rated'} ${formatLevel(skill.level)} out of 10?`}>
+  <div className="adviser-messages" ref={list} role="log" aria-label="Messages with Pip">
+   <SideChatMessage from="pip" className="adviser-opening-turn"><div className="adviser-opening">
+    <h3>{skill.level == null ? `Why isn’t ${skill.name} rated?` : `Why is ${skill.name} ${skill.estimated ? 'estimated at' : 'rated'} ${formatLevel(skill.level)} out of 10?`}</h3>
     <p>{ratingReason(skill)}{skill.target != null ? ` Target: ${formatLevel(skill.target)}.` : ''}</p>
     <NextStepNote step={skill.nextStep} points={skill.practicePoints}/>
     <p><b>Ask me why</b>, or explain what you understand about {skill.name} in your own words.</p>
-   </HelperOpening></div>
-   {past === null && <div className="ws-m result" role="status"><span className="ws-spin" aria-hidden="true"/>Loading your conversation…</div>}
-   {[...(past ?? []), ...messages].map(message => message.kind === 'result'
-    ? <div key={message.id} className="ws-m result">{message.body}</div>
-    : message.kind === 'wait' ? <div key={message.id} className="pip-incoming"><PipAvatar /><div className="ws-m elo" role="status"><span className="visually-hidden">Pip: </span>{message.body}</div></div>
-    : message.kind === 'elo' ? <div key={message.id} className="pip-incoming"><PipAvatar /><div className="ws-m elo"><span className="visually-hidden">Pip: </span>{message.body}</div></div>
-    : <div key={message.id} className={`ws-m ${message.kind}`} role={message.kind === 'alert' ? 'alert' : undefined}>{message.kind === 'me' && <span className="visually-hidden">You: </span>}{message.body}</div>)}
+   </div></SideChatMessage>
+   {past === null && <p className="side-chat-note" role="status">Loading your conversation…</p>}
+   {[...(past ?? []), ...messages].map(message => message.kind === 'result' ? <p key={message.id} className="side-chat-note">{message.body}</p>
+    : message.kind === 'alert' ? <p key={message.id} className="side-chat-note alert" role="alert">{message.body}</p>
+    : message.kind === 'task' ? <div key={message.id} className="side-chat-task">{message.body}</div>
+    : message.kind === 'wait' ? (message.body === THINKING ? <SideChatThinking key={message.id}/> : <SideChatMessage key={message.id} from="pip" status>{message.body}</SideChatMessage>)
+    : <SideChatMessage key={message.id} from={message.kind === 'elo' ? 'pip' : 'you'}>{message.body}</SideChatMessage>)}
+   {!!replies.length && <div className="adviser-starters side-chat-replies">{replies.map(reply => reply.href
+    ? <Link key={reply.label} className={reply.solid ? 'solid' : undefined} href={reply.href}>{reply.label}</Link>
+    : <button key={reply.label} type="button" className={reply.solid ? 'solid' : undefined} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</div>}
   </div>
-  {!!replies.length && <div className="ws-replies">{replies.map(reply => reply.href
-   ? <Link key={reply.label} className={`ws-reply${reply.solid ? ' solid' : ''}`} href={reply.href}>{reply.label}</Link>
-   : <button key={reply.label} type="button" className={`ws-reply${reply.solid ? ' solid' : ''}`} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</div>}
-  <form className="ws-composer" onSubmit={submit}>
-   <HelperComposer hint="Everything you add stays yours to change." canSend={!!draft.trim() && !busy}>
-    <textarea ref={input} rows={3} maxLength={1800} value={draft} disabled={busy} aria-label="Your message" placeholder="Message Pip…" onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
-   </HelperComposer>
-  </form>
+  <SideChatComposer id={`skill-chat-${skill.key}`} label="Your message" value={draft} onChange={setDraft} onSend={send} canSend={!!draft.trim() && !busy} disabled={busy} maxLength={1800} inputRef={input}
+   placeholder="Message Pip…" hint="Everything you add stays yours to change."/>
  </>;
 }
