@@ -14,6 +14,8 @@ vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>session}));
 vi.mock('@/lib/api/cv',async importOriginal=>{const actual=await importOriginal<typeof import('@/lib/api/cv')>();return {...actual,cvApi:Object.fromEntries(Object.keys(actual.cvApi).map(key=>[key,vi.fn()]))};});
 const emptyConversation:CvConversation={id:'conversation',cv_id:null,revision:1,read_only:false,previous_conversation_id:null,active_question:null,context:null,messages:[],next_before:null,limits:{max_message_chars:4000,max_messages:500}};
 function renderWorkspace(){const view=render(<ResumePreview/>);return view;}
+const named=(id:string,file_name:string)=>({...savedCv(id),file_name});
+async function openCvMenu(){const trigger=await screen.findByRole('button',{name:/Switch CV/});if(trigger.getAttribute('aria-expanded')!=='true')fireEvent.click(trigger);return screen.getByRole('menu',{name:'Saved CVs'});}
 beforeEach(()=>{window.history.replaceState(null,'','/cv');vi.clearAllMocks();vi.mocked(cvApi.skills).mockImplementation(async (_token,_signal,id)=>({...emptySkillList,cv_id:id??null,cv_version:id?1:null}));vi.mocked(cvApi.select).mockImplementation(async body=>({cv_id:body.cv_id,version:body.expected_version+1}));vi.mocked(cvApi.skillsProfile).mockResolvedValue({version:0,status:'empty',saved_at:null,areas:{},entries:[]});vi.mocked(cvApi.openConversation).mockImplementation(async body=>({...emptyConversation,cv_id:body.cv_id}));vi.mocked(cvApi.sendMessage).mockImplementation(async(id)=>({...emptyConversation,id,revision:2,active_question:{id:'start',item_id:'work',title:'Work',question:'Tell me about your experience.'}}));session.token='synthetic-session';session.account={id:'owner-a'};vi.mocked(cvApi.policy).mockResolvedValue(policy);vi.mocked(cvApi.list).mockResolvedValue({cvs:[],selection:{cv_id:null,version:0}});vi.mocked(cvApi.declarations).mockResolvedValue(emptyDeclarations);vi.mocked(cvApi.questions).mockResolvedValue(clarificationState(savedCv()));vi.mocked(cvApi.get).mockImplementation(async id=>savedCv(id));});
 describe('saved CV workspace',()=>{
  it('shows a practised goal skill when the selected CV has no saved skills', async () => {
@@ -36,10 +38,10 @@ describe('saved CV workspace',()=>{
   }
  });
 
- it('opens the extracted results page from View extracted results and offers no corrections section',async()=>{
+ it('opens the extracted results page from View details and offers no corrections section',async()=>{
   const cv=savedCv('cv-one');vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:cv.id,version:1}});vi.mocked(cvApi.get).mockResolvedValue(cv);
   renderWorkspace();expect(screen.queryByText('CV details and corrections')).toBeNull();
-  fireEvent.click(await screen.findByRole('button',{name:'View extracted results'}));
+  fireEvent.click(await screen.findByRole('button',{name:'View details'}));
   expect(await screen.findByRole('heading',{name:'Extracted results'})).toBeInTheDocument();
   expect(window.location.search).toContain('cv=cv-one');
   fireEvent.click(screen.getByRole('button',{name:'Skills Profile'}));
@@ -47,15 +49,15 @@ describe('saved CV workspace',()=>{
   expect(window.location.search).not.toContain('cv=');
  });
  it('deletes the confirmed selected CV and clears its review while retaining other files and manual capabilities',async()=>{
-  const first=savedCv('cv-one'),second=savedCv('cv-two');let deleted=false;
+  const first=named('cv-one','First.pdf'),second=named('cv-two','Second.pdf');let deleted=false;
   vi.mocked(cvApi.list).mockImplementation(async()=>({cvs:deleted?[second]:[first,second],selection:{cv_id:deleted?null:first.id,version:deleted?2:1}}));
   vi.mocked(cvApi.delete).mockImplementation(async()=>{deleted=true;return {cv_id:first.id,deleted:true,selection:{cv_id:null,version:2}};});
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
   try{
-   renderWorkspace();const row=await screen.findByLabelText('CV cv-one');
-   fireEvent.click(within(row).getByRole('button',{name:'Delete CV'}));
-   await waitFor(()=>expect(screen.queryByLabelText('CV cv-one')).not.toBeInTheDocument());
-   expect(screen.queryByText('Manage saved CVs')).toBeNull();expect(screen.getByLabelText('CV cv-two')).toBeVisible();expect(screen.getByLabelText('Selected CV')).toHaveTextContent('No active CV yet');
+   renderWorkspace();expect(await screen.findByRole('button',{name:/Switch CV/})).toHaveTextContent('First.pdf');
+   fireEvent.click(screen.getByRole('button',{name:'Delete CV'}));
+   await waitFor(()=>expect(screen.queryByText('First.pdf')).not.toBeInTheDocument());
+   expect(screen.queryByText('Manage saved CVs')).toBeNull();expect(screen.getByText('Second.pdf')).toBeVisible();expect(screen.queryByRole('button',{name:/Switch CV/})).toBeNull();expect(screen.getByLabelText('Selected CV')).toHaveTextContent('No active CV yet');
    expect(cvApi.delete).toHaveBeenCalledWith(first.id,expect.objectContaining({expected_version:first.version,mutation_id:expect.any(String)}),'synthetic-session',expect.any(AbortSignal));
    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('CV cv-one'));
    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('next calendar month'));
@@ -64,23 +66,23 @@ describe('saved CV workspace',()=>{
   }finally{confirm.mockRestore();}
  });
  it('does not delete when confirmation is cancelled',async()=>{
-  const cv=savedCv();vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:null,version:0}});
+  const cv=named('cv-only','Only.pdf');vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:null,version:0}});
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
-  try{renderWorkspace();fireEvent.click(within(await screen.findByLabelText(`CV ${cv.id}`)).getByRole('button',{name:'Delete CV'}));expect(cvApi.delete).not.toHaveBeenCalled();expect(screen.getByLabelText(`CV ${cv.id}`)).toBeVisible();}finally{confirm.mockRestore();}
+  try{renderWorkspace();fireEvent.click(await screen.findByRole('button',{name:'Delete CV'}));expect(cvApi.delete).not.toHaveBeenCalled();expect(screen.getByText('Only.pdf')).toBeVisible();}finally{confirm.mockRestore();}
  });
  it('retains a deletion request identity after an interrupted response',async()=>{
   const cv=savedCv();let deleted=false;
   vi.mocked(cvApi.list).mockImplementation(async()=>({cvs:deleted?[]:[cv],selection:{cv_id:deleted?null:cv.id,version:deleted?2:1}}));
   vi.mocked(cvApi.delete).mockRejectedValueOnce(new Error('Deletion response interrupted.')).mockImplementationOnce(async()=>{deleted=true;return {cv_id:cv.id,deleted:true,selection:{cv_id:null,version:0}};});
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
-  try{renderWorkspace();fireEvent.click(within(await screen.findByLabelText(`CV ${cv.id}`)).getByRole('button',{name:'Delete CV'}));await screen.findByRole('alert');fireEvent.click(within(screen.getByLabelText(`CV ${cv.id}`)).getByRole('button',{name:'Delete CV'}));await waitFor(()=>expect(cvApi.delete).toHaveBeenCalledTimes(2));expect(vi.mocked(cvApi.delete).mock.calls[0][1]).toEqual(vi.mocked(cvApi.delete).mock.calls[1][1]);await screen.findByRole('heading',{name:'Upload your CV'});}finally{confirm.mockRestore();}
+  try{renderWorkspace();fireEvent.click(await screen.findByRole('button',{name:'Delete CV'}));await screen.findByRole('alert');fireEvent.click(screen.getByRole('button',{name:'Delete CV'}));await waitFor(()=>expect(cvApi.delete).toHaveBeenCalledTimes(2));expect(vi.mocked(cvApi.delete).mock.calls[0][1]).toEqual(vi.mocked(cvApi.delete).mock.calls[1][1]);}finally{confirm.mockRestore();}
  });
  it('refreshes a stale CV before another confirmed deletion attempt',async()=>{
   const cv=savedCv();let changed=false;
   vi.mocked(cvApi.list).mockImplementation(async()=>({cvs:[{...cv,version:changed?cv.version+1:cv.version}],selection:{cv_id:cv.id,version:1}}));
   vi.mocked(cvApi.delete).mockImplementation(async()=>{changed=true;throw new CvApiError('This CV changed; review it again.',409);});
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
-  try{renderWorkspace();fireEvent.click(within(await screen.findByLabelText(`CV ${cv.id}`)).getByRole('button',{name:'Delete CV'}));await screen.findByRole('alert');await waitFor(()=>expect(within(screen.getByLabelText(`CV ${cv.id}`)).getByRole('button',{name:'Delete CV'})).toBeEnabled());fireEvent.click(within(screen.getByLabelText(`CV ${cv.id}`)).getByRole('button',{name:'Delete CV'}));await waitFor(()=>expect(cvApi.delete).toHaveBeenCalledTimes(2));expect(vi.mocked(cvApi.delete).mock.calls[1][1].expected_version).toBe(cv.version+1);}finally{confirm.mockRestore();}
+  try{renderWorkspace();fireEvent.click(await screen.findByRole('button',{name:'Delete CV'}));await screen.findByRole('alert');await waitFor(()=>expect(screen.getByRole('button',{name:'Delete CV'})).toBeEnabled());fireEvent.click(screen.getByRole('button',{name:'Delete CV'}));await waitFor(()=>expect(cvApi.delete).toHaveBeenCalledTimes(2));expect(vi.mocked(cvApi.delete).mock.calls[1][1].expected_version).toBe(cv.version+1);}finally{confirm.mockRestore();}
  });
  it('opens a selected CV outside page one and keeps loaded pages and drafts through retry and refresh',async()=>{
   const recent=savedCv('recent-cv'),older=savedCv('older-cv');recent.file_name='recent.pdf';recent.status='failed';older.file_name='selected-older.pdf';let fail=true;
@@ -92,67 +94,71 @@ describe('saved CV workspace',()=>{
   vi.mocked(cvApi.get).mockImplementation(async id=>id===older.id?older:recent);
   vi.mocked(cvApi.questions).mockImplementation(async()=>clarificationState(older));
   renderWorkspace();await waitFor(()=>expect(screen.getByLabelText('Selected CV')).toHaveTextContent('selected-older.pdf'));
-  expect(screen.queryByLabelText('CV older-cv')).not.toBeInTheDocument();expect(cvApi.get).toHaveBeenCalledWith(older.id,'synthetic-session',expect.any(AbortSignal));
+  expect(cvApi.get).toHaveBeenCalledWith(older.id,'synthetic-session',expect.any(AbortSignal));
   fireEvent.click(screen.getByRole('button',{name:/Build through chat|Add skills by chat/}));const input=await screen.findByRole('textbox',{name:'Message Pip'});await waitFor(()=>expect(input).toBeEnabled());fireEvent.change(input,{target:{value:'A draft while browsing.'}});fireEvent.click(screen.getByRole('button',{name:'Back to Skills Profile'}));
-  fireEvent.click(screen.getByRole('button',{name:'Show more saved CVs'}));expect(await screen.findByRole('alert')).toHaveTextContent('Page connection interrupted.');expect(screen.getByLabelText('CV recent-cv')).toBeVisible();
-  fireEvent.click(screen.getByRole('button',{name:'Show more saved CVs'}));await screen.findByLabelText('CV older-cv');expect(screen.getAllByLabelText('CV recent-cv')).toHaveLength(1);expect(screen.queryByRole('button',{name:'Show more saved CVs'})).not.toBeInTheDocument();
+  let menu=await openCvMenu();expect(within(menu).getByRole('menuitemradio',{name:/selected-older\.pdf/})).toBeChecked();fireEvent.click(within(menu).getByRole('menuitem',{name:'Show more saved CVs'}));expect(await screen.findByRole('alert')).toHaveTextContent('Page connection interrupted.');expect(within(menu).getByRole('menuitemradio',{name:/recent\.pdf/})).toBeVisible();
+  fireEvent.click(within(menu).getByRole('menuitem',{name:'Show more saved CVs'}));await waitFor(()=>expect(within(menu).queryByRole('menuitem',{name:'Show more saved CVs'})).not.toBeInTheDocument());expect(within(menu).getAllByRole('menuitemradio',{name:/recent\.pdf/})).toHaveLength(1);expect(within(menu).getAllByRole('menuitemradio',{name:/selected-older\.pdf/})).toHaveLength(1);
   fireEvent(window,new Event('focus'));await waitFor(()=>expect(cvApi.list).toHaveBeenCalledTimes(5));
-  expect(screen.getByLabelText('CV older-cv')).toBeVisible();expect(input).toHaveValue('A draft while browsing.');expect(cvApi.select).not.toHaveBeenCalled();
+  menu=await openCvMenu();expect(within(menu).getByRole('menuitemradio',{name:/selected-older\.pdf/})).toBeVisible();expect(input).toHaveValue('A draft while browsing.');expect(cvApi.select).not.toHaveBeenCalled();
  });
- it('opens Chat to edit as the full-page CV review chat, not a chat docked under the profile',async()=>{
+ it('has no Chat to edit button and opens the full-page CV review from Refine CV',async()=>{
   const cv={...savedCv('cv-one'),profile_reviewed_effective_version:1};vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:cv.id,version:1}});vi.mocked(cvApi.get).mockResolvedValue(cv);
   const view=renderWorkspace();
-  fireEvent.click(await screen.findByRole('button',{name:'Chat to edit'}));
+  const panel=await screen.findByRole('region',{name:'Your CV'});
+  expect(screen.queryByRole('button',{name:'Chat to edit'})).toBeNull();
+  expect(screen.queryByRole('button',{name:/Switch CV/})).toBeNull();
+  fireEvent.click(within(panel).getByRole('button',{name:'Refine CV'}));
   await waitFor(()=>expect(view.container.querySelector('.cv-workspace')).toHaveClass('cv-review-screen'));
   expect(window.location.search).toContain('review=cv-one');
-  expect(screen.queryByRole('button',{name:'Chat to edit'})).toBeNull();
   fireEvent.click(await screen.findByRole('button',{name:/review later/i}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Chat to edit'})).toBeVisible());
-  fireEvent.click(within(screen.getByRole('region',{name:'Your CV'})).getByRole('button',{name:'Refine CV'}));
-  await waitFor(()=>expect(view.container.querySelector('.cv-workspace')).toHaveClass('cv-review-screen'));
+  await waitFor(()=>expect(screen.getByRole('region',{name:'Your CV'})).toBeVisible());
+  expect(screen.queryByRole('button',{name:'Chat to edit'})).toBeNull();
  });
  it('ignores a delayed older page after a new saved-status refresh',async()=>{
-  const recent=savedCv('recent-cv'),obsolete=savedCv('obsolete-page-cv');let resolve!:(value:CvList)=>void;
+  const recent=savedCv('recent-cv'),obsolete=named('obsolete-page-cv','Obsolete.pdf');let resolve!:(value:CvList)=>void;
   vi.mocked(cvApi.list).mockImplementation(async(_token,_signal,cursor)=>cursor?new Promise(done=>resolve=done):{cvs:[recent],selection:{cv_id:recent.id,version:1},next_cursor:'older-page'});
-  renderWorkspace();fireEvent.click(await screen.findByRole('button',{name:'Show more saved CVs'}));await waitFor(()=>expect(cvApi.list).toHaveBeenCalledTimes(2));
+  renderWorkspace();fireEvent.click(within(await openCvMenu()).getByRole('menuitem',{name:'Show more saved CVs'}));await waitFor(()=>expect(cvApi.list).toHaveBeenCalledTimes(2));
   fireEvent(window,new Event('focus'));await waitFor(()=>expect(cvApi.list).toHaveBeenCalledTimes(3));
   await act(async()=>resolve({cvs:[obsolete],selection:{cv_id:null,version:0},next_cursor:null}));
-  expect(screen.queryByLabelText('CV obsolete-page-cv')).not.toBeInTheDocument();expect(screen.getByRole('button',{name:'Show more saved CVs'})).toBeEnabled();
+  expect(screen.queryByText('Obsolete.pdf')).not.toBeInTheDocument();await waitFor(()=>expect(within(screen.getByRole('menu',{name:'Saved CVs'})).getByRole('menuitem',{name:'Show more saved CVs'})).toBeEnabled());
  });
  it('turns the upload panel into a clear selected state once a file is chosen',async()=>{renderWorkspace();expect(await screen.findByRole('heading',{name:'Upload your CV'})).toBeVisible();fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['text'],'my-resume.pdf')]}});expect(screen.getByRole('heading',{name:'CV selected'})).toBeVisible();expect(screen.getByText('my-resume.pdf')).toBeVisible();expect(screen.queryByRole('heading',{name:'Upload your CV'})).toBeNull();});
- it('keeps the selected CV when upload creation timestamps are equal',async()=>{const first=savedCv('cv-one'),selected=savedCv('cv-two');vi.mocked(cvApi.list).mockResolvedValue({cvs:[first,selected],selection:{cv_id:selected.id,version:4}});renderWorkspace();await waitFor(()=>expect(within(screen.getByLabelText('CV cv-two')).getByText('Active CV')).toBeVisible());await waitFor(()=>expect(document.querySelector('.cv-workspace')).toHaveAttribute('aria-busy','false'));expect(cvApi.select).not.toHaveBeenCalled();});
+ it('keeps the selected CV when upload creation timestamps are equal',async()=>{const first=named('cv-one','First.pdf'),selected=named('cv-two','Selected.pdf');vi.mocked(cvApi.list).mockResolvedValue({cvs:[first,selected],selection:{cv_id:selected.id,version:4}});renderWorkspace();await waitFor(()=>expect(screen.getByRole('button',{name:/Switch CV/})).toHaveTextContent('Selected.pdfActive'));await waitFor(()=>expect(document.querySelector('.cv-workspace')).toHaveAttribute('aria-busy','false'));expect(cvApi.select).not.toHaveBeenCalled();});
  it('keeps the older active CV returned by the service when a newer CV is ready', async () => {
-  const older = {...savedCv('older-cv'), created_at:'2026-01-01T00:00:00Z'};
-  const newer = {...savedCv('newer-cv'), created_at:'2026-02-01T00:00:00Z'};
+  const older = {...named('older-cv','Older.pdf'), created_at:'2026-01-01T00:00:00Z'};
+  const newer = {...named('newer-cv','Newer.pdf'), created_at:'2026-02-01T00:00:00Z'};
   vi.mocked(cvApi.list).mockResolvedValue({cvs:[older,newer],selection:{cv_id:older.id,version:4}});
   renderWorkspace();
-  await waitFor(() => expect(within(screen.getByLabelText('CV older-cv')).getByText('Active CV')).toBeVisible());
-  expect(within(screen.getByLabelText('CV newer-cv')).getByRole('button',{name:'Make active'})).toBeEnabled();
+  await waitFor(() => expect(screen.getByRole('button',{name:/Switch CV/})).toHaveTextContent('Older.pdfActive'));
+  const menu = await openCvMenu();
+  expect(within(menu).getByRole('menuitemradio',{name:/Older\.pdf.*Active/})).toBeChecked();
+  expect(within(menu).getByRole('menuitem',{name:'Make active: Newer.pdf'})).toBeEnabled();
+  expect(within(menu).queryByRole('menuitem',{name:'Make active: Older.pdf'})).toBeNull();
   expect(cvApi.select).not.toHaveBeenCalled();
  });
  it('shows policy limits and rejects unsupported or oversized files before uploading',async()=>{renderWorkspace();const input=await screen.findByLabelText('CV document');fireEvent.change(input,{target:{files:[new File(['text'],'resume.txt')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));expect(await screen.findByRole('alert')).toHaveTextContent('PDF or DOCX');fireEvent.change(input,{target:{files:[new File([new Uint8Array(policy.max_file_bytes+1)],'resume.pdf')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));expect(screen.getByRole('alert')).toHaveTextContent('10 MiB');expect(cvApi.upload).not.toHaveBeenCalled();});
  it('blocks a Premium upload once the saved CV limit is reached',async()=>{session.account.account_type='premium';vi.mocked(cvApi.policy).mockResolvedValue({...policy,max_saved_cvs:3,max_stored_original_bytes:104857600});vi.mocked(cvApi.list).mockResolvedValue({cvs:[savedCv('cv-1'),savedCv('cv-2'),savedCv('cv-3')],selection:{cv_id:'cv-1',version:1}});renderWorkspace();expect(await screen.findByText(/saved 3 of 3 CVs/)).toBeVisible();fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['%PDF'],'resume.pdf')]}});expect(screen.getByRole('button',{name:'Analyse CV'})).toBeDisabled();expect(cvApi.upload).not.toHaveBeenCalled();});
  it('accepts exactly the policy limit and retains a request identity after an interrupted upload',async()=>{vi.mocked(cvApi.upload).mockRejectedValue(new Error('Connection interrupted.'));renderWorkspace();fireEvent.change(await screen.findByLabelText('CV document'),{target:{files:[new File([new Uint8Array(policy.max_file_bytes)],'resume.pdf')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));await screen.findByRole('alert');fireEvent.click(screen.getByRole('button',{name:'Retry upload'}));await waitFor(()=>expect(cvApi.upload).toHaveBeenCalledTimes(2));expect(vi.mocked(cvApi.upload).mock.calls[0][0].get('mutation_id')).toBe(vi.mocked(cvApi.upload).mock.calls[1][0].get('mutation_id'));expect(cvApi.select).not.toHaveBeenCalled();});
- it('distinguishes identical filenames and preserves selection on a new upload',async()=>{const first=savedCv('cv-one'),second=savedCv('cv-two');vi.mocked(cvApi.list).mockResolvedValue({cvs:[first,second],selection:{cv_id:first.id,version:3}});vi.mocked(cvApi.upload).mockResolvedValue(second);renderWorkspace();await screen.findByLabelText('CV cv-one');expect(within(screen.getByLabelText('CV cv-one')).getByText('Active CV')).toBeVisible();expect(within(screen.getByLabelText('CV cv-one')).queryByRole('button',{name:'Make active'})).not.toBeInTheDocument();expect(within(screen.getByLabelText('CV cv-two')).getByRole('button',{name:'Make active'})).toBeEnabled();fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));await waitFor(()=>expect(cvApi.upload).toHaveBeenCalled());expect(cvApi.select).not.toHaveBeenCalled();fireEvent.click(await screen.findByRole('button',{name:'Save and review later'}));expect(within(screen.getByLabelText('CV cv-one')).getByText('Active CV')).toBeVisible();});
+ it('distinguishes identical filenames and preserves selection on a new upload',async()=>{const first=savedCv('cv-one'),second={...savedCv('cv-two'),created_at:'2026-10-26T00:00:00Z'};vi.mocked(cvApi.list).mockResolvedValue({cvs:[first,second],selection:{cv_id:first.id,version:3}});vi.mocked(cvApi.upload).mockResolvedValue(second);renderWorkspace();let menu=await openCvMenu();expect(within(menu).getByRole('menuitemradio',{name:/resume\.pdf.*25 Oct.*Active/})).toBeChecked();expect(within(menu).getByRole('menuitemradio',{name:/resume\.pdf.*26 Oct/})).not.toBeChecked();expect(within(menu).getAllByRole('menuitem',{name:'Make active: resume.pdf'})).toHaveLength(1);fireEvent.keyDown(menu,{key:'Escape'});fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));await waitFor(()=>expect(cvApi.upload).toHaveBeenCalled());expect(cvApi.select).not.toHaveBeenCalled();fireEvent.click(await screen.findByRole('button',{name:'Save and review later'}));menu=await openCvMenu();expect(within(menu).getByRole('menuitemradio',{name:/25 Oct.*Active/})).toBeInTheDocument();expect(within(menu).getAllByRole('menuitem',{name:'Make active: resume.pdf'})).toHaveLength(1);});
  it('keeps an unsent chat draft and avoids upload when discard confirmation is cancelled',async()=>{
   const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
   try{window.history.replaceState(null,'','/cv?review=manual');renderWorkspace();const input=await screen.findByRole('textbox',{name:'Message Pip'});await waitFor(()=>expect(input).toBeEnabled());fireEvent.change(input,{target:{value:'My unsent experience.'}});fireEvent.click(screen.getByRole('button',{name:'Back to Skills Profile'}));fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));expect(confirm).toHaveBeenCalledWith('Upload this CV and discard unsaved CV or capability drafts?');expect(cvApi.upload).not.toHaveBeenCalled();expect(input).toHaveValue('My unsent experience.');expect(cvApi.openConversation).toHaveBeenCalledTimes(1);}finally{confirm.mockRestore();}
  });
  it('keeps draft discard protection while viewing chat history and restores the draft after cancelling navigation',async()=>{
-  const first=savedCv('cv-one'),second=savedCv('cv-two'),current={...emptyConversation,cv_id:first.id,previous_conversation_id:'older-chat',active_question:{id:'existing',item_id:first.items[0].id,title:'Existing topic',question:'What did you do?'}};
+  const first=named('cv-one','First.pdf'),second=named('cv-two','Second.pdf'),current={...emptyConversation,cv_id:first.id,previous_conversation_id:'older-chat',active_question:{id:'existing',item_id:first.items[0].id,title:'Existing topic',question:'What did you do?'}};
   vi.mocked(cvApi.list).mockResolvedValue({cvs:[first,second],selection:{cv_id:first.id,version:1}});
   vi.mocked(cvApi.openConversation).mockResolvedValue(current);
   vi.mocked(cvApi.conversation).mockImplementation(async id=>id==='older-chat'?{...emptyConversation,id,cv_id:first.id,read_only:true}:current);
   const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true).mockReturnValue(false);
   try{
-   renderWorkspace();fireEvent.click(within(await screen.findByLabelText('CV cv-one')).getByRole('button',{name:'Review CV'}));const input=await screen.findByRole('textbox',{name:'Message Pip'});await waitFor(()=>expect(input).toBeEnabled());
+   renderWorkspace();expect(await screen.findByRole('button',{name:/Switch CV/})).toHaveTextContent('First.pdf');fireEvent.click(screen.getByRole('button',{name:'Review CV'}));const input=await screen.findByRole('textbox',{name:'Message Pip'});await waitFor(()=>expect(input).toBeEnabled());
    fireEvent.change(input,{target:{value:'My unsent experience.'}});fireEvent.click(screen.getByRole('button',{name:'Previous conversation'}));
    await screen.findByRole('button',{name:'Return to current conversation'});expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
    fireEvent.click(screen.getByRole('button',{name:'Save and review later'}));
    expect(screen.getByRole('region',{name:'CV conversation'})).toBeVisible();
    fireEvent.click(screen.getByRole('button',{name:'Save and review later'}));
-   fireEvent.click(within(screen.getByLabelText('CV cv-two')).getByRole('button',{name:'Review CV'}));
-   fireEvent.click(within(screen.getByLabelText('CV cv-one')).getByRole('button',{name:'Review CV'}));
+   fireEvent.click(within(await openCvMenu()).getByRole('menuitemradio',{name:/Second\.pdf/}));fireEvent.click(screen.getByRole('button',{name:'Review CV'}));
+   fireEvent.click(within(await openCvMenu()).getByRole('menuitemradio',{name:/First\.pdf/}));fireEvent.click(screen.getByRole('button',{name:'Review CV'}));
    expect(confirm).toHaveBeenCalledTimes(3);
    expect(within(screen.getByRole('region',{name:'CV conversation'})).queryByRole('link',{name:'Open Career Goal'})).not.toBeInTheDocument();
    expect(cvApi.openConversation).toHaveBeenCalledTimes(1);
@@ -221,20 +227,20 @@ it('opens the uploaded CV review immediately and starts questions only when extr
  await waitFor(()=>expect(cvApi.sendMessage).toHaveBeenCalledWith('conversation',expect.objectContaining({command:'review'}),'synthetic-session',expect.any(AbortSignal)));expect(cvApi.select).not.toHaveBeenCalled();
 });
 it('warns before selecting an unreviewed baseline and respects cancellation',async()=>{
- const current={...savedCv('current'),created_at:'2099-01-01T00:00:00Z',profile_reviewed_effective_version:1};current.profile_reviewed_effective_version=current.effective_version;const source={...savedCv('unreviewed'),created_at:'2000-01-01T00:00:00Z'};vi.mocked(cvApi.list).mockResolvedValue({cvs:[current,source],selection:{cv_id:current.id,version:1}});vi.mocked(cvApi.select).mockResolvedValue({cv_id:source.id,version:2});
+ const current={...named('current','Current.pdf'),created_at:'2099-01-01T00:00:00Z',profile_reviewed_effective_version:1};current.profile_reviewed_effective_version=current.effective_version;const source={...named('unreviewed','Unreviewed.pdf'),created_at:'2000-01-01T00:00:00Z'};vi.mocked(cvApi.list).mockResolvedValue({cvs:[current,source],selection:{cv_id:current.id,version:1}});vi.mocked(cvApi.select).mockResolvedValue({cv_id:source.id,version:2});
  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
- try{renderWorkspace();const button=within(await screen.findByLabelText(`CV ${source.id}`)).getByRole('button',{name:'Make active'});fireEvent.click(button);expect(confirm).toHaveBeenCalledWith(expect.stringContaining('If any roles or responsibilities are not clearly stated in your CV details'));expect(cvApi.select).not.toHaveBeenCalled();fireEvent.click(button);await waitFor(()=>expect(cvApi.select).toHaveBeenCalledTimes(1));}finally{confirm.mockRestore();}
+ try{renderWorkspace();fireEvent.click(within(await openCvMenu()).getByRole('menuitem',{name:'Make active: Unreviewed.pdf'}));expect(confirm).toHaveBeenCalledWith(expect.stringContaining('If any roles or responsibilities are not clearly stated in your CV details'));expect(cvApi.select).not.toHaveBeenCalled();fireEvent.click(within(await openCvMenu()).getByRole('menuitem',{name:'Make active: Unreviewed.pdf'}));await waitFor(()=>expect(cvApi.select).toHaveBeenCalledTimes(1));}finally{confirm.mockRestore();}
 });
 it('selects a currently reviewed baseline without a warning',async()=>{
  const source={...savedCv('reviewed'),profile_reviewed_effective_version:1};source.profile_reviewed_effective_version=source.effective_version;
  vi.mocked(cvApi.list).mockResolvedValue({cvs:[source],selection:{cv_id:null,version:1}});vi.mocked(cvApi.select).mockResolvedValue({cv_id:source.id,version:2});
  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
- try{renderWorkspace();fireEvent.click(within(await screen.findByLabelText(`CV ${source.id}`)).getByRole('button',{name:'Make active'}));await waitFor(()=>expect(cvApi.select).toHaveBeenCalled());expect(confirm).not.toHaveBeenCalled();}finally{confirm.mockRestore();}
+ try{renderWorkspace();fireEvent.click(await screen.findByRole('button',{name:'Make active'}));await waitFor(()=>expect(cvApi.select).toHaveBeenCalled());expect(confirm).not.toHaveBeenCalled();}finally{confirm.mockRestore();}
 });
 it('warns again when a saved review belongs to an older effective CV version',async()=>{
- const current={...savedCv('current'),created_at:'2099-01-01T00:00:00Z',profile_reviewed_effective_version:1};current.profile_reviewed_effective_version=current.effective_version;const source={...savedCv('changed'),created_at:'2000-01-01T00:00:00Z',effective_version:3,profile_reviewed_effective_version:2};vi.mocked(cvApi.list).mockResolvedValue({cvs:[current,source],selection:{cv_id:current.id,version:1}});
+ const current={...named('current','Current.pdf'),created_at:'2099-01-01T00:00:00Z',profile_reviewed_effective_version:1};current.profile_reviewed_effective_version=current.effective_version;const source={...named('changed','Changed.pdf'),created_at:'2000-01-01T00:00:00Z',effective_version:3,profile_reviewed_effective_version:2};vi.mocked(cvApi.list).mockResolvedValue({cvs:[current,source],selection:{cv_id:current.id,version:1}});
  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
- try{renderWorkspace();fireEvent.click(within(await screen.findByLabelText(`CV ${source.id}`)).getByRole('button',{name:'Make active'}));expect(confirm).toHaveBeenCalledTimes(1);expect(cvApi.select).not.toHaveBeenCalled();}finally{confirm.mockRestore();}
+ try{renderWorkspace();fireEvent.click(within(await openCvMenu()).getByRole('menuitem',{name:'Make active: Changed.pdf'}));expect(confirm).toHaveBeenCalledTimes(1);expect(cvApi.select).not.toHaveBeenCalled();}finally{confirm.mockRestore();}
 });
 
 it('does not start an interview in a hidden review after processing finishes',async()=>{
@@ -249,7 +255,7 @@ it('does not start an interview in a hidden review after processing finishes',as
  complete=true;
  await waitFor(()=>expect(cvApi.openConversation).toHaveBeenCalled(),{timeout:5000});
  expect(cvApi.sendMessage).not.toHaveBeenCalled();
- fireEvent.click(within(screen.getByRole('article',{name:`CV ${source.id}`})).getByRole('button',{name:'Review CV'}));
+ fireEvent.click(within(screen.getByRole('region',{name:'Saved CVs'})).getByRole('button',{name:'Review CV'}));
  await waitFor(()=>expect(cvApi.sendMessage).toHaveBeenCalledWith('conversation',expect.objectContaining({command:'review'}),'synthetic-session',expect.any(AbortSignal)));
 });
 
@@ -265,7 +271,9 @@ it('reopens the exact older CV and checks its current question before accepting 
  vi.mocked(cvApi.conversation).mockImplementationOnce(async()=>new Promise(resolve=>{refresh=resolve;}));
  renderWorkspace();
  expect(await screen.findByRole('button',{name:/(Continue|Start) review/})).toBeVisible();
- fireEvent.click(within(screen.getByRole('article',{name:`CV ${older.id}`})).getByRole('button',{name:'Review CV'}));
+ fireEvent.click(within(await openCvMenu()).getByRole('menuitemradio',{name:/Earlier review\.pdf/}));
+ expect(screen.getByRole('button',{name:/Switch CV/})).toHaveTextContent('Earlier review.pdf');
+ fireEvent.click(within(screen.getByRole('region',{name:'Saved CVs'})).getByRole('button',{name:'Review CV'}));
  await screen.findByText(question.question);
  fireEvent.click(screen.getByRole('button',{name:'Save and review later'}));
  expect(screen.getByLabelText('Selected CV')).toHaveTextContent(recent.file_name);
@@ -290,7 +298,7 @@ it.each([false,true])('keeps the answer draft and any retry identity during repr
  vi.mocked(cvApi.get).mockImplementation(async()=>({...source,status:processing?'processing':'ready'}));
  vi.mocked(cvApi.openConversation).mockResolvedValue(current);
  vi.mocked(cvApi.conversation).mockResolvedValue(current);
- renderWorkspace();fireEvent.click(within(await screen.findByRole('article',{name:`CV ${source.id}`})).getByRole('button',{name:'Review CV'}));
+ renderWorkspace();fireEvent.click(within(await screen.findByRole('region',{name:'Saved CVs'})).getByRole('button',{name:'Review CV'}));
  const input=await screen.findByRole('textbox',{name:'Message Pip'});await waitFor(()=>expect(input).toBeEnabled());
  fireEvent.change(input,{target:{value:'I wrote the import script.'}});
  if(interrupted){

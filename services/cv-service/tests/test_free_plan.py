@@ -99,3 +99,47 @@ def test_free_upload_renews_at_midnight_in_singapore(harness, monkeypatch):
     clock[0] += 1
     assert upload(client).status_code == 202
     assert upload(client).status_code == 429
+
+
+def allowance(client):
+    response = client.get('/api/v1/cv/policy')
+    assert response.status_code == 200, response.text
+    return response.json()['upload_allowance']
+
+
+def test_policy_reports_the_free_monthly_upload_allowance(harness, monkeypatch):
+    from datetime import datetime, timezone
+
+    client, _, _, _, profile = harness
+    profile.account_type = 'free'
+    monkeypatch.setattr('app.domain.service.now', lambda: datetime(2030, 3, 15, 4, tzinfo=timezone.utc).timestamp())
+    assert allowance(client) == {'monthly_limit': 1, 'used': 0, 'resets_at': '2030-03-31T16:00:00Z'}
+    assert upload(client).status_code == 202
+    assert allowance(client) == {'monthly_limit': 1, 'used': 1, 'resets_at': '2030-03-31T16:00:00Z'}
+
+
+def test_policy_allowance_resets_with_the_singapore_month(harness, monkeypatch):
+    from datetime import datetime, timezone
+
+    client, _, _, _, profile = harness
+    profile.account_type = 'free'
+    clock = [datetime(2030, 12, 31, 15, 59, 59, tzinfo=timezone.utc).timestamp()]
+    monkeypatch.setattr('app.domain.service.now', lambda: clock[0])
+    assert upload(client).status_code == 202
+    assert allowance(client) == {'monthly_limit': 1, 'used': 1, 'resets_at': '2030-12-31T16:00:00Z'}
+    clock[0] += 1
+    assert allowance(client) == {'monthly_limit': 1, 'used': 0, 'resets_at': '2031-01-31T16:00:00Z'}
+
+
+def test_policy_counts_a_pending_free_reservation(harness):
+    client, app, _, _, profile = harness
+    profile.account_type = 'free'
+    app.state.service.capacity.reserve('owner-a', str(uuid4()), 10, 'key', 'fingerprint', plan='free')
+    assert allowance(client)['used'] == 1
+
+
+def test_policy_has_no_upload_allowance_for_premium(harness):
+    client, _, _, _, profile = harness
+    profile.account_type = 'premium'
+    assert upload(client).status_code == 202
+    assert allowance(client) is None

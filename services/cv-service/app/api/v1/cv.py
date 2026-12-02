@@ -41,7 +41,8 @@ async def save_profile_review(cv_id: str, mutation: Mutation, request: Request, 
 @router.get('/policy', response_model=Policy)
 async def policy(request: Request, account=Depends(authenticated)):
     return {**request.app.state.settings.policy(), 'max_item_chars': 4000,
-            'extraction_configured': request.app.state.extractor.configured}
+            'extraction_configured': request.app.state.extractor.configured,
+            'upload_allowance': await run_in_threadpool(service(request).upload_allowance, account['id'], account['account_type'])}
 
 
 @router.get('', response_model=CvList)

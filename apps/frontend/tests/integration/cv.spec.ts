@@ -1,4 +1,4 @@
-import { openCvReviewTools } from '../fixtures/cv-ui';
+import { chooseCv, expectActiveCv, openCvMenu, openCvReviewTools } from '../fixtures/cv-ui';
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -40,8 +40,7 @@ test('saved CVs retain corrections, keep the active CV and compose manual inputs
  expect(initialList.cvs.some((cv:{id:string})=>cv.id===cvId)).toBe(true);
  await openCvReviewTools(page);
  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
- const saved = page.getByRole('article', { name: `CV ${cvId}`, exact: true });
- await expect(saved.getByText('Active CV',{exact:true})).toBeVisible();
+ await expectActiveCv(page, cvId);
  await expect.poll(async()=>(await (await account.get('/api/v1/cv')).json()).selection.cv_id).toBe(cvId);
  await page.getByRole('button', { name: 'Edit or remove Team dashboard', exact: true }).click();
  const editor = page.getByRole('form', { name: 'Edit Team dashboard', exact: true });
@@ -105,13 +104,16 @@ test('saved CVs retain corrections, keep the active CV and compose manual inputs
  });
  await page.reload(); await openCvReviewTools(page);
  await expect(page.getByLabel('Selected CV', {exact:true})).toHaveText('Active CV: synthetic-cv.docx');
- await expect(page.getByRole('article', {name:`CV ${cvId}`,exact:true})).toHaveCount(0);
+ await expectActiveCv(page, cvId);
  await expect(page.getByRole('region', {name:'CV review',exact:true})).toContainText(`CV ${cvId} · Source Profile version`);
  await expect(page.getByRole('region', {name:'Projects',exact:true}).locator('.cv-copy')).toHaveText(project.description);
- await page.getByRole('button', {name:'Show more saved CVs',exact:true}).click();
- await expect(page.getByRole('article', {name:`CV ${cvId}`,exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
- await expect(page.getByRole('article', {name:`CV ${cvId}`,exact:true}).getByRole('button', {name:'Make active',exact:true})).toHaveCount(0);
- await expect(page.getByRole('button', {name:'Show more saved CVs',exact:true})).toHaveCount(0);
+ const menu = await openCvMenu(page);
+ await menu.getByRole('menuitem', {name:'Show more saved CVs',exact:true}).click();
+ await expect(menu.getByRole('menuitem', {name:'Show more saved CVs',exact:true})).toHaveCount(0);
+ await expect(menu.locator(`[data-cv-id="${cvId}"]`)).toHaveCount(1);
+ await expect(menu.locator('li').filter({has: page.locator(`[data-cv-id="${cvId}"]`)}).getByRole('menuitem', {name:/^Make active/})).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ await expectActiveCv(page, cvId);
 
  const otherContext = await browser.newContext({ baseURL: process.env.PROFILE_E2E_BASE_URL });
  try {
@@ -127,13 +129,14 @@ test('saved CVs retain corrections, keep the active CV and compose manual inputs
 
  const conversationList = await (await account.get(`/api/v1/cv/conversations?cv_id=${cvId}`)).json();
  page.once('dialog', dialog => dialog.accept());
- await page.getByRole('article', {name:`CV ${cvId}`,exact:true}).getByRole('button', {name:'Delete CV',exact:true}).click();
- await expect(page.getByRole('article', {name:`CV ${cvId}`,exact:true})).toHaveCount(0);
+ await chooseCv(page, cvId);
+ await page.locator('.cv-pick-links').getByRole('button', {name:'Delete CV',exact:true}).click();
+ await expect(page.locator(`.cv-pick[data-shown-cv="${cvId}"]`)).toHaveCount(0);
  await expect(page.getByLabel('Selected CV', {exact:true})).toContainText('No active CV yet.');
  expect((await account.get(`/api/v1/cv/${cvId}`)).status()).toBe(404);
  for (const chat of conversationList.conversations) expect((await account.get(`/api/v1/cv/conversations/${chat.id}`)).status()).toBe(404);
  expect((await (await account.get('/api/v1/profile/capabilities')).json()).declarations).toHaveLength(2);
  await page.reload();await openCvReviewTools(page);
- await expect(page.getByRole('article', {name:`CV ${cvId}`,exact:true})).toHaveCount(0);
+ await expect(page.locator(`.cv-pick[data-shown-cv="${cvId}"]`)).toHaveCount(0);
  await expect(page.getByRole('textbox', {name:'Capability name',exact:true})).toBeEnabled();
 });

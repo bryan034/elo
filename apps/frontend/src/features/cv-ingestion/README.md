@@ -16,7 +16,7 @@ The page reads the merged CV, chat and manual evidence from `GET /api/v1/cv/skil
 `resume-preview.tsx` coordinates the policy, saved CVs, explicit selection and
 recoverable upload/processing states. Upload opens guided review immediately and
 shows progress until the first question is ready. `cv-conversation.tsx` saves the
-conversation for later. **Your CVs** is the one place to switch, make active, rename, delete or review CVs: each row shows its state, review progress, and **Review CV** (**Refine CV** once reviewed). The Skills Profile card only summarises the CV analysed. **View extracted results** opens a read-only results page for that CV (`extracted-results.tsx`): skills by category or by where they came from (CV, added, removed or skipped in review), a detail panel for the selected skill, and the experiences found. **Upload a CV** sits beside a fixed-height **Your CVs** library with a sticky desktop position and an independently scrollable card list. Each card offers a persisted title, Rename with Save/Cancel, Review CV, View extracted results, Make active and Delete CV. Original filenames and source versions remain under File details;
+conversation for later. The **Your CV** panel ("What elo read") is the one place to switch, make active, rename, delete or review CVs. With two or more saved CVs its selector opens a keyboard-accessible menu of saved CVs (upload date and review state, a tick on the CV shown, **Make active** on ready non-active CVs); with one CV it is a plain line. Choosing a non-active CV previews it: the panel summary and **Experience behind your skills** switch to that CV while skills and analysis keep using the active CV until **Make active**. Below the selector sit **View details**, **Review CV** (**Refine CV** once reviewed), **Rename** and **Delete CV**, then experience, skill and goal-coverage counts and short notes on top categories, strongest evidence and goal skills not found. **View details** opens a read-only results page for that CV (`extracted-results.tsx`): skills by category or by where they came from (CV, added, removed or skipped in review), a detail panel for the selected skill, and the experiences found. **Upload a new CV** sits beside it as a compact drop zone; Free accounts see their monthly upload allowance (from `upload_allowance` in `GET /api/v1/cv/policy`) and an **Upgrade to Premium** action that starts Stripe checkout.
 The CV service automatically activates a new CV when its first extraction finishes and no newer CV is ready. The
 active CV is identified separately from the CV currently being
 reviewed, including when filenames repeat. Same-source re-upload sends the original
@@ -152,7 +152,7 @@ Upload your CV / Build through chat remain explicit choices. Upload supports dra
 keyboard file selection. An accepted upload opens the guided review with progress
 and recovery controls. A fresh review starts automatically once extraction is ready
 and the review is open. **Save and review later** also works during processing.
-The named shortcut returns to the same CV. **View extracted results** opens the
+The named shortcut returns to the same CV. **View details** opens the
 classified results without starting a review. Upload leaves the analysis selection explicit.
 
 Manual chat and CV review use `purpose: skills_profile`. Backend field selection,
@@ -184,7 +184,7 @@ The upload panel and CV library share the same desktop row height, while only th
 library contents scroll. On mobile they stack with independent natural/bounded heights.
 After an upload is accepted, `/cv?review=<cv_id>` opens immediately with processing,
 retry and failure states. Processing and guided review survive reload. An older
-review link containing `uploaded=1` also opens guided review. **View extracted results**
+review link containing `uploaded=1` also opens guided review. **View details**
 and the completed review’s **Review profile** action open `/cv?cv=<cv_id>`, which
 restores the results page directly on reload; its back link returns to the Skills Profile.
 

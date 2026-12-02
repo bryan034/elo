@@ -6188,6 +6188,16 @@
           "max_concurrent_model_calls": {
             "type": "integer",
             "title": "Max Concurrent Model Calls"
+          },
+          "upload_allowance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UploadAllowance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6204,7 +6214,8 @@
           "max_description_chars",
           "max_saved_cvs",
           "max_stored_original_bytes",
-          "max_concurrent_model_calls"
+          "max_concurrent_model_calls",
+          "upload_allowance"
         ],
         "title": "Policy"
       },
@@ -7305,6 +7316,30 @@
           "origin"
         ],
         "title": "TargetCondition"
+      },
+      "UploadAllowance": {
+        "properties": {
+          "monthly_limit": {
+            "type": "integer",
+            "title": "Monthly Limit"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resets At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "monthly_limit",
+          "used",
+          "resets_at"
+        ],
+        "title": "UploadAllowance"
       },
       "ValidationIssue": {
         "properties": {
