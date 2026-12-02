@@ -94,31 +94,46 @@ it('keeps the page open and names the failed service when a page reset fails',as
  expect(reload).not.toHaveBeenCalled();
 });
 
-it('loads sample data after resetting every service, in dependency order, and opens the stage page',async()=>{
- const fetch=vi.fn().mockResolvedValue(new Response('{}',{status:200}));vi.stubGlobal('fetch',fetch);
+it('loads the sample CV alone, without resetting, and opens its review',async()=>{
+ const fetch=vi.fn().mockResolvedValue(new Response('{"cv_id":"cv-sample"}',{status:200}));vi.stubGlobal('fetch',fetch);
+ render(<DevTools/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load sample data'}));
+ fireEvent.click(screen.getByRole('button',{name:'Sample CV'}));
+ await waitFor(()=>expect(assign).toHaveBeenCalledWith('/cv?review=cv-sample'));
+ expect(fetch.mock.calls.map(([url])=>url)).toEqual(['/api/v1/cv/dev/sample']);
+});
+
+it.each([
+ ['Sample career goal','career','/career-goal'],
+ ['Sample skill evaluation','assessments','/cv'],
+ ['Sample roadmap','roadmaps','/roadmap'],
+])('%s calls only its own service and opens the page that shows its progress',async(name,prefix,page)=>{
+ const fetch=vi.fn().mockResolvedValue(new Response('{"version":2,"operation":{"id":"op","status":"pending"}}',{status:200}));vi.stubGlobal('fetch',fetch);
  sessionStorage.setItem('elo-career-extraction','{"owner":"synthetic-id"}');
  render(<DevTools/>);
  fireEvent.click(screen.getByRole('button',{name:'Load sample data'}));
- fireEvent.change(screen.getByRole('combobox',{name:'Sample'}),{target:{value:'assessments'}});
- fireEvent.click(screen.getByRole('button',{name:'Load'}));
- await waitFor(()=>expect(assign).toHaveBeenCalledWith('/cv'));
- const urls=fetch.mock.calls.map(([url])=>url as string);
- expect(urls.slice(0,6).sort()).toEqual(['assessments','career','cv','jobs','profile','roadmaps'].map(prefix=>`/api/v1/${prefix}/dev/reset`));
- expect(urls.slice(6)).toEqual(['cv','career','assessments'].map(prefix=>`/api/v1/${prefix}/dev/sample`));
- expect(sessionStorage.getItem('elo-career-extraction')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name}));
+ await waitFor(()=>expect(assign).toHaveBeenCalledWith(page));
+ expect(fetch.mock.calls.map(([url])=>url)).toEqual([`/api/v1/${prefix}/dev/sample`]);
+ expect(sessionStorage.getItem('elo-career-extraction')===null).toBe(prefix==='career');
 });
 
-it('stops at the failed sample stage and shows its reason',async()=>{
- const fetch=vi.fn((url:string)=>Promise.resolve(url.endsWith('/assessments/dev/sample')
-  ?new Response('{"detail":"Complete the selected CV and Career goal before assessment."}',{status:409})
-  :new Response('{}',{status:200})));
- vi.stubGlobal('fetch',fetch);
+it('stays open and shows why a sample step failed',async()=>{
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('{"detail":"Complete your selected CV and Career goal first."}',{status:409})));
  render(<DevTools/>);
  fireEvent.click(screen.getByRole('button',{name:'Load sample data'}));
- fireEvent.click(screen.getByRole('button',{name:'Load'}));
- expect(await screen.findByRole('alert')).toHaveTextContent('Could not load sample data: assessments (Complete the selected CV and Career goal before assessment.).');
- expect(fetch.mock.calls.map(([url])=>url)).not.toContain('/api/v1/roadmaps/dev/sample');
+ fireEvent.click(screen.getByRole('button',{name:'Sample skill evaluation'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the sample skill evaluation: Complete your selected CV and Career goal first.');
+ expect(screen.getByRole('button',{name:'Sample roadmap'})).toBeEnabled();
  expect(assign).not.toHaveBeenCalled();
+});
+
+it('reports a disabled sample route',async()=>{
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('',{status:404})));
+ render(<DevTools/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load sample data'}));
+ fireEvent.click(screen.getByRole('button',{name:'Sample roadmap'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the sample roadmap: sample data is not enabled (APP_ENV must be development).');
 });
 
 it('renders nothing outside development',()=>{

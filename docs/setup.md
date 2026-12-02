@@ -345,6 +345,7 @@ AI_ENABLED=true
 CAREER_LLM_BASE_URL=https://openrouter.ai/api/v1
 CAREER_LLM_MODEL=${OPENROUTER_MODEL}
 CAREER_LLM_RESPONSE_MODE=json_schema_strict
+CAREER_LLM_REASONING_EFFORT=low
 CV_LLM_BASE_URL=https://openrouter.ai/api/v1
 CV_LLM_MODEL=${OPENROUTER_MODEL}
 CV_LLM_RESPONSE_MODE=json_schema
@@ -513,11 +514,11 @@ On the Skills Profile (`/cv`), Career goal (`/career-goal/…`), Roadmap (`/road
 
 The CV reset also releases the account's saved-CV and original-file quota reservations after removing the files. It repairs stale reservations from earlier resets even when the saved-CV list is already empty. Other accounts' reservations remain unchanged. If file cleanup fails, reset returns an error and keeps the affected capacity charged; retry **Start afresh** to finish cleanup.
 
-**Load sample data** replaces the signed-in account's data with a canned sample, without any model call, so pages after a generation step can be tried without OpenRouter. Choose how far to go: **CV**, **CV and career goal**, **CV, goal and skill evaluation**, or **CV, goal, evaluation and roadmap**. It first runs the full Start afresh reset, then calls `POST /api/v1/<prefix>/dev/sample` on CV, Career, Assessment and Roadmap in that order, stopping at the chosen stage or the first failure, and opens the matching page.
+**Load sample data** shows one button per step: **Sample CV**, **Sample career goal**, **Sample skill evaluation** and **Sample roadmap**. Each calls `POST /api/v1/<prefix>/dev/sample` on CV, Career, Assessment or Roadmap alone, adds that step on top of the account's current data without any model call, and opens the page where the real flow continues. Load them in that order; a step whose inputs are missing fails on its page the way a real run would.
 
-- CV uploads a small generated DOCX (`elo-sample-cv.docx`) through the normal upload and extraction worker. The extractor recognises only that document and answers it from a fixed extraction; any other upload still goes to the configured model.
-- Career saves a ready Junior Data Analyst goal, as if extracted from a pasted job description, and selects it.
-- Assessment and Roadmap run their normal operation (Roadmap with fixed planning settings and automatic acceptance), with answers built from the live inputs instead of a model call. The answers pass the usual validation, so the saved evaluation and roadmap are current and usable like real ones.
+- **Sample CV** uploads a small generated DOCX (`elo-sample-cv.docx`) through the normal upload and returns once it is queued. The page opens the CV review screen (`/cv?review=<cv id>`), which shows processing progress and then the review. The extractor recognises only that document and answers it from a fixed extraction after a short pause; any other upload still goes to the configured model. Answering review questions still uses the configured model.
+- **Sample career goal** saves a ready Junior Data Analyst goal, as if extracted from a pasted job description, selects it and opens `/career-goal`.
+- **Sample skill evaluation** and **Sample roadmap** start their normal operation (Roadmap with fixed planning settings and automatic acceptance) and open `/cv` or `/roadmap`, which show its progress. Canned answers are built from the live inputs after a short pause per model step and pass the usual validation, so the saved evaluation and roadmap are current and usable like real ones. If the service restarts mid-run, the resumed operation calls the configured model.
 
 Sample data counts as the account's real data: on Free it uses the month's career goal, CV upload and roadmap outline, as a manual run would. Use **Switch to Premium** or **Start afresh** to try generation again. Like the reset routes, the sample routes exist only with `APP_ENV=development` and are not in the OpenAPI contracts.
 
@@ -527,7 +528,7 @@ Use the opt-in [development Compose override](../infrastructure/docker/README.md
 for Next.js Fast Refresh and Python API reload without rebuilding for source edits.
 It keeps the base production-style configuration available and retains MongoDB data.
 Run the startup commands yourself with your private settings; agents must not load
-or inspect your environment files. Dependencies/image changes still need rebuilding.
+or inspect your environment files. Dependencies/image changes, including any change to `packages/elo-shared`, still need rebuilding.
 
 
 ## Career LangGraph and research

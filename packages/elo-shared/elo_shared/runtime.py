@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from elo_shared.dev_reset import dev_reset_enabled, reset_owner_data
-from elo_shared.model_sdk import async_model_response, resolve_model_api_key
+from elo_shared.model_sdk import async_model_response, effort_parameter, reasoning_effort, resolve_model_api_key
 from elo_shared.model_telemetry import fingerprint, operation_scope
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
 from bson import BSON
@@ -74,6 +74,7 @@ class Upstream:
         return {**account, 'profile': profile, 'token':token}
 
 MAX_CONTEXT_BYTES=120000
+GENERATION_SCHEMAS=frozenset({'OutlineDraft','WeekDraft'})
 
 class Model:
     def __init__(self, client, prefix, max_context_bytes=MAX_CONTEXT_BYTES):
@@ -84,6 +85,8 @@ class Model:
         if (parsed.scheme!='https' and not development_http) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError(prefix+'_LLM_BASE_URL requires HTTPS or explicitly enabled development HTTP, without credentials, query or fragment.')
         self.timeout=55
+        self.reasoning_effort=reasoning_effort(prefix+'_LLM_REASONING_EFFORT')
+        self.generation_effort=reasoning_effort(prefix+'_GENERATION_REASONING_EFFORT',prefix+'_LLM_REASONING_EFFORT')
     @property
     def api_key(self):
         return resolve_model_api_key(self.base_url, os.getenv(self.prefix + '_LLM_API_KEY', ''))
@@ -102,8 +105,9 @@ class Model:
         messages[0]['content']+='\nJSON schema: '+json.dumps(original,separators=(',',':'))
         for attempt in range(3):
             try:
+                effort=self.generation_effort if schema.__name__ in GENERATION_SCHEMAS else self.reasoning_effort
                 payload={'model':os.getenv(self.prefix+'_LLM_MODEL','openai/gpt-4o-mini'), 'messages':messages,
-                         'response_format':response_format}
+                         'response_format':response_format, **effort_parameter(effort)}
                 async with async_model_response(self.client,self.base_url,
                     self.api_key,self.timeout,payload, telemetry={"service": self.prefix.lower(),
                     "stage": schema.__name__, "prompt_version": fingerprint(instructions),

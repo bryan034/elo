@@ -119,13 +119,6 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
             service = request.app.state.service
             document = await run_in_threadpool(service.upload, account['id'], account['profile_version'], SAMPLE_FILE_NAME,
                                                'docx', sample_docx(), str(uuid4()), plan=account['account_type'])
-            for _ in range(120):
-                await run_in_threadpool(request.app.state.worker.run_once)
-                document = await run_in_threadpool(service.get, account['id'], document['_id'])
-                if document['operation']['status'] not in ('queued', 'processing'): break
-                await asyncio.sleep(0.25)
-            if document['operation']['status'] != 'ready':
-                raise HTTPException(502, (document['operation'].get('error') or {}).get('message') or 'The sample CV is still processing.')
             return {'cv_id': document['_id']}
 
     @app.middleware('http')

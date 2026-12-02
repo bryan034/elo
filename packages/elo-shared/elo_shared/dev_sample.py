@@ -7,10 +7,11 @@ from elo_shared.runtime import Problem, begin, launch
 from starlette.concurrency import run_in_threadpool
 
 SAMPLE = ContextVar('elo_dev_sample', default=False)
+PAUSE_SECONDS = 1.5
 
 
 class SampleModel:
-    """Answers with `respond(schema, context)` inside a sample run; every other call reaches the wrapped model."""
+    """Answers with `respond(schema, context)` after a short pause inside a sample run; every other call reaches the wrapped model."""
 
     def __init__(self, model, respond):
         self.model, self.respond = model, respond
@@ -21,6 +22,7 @@ class SampleModel:
 
     async def generate(self, schema, instructions, context, *args, **options):
         if SAMPLE.get():
+            await asyncio.sleep(PAUSE_SECONDS)
             return schema.model_validate(self.respond(schema, context))
         return await self.model.generate(schema, instructions, context, *args, **options)
 
@@ -29,28 +31,18 @@ class SampleModel:
 
 
 async def run_sample(app, account, body, kind, worker, respond, *begin_options):
-    """Begin `kind` for the owner and wait for its worker while the model answers from `respond`."""
+    """Begin `kind` for the owner and start its worker with the model answering from `respond`. Returns without waiting for it."""
     if not isinstance(app.state.model, SampleModel):
         app.state.model = SampleModel(app.state.model, respond)
+    if len(app.state.tasks) >= 12:
+        raise Problem('The service is busy. Retry the sample data shortly.', 503, 'operation_capacity')
     owner = account['id']
     row = await run_in_threadpool(begin, app.state.store, owner, body, kind, *begin_options)
-    if not row.get('pending'):
-        return await run_in_threadpool(app.state.store.load, owner)
-    identifier = row['pending']['id']
     marker = SAMPLE.set(True)
     try:
         launch(app, owner, account['token'], worker)
     finally:
         SAMPLE.reset(marker)
-    task = app.state.tasks.get(owner)
-    if task is None:
-        raise Problem('Another operation is running. Retry the sample data shortly.', 409, 'operation_pending')
-    await asyncio.shield(task)
-    row = await run_in_threadpool(app.state.store.load, owner)
-    operation = row.get('last_operation') or {}
-    if operation.get('id') != identifier or operation.get('status') != 'succeeded':
-        error = operation.get('error') or {}
-        raise Problem(error.get('detail') or 'The sample operation did not finish.', 502, error.get('code') or 'sample_failed')
     return row
 
 

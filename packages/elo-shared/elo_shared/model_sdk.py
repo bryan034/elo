@@ -51,6 +51,24 @@ class ProviderHTTPClient(httpx.AsyncClient):
                               content=bytes(data), request=request)
 
 
+REASONING_EFFORTS = frozenset({'none', 'minimal', 'low', 'medium', 'high', 'xhigh'})
+
+
+def reasoning_effort(*names):
+    """Return the first nonblank reasoning effort among the named env vars, or None to omit the parameter."""
+    for name in names:
+        value = os.getenv(name, '').strip().lower()
+        if value:
+            if value not in REASONING_EFFORTS:
+                raise ValueError(name + ' must be one of ' + ', '.join(sorted(REASONING_EFFORTS)) + '.')
+            return value
+    return None
+
+
+def effort_parameter(effort):
+    return {'reasoning_effort': effort} if effort else {}
+
+
 def model_client(settings, http_client):
     return AsyncOpenAI(
         base_url=settings.base_url,

@@ -1,5 +1,6 @@
 import asyncio
 from pydantic import BaseModel
+from elo_shared import dev_sample
 from elo_shared.dev_sample import SAMPLE, SampleModel
 
 
@@ -14,7 +15,8 @@ class Provider:
         return schema(text='provider')
 
 
-def test_sample_answers_only_inside_a_sample_run():
+def test_sample_answers_only_inside_a_sample_run(monkeypatch):
+    monkeypatch.setattr(dev_sample, 'PAUSE_SECONDS', 0)
     model = SampleModel(Provider(), lambda schema, context: {'text': 'sample ' + context['name']})
 
     async def ask():
