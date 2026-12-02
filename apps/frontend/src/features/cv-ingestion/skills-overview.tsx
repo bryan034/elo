@@ -1,4 +1,5 @@
 "use client";
+import { PipLauncher } from '@/components/ui/pip-chat';
 import { useEffect, useMemo, useState } from 'react';
 import { formatLevel, namesSkill, skillLevelOf } from '@/features/assessment/levels';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
@@ -93,14 +94,14 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   const target = entry.target != null ? `, target ${formatLevel(entry.target)}` : '';
   const rated = entry.level == null ? `Not rated${target}` : `${entry.estimated ? 'Estimated level' : 'Level'} ${formatLevel(entry.level)} out of 10${target}${entry.own && !target ? ', your rating' : ''}`;
   const label = !entry.missing ? rated : `${entry.skill.label}, ${entry.level == null ? `not in your skills yet${target}` : rated}`;
-  return <li key={entry.skill.key}><button type="button" className={`ws-sc${entry.missing ? ' missing' : ''}${minor ? ' minor' : ''}${importance(entry) ? ` ${importance(entry)}` : ''}`} aria-label={`${entry.skill.name}, ${label}. Talk it through`} onClick={() => setTalking(entry.skill.key)}>
+  return <li key={entry.skill.key}><PipLauncher className={`ws-sc${entry.missing ? ' missing' : ''}${minor ? ' minor' : ''}${importance(entry) ? ` ${importance(entry)}` : ''}`} aria-label={`${entry.skill.name}, ${label}. Chat with Pip`} aria-haspopup="dialog" onClick={() => setTalking(entry.skill.key)}>
    {entry.skill.name}
    <span className={`lv ${entry.level == null ? 'unrated' : targetGap(entry.level, entry.target) ?? ''}`.trimEnd()}>{entry.level != null ? formatLevel(entry.level) : entry.missing ? '–' : '?'}{entry.estimated && <small> est.</small>}{entry.target != null && <small>/{formatLevel(entry.target)}</small>}</span>
-  </button></li>;
+  </PipLauncher></li>;
  };
  return <section className="ws-panel" id="your-skills" aria-labelledby="skills-title">
   <h2 id="skills-title">Your skills</h2>
-  <p className="ws-lead">The first number is your level out of 10; the number after the slash is the target your goal sets.{compared ? '' : ' Evaluate your skills with your Career Goal to see your levels against its targets.'} Tap a skill to talk it through.</p>
+  <p className="ws-lead">The first number is your level out of 10; the number after the slash is the target your goal sets.{compared ? '' : ' Evaluate your skills with your Career Goal to see your levels against its targets.'} Select a skill to chat with Pip.</p>
   {hasRelevant && hidden > 0 && <div className="ws-filter"><button type="button" className="ws-showall" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>{showAll ? 'Show fewer' : `Show all skills (${hidden} more)`}</button></div>}
   {hasRelevant && <div className="ws-key" aria-hidden="true" style={{ marginTop: 0 }}>
    <span><i className="ws-key-pill important"/>Important skill</span>

@@ -71,8 +71,8 @@ it('shows levels with roadmap points from the live context while the saved evalu
  overview();
  await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('5.7'));
  fireEvent.click(within(row('SQL')).getByRole('button',{name:/^SQL/}));
- fireEvent.click(within(row('SQL')).getByRole('button',{name:'Talk it through'}));
- const dialog=await screen.findByRole('dialog',{name:'SQL'});
+ fireEvent.click(within(row('SQL')).getByRole('button',{name:'Chat with Pip'}));
+ const dialog=await screen.findByRole('dialog',{name:'Chat with Pip about SQL'});
  expect(within(dialog).getByRole('heading',{name:'Why is SQL rated 5.7 out of 10?'})).toBeVisible();
  expect(within(dialog).getByText('To reach 6:').closest('p')).toHaveTextContent(step.message);
  expect(within(dialog).getByText('+0.2 from completed roadmap tasks')).toBeVisible();
@@ -204,18 +204,18 @@ it('lists the person’s skills that count towards a goal skill and the smaller 
  expect(within(parts).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['In your skills: pytest','Type hints']);
  expect(screen.queryByRole('list',{name:/towards SQL/})).not.toBeInTheDocument();
 });
-it('opens Talk it through for a skill and explains its target',()=>{
+it('opens Pip for a skill and explains its target',()=>{
  render(<CareerSessionProvider><SkillsNeeded skills={[sql]} talk={vi.fn()}/></CareerSessionProvider>);
  fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
- expect(screen.getByRole('button',{name:'Rate this skill'})).toBeVisible();
+ expect(screen.getByRole('button',{name:'Rate with Pip'})).toBeVisible();
  expect(screen.getByText(/hasn’t been compared with your Skills Profile yet/)).toBeVisible();
  expect(screen.getByRole('button',{name:'See evidence'})).toHaveAttribute('aria-expanded','false');
 });
 it('opens the drawer from a skill row on the Career Goal page',async()=>{
  overview();
  fireEvent.click(row('SQL').querySelector('button')!);
- fireEvent.click(within(row('SQL')).getByRole('button',{name:'Rate this skill'}));
- const dialog=await screen.findByRole('dialog',{name:'SQL'});
+ fireEvent.click(within(row('SQL')).getByRole('button',{name:'Rate with Pip'}));
+ const dialog=await screen.findByRole('dialog',{name:'Chat with Pip about SQL'});
  expect(within(dialog).getByText('Ask me why')).toBeVisible();
  expect(within(dialog).queryByText(/assumes you had guidance/)).not.toBeInTheDocument();
  fireEvent.click(within(dialog).getByRole('button',{name:'Close chat'}));

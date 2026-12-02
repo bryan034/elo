@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 494 494" width="494" height="494" role="img" aria-label="Pip the Sprout">
+  <title>Pip the Sprout</title>
+  <desc>A glossy green sprout with two curved leaves, rosy cheeks, and a raised hand.</desc>
+  <defs>
+    <radialGradient id="elo-pip-ground">
+      <stop stop-color="#102e26" stop-opacity=".34"/>
+      <stop offset=".5" stop-color="#153e31" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#153e31" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="elo-pip-head" cx=".34" cy=".26" r=".77" fx=".25" fy=".16" gradientTransform="matrix(1 0 0 1.05 0 -.012)">
+      <stop stop-color="#d7ffb4"/>
+      <stop offset=".25" stop-color="#a2ed8b"/>
+      <stop offset=".5" stop-color="#6bd180"/>
+      <stop offset=".73" stop-color="#39aa72"/>
+      <stop offset=".91" stop-color="#187658"/>
+      <stop offset="1" stop-color="#104f43"/>
+    </radialGradient>
+    <radialGradient id="elo-pip-gloss">
+      <stop stop-color="#ffffe6" stop-opacity=".91"/>
+      <stop offset=".36" stop-color="#f1ffd9" stop-opacity=".62"/>
+      <stop offset=".75" stop-color="#f1ffd9" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#f1ffd9" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="elo-pip-head-bounce" cx=".77" cy=".76" r=".33">
+      <stop stop-color="#a1ffe7" stop-opacity=".51"/>
+      <stop offset=".61" stop-color="#7af6d3" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#7af6d3" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="elo-pip-rim" x1=".07" y1="0" x2=".97" y2=".8">
+      <stop stop-color="#fcffe1" stop-opacity=".85"/>
+      <stop offset=".42" stop-color="#e6ffd5" stop-opacity="0"/>
+      <stop offset=".74" stop-color="#adffe0" stop-opacity="0"/>
+      <stop offset="1" stop-color="#adffe0" stop-opacity=".61"/>
+    </linearGradient>
+    <linearGradient id="elo-pip-stem">
+      <stop stop-color="#277954"/>
+      <stop offset=".26" stop-color="#b4ec8f"/>
+      <stop offset=".55" stop-color="#63c67e"/>
+      <stop offset=".83" stop-color="#319465"/>
+      <stop offset="1" stop-color="#185741"/>
+    </linearGradient>
+    <linearGradient id="elo-pip-neck-shadow" x2="0" y2="1">
+      <stop stop-color="#124839" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#124839" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="elo-pip-roots" x1=".2" y1="0" x2=".44" y2="1">
+      <stop stop-color="#aee88e"/>
+      <stop offset=".32" stop-color="#61bc77"/>
+      <stop offset=".72" stop-color="#28895f"/>
+      <stop offset="1" stop-color="#195948"/>
+    </linearGradient>
+    <linearGradient id="elo-pip-arm" x1=".24" y1=".1" x2=".84" y2=".65">
+      <stop stop-color="#9ce593"/>
+      <stop offset=".47" stop-color="#66ca83"/>
+      <stop offset=".77" stop-color="#26895f"/>
+      <stop offset="1" stop-color="#155d4b"/>
+    </linearGradient>
+    <radialGradient id="elo-pip-hand" cx=".35" cy=".26" r=".86" fx=".27" fy=".27">
+      <stop stop-color="#dbffad"/>
+      <stop offset=".42" stop-color="#93db87"/>
+      <stop offset=".73" stop-color="#48ac73"/>
+      <stop offset="1" stop-color="#216d52"/>
+    </radialGradient>
+    <linearGradient id="elo-pip-leaf-near" x1=".19" y1="0" x2=".74" y2=".92">
+      <stop stop-color="#ebffad"/>
+      <stop offset=".24" stop-color="#b9ef83"/>
+      <stop offset=".47" stop-color="#81d46f"/>
+      <stop offset=".77" stop-color="#43ad69"/>
+      <stop offset="1" stop-color="#21674c"/>
+    </linearGradient>
+    <linearGradient id="elo-pip-leaf-far" x1=".31" y1=".08" x2=".71" y2=".88">
+      <stop stop-color="#e3ff9f"/>
+      <stop offset=".33" stop-color="#9cdd71"/>
+      <stop offset=".64" stop-color="#58b967"/>
+      <stop offset="1" stop-color="#216d4e"/>
+    </linearGradient>
+    <linearGradient id="elo-pip-leaf-edge" x1=".25" y1="0" x2=".64" y2="1">
+      <stop stop-color="#79ce70"/>
+      <stop offset=".72" stop-color="#278959"/>
+      <stop offset="1" stop-color="#14523f"/>
+    </linearGradient>
+    <linearGradient id="elo-pip-vein">
+      <stop stop-color="#ecffc4" stop-opacity=".85"/>
+      <stop offset=".64" stop-color="#e4ffc5" stop-opacity=".47"/>
+      <stop offset="1" stop-color="#efffd1" stop-opacity=".13"/>
+    </linearGradient>
+    <radialGradient id="elo-pip-cheek">
+      <stop stop-color="#ffb3b9"/>
+      <stop offset=".48" stop-color="#f99da8" stop-opacity=".77"/>
+      <stop offset="1" stop-color="#f985a1" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="elo-pip-eye" cx=".33" cy=".22" r=".8">
+      <stop stop-color="#405374"/>
+      <stop offset=".46" stop-color="#192743"/>
+      <stop offset="1" stop-color="#101827"/>
+    </radialGradient>
+  </defs>
+  <g transform="translate(17 20) scale(.93) translate(-53 -87)">
+    <g data-pip-part="shadow" fill="url(#elo-pip-ground)">
+      <ellipse cx="304" cy="551" rx="113" ry="23"/>
+      <ellipse cx="245" cy="542" rx="29" ry="8"/>
+      <ellipse cx="365" cy="535" rx="29" ry="8"/>
+      <ellipse cx="286" cy="558" rx="33" ry="9"/>
+    </g>
+    <g transform="translate(388 388)">
+      <g data-pip-part="arm">
+        <path d="M0 0C46-20 66-66 73-110" fill="none" stroke="url(#elo-pip-arm)" stroke-width="23" stroke-linecap="round"/>
+        <path d="M17-16C42-32 58-64 65-91" fill="none" stroke="#ebffba" stroke-opacity=".52" stroke-width="3.5" stroke-linecap="round"/>
+        <g transform="translate(73 -110)">
+          <g data-pip-part="hand">
+            <path d="M-12 4C-19 0-18-7-24-10L-35-18C-44-24-36-35-27-30L-17-24L-30-44C-36-53-24-60-18-51L-7-33L-13-57C-16-68-2-71 1-60L6-36L10-59C12-70 25-66 23-56L19-32L29-48C35-58 47-51 41-41L28-17C27-5 20 6 10 10C2 13-7 11-12 4Z" fill="url(#elo-pip-hand)"/>
+            <ellipse cx="-2" cy="-16" rx="15" ry="9" transform="rotate(-28 -2 -16)" fill="url(#elo-pip-gloss)" opacity=".62"/>
+            <path d="M-12-12Q-5-21 6-20" fill="none" stroke="#287c57" stroke-opacity=".36" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M-24-49l7 11M-6-61l4 15M15-60l-2 13M35-47l-6 9" fill="none" stroke="#f2ffd2" stroke-opacity=".53" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(300 499)">
+      <g data-pip-part="roots" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M-14-47C-12-28-8-10-8 4H13C12-13 13-34 16-47Z" fill="url(#elo-pip-stem)"/>
+        <path d="M-14-47C-12-28-8-10-8 4H13C12-13 13-34 16-47Z" fill="url(#elo-pip-neck-shadow)"/>
+        <path d="M-1 1Q40-4 65 34" stroke="url(#elo-pip-roots)" stroke-width="16"/>
+        <path d="M-57 40C-41 9-17-1 1 1C4 17-1 36-14 54" stroke="url(#elo-pip-roots)" stroke-width="22"/>
+        <path d="M-55 31C-41 10-22 2-11 1M-5 11Q-6 31-18 47M20 3Q40 7 53 22" stroke="#dcffb8" stroke-opacity=".55" stroke-width="3.5"/>
+      </g>
+    </g>
+    <g transform="translate(300 278)">
+      <g data-pip-part="crown">
+        <path d="M-11-77Q-10-85 0-85Q11-85 11-77C16-54 18-22 9 4L-13 3C-4-25-5-55-11-77Z" fill="url(#elo-pip-stem)"/>
+        <g transform="translate(0 -70)">
+          <g data-pip-part="leaf-right">
+            <path d="M0 0C40-87 120-116 201-120C184-47 118 15 0 0Z" fill="url(#elo-pip-leaf-edge)"/>
+            <path d="M0-3C43-84 120-116 201-120C178-69 104 8 0-3Z" fill="url(#elo-pip-leaf-far)"/>
+            <ellipse cx="118" cy="-87" rx="70" ry="19" transform="rotate(-25 118 -87)" fill="url(#elo-pip-gloss)" opacity=".67"/>
+            <path d="M16-9C71-61 137-80 190-114M64-45Q73-36 92-33M96-65Q108-57 127-56" fill="none" stroke="url(#elo-pip-vein)" stroke-width="3.6" stroke-linecap="round"/>
+          </g>
+          <g data-pip-part="leaf-left">
+            <path d="M5 0C-39-88-130-107-211-77C-179 4-84 43 5 0Z" fill="url(#elo-pip-leaf-edge)"/>
+            <path d="M5-3C-39-88-130-107-211-77C-166-1-80 31 5-3Z" fill="url(#elo-pip-leaf-near)"/>
+            <ellipse cx="-134" cy="-63" rx="62" ry="20" transform="rotate(14 -134 -63)" fill="url(#elo-pip-gloss)" opacity=".81"/>
+            <path d="M-200-74C-131-62-51-35-6-7M-134-55Q-127-41-111-29M-91-41Q-87-25-68-13" fill="none" stroke="url(#elo-pip-vein)" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M-193-81C-163-91-120-91-85-80" fill="none" stroke="#f5ffd6" stroke-width="2.5" stroke-opacity=".6" stroke-linecap="round"/>
+          </g>
+        </g>
+      </g>
+    </g>
+    <g transform="translate(300 362)">
+      <g data-pip-part="head">
+        <path d="M-110-7C-111-65-65-110-7-111C53-112 106-74 110-10C114 47 79 94 29 105C-11 115-54 102-81 78C-103 56-112 26-110-7Z" fill="url(#elo-pip-head)"/>
+        <path d="M-110-7C-111-65-65-110-7-111C53-112 106-74 110-10C114 47 79 94 29 105C-11 115-54 102-81 78C-103 56-112 26-110-7Z" fill="url(#elo-pip-head-bounce)" stroke="url(#elo-pip-rim)" stroke-width="2"/>
+        <ellipse cx="-48" cy="-66" rx="49" ry="24" transform="rotate(-33 -48 -66)" fill="url(#elo-pip-gloss)"/>
+        <g data-pip-part="face">
+          <ellipse cx="-61" cy="26" rx="25" ry="21" fill="url(#elo-pip-cheek)"/>
+          <ellipse cx="61" cy="26" rx="25" ry="21" fill="url(#elo-pip-cheek)"/>
+          <g transform="translate(-34 -9)">
+            <g data-pip-part="eye-left">
+              <ellipse cy="1.7" rx="13.2" ry="16.2" fill="#d9ffbb" opacity=".58"/>
+              <ellipse rx="12.6" ry="15.2" fill="url(#elo-pip-eye)"/>
+              <circle cx="-4" cy="-5.6" r="3.8" fill="#f9fff1"/>
+              <circle cx="4.2" cy="6.5" r="1.7" fill="#8cc7bf" opacity=".76"/>
+            </g>
+          </g>
+          <g transform="translate(34 -9)">
+            <g data-pip-part="eye-right">
+              <ellipse cy="1.7" rx="13.2" ry="16.2" fill="#d9ffbb" opacity=".58"/>
+              <ellipse rx="12.6" ry="15.2" fill="url(#elo-pip-eye)"/>
+              <circle cx="-4" cy="-5.6" r="3.8" fill="#f9fff1"/>
+              <circle cx="4.2" cy="6.5" r="1.7" fill="#8cc7bf" opacity=".76"/>
+            </g>
+          </g>
+          <g transform="translate(0 19)">
+            <g data-pip-part="mouth">
+              <path data-pip-part="smile" d="M-27 0Q0 25 27 0" fill="none" stroke="#192d3e" stroke-width="8.5" stroke-linecap="round"/>
+              <g data-pip-part="speaking-mouth" display="none">
+                <path d="M-26 0Q0 10 26 0C22 19 11 30 0 30S-22 19-26 0Z" fill="#192d3e"/>
+                <path d="M-13 22Q0 13 13 22Q0 34-13 22Z" fill="#e899a9"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</svg>

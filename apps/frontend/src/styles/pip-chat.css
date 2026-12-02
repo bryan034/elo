@@ -1,0 +1,47 @@
+.pip-avatar {
+ width: 36px;
+ height: 36px;
+ flex: none;
+ border-radius: 50%;
+}
+
+.pip-launcher:not([hidden]) {
+ display: inline-flex;
+ align-items: center;
+ gap: 6px;
+}
+
+.pip-launcher > img {
+ flex: none;
+ object-fit: contain;
+}
+
+.pip-launcher.ws-sc > img {
+ width: 22px;
+ height: 22px;
+}
+
+.pip-launcher.ws-mini {
+ vertical-align: middle;
+}
+
+.pip-launcher.ws-mini > img {
+ width: 24px;
+ height: 24px;
+}
+
+.roadmap-heading .pip-launcher {
+ min-height: 44px;
+ padding: 4px 14px 4px 8px;
+ border: 1px solid var(--mint-line);
+ border-radius: 999px;
+ background: var(--mint-mist);
+ color: var(--ink);
+ font: inherit;
+ font-weight: 600;
+ cursor: pointer;
+}
+
+.roadmap-heading .pip-launcher:hover {
+ border-color: var(--forest);
+}

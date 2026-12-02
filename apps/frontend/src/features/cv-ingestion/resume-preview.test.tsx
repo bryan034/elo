@@ -29,7 +29,7 @@ describe('saved CV workspace',()=>{
   const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(careerWorkspace.current));
   try {
    renderWorkspace();
-   await waitFor(() => expect(screen.getByRole('button', { name: 'SQL, Expected by your goal, Level 1.25 out of 10. Talk it through' })).toBeVisible());
+   await waitFor(() => expect(screen.getByRole('button', { name: 'SQL, Expected by your goal, Level 1.25 out of 10. Chat with Pip' })).toBeVisible());
   } finally {
    fetchGoal.mockRestore();
    if (original) assessment.mockImplementation(original);

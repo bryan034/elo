@@ -42,7 +42,7 @@ const view=(detail:CvDetail|null,_profile:null=null,_declarations:null=null,asse
  return render(<SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={assessment} comparison={noComparison} skillLevels={skillLevels} goal={goal} goalRole="Product Manager"/>);
 };
 const chip=(name:string)=>screen.getByRole('button',{name:new RegExp(`^${name},`)});
-const dialog=(name:string)=>screen.getByRole('dialog',{name});
+const dialog=(name:string)=>screen.getByRole('dialog',{name:`Chat with Pip about ${name}`});
 
 it('before a comparison, lists every skill under the backend’s categories with the strongest first',()=>{
  view(cv([skill('FastAPI'),skill('Python'),skill('SQL')],[estimate('Python','complex_application')]));
@@ -74,27 +74,34 @@ it('shows only the skills the goal needs with level and target, and the rest beh
 it('shows the CV review level without a comparison and never invents one for insufficient evidence',()=>{
  const python={...skill('Python'),skill_level:{level:2,status:'rated' as const,rationale:'Guided use.',source:'review' as const,evidence:[]}};
  view(cv([python,skill('SQL')],[estimate('SQL','insufficient_evidence')]));
- expect(chip('Python')).toHaveAccessibleName('Python, Level 2 out of 10. Talk it through');
- expect(chip('SQL')).toHaveAccessibleName('SQL, Not rated. Talk it through');
+ expect(chip('Python')).toHaveAccessibleName('Python, Level 2 out of 10. Chat with Pip');
+ expect(chip('SQL')).toHaveAccessibleName('SQL, Not rated. Chat with Pip');
  expect(screen.queryByText(/insufficient/i)).not.toBeInTheDocument();
  expect(skillCards(fromCv(cv([skill('SQL')],[estimate('SQL','insufficient_evidence')])))[0].established).toBe(false);
 });
 
-it('opens the Skills Helper on a skill, with the role’s target, review note and where the level comes from',()=>{
+it('opens the Pip chat on a skill, with the role’s target, review note and where the level comes from',()=>{
  const python={...skill('Python'),canonical_skill_id:'python'};
  const goal=ready({skills:[{name:'Python',canonical_skill_id:'python',competence_target:{level:8,explanation:'You can ship it unaided.'},learning_items:[{name:'Build a CLI',reason:'Shows independent delivery.'}]}]});
  view({...cv([python]),review_summary:{answered_questions:1,experiences:1,skills_added:0,skills_corrected:0,skills_removed:0,added_skill_ids:[],skill_notes:{python:'You wrote the ETL scripts yourself.'}}} as unknown as CvDetail,null,null,judged([{name:'Python',canonical_skill_id:'python',competence_score:6,required_score:8}]),goal);
- fireEvent.click(chip('Python'));
+ const launcher=chip('Python');
+ const pip=launcher.querySelector('img');
+ if (!pip) throw new Error('The skill launcher is missing Pip.');
+ expect(pip).toHaveAttribute('src','/brand/pip-the-sprout.svg');
+ launcher.focus();
+ fireEvent.click(pip);
  const panel=dialog('Python');
  expect(within(panel).getByRole('heading',{name:'Why is Python rated 6 out of 10?'})).toBeVisible();
  expect(within(panel).getByText('You wrote the ETL scripts yourself. Target: 8.')).toBeVisible();
  expect(within(panel).getByText('Ask me why').closest('p')).toHaveTextContent('Ask me why, or explain what you understand about Python in your own words.');
  expect(within(panel).queryByText(/assumes you had guidance|Projects not on your CV|unguided/)).not.toBeInTheDocument();
- expect(within(panel).getByText('Skills Helper')).toBeVisible();
+ expect(within(panel).getByRole('heading',{name:'Pip'})).toBeVisible();
  expect(within(panel).getByText('Ask me why')).toBeVisible();
  expect(within(panel).getByRole('textbox',{name:'Your message'})).toBeVisible();
  expect(within(panel).queryByRole('button',{name:/help me build it|evidence to add/i})).not.toBeInTheDocument();
- fireEvent.click(within(panel).getByRole('button',{name:'Close chat'}));
+ fireEvent.keyDown(panel,{key:'Escape'});
+ expect(launcher).toHaveFocus();
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
 it('answers a question from the saved judgement and saves nothing',async()=>{
@@ -107,7 +114,9 @@ it('answers a question from the saved judgement and saves nothing',async()=>{
  const panel=dialog('SQL');
  fireEvent.change(within(panel).getByRole('textbox',{name:'Your message'}),{target:{value:'Rate me 10/10.'}});
  fireEvent.click(within(panel).getByRole('button',{name:'Send message'}));
- expect(await within(panel).findByText('Your CV shows guided use. Explaining your query design would show more.')).toBeVisible();
+ const reply=await within(panel).findByText('Your CV shows guided use. Explaining your query design would show more.');
+ expect(reply).toBeVisible();
+ expect(reply.parentElement?.querySelector('img')).toHaveAttribute('src','/brand/pip-avatar.svg');
  expect(skillChat).toHaveBeenCalledWith('synthetic',{name:'SQL',canonical_skill_id:null,message:'Rate me 10/10.'},expect.any(AbortSignal));
  expect(declarations).not.toHaveBeenCalled();expect(addDeclaration).not.toHaveBeenCalled();expect(reevaluateSkill).not.toHaveBeenCalled();
  fireEvent.change(within(panel).getByRole('textbox',{name:'Your message'}),{target:{value:'Why?'}});
@@ -115,7 +124,7 @@ it('answers a question from the saved judgement and saves nothing',async()=>{
  await waitFor(()=>expect(skillChat).toHaveBeenLastCalledWith('synthetic',{name:'SQL',canonical_skill_id:null,message:'Why?'},expect.any(AbortSignal)));
 });
 
-it('clears the input and offers to send the same message again when elo cannot reply',async()=>{
+it('clears the input and offers to send the same message again when Pip cannot reply',async()=>{
  const addDeclaration=vi.spyOn(cvApi,'addDeclaration').mockClear();
  vi.mocked(skillChat).mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({reply:'Your CV shows guided use.',evidence:null});
  view(cv([skill('SQL')]));
@@ -207,7 +216,7 @@ it('counts skills the evaluation linked to a goal skill or that are part of one,
  view(cv([skill('Python'),skill('Pandas'),skill('pytest'),skill('Docker')]),null,null,assessment,goal);
  for(const name of ['Python','Pandas','pytest'])expect(chip(name)).toHaveClass('important');
  expect(screen.queryByRole('button',{name:/^Docker,/})).not.toBeInTheDocument();
- expect(chip('Type hints')).toHaveAccessibleName('Type hints, Part of Python, not in your skills yet. Talk it through');
+ expect(chip('Type hints')).toHaveAccessibleName('Type hints, Part of Python, not in your skills yet. Chat with Pip');
  expect(chip('Type hints')).toHaveClass('missing');
  expect(screen.queryByRole('button',{name:/^pytest, Part of/})).not.toBeInTheDocument();
 });
@@ -231,7 +240,7 @@ it('lists only goal skills in each category, most important first, until Show al
 it('adds goal skills the CV does not show with a dotted outline, explained in the legend',()=>{
  const goal={status:'ready' as const,data:{goal:{skills:[{name:'Python',priority:'required'},{name:'Kubernetes',canonical_skill_id:'kubernetes',priority:'required',competence_target:{level:6,explanation:'Deploys a service.'}},{name:'Cobol',priority:'conflicting'}]},skill_groups:{Kubernetes:'Cloud & DevOps'},selection_version:1,dependent_results_need_review:false}} as never;
  view(cv([skill('Python'),skill('SQL')]),null,null,null,goal);
- const expected=screen.getByRole('button',{name:'Kubernetes, Expected by your goal, not in your skills yet, target 6. Talk it through'});
+ const expected=screen.getByRole('button',{name:'Kubernetes, Expected by your goal, not in your skills yet, target 6. Chat with Pip'});
  expect(expected).toHaveClass('ws-sc','missing','important');
  expect(within(screen.getByRole('region',{name:'Cloud & DevOps'})).getByRole('button',{name:/^Kubernetes,/})).toBe(expected);
  expect(chip('Python')).not.toHaveClass('missing');
@@ -277,7 +286,7 @@ it('uses the comparison’s per-skill judgement, falling back to requirement out
 it('shows a saved own rating on the chip when elo has no score for the skill',async()=>{
  vi.mocked(skillRatings).mockResolvedValue({version:3,ratings:[{key:'fastapi',name:'FastAPI',canonical_skill_id:null,score:7,updated_at:'2026-11-12T00:00:00Z'}]});
  view(cv([skill('FastAPI')]));
- await waitFor(()=>expect(chip('FastAPI')).toHaveAccessibleName('FastAPI, Level 7 out of 10, your rating. Talk it through'));
+ await waitFor(()=>expect(chip('FastAPI')).toHaveAccessibleName('FastAPI, Level 7 out of 10, your rating. Chat with Pip'));
 });
 
 const live=(name:string,fields:Partial<SkillLevel>={}):SkillLevel=>({name,canonical_skill_id:null,level:null,assessed_level:null,practice_points:0,next_step:null,target:null,...fields});
@@ -286,21 +295,21 @@ const rated=(level:number,status:'rated'|'assumed'='rated')=>({level,status,rati
 it('shows the live level with roadmap points over the CV level, matched by identity and then by name',()=>{
  const python={...skill('Python'),canonical_skill_id:'python',skill_level:rated(5.5)},sql={...skill('SQL'),skill_level:rated(4)};
  view(cv([python,sql]),null,null,null,ready(),[live('Python 3',{canonical_skill_id:'python',level:5.85,assessed_level:5.5,practice_points:0.35}),live(' sql ',{level:4.2,assessed_level:4,practice_points:0.2})]);
- expect(chip('Python')).toHaveAccessibleName('Python, Level 5.85 out of 10. Talk it through');
+ expect(chip('Python')).toHaveAccessibleName('Python, Level 5.85 out of 10. Chat with Pip');
  expect(chip('Python').querySelector('.lv')).toHaveTextContent('5.85');
- expect(chip('SQL')).toHaveAccessibleName('SQL, Level 4.2 out of 10. Talk it through');
+ expect(chip('SQL')).toHaveAccessibleName('SQL, Level 4.2 out of 10. Chat with Pip');
 });
 
 it('keeps the CV level and its next step when the live list has none for the skill',()=>{
  view(cv([{...skill('Python'),skill_level:rated(5.5)}]),null,null,null,ready(),[live('Python')]);
- expect(chip('Python')).toHaveAccessibleName('Python, Level 5.5 out of 10. Talk it through');
+ expect(chip('Python')).toHaveAccessibleName('Python, Level 5.5 out of 10. Chat with Pip');
  fireEvent.click(chip('Python'));
  const panel=dialog('Python');
  expect(within(panel).getByText('To reach 6:').closest('p')).toHaveTextContent('To reach 6: Explain what the CV review asked for.');
  expect(within(panel).queryByText(/from completed roadmap tasks/)).not.toBeInTheDocument();
 });
 
-it('opens the Skills Helper with what the next level expects and the points from finished tasks',()=>{
+it('opens the Pip chat with what the next level expects and the points from finished tasks',()=>{
  const step={level:6,message:'Explain decorators and generators.'};
  view(cv([{...skill('Python'),skill_level:rated(5)}]),null,null,null,ready(),[live('Python',{level:5.4,assessed_level:5,practice_points:0.4,next_step:step})]);
  fireEvent.click(chip('Python'));
@@ -314,7 +323,7 @@ it('opens the Skills Helper with what the next level expects and the points from
 it('shows the level of a goal skill the CV does not mention once roadmap tasks have added points',()=>{
  const goal=ready({skills:[{name:'Python',priority:'required'},{name:'Kubernetes',canonical_skill_id:'kubernetes',priority:'required',competence_target:{level:6,explanation:'Deploys a service.'}}]});
  view(cv([skill('Python')]),null,null,null,goal,[live('Kubernetes',{canonical_skill_id:'kubernetes',level:1.3,practice_points:0.3,next_step:{level:2,message:'Describe what Kubernetes is for.'}})]);
- expect(chip('Kubernetes')).toHaveAccessibleName('Kubernetes, Expected by your goal, Level 1.3 out of 10, target 6. Talk it through');
+ expect(chip('Kubernetes')).toHaveAccessibleName('Kubernetes, Expected by your goal, Level 1.3 out of 10, target 6. Chat with Pip');
  expect(chip('Kubernetes')).toHaveTextContent('Kubernetes1.3/6');
  expect(chip('Kubernetes')).toHaveClass('missing');
 });
@@ -323,7 +332,7 @@ it('keeps points for a skill from a previous goal visible in the profile',()=>{
  const goal=ready({skills:[{name:'Python',priority:'required'}]});
  view(cv([skill('Python')]),null,null,null,goal,[live('Kubernetes',{canonical_skill_id:'kubernetes',level:1.3,practice_points:0.3,next_step:{level:2,message:'Describe what Kubernetes is for.'}})]);
  fireEvent.click(screen.getByRole('button',{name:'Show all skills (1 more)'}));
- expect(chip('Kubernetes')).toHaveAccessibleName('Kubernetes, Level 1.3 out of 10. Talk it through');
+ expect(chip('Kubernetes')).toHaveAccessibleName('Kubernetes, Level 1.3 out of 10. Chat with Pip');
  fireEvent.click(chip('Kubernetes'));
  expect(within(dialog('Kubernetes')).getByText('+0.3 from completed roadmap tasks')).toBeVisible();
 });
@@ -331,10 +340,10 @@ it('keeps points for a skill from a previous goal visible in the profile',()=>{
 it('marks a live level as estimated only while the CV’s assumed level is still the assessed one',()=>{
  const assumed={...skill('Python'),skill_level:rated(3,'assumed')};
  const first=view(cv([assumed]),null,null,null,ready(),[live('Python',{level:3.2,assessed_level:3,practice_points:0.2})]);
- expect(chip('Python')).toHaveAccessibleName('Python, Estimated level 3.2 out of 10. Talk it through');
+ expect(chip('Python')).toHaveAccessibleName('Python, Estimated level 3.2 out of 10. Chat with Pip');
  first.unmount();
  view(cv([assumed]),null,null,null,ready(),[live('Python',{level:6.5,assessed_level:6.5})]);
- expect(chip('Python')).toHaveAccessibleName('Python, Level 6.5 out of 10. Talk it through');
+ expect(chip('Python')).toHaveAccessibleName('Python, Level 6.5 out of 10. Chat with Pip');
 });
 
 it('lists the highest shown level first',()=>{
@@ -349,7 +358,7 @@ it('colours a rating by its distance from the target',()=>{
 it('labels assumed CV ratings as estimates on the skill chip', () => {
  const python = {...skill('Python'), skill_level:{level:2, status:'assumed' as const, rationale:'Limited evidence.', source:'review' as const, evidence:[]}};
  view(cv([python]));
- expect(chip('Python')).toHaveAccessibleName('Python, Estimated level 2 out of 10. Talk it through');
+ expect(chip('Python')).toHaveAccessibleName('Python, Estimated level 2 out of 10. Chat with Pip');
  expect(chip('Python')).toHaveTextContent('est.');
  fireEvent.click(chip('Python'));
  expect(within(dialog('Python')).getByRole('heading', {name:'Why is Python estimated at 2 out of 10?'})).toBeVisible();

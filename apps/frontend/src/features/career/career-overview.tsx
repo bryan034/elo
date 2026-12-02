@@ -1,4 +1,5 @@
 "use client";
+import { PipLauncher } from '@/components/ui/pip-chat';
 
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
@@ -151,9 +152,9 @@ function SkillRow({row,evidence,talk}:{row:Row;evidence?:Record<string,{name?:st
     :<p><b>{LEVEL_LABELS[status]}.</b> {status==='ready'?'You’ve met the target for this role.':short!=null?`${short} more to reach the target of ${target} for this ${importance.toLowerCase()} skill.`:'The role’s target for this skill isn’t set yet.'}</p>}
    <RatingReasons row={row}/>
    <NextStepNote step={row.nextStep} points={row.practicePoints}/>
-   <button className="ws-mini solid" type="button" onClick={()=>talk(row,'talk')}>{status==='unrated'?'Rate this skill':'Talk it through'}</button>
+   <PipLauncher className="ws-mini solid" aria-haspopup="dialog" onClick={()=>talk(row,'talk')}>{status==='unrated'?'Rate with Pip':'Chat with Pip'}</PipLauncher>
    <button className="ws-mini" type="button" aria-expanded={showEvidence} onClick={()=>setShowEvidence(value=>!value)}>{showEvidence?'Hide evidence':'See evidence'}</button>
-   {status!=='ready'&&!row.pending&&<button className="ws-mini" type="button" onClick={()=>talk(row,'build')}>Add to roadmap</button>}
+   {status!=='ready'&&!row.pending&&<PipLauncher className="ws-mini" aria-haspopup="dialog" onClick={()=>talk(row,'build')}>Plan practice with Pip</PipLauncher>}
    {showEvidence&&<Evidence row={row} evidence={evidence}/>}
   </div>
   <SkillBreakdown row={row}/>
@@ -183,7 +184,7 @@ export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLeve
  const groups=groupSkills(ordered,skill=>skill.name,categories).sort((a,b)=>Number(a.name===OTHER_SKILLS)-Number(b.name===OTHER_SKILLS)||best(a.items)-best(b.items));
  return <section id="priorities" className="ws-panel" aria-labelledby="priorities-title">
   <h2 id="priorities-title">Skills needed</h2>
-  <p className="ws-lead">Where you stand on each skill for this role. The tick marks the level the role needs. Open a skill and choose <b>Talk it through</b> to update your level or get a task that raises it.</p>
+  <p className="ws-lead">Where you stand on each skill for this role. The tick marks the level the role needs. Open a skill and chat with <b>Pip</b> to update your level or get a task that raises it.</p>
   {skills.length>0&&<>
    <div className="ws-filters" role="group" aria-label="Filter skills">{filters.map(item=><button key={item.key} className="ws-f" type="button" aria-pressed={filter===item.key} onClick={()=>setFilter(item.key)}>{item.key!=='all'&&<i style={{background:LEVEL_COLORS[item.key],border:item.key==='unrated'?'1.5px dashed var(--ws-muted)':undefined}} aria-hidden="true"/>}<b>{count(item.key)}</b> {item.label}</button>)}</div>
    <div className="ws-key" aria-hidden="true">

@@ -28,7 +28,7 @@ function serve(state: Workspace, handlers: Record<string, (body: never) => unkno
 const calls = (path: string) => api.mock.calls.filter(call => call[0] === path);
 const withCandidate = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ candidate: plan, candidate_review: review(plan), ...overrides }) });
 const withActive = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ active: plan, active_review: review(plan), ...overrides }) });
-const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); if (!screen.queryByRole('button', { name: /(Start|Continue with) chat helper/ })) { const settings = await screen.findByRole('button', { name: /Plan settings/ }); fireEvent.click(settings); } fireEvent.click(await screen.findByRole('button', { name: /(Start|Continue with) chat helper/ })); };
+const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); if (!screen.queryByRole('button', { name: 'Chat with Pip' })) { const settings = await screen.findByRole('button', { name: /Plan settings/ }); fireEvent.click(settings); } fireEvent.click(await screen.findByRole('button', { name: 'Chat with Pip' })); };
 beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); });
 
 it('asks for the device time zone so unsaved settings use local dates', async () => {
@@ -247,10 +247,10 @@ it('offers the Career goal skills as learning focus, with select all, and adds a
 
 it('docks the chat helper beside the planner on wide screens without taking focus, and respects closing it', async () => {
  wideScreen(); serve(workspace({ planner: blankPlanner() })); render(<RoadmapPlanner />);
- const helper = await screen.findByRole('region', { name: 'Chat helper' });
+ const helper = await screen.findByRole('region', { name: 'Chat with Pip' });
  expect(within(helper).getByRole('textbox', { name: 'Answer here' })).not.toHaveFocus();
- fireEvent.click(screen.getByRole('button', { name: 'Close chat helper' }));
- expect(screen.queryByRole('region', { name: 'Chat helper' })).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Close chat with Pip' }));
+ expect(screen.queryByRole('region', { name: 'Chat with Pip' })).not.toBeInTheDocument();
  await openHelper();
  expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveFocus();
 });
@@ -258,27 +258,27 @@ it('docks the chat helper beside the planner on wide screens without taking focu
 it('closes the docked helper when the screen narrows, so it never covers the page, and restores it when wide', async () => {
  const listeners: (() => void)[] = []; const media = { matches: true, addEventListener: (_: string, listener: () => void) => listeners.push(listener), removeEventListener: () => {} };
  vi.stubGlobal('matchMedia', () => media); serve(workspace({ planner: blankPlanner() })); render(<RoadmapPlanner />);
- await screen.findByRole('region', { name: 'Chat helper' });
+ await screen.findByRole('region', { name: 'Chat with Pip' });
  media.matches = false; act(() => listeners.forEach(listener => listener()));
- expect(screen.queryByRole('region', { name: 'Chat helper' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('region', { name: 'Chat with Pip' })).not.toBeInTheDocument();
  media.matches = true; act(() => listeners.forEach(listener => listener()));
- expect(screen.getByRole('region', { name: 'Chat helper' })).toBeVisible();
+ expect(screen.getByRole('region', { name: 'Chat with Pip' })).toBeVisible();
  media.matches = false; act(() => listeners.forEach(listener => listener()));
  await openHelper();
- expect(screen.getByRole('region', { name: 'Chat helper' })).toBeVisible();
+ expect(screen.getByRole('region', { name: 'Chat with Pip' })).toBeVisible();
  expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveFocus();
 });
 
 it('keeps the helper closed on the generated roadmap until asked for', async () => {
  wideScreen(); serve(withActive()); render(<RoadmapPlanner />);
  await screen.findByRole('navigation', { name: 'Roadmap views' });
- expect(screen.queryByRole('region', { name: 'Chat helper' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('region', { name: 'Chat with Pip' })).not.toBeInTheDocument();
 });
 
 it('the chat helper starts on the first missing detail and lists what is still required', async () => {
  serve(workspace({ planner: blankPlanner() })); render(<RoadmapPlanner />);
  await openHelper();
- const helper = await screen.findByRole('region', { name: 'Chat helper' });
+ const helper = await screen.findByRole('region', { name: 'Chat with Pip' });
  expect(within(helper).getByRole('heading', { name: 'When would you like to be ready?' })).toBeVisible();
  expect(within(helper).getByText('target date or duration, weekly study budget, recurring study blocks')).toBeVisible();
  expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveFocus();
@@ -299,12 +299,31 @@ it('the helper moves to the next question and says when the required details are
 it('closing the helper keeps the unsent answer and the planner, and Escape closes it too', async () => {
  serve(workspace()); render(<RoadmapPlanner />); await openHelper();
  fireEvent.change(await screen.findByRole('textbox', { name: 'Answer here' }), { target: { value: 'Keep this.' } });
- fireEvent.click(screen.getByRole('button', { name: 'Close chat helper' }));
- expect(screen.queryByRole('region', { name: 'Chat helper' })).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Close chat with Pip' }));
+ expect(screen.queryByRole('region', { name: 'Chat with Pip' })).not.toBeInTheDocument();
  expect(screen.getByRole('heading', { name: 'Your runway' })).toBeVisible();
  await openHelper(); expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveValue('Keep this.');
  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Answer here' }), { key: 'Escape' });
- expect(screen.queryByRole('region', { name: 'Chat helper' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('region', { name: 'Chat with Pip' })).not.toBeInTheDocument();
+});
+
+it('opens Pip from the launcher as a messaging thread with Pip’s turns on the left and yours on the right', async () => {
+ const state = workspace({ messages: [{ id: 'u1', role: 'user', content: 'Six hours a week.', created_at: '2030-01-01' }, { id: 'a1', role: 'assistant', content: 'Saturdays work well.', created_at: '2030-01-01' }], operation: { id: 'm', status: 'running', stage: 'chatting' } });
+ serve(state); const view = render(<RoadmapPlanner />);
+ const launcher = await screen.findByRole('button', { name: 'Chat with Pip' });
+ expect(launcher).toHaveAttribute('aria-expanded', 'false');
+ fireEvent.click(launcher);
+ const chat = await screen.findByRole('region', { name: 'Chat with Pip' });
+ expect(within(chat).getByRole('heading', { name: 'Pip' })).toBeVisible();
+ expect(within(chat).getByText('Planning')).toBeVisible();
+ const incoming = within(chat).getByText('Saturdays work well.').closest('article')!;
+ const outgoing = within(chat).getByText('Six hours a week.').closest('article')!;
+ expect(incoming).toHaveClass('adviser-message', 'assistant'); expect(incoming.querySelector('.pip-avatar')).not.toBeNull();
+ expect(outgoing).toHaveClass('adviser-message', 'user'); expect(outgoing.querySelector('.pip-avatar')).toBeNull();
+ const thinking = within(chat).getByRole('status', { name: 'Pip is thinking' });
+ expect(thinking.querySelector('.pip-avatar')).not.toBeNull();
+ fireEvent.click(within(chat).getByRole('button', { name: 'Close chat with Pip' }));
+ await waitFor(() => expect(screen.getByRole('button', { name: 'Chat with Pip' })).toHaveFocus());
 });
 
 it('opens the helper when a saved message failed, so it can be retried', async () => {

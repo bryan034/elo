@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { FreeTimes, Workspace } from '@/features/roadmap/types';
 import { reevaluateSkill, skillChat, skillChatHistory, type NextStep, type SkillChatEntry, type SkillChatReply } from '@/lib/api/assessment';
 import { cvApi } from '@/lib/api/cv';
@@ -8,6 +8,7 @@ import { roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
+import { PipAvatar } from '@/components/ui/pip-chat';
 import { HelperComposer, HelperHeader, HelperOpening, HelperStatus } from '@/components/ui/helper-chat';
 import { announceInputsChanged, type Comparison } from './comparison';
 import { formatLevel, levelText } from './levels';
@@ -57,22 +58,22 @@ function savedMessages(name: string, turns: SkillChatEntry[]): Message[] {
 
 export function TalkItThrough(props: Props) {
  const { skill, onClose } = props;
- const close = useRef<HTMLButtonElement>(null), drawer = useRef<HTMLElement>(null), opener = useRef<Element | null>(null);
+ const close = useRef<HTMLButtonElement>(null), drawer = useRef<HTMLElement>(null), opener = useRef<HTMLElement | null>(null);
  const closing = useRef(onClose);
  closing.current = onClose;
  const open = !!skill;
- useEffect(() => {
+ useLayoutEffect(() => {
   if (!open) return;
-  opener.current = document.activeElement;
+  opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const timer = setTimeout(() => { if (!drawer.current?.contains(document.activeElement)) close.current?.focus(); }, 60);
   const key = (event: KeyboardEvent) => { if (event.key === 'Escape') closing.current(); };
   document.addEventListener('keydown', key);
-  return () => { clearTimeout(timer); document.removeEventListener('keydown', key); (opener.current as HTMLElement | null)?.focus?.(); };
+  return () => { clearTimeout(timer); document.removeEventListener('keydown', key); opener.current?.focus(); };
  }, [open]);
  return <>
   <div className={`ws-scrim${open ? ' on' : ''}`} onClick={onClose}/>
-  <aside ref={drawer} className={`ws-drawer${open ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label={skill?.name ?? 'Skill helper'} aria-hidden={!open}>
-   <HelperHeader title="Skills Helper" onClose={onClose} closeRef={close}/>
+  <aside ref={drawer} className={`ws-drawer${open ? ' on' : ''}`} role="dialog" aria-modal="true" aria-label={skill ? `Chat with Pip about ${skill.name}` : 'Chat with Pip'} aria-hidden={!open} inert={!open}>
+   <HelperHeader title="Pip" onClose={onClose} closeRef={close}/>
    {skill && <HelperStatus><strong>{skill.name}</strong> · {levelText(skill.level, skill.target)}</HelperStatus>}
    {skill && <Conversation key={skill.key} {...props} skill={skill}/>}
   </aside>
@@ -110,7 +111,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
    if (signal.aborted) return;
   } catch (cause) {
    if (!signal.aborted) {
-    push('alert', errorText(cause, 'elo couldn’t reply just now. Try again.'));
+    push('alert', errorText(cause, 'Pip couldn’t reply just now. Try again.'));
     setReplies(all => [...all, { label: 'Try again', solid: true, retry: true, run: () => void share(what, true) }]); setBusy(false);
    }
    return;
@@ -199,24 +200,26 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   if (value && !busy) void share(value);
  }
  return <>
-  <div className="ws-msgs" ref={list} aria-live="polite">
+  <div className="ws-msgs" ref={list} role="log" aria-label="Messages with Pip">
+   <div className="pip-incoming"><PipAvatar />
    <HelperOpening title={skill.level == null ? `Why isn’t ${skill.name} rated?` : `Why is ${skill.name} ${skill.estimated ? 'estimated at' : 'rated'} ${formatLevel(skill.level)} out of 10?`}>
     <p>{ratingReason(skill)}{skill.target != null ? ` Target: ${formatLevel(skill.target)}.` : ''}</p>
     <NextStepNote step={skill.nextStep} points={skill.practicePoints}/>
     <p><b>Ask me why</b>, or explain what you understand about {skill.name} in your own words.</p>
-   </HelperOpening>
+   </HelperOpening></div>
    {past === null && <div className="ws-m result" role="status"><span className="ws-spin" aria-hidden="true"/>Loading your conversation…</div>}
    {[...(past ?? []), ...messages].map(message => message.kind === 'result'
     ? <div key={message.id} className="ws-m result">{message.body}</div>
-    : message.kind === 'wait' ? <div key={message.id} className="ws-m result" role="status"><span className="ws-spin" aria-hidden="true"/>{message.body}</div>
-    : <div key={message.id} className={`ws-m ${message.kind}`} role={message.kind === 'alert' ? 'alert' : undefined}>{message.body}</div>)}
+    : message.kind === 'wait' ? <div key={message.id} className="pip-incoming"><PipAvatar /><div className="ws-m elo" role="status"><span className="visually-hidden">Pip: </span>{message.body}</div></div>
+    : message.kind === 'elo' ? <div key={message.id} className="pip-incoming"><PipAvatar /><div className="ws-m elo"><span className="visually-hidden">Pip: </span>{message.body}</div></div>
+    : <div key={message.id} className={`ws-m ${message.kind}`} role={message.kind === 'alert' ? 'alert' : undefined}>{message.kind === 'me' && <span className="visually-hidden">You: </span>}{message.body}</div>)}
   </div>
   {!!replies.length && <div className="ws-replies">{replies.map(reply => reply.href
    ? <Link key={reply.label} className={`ws-reply${reply.solid ? ' solid' : ''}`} href={reply.href}>{reply.label}</Link>
    : <button key={reply.label} type="button" className={`ws-reply${reply.solid ? ' solid' : ''}`} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</div>}
   <form className="ws-composer" onSubmit={submit}>
    <HelperComposer hint="Everything you add stays yours to change." canSend={!!draft.trim() && !busy}>
-    <textarea ref={input} rows={3} maxLength={1800} value={draft} disabled={busy} aria-label="Your message" placeholder="Ask why, or explain what you know…" onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
+    <textarea ref={input} rows={3} maxLength={1800} value={draft} disabled={busy} aria-label="Your message" placeholder="Message Pip…" onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}/>
    </HelperComposer>
   </form>
  </>;

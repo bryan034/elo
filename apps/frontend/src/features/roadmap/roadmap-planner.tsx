@@ -9,6 +9,7 @@ import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/feat
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
+import { PipLauncher } from '@/components/ui/pip-chat';
 import { RoadmapViews } from './roadmap-views';
 
 import type { RoadmapActions } from './day-list';
@@ -242,7 +243,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   <div className={`roadmap-workspace${helperOpen ? ' helper-open' : ''}`}><div className="roadmap-main">
   {!showRoadmap && <header className="roadmap-heading"><div><h1>Roadmap</h1><p>{plan ? 'Plan settings: change your schedule, then update your roadmap.' : 'Make room for the career you want.'}</p></div>
    <div className="roadmap-heading-side">
-    <button ref={launcher} type="button" className="btn ghost helper-launcher" hidden={helperOpen || blocked} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()}>{helperOpen ? 'Chat helper is open' : workspace.messages.length ? 'Continue with chat helper' : 'Start chat helper'}</button>
+    <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
     {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
    </div>
   </header>}
