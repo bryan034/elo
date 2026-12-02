@@ -70,3 +70,36 @@ test('a date field stays inside its border while editing, and a date problem sho
  await page.keyboard.press('Escape');
  await expect(page.locator('.use-panel')).toHaveCount(0);
 });
+
+test('opens the mobile Roadmap side chat from Pip and shows his portrait beside his message', async ({ page }) => {
+ await page.setViewportSize({ width: 390, height: 844 });
+ await signIn(page);
+ const state = workspace({
+  messages: [
+   { id: 'person', role: 'user', content: 'Six hours a week.', created_at: '2030-01-09T12:00:00Z' },
+   { id: 'pip', role: 'assistant', content: 'Let’s plan around those six hours.', created_at: '2030-01-09T12:00:02Z' },
+  ],
+ });
+ await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/planner/runway') ? state.planner.runway : state }));
+ await page.goto('/roadmap');
+ const launcher = page.getByRole('button', { name: 'Chat with Pip' });
+ const mascot = launcher.locator('img');
+ await expect(mascot).toHaveAttribute('src', '/brand/pip-the-sprout.svg');
+ await mascot.click();
+ const chat = page.getByRole('region', { name: 'Chat with Pip' });
+ await expect(chat.getByRole('heading', { name: 'Pip', exact: true })).toBeVisible();
+ const thread = chat.getByRole('log');
+ const pip = thread.getByRole('article').filter({ hasText: 'Let’s plan around those six hours.' });
+ const person = thread.getByRole('article').filter({ hasText: 'Six hours a week.' });
+ const portrait = pip.locator('img');
+ await expect(portrait).toHaveAttribute('src', '/brand/pip-avatar.svg');
+ await expect.poll(() => portrait.evaluate(img => img instanceof HTMLImageElement && img.naturalWidth)).toBe(300);
+ const [incoming, outgoing] = await Promise.all([pip.boundingBox(), person.boundingBox()]);
+ expect(incoming?.x).toBeLessThan(outgoing?.x ?? 0);
+ await expect(chat.getByRole('textbox')).toBeFocused();
+ await expect(chat.getByRole('button', { name: 'Send message' })).toBeDisabled();
+ expect(await noOverflow(page)).toBe(true);
+ await page.keyboard.press('Escape');
+ await expect(chat).toHaveCount(0);
+ await expect(launcher).toBeFocused();
+});

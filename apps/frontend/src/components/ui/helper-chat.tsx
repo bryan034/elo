@@ -1,10 +1,10 @@
 import type { ReactNode, Ref } from 'react';
-import { BrandLogo } from './brand-logo';
+import { PipAvatar } from './pip-chat';
 
-export function HelperHeader({ title, titleId, onClose, closeRef }: { title: string; titleId?: string; onClose: () => void; closeRef?: Ref<HTMLButtonElement> }) {
+export function HelperHeader({ title, onClose, closeRef }: { title: string; onClose: () => void; closeRef?: Ref<HTMLButtonElement> }) {
  return <div className="helper-head">
-  <span className="helper-avatar" aria-hidden="true"><BrandLogo compact decorative /></span>
-  <h2 id={titleId}>{title}</h2>
+  <PipAvatar />
+  <h2>{title}</h2>
   <button ref={closeRef} type="button" className="helper-close" aria-label="Close chat" onClick={onClose}>Close</button>
  </div>;
 }
@@ -18,7 +18,10 @@ export function HelperOpening({ title, children }: { title: string; children: Re
 }
 
 export function HelperComposer({ children, hint, canSend }: { children: ReactNode; hint: string; canSend: boolean }) {
- return <div className="helper-compose-box">{children}
-  <div className="helper-compose-foot"><span>{hint}</span><button type="submit" disabled={!canSend} aria-label="Send message">↑</button></div>
- </div>;
+ return <>
+  <div className="helper-compose-box">{children}
+   <div className="helper-compose-foot"><button type="submit" disabled={!canSend} aria-label="Send message">↑</button></div>
+  </div>
+  <p className="helper-compose-hint">{hint}</p>
+ </>;
 }

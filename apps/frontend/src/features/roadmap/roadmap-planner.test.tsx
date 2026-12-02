@@ -14,14 +14,14 @@ vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof im
  }) }));
 function state(overrides: Partial<Workspace> = {}): Workspace { return { planner: planner(), version: 0, messages: [], operation: null, active: null, draft: null, assessment: null, stale: false,
  context: { ready: true, issues: [], model_available: true, research_coverage: 'no_findings', goal: { role: 'Developer', target_type: 'specific_job' }, cv: { id: 'cv-one', name: 'synthetic.docx' }, planning_defaults: { application_date: null, weekly_hours: 6, availability_periods: [] } }, ...overrides }; }
-const openHelper = async () => fireEvent.click(await screen.findByRole('button', { name: /(Start|Continue with) chat helper/ }));
+const openHelper = async () => fireEvent.click(await screen.findByRole('button', { name: 'Chat with Pip' }));
 beforeEach(() => { api.mockReset(); session.account = { id: 'owner-one' }; session.token = 'synthetic-token'; });
 it('shows why the workspace failed to load and recovers on retry', async () => {
  api.mockRejectedValueOnce(new Error('Your plan could not be loaded or saved. Retry to recover your saved work.')).mockResolvedValue(state());
  render(<RoadmapPlanner />);
  expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
  fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }));
- await screen.findByRole('button', { name: /(Start|Continue with) chat helper/ });
+ await screen.findByRole('button', { name: 'Chat with Pip' });
  expect(screen.queryByRole('alert')).toBeNull();
 });
 it('gates missing CV and goal without making model requests', async () => {
@@ -29,7 +29,7 @@ it('gates missing CV and goal without making model requests', async () => {
  render(<RoadmapPlanner />); await screen.findByText('Select an extracted CV.');
  expect(screen.getByRole('link', { name: 'Open CV' })).toHaveAttribute('href', '/cv');
  expect(screen.getByText('Your Career goal is set.')).toBeInTheDocument();
- expect(screen.queryByRole('button', { name: /chat helper/ })).toBeNull(); expect(screen.queryByRole('button', { name: 'Create roadmap' })).toBeNull(); expect(api).toHaveBeenCalledTimes(1);
+ expect(screen.queryByRole('button', { name: 'Chat with Pip' })).toBeNull(); expect(screen.queryByRole('button', { name: 'Create roadmap' })).toBeNull(); expect(api).toHaveBeenCalledTimes(1);
 });
 it('sends the chat helper message on Enter but keeps Shift+Enter for a new line', async () => {
  api.mockImplementation((path: string) => path === '/messages' ? new Promise(() => {}) : Promise.resolve(state()));
@@ -62,7 +62,7 @@ it('clears private conversation and ignores old responses on account switch', as
  let oldResponse: (value: Workspace) => void = () => {};
  api.mockImplementationOnce(() => new Promise(resolve => { oldResponse = resolve; })).mockResolvedValue(state());
  const view = render(<RoadmapPlanner />); session.account = { id: 'owner-two' }; session.token = 'second-token'; view.rerender(<RoadmapPlanner />);
- await openHelper(); await screen.findByRole('heading', { name: 'Plan helper' });
+ await openHelper(); await screen.findByRole('heading', { name: 'Pip' });
  await act(async () => oldResponse(state({ messages: [{ id: 'private', role: 'user', content: 'Private old-owner plans', created_at: '2030-01-01' }] })));
  expect(screen.queryByText('Private old-owner plans')).not.toBeInTheDocument();
 });
