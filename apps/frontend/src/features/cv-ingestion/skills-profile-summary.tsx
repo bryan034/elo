@@ -1,7 +1,6 @@
 "use client";
 import { announceInputsChanged, type Comparison } from '@/features/assessment/comparison';
 import { skillLevelOf } from '@/features/assessment/levels';
-import { EvaluateBanner } from '@/features/assessment/evaluate-banner';
 import {skillCardGroups, skillCards} from './skill-cards';
 import {SkillsOverview} from './skills-overview';
 import {cvApi} from '@/lib/api/cv';
@@ -101,7 +100,6 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  const columns = Object.entries(labels).map(([kind, label]) => ({ kind, label, items: cv ? experience.filter(item => item.kind === cvKind(kind)) : [], entries: profile?.entries.filter(entry => entry.kind === kind) ?? [] })).filter(column => column.items.length || column.entries.length);
  return <div className="ws-page">
   <ReviewComplete cv={cv && reviewed && cv.status === 'ready' ? cv : null}/>
-  <EvaluateBanner comparison={comparison} here="/cv"/>
   <div className="ws-head">
    <div>
     {title}

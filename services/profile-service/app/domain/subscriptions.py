@@ -27,15 +27,12 @@ class BillingService:
         return account
 
     def sync(self, customer: str):
-        for _ in range(4):
-            account = self.repository.by_customer(customer, self.stripe.settings.livemode)
-            if account is None:
-                return None
-            state = self.stripe.subscription_state(customer, account['id'])
-            updated = self.repository.save_subscription(account, state)
-            if updated is not None:
-                return updated
-        raise HTTPException(503, 'Billing status changed during the request. Try again.')
+        livemode = self.stripe.settings.livemode
+        account = self.repository.claim_sync(customer, livemode)
+        if account is None:
+            return None
+        state = self.stripe.subscription_state(customer, account['id'])
+        return self.repository.save_subscription(account, state) or self.repository.by_customer(customer, livemode)
 
     def status(self, owner: str) -> BillingView:
         account = self.account(owner)

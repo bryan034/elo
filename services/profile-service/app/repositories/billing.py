@@ -24,12 +24,19 @@ class BillingRepository:
                                  {'$set': {'billing': {'customer_id': customer, 'livemode': livemode,
                                                        'subscription_state': 'none', 'revision': 0}}})
 
+    def claim_sync(self, customer: str, livemode: bool):
+        return self.accounts.find_one_and_update(
+            {'billing.customer_id': customer, 'billing.livemode': livemode, 'email_verified': True},
+            {'$inc': {'billing.revision': 1}},
+            return_document=ReturnDocument.AFTER,
+        )
+
     def save_subscription(self, account, state: SubscriptionState):
         billing = account['billing']
         return self.accounts.find_one_and_update(
             {'id': account['id'], 'email_verified': True, 'billing.customer_id': billing['customer_id'],
-             'billing.livemode': billing['livemode'], 'billing.revision': billing['revision']},
-            {'$set': {'billing.subscription_state': state}, '$inc': {'billing.revision': 1}},
+             'billing.livemode': billing['livemode'], 'billing.synced_revision': {'$not': {'$gte': billing['revision']}}},
+            {'$set': {'billing.subscription_state': state, 'billing.synced_revision': billing['revision']}},
             return_document=ReturnDocument.AFTER,
         )
 

@@ -1,0 +1,82 @@
+.adviser-conversation{border:1px solid var(--line);border-radius:20px;overflow:hidden;min-width:0}
+.adviser-intro{display:flex;gap:12px;align-items:center;padding:22px 24px;border-bottom:1px solid var(--line)}
+.adviser-intro h2{font-size:16px}
+.adviser-intro p{font-size:12px;color:var(--mute)}
+.adviser-messages{padding:24px;max-height:62vh;min-height:360px;overflow:auto;scrollbar-gutter:stable}
+.adviser-opening h3{font-size:20px;line-height:1.35;font-weight:500;margin:8px 0 16px}
+.adviser-opening p{color:var(--ink);margin-bottom:16px;max-width:64ch}
+.adviser-starters{display:flex;flex-direction:column;gap:8px;margin-top:26px}
+.adviser-starters button{padding:10px 14px;background:var(--side);border:1px solid var(--line);border-radius:10px;text-align:left;font-size:12px}
+.adviser-message{margin-bottom:28px;overflow-wrap:anywhere;max-width:70ch}
+.adviser-message p+p{margin-top:12px}
+.adviser-message ul,.adviser-message ol{padding-left:22px}
+.adviser-message h1,.adviser-message h2,.adviser-message h3{font-size:18px;line-height:1.5;margin:10px 0}
+.adviser-composer{border-top:1px solid var(--line);padding:18px 24px;background:var(--side)}
+.adviser-composer>label{display:block;font-size:12px;font-weight:600;margin-bottom:8px}
+.adviser-composer textarea{width:100%;resize:vertical;min-height:90px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--side);font:inherit}
+.adviser-composer>div{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+@media(max-width:600px){.adviser-intro,.adviser-messages,.adviser-composer{padding:18px}}
+.adviser-message pre{max-width:100%;overflow:auto}
+.helper-open .adviser-conversation{position:sticky;top:var(--top-offset);display:flex;flex-direction:column;height:calc(100vh - var(--nav-height) - 210px);min-height:420px;background:var(--side)}
+.helper-open .adviser-messages{flex:1;min-height:0;max-height:none}
+.adviser-intro .adviser-close{margin-left:auto;flex-shrink:0;height:32px;padding:0 10px;font-size:12px}
+.helper-needed{padding:10px 24px;font-size:12px;background:var(--mint-mist);border-bottom:1px solid var(--line)}
+@media(max-width:1100px){.helper-open .adviser-conversation{position:fixed;z-index:90;top:0;right:0;bottom:0;left:auto;width:min(100%,440px);height:auto;border-radius:0;border-width:0 0 0 1px;box-shadow:0 0 0 100vmax rgba(17,24,39,.16)}}
+@media(max-width:600px){.helper-needed{padding:10px 18px}.adviser-composer textarea{min-height:64px}}
+@media(min-width:1101px){.helper-open .adviser-conversation{top:24px;height:calc(100vh - 48px);min-height:520px}.helper-open .adviser-intro{padding:12px 18px}.helper-open .adviser-intro-note{display:none}.helper-open .helper-needed{padding:8px 18px}.helper-open .adviser-messages{padding:18px}.helper-open .adviser-composer{padding:12px 18px}.helper-open .adviser-composer .adviser-compose-box{margin-top:0}}
+.adviser-composer .adviser-compose-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.adviser-close{min-height:36px;padding:0 14px;border-radius:10px;font-weight:600}
+.adviser-thinking p{display:flex;gap:5px;align-items:center;height:22px}
+.adviser-thinking i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:adviser-dot 1.2s infinite ease-in-out}
+.adviser-thinking i:nth-child(2){animation-delay:.2s}
+.adviser-thinking i:nth-child(3){animation-delay:.4s}
+@keyframes adviser-dot{0%,80%,100%{opacity:.25}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.adviser-thinking i{animation:none;opacity:.6}}
+.side-chat .adviser-conversation{background:var(--white)}
+.adviser-conversation .adviser-intro{gap:12px;padding:14px 18px;background:var(--white)}
+.adviser-intro h2{font-size:17px;line-height:1.2}
+.adviser-intro p{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin-top:2px;line-height:1.45}
+.adviser-context{display:inline-flex;align-items:center;padding:1px 8px;border-radius:99px;background:var(--mint-mist);border:1px solid var(--mint-line);color:var(--forest-ink);font-size:11px;font-weight:600}
+.side-chat .adviser-conversation .adviser-messages{display:flex;flex-direction:column;gap:10px;padding:18px 16px;background:var(--cloud)}
+.side-chat .adviser-messages .adviser-opening-turn{max-width:100%}
+.adviser-messages .adviser-opening{padding:12px 14px}
+.adviser-messages .adviser-opening h3{margin-top:0}
+.side-chat .adviser-messages .adviser-message{display:flex;align-items:flex-end;gap:8px;max-width:86%;margin:0;padding:0;background:none;border-radius:0}
+.side-chat .adviser-messages .adviser-message.user{align-self:flex-end;justify-content:flex-end;margin-left:auto;background:none;color:inherit}
+.side-chat .adviser-messages .adviser-message.assistant{align-self:flex-start;margin-right:auto}
+.adviser-bubble{min-width:0;padding:9px 13px;font-size:14px;line-height:1.5;border-radius:16px;overflow-wrap:anywhere}
+.adviser-message.assistant .adviser-bubble{background:var(--white);border:1px solid var(--line);color:var(--ink);border-top-left-radius:4px}
+.adviser-message.user .adviser-bubble{background:var(--mint-mist);border:1px solid var(--mint-line);color:var(--ink);border-top-right-radius:4px}
+.adviser-message.user .adviser-bubble :is(a,code,strong){color:inherit}
+.adviser-bubble>:first-child{margin-top:0}
+.adviser-bubble>:last-child{margin-bottom:0}
+.adviser-thinking .adviser-bubble{padding:8px 14px}
+.adviser-thinking .adviser-bubble p{height:18px}
+.side-chat .adviser-conversation .adviser-composer{padding:10px 12px;background:var(--white)}
+.adviser-composer .adviser-compose-row{display:flex;align-items:flex-end;gap:8px}
+.app .side-chat .adviser-composer .adviser-compose-row textarea{flex:1;min-width:0;min-height:44px;max-height:160px;padding:11px 16px;border:1px solid var(--field-line);border-radius:22px;background:var(--snow);font-size:15px;line-height:1.4;resize:none}
+.adviser-composer .adviser-send{width:44px;height:44px;flex:none;display:inline-grid;place-items:center;border:0;border-radius:50%;background:var(--fill);color:var(--on-fill);font-size:20px;line-height:1;cursor:pointer}
+.side-chat .adviser-composer .adviser-send:disabled{background:var(--haze);color:var(--slate);opacity:1}
+.app .side-chat .adviser-composer .adviser-compose-box .adviser-compose-foot{position:static;margin:6px 4px 0;pointer-events:auto;color:var(--slate)}
+.adviser-compose-foot .small{font-size:11px}
+.side-chat .adviser-conversation{line-height:1.6;overflow-wrap:anywhere}
+.side-chat .adviser-conversation :is(button,a,textarea):focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.side-chat .adviser-conversation button:disabled{cursor:default;opacity:.5}
+.side-chat .adviser-message.assistant .adviser-bubble{white-space:pre-line}
+.side-chat .adviser-conversation .adviser-intro h2{margin:0;font-size:17px;font-weight:500;line-height:1.2;letter-spacing:-.02em}
+.side-chat .adviser-conversation .adviser-opening h3{margin:0 0 10px;font-size:18px;font-weight:500;line-height:1.5;letter-spacing:-.02em}
+.side-chat .adviser-conversation .adviser-opening p{margin:0 0 16px}
+.side-chat .adviser-conversation .adviser-opening>:last-child{margin-bottom:0}
+.side-chat .adviser-message.assistant .adviser-opening{white-space:normal}
+.side-chat-note{align-self:stretch;margin:0;padding:9px 13px;border-radius:12px;background:var(--mint-mist);border:1px solid var(--mint-line);color:var(--forest-ink);font-size:13px;font-weight:600;line-height:1.5}
+.side-chat-note.alert{background:var(--ws-amber-bg,#fef3c7);border-color:transparent;color:var(--ws-amber,#92400e);font-weight:500}
+.side-chat-task{align-self:stretch;margin:0 0 0 36px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--white);font-size:14px;line-height:1.5}
+.side-chat-task b{display:block;margin-bottom:4px}
+.side-chat-task .plus{display:inline-block;margin-top:8px;padding:2px 10px;border-radius:99px;background:var(--mint-mist);color:var(--forest-ink);font-size:12px;font-weight:600}
+.side-chat .adviser-starters.side-chat-replies{margin:0 0 0 36px}
+.side-chat-replies :is(button,a){display:block;padding:10px 14px;background:var(--white);border:1px solid var(--line);border-radius:10px;color:var(--ink);text-align:left;font-size:13px;font-weight:500;text-decoration:none}
+.side-chat-replies .solid{background:var(--fill);border-color:var(--fill);color:var(--on-fill);font-weight:600}
+@media(min-width:1101px){
+ .side-chat-dock.helper-open .adviser-conversation{position:fixed;z-index:60;top:24px;bottom:24px;right:24px;width:420px;height:auto;min-height:0}
+ .app>main:has(.side-chat.side-chat-dock.helper-open){padding-right:472px}
+}

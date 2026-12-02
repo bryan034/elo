@@ -42,7 +42,7 @@ const view=(detail:CvDetail|null,_profile:null=null,_declarations:null=null,asse
  return render(<SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={assessment} comparison={noComparison} skillLevels={skillLevels} goal={goal} goalRole="Product Manager"/>);
 };
 const chip=(name:string)=>screen.getByRole('button',{name:new RegExp(`^${name},`)});
-const dialog=(name:string)=>screen.getByRole('dialog',{name:`Chat with Pip about ${name}`});
+const dialog=(name:string)=>screen.getByRole('region',{name:`Chat with Pip about ${name}`});
 
 it('before a comparison, lists every skill under the backend’s categories with the strongest first',()=>{
  view(cv([skill('FastAPI'),skill('Python'),skill('SQL')],[estimate('Python','complex_application')]));
@@ -101,7 +101,7 @@ it('opens the Pip chat on a skill, with the role’s target, review note and whe
  expect(within(panel).queryByRole('button',{name:/help me build it|evidence to add/i})).not.toBeInTheDocument();
  fireEvent.keyDown(panel,{key:'Escape'});
  expect(launcher).toHaveFocus();
- expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ expect(screen.queryByRole('region',{name:/^Chat with Pip about/})).not.toBeInTheDocument();
 });
 
 it('answers a question from the saved judgement and saves nothing',async()=>{
@@ -317,7 +317,7 @@ it('opens the Pip chat with what the next level expects and the points from fini
  expect(within(panel).getByRole('heading',{name:'Why is Python rated 5.4 out of 10?'})).toBeVisible();
  expect(within(panel).getByText('To reach 6:').closest('p')).toHaveTextContent('To reach 6: Explain decorators and generators.');
  expect(within(panel).getByText('+0.4 from completed roadmap tasks')).toBeVisible();
- expect(panel.querySelector('.helper-status')).toHaveTextContent('Python · 5.4 / 10');
+ expect(panel.querySelector('.helper-needed')).toHaveTextContent('Python · 5.4 / 10');
 });
 
 it('shows the level of a goal skill the CV does not mention once roadmap tasks have added points',()=>{

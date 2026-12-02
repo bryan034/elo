@@ -9,13 +9,11 @@ import {careerApi,deleteCareerGoal,refreshWorkspace,type CareerWorkspace,type Re
 import {useCareerSession} from './career-session';
 import {CareerGoal,pendingExtraction} from './career-goal';
 import {OpportunityIntelligence} from './opportunity-intelligence';
-import {CvGoalConfirmationCard} from './cv-goal-confirmation';
 import {sourceLink} from './source-links';
 import {OTHER_SKILLS,groupSkills,type SkillGroupMap} from '@/lib/skill-groups';
 import '@/styles/goal.css';
 import '@/styles/workspace-pages.css';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
-import { EvaluateBanner } from '@/features/assessment/evaluate-banner';
 import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, namesSkill, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
 import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
@@ -218,7 +216,6 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const {token,account}=useProfile(),router=useRouter(),session=useCareerSession();
  const [deleting,setDeleting]=useState(false),[deleteError,setDeleteError]=useState('');
  const deletionKey=useRef<string>(null);
- const [retrying,setRetrying]=useState(false),[retryError,setRetryError]=useState('');
  const [talking,setTalking]=useState<{key:string;mode:'talk'|'build'}|null>(null);
  const saved=workspace.current.goal!;
  const comparison=useComparison(token, `${saved._id}:${saved.version}`);
@@ -228,7 +225,6 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const current=!(comparison.result?.inputs && (comparison.result.inputs.goal_id!==saved._id || comparison.result.inputs.goal_version!==saved.version));
  const outcomes=current?comparison.outcomes:null;
  const goal={...saved,summary:saved.summary||null,responsibilities:saved.responsibilities||[],non_skill_requirements:saved.non_skill_requirements||[]};
- const confirmationKey=`${token}:${goal._id}:${goal.version}:${workspace.current.selection_version}`;
  const working=processing.includes(workspace.phase);
  const waitingText=workspace.phase==='waiting_quota'?`Research is waiting for the service allowance and will resume automatically${workspace.retry_after?` in about ${workspace.retry_after} seconds`:''}.`:'Researching opportunity information. Your extracted goal is already saved.';
  const processingSteps:ProcessingStep[]=[
@@ -237,7 +233,6 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {label:'Researching the role',state:goal.skills.length?'now':'next',note:workspace.phase==='waiting_quota'?'Waiting to resume':'Checking interviews and similar roles'},
   {label:'Rating your competence',state:'next'},
  ];
- async function retryResearch(){if(!token||retrying)return;setRetrying(true);setRetryError('');try{await careerApi('/workspace/retry',token,{method:'POST'});onReload();}catch{setRetryError('Research could not be resumed. Please retry.');}finally{setRetrying(false);}}
  const facts=[
   goal.company,
   goal.employment_type&&goal.employment_type!=='unknown'?sentence(goal.employment_type.replaceAll('_',' ')):null,
@@ -289,10 +284,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
   {view==='skills'&&working&&<ProcessingCard title="Skills needed" intro="elo is working out what this role needs and how your skills compare." progressLabel="Working out the skills needed" steps={processingSteps}
    footer={<p>{workspace.phase==='waiting_quota'?waitingText:'You can leave this page. elo keeps working, and your skills will be here when it’s done.'}</p>}></ProcessingCard>}
-  {workspace.phase==='research_failed'&&<div className="notice" role="alert"><p>Opportunity research could not finish. Your saved goal remains available.</p><button className="btn ghost sm" disabled={retrying} onClick={()=>void retryResearch()}>{retrying?'Resuming research…':'Retry research'}</button>{retryError&&<p>{retryError}</p>}</div>}
   {view==='skills'&&<>
-   {!working&&<EvaluateBanner comparison={comparison} here="/career-goal"/>}
-   <CvGoalConfirmationCard pill key={confirmationKey} goal={goal} selectionVersion={workspace.current.selection_version} token={token} onReload={onReload}/>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
    <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>
   </>}

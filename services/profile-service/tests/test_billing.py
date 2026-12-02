@@ -274,6 +274,27 @@ def test_concurrent_first_checkouts_share_a_customer_and_session(billing):
     assert len(stripe.customers) == len(stripe.checkouts) == 1
 
 
+def test_sync_that_keeps_losing_to_newer_reads_keeps_the_newest_state(billing):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    customer = accounts.find_one({'id': account})['billing']['customer_id']
+    stripe.subscription(customer, account, 'active')
+    remaining = [5]
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        def newer_read():
+            if remaining[0]:
+                remaining[0] -= 1
+                assert pool.submit(deliver, client, 'invoice.paid', customer).result(timeout=5).status_code == 200
+                stripe.after_list = newer_read
+
+        stripe.after_list = newer_read
+        assert deliver(client, 'invoice.paid', customer).status_code == 200
+        stripe.after_list = None
+    assert session_plan(client, headers) == 'premium'
+
+
 def test_expired_reservation_cannot_publish_an_older_checkout(billing, monkeypatch):
     client, stripe, _, mail = billing
     headers, _ = register(client, mail)
