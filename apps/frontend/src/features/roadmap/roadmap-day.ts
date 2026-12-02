@@ -40,7 +40,6 @@ export function studyBlocks(config: PlannerConfig, day: string) {
  for (const [start, end] of spans) { const last = merged[merged.length - 1]; if (last && start <= last[1]) last[1] = Math.max(last[1], end); else merged.push([start, end]); }
  return merged;
 }
-export const blockLabel = (blocks: number[][]) => blocks.map(([start, end]) => `${toClock(start)}–${end >= 1440 ? '24:00' : toClock(end)}`).join(', ');
 
 export function nextFree(config: PlannerConfig, day: string, others: Session[], minutes: number, from = 0) {
  const busy = others.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes]);

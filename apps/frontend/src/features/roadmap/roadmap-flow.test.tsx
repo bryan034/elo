@@ -412,7 +412,7 @@ it('shows reached milestone stops and the route to the goal', async () => {
  const base = roadmap().milestones[0];
  const plan = roadmap({ milestones: [{ ...base, outcome: { demonstrated: true, note: 'Shown.' } }, { ...base, id: 'm2', key: 'm2', title: 'Second' }] });
  serve(withActive(plan)); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Milestones' }));
+ fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
  const route = screen.getByRole('region', { name: 'Your route to Backend developer' });
  expect(route).toHaveTextContent('1 of 2 milestones reached');
  expect(route.querySelectorAll('.stop')).toHaveLength(3);
@@ -462,14 +462,31 @@ it('opens on Today and shows each session and skill in Week', async () => {
  expect(within(list).getAllByText('Python').length).toBeGreaterThan(1);
 });
 
-it('switches to one day at a time and can pick another day', async () => {
+it('picks another day from the week strip, including a past day', async () => {
  serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
  await screen.findByRole('button', { name: taskName });
- fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
+ const strip = screen.getByRole('group', { name: 'Days this week' });
+ expect(within(strip).getByRole('button', { name: /^Wed 9 Jan, today: 0 of 1 task done/ })).toHaveAttribute('aria-pressed', 'true');
+ fireEvent.click(within(strip).getByRole('button', { name: /^Fri 11 Jan: 0 of 1 task done/ }));
+ expect(screen.getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
  expect(screen.queryByRole('button', { name: taskName })).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
  expect(screen.getByRole('button', { name: 'Mark done: Add input validation.' })).toBeVisible();
  expect(window.location.search).toContain('date=2030-01-11');
+ fireEvent.click(within(strip).getByRole('button', { name: /^Tue 8 Jan: 1 of 1 task done/ }));
+ expect(window.location.search).toContain('date=2030-01-08');
+ expect(screen.getByText(/This day has passed/)).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Mark not done: Read the framework guide.' })).toBeVisible();
+ expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();
+});
+
+it('lists the next two days as checkable rows under day labels', async () => {
+ serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
+ await screen.findByRole('button', { name: taskName });
+ const ahead = screen.getByRole('region', { name: 'Next 2 days' });
+ expect(within(ahead).getByRole('heading', { name: 'Tomorrow, 10 Jan' })).toBeVisible();
+ expect(within(ahead).getByText('Nothing planned')).toBeVisible();
+ expect(within(ahead).getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
+ expect(within(ahead).getByRole('button', { name: 'Mark done: Add input validation.' })).toBeEnabled();
 });
 
 it('opens a calendar day from Month in Today', async () => {
@@ -483,7 +500,7 @@ it('opens a calendar day from Month in Today', async () => {
 it('stops the to-do list moving past the plan and offers a way back to today', async () => {
  serve(withActive()); render(<RoadmapPlanner />);
  await screen.findByRole('button', { name: taskName });
- expect(screen.getByRole('button', { name: 'Previous day' })).toBeDisabled();
+ expect(screen.getByRole('button', { name: 'Previous week' })).toBeDisabled();
  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
  expect(screen.getByRole('button', { name: 'Previous week' })).toBeDisabled();
  fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
@@ -495,14 +512,14 @@ it('stops the to-do list moving past the plan and offers a way back to today', a
 
 it('shows each skill the plan builds with its sessions', async () => {
  serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Milestones' }));
+ fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
  expect(screen.getByRole('region', { name: 'Skills these build' })).toHaveTextContent('Python');
 });
 
 
 it('records a demonstrated outcome with a note', async () => {
  serve(withActive(), { '/planner/milestones/outcome': () => withActive() }); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Milestones' }));
+ fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
  fireEvent.click(screen.getByRole('button', { name: 'Record how you showed it' }));
  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
  fireEvent.change(screen.getByRole('textbox', { name: /How did you show/ }), { target: { value: 'Showed a mentor.' } });
@@ -634,7 +651,8 @@ it('requires an explicit evaluation update before generating from outdated skill
 
 it('adds an anytime task from Today with the saved workspace version', async () => {
  serve(withActive(), { '/planner/sessions/add': () => withActive() }); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'New task' }));
+ fireEvent.click(await screen.findByRole('button', { name: 'Add a task' }));
+ expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();
  const form = screen.getByRole('group', { name: 'New task' });
  fireEvent.change(within(form).getByRole('textbox', { name: 'Task' }), { target: { value: 'Review API tests' } });
  fireEvent.change(within(form).getByRole('textbox', { name: 'Done when' }), { target: { value: 'All tests pass' } });
@@ -647,7 +665,7 @@ it('records a generated checkpoint without recording the milestone outcome', asy
  const base = roadmap();
  const plan = roadmap({ milestones: [{ ...base.milestones[0], checkpoints: [{ key: 'runs', title: 'The API runs locally', date: '2030-01-10', reached_at: null }] }] });
  serve(withActive(plan), { '/planner/milestones/checkpoint': () => withActive(plan) }); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Milestones' }));
+ fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
  fireEvent.click(screen.getByRole('button', { name: 'Mark reached: The API runs locally' }));
  await waitFor(() => expect(calls('/planner/milestones/checkpoint')[0][2]).toMatchObject({ milestone_id: 'm1', checkpoint_key: 'runs', reached: true, expected_version: 0 }));
  expect(calls('/planner/milestones/outcome')).toHaveLength(0);

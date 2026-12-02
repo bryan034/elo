@@ -1,10 +1,10 @@
 "use client";
 import { useState } from 'react';
 import { Backlog, ReschedulePanel } from './backlog';
-import { BusyLabels, DayTimeline, TaskList, Tick, studyBlockLine, type TaskEditor, type ViewContext } from './day-list';
+import { BusyLabels, DayTimeline, NewTaskForm, TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
-import { currentMilestone, inDays, isDone, listOrder, milestoneProgress, minutesOf, nextCheckpoint, onDay, orderedMilestones, shortLength, studyBlocks, timeRange, toMinutes, weekSummary } from './roadmap-day';
-import { SkillTags, TaskGains } from './skill-gains';
+import { currentMilestone, isDone, listOrder, milestoneProgress, minutesOf, nextCheckpoint, onDay, orderedMilestones, shortLength, studyBlocks, timeRange, toMinutes, weekSummary } from './roadmap-day';
+import { TaskGains } from './skill-gains';
 import { TaskGuide } from './task-form';
 import type { Session } from './types';
 
@@ -20,97 +20,114 @@ export function upNext({ sessions, today, nowMinute }: ViewContext) {
  return [...sessions].sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b)).find(item => !isDone(item) && !!item.start_time && (item.date > today || (item.date === today && toMinutes(item.start_time) + item.duration_minutes > (nowMinute ?? 0))))?.id ?? null;
 }
 
-function WeeklyGoal({ context, onFill }: { context: ViewContext; onFill: () => void }) {
+const hoursValue = (minutes: number) => Math.round(minutes / 6) / 10;
+export const hoursLeft = (minutes: number) => { if (minutes > 0 && minutes < 60) return count(minutes, 'minute'); const value = hoursValue(minutes); return `${value} ${value === 1 ? 'hour' : 'hours'}`; };
+export const budgetLength = (minutes: number) => minutes < 60 ? `${minutes}-minute` : `${hoursValue(minutes)}-hour`;
+const Plus = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
+
+function WeekGoal({ context, objective }: { context: ViewContext; objective: string | null }) {
  const { sessions, today, plan } = context;
- const [unit, setUnit] = useState<'tasks' | 'hours'>('tasks');
- const goal = plan.config.weekly_minutes || 0;
- const week = weekSummary(sessions, today, today, goal, context.plan.config.week_start_day);
- const circumference = 2 * Math.PI * 50;
- const arc = (minutes: number) => `${(goal ? Math.min(minutes, goal) / goal * circumference : 0).toFixed(1)} ${circumference.toFixed(1)}`;
- const backlog = sessions.some(item => item.missed);
- return <section className="rv-card" aria-labelledby="goal-h">
-  <div className="rv-row-between"><h2 id="goal-h">This week’s goal <span className="rv-soft" style={{ fontSize: 13 }}>{weekRange(today, context.plan.config.week_start_day)}</span></h2>
-   <div className="rv-seg" role="group" aria-label="Measure the goal in"><button type="button" aria-pressed={unit === 'tasks'} onClick={() => setUnit('tasks')}>Tasks</button><button type="button" aria-pressed={unit === 'hours'} onClick={() => setUnit('hours')}>Hours</button></div></div>
-  {unit === 'tasks' ? <>
-   <p className="rv-big">{week.done} <span>of {count(week.total, 'task')} done</span></p>
-   <p className="rv-note" style={{ marginTop: 4, fontSize: 14, color: 'var(--ink)' }}>{week.total ? `${week.due} ${week.due === 1 ? 'was' : 'were'} due by tonight. ${week.behind > 0 ? `Finish ${week.behind} more to stay on pace.` : 'You’re on pace.'}` : 'No tasks are planned for this week yet.'}</p>
-   {week.total > 0 && <div className="rv-pips" role="img" aria-label={`${week.done} of ${week.total} tasks done this week; ${week.due} were due by tonight`}>
-    {week.dates.filter(day => onDay(week.items, day).length).map(day => { const items = onDay(week.items, day).sort(listOrder); return <div key={day} className={`rv-pip-day${day === today ? ' today' : day < today ? ' past' : ''}`} style={{ flex: `${items.length} 1 0` }}>
-     <div>{items.map(item => <span key={item.id} className={`rv-pip${isDone(item) ? ' done' : day <= today ? ' due' : ''}`} />)}</div><span>{day === today ? 'Today' : weekdayName(day)}</span></div>; })}
-   </div>}
-   <p className="rv-legend"><span><i className="rv-sw done" />Done</span><span><i className="rv-sw due" />Due by tonight</span><span><i className="rv-sw later" />Later this week</span></p>
-  </> : <>
-   <div className="rv-hours">
-    <div className="rv-hours-ring">
-     <svg width="120" height="120" viewBox="0 0 120 120" role="img" aria-label={`${shortLength(week.doneMinutes)} done of a ${shortLength(goal)} weekly goal; ${shortLength(week.gap)} not yet scheduled`}>
-      <circle cx="60" cy="60" r="50" fill="none" stroke="var(--cloud)" strokeWidth="12" />
-      <circle cx="60" cy="60" r="50" fill="none" stroke="var(--rv-mint-soft)" strokeWidth="12" strokeDasharray={arc(week.doneMinutes + week.scheduledLeft)} transform="rotate(-90 60 60)" />
-      <circle cx="60" cy="60" r="50" fill="none" stroke="var(--mint)" strokeWidth="12" strokeDasharray={arc(week.doneMinutes)} transform="rotate(-90 60 60)" />
-     </svg>
-     <div aria-hidden="true"><strong>{shortLength(week.doneMinutes)}</strong><span>of {shortLength(goal)}</span></div>
-    </div>
-    <div className="rv-hours-key"><span><i className="rv-sw done" />Done {shortLength(week.doneMinutes)}</span><span><i className="rv-sw sched" />Scheduled {shortLength(week.scheduledLeft)}</span><span><i className="rv-sw" />Not scheduled {shortLength(week.gap)}</span></div>
-   </div>
-   <p className="rv-note" style={{ marginTop: 16, fontSize: 14, color: 'var(--ink)' }}><strong>{shortLength(week.toGo)} to go</strong> this week. {week.gap > 0 ? `Your sessions cover all but ${shortLength(week.gap)}.` : 'Your sessions cover your goal.'}</p>
-   {backlog && week.gap > 0 && <button className="rv-btn sm" type="button" style={{ marginTop: 12 }} onClick={onFill}>Fill the gap with backlog</button>}
-  </>}
+ const week = weekSummary(sessions, today, today, plan.config.weekly_minutes || 0, plan.config.week_start_day);
+ const title = objective || currentMilestone(plan).current?.title || 'No objective set for this week';
+ const percent = week.total ? Math.round(week.done / week.total * 100) : 0;
+ return <section className="rv-card rv-glance" aria-labelledby="goal-h">
+  <h2 id="goal-h" className="rv-kicker">This week’s goal</h2>
+  <p className="rv-glance-title">{title}</p>
+  <dl className="rv-trio"><div><dt>Tasks</dt><dd>{week.total}</dd></div><div><dt>Hours</dt><dd>{hoursValue(week.planned)}</dd></div><div><dt>Done</dt><dd>{week.done}</dd></div></dl>
+  <div className="rv-bar thin" role="progressbar" aria-label="Tasks done this week" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: `${percent}%` }} /></div>
  </section>;
 }
 
 function NextCheckpoint({ context }: { context: ViewContext }) {
- const { plan, sessions, today, go } = context;
- const next = nextCheckpoint(plan); const { list, current } = currentMilestone(plan);
+ const { plan, go } = context;
+ const next = nextCheckpoint(plan); const { current } = currentMilestone(plan);
  const milestone = next?.milestone ?? current;
  if (!milestone) return null;
- const progress = milestoneProgress(milestone, sessions, today);
- return <section className="rv-card" aria-labelledby="cp-h">
-  <div className="rv-row-between" style={{ alignItems: 'baseline' }}><h2 id="cp-h" className="rv-lab">Next checkpoint</h2>{next && <span className="rv-tag am">{inDays(today, next.checkpoint.date)}</span>}</div>
-  <p style={{ margin: '12px 0 2px', fontSize: 15, fontWeight: 600 }}>{next ? next.checkpoint.title : 'No checkpoints left in this plan'}</p>
-  <p className="rv-note">{next ? `${dayTitle(next.checkpoint.date)} · ` : ''}Milestone {list.indexOf(milestone) + 1}: {milestone.title}</p>
-  <div className="rv-bar ink" style={{ margin: '14px 0 6px' }}><i style={{ width: `${progress.percent}%` }} /></div>
-  <p className="rv-note" style={{ fontSize: 12 }}>Milestone {progress.percent}% · {progress.done} of {count(progress.total, 'session')}</p>
-  <button type="button" className="rv-link" style={{ marginTop: 6 }} onClick={() => go('milestones')}>All milestones</button>
+ return <section className="rv-card rv-glance" aria-labelledby="cp-h">
+  <h2 id="cp-h" className="rv-kicker">Next checkpoint</h2>
+  <p className="rv-glance-title">{next ? next.checkpoint.title : milestone.title}</p>
+  <p className="rv-note">{next ? `By ${fullDate(next.checkpoint.date)}` : `No checkpoints left. This milestone is projected to finish ${fullDate(milestone.projected_end)}.`}</p>
+  <button type="button" className="rv-link go" onClick={() => go('milestones')}>All milestones</button>
  </section>;
 }
 
-export function TodayView({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
- const { sessions, today, go } = context;
+function RoomThisWeek({ context, onFill }: { context: ViewContext; onFill: () => void }) {
+ const { sessions, today, plan } = context;
+ const goal = plan.config.weekly_minutes || 0;
+ const week = weekSummary(sessions, today, today, goal, plan.config.week_start_day);
+ return <section className="rv-card rv-glance" aria-labelledby="room-h">
+  <h2 id="room-h" className="rv-kicker">Room this week</h2>
+  {goal ? <p className="rv-glance-text"><strong>{hoursLeft(week.gap)}</strong> left of your {budgetLength(goal)} budget</p>
+   : <p className="rv-note">Set a weekly study budget in Plan settings to see how much room is left.</p>}
+  {sessions.some(item => item.missed) && week.gap > 0 && <button className="rv-btn sm" type="button" onClick={onFill}>Fill the gap with backlog</button>}
+ </section>;
+}
+
+function WeekStrip({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
+ const { sessions, today, plan, go } = context;
+ const startDay = plan.config.week_start_day;
+ const dates = weekDates(day, startDay);
+ const { first, last } = planBounds(context);
+ const circumference = 2 * Math.PI * 26;
+ const pick = (date: string) => editor.leave(() => { editor.cancelNew(); go('day', date); });
+ const back = addDays(day, -7), ahead = addDays(day, 7);
+ return <div className="rv-strip-wrap">
+  <div className="rv-strip-head">
+   <span>{weekRange(day, startDay)}</span>
+   <div className="rv-nav">
+    <button className="rv-ico" type="button" aria-label="Previous week" disabled={addDays(dates[0], -1) < first} onClick={() => pick(back < first ? first : back)}><Chevron back /></button>
+    <button className="rv-ico" type="button" aria-label="Next week" disabled={addDays(dates[6], 1) > last} onClick={() => pick(ahead > last ? last : ahead)}><Chevron /></button>
+   </div>
+  </div>
+  <div className="rv-strip" role="group" aria-label="Days this week">
+   {dates.map(date => { const items = onDay(sessions, date); const done = items.filter(isDone).length;
+    return <button key={date} type="button" className={`rv-strip-day${date === today ? ' today' : ''}`} aria-pressed={date === day}
+     aria-label={`${weekdayName(date)} ${shortDate(date)}${date === today ? ', today' : ''}: ${done} of ${count(items.length, 'task')} done. Show this day’s to-do list.`} onClick={() => pick(date)}>
+     <span className="rv-strip-name">{weekdayName(date)}</span>
+     <span className="rv-strip-ring"><svg viewBox="0 0 64 64" aria-hidden="true">
+      {date === today && <circle cx="32" cy="32" r="30.5" fill="none" stroke="var(--mint)" strokeWidth="3" />}
+      <circle cx="32" cy="32" r="26" fill="none" stroke="var(--rv-grey)" strokeWidth="5" />
+      <circle cx="32" cy="32" r="26" fill="none" stroke="var(--mint)" strokeWidth="5" strokeLinecap={done ? 'round' : 'butt'} strokeDasharray={`${(items.length ? done / items.length * circumference : 0).toFixed(1)} ${circumference.toFixed(1)}`} transform="rotate(-90 32 32)" />
+     </svg><span>{dayOfMonth(date)}</span></span>
+    </button>; })}
+  </div>
+  <p className="rv-note rv-strip-note">A full ring means every task that day is done. Today has a green outline. Choose a day to see its to-do list, including past days.</p>
+ </div>;
+}
+
+export function TodayView({ context, day, editor, objective = null }: { context: ViewContext; day: string; editor: TaskEditor; objective?: string | null }) {
+ const { sessions, today, frozen, go } = context;
  const [fill, setFill] = useState(0);
  const items = onDay(sessions, day); const done = items.filter(isDone);
- const { first, last } = planBounds(context);
- const percent = items.length ? Math.round(done.length / items.length * 100) : 0;
  const isToday = day === today;
- const move = (to: string) => editor.leave(() => go('day', to));
+ const next = upNext(context);
  return <div className="rv-cols">
-  <section className="rv-card wide rv-main" aria-labelledby="day-title">
-   <div className="rv-row-between">
-    <div className="rv-nav">
-     <button className="rv-ico" type="button" aria-label="Previous day" disabled={addDays(day, -1) < first} onClick={() => move(addDays(day, -1))}><Chevron back /></button>
-     <h2 id="day-title" className="rv-title">{isToday ? <>Today <span>{dayTitle(day)}</span></> : dayTitle(day)}</h2>
-     <button className="rv-ico" type="button" aria-label="Next day" disabled={addDays(day, 1) > last} onClick={() => move(addDays(day, 1))}><Chevron /></button>
-     <BusyLabels sessions={items} />
-    </div>
-    <p className="rv-note" style={{ fontSize: 14 }}>{items.length ? <><strong style={{ color: 'var(--ink)' }}>{done.length} of {items.length}</strong> done · {shortLength(minutesOf(done))} of {shortLength(minutesOf(items))}</> : 'Nothing planned'}</p>
+  <section className="rv-card wide rv-main rv-today" aria-labelledby="day-title">
+   <div className="rv-row-between rv-today-head">
+    <h2 id="day-title" className="rv-title">{isToday ? 'Today' : dayTitle(day)}</h2>
+    {items.length > 0 && <p className="rv-note rv-count">{done.length}/{items.length} done</p>}
    </div>
-   <div className="rv-bar" role="progressbar" aria-label={`${isToday ? 'Today’s' : 'This day’s'} tasks done`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} style={{ margin: '16px 0 8px' }}><i style={{ width: `${percent}%` }} /></div>
+   <p className="rv-note rv-lead">Ticking a task adds its points to your skill levels. Unticking takes them away.</p>
+   <WeekStrip context={context} day={day} editor={editor} />
    {day < today && <p className="rv-note">This day has passed. You can still tick or untick tasks; anything left unticked goes to your backlog.</p>}
-   <DayTimeline day={day} items={items} context={context} editor={editor} />
    {isToday && <Backlog context={context} autoOpen={fill} />}
-   <p className="rv-lab" style={{ marginTop: 22 }}>{studyBlockLine(context, day)}</p>
-   <TaskList day={day} items={items} context={context} editor={editor} nextId={upNext(context)} canAdd={day >= today} />
-   {!items.length && day < today && <p className="rv-empty">Nothing was planned for {fullDate(day)}.</p>}
-   <p className="rv-note" style={{ margin: '12px 8px 0' }}>Ticking a task adds its points to your skill levels. Unticking takes them away.</p>
-  </section>
-  <aside className="rv-rail" aria-label="This week at a glance">
-   <WeeklyGoal context={context} onFill={() => { if (!isToday) go('day', today); setFill(value => value + 1); }} />
-   <section className="rv-card rv-next" aria-labelledby="next-h">
-    <div className="rv-row-between" style={{ alignItems: 'baseline' }}><h2 id="next-h">Next 2 days</h2><button type="button" className="rv-link" onClick={() => go('week', day)}>See week</button></div>
-    {[1, 2].map(offset => { const date = addDays(day, offset); const list = onDay(sessions, date).sort(listOrder); return <div key={date}>
-     <h3>{date === addDays(today, 1) ? 'Tomorrow' : weekdayName(date)}, {shortDate(date)} <span>· {list.length ? `${count(list.length, 'task')}, ${shortLength(minutesOf(list))}` : 'nothing planned'}</span></h3>
-     <ol>{list.map(item => <li key={item.id}><span>{timeRange(item)}</span><span>{item.title}<small>{shortLength(item.duration_minutes)}{item.skill_gains?.length ? <> · <SkillTags skills={item.skills} gains={item.skill_gains}/></> : item.skills.length ? ` · ${item.skills.map(skill => skill.name).join(', ')}` : ''}</small></span></li>)}</ol>
+   <TaskList day={day} items={items} context={context} editor={editor} nextId={next} canAdd={false} />
+   {!items.length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
+   <DayTimeline day={day} items={items} context={context} editor={editor} />
+   <section className="rv-ahead" aria-labelledby="ahead-h">
+    <h3 id="ahead-h">Next 2 days</h3>
+    {[1, 2].map(offset => { const date = addDays(day, offset); const list = onDay(sessions, date); return <div key={date} className="rv-ahead-day">
+     <h4>{date === addDays(today, 1) ? 'Tomorrow' : weekdayName(date)}, {shortDate(date)}</h4>
+     {list.length ? <TaskList day={date} items={list} context={context} editor={editor} nextId={next} canAdd={false} /> : <p className="rv-note">Nothing planned</p>}
     </div>; })}
    </section>
+   {day >= today && (editor.adding?.date === day ? <div className="rv-add-form"><NewTaskForm day={day} context={context} editor={editor} /></div>
+    : <button type="button" className="rv-btn rv-add" disabled={frozen} onClick={() => editor.startNew(day)}><Plus />Add a task</button>)}
+  </section>
+  <aside className="rv-rail" aria-label="This week at a glance">
+   <WeekGoal context={context} objective={objective} />
    <NextCheckpoint context={context} />
+   <RoomThisWeek context={context} onFill={() => { if (!isToday) go('day', today); setFill(value => value + 1); }} />
   </aside>
  </div>;
 }
