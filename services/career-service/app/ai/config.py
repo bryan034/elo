@@ -3,7 +3,7 @@ import os
 from typing import Literal
 from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
-from elo_shared.model_sdk import resolve_model_api_key
+from elo_shared.model_sdk import reasoning_effort, resolve_model_api_key
 
 MAX_TIMEOUT_SECONDS = 60
 
@@ -25,6 +25,7 @@ class AISettings(BaseModel):
     retries: int = Field(default=1, ge=0, le=2)
     context_tokens: int | None = Field(default=None, ge=2048)
     allow_http: bool = False
+    reasoning_effort: str | None = None
 
     @model_validator(mode='after')
     def valid_provider(self):
@@ -46,7 +47,8 @@ class AISettings(BaseModel):
                 'base_url':configured_base,
                 'model':os.getenv('CAREER_LLM_MODEL',REASONING_MODEL).strip(),
                 'response_mode':os.getenv('CAREER_LLM_RESPONSE_MODE','').strip() or 'json_schema_strict',
-                'allow_http':os.getenv('APP_ENV')=='development' and os.getenv('CAREER_LLM_ALLOW_HTTP')=='true'}
+                'allow_http':os.getenv('APP_ENV')=='development' and os.getenv('CAREER_LLM_ALLOW_HTTP')=='true',
+                'reasoning_effort':reasoning_effort('CAREER_LLM_REASONING_EFFORT')}
         for field in ('timeout_seconds','retries','context_tokens'):
             setting='AI_'+field.upper()
             if setting in os.environ:

@@ -197,8 +197,8 @@ def create_app(store=None,upstream=None,model=None,clock=None):
                 planner_state(current)['config']=normalized(config,today).model_dump(mode='json')
                 return current
             configured=await mutate(body,account,apply)
-            saved=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,OUTLINE_SECONDS,True)
-            return {'roadmap_id':planner_state(saved)['active']['id']}
+            started=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,OUTLINE_SECONDS,True)
+            return {'version':started['version'],'operation':operation_view(started)}
 
     @app.get('/api/v1/roadmaps/history/{identifier}',response_model=PlannedRoadmap|Plan)
     async def history(identifier:str,request:Request,account=Depends(authenticated)):

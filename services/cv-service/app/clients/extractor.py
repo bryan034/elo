@@ -5,7 +5,7 @@ import time
 from urllib.parse import urlparse
 import httpx
 from httpx import Client
-from elo_shared.model_sdk import resolve_model_api_key, sync_model_response
+from elo_shared.model_sdk import effort_parameter, reasoning_effort, resolve_model_api_key, sync_model_response
 from elo_shared.competence_scale import GRADING_TEXT, SCALE_TEXT
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
 from app.schemas.cv import Extraction
@@ -90,6 +90,7 @@ skill_name must be one of the item's skill_names (or its title for a skill item)
 class Extractor:
     def __init__(self):
         self.model = os.getenv('CV_LLM_MODEL', '')
+        self.effort = effort_parameter(reasoning_effort('CV_LLM_REASONING_EFFORT'))
         self.response_mode = os.getenv('CV_LLM_RESPONSE_MODE', 'json_schema')
         if self.response_mode not in ('json_schema', 'json_object'):
             raise RuntimeError('CV_LLM_RESPONSE_MODE must be json_schema or json_object.')
@@ -123,7 +124,7 @@ class Extractor:
             "When uncertain, do not approve. Return only the JSON object {\"supported\":[indexes of supported summaries]}; "
             "use the supplied zero-based indexes, once each, and no other fields.")
         ids = {ref['block_id'] for ref in refs}
-        payload = {'model': self.model, 'temperature': 0,
+        payload = {'model': self.model, 'temperature': 0, **self.effort,
             'response_format': ({'type': 'json_schema', 'json_schema': {'name': 'cv_evidence_support', 'strict': True, 'schema': schema}}
                 if self.response_mode == 'json_schema' else {'type': 'json_object'}),
             'messages': [{'role': 'system', 'content': prompt}, {'role': 'user', 'content': json.dumps({
@@ -146,7 +147,7 @@ class Extractor:
         decoding_schema = extraction_schema()
         response_format = ({'type': 'json_schema', 'json_schema': {'name': 'cv_extraction', 'strict': True, 'schema': decoding_schema}}
                            if self.response_mode == 'json_schema' else {'type': 'json_object'})
-        payload = {'model': self.model, 'temperature': 0,
+        payload = {'model': self.model, 'temperature': 0, **self.effort,
                    'response_format': response_format,
                    'messages': [{'role': 'system', 'content': SYSTEM + json.dumps(EXAMPLE) + ('\nSchema: ' + json.dumps(extraction_schema()) if schema_in_prompt else '') + (REPAIR_INSTRUCTIONS if repair else '') + (PREVIOUS_FAILURE_INSTRUCTIONS if previous_failure else '')},
                                 {'role': 'user', 'content': json.dumps({'source_blocks': blocks, **(repair or {}),

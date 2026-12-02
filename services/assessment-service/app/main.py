@@ -272,7 +272,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         @app.post('/api/v1/assessments/dev/sample',include_in_schema=False)
         async def dev_sample(account=Depends(authenticated)):
             row=await thread(app.state.store.load,account['id'])
-            saved=await run_sample(app,account,Generate(**sample_mutation(row,allow_partial=True)),'assessment',worker,sample_answers)
-            return {'assessment_id':saved['result']['id']}
+            started=await run_sample(app,account,Generate(**sample_mutation(row,allow_partial=True)),'assessment',worker,sample_answers)
+            return {'version':started['version'],'operation':operation_view(started)}
     return app
 app=create_app()

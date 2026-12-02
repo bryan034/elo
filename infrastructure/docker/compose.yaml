@@ -58,6 +58,7 @@ services:
       CAREER_LLM_RESPONSE_MODE: ${CAREER_LLM_RESPONSE_MODE:-}
       CAREER_LLM_MODEL: ${CAREER_LLM_MODEL:-openai/gpt-4o-mini}
       CAREER_LLM_API_KEY: ${CAREER_LLM_API_KEY:-}
+      CAREER_LLM_REASONING_EFFORT: ${CAREER_LLM_REASONING_EFFORT:-low}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       DISCOVERY_TARGET_LISTINGS: ${DISCOVERY_TARGET_LISTINGS:-10}
       DISCOVERY_MAX_LISTINGS: ${DISCOVERY_MAX_LISTINGS:-20}
@@ -109,6 +110,7 @@ services:
       CV_LLM_API_KEY: ${CV_LLM_API_KEY:-}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       CV_LLM_ALLOW_HTTP: ${CV_LLM_ALLOW_HTTP:-false}
+      CV_LLM_REASONING_EFFORT: ${CV_LLM_REASONING_EFFORT:-low}
     depends_on:
       profile-service:
         condition: service_started
@@ -154,6 +156,7 @@ services:
       ASSESSMENT_LLM_MODEL: ${ASSESSMENT_LLM_MODEL:-openai/gpt-4o-mini}
       ASSESSMENT_LLM_BASE_URL: ${ASSESSMENT_LLM_BASE_URL:-https://openrouter.ai/api/v1}
       ASSESSMENT_LLM_ALLOW_HTTP: ${ASSESSMENT_LLM_ALLOW_HTTP:-false}
+      ASSESSMENT_LLM_REASONING_EFFORT: ${ASSESSMENT_LLM_REASONING_EFFORT:-low}
     depends_on:
       mongodb-planning-init:
         condition: service_completed_successfully
@@ -181,6 +184,8 @@ services:
       ROADMAP_LLM_MODEL: ${ROADMAP_LLM_MODEL:-openai/gpt-4o-mini}
       ROADMAP_LLM_BASE_URL: ${ROADMAP_LLM_BASE_URL:-https://openrouter.ai/api/v1}
       ROADMAP_LLM_ALLOW_HTTP: ${ROADMAP_LLM_ALLOW_HTTP:-false}
+      ROADMAP_LLM_REASONING_EFFORT: ${ROADMAP_LLM_REASONING_EFFORT:-low}
+      ROADMAP_GENERATION_REASONING_EFFORT: ${ROADMAP_GENERATION_REASONING_EFFORT:-medium}
     depends_on:
       mongodb-planning-init:
         condition: service_completed_successfully

@@ -1,9 +1,11 @@
 """Development-only sample CV: a small DOCX and canned extraction answers that only apply to that document."""
+import time
 from io import BytesIO
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 from xml.sax.saxutils import escape
 
 SAMPLE_FILE_NAME = 'elo-sample-cv.docx'
+PAUSE_SECONDS = 4
 SAMPLE_HEADER = 'Alex Tan - elo sample CV'
 EDUCATION = 'Education: National University of Singapore, Bachelor of Science in Business Analytics, 2021 to 2025.'
 INTERNSHIP = ('Experience: Operations Analyst Intern, Sample Freight Pte Ltd, May 2024 to August 2024. '
@@ -67,7 +69,7 @@ def sample_extraction(blocks):
 
 
 class SampleExtractor:
-    """Answers for the sample CV without a provider call; every other document reaches the wrapped extractor."""
+    """Answers for the sample CV after a short pause instead of a provider call; every other document reaches the wrapped extractor."""
 
     def __init__(self, extractor):
         self.extractor = extractor
@@ -78,6 +80,7 @@ class SampleExtractor:
 
     def extract(self, blocks, **options):
         if is_sample(blocks):
+            time.sleep(PAUSE_SECONDS)
             return sample_extraction(blocks), {'provider': 'sample', 'model': 'sample-data', 'prompt_version': 'sample-data-v1', 'schema_version': 'sample'}
         return self.extractor.extract(blocks, **options)
 

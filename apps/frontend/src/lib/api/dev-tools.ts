@@ -17,23 +17,17 @@ export async function resetWorkspace(token: string, prefixes: readonly ResetPref
   }));
   return { failed: settled.filter((item): item is { prefix: string; message: string } => item !== null) };
 }
-/** Sample stages in dependency order. Each `POST <prefix>/dev/sample` saves canned data through the service's real pipeline without a model call. */
+/** Sample stages in dependency order. Each `POST <prefix>/dev/sample` starts the service's real pipeline with canned answers instead of a model call and returns before it finishes. */
 export const sampleStages = ['cv', 'career', 'assessments', 'roadmaps'] as const;
 export type SampleStage = typeof sampleStages[number];
-/** Resets every service, then loads sample data up to and including `last`. Stops at the first stage that fails. */
-export async function loadSampleData(token: string, last: SampleStage): Promise<ResetResult> {
-  const reset = await resetWorkspace(token);
-  if (reset.failed.length) return reset;
-  for (const prefix of sampleStages.slice(0, sampleStages.indexOf(last) + 1)) {
-    let response: Response;
-    try { response = await fetch(`${base}/${prefix}/dev/sample`, browserRequest({ method: 'POST', cache: 'no-store' }, token)); }
-    catch { return { failed: [{ prefix, message: 'unreachable' }] }; }
-    if (!response.ok) {
-      const detail = await response.json().then(body => typeof body?.detail === 'string' ? body.detail : '', () => '');
-      return { failed: [{ prefix, message: response.status === 404 ? `sample data is ${DISABLED}` : detail || `HTTP ${response.status}` }] };
-    }
-  }
-  return { failed: [] };
+/** Starts one stage's sample on top of the account's current data. Resolves to the new CV's id for the CV stage. */
+export async function loadSample(token: string, stage: SampleStage): Promise<{ cv_id?: string }> {
+  let response: Response;
+  try { response = await fetch(`${base}/${stage}/dev/sample`, browserRequest({ method: 'POST', cache: 'no-store' }, token)); }
+  catch { throw new Error(`${stage} is unreachable`); }
+  const body = await response.json().catch(() => null);
+  if (response.ok) return { cv_id: typeof body?.cv_id === 'string' ? body.cv_id : undefined };
+  throw new Error(response.status === 404 ? `sample data is ${DISABLED}` : typeof body?.detail === 'string' && body.detail ? body.detail : `HTTP ${response.status}`);
 }
 export async function switchAccountType(token: string, accountType: AccountType): Promise<void> {
   let response: Response;

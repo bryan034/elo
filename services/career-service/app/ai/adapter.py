@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Awaitable, Callable
+from elo_shared.model_sdk import effort_parameter
 from bson import ObjectId
 
 import httpx
@@ -628,7 +629,8 @@ class AIAdapter:
             request = self._fit_request(request, instructions, schema_bytes, input_budget,response_format=response_format)
         messages = [{'role': 'system', 'content': instructions},
                     {'role': 'user', 'content': provider_input(request)}]
-        payload = {'model': self.settings.model, 'messages': messages, 'response_format': response_format}
+        payload = {'model': self.settings.model, 'messages': messages, 'response_format': response_format,
+                   **effort_parameter(self.settings.reasoning_effort)}
         return payload
 
     def _fit_request(self, request, instructions, schema_bytes, input_budget, *, response_format=None):
