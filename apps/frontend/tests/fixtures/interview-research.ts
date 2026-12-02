@@ -1,4 +1,4 @@
-import type {IntelligenceFinding,IntelligenceResult,ResearchSource} from '../../src/lib/api/career';
+import type {IntelligenceFinding,IntelligenceResult,InterviewStory,ResearchSource} from '../../src/lib/api/career';
 
 export const interviewResearchSources:ResearchSource[]=Array.from({length:7},(_,i)=>({
  source_id:`interview-source-${i+1}`,platform:'other',url:`https://example.test/interview-${i+1}`,title:`Interview report ${i+1}`,
@@ -25,4 +25,15 @@ export const interviewResearch:IntelligenceResult={
   finding('preparation_topics','Review your motivation for the role and confirm your availability.',2,{finding_id:'f0000000000000009',round_number:1,round_name:'HR call'}),
   finding('round_format','A final discussion with the department lead.',7,{finding_id:'f0000000000000010',round_number:3,round_name:'Final interview'}),
  ],
+};
+
+const id=(n:number)=>`f${String(n).padStart(16,'0')}`;
+export const interviewStory:InterviewStory={
+ rounds:[
+  {number:1,title:'HR call',summary:null,happens:[id(8)],asks:[],prepare:[id(9)]},
+  {number:2,title:'Technical interview',summary:null,happens:[id(3)],asks:[id(5)],prepare:[id(6)]},
+  {number:3,title:'Final interview',summary:null,happens:[id(10)],asks:[],prepare:[]},
+ ],
+ general:{happens:[id(1),id(4),id(2)],asks:[],prepare:[]},
+ experience:[id(7)],
 };

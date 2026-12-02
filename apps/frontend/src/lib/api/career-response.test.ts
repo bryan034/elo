@@ -103,3 +103,15 @@ it('accepts only one-to-three-word round display titles keyed by reported round 
  expect(validCareerResponse(path,{...value,round_titles:{'11':'Interview'}})).toBe(false);
  expect(validCareerResponse(path,{...value,round_titles:{'2':''}})).toBe(false);
 });
+
+it('accepts the interview story grouping and rejects malformed rounds',()=>{
+ const path='/goals/goal/opportunity-research';
+ const story={rounds:[{number:1,title:'Online assessment',summary:'Two coding tasks',happens:['f1'],asks:[],prepare:[]}],general:{happens:[],asks:[],prepare:['f2']},experience:['f3']};
+ const value={available:true,job_id:'job',career_target_id:'goal',status:'completed',error_code:null,categories:{},interview_story:story};
+ expect(validCareerResponse(path,value)).toBe(true);
+ story.rounds[0].number=11;
+ expect(validCareerResponse(path,value)).toBe(false);
+ story.rounds[0].number=1;
+ story.rounds[0].title='';
+ expect(validCareerResponse(path,value)).toBe(false);
+});

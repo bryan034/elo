@@ -3,9 +3,10 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import {OpportunityIntelligence} from './opportunity-intelligence';
 import {careerApi,type OpportunityView} from '@/lib/api/career';
 import {roleGoal,roleResearch,roleResearchSources} from '../../../tests/fixtures/role-research';
-import {interviewResearch,interviewResearchSources} from '../../../tests/fixtures/interview-research';
+import {interviewResearch,interviewResearchSources,interviewStory} from '../../../tests/fixtures/interview-research';
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-token'})}));
 vi.mock('@/lib/api/career',()=>({careerApi:vi.fn()}));
+vi.mock('./story-vine',()=>({StoryVine:()=><svg aria-hidden="true" data-testid="story-vine"/>}));
 
 const base={status:'completed' as const,findings:[],missing_fields:[],warnings:[],error_code:null,researched_at:'2026-11-21T08:00:00Z',expires_at:null,searches:1,model_calls:1,latency_ms:100,estimated_cost_usd:null};
 let research:OpportunityView;
@@ -22,13 +23,15 @@ beforeEach(()=>{
  vi.resetAllMocks();
  Element.prototype.scrollIntoView=scrolled;
  research={available:true,status:'completed',finished:true,job_id:'job',career_target_id:'goal',research_id:'research',error_code:null,
-  sources:structuredClone([...interviewResearchSources,...roleResearchSources]),categories:{interview_intelligence:structuredClone(interviewResearch),...structuredClone(roleResearch)}};
+  sources:structuredClone([...interviewResearchSources,...roleResearchSources]),categories:{interview_intelligence:structuredClone(interviewResearch),...structuredClone(roleResearch)},interview_story:structuredClone(interviewStory)};
  mockApi();
 });
 const renderRole=()=>render(<OpportunityIntelligence section="role" goalId="goal" goal={roleGoal}/>);
 const renderInterview=()=>render(<OpportunityIntelligence section="interview" goalId="goal"/>);
 const panel=(name:string)=>screen.getByRole('region',{name});
-const roundCard=(number:number,name:string)=>within(panel(`Round ${number}: ${name}`));
+const section=(name:string)=>within(panel(name));
+const found=async(name:string)=>within(await screen.findByRole('region',{name}));
+const beat=(scope:ReturnType<typeof within>,name:string)=>within(scope.getByRole('heading',{name}).parentElement!);
 
 it('displays all role finding values directly without requesting a summary',async()=>{
  renderRole();
@@ -164,53 +167,83 @@ it('offers no research refresh or generation action on About the role',async()=>
 
 it('displays saved interview research verbatim without requesting a summary',async()=>{
  renderInterview();
- const process=within(await screen.findByRole('region',{name:'Interview process'}));
- expect(process.getByText('HR call')).toBeVisible();
- expect(process.getByText('HR call').tagName).toBe('STRONG');
- expect(process.getByRole('link',{name:'Source 1: Interview report 1'})).toBeVisible();
- expect(screen.getByRole('note')).toHaveTextContent('Researched 21 Nov 2026 from 7 public sources.');
- expect(roundCard(2,'Technical interview').getAllByText(interviewResearch.findings[4].value)[0]).toBeVisible();
- expect(within(panel('What candidates reported')).getByText(interviewResearch.findings[6].value)).toBeVisible();
- expect(roundCard(2,'Technical interview').getAllByText('SQL joins').at(-1)!).toBeVisible();
- const technicalCard=panel('Round 2: Technical interview');
- technicalCard.querySelector('details')!.open=true;
- expect(within(technicalCard.querySelector('details')!).getByText('An online call with the hiring manager.')).toBeVisible();
+ const technical=await found('2. Technical interview');
+ expect(beat(technical,'What happens').getByText(interviewResearch.findings[2].value)).toBeVisible();
+ expect(beat(technical,'What they ask').getByText(interviewResearch.findings[4].value)).toBeVisible();
+ expect(beat(technical,'How to prepare').getByText('SQL joins').tagName).toBe('STRONG');
+ expect(section('4. How it felt').getByText(interviewResearch.findings[6].value)).toBeVisible();
+ expect(screen.getByRole('note')).toHaveTextContent('Researched 21 Nov 2026 from 6 public sources.');
  expect(screen.queryByRole('alert')).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.some(call=>call[0].includes('/v2/')||call[0].endsWith('/interview-prep'))).toBe(false);
  expect(vi.mocked(careerApi).mock.calls.every(call=>call[2]?.method!=='POST')).toBe(true);
 });
 
-it('keeps interview citations in reading order and reveals hidden sources',async()=>{
+it('shows every round as a linked box at the top with its backend summary or first reported description',async()=>{
+ research.interview_story!.rounds[1].summary='Online call · hiring manager';
+ renderInterview();
+ const rounds=within(await screen.findByRole('navigation',{name:'Interview rounds'}));
+ const links=rounds.getAllByRole('link');
+ expect(links.map(link=>link.getAttribute('href'))).toEqual(['#interview-round-1','#interview-round-2','#interview-round-3']);
+ expect(links[0]).toHaveTextContent('1HR call'+interviewResearch.findings[7].value);
+ expect(links[1]).toHaveTextContent('2Technical interviewOnline call · hiring manager');
+ expect(links[2]).toHaveTextContent('3Final interview'+interviewResearch.findings[9].value);
+ expect(screen.getByRole('heading',{name:'3 reported interview rounds'})).toBeInTheDocument();
+ const container=document.getElementById('interview-preparation')!;
+ expect(container.querySelector('.story-rounds')!.compareDocumentPosition(container.querySelector('.story-path')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('numbers rounds, How it felt and Sources in chronological order on the pole and in the side list',async()=>{
+ renderInterview();
+ await screen.findByRole('region',{name:'1. HR call'});
+ const titles=['HR call','Technical interview','Final interview','How it felt','Sources'];
+ expect([...document.querySelectorAll('.story-section')].map(item=>item.querySelector('.story-node')!.textContent+item.querySelector('h3')!.textContent)).toEqual(titles.map((title,index)=>`${index+1}${title}`));
+ expect(within(screen.getByRole('navigation',{name:'Sections'})).getAllByRole('link').map(link=>link.textContent)).toEqual(titles.map((title,index)=>`${index+1}${title}`));
+ expect(screen.getByTestId('story-vine')).toHaveAttribute('aria-hidden','true');
+});
+
+it('gives every round the same three beats and labels the ones the sources do not cover',async()=>{
+ renderInterview();
+ const hr=await found('1. HR call');
+ const final=section('3. Final interview');
+ for(const round of [hr,final])expect(round.getAllByRole('heading',{level:4}).map(heading=>heading.textContent)).toEqual(['What happens','What they ask','How to prepare']);
+ expect(beat(hr,'How to prepare').getByText(interviewResearch.findings[8].value)).toBeVisible();
+ expect(beat(hr,'What they ask').getByText('No questions reported for this round.')).toBeVisible();
+ expect(beat(final,'How to prepare').getByText('Nothing specific reported for this round.')).toBeVisible();
+ expect(screen.queryByText(interviewResearch.findings[0].value.replace(/\*\*/g,''))).toBeNull();
+});
+
+it('keeps interview citations in story order and reveals hidden sources',async()=>{
  research.sources=[...interviewResearchSources].reverse();
  renderInterview();
- const reports=within(await screen.findByRole('region',{name:'What candidates reported'}));
- fireEvent.click(reports.getByRole('link',{name:'Source 7: Interview report 7'}));
- const row=document.getElementById('interview-src-7')!;
+ const felt=await found('4. How it felt');
+ fireEvent.click(felt.getByRole('link',{name:'Source 6: Interview report 7'}));
+ const row=document.getElementById('interview-src-6')!;
  await waitFor(()=>expect(row).toHaveClass('is-flash'));
  expect(within(row).getByRole('link')).toHaveFocus();
  expect(scrolled).toHaveBeenCalled();
- expect(within(panel('Sources')).getAllByRole('listitem').map(li=>li.textContent)).toEqual([0,1,3,2,4,5,6].map((source,index)=>`${index+1}${interviewResearchSources[source].title} (opens in a new tab)example.test`));
+ expect(section('5. Sources').getAllByRole('listitem').map(li=>li.textContent)).toEqual([0,1,2,4,5,6].map((source,index)=>`${index+1}${interviewResearchSources[source].title} (opens in a new tab)example.test`));
 });
 
 it('shows related context, limited evidence, conflicts and estimates without rewriting findings',async()=>{
  const result=research.categories.interview_intelligence!;
  result.findings[4]={...result.findings[4],scope:'related_role',confidence:'low',conflict_group:'question-reports',evidence_type:'inferred'};
  renderInterview();
- const questions=within(await screen.findByRole('region',{name:'Round 2: Technical interview'}));
- expect(questions.getAllByText('Related role · Limited evidence')[0]).toBeVisible();
- expect(questions.getAllByText('Conflicting reports')[0]).toBeVisible();
- expect(questions.getAllByText('Estimated')[0]).toBeVisible();
- expect(questions.getAllByText(interviewResearch.findings[4].value)[0]).toBeVisible();
+ const asks=beat(await found('2. Technical interview'),'What they ask');
+ expect(asks.getByText('Related role · Limited evidence')).toBeVisible();
+ expect(asks.getByText('Conflicting reports')).toBeVisible();
+ expect(asks.getByText('Estimated')).toBeVisible();
+ expect(asks.getByText(interviewResearch.findings[4].value)).toBeVisible();
 });
 
 it('shows empty interview topics as gaps and preserves available partial research',async()=>{
  const result=research.categories.interview_intelligence!;
  result.status='partial';result.error_code='unavailable';result.findings=result.findings.filter(finding=>finding.field==='interview_questions');
+ research.interview_story={rounds:[{number:2,title:'Technical interview',summary:null,happens:[],asks:[result.findings[0].finding_id],prepare:[]}],general:{happens:[],asks:[],prepare:[]},experience:[]};
  renderInterview();
- expect((await screen.findAllByText(interviewResearch.findings[4].value))[0]).toBeVisible();
- expect(screen.queryByText(/Some interview research could not finish/)).not.toBeInTheDocument();
- expect(screen.queryByRole('region',{name:'How to prepare'})).toBeNull();
- expect(within(panel('Not found yet')).getByText('How to prepare')).toBeVisible();
+ expect(await screen.findByText(interviewResearch.findings[4].value)).toBeVisible();
+ expect(screen.queryByRole('region',{name:/How it felt/})).toBeNull();
+ expect(screen.getByRole('region',{name:'2. Sources'})).toBeVisible();
+ expect(within(screen.getByText('Not found yet').parentElement!).getByText('How to prepare')).toBeVisible();
  expect(screen.getByRole('note')).toHaveTextContent('1 public source.');
 });
 
@@ -218,122 +251,37 @@ it('displays retained interview findings while research runs without requesting 
  research={...research,status:'running',finished:false};
  research.categories.interview_intelligence!.status='running';
  renderInterview();
- expect((await screen.findAllByText(interviewResearch.findings[4].value))[0]).toBeVisible();
+ expect(await screen.findByText(interviewResearch.findings[4].value)).toBeVisible();
  expect(screen.getByText(/Researching…/)).toBeVisible();
+ expect(beat(section('3. Final interview'),'How to prepare').getByText('Research is still in progress.')).toBeVisible();
+ expect(screen.queryByText('Not found yet')).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.some(call=>call[0].includes('/v2/'))).toBe(false);
 });
 
 it('offers no research refresh or generation action on Interview preparation',async()=>{
  renderInterview();
- await screen.findByRole('region',{name:'Round 2: Technical interview'});
+ await screen.findByRole('region',{name:'2. Technical interview'});
  expect(screen.queryByRole('button',{name:/Refresh research|Research opportunity/})).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.every(call=>call[2]?.method!=='POST')).toBe(true);
 });
 
-it('groups every reported round into its own card with matching expectations and preparation',async()=>{
- renderInterview();
- const rounds=within(await screen.findByRole('region',{name:'Interview rounds'}));
- expect(rounds.getAllByRole('heading',{level:4}).map(heading=>heading.textContent)).toEqual(['HR call','Technical interview','Final interview']);
- const hr=roundCard(1,'HR call'),technical=roundCard(2,'Technical interview'),final=roundCard(3,'Final interview');
- for(const card of [hr,technical,final]){
-  expect(card.getByRole('heading',{name:'What to expect'})).toBeVisible();
-  expect(card.getAllByRole('heading',{name:'How to prepare'}).at(-1)!).toBeVisible();
- }
- expect(hr.getAllByText(interviewResearch.findings[7].value)[0]).toBeVisible();
- expect(hr.getAllByText(interviewResearch.findings[8].value).at(-1)!).toBeVisible();
- expect(hr.queryByText('SQL joins')).toBeNull();
- expect(technical.getAllByText('SQL joins').at(-1)!).toBeVisible();
- expect(technical.queryByText(interviewResearch.findings[8].value)).toBeNull();
- expect(final.getByText('Preparation guidance was not found for this round.')).toBeVisible();
- expect(vi.mocked(careerApi).mock.calls.every(call=>call[0].includes('/opportunity-research')&&call[2]?.method!=='POST')).toBe(true);
-});
-
-it('keeps unassigned findings separate and never invents missing rounds or round-specific advice',async()=>{
- const result=research.categories.interview_intelligence!;
- result.findings=result.findings.filter(finding=>finding.round_number!==1&&finding.round_number!==3);
- result.findings.push({...result.findings[0],finding_id:'f0000000000000011',field:'preparation_topics',value:'Review the role requirements before applying.',round_number:null,round_name:null});
- renderInterview();
- const rounds=within(await screen.findByRole('region',{name:'Interview rounds'}));
- expect(rounds.getAllByRole('heading',{level:4}).map(heading=>heading.textContent)).toEqual(['Technical interview']);
- expect(rounds.queryByText('Review the role requirements before applying.')).toBeNull();
- expect(within(panel('How to prepare')).getByText('Review the role requirements before applying.')).toBeVisible();
-});
-
-it('shows older research without round metadata as general findings without fabricating a process',async()=>{
+it('shows older research without round metadata as one interview process section without inventing rounds',async()=>{
  research.categories.interview_intelligence!.findings=research.categories.interview_intelligence!.findings.map(finding=>({...finding,round_number:null,round_name:null}));
+ delete research.interview_story;
  renderInterview();
- expect(await screen.findByRole('region',{name:'Questions reported'})).toHaveTextContent(interviewResearch.findings[4].value);
- expect(screen.queryByRole('region',{name:'Interview rounds'})).toBeNull();
- expect(within(panel('How to prepare')).getByText('SQL joins')).toBeVisible();
+ const process=await found('1. Interview process');
+ expect(beat(process,'What they ask').getByText(interviewResearch.findings[4].value)).toBeVisible();
+ expect(beat(process,'How to prepare').getByText('SQL joins')).toBeVisible();
+ expect(screen.queryByRole('navigation',{name:'Interview rounds'})).toBeNull();
+ expect(screen.getByRole('heading',{name:'Number of interview rounds not reported'})).toBeInTheDocument();
+ expect(screen.getByRole('region',{name:'2. How it felt'})).toBeVisible();
 });
 
-it('shows the round count and overview before all other interview content',async()=>{
- renderInterview();
- const count=await screen.findByRole('heading',{name:'3 reported interview rounds'});
- const container=document.getElementById('interview-preparation')!;
- expect([...container.querySelectorAll('h3')][0]).toBe(count);
- const overview=within(screen.getByRole('region',{name:'3 reported interview rounds'}));
- expect(overview.getAllByRole('link').map(link=>link.textContent)).toEqual(['1HR call','2Technical interview','3Final interview']);
- expect(overview.getByRole('link',{name:'Technical interview'})).toHaveAttribute('href','#interview-round-2-title');
- const boxes=overview.getAllByRole('listitem');
- expect(boxes.map(box=>within(box).getByRole('heading',{level:4}).textContent)).toEqual(['1HR call','2Technical interview','3Final interview']);
- expect(boxes[0].querySelector('p')).toHaveTextContent(interviewResearch.findings[7].value);
- expect(boxes[1].querySelector('p')).toHaveTextContent(interviewResearch.findings[2].value);
- expect(boxes[2].querySelector('p')).toHaveTextContent(interviewResearch.findings[9].value);
- const cards=screen.getByRole('region',{name:'Interview rounds'});
- expect(cards.querySelectorAll(':scope > .brief-round')).toHaveLength(3);
-});
-
-it('counts only reported rounds without filling gaps in their numbering',async()=>{
- const result=research.categories.interview_intelligence!;
- result.findings=result.findings.filter(finding=>finding.round_number!==1&&finding.round_number!==3);
- renderInterview();
- expect(await screen.findByRole('heading',{name:'1 reported interview round'})).toBeVisible();
- expect(screen.queryByRole('region',{name:'Round 1: HR call'})).toBeNull();
-});
-
-it('keeps a round description unknown when only questions or preparation are saved',async()=>{
- const result=research.categories.interview_intelligence!;
- result.findings=result.findings.filter(finding=>finding.round_number===2&&['interview_questions','preparation_topics'].includes(finding.field));
- renderInterview();
- const overview=within(await screen.findByRole('region',{name:'1 reported interview round'}));
- expect(overview.getByRole('heading',{level:4})).toHaveTextContent('Technical interview');
- expect(overview.getByText('A description of this round was not found in the sources.')).toBeVisible();
- expect(overview.queryByText(interviewResearch.findings[4].value)).toBeNull();
- expect(vi.mocked(careerApi).mock.calls.every(call=>call[0].includes('/opportunity-research')&&call[2]?.method!=='POST')).toBe(true);
-});
-
-it('uses saved short round titles in overview and card headings without rewriting descriptions',async()=>{
+it('uses the backend round titles without rewriting the saved round names',async()=>{
  const original='Technical interview with the hiring manager';
  for(const finding of research.categories.interview_intelligence!.findings)if(finding.round_number===2)finding.round_name=original;
- research.round_titles={'2':'Technical interview'};
  renderInterview();
- const overview=within(await screen.findByRole('region',{name:'3 reported interview rounds'}));
- expect(overview.getByRole('heading',{name:'Technical interview'})).toBeVisible();
- expect(roundCard(2,'Technical interview').getByRole('heading',{name:'Technical interview'})).toBeVisible();
- expect(overview.getByText(interviewResearch.findings[2].value)).toBeVisible();
- for(const title of document.querySelectorAll('.brief-round-overview h4,.brief-round h4'))expect(title.textContent!.replace(/^\d+/, '').trim().split(/\s+/).length).toBeLessThanOrEqual(3);
+ expect(await screen.findByRole('region',{name:'2. Technical interview'})).toBeVisible();
+ expect(screen.queryByText(original)).toBeNull();
  expect(research.categories.interview_intelligence!.findings.find(finding=>finding.round_number===2)!.round_name).toBe(original);
- expect(vi.mocked(careerApi).mock.calls.every(call=>call[2]?.method!=='POST')).toBe(true);
-});
-
-it('uses backend previews and keeps the rest of each round in its details dropdown',async()=>{
- const findings=research.categories.interview_intelligence!.findings;
- const extra={...findings[2],finding_id:'fabcdefabcdefabcd',value:'Additional live debugging exercise.',round_number:2};
- findings.push(extra);
- research.round_previews={'2':{expectation_id:extra.finding_id,question_id:findings[4].finding_id,preparation_id:findings[5].finding_id}};
- renderInterview();
- const card=await screen.findByRole('region',{name:'Round 2: Technical interview'});
- const preview=within(card.querySelector('.brief-round-columns')! as HTMLElement);
- expect(preview.getByText(extra.value)).toBeVisible();
- const details=card.querySelector('details')!;
- expect(details.open).toBe(false);
- expect(within(details).getByText(extra.value)).not.toBeVisible();
- fireEvent.click(within(details).getByText('More about this round'));
- expect(details.open).toBe(true);
- expect(within(details).getByText(extra.value)).toBeVisible();
- expect(within(details).getByText('SQL joins')).toBeVisible();
- expect(within(details).getAllByRole('link').length).toBeGreaterThan(0);
- fireEvent.click(within(details).getByText('More about this round'));
- expect(details.open).toBe(false);
 });

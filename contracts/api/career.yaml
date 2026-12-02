@@ -4905,6 +4905,30 @@
         ],
         "title": "InterviewBriefView"
       },
+      "InterviewStory": {
+        "properties": {
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/StoryRound"
+            },
+            "type": "array",
+            "title": "Rounds"
+          },
+          "general": {
+            "$ref": "#/components/schemas/StoryBeats"
+          },
+          "experience": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Experience"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "InterviewStory"
+      },
       "JDExtraction": {
         "properties": {
           "job_dates": {
@@ -5878,14 +5902,8 @@
             ],
             "title": "Retry After"
           },
-          "round_previews": {
-            "patternProperties": {
-              "^(?:[1-9]|10)$": {
-                "$ref": "#/components/schemas/RoundPreview"
-              }
-            },
-            "type": "object",
-            "title": "Round Previews",
+          "interview_story": {
+            "$ref": "#/components/schemas/InterviewStory",
             "readOnly": true
           }
         },
@@ -5896,7 +5914,7 @@
           "job_id",
           "career_target_id",
           "status",
-          "round_previews"
+          "interview_story"
         ],
         "title": "OpportunityView"
       },
@@ -7157,46 +7175,6 @@
         ],
         "title": "RoleBriefView"
       },
-      "RoundPreview": {
-        "properties": {
-          "expectation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expectation Id"
-          },
-          "question_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Question Id"
-          },
-          "preparation_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Preparation Id"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "RoundPreview"
-      },
       "Scope": {
         "properties": {
           "field": {
@@ -7427,6 +7405,87 @@
           "consent"
         ],
         "title": "StartExploration"
+      },
+      "StoryBeats": {
+        "properties": {
+          "happens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Happens"
+          },
+          "asks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Asks"
+          },
+          "prepare": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Prepare"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StoryBeats"
+      },
+      "StoryRound": {
+        "properties": {
+          "happens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Happens"
+          },
+          "asks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Asks"
+          },
+          "prepare": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Prepare"
+          },
+          "number": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Number"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "number",
+          "title"
+        ],
+        "title": "StoryRound"
       },
       "SuggestCommand": {
         "properties": {
