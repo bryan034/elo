@@ -24,11 +24,6 @@
  object-fit: contain;
 }
 
-.pip-launcher.ws-sc > img {
- width: 22px;
- height: 22px;
-}
-
 .pip-launcher.ws-mini {
  vertical-align: middle;
 }

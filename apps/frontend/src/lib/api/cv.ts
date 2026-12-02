@@ -2,7 +2,7 @@ import { browserRequest } from './browser-request';
 import type { SkillsProfile, ProfileEntry, ProfileSkill, IntakeField, ReviewFact, InterviewProgress, InterviewTopic, SkillEstimate, SkillLevelInfo, SkillList, ListedSkill, SkillListSource } from '@/features/cv-ingestion/types';
 import { ApiError } from './profile';
 import { isPremiumRequired, openPremium } from './premium';
-import type { CvDetail, CvList, CvPolicy, CvSummary, CvItem, CvSkill, Declaration, Declarations, DeclarationInput, Evidence, ItemInput, Clarification, ConfirmedTargetContext, PrepareQuestionsInput, Questions, Selection, SkillSource, Interpretation, InterpretationClaim, TargetCondition, Reconciliation, ReconciliationInput, DeclarationLinks, DeclarationLink, CvMatch, CvConversation, ConversationAction, ConversationMessage, ConversationInput, ConversationDecision, ConversationList } from '@/features/cv-ingestion/types';
+import type { CvDetail, CvList, CvPolicy, CvSummary, CvItem, CvSkill, Declaration, Declarations, DeclarationInput, Evidence, ItemInput, Clarification, ConfirmedTargetContext, PrepareQuestionsInput, Questions, Selection, SkillSource, Interpretation, InterpretationClaim, TargetCondition, UploadAllowance, Reconciliation, ReconciliationInput, DeclarationLinks, DeclarationLink, CvMatch, CvConversation, ConversationAction, ConversationMessage, ConversationInput, ConversationDecision, ConversationList } from '@/features/cv-ingestion/types';
 import { partialDateBounds } from '@/features/cv-ingestion/dates';
 import type { CvDeletionResult } from '@/features/cv-ingestion/types';
 
@@ -13,6 +13,7 @@ const revision = (v: unknown): v is number => typeof v === 'number' && Number.is
 const optionalGroups = (v: unknown) => v === undefined || (record(v) && Object.values(v).every(text));
 const nullableText = (v: unknown) => v === null || text(v);
 const date = (v: unknown) => text(v) && Number.isFinite(Date.parse(v));
+const uploadAllowance = (v: unknown): v is UploadAllowance => record(v) && revision(v.monthly_limit) && v.monthly_limit > 0 && revision(v.used) && typeof v.resets_at === 'string' && !Number.isNaN(Date.parse(v.resets_at));
 const list = <T>(v: unknown, guard: Guard<T>, max = 1000): v is T[] => Array.isArray(v) && v.length <= max && v.every(guard);
 const evidence: Guard<Evidence> = (v): v is Evidence => record(v) && text(v.id) && text(v.excerpt) && text(v.location);
 const months = (v: unknown) => v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
@@ -90,7 +91,7 @@ export const cvApi = {
  conversation: (id: string, token: string, signal: AbortSignal, before?: number) => request(`/cv/conversations/${encodeURIComponent(id)}${before === undefined ? '' : `?before=${before}&limit=40`}`,token,signal,conversation),
  sendMessage: (id: string, body: ConversationInput, token: string, signal: AbortSignal) => request(`/cv/conversations/${encodeURIComponent(id)}/messages`,token,signal,conversation,json('POST',body)),
  conversationAction: (id: string, actionId: string, body: ConversationDecision, token: string, signal: AbortSignal) => request(`/cv/conversations/${encodeURIComponent(id)}/actions/${encodeURIComponent(actionId)}`,token,signal,conversation,json('POST',body)),
- policy: (token: string, signal: AbortSignal) => request('/cv/policy',token,signal,(v): v is CvPolicy => record(v) && revision(v.max_file_bytes) && v.max_file_bytes > 0 && list(v.formats,(x): x is 'pdf'|'docx'=>x==='pdf'||x==='docx',2) && revision(v.max_answer_chars) && revision(v.max_item_chars) && typeof v.extraction_configured === 'boolean' && revision(v.max_saved_cvs) && v.max_saved_cvs > 0 && revision(v.max_stored_original_bytes) && v.max_stored_original_bytes > 0),
+ policy: (token: string, signal: AbortSignal) => request('/cv/policy',token,signal,(v): v is CvPolicy => record(v) && revision(v.max_file_bytes) && v.max_file_bytes > 0 && list(v.formats,(x): x is 'pdf'|'docx'=>x==='pdf'||x==='docx',2) && revision(v.max_answer_chars) && revision(v.max_item_chars) && typeof v.extraction_configured === 'boolean' && revision(v.max_saved_cvs) && v.max_saved_cvs > 0 && revision(v.max_stored_original_bytes) && v.max_stored_original_bytes > 0 && (v.upload_allowance == null || uploadAllowance(v.upload_allowance))),
  list: (token: string, signal: AbortSignal, cursor?: string) => request(`/cv${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,token,signal,(v): v is CvList => record(v) && list(v.cvs,summary,v.next_cursor === undefined ? 1000 : 100) && selection(v.selection) && (v.next_cursor === undefined || v.next_cursor === null || (text(v.next_cursor) && v.next_cursor.length > 0 && v.next_cursor.length <= 512))),
  get: (id: string, token: string, signal: AbortSignal) => request(cv(id),token,signal,detail),
  rename: (id: string, body: {expected_version:number;mutation_id:string;display_name:string}, token:string, signal:AbortSignal) => request(`${cv(id)}/title`,token,signal,detail,json('PATCH',body)),

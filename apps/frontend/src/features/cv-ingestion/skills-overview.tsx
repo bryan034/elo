@@ -1,11 +1,10 @@
 "use client";
-import { PipLauncher } from '@/components/ui/pip-chat';
 import { useEffect, useMemo, useState } from 'react';
 import { formatLevel, namesSkill, skillLevelOf } from '@/features/assessment/levels';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
 import type { Comparison } from '@/features/assessment/comparison';
-import type { Assessment } from '@/features/roadmap/types';
-import { linkedProfileSkills, skillParts } from '@/features/assessment/goal-breakdown';
+import type { Assessment, Requirement } from '@/features/roadmap/types';
+import { linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { skillOutcomes, skillRatings, ratingKey, type NextStep, type SkillLevel, type SkillRatings } from '@/lib/api/assessment';
 import type { CurrentGoal, ReviewSkill } from '@/lib/api/career';
 import type { Section } from '@/lib/api/workspace-summary';
@@ -16,6 +15,10 @@ type Shown = { level: number | null; nextStep?: NextStep | null; practicePoints?
 type Entry = Shown & { skill: Skill; status: Status; target: number | null; missing?: boolean; parent?: ReviewSkill };
 export const targetGap = (level: number, target: number | null) => target == null ? null : level >= target ? 'met' : target - level <= 2 ? 'near' : 'far';
 const goalRelevant = (relevance: Relevance | null) => relevance === 'high' || relevance === 'medium';
+export const activeGoalSkills = (goalSkills: ReviewSkill[]) => goalSkills.filter(item => item.priority !== 'conflicting');
+export const missingGoalSkills = (active: ReviewSkill[], outcomeOf: (item: ReviewSkill) => Requirement | undefined, skills: ProfileSkillRef[]) =>
+ active.filter(item => !linkedProfileSkills(item, outcomeOf(item), skills).length)
+  .filter((item, index, list) => list.findIndex(other => namesSkill([other], { name: item.name, canonicalId: item.canonical_skill_id })) === index);
 
 export function SkillsOverview({ token, skills, categories, assessment, comparison, skillLevels, goal, goalRole, onChanged }: {
  token?: string; skills: Skill[]; categories: Record<string, string>; assessment?: Assessment | null; comparison: Comparison; skillLevels?: SkillLevel[] | null;
@@ -52,9 +55,8 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   return { ...shown(skill, status), skill, status, target: goalRelevant(status.relevance) ? status.need ?? null : null, parent: parentOf(skill) };
  });
  const placeholder = (key: string, name: string, label: string, canonicalId: string | null = null): Skill => ({ key, name, canonicalId, label, established: false, sources: [], details: [] });
- const active = goalSkills.filter(item => item.priority !== 'conflicting');
- const missing = active.filter(item => !linkedProfileSkills(item, outcomeOf(item), skills).length)
-  .filter((item, index, list) => list.findIndex(other => namesSkill([other], { name: item.name, canonicalId: item.canonical_skill_id })) === index)
+ const active = activeGoalSkills(goalSkills);
+ const missing = missingGoalSkills(active, outcomeOf, skills)
   .map((item): Entry => ({ ...live(reported({ name: item.name, canonicalId: item.canonical_skill_id })), skill: placeholder(`goal:${item.canonical_skill_id ?? item.name}`, item.name, 'Expected by your goal', item.canonical_skill_id ?? null),
    status: { relevance: null, state: 'not_recorded' }, target: item.competence_target?.level ?? null, missing: true, parent: item }));
  const parts = active.flatMap(item => skillParts(item, goalSkills).map(part => ({ part, item })))
@@ -94,12 +96,13 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   const target = entry.target != null ? `, target ${formatLevel(entry.target)}` : '';
   const rated = entry.level == null ? `Not rated${target}` : `${entry.estimated ? 'Estimated level' : 'Level'} ${formatLevel(entry.level)} out of 10${target}${entry.own && !target ? ', your rating' : ''}`;
   const label = !entry.missing ? rated : `${entry.skill.label}, ${entry.level == null ? `not in your skills yet${target}` : rated}`;
-  return <li key={entry.skill.key}><PipLauncher className={`ws-sc${entry.missing ? ' missing' : ''}${minor ? ' minor' : ''}${importance(entry) ? ` ${importance(entry)}` : ''}`} aria-label={`${entry.skill.name}, ${label}. Chat with Pip`} aria-haspopup="dialog" onClick={() => setTalking(entry.skill.key)}>
+  return <li key={entry.skill.key}><button type="button" className={`pip-launcher ws-sc${entry.missing ? ' missing' : ''}${minor ? ' minor' : ''}${importance(entry) ? ` ${importance(entry)}` : ''}`} aria-label={`${entry.skill.name}, ${label}. Chat with Pip`} aria-haspopup="dialog" onClick={() => setTalking(entry.skill.key)}>
    {entry.skill.name}
    <span className={`lv ${entry.level == null ? 'unrated' : targetGap(entry.level, entry.target) ?? ''}`.trimEnd()}>{entry.level != null ? formatLevel(entry.level) : entry.missing ? '–' : '?'}{entry.estimated && <small> est.</small>}{entry.target != null && <small>/{formatLevel(entry.target)}</small>}</span>
-  </PipLauncher></li>;
+  </button></li>;
  };
  return <section className="ws-panel" id="your-skills" aria-labelledby="skills-title">
+  <p className="ws-section-eyebrow">01 · Skills you need</p>
   <h2 id="skills-title">Your skills</h2>
   <p className="ws-lead">The first number is your level out of 10; the number after the slash is the target your goal sets.{compared ? '' : ' Evaluate your skills with your Career Goal to see your levels against its targets.'} Select a skill to chat with Pip.</p>
   {hasRelevant && hidden > 0 && <div className="ws-filter"><button type="button" className="ws-showall" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>{showAll ? 'Show fewer' : `Show all skills (${hidden} more)`}</button></div>}

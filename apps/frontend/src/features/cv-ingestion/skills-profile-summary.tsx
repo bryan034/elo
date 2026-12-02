@@ -1,37 +1,27 @@
 "use client";
 import { announceInputsChanged, type Comparison } from '@/features/assessment/comparison';
+import { skillOutcomes } from '@/lib/api/assessment';
 import { skillLevelOf } from '@/features/assessment/levels';
 import {skillCardGroups, skillCards} from './skill-cards';
-import {SkillsOverview} from './skills-overview';
+import {activeGoalSkills, SkillsOverview} from './skills-overview';
+import {CvReadPanel, ExperienceEvidence, experienceItems} from './skills-profile-sections';
 import {cvApi} from '@/lib/api/cv';
 import {loadGoal, useSection} from '@/lib/api/workspace-summary';
 import {PageFlow} from '@/components/ui/page-flow';
-import {groupSkills} from '@/lib/skill-groups';
 import '@/styles/skills.css';
 import '@/styles/workspace-pages.css';
 import type { CvDetail, CvSummary, Declarations, SkillsProfile } from './types';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import { Icon } from '@/components/ui/icon';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
-import { dateSpan } from './dates';
 import { ReviewComplete, ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
 
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
-const cvKind = (kind: string) => kind === 'work' ? 'experience' : kind;
 const readable = (value: string) => value.replaceAll('_', ' ');
-export const skillsUsed = (cv: CvDetail, item: CvDetail['items'][number]) => {
- const names = [
-  ...cv.skills.filter(skill => skill.item_ids.includes(item.id)).map(skill => skill.name),
-  ...(item.review_evidence ?? []).filter(fact => fact.status === 'supported' && fact.skill_name && !['team', 'observed', 'denied'].includes(fact.attribution ?? '')).map(fact => fact.skill_name!),
- ];
- const seen = new Set<string>();
- return names.filter(name => { const key = name.trim().toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
-};
 
-export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison, error, upload, build, review, retry, save, saving, saveCv, savingCv, pending, chat, firstUpload=false, cvs=[], activeCvId=null, viewCv, makeActive, removeCv, busy=false, uploadPanel, onSkillsChanged}: {
- uploadPanel?: ReactNode; onSkillsChanged?: () => void;
- chat?:()=>void; firstUpload?: boolean; cvs?: CvSummary[]; activeCvId?: string|null; viewCv?: (id: string) => void; makeActive?: (id: string) => void; removeCv?: (cv: CvSummary) => void; busy?: boolean; token?: string; title?: ReactNode; profile: SkillsProfile | null; cv: CvDetail | null; declarations: Declarations | null; error: string;
+export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison, error, upload, build, review, retry, save, saving, saveCv, savingCv, pending, firstUpload=false, activeCvId=null, cvPicker, shownCv, uploadPanel, onSkillsChanged}: {
+ uploadPanel?: ReactNode; cvPicker?: ReactNode; shownCv?: CvDetail | null; onSkillsChanged?: () => void;
+ firstUpload?: boolean; activeCvId?: string|null; token?: string; title?: ReactNode; profile: SkillsProfile | null; cv: CvDetail | null; declarations: Declarations | null; error: string;
  recentReview?: CvSummary; comparison: Comparison;
  upload: () => void; build: () => void; review: (id: string) => void; retry: () => void;
  save: () => void; saving: boolean;
@@ -57,11 +47,11 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   ? skillSection.state.data : null;
  const skills = skillCards(skillList);
  const categories = skillCardGroups(skillList);
+ const evidenceCv = shownCv === undefined ? cv : shownCv;
  const areas = profile ? Object.entries(labels).filter(([kind]) => !profile.entries.some(entry => entry.kind === kind)) : [];
- const unexplored = areas.filter(([kind]) => !profile?.areas[kind as keyof typeof profile.areas] && !cv?.items.some(item => !item.removed && item.kind === (kind === 'work' ? 'experience' : kind))).map(([, label]) => label);
+ const unexplored = areas.filter(([kind]) => !profile?.areas[kind as keyof typeof profile.areas] && !evidenceCv?.items.some(item => !item.removed && item.kind === (kind === 'work' ? 'experience' : kind))).map(([, label]) => label);
  const answered = areas.flatMap(([kind, label]) => { const status = profile?.areas[kind as keyof typeof profile.areas]; return status ? [`${label}: ${readable(status)}`] : []; });
- const experience = cv ? cv.items.filter(item => !item.removed && item.kind !== 'skill') : [];
- const hasExperience = experience.length > 0 || Boolean(profile?.entries.length) || answered.length > 0;
+ const experience = experienceItems(cv);
  const experiences = experience.length + (profile?.entries.length ?? 0);
  const goalRole = comparison.context?.goal?.role;
  const otherCv = (source: { inputs?: { cv_id: string | null } | null } | null) => Boolean(source?.inputs?.cv_id && source.inputs.cv_id !== cv?.id);
@@ -71,11 +61,6 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   skill.priority !== 'conflicting' && skillLevelOf(skillLevels, { name: skill.name, canonicalId: skill.canonical_skill_id })?.level != null);
  const hasOverview = skills.length > 0 || hasPractisedSkill || hasRatedGoalSkill;
  const reviewed = cv ? cv.profile_reviewed_effective_version === cv.effective_version : false;
- const topCategories = groupSkills(skills, skill => skill.name, categories).slice(0, 2).map(group => group.name.toLowerCase());
- const understood = cv && cv.status === 'ready' ? [
-  experience.length ? `${experience.length} ${experience.length === 1 ? 'experience' : 'experiences'}: ${experience.slice(0, 3).map(item => item.title).join('; ')}${experience.length > 3 ? '; and more' : ''}.` : 'No experiences were found in this CV.',
-  cv.skills.length ? `${cv.skills.length} skills${topCategories.length ? `, mostly ${topCategories.join(' and ')}` : ''}.` : '',
- ].filter(Boolean).join(' ') : null;
  const notFinished = Boolean(cv && cv.status === 'ready' && !reviewed && !firstUpload);
  const reviewTopics = useReviewTopics(token, notFinished ? cv!.id : null, `${cv?.effective_version}:${cv?.updated_at}:${pending}`);
  const finishing = notFinished && reviewFinishing(reviewTopics);
@@ -97,7 +82,12 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   <p className="skills-hero-line">Upload your CV and elo lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
  const saveDraft = profile?.status === 'draft';
- const columns = Object.entries(labels).map(([kind, label]) => ({ kind, label, items: cv ? experience.filter(item => item.kind === cvKind(kind)) : [], entries: profile?.entries.filter(entry => entry.kind === kind) ?? [] })).filter(column => column.items.length || column.entries.length);
+ const goal = goalSection.state.status === 'ready' ? goalSection.state.data.goal : null;
+ const goalSkills = goal ? activeGoalSkills(goal.skills) : null;
+ const assessment = otherCv(comparison.result) ? null : comparison.result;
+ const evidenceOutcomes = assessment && evidenceCv?.id === cv?.id ? skillOutcomes(assessment) : {};
+ const panelCvId = shownCv === undefined ? cv?.id : shownCv?.id;
+ const evidenceNote = [unexplored.length ? `Not yet explored: ${unexplored.join(', ')}.` : '', answered.length ? `${answered.join('; ')}.` : ''].filter(Boolean).join(' ');
  return <div className="ws-page">
   <ReviewComplete cv={cv && reviewed && cv.status === 'ready' ? cv : null}/>
   <div className="ws-head">
@@ -106,7 +96,6 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
     {skills.length > 0 && <p className="ws-sum"><b>{skills.length} {skills.length === 1 ? 'skill' : 'skills'}</b> from <b>{experiences} {experiences === 1 ? 'experience' : 'experiences'}</b>{goalRole ? <>, compared with <Link href="/career-goal">{goalRole}</Link></> : null}</p>}
     {profile && profile.status !== 'empty' && <p className="ws-sub">{profile.status === 'saved' ? 'Saved profile' : 'Draft saved'}</p>}
    </div>
-   <button type="button" className="ws-btn dark" onClick={chat ?? build}><Icon name="chat"/>Chat to edit</button>
   </div>
   <PageFlow current="/cv">Your skills are measured against your Career Goal. Anything below its target becomes a task in your Roadmap, and finishing tasks raises your levels here.</PageFlow>
   {error && <div role="alert" className="ws-error"><p>{error}</p><button type="button" className="ws-mini" onClick={retry}>Retry skills profile</button></div>}
@@ -116,30 +105,13 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   {!profile && !error && <CardSkeleton label="Loading your skills profile…"/>}
   {profile && skillList && !skillList.unavailable?.length && !hasOverview && !cv && <p className="ws-empty">Start with your CV or a conversation. Your experience and skills will appear here as you build your profile.</p>}
   {saveDraft && <div className="ws-status"><p><b>Draft saved.</b> Review the details below. You can save a partial profile; unknown details stay uncertain.</p><button className="go" type="button" disabled={saving || pending} onClick={save}>{saving ? 'Saving profile…' : 'Save profile'}</button></div>}
-  {hasOverview && <SkillsOverview token={token} skills={skills} categories={categories} assessment={otherCv(comparison.result) ? null : comparison.result} comparison={comparison} skillLevels={skillLevels} goal={goalSection.state} goalRole={goalRole} onChanged={onSkillsChanged}/>}
+  {hasOverview && <SkillsOverview token={token} skills={skills} categories={categories} assessment={assessment} comparison={comparison} skillLevels={skillLevels} goal={goalSection.state} goalRole={goalRole} onChanged={onSkillsChanged}/>}
   {skillList && !skillList.unavailable?.length && !hasOverview && cv && <p className="ws-empty">No skills have been saved from this CV yet. They will appear here once they are available.</p>}
-  <div className="ws-cv">
-   {cv ? <section className="ws-cvcard" aria-label="Your CV">
-    <div className="ws-cvtop"><Icon name="doc"/><b>{cv.display_name ?? cv.file_name}</b>{cv.id === activeCvId && <span className="ws-tag">Active</span>}{reviewed && cv.status === 'ready' && <span className="ws-tag grey">Reviewed</span>}</div>
-    {cv.status !== 'ready' ? <p className="ws-sub">{cv.status === 'failed' ? 'Processing failed. Manage saved CVs to retry.' : 'Your CV is still processing. Open its review to see progress.'}</p> : understood && <><h3>What elo understood from your CV</h3><p>{understood}</p></>}
-    <div className="ws-cvacts">
-     {cv.status === 'ready' && <button type="button" className="ws-mini solid" onClick={() => review(cv.id)}>Refine CV</button>}
-     {cv.status === 'ready' && viewCv && <button type="button" className="ws-mini" onClick={() => viewCv(cv.id)}>View extracted results</button>}
-    </div>
-   </section> : <section className="ws-cvcard" aria-label="Your CV"><h3>No CV yet</h3><p>Upload a CV and elo lists your skills and the experience behind each one. Or tell elo about your skills through Chat to edit.</p></section>}
+  <div className="ws-cv" id="your-cvs">
+   <CvReadPanel cv={evidenceCv} picker={cvPicker} previewing={Boolean(panelCvId && panelCvId !== activeCvId)} activeCvId={activeCvId} goalSkills={goalSkills} outcomes={evidenceOutcomes} categories={categories}/>
    {uploadPanel}
   </div>
-  {(hasExperience || columns.length > 0) && <section className="ws-panel" id="your-experience" aria-labelledby="your-experience-title">
-   <h2 id="your-experience-title" style={{ marginBottom: 16 }}>Experience behind your skills</h2>
-   <div className="ws-exp">{columns.map(column => <section className="ws-expcol" key={column.kind}>
-    <h3>{column.label} <span>{column.items.length + column.entries.length}</span></h3>
-    <ul>
-     {column.items.map(item => <li key={item.id}><details><summary>{item.title}</summary><dl>{dateSpan(item.start_date, item.end_date, item.ongoing) && <div><dt>Dates</dt><dd>{dateSpan(item.start_date, item.end_date, item.ongoing)}</dd></div>}<div><dt>What you did</dt><dd>{item.description}</dd></div><div><dt>Skills used</dt><dd>{skillsUsed(cv!, item).join(', ') || 'Not recorded'}</dd></div>{cv!.clarifications.some(q => q.item_id === item.id && q.interpretation_status === 'failed' && !q.reconciliation_required) && <div><dt>Review</dt><dd>An answer could not be summarised into skills yet. Retry it from Refine CV.</dd></div>}</dl></details></li>)}
-     {column.entries.map(entry => <li key={entry.id}><details><summary>{entry.title}</summary><dl>{Object.entries(entry.fields).map(([field, value]) => <div key={field}><dt>{readable(field)}</dt><dd>{value.value ?? readable(value.status)}</dd></div>)}</dl></details></li>)}
-    </ul>
-   </section>)}</div>
-   {(unexplored.length > 0 || answered.length > 0) && <p className="ws-sub" style={{ marginTop: 14 }}>{[unexplored.length ? `Not yet explored: ${unexplored.join(', ')}.` : '', answered.length ? `${answered.join('; ')}.` : ''].filter(Boolean).join(' ')} You can add more through chat.</p>}
-  </section>}
+  {(shownCv === null || experienceItems(evidenceCv).length > 0 || Boolean(profile?.entries.length) || answered.length > 0) && <ExperienceEvidence cv={evidenceCv} profile={profile} goalSkills={goalSkills} outcomes={evidenceOutcomes} note={evidenceNote ? `${evidenceNote} You can add more through chat.` : ''}/>}
   <div className="ws-actions" hidden={!(recentReview && recentReview.id !== cv?.id) && !saveDraft && !profile?.entries.length}>{recentReview && recentReview.id !== cv?.id && <button type="button" className="ws-mini" onClick={() => review(recentReview.id)}>Review {recentReview.display_name ?? recentReview.file_name}</button>}{(saveDraft || !!profile?.entries.length) && <button type="button" className="ws-mini" onClick={build}>{saveDraft ? 'Continue building your profile through chat' : 'Update through chat'}</button>}</div>
  </div>;
 }

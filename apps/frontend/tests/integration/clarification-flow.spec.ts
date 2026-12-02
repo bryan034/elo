@@ -1,4 +1,4 @@
-import { openCvReviewTools } from '../fixtures/cv-ui';
+import { expectActiveCv, openCvReviewTools } from '../fixtures/cv-ui';
 import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import { createLocalAccount } from './account-helpers';
@@ -33,7 +33,7 @@ test('confirmed Career targets drive saved project, work and skill clarification
  }, { timeout: 30_000 }).toBe('ready');
  await openCvReviewTools(page);
  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
- await expect(page.getByRole('article', { name: `CV ${cvId}`, exact: true }).getByText('Active CV',{exact:true})).toBeVisible();
+ await expectActiveCv(page, cvId);
  await expect(page.getByLabel('Confirmed clarification target', { exact: true })).toContainText('Synthetic data analyst');
  await page.getByRole('button', { name: 'Prepare relevant questions', exact: true }).click();
  const project = page.locator('.cv-question').filter({ has: page.getByRole('heading', { name: 'What did you personally contribute, and what did teammates or guidance cover?', exact: true }) });

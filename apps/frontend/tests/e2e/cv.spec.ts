@@ -1,4 +1,4 @@
-import { openCvLibrary, openCvReviewTools, mockEmptyConversation } from '../fixtures/cv-ui';
+import { chooseCv, expectActiveCv, openCvMenu, openCvPanel, openCvReviewTools, mockEmptyConversation } from '../fixtures/cv-ui';
 import {test,expect,type Page} from '@playwright/test';
 import {policy,savedCv,emptyDeclarations,clarificationState,confirmedTarget} from '../fixtures/cv';
 import type {CvDetail,Declarations} from '../../src/features/cv-ingestion/types';
@@ -32,16 +32,16 @@ test('saved CV upload, explicit selection, correction, declaration and reload',a
   if(path.includes('/items/')){if(failCorrection){failCorrection=false;return route.fulfill({status:503,json:{detail:'The save was interrupted. Retry safely.'}});}const body=request.postDataJSON();expect(body.expected_version).toBe(cv.version);cv.items=cv.items.map(i=>i.id===path.split('/')[6]?{...i,title:body.title??i.title,description:body.description??i.description,provenance:'user_corrected',removed:body.action==='remove'}:i);cv.version++;cv.effective_version++;}
   return route.fulfill({json:cv});
  });
- await page.goto('/cv');await openCvReviewTools(page);await expect(page.getByLabel('CV cv-one',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
+ await page.goto('/cv');await openCvReviewTools(page);await expectActiveCv(page,'cv-one');
  await page.getByLabel('CV document',{exact:true}).setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('synthetic fixture; API mocked')});await page.getByRole('button',{name:'Analyse CV',exact:true}).click();
  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await page.getByRole('button',{name:'Save and review later'}).click();
- await page.getByLabel('CV cv-two',{exact:true}).getByRole('button',{name:'View extracted results',exact:true}).click();await expect(page.getByRole('heading',{name:'Extracted results',exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Skills Profile',exact:true}).click();await expect(page.getByLabel('CV cv-two',{exact:true})).toBeVisible();await expect(page.getByLabel('CV cv-one',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
- page.once('dialog',async dialog=>{expect(dialog.message()).toContain('If any roles or responsibilities are not clearly stated in your CV details');await dialog.dismiss();});await page.getByLabel('CV cv-two',{exact:true}).getByRole('button',{name:'Make active'}).click();await expect(page.getByLabel('CV cv-one',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
- page.once('dialog',dialog=>dialog.accept());await page.getByLabel('CV cv-two',{exact:true}).getByRole('button',{name:'Make active'}).click();await expect(page.getByLabel('CV cv-two',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
+ await chooseCv(page,'cv-two');await page.locator('.cv-pick').getByRole('button',{name:'View details',exact:true}).click();await expect(page.getByRole('heading',{name:'Extracted results',exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Skills Profile',exact:true}).click();await expect(page.locator('.cv-pick')).toHaveAttribute('data-shown-cv','cv-two');await expectActiveCv(page,'cv-one');
+ page.once('dialog',async dialog=>{expect(dialog.message()).toContain('If any roles or responsibilities are not clearly stated in your CV details');await dialog.dismiss();});await page.locator('.cv-pick-links').getByRole('button',{name:'Make active',exact:true}).click();await expectActiveCv(page,'cv-one');
+ page.once('dialog',dialog=>dialog.accept());await page.locator('.cv-pick-links').getByRole('button',{name:'Make active',exact:true}).click();await expectActiveCv(page,'cv-two');
  await page.getByRole('button',{name:'Edit or remove Team dashboard'}).click();await page.getByRole('textbox',{name:'Description',exact:true}).fill('I cleaned the data. My teammate built the dashboard.');await page.getByRole('button',{name:'Save correction'}).click();await expect(page.getByRole('main').getByRole('alert')).toContainText('interrupted');await expect(page.getByRole('textbox',{name:'Description',exact:true})).toHaveValue('I cleaned the data. My teammate built the dashboard.');await page.getByRole('button',{name:'Save correction'}).click();await expect(page.getByText('Your correction',{exact:true})).toBeVisible();
  await page.getByRole('textbox',{name:'Capability name',exact:true}).fill('Public speaking');await page.getByRole('textbox',{name:'Capability description',exact:true}).fill('I gave three classroom presentations.');await page.getByRole('button',{name:'Add capability',exact:true}).click();await expect(page.getByRole('heading',{name:'Public speaking',exact:true})).toBeVisible();
- await page.reload();await openCvReviewTools(page);await expect(page.getByLabel('CV cv-two',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'CV review',exact:true}).getByText('I cleaned the data. My teammate built the dashboard.',{exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Public speaking',exact:true})).toBeVisible();
+ await page.reload();await openCvReviewTools(page);await expectActiveCv(page,'cv-two');await expect(page.getByRole('region',{name:'CV review',exact:true}).getByText('I cleaned the data. My teammate built the dashboard.',{exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Public speaking',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Edit or remove Team dashboard'}).click();await page.getByRole('button',{name:'Remove this item'}).click();await expect(page.getByRole('heading',{name:'Team dashboard',exact:true})).toHaveCount(0);await expect(page.getByRole('heading',{name:'Public speaking',exact:true})).toBeVisible();
  await page.setViewportSize({width:1440,height:1000});
  await page.screenshot({path:testInfo.outputPath('cv-desktop.png'),fullPage:true});
@@ -54,7 +54,7 @@ test('failed pending replacement preserves the selected source and offers proces
  await workspace(page);await page.route('**/api/v1/profile/capabilities',route=>route.fulfill({json:emptyDeclarations}));const first=savedCv('cv-one'),failed={...savedCv('cv-failed'),status:'failed' as const,error:{code:'provider_timeout',message:'Extraction timed out. Retry this file.',retryable:true}};
  await page.route('**/api/v1/cv{,/**}',route=>{const path=new URL(route.request().url()).pathname;if(path.includes('/conversations'))return route.fallback();if(path.endsWith('/policy'))return route.fulfill({json:policy});if (path === '/api/v1/cv/skills') return route.fallback();
   if(path==='/api/v1/cv')return route.fulfill({json:{cvs:[first,failed],selection:{cv_id:first.id,version:1}}});if(path.endsWith('/clarifications'))return route.fulfill({json:clarificationState(path.includes(first.id)?first:failed)});return route.fulfill({json:path.endsWith(first.id)?first:failed});});
- await page.goto('/cv');await openCvReviewTools(page);await page.getByLabel('CV cv-failed',{exact:true}).getByRole('button',{name:'View processing status'}).click();await expect(page.getByRole('heading',{name:'Processing failed: resume.pdf'})).toBeVisible();await expect(page.getByRole('button',{name:'Retry processing'})).toBeEnabled();await page.getByRole('button',{name:'Back to Skills Profile',exact:true}).click();await expect(page.getByLabel('CV cv-one',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();await expect(page.getByLabel('CV cv-failed',{exact:true}).getByRole('button',{name:'Make active'})).toBeDisabled();
+ await page.goto('/cv');await openCvReviewTools(page);await chooseCv(page,'cv-failed');await page.locator('.cv-pick').getByRole('button',{name:'View processing status'}).click();await expect(page.getByRole('heading',{name:'Processing failed: resume.pdf'})).toBeVisible();await expect(page.getByRole('button',{name:'Retry processing'})).toBeEnabled();await page.getByRole('button',{name:'Back to Skills Profile',exact:true}).click();await expectActiveCv(page,'cv-one');await expect((await openCvMenu(page)).getByRole('menuitem',{name:/^Make active/})).toHaveCount(0);
 });
 
 
@@ -152,9 +152,9 @@ test('upload opens the review and save for later restores the same question afte
  await page.getByRole('button',{name:'Save and review later'}).click();
  await expect(page).not.toHaveURL(/review=/);
  await page.reload();
- await expect(page.getByRole('article',{name:'CV uploaded-profile-cv',exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
- await openCvLibrary(page);
- await page.getByRole('article',{name:'CV uploaded-profile-cv',exact:true}).getByRole('button',{name:'View extracted results',exact:true}).click();
+ await openCvPanel(page);
+ await expectActiveCv(page,'uploaded-profile-cv');
+ await page.locator('.cv-pick').getByRole('button',{name:'View details',exact:true}).click();
  await expect(page).toHaveURL(/\?cv=uploaded-profile-cv$/);
  await expect(page.getByRole('heading',{name:'Extracted results',exact:true})).toBeVisible();
  const opensBeforeResultsReload=opens;
@@ -162,15 +162,15 @@ test('upload opens the review and save for later restores the same question afte
  await expect(page.getByRole('heading',{name:'Extracted results',exact:true})).toBeVisible();
  expect(opens).toBe(opensBeforeResultsReload);expect(reviewStarts).toBe(1);
  await page.getByRole('button',{name:'Skills Profile',exact:true}).click();
- await openCvLibrary(page);
- await page.getByRole('article',{name:'CV uploaded-profile-cv',exact:true}).getByRole('button',{name:'Review CV',exact:true}).click();
+ await openCvPanel(page);
+ await page.locator('.cv-pick').getByRole('button',{name:'Review CV',exact:true}).click();
  await expect(page.getByText(answer,{exact:true})).toBeVisible();
  await expect(page.getByText(nextQuestion,{exact:true})).toBeVisible();
  expect(reviewStarts).toBe(1);expect(answers).toBe(1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-test('Your CVs spans the full Skills Profile width once the review is finished',async({page})=>{
+test('the CV panel sits beside the upload panel and stacks on mobile once the review is finished',async({page},testInfo)=>{
  await workspace(page);
  await page.route('**/api/v1/profile/capabilities',route=>route.fulfill({json:emptyDeclarations}));
  const source={...savedCv('reviewed-cv'),display_name:'Reviewed CV'};source.profile_reviewed_effective_version=source.effective_version;
@@ -183,17 +183,25 @@ test('Your CVs spans the full Skills Profile width once the review is finished',
   if(path.endsWith('/clarifications'))return route.fulfill({json:clarificationState(source)});
   return route.fulfill({json:source});
  });
+ await page.setViewportSize({width:1280,height:900});
  await page.goto('/cv');
- await openCvLibrary(page);
- const saved=page.getByRole('region',{name:'Saved CVs',exact:true});await expect(saved).toBeVisible();
- const box=await saved.boundingBox(),grid=await page.locator('#your-cvs').boundingBox();
- expect(Math.abs(box!.width-grid!.width)).toBeLessThan(2);
+ await openCvPanel(page);
+ const panel=page.getByRole('region',{name:'Your CV',exact:true}),upload=page.getByRole('region',{name:'Upload your CV',exact:true});
+ await expect(panel.getByText('Reviewed CV',{exact:true})).toBeVisible();await expect(panel.getByRole('button',{name:/Switch CV/})).toHaveCount(0);
+ const left=await panel.boundingBox(),right=await upload.boundingBox();
+ expect(right!.x).toBeGreaterThan(left!.x+left!.width-1);expect(Math.abs(right!.y-left!.y)).toBeLessThan(2);
+ await page.screenshot({path:testInfo.outputPath('cv-panel-desktop.png'),fullPage:true});
+ await page.setViewportSize({width:390,height:844});
+ const stackedPanel=await panel.boundingBox(),stackedUpload=await upload.boundingBox();
+ expect(stackedUpload!.y).toBeGreaterThan(stackedPanel!.y+stackedPanel!.height-1);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:testInfo.outputPath('cv-panel-mobile.png'),fullPage:true});
 });
 
-test('CV library scrolls internally, persists renamed titles and opens full-page review',async({page},testInfo)=>{
+test('CV selector switches between saved CVs, persists renamed titles and opens full-page review',async({page},testInfo)=>{
  await workspace(page);
  await page.route('**/api/v1/profile/capabilities',route=>route.fulfill({json:emptyDeclarations}));
- const sources=Array.from({length:14},(_,index)=>({...savedCv(`library-${index}`),display_name:`Application CV ${index+1}`}));
+ const sources=Array.from({length:14},(_,index)=>({...savedCv(`library-${index}`),display_name:`Application CV ${index+1}`,created_at:`2026-10-${String(25-index).padStart(2,'0')}T00:00:00Z`}));
  await page.route('**/api/v1/cv{,/**}',route=>{
   const request=route.request(),path=new URL(request.url()).pathname;
   if(path.includes('/conversations'))return route.fallback();
@@ -206,16 +214,17 @@ test('CV library scrolls internally, persists renamed titles and opens full-page
   return route.fulfill({json:source});
  });
  await page.goto('/cv');
- const library=page.getByRole('region',{name:'Your uploaded CVs',exact:true}),first=page.getByRole('article',{name:'CV library-0',exact:true});
- await openCvLibrary(page);await expect(first).toBeVisible();await page.getByRole('heading',{name:'Your CVs',exact:true}).scrollIntoViewIfNeeded();await expect(page.locator('summary').filter({hasText:'CV files'})).toHaveCount(0);
- const before=await library.boundingBox();expect(await library.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
- await library.evaluate(el=>{el.scrollTop=el.scrollHeight;});
- const after=await library.boundingBox();expect(after!.y).toBe(before!.y);expect(after!.height).toBe(before!.height);
- await expect(page.getByRole('heading',{name:'Your CVs',exact:true})).toBeInViewport();
- await library.evaluate(el=>{el.scrollTop=0;});await first.getByRole('button',{name:'Rename',exact:true}).click();await first.getByRole('textbox',{name:'CV title'}).fill('Software engineering CV');await first.getByRole('button',{name:'Save title'}).click();await expect(first.getByRole('heading',{name:'Software engineering CV'})).toBeVisible();
- await page.reload();await openCvLibrary(page);await expect(first.getByRole('heading',{name:'Software engineering CV'})).toBeVisible();
- await page.screenshot({path:testInfo.outputPath('cv-library-desktop.png'),fullPage:true});
- await first.getByRole('button',{name:'Review CV',exact:true}).click();await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();await expect(page.getByRole('heading',{name:'Upload a CV'})).toBeHidden();
+ await openCvPanel(page);
+ const trigger=page.getByRole('button',{name:/Switch CV/});
+ await expect(trigger).toHaveAttribute('aria-expanded','false');await expect(trigger).toContainText('Application CV 1');
+ const menu=await openCvMenu(page);
+ await expect(menu.getByRole('menuitemradio')).toHaveCount(14);await expect(menu.getByRole('menuitemradio',{name:/Application CV 1\b/})).toBeFocused();
+ await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(trigger).toBeFocused();
+ await openCvMenu(page);await page.mouse.click(5,5);await expect(page.getByRole('menu',{name:'Saved CVs'})).toBeHidden();
+ await page.locator('.cv-pick-links').getByRole('button',{name:'Rename',exact:true}).click();await page.getByRole('textbox',{name:'CV title'}).fill('Software engineering CV');await page.getByRole('button',{name:'Save title'}).click();await expect(trigger).toContainText('Software engineering CV');
+ await page.reload();await openCvPanel(page);await expect(trigger).toContainText('Software engineering CV');
+ await page.screenshot({path:testInfo.outputPath('cv-selector-desktop.png'),fullPage:true});
+ await page.locator('.cv-pick-links').getByRole('button',{name:'Review CV',exact:true}).click();await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();
  await expect(page).toHaveURL(/review=library-0/);
  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
   await page.setViewportSize(viewport);
@@ -224,17 +233,17 @@ test('CV library scrolls internally, persists renamed titles and opens full-page
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath(`cv-review-${viewport.width}.png`),fullPage:true});
  }
- await page.goBack();await openCvLibrary(page);
+ await page.goBack();await openCvPanel(page);
  await page.goto('/cv?review=library-0&uploaded=1');
  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  await expect(page).toHaveURL(/review=library-0&uploaded=1$/);
- await page.goBack();await openCvLibrary(page);
- await first.getByRole('button',{name:'Review CV',exact:true}).click();await page.reload();await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();await expect(page.locator('.cv-chat-header')).toContainText('Software engineering CV');
- await page.getByRole('button',{name:'Save and review later'}).click();await openCvLibrary(page);
+ await page.goBack();await openCvPanel(page);
+ await chooseCv(page,'library-3');await expect(trigger).toContainText('Application CV 4');
+ await page.locator('.cv-pick-links').getByRole('button',{name:'Review CV',exact:true}).click();await page.reload();await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();await expect(page.locator('.cv-chat-header')).toContainText('Application CV 4');
+ await page.getByRole('button',{name:'Save and review later'}).click();await openCvPanel(page);
  await expect(page.getByRole('button',{name:'Menu',exact:true})).toHaveAttribute('aria-expanded','false');
  await page.getByRole('button',{name:'Menu',exact:true}).click();
  await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
  await page.getByRole('button',{name:'Close navigation',exact:true}).click();
- expect(await library.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
- await page.screenshot({path:testInfo.outputPath('cv-library-mobile.png'),fullPage:true});
+ await page.screenshot({path:testInfo.outputPath('cv-selector-mobile.png'),fullPage:true});
 });
