@@ -182,8 +182,22 @@ no API key or download.
 
 ## Stripe Premium billing
 
-Use a Stripe sandbox and a separate Elo database to try the full flow. Leave
-all four `STRIPE_*` values blank to run Elo with billing disabled.
+Use a Stripe sandbox and a separate elo database to try the full flow. Leave
+all four `STRIPE_*` values blank to run elo with billing disabled.
+
+If Profile logs `Set all four Stripe billing variables to enable Premium subscriptions`,
+Profile cannot start and the account screens show "elo is temporarily unavailable."
+Complete the four settings below or clear all four for local development without
+billing. For the development stack, recreate Profile from its existing image.
+
+```sh
+source infrastructure/docker/dev-shell.sh
+dc up -d --no-build --no-deps --force-recreate profile-service
+dc restart gateway
+curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/api/v1/profile/auth-config
+```
+
+Use your configured gateway port in the last command.
 
 1. In Stripe, create an elo Premium product with a positive, fixed recurring
    Price. Choose the amount, currency and billing interval in Stripe. Enable

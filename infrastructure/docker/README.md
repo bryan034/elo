@@ -89,11 +89,18 @@ image; `.next` uses a separate development cache volume. No environment files ar
 mounted, and agents must not read them or run commands that load private values.
 MongoDB retains its existing data volume; do not use `down -v` to switch modes.
 
-Rebuild for dependency or Dockerfile changes. Recreate containers after changing
-runtime settings yourself. Restart the affected API for JSON/data snapshot changes
-(Uvicorn's default watcher tracks Python); restart the gateway for NGINX changes.
-Continue using both `-f` options for development commands. Omit `compose.dev.yaml`
-and rebuild/recreate to return to the production-style configuration.
+Use `dc up -d` to start the stack with existing images. Rebuild only the affected
+images after dependency, Dockerfile, or shared Python package changes. For example,
+run `dc up -d --build career-service` after changing Career's dependencies.
+Python builds reuse installed dependencies across source edits. Career also
+reuses its Chromium and tokenizer layers. A fresh builder downloads these
+dependencies on the first build.
+
+Recreate containers after changing runtime settings. Restart the affected API
+for JSON or data snapshot changes. Uvicorn's default watcher tracks Python files.
+Restart the gateway after NGINX changes. Continue using both `-f` options for
+development commands. Omit `compose.dev.yaml` and rebuild to return to the
+production-style configuration.
 
 ## Career URL preview browser
 
