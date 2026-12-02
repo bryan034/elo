@@ -4,7 +4,7 @@ import { Tick, type ViewContext } from './day-list';
 import { addDays, dayOfMonth, fullDate, shortDate, weekDates, weekStart, weekdayName } from './roadmap-calendar';
 import { currentMilestone, daysBetween, inDays, isDone, milestoneProgress, minutesOf, onDay, progressBars, recentPace, shortLength, skillCounts, studyStreak, weekSummary } from './roadmap-day';
 import { weekRange } from './calendar-views';
-import type { Confirmation, PlanGap, PlanMilestone, Planner } from './types';
+import type { Confirmation, PlanGap, PlanMilestone, Planner, PlannedRoadmap, Requirement, Session } from './types';
 
 const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
 const answers: [Confirmation['answer'], string][] = [['have_experience', 'Yes'], ['some_experience', 'Somewhat'], ['no_experience', 'No'], ['not_sure', 'Not sure']];
@@ -50,7 +50,6 @@ export function MilestonesView({ context, planner }: { context: ViewContext; pla
  const marks = list.flatMap(item => item.checkpoints || []);
  const span = Math.max(daysBetween(plan.config.start_date || plan.first_planning_week, target || today), 1);
  const walked = Math.min(Math.max(daysBetween(plan.config.start_date || plan.first_planning_week, today) / span, 0), 1);
- const skills = skillCounts(sessions);
  return <>
   <section className="rv-card rv-route" aria-labelledby="route-h">
    <div className="rv-row-between" style={{ alignItems: 'baseline' }}><h2 id="route-h">Your route to {plan.assessment.role}</h2><p>{reached} of {count(list.length, 'milestone')} reached{marks.length ? ` · ${marks.filter(item => item.reached_at).length} of ${count(marks.length, 'checkpoint')}` : ''}</p></div>
@@ -102,15 +101,65 @@ export function MilestonesView({ context, planner }: { context: ViewContext; pla
      <p className="rv-note" style={{ marginTop: 12, fontSize: 12 }}>A projection, not a guarantee of readiness.</p>
      {plan.beyond_deadline.length > 0 && <><p className="rv-lab" style={{ marginTop: 16 }}>Doesn’t fit before your date</p><ul className="rv-bullets">{plan.beyond_deadline.map((item, index) => <li key={index}>{item.title}, about {shortLength(item.estimated_minutes)}</li>)}</ul></>}
     </section>
-    <section className="rv-card" aria-labelledby="sk-h">
-     <h2 id="sk-h" className="rv-lab">Skills these build</h2>
-     {skills.length ? <ul className="rv-skill-rows">{skills.map(skill => <li key={skill.name}><div><span>{skill.name}</span><span>{skill.done} of {skill.total}</span></div><div className="rv-bar thin"><i style={{ width: `${skill.done / skill.total * 100}%` }} /></div></li>)}</ul> : <p className="rv-note" style={{ marginTop: 12 }}>No sessions are linked to a skill yet.</p>}
-     <p className="rv-note" style={{ marginTop: 12, fontSize: 12 }}>Sessions done of sessions planned.</p>
-    </section>
     <GapQuestions gaps={plan.gaps} confirmations={planner.confirmations} frozen={frozen} confirm={actions.confirm} />
    </aside>
   </div>
+  <RequiredSkills skills={requiredSkills(plan, planner, sessions, list)} />
  </>;
+}
+
+type RequiredSkill = { name: string; gap: PlanGap | null; milestone: { number: number; title: string } | null; requirement: Requirement | null; open: boolean; done: number; total: number };
+const nameKey = (name: string) => `name:${name.trim().toLowerCase()}`;
+
+function requiredSkills(plan: PlannedRoadmap, planner: Planner, sessions: Session[], milestones: PlanMilestone[]): RequiredSkill[] {
+ const rows: RequiredSkill[] = []; const index = new Map<string, RequiredSkill>();
+ const find = (...keys: (string | null)[]) => keys.map(key => key && index.get(key)).find(Boolean) || null;
+ const remember = (row: RequiredSkill, ...keys: (string | null)[]) => keys.forEach(key => { if (key && !index.has(key)) index.set(key, row); });
+ const canonical = (id?: string | null) => id ? `id:${id}` : null;
+ [...plan.gaps].sort((a, b) => a.priority - b.priority).forEach(gap => {
+  const keys = [`gap:${gap.id}`, gap.requirement_ref && `ref:${gap.requirement_ref}`, nameKey(gap.name)];
+  const known = find(...keys.slice(1)); if (known) { remember(known, ...keys); return; }
+  const at = milestones.findIndex(item => item.gap_ids.includes(gap.id));
+  const row: RequiredSkill = { name: gap.name, gap, milestone: at < 0 ? null : { number: at + 1, title: milestones[at].title }, requirement: null, open: false, done: 0, total: 0 };
+  rows.push(row); remember(row, ...keys);
+ });
+ plan.assessment.job_skill_gaps.forEach(requirement => {
+  const keys = [`ref:${requirement.ref}`, canonical(requirement.canonical_skill_id), nameKey(requirement.name)];
+  const known = find(...keys);
+  const row = known || { name: requirement.name, gap: null, milestone: null, requirement: null, open: false, done: 0, total: 0 };
+  if (!known) rows.push(row);
+  row.requirement ||= requirement; row.open ||= requirement.match_status !== 'supported';
+  remember(row, ...keys);
+ });
+ planner.inputs.goal?.skills?.forEach(skill => {
+  if (!skill.name?.trim() || find(nameKey(skill.name))) return;
+  const row: RequiredSkill = { name: skill.name.trim(), gap: null, milestone: null, requirement: null, open: false, done: 0, total: 0 };
+  rows.push(row); remember(row, nameKey(skill.name));
+ });
+ for (const session of sessions) {
+  const hit = new Set<RequiredSkill>();
+  session.skills.forEach(skill => { const row = find(skill.gap_id ? `gap:${skill.gap_id}` : null, canonical(skill.canonical_skill_id), nameKey(skill.name)); if (row) hit.add(row); });
+  hit.forEach(row => { row.total += 1; if (isDone(session)) row.done += 1; });
+ }
+ const rank = (row: RequiredSkill) => row.gap ? 0 : row.open ? 1 : 2;
+ const order = new Map(rows.map((row, at) => [row, at]));
+ return rows.sort((a, b) => rank(a) - rank(b) || (rank(a) === 2 ? a.name.localeCompare(b.name) : order.get(a)! - order.get(b)!));
+}
+
+function RequiredSkills({ skills }: { skills: RequiredSkill[] }) {
+ return <section className="rv-card" aria-labelledby="req-h">
+  <h2 id="req-h">Skills required</h2>
+  {!skills.length ? <p className="rv-note rv-req-empty">Your career goal doesn’t list required skills yet.</p> : <ul className="rv-req-list">{skills.map(skill => {
+   const current = skill.requirement?.competence_score, required = skill.requirement?.required_score;
+   const level = typeof current === 'number' && typeof required === 'number' && required > 0;
+   return <li key={skill.name}>
+    <div className="rv-req-top"><strong>{skill.name}</strong>{skill.gap ? <span className="rv-tag sk">In your plan</span> : skill.open ? <span className="rv-tag am">Gap</span> : null}</div>
+    {skill.milestone && <p className="rv-req-meta">Milestone {skill.milestone.number}: {skill.milestone.title}</p>}
+    {level && <div className="rv-req-level"><span>Level {current} / {required}</span><div className="rv-bar thin" aria-hidden="true"><i style={{ width: `${Math.min(current / required, 1) * 100}%` }} /></div></div>}
+    {skill.total > 0 && <p className="rv-req-meta">{skill.done} of {count(skill.total, 'session')} done</p>}
+   </li>;
+  })}</ul>}
+ </section>;
 }
 
 export function ProgressView({ context }: { context: ViewContext }) {

@@ -30,8 +30,8 @@ function readAddress(today: string): { view: ViewName; date: string } {
  return { view: views.includes(view as ViewName) ? view as ViewName : 'day', date: isDay(date) ? date : today };
 }
 
-export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, premium = false }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; premium?: boolean;
+export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, taskEditor, premium = false }: {
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; taskEditor?: ReactNode; premium?: boolean;
 }) {
  const today = review.remaining.resolved.today;
  const [place, setPlace] = useState(() => readAddress(today));
@@ -73,6 +73,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
+  {place.view !== 'milestones' && taskEditor}
   {editor.dialog}
  </div>;
 }
