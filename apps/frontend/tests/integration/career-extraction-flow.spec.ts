@@ -32,7 +32,7 @@ test.describe('Career extraction through real services',()=>{
   expect(before.goal.skills).toEqual(expect.arrayContaining([expect.objectContaining({name:'Python',priority:'required',origin:'employer'}),expect.objectContaining({name:'Git',priority:'preferred',origin:'employer'})]));
   expect(before.goal.non_skill_requirements).toEqual(expect.arrayContaining([expect.objectContaining({category:'qualification',priority:'required'})]));
   expect(before.goal).not.toHaveProperty('source_text');
-  const box=page.getByRole('textbox',{name:'Message elo'});
+  const box=page.getByRole('textbox',{name:'Message Pip'});
   await box.fill('Which skills are required and preferred?');await page.getByRole('button',{name:'Send message'}).click();
   await expect(page.locator('.agent-exchange .assistant').last()).toContainText('Python',{timeout:180_000});
   await expect(page.locator('.agent-exchange .assistant').last()).toContainText('Git');
@@ -43,7 +43,7 @@ test.describe('Career extraction through real services',()=>{
   expect(edited.goal._id).toBe(before.goal._id);expect(edited.goal.version).toBeGreaterThan(before.goal.version);
   expect(edited.goal.skills).toEqual(before.goal.skills);expect(edited.goal.job_dates).toEqual(before.goal.job_dates);
   await page.reload();
-  await expect(page.getByRole('textbox',{name:'Message elo'})).toBeVisible({timeout:180_000});
+  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeVisible({timeout:180_000});
   const restored=await (await account.get('/api/v1/career/goals/current')).json();expect(restored.goal).toEqual(edited.goal);
   await page.setViewportSize({width:390,height:844});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);

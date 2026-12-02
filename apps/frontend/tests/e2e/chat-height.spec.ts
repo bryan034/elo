@@ -24,10 +24,21 @@ for(const [name,path] of [['career chat','/career-goal/chat'],['job description 
    await page.goto(path);
    const log=page.getByRole('log');
    await expect(log).toBeVisible();
+   if(name==='career chat'){
+    const portrait=page.locator('.agent-workspace .pip-avatar').first();
+    await expect(portrait).toBeVisible();
+    const width=(await portrait.boundingBox())?.width ?? 0;
+    if(viewport.width===390){
+     expect(width).toBeGreaterThanOrEqual(34);
+     expect(width).toBeLessThan(48);
+    }else{
+     expect(width).toBe(48);
+    }
+   }
    const box=(await log.boundingBox())!;
    expect(box.height/viewport.height).toBeGreaterThanOrEqual(.4);
-   await page.getByRole('textbox',{name:'Message elo'}).scrollIntoViewIfNeeded();
-   await expect(page.getByRole('textbox',{name:'Message elo'})).toBeInViewport();
+   await page.getByRole('textbox',{name:'Message Pip'}).scrollIntoViewIfNeeded();
+   await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeInViewport();
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    const scroll=await page.evaluate(()=>document.documentElement.scrollHeight-innerHeight);
    expect(scroll).toBeLessThanOrEqual(0);

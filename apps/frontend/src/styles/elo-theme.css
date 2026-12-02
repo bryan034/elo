@@ -142,7 +142,7 @@ h1{ font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -.05em; }
 .onboarding-choice.selected, .onboarding-choice[aria-pressed="true"]{ background: var(--mint-mist); border-color: var(--green); }
 .onboarding-dot, .cv-chat-saved-dot{ background: var(--mint); }
 .agent-avatar, .cv-chat-brand{ background: var(--mint-mist); border-radius: 8px; }
-.cv-chat-mark{ width: 38px; }
+.cv-chat-mark{ width: var(--pip-portrait-size); }
 .cv-chat-composer{ border-color: var(--line); }
 .cv-chat-composer:focus-within{ border-color: var(--slate); box-shadow: 0 0 0 2px var(--mint-mist); }
 .agent-message.user, .agent-message-user, .cv-chat-message-user .cv-chat-bubble, .roadmap-adviser .adviser-message.user{ background: var(--mint); color: var(--ink); }
@@ -478,7 +478,7 @@ html{ scroll-padding-top: var(--top-offset); }
 .career-agent-page .agent-workspace{ flex: 1; height: auto; min-height: 0; border-radius: 16px; }
 .career-agent-page .agent-chat-top{ flex: none; padding: 6px 16px; }
 .career-agent-page .agent-chat-top .btn{ height: 30px; }
-.career-agent-page .agent-avatar{ width: 30px; height: 30px; }
+.career-agent-page .agent-avatar{ width: var(--pip-portrait-size); height: var(--pip-portrait-size); background: none; }
 .career-agent-page .agent-cv-options{ flex: none; padding: 4px 16px; }
 .career-agent-page .agent-transcript{ min-height: 0; padding: 16px 24px; }
 .career-agent-page .agent-composer{ flex: none; padding: 8px 16px; }
@@ -493,7 +493,7 @@ html{ scroll-padding-top: var(--top-offset); }
 .app:has(.cv-review-screen) .dev-tools, .app:has(.career-agent-page) .dev-tools{ display: none; }
 .cv-review-screen .cv-chat-header{ padding: 8px 24px; }
 .cv-review-screen .cv-chat-header h2{ margin-bottom: 0; font-size: 15px; }
-.cv-review-screen .cv-chat-brand{ width: 28px; height: 28px; }
+.cv-chat .cv-chat-brand{ width: var(--pip-portrait-size); height: var(--pip-portrait-size); background: none; }
 .cv-review-screen .cv-review-progress{ padding: 6px 24px; }
 .cv-review-screen .cv-chat-context{ padding: 4px 24px; }
 .cv-review-screen .cv-chat-messages{ padding: 16px 24px; }
@@ -633,7 +633,7 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 .app .cv-workspace .cv-chat .cv-chat-message, .app .cv-workspace .cv-chat .cv-chat-message-assistant, .app .cv-workspace .cv-chat .cv-chat-message-user, .app .career-agent-page .agent-message, .app .career-agent-page .agent-message.user, .app .agent-message, .app .agent-message.user, .app .roadmap-adviser .adviser-message{ max-width: 75%; width: auto; box-sizing: border-box; }
 .app .cv-workspace .cv-chat .cv-chat-message-assistant, .app .agent-message.assistant, .app .roadmap-adviser .adviser-message{ margin-right: auto; margin-left: 0; align-self: flex-start; }
 .app .cv-workspace .cv-chat .cv-chat-message-user, .app .agent-message.user, .app .roadmap-adviser .adviser-message.user{ margin-left: auto; margin-right: 0; align-self: flex-end; }
-.app .cv-workspace .cv-chat .cv-chat-message-assistant{ grid-template-columns: 30px minmax(0, 1fr); }
+.app .cv-workspace .cv-chat .cv-chat-message-assistant{ grid-template-columns: var(--pip-portrait-size) minmax(0, 1fr); }
 .app .career-agent-page .agent-transcript, .app .career-agent-page .agent-composer{ padding-left: 24px; padding-right: 24px; }
 
 .app .cv-workspace .cv-chat .cv-chat-transcript, .app .cv-workspace .cv-chat .cv-chat-inline-actions{ max-width: none; width: 100%; margin-left: 0; margin-right: 0; }

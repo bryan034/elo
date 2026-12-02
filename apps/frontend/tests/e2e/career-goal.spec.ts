@@ -118,7 +118,7 @@ test('a paused JD extraction shows the processing screen at once, survives same-
  complete=true;
  await expect(page).toHaveURL(/\/career-goal\/chat\?source=jd$/);
  await expect(page.getByRole('log')).toContainText('Ask me anything about this goal set!');
- await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(new Set(keys).size).toBe(1);
  await page.getByRole('button',{name:'← Career Goal',exact:true}).click();
  await expect(page).toHaveURL(/\/career-goal$/);
@@ -140,7 +140,7 @@ test('one exploration conversation chooses a role without a confirmation step',a
   if(path.endsWith('/messages')){turns++;const input=route.request().postDataJSON();draft.version++;draft.context_complete=true;draft.next_question=null;draft.suggestions=[{role:'Analyst',field:'Data',rationale:'Based on your interests.',uncertainty:'Capabilities need review.'}];draft.turns.push({answer:{value:input.answer},reply:'Analytics is a direction to explore.'});return route.fulfill({json:careerFixture(route.request().url(),draft)});}
   return route.fulfill({json:careerFixture(route.request().url(),draft)});
  });
- await page.goto('/career-goal/chat');await page.getByRole('checkbox',{name:/Allow elo/}).check();await page.getByRole('textbox',{name:'Message elo'}).fill('I enjoy working with data');await page.getByRole('button',{name:'Send message'}).click();
+ await page.goto('/career-goal/chat');await page.getByRole('checkbox',{name:/Allow elo/}).check();await page.getByRole('textbox',{name:'Message Pip'}).fill('I enjoy working with data');await page.getByRole('button',{name:'Send message'}).click();
  await page.getByRole('button',{name:'Explore this direction'}).click();
  await expect(page.getByRole('log')).toContainText('Let’s look at Analyst');
  await expect(page.getByRole('button',{name:/Confirm.*goal/})).toHaveCount(0);
@@ -202,8 +202,8 @@ test('JD extraction stays in chat with observed progress, typed summaries and sa
  await expect(page.getByRole('heading',{name:'Your career goal',exact:true})).toBeVisible();
  expect(await page.locator('.agent-reply[aria-busy="true"]').count()).toBeGreaterThan(0);
  await expect(page).toHaveURL(/\/career-goal\/chat\?source=jd$/);
- await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
- await page.getByRole('textbox',{name:'Message elo'}).fill('Which skills are needed for this goal?');
+ await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
+ await page.getByRole('textbox',{name:'Message Pip'}).fill('Which skills are needed for this goal?');
  await page.getByRole('button',{name:'Send message'}).click();
  await expect(page.getByRole('log')).toContainText('SQL is required for the saved Analyst goal.');
  await page.screenshot({path:test.info().outputPath('jd-chat-summary-mobile.png'),fullPage:true});
@@ -236,5 +236,5 @@ test('malformed extraction JSON keeps the draft and retries without crashing or 
  await expect(page).toHaveURL(/\/career-goal\/chat\?source=jd$/);
  await expect(page.getByRole('log')).toContainText('Ask me anything about this goal set!');
  expect(submissions).toBe(2);expect(keys[1]).toBe(keys[0]);expect(pageErrors).toEqual([]);
- await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
 });
