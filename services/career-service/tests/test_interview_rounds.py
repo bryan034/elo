@@ -37,33 +37,60 @@ def test_public_finding_contract_matches_the_application():
     assert saved['components']['schemas']['PublicFinding'] == create_app().openapi()['components']['schemas']['PublicFinding']
 
 
-def test_round_previews_prefer_direct_evidence_and_preserve_details():
+def view_of(findings, **values):
     from app.schemas.opportunity_api import OpportunityView
+    return OpportunityView(available=True, job_id=None, career_target_id='1'*24, status='completed',
+        categories={'interview_intelligence': {'status': 'completed', 'findings': findings}}, **values)
+
+
+def test_interview_story_groups_rounds_into_beats_with_stronger_evidence_first():
     findings = resolve(
-        {'round': '1 Online assessment', 'scope': 'general', 'confidence': 'low'},
-        {'round': '1 Online assessment', 'value': 'Direct coding assessment.', 'confidence': 'high'},
+        {'round': '1 Online assessment', 'scope': 'general', 'confidence': 'low', 'value': 'A **puzzle** round.'},
+        {'round': '1 Online assessment', 'value': 'Two **timed coding problems**.', 'confidence': 'high'},
+        {'field': 'recruitment_stages', 'round': '1 Online assessment', 'value': 'Starts with an **online test**.'},
         {'field': 'interview_questions', 'value': 'Live coding.', 'round': '2 Technical interview'},
-        {'field': 'recruitment_stages', 'value': 'Three stages are reported.'})
-    view = OpportunityView(available=True, job_id=None, career_target_id='1'*24, status='completed',
-        categories={'interview_intelligence': {'status': 'completed', 'findings': findings}})
-    data = view.model_dump(mode='json')
-    assert set(data['round_previews']) == {'1', '2'}
-    assert data['round_previews']['1'] == {'expectation_id': findings[1].finding_id, 'question_id': None, 'preparation_id': None}
-    assert data['round_previews']['2']['question_id'] == findings[2].finding_id
-    assert len(data['categories']['interview_intelligence']['findings']) == 4
-    assert data['categories']['interview_intelligence']['findings'][0]['scope'] == 'general'
+        {'field': 'preparation_topics', 'value': 'Revise **graphs**.', 'round': '2 Technical interview'},
+        {'field': 'recruitment_stages', 'value': 'Three stages are reported.'},
+        {'field': 'preparation_topics', 'value': 'Practise **SQL**.'},
+        {'field': 'candidate_experience', 'value': 'Friendly panel.', 'round': '2 Technical interview'})
+    data = view_of(findings, round_titles={'1': 'Online assessment'}).model_dump(mode='json')
+    story = data['interview_story']
+    assert [item['number'] for item in story['rounds']] == [1, 2]
+    first, second = story['rounds']
+    assert first['title'] == 'Online assessment' and second['title'] == 'Round 2'
+    assert first['happens'] == [findings[1].finding_id, findings[2].finding_id, findings[0].finding_id]
+    assert first['summary'] == 'Timed coding problems · online test'
+    assert second['asks'] == [findings[3].finding_id] and second['prepare'] == [findings[4].finding_id]
+    assert second['summary'] is None
+    assert story['general'] == {'happens': [findings[5].finding_id], 'asks': [], 'prepare': [findings[6].finding_id]}
+    assert story['experience'] == [findings[7].finding_id]
+    assert len(data['categories']['interview_intelligence']['findings']) == 8
     assert 'quotes' not in data['categories']['interview_intelligence']['findings'][0]
+    assert 'round_previews' not in data
 
 
-def test_round_previews_are_empty_without_round_metadata():
-    from app.schemas.opportunity_api import OpportunityView
+def test_round_summary_keeps_two_distinct_cited_terms_within_the_display_limit():
+    from app.schemas.opportunity_api import SUMMARY_CHARACTERS, round_summary
+    findings = resolve(
+        {'round': '1 Assessment', 'value': 'Uses **shared editor** and **Shared editor** again.'},
+        {'round': '1 Assessment', 'value': 'Ends with **trade-offs**.'},
+        {'round': '1 Assessment', 'value': 'Also a **whiteboard**.'})
+    assert round_summary(findings) == 'Shared editor · trade-offs'
+    long = resolve(
+        {'round': '1 Assessment', 'value': 'A **forty-five minute technical interview** first.'},
+        {'round': '1 Assessment', 'value': 'Then **a whiteboard system design exercise** follows.'})
+    assert round_summary(long) == 'Forty-five minute technical interview'
+    assert len(round_summary(long)) <= SUMMARY_CHARACTERS
+
+
+def test_interview_story_without_round_metadata_keeps_findings_general():
     findings = resolve({})
-    view = OpportunityView(available=True, job_id=None, career_target_id='1'*24, status='partial',
-        categories={'interview_intelligence': {'status': 'partial', 'findings': findings}})
-    assert view.round_previews == {}
+    story = view_of(findings).interview_story
+    assert story.rounds == []
+    assert story.general.happens == [findings[0].finding_id]
 
 
-def test_round_preview_contract_matches_full_application():
+def test_interview_story_contract_matches_full_application():
     from pathlib import Path
     from app.main import create_app
     saved = json.loads((Path(__file__).resolve().parents[3] / 'contracts/api/career.yaml').read_text())
