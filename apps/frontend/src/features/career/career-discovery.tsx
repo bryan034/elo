@@ -116,7 +116,7 @@ function DiscoveryConversation({token}:{token:string|undefined}){
    </div>
    <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>
    <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>
-    <div className="agent-compose-row"><textarea id="discovery-message" aria-label="Message elo" maxLength={600} placeholder="Share your interests, ask a question or refine your direction…" value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={busy||!message.trim()||!view?.available}>↑</button></div>
+    <div className="agent-compose-row"><textarea id="discovery-message" aria-label="Message Pip" maxLength={600} placeholder="Share your interests, ask a question or refine your direction…" value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={busy||!message.trim()||!view?.available}>↑</button></div>
     <p className="small">Enter to send · Shift+Enter for a new line</p>
    </form>
   </div>

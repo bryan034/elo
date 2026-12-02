@@ -450,9 +450,8 @@
 .helper-compose-foot button:disabled{background:#e5e7eb;color:#6b7280}
 .ws-drawer .ws-msgs{padding:20px;background:var(--snow)}
 .ws-drawer .pip-incoming{display:flex;align-items:flex-start;gap:8px}
-.ws-drawer .pip-incoming .pip-avatar{width:28px;height:28px}
 .ws-drawer .pip-incoming .helper-opening,
-.ws-drawer .pip-incoming .ws-m.elo{min-width:0;max-width:calc(100% - 36px);padding:10px 12px;border:1px solid var(--line);border-radius:4px 16px 16px 16px;background:var(--white);white-space:pre-line}
+.ws-drawer .pip-incoming .ws-m.elo{min-width:0;max-width:calc(100% - var(--pip-portrait-size) - 8px);padding:10px 12px;border:1px solid var(--line);border-radius:4px 16px 16px 16px;background:var(--white);white-space:pre-line}
 .ws-drawer .pip-incoming .helper-opening{white-space:normal}
 .ws-drawer .ws-m.me{border:1px solid var(--mint-line);border-radius:16px 4px 16px 16px;background:var(--mint-mist);color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.ws-scrim,.ws-drawer{transition:none}}

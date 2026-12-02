@@ -9,6 +9,7 @@ import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/feat
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
+import { useSearchParams } from 'next/navigation';
 import { PipLauncher } from '@/components/ui/pip-chat';
 import { RoadmapViews } from './roadmap-views';
 
@@ -43,7 +44,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const evaluation = useComparison(token);
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const [partial, setPartial] = useState(true);
- const [helperOpen, setHelperOpen] = useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('chat')==='1'); const launcher = useRef<HTMLButtonElement>(null);
+ const chatRequested = useSearchParams()?.get('chat') === '1';
+ const [helperOpen, setHelperOpen] = useState(chatRequested); const launcher = useRef<HTMLButtonElement>(null);
  const helperDismissed = useRef(false); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
  const [pending, setPending] = useState<MessageRequest | null>(null);
@@ -60,7 +62,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  function receive(value: Workspace) {
   if (!mounted.current) return;
   const candidateId = value.planner.outline_candidate?.id || value.planner.candidate?.id;
-  if ((candidateId && candidateId !== (latest.current?.planner.outline_candidate?.id || latest.current?.planner.candidate?.id)) || (value.planner.active?.id && value.planner.active.id !== latest.current?.planner.active?.id)) {
+  if (latest.current && ((candidateId && candidateId !== (latest.current?.planner.outline_candidate?.id || latest.current?.planner.candidate?.id)) || (value.planner.active?.id && value.planner.active.id !== latest.current?.planner.active?.id))) {
    setConfiguring(false); setHelperOpen(false);
 
   }
@@ -139,13 +141,28 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  }, [workspace, running]);
  const failedMessageId = workspace?.operation?.status === 'failed' && workspace.retry_request ? workspace.operation.id : null;
  useEffect(() => { if (failedMessageId) setHelperOpen(true); }, [failedMessageId]);
- function closeHelper() { helperDismissed.current = true; setHelperOpen(false); requestAnimationFrame(() => launcher.current?.focus()); }
+ useEffect(() => {
+  if (!chatRequested) return;
+  helperTakesFocus.current = true;
+  helperDismissed.current = false;
+  setHelperOpen(true);
+ }, [chatRequested]);
+ function closeHelper() {
+  helperDismissed.current = true;
+  setHelperOpen(false);
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('chat') === '1') {
+   url.searchParams.delete('chat');
+   window.history.replaceState(null, '', url);
+  }
+  requestAnimationFrame(() => launcher.current?.focus());
+ }
  function openHelper() { helperTakesFocus.current = true; helperDismissed.current = false; setHelperOpen(true); }
  const current = workspace?.planner; const currentReview = current?.candidate ? current.candidate_review : current?.active_review;
  const planning = !!workspace && !((current?.outline_candidate || current?.outline_active || ((current?.candidate || current?.active) && currentReview)) && !configuring);
  useEffect(() => {
   const wide = window.matchMedia?.('(min-width: 1101px)');
-  if (!planning || !wide) return;
+  if (!planning || !wide || chatRequested) return;
   const fit = () => {
    if (helperDismissed.current) return;
    if (wide.matches) { helperTakesFocus.current = false; setHelperOpen(true); }
@@ -153,7 +170,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   };
   fit(); wide.addEventListener?.('change', fit);
   return () => wide.removeEventListener?.('change', fit);
- }, [planning]);
+ }, [planning, chatRequested]);
  async function change(path: string, data: Record<string, unknown>, retry = false, method?: 'PATCH') {
   if (busy || running || !latest.current) return false;
   const call = retry && unknownMutation.current ? unknownMutation.current : { path, body: { ...data, expected_version: latest.current.version, mutation_id: crypto.randomUUID() }, method };

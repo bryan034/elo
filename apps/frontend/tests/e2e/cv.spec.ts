@@ -34,7 +34,7 @@ test('saved CV upload, explicit selection, correction, declaration and reload',a
  });
  await page.goto('/cv');await openCvReviewTools(page);await expect(page.getByLabel('CV cv-one',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
  await page.getByLabel('CV document',{exact:true}).setInputFiles({name:'resume.pdf',mimeType:'application/pdf',buffer:Buffer.from('synthetic fixture; API mocked')});await page.getByRole('button',{name:'Analyse CV',exact:true}).click();
- await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();await page.getByRole('button',{name:'Save and review later'}).click();
+ await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await page.getByRole('button',{name:'Save and review later'}).click();
  await page.getByLabel('CV cv-two',{exact:true}).getByRole('button',{name:'View extracted results',exact:true}).click();await expect(page.getByRole('heading',{name:'Extracted results',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Skills Profile',exact:true}).click();await expect(page.getByLabel('CV cv-two',{exact:true})).toBeVisible();await expect(page.getByLabel('CV cv-one',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
  page.once('dialog',async dialog=>{expect(dialog.message()).toContain('If any roles or responsibilities are not clearly stated in your CV details');await dialog.dismiss();});await page.getByLabel('CV cv-two',{exact:true}).getByRole('button',{name:'Make active'}).click();await expect(page.getByLabel('CV cv-one',{exact:true}).getByText('Active CV',{exact:true})).toBeVisible();
@@ -123,7 +123,7 @@ test('upload opens the review and save for later restores the same question afte
  await page.goto('/cv');
  await expect(page.getByRole('heading',{name:'Upload your CV'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Add skills by chat'})).toBeVisible();
- await expect(page.getByRole('textbox',{name:'Message elo'})).toHaveCount(0);
+ await expect(page.getByRole('textbox',{name:'Message Pip'})).toHaveCount(0);
  expect(opens).toBe(0);
  await page.screenshot({path:testInfo.outputPath('skills-summary-desktop.png'),fullPage:true});
  await page.getByLabel('CV document',{exact:true}).setInputFiles({name:'synthetic-profile.pdf',mimeType:'application/pdf',buffer:Buffer.from('Synthetic CV; extraction APIs mocked.')});
@@ -141,12 +141,12 @@ test('upload opens the review and save for later restores the same question afte
  expect(opens).toBe(0);expect(reviewStarts).toBe(0);
  source={...source!,status:'ready'};
  await page.setViewportSize({width:390,height:844});
- await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  await expect(page.getByRole('list',{name:'Saved conversation messages'}).getByText(firstQuestion,{exact:true})).toBeVisible();
  expect(opens).toBe(1);expect(reviewStarts).toBe(1);
  await expect(page.getByRole('button',{name:'Why this question?'})).toHaveCount(0);
  await expect(page.getByRole('list',{name:'Saved conversation messages'})).toContainText('Team dashboard');
- await page.getByRole('textbox',{name:'Message elo'}).fill(answer);
+ await page.getByRole('textbox',{name:'Message Pip'}).fill(answer);
  await page.getByRole('button',{name:'Send message'}).click();
  await expect(page.getByText(nextQuestion,{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Save and review later'}).click();
@@ -215,21 +215,21 @@ test('CV library scrolls internally, persists renamed titles and opens full-page
  await library.evaluate(el=>{el.scrollTop=0;});await first.getByRole('button',{name:'Rename',exact:true}).click();await first.getByRole('textbox',{name:'CV title'}).fill('Software engineering CV');await first.getByRole('button',{name:'Save title'}).click();await expect(first.getByRole('heading',{name:'Software engineering CV'})).toBeVisible();
  await page.reload();await openCvLibrary(page);await expect(first.getByRole('heading',{name:'Software engineering CV'})).toBeVisible();
  await page.screenshot({path:testInfo.outputPath('cv-library-desktop.png'),fullPage:true});
- await first.getByRole('button',{name:'Review CV',exact:true}).click();await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();await expect(page.getByRole('heading',{name:'Upload a CV'})).toBeHidden();
+ await first.getByRole('button',{name:'Review CV',exact:true}).click();await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();await expect(page.getByRole('heading',{name:'Upload a CV'})).toBeHidden();
  await expect(page).toHaveURL(/review=library-0/);
  for(const viewport of [{width:1280,height:800},{width:390,height:844}]){
   await page.setViewportSize(viewport);
   expect(await page.locator('.cv-chat').evaluate(el=>Math.abs(el.getBoundingClientRect().height-innerHeight)<2)).toBe(true);
-  await expect(page.getByRole('textbox',{name:'Message elo'})).toBeInViewport();
+  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeInViewport();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath(`cv-review-${viewport.width}.png`),fullPage:true});
  }
  await page.goBack();await openCvLibrary(page);
  await page.goto('/cv?review=library-0&uploaded=1');
- await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();
+ await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  await expect(page).toHaveURL(/review=library-0&uploaded=1$/);
  await page.goBack();await openCvLibrary(page);
- await first.getByRole('button',{name:'Review CV',exact:true}).click();await page.reload();await expect(page.getByRole('textbox',{name:'Message elo'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();await expect(page.locator('.cv-chat-header')).toContainText('Software engineering CV');
+ await first.getByRole('button',{name:'Review CV',exact:true}).click();await page.reload();await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeHidden();await expect(page.locator('.cv-chat-header')).toContainText('Software engineering CV');
  await page.getByRole('button',{name:'Save and review later'}).click();await openCvLibrary(page);
  await expect(page.getByRole('button',{name:'Menu',exact:true})).toHaveAttribute('aria-expanded','false');
  await page.getByRole('button',{name:'Menu',exact:true}).click();

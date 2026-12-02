@@ -1,6 +1,14 @@
+:root {
+ --pip-portrait-size: clamp(34px, calc(20px + 5cqi), 48px);
+}
+
+:where(.agent-workspace, .cv-chat, .ws-drawer, .adviser-conversation, .workspace-pip-panel) {
+ container-type: inline-size;
+}
+
 .pip-avatar {
- width: 36px;
- height: 36px;
+ width: var(--pip-portrait-size);
+ height: var(--pip-portrait-size);
  flex: none;
  border-radius: 50%;
 }
@@ -44,4 +52,134 @@
 
 .roadmap-heading .pip-launcher:hover {
  border-color: var(--forest);
+}
+
+.workspace-pip {
+ --pip-edge: max(16px, env(safe-area-inset-right));
+ --pip-bottom: calc(16px + env(safe-area-inset-bottom));
+ --pip-size: min(112px, 34svh);
+ position: fixed;
+ z-index: 60;
+ inset: max(12px, env(safe-area-inset-top)) var(--pip-edge) var(--pip-bottom) max(12px, env(safe-area-inset-left));
+ pointer-events: none;
+}
+
+@media (max-width: 820px) {
+ .app:has(.workspace-tabbar:not([hidden])):not(:has(.cv-review-screen)) .workspace-pip {
+  --pip-bottom: calc(80px + env(safe-area-inset-bottom));
+ }
+}
+
+.app:has(.career-agent-page, .cv-review-screen) .workspace-pip {
+ --pip-bottom: calc(144px + env(safe-area-inset-bottom));
+}
+
+.workspace-pip[data-size="small"] { --pip-size: min(80px, 34svh); }
+.workspace-pip[data-size="large"] { --pip-size: min(152px, 34svh); }
+
+.workspace-pip-toggle {
+ position: absolute;
+ left: calc(var(--pip-x) * (100% - var(--pip-size)));
+ top: calc(var(--pip-y) * (100% - var(--pip-size)));
+ width: var(--pip-size);
+ height: var(--pip-size);
+ display: grid;
+ place-items: center;
+ padding: 0;
+ border: 0;
+ border-radius: 16px;
+ background: transparent;
+ cursor: grab;
+ touch-action: none;
+ user-select: none;
+ pointer-events: auto;
+}
+
+.workspace-pip-toggle[data-dragging="true"] {
+ cursor: grabbing;
+}
+
+.workspace-pip-toggle > img {
+ width: 100%;
+ height: 100%;
+ pointer-events: none;
+}
+
+.workspace-pip-toggle:hover img {
+ filter: drop-shadow(0 3px 4px var(--mint-line));
+}
+
+.workspace-pip-panel {
+ position: fixed;
+ pointer-events: auto;
+ inset: auto var(--pip-edge) calc(var(--pip-bottom) + min(var(--pip-size), 96px)) auto;
+ box-sizing: border-box;
+ width: min(320px, calc(100% - var(--pip-edge) - 16px));
+ max-height: calc(100dvh - var(--pip-bottom) - 80px);
+ overflow: auto;
+ margin: 0;
+ padding: 16px;
+ border: 1px solid var(--mint-line);
+ border-radius: 18px;
+ background: var(--white);
+ color: var(--ink);
+ box-shadow: var(--shadow);
+}
+
+.workspace-pip-panel header {
+ display: flex;
+ align-items: center;
+ gap: 8px;
+}
+
+.workspace-pip-panel h2 {
+ flex: 1;
+ margin: 0;
+ font-size: 16px;
+}
+
+.workspace-pip-panel p {
+ margin: 12px 0 8px;
+ font-size: 14px;
+}
+
+.workspace-pip-panel ul {
+ display: grid;
+ gap: 6px;
+ margin: 0;
+ padding: 0;
+ list-style: none;
+}
+
+.workspace-pip-panel a {
+ display: block;
+ padding: 9px 12px;
+ border-radius: 10px;
+ background: var(--mint-mist);
+ color: var(--ink);
+ font-size: 14px;
+ text-decoration: none;
+}
+
+.workspace-pip-panel a:hover {
+ text-decoration: underline;
+}
+
+.workspace-pip :is(button, a):focus-visible {
+ outline: 2px solid var(--forest);
+ outline-offset: 2px;
+}
+
+.workspace-pip-size {
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ gap: 12px;
+ margin-top: 12px;
+ font-size: 14px;
+}
+
+@media (max-width: 820px) {
+ .workspace-pip[data-size="small"] { --pip-size: min(56px, 34svh); }
+ .workspace-pip[data-size="medium"] { --pip-size: min(72px, 34svh); }
 }
