@@ -16,6 +16,14 @@ from app.domain.errors import Conflict, CvError, MonthlyUploadLimit
 MAX_LEDGER_ENTRIES = 20_000
 MAX_LEDGER_BYTES = 12 * 1024 * 1024
 BOOTSTRAP_LOCK = '00000000-0000-0000-0000-000000000000'
+FREE_MONTHLY_UPLOADS = 1
+
+
+def monthly_window(timestamp):
+    month = singapore_month(datetime.fromtimestamp(timestamp, timezone.utc))
+    year, number = map(int, month.split('-'))
+    following = f'{year + number // 12}-{number % 12 + 1:02d}'
+    return singapore_month_start(month), singapore_month_start(following)
 
 
 class CapacityError(CvError):
@@ -101,8 +109,7 @@ class UploadCapacity:
         Read uploads after the ledger snapshot so a concurrent reservation causes the ledger CAS to retry.
         """
         timestamp = time() if admitted_at is None else admitted_at
-        month = singapore_month(datetime.fromtimestamp(timestamp, timezone.utc))
-        cutoff = singapore_month_start(month).timestamp()
+        cutoff = monthly_window(timestamp)[0].timestamp()
 
         def change(document):
             if document.get('blocked'): raise CapacityError(document['blocked'])
@@ -116,10 +123,7 @@ class UploadCapacity:
                     return current['generation']
             owner_entries = [entry for entry in entries.values() if entry['owner'] == owner]
             new_record = current is None
-            if new_record and plan == 'free' and (
-                any(entry['state'] == 'pending' and not entry['record'] and entry['at'] >= cutoff for entry in owner_entries)
-                or self.repository.uploaded_since(owner, cutoff)
-            ):
+            if new_record and plan == 'free' and self._uploaded_this_month(owner, owner_entries, cutoff):
                 raise MonthlyUploadLimit()
             if new_record and len(entries) >= MAX_LEDGER_ENTRIES:
                 raise CapacityUnavailable()
@@ -133,6 +137,18 @@ class UploadCapacity:
                 'generation': generation, 'state': 'pending', 'key': key, 'fingerprint': fingerprint, 'at': timestamp}
             return generation
         return self._change(change)
+
+    def _uploaded_this_month(self, owner, owner_entries, cutoff):
+        return (any(entry['state'] == 'pending' and not entry['record'] and entry['at'] >= cutoff for entry in owner_entries)
+                or self.repository.uploaded_since(owner, cutoff))
+
+    def upload_allowance(self, owner, plan, at):
+        if plan != 'free': return None
+        start, resets_at = monthly_window(at)
+        ledger = self.ledger.read() or {'entries': {}}
+        owner_entries = [entry for entry in ledger['entries'].values() if entry['owner'] == owner]
+        used = self._uploaded_this_month(owner, owner_entries, start.timestamp())
+        return {'monthly_limit': FREE_MONTHLY_UPLOADS, 'used': int(used), 'resets_at': resets_at}
 
     def commit(self, identifier, generation):
         def change(document):
