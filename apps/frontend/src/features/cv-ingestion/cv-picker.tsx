@@ -65,8 +65,10 @@ export function CvPicker({ cvs, activeId, shownId, busy, token, preview, makeAct
  useEffect(() => {
   if (!open) return;
   const away = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+  const escape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) { setOpen(false); trigger.current?.focus(); } };
   document.addEventListener('pointerdown', away);
-  return () => document.removeEventListener('pointerdown', away);
+  document.addEventListener('keydown', escape);
+  return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); };
  }, [open]);
  useEffect(() => {
   if (open) menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();

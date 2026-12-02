@@ -117,3 +117,12 @@ it('retains the draft title and exact request identity after a lost response',as
 it('refreshes on a rename conflict while retaining the typed title',async()=>{
  const props=setup([active]);vi.mocked(cvApi.rename).mockRejectedValue(new CvApiError('CV changed',409));fireEvent.click(screen.getByRole('button',{name:'Rename'}));fireEvent.change(screen.getByRole('textbox',{name:'CV title'}),{target:{value:'My draft'}});fireEvent.click(screen.getByRole('button',{name:'Save title'}));await waitFor(()=>expect(props.refresh).toHaveBeenCalled());expect(screen.getByRole('textbox',{name:'CV title'})).toHaveValue('My draft');
 });
+
+it('closes on Escape even after focus has left the menu',()=>{
+ setup();fireEvent.click(trigger());
+ expect(screen.getByRole('menu')).toBeVisible();
+ (document.activeElement as HTMLElement).blur();
+ fireEvent.keyDown(document.body,{key:'Escape'});
+ expect(screen.queryByRole('menu')).toBeNull();
+ expect(trigger()).toHaveFocus();
+});
