@@ -14,7 +14,7 @@ with that UUID and the chosen Price ID. Existing subscriptions retain that Price
 when you change the configured Price for new checkouts.
 
 The optional `accounts.billing` object stores the Customer ID, Stripe mode,
-subscription state and revision, and the latest checkout attempt. Concurrent
+subscription state, sync revisions and the latest checkout attempt. Concurrent
 requests reuse the open Stripe session or its idempotency key. Profile saves the
 Stripe session ID before returning its link. After five minutes Profile can
 replace a reservation whose link was never returned, and the old request can no
@@ -22,8 +22,9 @@ longer publish its link. Existing account records need no migration.
 
 Signed webhook events and authenticated visits to Plan and billing fetch the
 current Stripe subscriptions for that customer. Profile checks customer,
-account metadata and Price before granting access. Revision checks prevent a
-slower read from overwriting a newer update. A repeat or delayed webhook reads
+account metadata and Price before granting access. Each read claims a revision
+first, and only a newer read than the one saved can overwrite it, so a slower
+read never replaces a newer update. A repeat or delayed webhook reads
 current Stripe state again. Stripe can retry after a temporary failure. The
 Checkout return URL shows progress and sends the user back to Plan and billing.
 
