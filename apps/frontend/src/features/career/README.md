@@ -118,23 +118,18 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   historical cohorts and offer acceptance. There are no generated takeaways, sentiment labels or
   invented missing values. Available findings, citations and uncertainty remain visible during
   research or provider failures; settled missing topics appear under **Not found yet**.
-- Interview preparation (`interview-research.tsx`): the reported round count and a numbered,
-  linked overview appear first. Each overview box has the reported round name as its heading
-  and the saved round-format or stage finding as its description; missing descriptions stay labelled. **Interview rounds** shows one independently padded card per saved
-  `round_number`, separated by space, in reported order and headed by its reported name. Each compact card previews one finding for **What to expect**, **Questions reported** and **How to prepare**.
-  **More about this round** expands all saved format, task, difficulty, question and preparation findings.
-  The API's derived `round_previews` selects finding IDs, preferring exact scope and stronger evidence;
-  it preserves full text and all qualifiers. Older API responses fall back to the first finding per group. Missing round-specific
-  expectations or preparation are labelled; no additional model call invents them. Unassigned
-  findings remain in general process, timeline, difficulty, format, question, preparation and
-  candidate-experience sections. Older reports without round metadata stay general until refreshed.
-  Display names are 1–3 words. The API returns `round_titles` separately from the original
-  `round_name`: names already within the limit pass through; overlong names get one cached,
-  title-only backend model pass after research finishes. Descriptions, expectations and preparation
-  keep their exact saved wording, bold terms, citations and uncertainty. Invalid or unavailable title
-  output falls back to a short round label without another model pass. No display-summary word
-  limits or truncation apply to the findings. Partial results remain visible. Missing sections appear under
-  **Not found yet** once the category settles.
+- Interview preparation (`interview-research.tsx`): the reported rounds appear first as linked
+  boxes, each with its number, title and the API's cited-key-term `summary` (or the first saved
+  "What happens" finding when there is none); the box for the section in view is highlighted.
+  Below, the API's `interview_story` is told as numbered sections along a pole: one per round,
+  then **How it felt** (candidate experience) and **Sources**, numbered in sequence. Each round
+  shows **What happens**, **What they ask** and **How to prepare** with the saved findings
+  verbatim, their citations and qualifiers; a beat with no findings is labelled rather than filled.
+  Findings without a round appear only when no rounds are reported, as one **Interview process**
+  section. A sticky **Sections** list mirrors the numbering. `story-vine.tsx` draws a decorative
+  (aria-hidden) vine that coils around the pole as the reader scrolls down and uncoils on the way
+  back; with reduced motion it tracks scrolling without easing. Display titles come from the API
+  (`round_titles`, 1–3 words); missing topics appear under **Not found yet** once research settles.
 - Inferred findings carry an amber **Estimated** tag; findings where sources disagree carry
   **Conflicting reports**. A settled section with no data is hidden and named under Not found yet.
 - Sources are listed 1..N in first-cited reading order, five at first ("Show all N sources").

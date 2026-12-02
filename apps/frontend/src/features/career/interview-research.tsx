@@ -59,7 +59,7 @@ function useActiveSection(ids:string[]){
   const observer=new IntersectionObserver(entries=>{
    const visible=entries.filter(entry=>entry.isIntersecting);
    if(visible.length)setActive(visible[visible.length-1].target.id);
-  },{rootMargin:'-45% 0px -54% 0px'});
+  },{rootMargin:'-30% 0px -69% 0px'});
   elements.forEach(element=>observer.observe(element));
   return ()=>observer.disconnect();
  },[key]);
