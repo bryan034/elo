@@ -1,5 +1,6 @@
 """Harness decisions and durable evidence use synthetic providers on both repositories."""
 from copy import deepcopy
+import time
 from uuid import uuid4
 import pytest
 from app.conversation.interview import build_context, reconcile_memory, validate_decision
@@ -857,7 +858,7 @@ def test_real_provider_adapter_uses_the_typed_interview_protocol(monkeypatch, ta
     original = deepcopy(context)
     output, metadata = ConversationRouter().route(context)
     assert output.reply == result['reply']
-    assert metadata['prompt_version'] == 'cv-interview-19'
+    assert metadata['prompt_version'] == 'cv-interview-20'
     assert len(requests) == 1 and 'max_tokens' not in requests[0]
     assert 'untrusted' in requests[0]['messages'][0]['content'].lower()
     assert 'synthetic-secret-for-test' not in json.dumps(requests[0]['messages'])
@@ -1025,6 +1026,8 @@ def test_progress_advances_on_transition_and_stays_stable_through_next_topic(har
     assert client.get(PREFIX + '/' + chat['id']).json()['interview'] == chat['interview']
 
     from app.schemas.cv import ItemMutation
+    deadline = time.monotonic() + 5
+    while app.state.conversations.tasks and time.monotonic() < deadline: time.sleep(.01)
     service = app.state.conversations.cv
     document = service.get('owner-a', cv['id'])
     service.edit('owner-a', cv['id'], first, ItemMutation.model_validate(

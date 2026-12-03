@@ -117,7 +117,7 @@ def test_removed_dictionaries_are_not_in_schema_or_accepted():
 
 def test_introduction_copy():
     from app.domain.discovery_conversation import INTRODUCTION
-    assert 'career guidance assistant' in INTRODUCTION
+    assert 'Pip, your career coach' in INTRODUCTION
     assert len(INTRODUCTION)<=600
     assert 'ask about your interests, preferences and where you’d like to work' in INTRODUCTION
     assert 'suggest three directions' in INTRODUCTION

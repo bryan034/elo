@@ -23,6 +23,12 @@ redirects, bounds rejection bodies to 16 KiB and leaves injected HTTP clients op
 Services retain their own successful-response limits, validation and retry policy.
 Vendor extensions use `extra_body`; local requests omit Authorization.
 
+`persona.py` holds Pip's voice. `PIP_VOICE` (warm, concise, specific, confident,
+open about what it does not know) leads the system prompt of Career's chat stages,
+Assessment's skill chat and Roadmap's planner chat. CV conversations use the lighter
+`PIP_VOICE_LIGHT` so interview questions stay neutral. Both cover tone only; each
+prompt's own format, scope and evidence rules take precedence.
+
 ## Model response errors
 
 `model_errors.raise_for_completion_error` checks an already-decoded provider envelope

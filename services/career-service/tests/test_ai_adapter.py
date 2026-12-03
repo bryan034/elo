@@ -8,6 +8,7 @@ from app.ai.adapter import AIAdapter, Operation
 from app.ai.errors import AIError
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput
+from elo_shared.persona import PIP_VOICE
 
 
 def settings(**values):
@@ -381,6 +382,17 @@ def test_native_schema_is_not_duplicated_and_unused_inputs_are_omitted():
     asyncio.run(invoke())
 
 
+def test_pip_voice_leads_chat_replies_but_not_extraction():
+    async def invoke():
+        async with httpx.AsyncClient() as client:
+            adapter=AIAdapter(settings(model='openai/gpt-4o-mini'),client)
+            chat=adapter._payload(AIInput(stage='career_guidance',context='{}',conversation=[{'role':'user','content':'Hi'}]))
+            extraction=adapter._payload(AIInput(stage='jd_extraction',source_text='SQL required'))
+            assert chat['messages'][0]['content'].startswith(PIP_VOICE)
+            assert PIP_VOICE not in extraction['messages'][0]['content']
+    asyncio.run(invoke())
+
+
 def test_ai_jd_character_boundary():
     assert len(AIInput(stage='jd_extraction',source_text='🧭'*8000).source_text)==8000
     with pytest.raises(ValidationError): AIInput(stage='jd_extraction',source_text='🧭'*8001)
@@ -464,7 +476,7 @@ def test_usage_correlates_career_retries_without_logging_operation_or_content(ca
     events = [json.loads(record.getMessage().removeprefix('model_usage ')) for record in caplog.records if record.name == 'uvicorn.error.model_usage']
     assert len(events) == 2 and events[0]['operation_id'] == events[1]['operation_id']
     assert events[0]['operation_id'].startswith('sha256:')
-    assert events[0]['prompt_version'] == 'career-ai-v23'
+    assert events[0]['prompt_version'] == 'career-ai-v24'
     assert events[0]['schema_version'].startswith('sha256:')
     assert 'synthetic-operation' not in caplog.text and 'private question' not in caplog.text and 'private provider body' not in caplog.text
 

@@ -35,6 +35,12 @@ RETIRED_INTRODUCTIONS = (
     "As we talk, I’ll ask questions to understand your interests and preferences. "
     "Once we have enough context, I’ll research representative roles and suggest a skill set "
     "for your direction. Your career goal updates automatically as we refine your direction together.",
+    "Hi, I’m elo’s career guidance assistant. I can help you explore career paths, "
+    "compare roles, or talk through questions about jobs and internships.\n\n"
+    "Tell me what’s on your mind, a field you’re curious about, or the kind of work you enjoy. "
+    "You don’t need a CV or a clear direction to start. You can also ask how this chat works.\n\n"
+    "As we talk, I’ll ask about your interests, preferences and where you’d like to work. "
+    "Then I’ll suggest three directions. Once you choose one, I’ll research it and save your career goal automatically.",
     INTRODUCTION,
 )
 MAX_DIRECTIONS = 3

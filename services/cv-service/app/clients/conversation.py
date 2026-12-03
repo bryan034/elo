@@ -7,6 +7,7 @@ from httpx import Client
 from elo_shared.model_sdk import sync_model_response
 from elo_shared.competence_scale import GRADING_TEXT, NEXT_STEP_TEXT, SCALE_TEXT
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
+from elo_shared.persona import PIP_VOICE_LIGHT
 from app.clients.extractor import Extractor
 from app.clients.interpretation import SKILL_LEVEL_RULES
 from app.schemas.conversation import ConversationRoute
@@ -148,7 +149,7 @@ class ConversationRouter(Extractor):
         model_context = interview_model_context(context) if interview else context
         json_options = {'ensure_ascii': False, 'separators': (',', ':')} if interview else {}
         payload = {'model': self.model, **self.model_parameters, 'response_format': {'type': 'json_object'},
-            'messages': [{'role': 'system', 'content': system + '\nSchema: ' + json.dumps(schema.model_json_schema(), **json_options)},
+            'messages': [{'role': 'system', 'content': PIP_VOICE_LIGHT + system + '\nSchema: ' + json.dumps(schema.model_json_schema(), **json_options)},
                          {'role': 'user', 'content': json.dumps(model_context, **json_options)}]}
         try:
             timeout=20
@@ -157,7 +158,7 @@ class ConversationRouter(Extractor):
                 with sync_model_response(client, self.base_url, self.api_key,
                                          httpx.Timeout(timeout, connect=5), payload,
                                          telemetry={"service": "cv", "stage": context.get("task", "conversation"),
-                                                    "prompt_version": "cv-interview-19" if context.get("task", "").startswith("cv_interview_") else "cv-conversation-3",
+                                                    "prompt_version": "cv-interview-20" if context.get("task", "").startswith("cv_interview_") else "cv-conversation-4",
                                                     "schema_version": "1"}) as response:
                     response.raise_for_status()
                     data = bytearray()
@@ -171,7 +172,7 @@ class ConversationRouter(Extractor):
             if result.get('finish_reason') != 'stop': raise ValueError('Chat interpretation was incomplete. Your message is saved; retry.')
             output = schema.model_validate_json(result['message']['content'])
             return output, {'provider': urlparse(self.base_url).hostname, 'model': self.model,
-                            'prompt_version': 'cv-interview-19' if interview else 'cv-conversation-3', 'schema_version': '1'}
+                            'prompt_version': 'cv-interview-20' if interview else 'cv-conversation-4', 'schema_version': '1'}
         except ModelResponseError:
             raise ValueError('The model provider could not complete chat interpretation. Your message is saved; retry after provider access or capacity is restored.') from None
         except (httpx.HTTPError, KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
