@@ -32,7 +32,7 @@ function mount(reducedMotion = false) {
   if (!vine) throw new Error('StoryVine did not render an SVG');
 
   const scrollToLength = (length: number) => {
-    top = window.innerHeight * 0.45 - length;
+    top = window.innerHeight - length;
     fireEvent.scroll(story);
     flushFrame();
   };
@@ -41,7 +41,7 @@ function mount(reducedMotion = false) {
 }
 
 beforeEach(() => {
-  top = 500;
+  top = 1050;
   height = 620;
   nextFrame = 0;
   frames = new Map();
@@ -107,7 +107,7 @@ it('coalesces scroll events and clamps growth to the new story height after resi
   flushFrame();
   measure.mockClear();
 
-  top = -300;
+  top = window.innerHeight - height;
   fireEvent.scroll(window);
   fireEvent.scroll(window);
   expect(measure).not.toHaveBeenCalled();
