@@ -241,7 +241,7 @@ def test_research_and_reviewed_chat_refinements_publish_through_shared_persisten
     assert flow[1].career_goals.find_one({'_id':ObjectId(goal.id),'user_id':OWNER})
     flow[0].get(BASE+'/current',headers=headers())
     flow[0].get(f"{BASE}/{refined['id']}",headers=headers())
-    assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()==updated
+    assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()=={**updated,'goal_allowance':None}
     assert len(seen)==3
 
 
