@@ -117,13 +117,15 @@ export function StoryVine({container}: {container: RefObject<HTMLElement | null>
     if (!element) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame: number | null = null;
+    let pointerY: number | null = null;
 
     const scheduleUpdate = () => {
       if (frame !== null) return;
       frame = window.requestAnimationFrame(() => {
         frame = null;
         const {top, height} = element.getBoundingClientRect();
-        const length = Math.max(0, Math.min(height, window.innerHeight - top));
+        const depth = Math.min(pointerY ?? window.innerHeight, window.innerHeight);
+        const length = Math.max(0, Math.min(height, depth - top));
         const reducedMotion = motion.matches;
         setDrawing(current => current.height === height && current.length === length && current.reducedMotion === reducedMotion
           ? current
@@ -131,10 +133,16 @@ export function StoryVine({container}: {container: RefObject<HTMLElement | null>
       });
     };
 
+    const followPointer = (event: PointerEvent) => {
+      pointerY = event.pointerType === 'touch' ? null : event.clientY;
+      scheduleUpdate();
+    };
+
     const observer = new ResizeObserver(scheduleUpdate);
     observer.observe(element);
     window.addEventListener('scroll', scheduleUpdate, {capture: true, passive: true});
     window.addEventListener('resize', scheduleUpdate);
+    window.addEventListener('pointermove', followPointer, {passive: true});
     motion.addEventListener('change', scheduleUpdate);
     scheduleUpdate();
 
@@ -142,6 +150,7 @@ export function StoryVine({container}: {container: RefObject<HTMLElement | null>
       observer.disconnect();
       window.removeEventListener('scroll', scheduleUpdate, true);
       window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('pointermove', followPointer);
       motion.removeEventListener('change', scheduleUpdate);
       if (frame !== null) window.cancelAnimationFrame(frame);
     };

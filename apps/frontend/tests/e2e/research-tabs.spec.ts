@@ -113,6 +113,7 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect(page.getByRole('region',{name:'4. How it felt'})).toContainText(interviewResearch.findings[6].value);
  await expect(page.getByRole('region',{name:'5. Sources'})).toBeVisible();
  await expect(page.getByRole('note')).toContainText('Researched 21 Nov 2026 from 6 public sources.');
+ await expect(page.getByRole('note')).toContainText('Pip can get details wrong');
  const rounds=page.getByRole('navigation',{name:'Interview rounds'}).getByRole('link');
  await expect(rounds).toHaveCount(3);
  await expect(rounds.nth(1)).toContainText('Online call · hiring manager');
@@ -131,17 +132,19 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect.poll(tip).not.toEqual(before);
  await capture(page,'interview-story');
 
- const tipDistance=async(atBottom:boolean)=>vine.evaluate((svg,atBottom)=>{
+ const tipDistance=async(pointerY:number)=>vine.evaluate((svg,pointerY)=>{
   const {top,height}=svg.getBoundingClientRect();
   const tip=svg.querySelector('[data-vine-tip]');
   const match=tip?.getAttribute('transform')?.match(/ ([\d.]+)\)$/);
-  const expectedLength=atBottom?height:innerHeight-top;
+  const expectedLength=Math.max(0,Math.min(height,pointerY-top));
   return match?Math.abs(Number(match[1])-expectedLength):Infinity;
- },atBottom);
+ },pointerY);
  for(const width of [390,1280]){
   await page.setViewportSize({width,height:900});
   await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-  await expect.poll(()=>tipDistance(true)).toBeLessThan(1);
+  await expect.poll(()=>vine.evaluate(svg=>svg.getBoundingClientRect().bottom)).toBeLessThan(899);
+  await page.mouse.move(width/2,899);
+  await expect.poll(()=>tipDistance(899)).toBeLessThan(1);
  }
 
  await page.getByRole('region',{name:'4. How it felt'}).getByRole('link',{name:'Source 6: Interview report 7'}).click();
@@ -149,7 +152,14 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect(page.locator('#interview-src-6 a')).toBeFocused();
  await citationsResolve(page,'interview',[0,1,2,4,5,6].map(index=>interviewResearchSources[index].title!));
  await page.evaluate(()=>scrollTo(0,0));
- await expect.poll(()=>tipDistance(false)).toBeLessThan(1);
+ await page.mouse.move(640,760);
+ await expect.poll(()=>tipDistance(760)).toBeLessThan(1);
+ await page.mouse.move(640,830);
+ await expect.poll(()=>tipDistance(830)).toBeLessThan(1);
+ await page.evaluate(()=>scrollBy(0,80));
+ await expect.poll(()=>tipDistance(830)).toBeLessThan(1);
+ await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointermove',{pointerType:'touch'})));
+ await expect.poll(()=>tipDistance(900)).toBeLessThan(1);
 
  await expect(page.getByRole('button',{name:/Refresh research|Research opportunity/})).toHaveCount(0);
  await page.reload();
