@@ -1,5 +1,4 @@
 "use client";
-import { ThemePreference } from '@/features/settings/theme-preference';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { featureFlags } from '@/lib/feature-flags';
 import Link from 'next/link';
@@ -50,7 +49,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
  const status = statuses.find(s => s.id === profile?.occupational_status)?.label;
  const year = profile?.current_study_year && profile.school_category ? studyYearLabel(profile.school_category, profile.current_study_year) : null;
  const detail = loading ? 'Loading your background…' : configError || loadError ? 'Profile unavailable' : mode === 'google' && !token ? 'Sign in to get started' : [year || status, profile?.education.institution?.name].filter(Boolean).join(' · ') || 'Add your background';
- return <div className="app"><ThemePreference/>
+ return <div className="app">
   <a href="#main-content" className="skip-link">Skip to content</a>
   <div className="workspace-topbar" hidden={locked}>
    <div className="workspace-topbar-title"><Link href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></Link><span aria-hidden="true"/><strong>{pageTitle(pathname)}</strong></div>
