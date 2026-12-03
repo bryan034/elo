@@ -99,7 +99,7 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
    await expect(page.getByText('0 tracked')).toBeVisible();
   }
   else if(label==='Roadmap') {
-   await expect(page.getByRole('heading',{name:'Finish these first'})).toBeVisible();
+   await expect(page.getByRole('heading',{name:/before your road begins/})).toBeVisible();
    await expect(page.getByRole('link',{name:'Open CV'})).toHaveAttribute('href','/cv');
    await expect(page.getByRole('link',{name:'Open Career Goal'})).toHaveAttribute('href','/career-goal');
    await expect(page.getByRole('button',{name:'Generate roadmap'})).toHaveCount(0);
@@ -113,7 +113,7 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await expect(pip).toBeVisible();
  await expect(page.getByRole('button',{name:'Analyse CV',exact:true})).toBeDisabled();
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Roadmap',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Finish these first'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:/before your road begins/})).toBeVisible();
  await expect(page.locator('.roadmap-prerequisites a[href="/cv"]')).toBeVisible();
  await expect(page.locator('.roadmap-prerequisites a[href="/career-goal"]')).toBeVisible();
  await expect(page.getByRole('tab')).toHaveCount(0);

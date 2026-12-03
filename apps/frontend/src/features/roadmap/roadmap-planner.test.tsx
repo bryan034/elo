@@ -29,6 +29,9 @@ it('gates missing CV and goal without making model requests', async () => {
  render(<RoadmapPlanner />); await screen.findByText('Select an extracted CV.');
  expect(screen.getByRole('link', { name: 'Open CV' })).toHaveAttribute('href', '/cv');
  expect(screen.getByText('Your Career goal is set.')).toBeInTheDocument();
+ expect(screen.getByRole('heading', { level: 2, name: 'One stop before your road begins.' })).toBeInTheDocument();
+ expect(screen.getByRole('progressbar', { name: 'Ready to plan' })).toHaveAttribute('aria-valuenow', '1');
+ expect(screen.getAllByRole('heading', { level: 3 }).slice(0, 3).map(heading => heading.textContent)).toEqual(['Choose your goal', 'Upload your CV', 'Generate your plan']);
  expect(screen.queryByRole('button', { name: 'Chat with Pip' })).toBeNull(); expect(screen.queryByRole('button', { name: 'Create roadmap' })).toBeNull(); expect(api).toHaveBeenCalledTimes(1);
 });
 it('sends the chat helper message on Enter but keeps Shift+Enter for a new line', async () => {

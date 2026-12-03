@@ -134,7 +134,7 @@ it('explains why generation is disabled when dates or study time are missing', a
 
 it('hides generation and links to the missing CV or Career goal', async () => {
  const state = workspace(); state.context.ready = false; state.context.issues = [{ source: 'career', message: 'Extract and review a Career goal first.', href: '/career-goal' }];
- serve(state); render(<RoadmapPlanner />); await screen.findByRole('heading', { name: 'Finish these first' });
+ serve(state); render(<RoadmapPlanner />); await screen.findByRole('heading', { name: /before your road begins/ });
  expect(screen.queryByRole('button', { name: 'Create roadmap' })).toBeNull();
  expect(screen.getByRole('link', { name: 'Open Career Goal' })).toHaveAttribute('href', '/career-goal');
 });

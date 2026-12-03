@@ -257,8 +257,9 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const legacy = earlier || earlierDraft;
  const weeklyPlanning = <WeeklyPlanning planner={planner} premium={premium} frozen={frozen} change={(path,data,method) => change(path,data,false,method)} acceptBlocked={sourceChanged || !context.ready || (!!context.evaluation && context.evaluation.freshness !== 'current')} settings={() => setConfiguring(true)}/>;
  return <section className="roadmap-adviser side-chat">
-  <div className={`roadmap-workspace${helperOpen ? ' helper-open' : ''}`}><div className="roadmap-main">
-  {!showRoadmap && <header className="roadmap-heading"><div><h1>Roadmap</h1><p>{plan ? 'Plan settings: change your schedule, then update your roadmap.' : 'Make room for the career you want.'}</p></div>
+  <div className={`roadmap-workspace${helper ? ' helper-open' : ''}`}><div className="roadmap-main">
+  {blocked && <Prerequisites issues={context.issues} />}
+  {!showRoadmap && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1><p>{plan ? 'Plan settings: change your schedule, then update your roadmap.' : 'Make room for the career you want.'}</p></div>
    <div className="roadmap-heading-side">
     <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
     {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
@@ -274,8 +275,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {unknown && !error && <div className="roadmap-notice"><p>The previous change is awaiting confirmation.</p><button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button></div>}
   {!activeView&&planner.active&&<EvidenceProposals token={token} version={workspace.version} onSaved={()=>void load()}/>}
   {!activeView && context.availability === 'unavailable' && <div className="roadmap-notice"><p>We can’t check your latest CV and Career goal right now. Your saved roadmap and conversation are still here; new plans and accepting a preview need this check.</p><button className="btn ghost" onClick={() => void load()}>Retry source check</button></div>}
-  {!activeView && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
-  {blocked && <Prerequisites issues={context.issues} />}
+  {!activeView && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
   <GenerationProgress active={starting || (running && stages.some(([key]) => key === workspace.operation?.stage))} stage={running ? workspace.operation?.stage : undefined} context={context} />
   {(failedOutline || failedWeek) && <div className="roadmap-notice" role="status"><p>{friendlyOperationError(workspace.operation?.error, 'Your roadmap could not be created. Your saved work is unchanged.')}</p><button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={() => retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', (failedOutline || failedWeek)!, workspace.operation?.error?.code === 'inputs_changed')}>Try again</button></div>}
   <div id="plan-panel">
@@ -310,11 +310,29 @@ function GenerationProgress({ active, stage, context }: { active: boolean; stage
 }
 
 const requirements = [
- { source: 'cv', title: 'Extracted CV', done: 'Your CV is extracted and selected.', href: '/cv', action: 'Open CV' },
- { source: 'career', title: 'Career goal', done: 'Your Career goal is set.', href: '/career-goal', action: 'Open Career Goal' },
+ { source: 'career', tag: 'Your destination', title: 'Choose your goal', todo: 'Save and extract the role you want, so elo knows what to plan towards.', done: 'Your Career goal is set.', href: '/career-goal', action: 'Open Career Goal' },
+ { source: 'cv', tag: 'Your starting point', title: 'Upload your CV', todo: 'Upload, extract and select a CV so elo knows the skills you already have.', done: 'Your CV is extracted and selected.', href: '/cv', action: 'Open CV' },
 ] as const;
+const stopWords = ['', 'One stop', 'Two stops'];
+const previewTasks = [['Study session', '45 min', true], ['Practice task', '1 h', false], ['Review session', '30 min', false]] as const;
 function Prerequisites({ issues }: { issues: { source: string; message: string; href: string }[] }) {
- return <div className="roadmap-prerequisites"><h2>Finish these first</h2><p>Your roadmap is built from your extracted CV and your Career goal. Complete both to start planning.</p>
-  <ul className="prerequisite-list">{requirements.map(item => { const issue = issues.find(entry => entry.source === item.source);
-   return <li key={item.source} className={issue ? 'todo' : 'done'}><span className="prerequisite-mark" aria-hidden="true">{issue ? '○' : '✓'}</span><div><strong>{item.title}</strong><p>{issue ? issue.message : item.done}</p></div>{issue && <Link className="btn ghost" href={issue.href || item.href}>{item.action}</Link>}</li>; })}</ul></div>;
+ const open = requirements.filter(item => issues.some(entry => entry.source === item.source));
+ const ready = requirements.length - open.length;
+ return <div className="roadmap-prerequisites">
+  <header className="start-hero">
+   <div><h1 className="start-eyebrow">Roadmap</h1><h2 className="start-title">{stopWords[open.length] || `${open.length} stops`} before your <em>road</em> begins.</h2></div>
+   <div><p className="start-lede">elo builds your plan from the role you’re aiming for and the skills on your CV. Add both, and your first week of study is one click away.</p>
+    <p className="start-meter"><strong>{ready} / {requirements.length}</strong> ready to plan</p>
+    <div className="start-bar" role="progressbar" aria-label="Ready to plan" aria-valuemin={0} aria-valuemax={requirements.length} aria-valuenow={ready}><i style={{ width: `${ready / requirements.length * 100}%` }} /></div></div>
+  </header>
+  <div className="start-layout">
+   <ol className="start-road" aria-label="Steps before your roadmap">{requirements.map((item, index) => { const issue = issues.find(entry => entry.source === item.source);
+    return <li key={item.source} className={`start-stop ${issue ? 'is-open' : 'is-done'}`}><span className="start-node" aria-hidden="true">{issue ? `0${index + 1}` : '✓'}</span><div className="start-card"><div><p className="start-tag">{item.tag}</p><h3>{item.title}</h3><p>{issue ? issue.message || item.todo : item.done}</p></div>{issue && <Link className={`btn ${item.source === open[0]?.source ? 'pri' : 'ghost'}`} href={issue.href || item.href}>{item.action} <span className="start-arrow" aria-hidden="true">→</span></Link>}</div></li>; })}
+    <li className="start-stop is-locked"><span className="start-node star" aria-hidden="true">★</span><div className="start-card"><div><p className="start-tag">Your roadmap</p><h3>Generate your plan</h3><p>Choose your weekly hours and start date, then elo schedules your first week.</p></div><div className="start-lock"><span className="btn start-locked-action" aria-hidden="true">Generate roadmap</span><p>Unlocks after 01 and 02</p></div></div></li>
+   </ol>
+   <aside className="start-preview" aria-label="What you’ll get"><p className="start-tag">What you’ll get</p><h3>A week of study, sized to your schedule.</h3><p>Timed sessions on a daily to-do list, with a ring for each day you finish.</p>
+    <div className="start-week" aria-hidden="true">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => <span key={index} className={index < 2 ? 'full' : index === 2 ? 'part' : undefined}>{day}</span>)}</div>
+    <ul className="start-sample" aria-hidden="true">{previewTasks.map(([title, length, done]) => <li key={title} className={done ? 'is-done' : undefined}><i /><span>{title}</span><small>{length}</small></li>)}</ul>
+    <p className="start-sample-note">Illustration · your tasks come from your plan</p></aside>
+  </div></div>;
 }
