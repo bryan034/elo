@@ -57,14 +57,14 @@ def asked_fields(body):
 
 
 def asked_skills(body):
-    return re.findall(r'^(S\d+) (.+) \(\d+\)$',body['input'],re.M)
+    return re.findall(r'^(S\d+) (.+)$',body['input'],re.M)
 
 
 def every_field(body):
-    """One fact per requested field from two pages, and a level for every listed skill."""
+    """One fact per requested field from two pages, and a tier for every listed skill."""
     facts=[fact(i,f,f'Example interns report **{f.replace("_"," ")}** details.',REVIEWS if f in FIELDS['company_intelligence'] else PAGE)
         for i,f in enumerate(asked_fields(body),1)]
-    return [*facts,*[f'{index} | 4 | F1 | Interviews test this in practice.' for index,_ in asked_skills(body)]]
+    return [*facts,*[f'{index} | supporting | F1 | Interviews test this in practice.' for index,_ in asked_skills(body)]]
 
 
 class Web:
@@ -174,10 +174,10 @@ def test_the_request_holds_only_public_details_and_skill_names(opportunity_flow)
     assert ingest(flow,'SQL is required. PRIVATE description sentence.').status_code==202
     research(flow)
     rows=flow[3].requests[0]['input'].split('\n')
-    assert 'skills with reference level:' in rows
-    skills=rows[rows.index('skills with reference level:')+1:]
-    assert all(row.split(': ')[0] in PUBLIC_KEYS for row in rows[:rows.index('skills with reference level:')])
-    assert skills and all(re.fullmatch(r'S\d+ .+ \(\d+\)',row) for row in skills)
+    assert 'skills:' in rows
+    skills=rows[rows.index('skills:')+1:]
+    assert all(row.split(': ')[0] in PUBLIC_KEYS for row in rows[:rows.index('skills:')])
+    assert skills and all(re.fullmatch(r'S\d+ [^()]+',row) for row in skills)
     assert 'company: Example' in rows and 'role: Data Analyst Intern' in rows and f'recruitment year: {now().year}' in rows
     sent=json.dumps(flow[3].requests[0])
     for private in ('PRIVATE','SQL is required',OWNER,'job_url'):assert private not in sent

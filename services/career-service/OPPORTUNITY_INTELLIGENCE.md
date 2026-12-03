@@ -31,14 +31,14 @@ because it may have been billed. Starting a new run or refresh is the way to ask
 The system message and the parser are in `app/ai/opportunity_contracts.py`. It lists only the
 requested fields and the search topics for the requested categories. The user message holds the
 employer, role, field, location, seniority, employment type, recruitment year and, for a run of all
-five categories, each goal skill's name and reference level. It never holds the JD text, the job
+five categories, each goal skill's name. It never holds the JD text, the job
 URL, employer wording about a skill, CV data or user text.
 
 Native OpenAI web search rejects JSON mode, so the answer is one line per fact or skill:
 
 ```text
 F1 | field | scope | origin | confidence | round | conflict | fact ([site](https://page))
-S1 | level | F1, F3 | reason
+S1 | tier | F1, F3 | reason
 ```
 
 - The provider annotates each distinct URL once. A fact counts only when its link equals an
@@ -47,8 +47,8 @@ S1 | level | F1, F3 | reason
   most 240 characters. An invalid line is dropped and counted without affecting the others.
 - A round is kept only on interview fields, numbered 1–10. A name longer than three words is
   dropped, and one round keeps one name, so new reports never need the round-title model call below.
-- A skill line needs a listed skill, a level from 1 to 10 and a reason of at most 300 characters. It
-  cites up to two accepted facts. Other skills keep their weighted reference level.
+- A skill line needs a listed skill, a tier (`core`, `supporting` or `peripheral`) and a reason of
+  at most 300 characters. It cites up to two accepted facts. Other skills count as supporting.
 - When the answer stops at its length limit, its last line is dropped.
 
 ## Findings and evidence
@@ -75,10 +75,10 @@ Each field keeps two sources (facts such as pay, conversion figures and process 
 (reviews and experiences), preferring different sites, exact scope and higher confidence. A category
 keeps at most 20 findings. A refresh adds to the category's saved findings and sources.
 
-Skill levels set competence targets (see
+Skill tiers feed competence targets (see
 [the specification](SPECIFICATION.md#role-competence-targets)). `employer_demand` is the goal's
 stored wording for the skill, not model text. Examples and finding IDs come from the cited facts. A
-single-category refresh sends no skills and keeps the saved levels.
+single-category refresh sends no skills and keeps the saved tiers.
 
 ## Outcomes and recovery
 

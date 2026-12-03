@@ -7,8 +7,6 @@ from app.schemas.opportunity import CATEGORIES,FIELDS,Finding,plain_text
 from app.repositories.goals import GoalError,fingerprint,now
 from app.clients.search_sources import SUMMARY_LABEL,SourceAPIs
 from .sources import pool
-from types import SimpleNamespace
-from app.domain.competence import reference
 
 MIN_COMPANY_WORD = 3
 
@@ -95,18 +93,8 @@ def rating_skills(goal):
             for s in goal.skills if s.origin!='user_declaration'][:60]
 
 
-def weighted_skills(skills,public,categories):
-    """Rating input: each skill with elo's weighted reference score and the weights behind it."""
-    role=SimpleNamespace(**{k:public.get(k) for k in ('role','seniority_level','employment_type','field','company')})
-    rows=[]
-    for s in skills:
-        level,factors=reference(SimpleNamespace(name=s['name'],priority=s.get('priority'),required_experience_months=s.get('required_experience_months')),role,categories)
-        rows.append({**s,'reference_level':level,'reference_factors':factors})
-    return rows
-
-
 def rated_skills(answer,skills,categories):
-    """The answer's skill levels, each citing the saved finding of the facts it names."""
+    """The answer's skill tiers, each citing the saved finding of the facts it names."""
     facts={fact.number:fact for fact in reversed(answer.facts)};contexts={s['name']:s.get('employer_context') for s in skills}
     def finding(number):
         fact=facts[number];category=next(c for c in CATEGORIES if fact.field in FIELDS[c])
@@ -114,7 +102,7 @@ def rated_skills(answer,skills,categories):
     levels=[]
     for rating in answer.ratings:
         cited=[f for f in map(finding,rating.facts) if f]
-        levels.append({'skill':rating.skill,'level':rating.level,'employer_demand':contexts.get(rating.skill) or None,
+        levels.append({'skill':rating.skill,'tier':rating.tier,'employer_demand':contexts.get(rating.skill) or None,
             'reported_examples':[{'text':plain_text(f.value),'finding_id':f.finding_id} for f in cited],
             'rationale':rating.rationale,'finding_ids':list(dict.fromkeys(f.finding_id for f in cited))})
     return levels

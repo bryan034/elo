@@ -6,7 +6,7 @@ Free accounts can set one career goal per Singapore calendar month. They can ref
 
 Saving a new goal by any path (JD intake, direction, discovery research) deletes every other discovery chat saved before it, with its LangGraph checkpoints, for every plan. The discovery that produced the goal stays. Its activation writes `discovery_cleanup` with the goal; the deletion runs right after and again on replay, and the discovery sweeper cancels research whose chat is gone. A deleted chat returns 404, and the discovery page falls back to the new-chat entry.
 
-Research also rates each goal skill’s required competence on the shared 1–10 scale (understanding of the subject: 1–3 basic, 4–6 moderate, 7–8 good, 9–10 expert). Ratings come from the same request as the findings and keep their finding references; stated employer expectations are a floor. A skill without a rating keeps its description-based target.
+Research also sorts each goal skill into a tier (core, supporting or peripheral) in the same request as the findings, keeping its finding references. Career then weighs each skill's required competence on the shared 1–10 scale (understanding of the subject: 1–3 basic, 4–6 moderate, 7–8 good, 9–10 expert); stated employer expectations are a floor. A skill without a rating counts as supporting.
 
 ## Model and search providers
 

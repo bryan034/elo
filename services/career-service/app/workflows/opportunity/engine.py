@@ -23,7 +23,7 @@ from app.schemas.opportunity import CATEGORIES,FIELDS,SEARCH_ALLOWANCE_WAIT,SUMM
 from .store import OpportunityStore
 from .sources import pool,retain_useful,cited_findings
 from app.domain.review import MAPPING_VERSION
-from .domain import answer_findings,summary_input,dedupe_findings,one_name_per_round,rated_skills,weighted_skills
+from .domain import answer_findings,summary_input,dedupe_findings,one_name_per_round,rated_skills
 from pymongo.errors import PyMongoError
 
 logger=logging.getLogger('uvicorn.error.opportunity')
@@ -82,7 +82,7 @@ class OpportunityEngine:
         """Claim the request before dispatch so worker recovery cannot send it twice."""
         claimed=await thread(self.store.rows.update_one,{'_id':job['_id'],'worker_token':job['worker_token'],'asked':{'$ne':True}},{'$set':{'asked':True}})
         if not claimed.modified_count:raise SearchBackendError('unavailable','An earlier research request ended without an answer.')
-        skills=weighted_skills(job.get('skills') or [],job['public'],{}) if set(requested)==set(CATEGORIES) else []
+        skills=(job.get('skills') or []) if set(requested)==set(CATEGORIES) else []
         usage=[];observer=usage_observer.set(usage.append);started=time.monotonic();dispatched=True
         try:
             with research_budget(self.db,job['owner'],'opportunity',str(job['_id'])):

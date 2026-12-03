@@ -875,7 +875,7 @@ class NextStep {
 SkillLevelInfo *-- NextStep
 class RequiredSkillLevel {
     +String skill
-    +Integer level [1_to_10]
+    +String tier [core/supporting/peripheral]
     +String employer_demand?
     +SkillLevelExample[] reported_examples [max_2]
     +String rationale

@@ -1,9 +1,8 @@
 """The single Opportunity Intelligence request: its prompt, user message and line-by-line answer parser."""
 import re
 from typing import Annotated,Literal
-from elo_shared.competence_scale import SCALE_TEXT
 from pydantic import Field,StringConstraints,ValidationError
-from app.schemas.opportunity import CATEGORIES,FIELDS,MAX_ROUNDS,Model,RoundName,Scope,plain_text,tidy_bold
+from app.schemas.opportunity import CATEGORIES,FIELDS,MAX_ROUNDS,TIERS,Model,RoundName,Scope,Tier,plain_text,tidy_bold
 from app.schemas.round_titles import TITLE_WORDS
 
 PROMPT_VERSION='opportunity-single-call-v1'
@@ -62,9 +61,12 @@ End every fact line with the citation of its one supporting page. Give up to 3 l
 SKILL_INSTRUCTIONS='''
 
 After the facts, write one line per listed skill, starting with its S number:
-S number | level | fact numbers or - | reason
-level: use a whole number from 1 to 10 for the depth of understanding the role requires. Start from the reference level and adjust it when cited findings or the role's hiring bar justify a different level. Use reported questions and how deeply interviews probe the skill. Consider selectivity as well as seniority: a selective internship may require 7-9 in its defining skills. Rate peripheral skills at the depth the role actually needs.
-'''+SCALE_TEXT+'''
+S number | tier | fact numbers or - | reason
+tier: how central the skill is to this role, compared with the other listed skills.
+core: the role is defined by it; the work, screening or interviews centre on it.
+supporting: used regularly in the role, but not what the role is hired for.
+peripheral: occasional, tooling-level or a nice extra.
+Use the role, the findings and how deeply interviews probe the skill. Not every skill is core.
 fact numbers: up to 2 facts about that skill, such as F3, F7.
 reason: at most 20 plain words, no citation.'''
 
@@ -85,7 +87,7 @@ class Fact(Model):
 
 class Rating(Model):
     skill:str
-    level:int=Field(ge=1,le=10,strict=True)
+    tier:Tier
     facts:list[int]
     rationale:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=300)]
 
@@ -114,8 +116,8 @@ def research_question(public,year,skills):
     labels={'company':'company','role':'role','field':'field','location':'location','seniority_level':'seniority','employment_type':'employment type'}
     rows=[f'{label}: {line(public[key])}' for key,label in labels.items() if public.get(key)]
     rows.append(f'recruitment year: {year}')
-    if skills:rows.append('skills with reference level:')
-    return '\n'.join([*rows,*(f"S{i} {line(s['name'])} ({s['reference_level']})" for i,s in enumerate(skills,1))])
+    if skills:rows.append('skills:')
+    return '\n'.join([*rows,*(f"S{i} {line(s['name'])}" for i,s in enumerate(skills,1))])
 
 
 def parse_round(text,field):
@@ -139,11 +141,12 @@ def parse_fact(columns,line,fields):
 
 def parse_rating(columns,skills,known):
     if len(columns)!=RATING_COLUMNS:return None
-    if not re.fullmatch(r'(?:[1-9]|10)',columns[1]):return None
+    tier=columns[1].casefold()
+    if tier not in TIERS:return None
     index=int(columns[0][1:])
     if not 1<=index<=len(skills):return None
     cited=[n for n in dict.fromkeys(int(n) for n in re.findall(r'\d{1,3}',columns[2])) if n in known]
-    try:return Rating(skill=skills[index-1],level=int(columns[1]),facts=cited[:MAX_CITED_FACTS],rationale=plain_text(columns[3]))
+    try:return Rating(skill=skills[index-1],tier=tier,facts=cited[:MAX_CITED_FACTS],rationale=plain_text(columns[3]))
     except ValidationError:return None
 
 

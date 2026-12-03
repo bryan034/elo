@@ -1013,7 +1013,7 @@
     },
     "SkillLevelRating": {
       "additionalProperties": false,
-      "description": "The level a role needs in one skill on elo's shared 1-10 understanding scale, rated from research.",
+      "description": "How central one skill is to the role, judged from research; elo weighs the level from it.",
       "properties": {
         "skill": {
           "maxLength": 200,
@@ -1021,11 +1021,15 @@
           "title": "Skill",
           "type": "string"
         },
-        "level": {
-          "maximum": 10,
-          "minimum": 1,
-          "title": "Level",
-          "type": "integer"
+        "tier": {
+          "default": "supporting",
+          "enum": [
+            "core",
+            "supporting",
+            "peripheral"
+          ],
+          "title": "Tier",
+          "type": "string"
         },
         "employer_demand": {
           "anyOf": [
@@ -1066,7 +1070,6 @@
       },
       "required": [
         "skill",
-        "level",
         "rationale"
       ],
       "title": "SkillLevelRating",
