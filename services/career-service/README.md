@@ -245,7 +245,7 @@ usable sources survive replacement shortfalls, with honest coverage warnings;
 truncated extraction batches split without discarding completed source work.
 The chat summary groups findings under headings with inline citations and a bold
 closing invitation to ask questions or refine the goal. Skill edits go through
-messages and apply to the next research run; the frontend has no separate editor panel. Validated results
+messages and, once research has saved a goal, rebuild it at once from the saved listings; the frontend has no separate editor panel. Validated results
 automatically publish all goal fields through the shared persistence path; there is
 no in-chat save action. Failed or superseded work preserves the current valid goal.
 No CV is needed. See [Career Discovery](CAREER_DISCOVERY.md) for exact routes, models,

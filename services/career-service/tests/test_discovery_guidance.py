@@ -102,7 +102,7 @@ def test_context_accumulates_across_partial_answers_until_three_directions_are_s
     assert result['decision']['action']=='SUGGEST_ROLES' and result['directions']==DIRECTIONS
     assert result['decision']['recommendations']==DIRECTIONS
     assert result['decision']['scope']['locations']==['Singapore','Remote APAC']
-    assert all(item['area'] in result['messages'][-1]['content'] for item in DIRECTIONS)
+    assert not any(item['area'] in result['messages'][-1]['content'] for item in DIRECTIONS)
     engine.ground.assert_awaited_once()
     engine.suggest_directions.assert_awaited_once()
     engine.research_values.assert_not_called()

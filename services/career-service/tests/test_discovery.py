@@ -230,18 +230,19 @@ def test_research_and_reviewed_chat_refinements_publish_through_shared_persisten
     assert goal.skills[0].priority=='suggested' and goal.skills[0].evidence is None
     assert flow[1].research_contexts.find_one({'_id':goal.discovery.research_id})['aggregate']['listings']
     searches=len(flow[3].calls)
-    noted=send(flow,row,'Remove Python')
+    noted=wait(flow,send(flow,row,'Remove Python'))
     assert noted['status']=='review' and noted['decision']['excluded_skills']==['Python'] and len(flow[3].calls)==searches
+    assert len(seen)==2
     refined=wait(flow,confirm(flow,noted,'Backend Engineering'))
     updated=flow[0].get('/api/v1/career/workspace',headers=headers()).json()['current']
     assert updated['goal']['_id']==refined['review']['current']['goal']['_id'] and updated['goal']['role']=='Backend Engineering'
     assert [skill['name'] for skill in updated['goal']['skills']]==['SQL']
-    assert updated['selection_version']==2 and len(seen)==2
+    assert updated['selection_version']==3 and len(seen)==3
     assert flow[1].career_goals.find_one({'_id':ObjectId(goal.id),'user_id':OWNER})
     flow[0].get(BASE+'/current',headers=headers())
     flow[0].get(f"{BASE}/{refined['id']}",headers=headers())
     assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()==updated
-    assert len(seen)==2
+    assert len(seen)==3
 
 
 def test_quota_resume_reuses_searches_and_successful_extractions(flow):
@@ -354,20 +355,19 @@ def test_duplicate_message_replay_does_not_duplicate_transcript_or_research(flow
     assert response.status_code==409
 
 
-def test_skill_refinements_wait_for_the_next_research_and_keep_original_market_observations(flow):
+def test_skill_refinements_rebuild_the_goal_from_saved_listings_without_new_searches(flow):
     row=wait(flow,start(flow));searches=len(flow[3].calls);previous=row['review']['current']['goal']['discovery']['research_id']
     summaries=flow[2].calls.count('discovery_summary')
     noted=send(flow,row,'Remove Python')
-    assert noted['status']=='review' and noted['stage']=='career_goal_updated' and noted['decision']['excluded_skills']==['Python']
-    assert len(flow[3].calls)==searches and flow[2].calls.count('discovery_summary')==summaries
-    assert [s['name'] for s in flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']['skills']]==['SQL','Python']
-    row=wait(flow,confirm(flow,noted,'Software Engineering'))
-    assert len(flow[3].calls)==searches
+    assert noted['status']=='researching' and noted['decision']['excluded_skills']==['Python']
+    assert noted['messages'][-1]['content'].startswith('Updating your goal with these skill changes')
+    row=wait(flow,noted)
+    assert len(flow[3].calls)==searches and flow[2].calls.count('discovery_summary')==summaries+1
     assert [s['name'] for s in row['review']['current']['goal']['skills']]==['SQL']
     assert any(s['name']=='Python' for s in row['stats'])
     assert flow[1].research_contexts.find_one({'_id':previous})
-    assert row['review']['current']['goal']['discovery']['research_id']!=previous
     assert [skill['name'] for skill in flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']['skills']]==['SQL']
+    assert row['selected_direction']==noted['selected_direction']
 
 
 def test_chat_during_research_never_restarts_or_redirects_it(flow):
@@ -435,7 +435,7 @@ def test_conversation_changed_during_synthesis_recomputes_before_publishing(flow
 
 def test_user_added_skill_is_never_presented_as_a_market_requirement(flow):
     row=wait(flow,start(flow));searches=len(flow[3].calls)
-    row=wait(flow,confirm(flow,send(flow,row,'Add Drawing'),'Software Engineering'))
+    row=wait(flow,send(flow,row,'Add Drawing'))
     skill=next(s for s in row['review']['current']['goal']['skills'] if s['name']=='Drawing')
     assert skill['origin']=='user_declaration' and skill['evidence'] is None and skill['source_urls']==[]
     assert len(flow[3].calls)==searches
@@ -1186,6 +1186,7 @@ def test_more_directions_exclude_every_earlier_direction_without_another_lookup(
     assert [item['area'] for item in more['directions']]==list(AREAS[3:6])
     assert more['stage']=='awaiting_direction' and more['version']==row['version']+1
     assert more['messages'][-1]['role']=='assistant' and more['messages'][-1]['content'].startswith('Here are three more directions')
+    assert not any(item['area'] in more['messages'][-1]['content'] for item in more['directions'])
     assert len(more['messages'])==len(row['messages'])+1
     context=[data for request,data in flow[2].contexts if request.stage=='discovery_directions'][-1]
     assert context['excluded_areas']==list(AREAS[:3]) and context['grounding']

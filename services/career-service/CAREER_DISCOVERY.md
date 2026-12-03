@@ -249,7 +249,8 @@ Two existing LangGraph flows run inside Career:
    synthesis; unknown context never blocks the result.
 
 Questions reuse bounded evidence without starting research. Skill exclusions and
-additions are saved on the decision and apply to the next research run. Confirming a
+additions are saved on the decision. After research has saved a goal, they rebuild it at once from
+the saved listings, without new searches. Confirming a
 direction reuses a fresh equivalent-scope sample when available. Every worker checks
 its run/lease; an older run cannot publish into a changed direction. Synthesis checks the conversation version and recomputes if new answers
 arrive before publication. Research progress never overwrites user messages/memory.

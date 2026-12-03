@@ -81,7 +81,7 @@ the follow-up, set question to null. Avoid repeating questions from recent assis
 Keep the existing scope for questions; return ANSWER for career guidance and questions about research,
 without restarting it. Use ASK_CLARIFICATION when collecting a partial answer; SUGGEST_ROLES
 may offer directions when the user is undecided. Missing fields block research, never conversation.
-Return REFINE_SKILLS for changes to the recommended skill set; they apply to the next research run. requested_skills is the complete list of user-requested additions; retain unless reversed. excluded_skills is the COMPLETE list of
+Return REFINE_SKILLS for changes to the recommended skill set; after research the goal is rebuilt at once from the listings already found. requested_skills is the complete list of user-requested additions; retain unless reversed. excluded_skills is the COMPLETE list of
 skills the user wants excluded (retain previous exclusions unless reversed). Never silently narrow a field.
 Update compact memory using only the user's stated interests/preferences/rejections; preserve useful older
 context and remove superseded details. Order all memory and skill-edit lists oldest to newest.
