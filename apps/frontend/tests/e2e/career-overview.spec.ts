@@ -57,7 +57,7 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:test.info().outputPath('goal-overview-mobile.png'),fullPage:true});
  await page.getByRole('link',{name:'Refine goal',exact:true}).click();
- await expect(page.getByRole('log')).toContainText('What would you like to refine');
+ await expect(page.getByRole('log')).toContainText('What would you like to change in your career goal');
  await page.getByRole('textbox',{name:'Message Pip'}).fill('Help me refine my goal');
  await page.getByRole('button',{name:'Send message'}).click();
  await expect(page.getByRole('log')).toContainText('Which part would you like to change');
