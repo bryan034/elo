@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode, Ref } from 'react';
-import { PipAvatar } from './pip-chat';
+import { PipAvatar, PipThinkingLabel } from './pip-chat';
 import '@/styles/side-chat.css';
 
 export function SideChatHeader({ context, note, onClose, closeLabel = 'Close chat with Pip', closeRef }: { context: string; note?: string; onClose: () => void; closeLabel?: string; closeRef?: Ref<HTMLButtonElement> }) {
@@ -16,7 +16,7 @@ export function SideChatMessage({ from, status, className, children }: { from: '
 }
 
 export function SideChatThinking() {
- return <article className="adviser-message assistant adviser-thinking" role="status" aria-label="Pip is thinking"><PipAvatar /><div className="adviser-bubble"><p aria-hidden="true"><i /><i /><i /></p></div></article>;
+ return <article className="adviser-message assistant adviser-thinking" role="status" aria-label="Pip is thinking"><PipAvatar /><div className="adviser-bubble"><PipThinkingLabel /></div></article>;
 }
 
 export function SideChatComposer({ id, label, value, onChange, onSend, canSend, placeholder, hint, disabled, maxLength = 4000, inputRef, before }: {

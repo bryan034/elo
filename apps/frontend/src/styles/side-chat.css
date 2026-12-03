@@ -26,12 +26,6 @@
 @media(min-width:1101px){.helper-open .adviser-conversation{top:24px;height:calc(100vh - 48px);min-height:520px}.helper-open .adviser-intro{padding:12px 18px}.helper-open .adviser-intro-note{display:none}.helper-open .helper-needed{padding:8px 18px}.helper-open .adviser-messages{padding:18px}.helper-open .adviser-composer{padding:12px 18px}.helper-open .adviser-composer .adviser-compose-box{margin-top:0}}
 .adviser-composer .adviser-compose-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .adviser-close{min-height:36px;padding:0 14px;border-radius:10px;font-weight:600}
-.adviser-thinking p{display:flex;gap:5px;align-items:center;height:22px}
-.adviser-thinking i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:adviser-dot 1.2s infinite ease-in-out}
-.adviser-thinking i:nth-child(2){animation-delay:.2s}
-.adviser-thinking i:nth-child(3){animation-delay:.4s}
-@keyframes adviser-dot{0%,80%,100%{opacity:.25}40%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.adviser-thinking i{animation:none;opacity:.6}}
 .side-chat .adviser-conversation{background:var(--white)}
 .adviser-conversation .adviser-intro{gap:12px;padding:14px 18px;background:var(--white)}
 .adviser-intro h2{font-size:17px;line-height:1.2}
@@ -51,7 +45,6 @@
 .adviser-bubble>:first-child{margin-top:0}
 .adviser-bubble>:last-child{margin-bottom:0}
 .adviser-thinking .adviser-bubble{padding:8px 14px}
-.adviser-thinking .adviser-bubble p{height:18px}
 .side-chat .adviser-conversation .adviser-composer{padding:10px 12px;background:var(--white)}
 .adviser-composer .adviser-compose-row{display:flex;align-items:flex-end;gap:8px}
 .app .side-chat .adviser-composer .adviser-compose-row textarea{flex:1;min-width:0;min-height:44px;max-height:160px;padding:11px 16px;border:1px solid var(--field-line);border-radius:22px;background:var(--snow);font-size:15px;line-height:1.4;resize:none}

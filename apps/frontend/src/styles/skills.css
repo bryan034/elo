@@ -162,15 +162,10 @@
 .skills-run-track{height:12px;border-radius:6px;background:var(--haze);overflow:hidden}
 .skills-run-track span{display:block;height:100%;border-radius:6px;background:var(--ready-ink,#116149);transition:width 250ms linear}
 .skills-run-track.is-indeterminate span{animation:skills-slide 1.8s ease-in-out infinite alternate}
-.skills-run-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:18px 24px}
-.skills-run-steps li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;align-items:start}
-.skills-run-steps strong{display:block}
-.skills-run-steps li>span:last-child>span{font-size:13px;color:var(--slate)}
-.skills-run-mark{display:grid;place-items:center;width:22px;height:22px;margin-top:1px;border-radius:50%;color:#fff}
-.skills-run-mark.is-done{background:var(--ready-ink,#116149)}
-.skills-run-mark.is-now{border:6px solid var(--ready-ink,#116149);background:var(--white)}
-.skills-run-mark.is-todo{border:1.5px solid #64748b}
-.skills-run-note{margin:20px 0 0;padding-top:16px;border-top:1px solid rgb(71 85 105 / .14);color:var(--slate)}
+.skills-run-pip{display:grid;justify-items:center;gap:10px;margin-top:20px;text-align:center}
+.skills-run-pip p{margin:0;max-width:52ch}
+.skills-run-meter+.skills-run-pip{margin-top:0}
+.skills-run-note{color:var(--slate)}
 @keyframes skills-slide{from{transform:translateX(-100%)}to{transform:translateX(185%)}}
 @media (prefers-reduced-motion:reduce){.skills-run-track.is-indeterminate span{animation:none}}
 @media (max-width:700px){.skills-run-body{padding:18px}}

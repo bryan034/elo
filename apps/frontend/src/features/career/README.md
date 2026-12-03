@@ -153,8 +153,8 @@ processing screen and reconnects to the same operation with that key, then opens
 conversation once it finishes. A new tab or another browser does not reconnect; the goal still
 saves server-side. Once saved, the goal conversation
 (`job-review-chat.tsx`) shows the same screen while the role is researched and the summary is
-prepared. Steps and progress come from the observed workspace phase
-and server activities. The chat and composer open once the summary is ready; refinement
+prepared. The bar reflects the observed workspace phase, and Pip’s animation takes the place of the visible step list.
+The chat and composer open once the summary is ready. Refinement
 (`?refine=1`) and failed or empty states go straight to the chat.
 
 Skill rows show a current-position marker and a labelled 10/10 goal endpoint before expansion. Details separate the evidence level from the stricter role target, show estimate confidence and target-source links, and explain that 10/10 satisfies this specific role’s goal. Only 10 receives the target-met band. Old rubric comparisons are stale until explicitly evaluated again.

@@ -235,8 +235,8 @@ it('links the three goal pages as tabs and keeps eligibility on About the role',
 it('displays extracted categories while research is still running',async()=>{
  overview({...workspace,phase:'researching',research_id:null});expect(screen.getByText('SQL')).toBeVisible();
  expect(screen.getByRole('progressbar',{name:'Working out the skills needed'})).toHaveAttribute('aria-valuenow','63');
- expect(screen.getByText('Checking interviews and similar roles')).toBeVisible();
- expect(screen.getByText(/You can leave this page\. elo keeps working/)).toBeVisible();
+ expect(screen.getByRole('progressbar',{name:'Working out the skills needed'})).toBeVisible();
+ expect(screen.getByText(/You can leave this page while Pip keeps working/)).toBeVisible();
 });
 it('restores the overview after reload instead of showing a new input form',async()=>{
  render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);

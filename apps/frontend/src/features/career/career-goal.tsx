@@ -8,10 +8,9 @@ import { Icon } from '@/components/ui/icon';
 import { useProfile } from '@/features/profile/profile-provider';
 import { importCareer, type CareerPreview, type CareerWorkspace } from '@/lib/api/career';
 import { careerOperation } from '@/lib/api/career-operation';
-import { AgentProgress } from './agent-message';
 import { PENDING_EXTRACTION, forgetExtraction } from './pending-extraction';
 import { errorText } from '@/lib/errors';
-import { ProcessingCard, type ProcessingStep } from '@/components/ui/processing-card';
+import { ProcessingCard, stepPercent } from '@/components/ui/processing-card';
 import { DISCOVERY_ROUTE } from './goal-chooser';
 import '@/styles/goal.css';
 import '@/styles/career-routes.css';
@@ -52,7 +51,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
  const [drafts,setDrafts] = useState(()=>{const values=empty();if(jd)values.text={text:jd.text};if(resume)values[resume.method]=resume.draft;return values;});
  const [url,setUrl] = useState(()=>typeof window!=='undefined'?new URLSearchParams(window.location.search).get('job_url')||'':''); const [file,setFile] = useState<File>();
  const [error,setError] = useState(''); const [busy,setBusy] = useState(false);
- const [extracting,setExtracting]=useState(Boolean(resume)),[extractError,setExtractError]=useState(''),[extractSteps,setExtractSteps]=useState<string[]>([]);
+ const [extracting,setExtracting]=useState(Boolean(resume)),[extractError,setExtractError]=useState('');
  const [extractWait,setExtractWait]=useState('');
  const extractController=useRef<AbortController|null>(null),extractKey=useRef<{body:string;key:string}|null>(resume&&{body:resume.body,key:resume.key});
  const controller = useRef<AbortController | null>(null); const request = useRef(0); const input = useRef<HTMLInputElement>(null);
@@ -107,9 +106,9 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
  async function runExtraction(body:string){
   if(!token||!extractKey.current)return;
   extractController.current?.abort();const abort=new AbortController();extractController.current=abort;
-  setExtracting(true);setExtractError('');setExtractSteps([]);setExtractWait('');
+  setExtracting(true);setExtractError('');setExtractWait('');
   try{
-   await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':extractKey.current.key},body},job=>{setExtractWait(job.status==='waiting_quota'?(job.limit_scope==='user'?'Waiting for the AI service to resume. Extraction continues automatically.':'Waiting for the research service to resume. Extraction continues automatically.'):'');setExtractSteps(previous=>[...new Set([...previous,...(job.activities||[])])]);});
+   await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':extractKey.current.key},body},job=>{setExtractWait(job.status==='waiting_quota'?(job.limit_scope==='user'?'Waiting for the AI service to resume. Extraction continues automatically.':'Waiting for the research service to resume. Extraction continues automatically.'):'');});
    if(abort.signal.aborted)return;
    forgetExtraction();chooseJD(null);router.push('/career-goal/chat?source=jd');
   }catch(cause){if(!abort.signal.aborted){forgetExtraction();setExtractError(errorText(cause,'Could not extract a career goal from this description.'));}}
@@ -117,21 +116,13 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
  }
  function clear(){if(hasWork&&!window.confirm('Clear this temporary input and preview?'))return;request.current++;controller.current?.abort();setBusy(false);setError('');setDrafts(p=>({...p,[method]:{text:''}}));if(method==='url')setUrl('');if(method==='document'){setFile(undefined);if(input.current)input.current.value='';}}
  if(extracting){
-  const steps:ProcessingStep[]=[
-   {label:'Read the job description',state:'now',note:extractWait?'Waiting to resume':'Extracting your career goal'},
-   {label:'Listing the skills',state:'next'},
-   {label:'Researching the role',state:'next'},
-   {label:'Preparing your summary',state:'next'},
-  ];
   return <section className="page on goal-overview career-briefing" aria-busy="true">
    <section className="briefing-target goal-header" aria-label="Your target role">
     <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>Working out your career goal</h1></div>
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>changeMethod(method)}>← Career Goal</button></div>
    </section>
-   <ProcessingCard title="Skills needed" intro="Pip is working out what this role needs." progressLabel="Reading the job description" steps={steps}
-    footer={<p>{extractWait?`${extractWait} You can leave this page in the meantime.`:'You can leave this page. elo keeps working, and your goal conversation will open here when it’s done.'}</p>}>
-    <AgentProgress steps={extractSteps}/>
-   </ProcessingCard>
+   <ProcessingCard title="Skills needed" progressLabel="Reading the job description" percent={stepPercent(['now','next','next','next'])} paused={Boolean(extractWait)}
+    footer={<p>{extractWait?`${extractWait} You can leave this page in the meantime.`:'You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.'}</p>}/>
   </section>;
  }
  return <section className="page on career-goal">
