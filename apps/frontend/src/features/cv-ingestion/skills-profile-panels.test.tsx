@@ -49,7 +49,7 @@ it('previews a non-active CV in the CV panel and evidence while analysis keeps t
  expect(await within(evidence).findByText('Data pipeline intern')).toBeVisible();
  expect(within(evidence).queryByText('Team dashboard')).toBeNull();
  expect(within(panel).getByRole('button',{name:/Switch CV/})).toHaveTextContent('Other.pdfReviewed');
- expect(within(panel).getByText(/You’re previewing this CV\. elo keeps using your active CV/)).toBeVisible();
+ expect(within(panel).getByText(/You’re previewing this CV\. Pip keeps using your active CV/)).toBeVisible();
  expect(screen.getByLabelText('Selected CV')).toHaveTextContent('Active.pdf');
  expect(cvApi.skills).not.toHaveBeenCalledWith('synthetic-token',expect.any(AbortSignal),other.id);
  expect(cvApi.select).not.toHaveBeenCalled();
@@ -59,7 +59,7 @@ it('previews a non-active CV in the CV panel and evidence while analysis keeps t
  expect(within(panel).queryByText(/previewing this CV/)).toBeNull();
 });
 
-it('summarises what elo read: counts, goal coverage, categories, strongest evidence and missing goal skills',async()=>{
+it('summarises what Pip read: counts, goal coverage, categories, strongest evidence and missing goal skills',async()=>{
  const cv=reviewed('read','Read.pdf',{items:[{...other.items[0],id:'role'}],skills:[
   {...other.skills[0],skill_id:'sql',name:'SQL',item_ids:['role'],skill_level:{level:7,status:'rated',rationale:'',source:'cv',evidence:[]}},
   {...other.skills[0],skill_id:'excel',name:'Excel',item_ids:['role'],skill_level:{level:5,status:'rated',rationale:'',source:'cv',evidence:[]}},

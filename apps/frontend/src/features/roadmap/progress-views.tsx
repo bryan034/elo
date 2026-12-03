@@ -13,7 +13,7 @@ export function GapQuestions({ gaps, confirmations, frozen, confirm }: { gaps: P
  const asked = gaps.filter(gap => gap.resolution === 'confirm_experience' && gap.confirmation_question);
  if (!asked.length) return null;
  return <section className="rv-card" aria-labelledby="ask-h">
-  <h2 id="ask-h" className="rv-lab">Questions from elo</h2>
+  <h2 id="ask-h" className="rv-lab">Questions from Pip</h2>
   {asked.map(gap => <fieldset className="rv-question" key={gap.id} disabled={frozen}><legend>{gap.confirmation_question}</legend>
    <div className="rv-chips">{answers.map(([value, label]) => <label key={value} className={`rv-opt${confirmations[gap.id]?.answer === value ? ' on' : ''}`}><input type="radio" className="rv-vh" name={`confirm-${gap.id}`} checked={confirmations[gap.id]?.answer === value} onChange={() => confirm(gap, value)} />{label}</label>)}</div></fieldset>)}
   <p className="rv-note" style={{ marginTop: 12, fontSize: 12 }}>Your answers only affect this plan. To change your saved evidence, update your Skills Profile.</p>
@@ -33,7 +33,7 @@ function OutcomeForm({ milestone, frozen, record }: { milestone: PlanMilestone; 
 
 function Checkpoints({ milestone, context, readOnly }: { milestone: PlanMilestone; context: ViewContext; readOnly: boolean }) {
  const items = milestone.checkpoints || []; const { today, actions, frozen } = context;
- if (!items.length) return <p className="rv-note" style={{ marginTop: 6 }}>This plan was made before checkpoints. They’ll appear when elo next updates your roadmap.</p>;
+ if (!items.length) return <p className="rv-note" style={{ marginTop: 6 }}>This plan was made before checkpoints. They’ll appear when Pip next updates your roadmap.</p>;
  const next = items.find(item => !item.reached_at);
  return <ol className="rv-cps">{items.map((item, index) => <li key={item.key} className={`rv-cp${item === next ? ' next' : ''}`}>
   <button type="button" className="rv-cp-tick" aria-pressed={!!item.reached_at} aria-label={`${item.reached_at ? 'Mark not reached' : 'Mark reached'}: ${item.title}`} disabled={frozen || readOnly} onClick={() => actions.reachCheckpoint(milestone, item.key, !item.reached_at)}><i>{item.reached_at && <Tick size={11} />}</i></button>

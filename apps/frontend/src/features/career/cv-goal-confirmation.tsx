@@ -31,7 +31,7 @@ export function CvGoalConfirmationCard({goal,selectionVersion,token,onReload,onC
  useEffect(()=>{onConfirmationChange?.(confirmed);},[confirmed,onConfirmationChange]);
  return <section className="goal-confirmation" aria-label="Goal confirmation for CV review" aria-busy={loading||saving}>
   <h2>{confirmed?'Goal confirmed':'Use this goal in your CV review?'}</h2>
-  <p className="small">Confirming lets elo focus CV questions on this role. You’ll be asked again if the goal changes.</p>
+  <p className="small">Confirming lets Pip focus CV questions on this role. You’ll be asked again if the goal changes.</p>
   {loading&&<p role="status">Checking your confirmation…</p>}
   {stale&&<p role="alert">Your saved goal changed. Reload it to review the current requirements before confirming.</p>}
   {!stale&&state?.reason&&<p className="notice">{state.reason}</p>}

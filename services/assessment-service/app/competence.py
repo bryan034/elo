@@ -49,10 +49,10 @@ def level_kept(level,proposed):
 
 def level_change(level,proposed,records):
     if level==cv_level([r for r in usable_records(records) if r.get('reviewed') is True]):
-        return f'Your CV review rated this skill {level:g}/10, so elo kept that level.'
+        return f'Your CV review rated this skill {level:g}/10, so Pip kept that level.'
     if proposed is None:
-        return f'elo set level {level:g}/10 from how you used this skill.'
-    return f'elo set level {level:g}/10, the most this evidence supports.'
+        return f'Pip set level {level:g}/10 from how you used this skill.'
+    return f'Pip set level {level:g}/10, the most this evidence supports.'
 
 
 def next_message(level,message,proposed):

@@ -243,7 +243,7 @@ export function MonthView({ context, day }: { context: ViewContext; day: string 
        </div>; })}</div>
      </div>; })}
    </div></div>
-   <p className="rv-note" style={{ marginTop: 12 }}>Choose a day to open it in Today, or a task to see its details. elo dates sessions one week ahead, so later weeks show your study time until they’re planned.</p>
+   <p className="rv-note" style={{ marginTop: 12 }}>Choose a day to open it in Today, or a task to see its details. Pip dates sessions one week ahead, so later weeks show your study time until they’re planned.</p>
   </section>
   <aside className="rv-rail" style={{ maxWidth: 360 }} aria-label={`Details and ${monthName(day)} summary`}>
    {session && <TaskDetails key={session.id} session={session} context={context} onClose={() => setSelected(null)} />}

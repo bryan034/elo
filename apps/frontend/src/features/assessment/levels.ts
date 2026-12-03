@@ -13,6 +13,12 @@ export function levelStatus(level: number | null | undefined, target: number | n
 export const formatLevel = (value: number) => String(Math.round(value * 100) / 100);
 export const levelText = (level: number | null | undefined, target: number | null | undefined) => level == null ? (target == null ? 'Not rated' : `Not rated / ${formatLevel(target)}`) : `${formatLevel(level)} / ${formatLevel(target ?? 10)}`;
 
+export function ratingExplanation(text: string) {
+ return text.replace(/^elo (?=(?:estimates|set) level )/, 'Pip ')
+  .replace(/(?<=\. )elo (?=set level )/, 'Pip ')
+  .replace(', so elo kept that level.', ', so Pip kept that level.');
+}
+
 const fold = (value: string) => value.trim().toLowerCase();
 export function namesSkill(skills: { name: string; canonical_skill_id?: string | null }[], skill: { name: string; canonicalId?: string | null }) {
  return skills.some(item => (skill.canonicalId && item.canonical_skill_id === skill.canonicalId) || fold(item.name) === fold(skill.name));

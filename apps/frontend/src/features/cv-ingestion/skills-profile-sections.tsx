@@ -42,10 +42,10 @@ export function CvReadPanel({ cv, picker, previewing, activeCvId, goalSkills, ou
  const sources = rated.map(skill => sourceOf(skill.item_ids));
  return <section className="ws-panel ws-cvpanel" aria-label="Your CV">
   <p className="ws-section-eyebrow">02 · Your CV</p>
-  <h2>What elo read</h2>
+  <h2>What Pip read</h2>
   {picker}
-  {previewing && cv !== undefined && <p className="ws-cvnote" role="status">{activeCvId ? 'You’re previewing this CV. elo keeps using your active CV for your skills and analysis until you make this one active.' : 'This CV isn’t active yet. Make it active to use it for your skills and analysis.'}</p>}
-  {cv === null ? <p className="ws-sub" role="status">Loading this CV…</p> : !cv ? <p className="ws-sub">Upload a CV and elo lists your skills and the experience behind each one. Or tell elo about your skills through chat.</p>
+  {previewing && cv !== undefined && <p className="ws-cvnote" role="status">{activeCvId ? 'You’re previewing this CV. Pip keeps using your active CV for your skills and analysis until you make this one active.' : 'This CV isn’t active yet. Make it active to use it for your skills and analysis.'}</p>}
+  {cv === null ? <p className="ws-sub" role="status">Loading this CV…</p> : !cv ? <p className="ws-sub">Upload a CV and Pip lists your skills and the experience behind each one. Or tell Pip about your skills through chat.</p>
    : cv.status !== 'ready' ? <p className="ws-sub">{cv.status === 'failed' ? 'Processing failed. View its processing status to retry.' : 'This CV is still processing. View its processing status to see progress.'}</p>
    : <>
     <dl className="ws-cvstats">

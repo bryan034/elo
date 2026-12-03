@@ -249,7 +249,7 @@ function SaveLinkForm({onSubmit,onCancel}:{onSubmit:(link:JobLink)=>Promise<void
   <label>Employer<input required maxLength={120} value={link.company} onChange={event=>change({company:event.target.value})}/></label>
   <label>Location (optional)<input maxLength={120} value={link.location} onChange={event=>change({location:event.target.value})}/></label>
   <label>Job type<select value={link.job_type} onChange={event=>change({job_type:event.target.value as JobType})}>{Object.entries(JOB_TYPES).map(([value,name])=><option key={value} value={value}>{name}</option>)}</select></label>
-  <p className="small">Elo saves these details and doesn&rsquo;t open the link, so add the title and employer yourself.</p>
+  <p className="small">The link is saved as a reference. Enter the job title and employer yourself.</p>
   {error&&<p className="small" role="alert">{error}</p>}
   <div className="job-link-actions"><button className="btn pri" disabled={busy}>{busy?'Saving…':'Save job'}</button><button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>Cancel</button></div>
  </form>;

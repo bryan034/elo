@@ -160,7 +160,7 @@ def test_described_project_use_is_level_three_even_if_the_model_leaves_it_unknow
     [skill]=validate_skill_batch(output,profile_skills(evidence),set(),evidence)
     assert skill['competence_score']==3
     assert skill['evidence_refs']==['cv:p:claim:0']
-    assert skill['explanation']=='elo set level 3/10 from how you used this skill.'
+    assert skill['explanation']=='Pip set level 3/10 from how you used this skill.'
 
 
 @pytest.mark.parametrize('reviewed', [True, False])
@@ -170,7 +170,7 @@ def test_a_skill_that_is_only_listed_is_capped_whether_or_not_the_review_is_fini
     output = SkillBatch(skills=[judgement('s1', competence_score=6, evidence_refs=['cv:s:claim:0'])])
     [skill] = validate_skill_batch(output, profile_skills(evidence), set(), evidence)
     assert skill['competence_score'] == 3 and skill['evidence_refs'] == ['cv:s:claim:0']
-    assert skill['explanation'] == 'elo set level 3/10, the most this evidence supports.'
+    assert skill['explanation'] == 'Pip set level 3/10, the most this evidence supports.'
 
 
 def test_reviewed_cv_level_is_reused_even_when_goal_model_omits_it():
@@ -330,7 +330,7 @@ def test_a_level_check_is_saved_in_that_skills_conversation():
     judged = client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H).json()['skill']
     assert _history(client, 'Python') == [('elo', judged['explanation'], None, {'before': saved['competence_score'], 'after': judged['competence_score']})]
     assert _chat(client, 'Python', 'Thanks.').status_code == 200
-    assert model.chats[0]['conversation'][0]['text'].startswith('elo re-judged this skill with what the person said: level ')
+    assert model.chats[0]['conversation'][0]['text'].startswith('Pip re-judged this skill with what the person said: level ')
 
 
 def test_a_conversation_keeps_the_newest_turns_and_sends_the_model_a_bounded_window():

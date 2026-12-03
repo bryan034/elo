@@ -420,14 +420,14 @@ class InterviewHarness:
                     or memory['coverage'].get(target, {}).get('status') != 'deferred'):
                 raise Conflict('Only a skipped topic can be reviewed again.')
             if not any(option['open_fields'] for option in question_options(items[target], memory)):
-                raise Conflict('elo has no questions left for this topic. Your CV is used as written for it.')
+                raise Conflict('Pip has no questions left for this topic. Your CV is used as written for it.')
             document = await run_in_threadpool(self.service.cv.reopen_topic_skips, account['id'], document['_id'], target,
                 key(route['id'] + ':reopen:' + target))
             items = {i['id']: i for i in effective_items(document) if not i['removed']}
             memory['attempts'] = {k: v for k, v in memory.get('attempts', {}).items() if not k.startswith(target + ':')}
             memory['questions'] = [{**q, 'skipped': False} if q['item_id'] == target else q for q in memory.get('questions', [])]
             if not any(option['open_fields'] for option in question_options(items[target], memory)):
-                raise Conflict('elo has no questions left for this topic. Your CV is used as written for it.')
+                raise Conflict('Pip has no questions left for this topic. Your CV is used as written for it.')
             memory['deferred_topics'].pop(target)
             memory['coverage'].pop(target)
             memory.update(status='reviewing', focus_item_id=target)

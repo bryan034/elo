@@ -16,7 +16,7 @@ const ORIGIN: Record<Origin, { label: string; fallback: string }> = {
  cv: { label: 'In your CV', fallback: 'Confirmed in your review.' },
  add: { label: 'Added in review', fallback: 'Added from your answers.' },
  rem: { label: 'Removed in review', fallback: 'Removed after your answers.' },
- skip: { label: 'From a skipped topic', fallback: 'Not reviewed. You skipped this topic, so elo uses your CV as written.' },
+ skip: { label: 'From a skipped topic', fallback: 'Not reviewed. You skipped this topic, so Pip uses your CV as written.' },
 };
 const ORIGIN_ORDER: Origin[] = ['cv', 'add', 'rem', 'skip'];
 const ORIGIN_HINT: Record<Origin, string> = {
@@ -79,12 +79,12 @@ export function ExtractedResults({ cv, skillLevels, onBack, children }: { cv: Cv
  return <div className="results">
   <header className="results-head">
    <button type="button" className="results-back" onClick={onBack}><Icon name="chevronLeft"/>Skills Profile</button>
-   <div className="ptitle-heading"><h1 tabIndex={-1}>Extracted results</h1><InfoTip label="About Extracted results">What elo read from your CV, shown next to what changed in your review. Read only.</InfoTip></div>
-   <p className="results-lead"><strong>{title}</strong>, uploaded {longDate(cv.created_at)}. elo read <strong>{fromCv} skills</strong> from <strong>{experiences.length} experiences</strong>.{(added || removed) ? <> Your review added {added} and removed {removed}.</> : null}</p>
+   <div className="ptitle-heading"><h1 tabIndex={-1}>Extracted results</h1><InfoTip label="About Extracted results">What Pip read from your CV, shown next to what changed in your review. Read only.</InfoTip></div>
+   <p className="results-lead"><strong>{title}</strong>, uploaded {longDate(cv.created_at)}. Pip read <strong>{fromCv} skills</strong> from <strong>{experiences.length} experiences</strong>.{(added || removed) ? <> Your review added {added} and removed {removed}.</> : null}</p>
   </header>
   {children}
   <section className="card results-strip" aria-label="Review status">
-   <Icon name="doc"/><h2>What elo read from your CV</h2><span className="results-readonly">Read only</span>
+   <Icon name="doc"/><h2>What Pip read from your CV</h2><span className="results-readonly">Read only</span>
    <span className="results-strip-meta">{answered} {answered === 1 ? 'question' : 'questions'} answered, {skippedCount} skipped</span>
   </section>
   <div className="results-body">

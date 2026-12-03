@@ -190,7 +190,7 @@ describe('single career conversation',()=>{
   await screen.findByText(/Hi, I’m Pip, your career coach/);
   const composer = screen.getByRole('textbox', {name:'Message Pip'});
   await waitFor(() => expect(composer).toBeEnabled());
-  fireEvent.click(screen.getByRole('checkbox', {name:/Allow elo/}));
+  fireEvent.click(screen.getByRole('checkbox', {name:/Allow Pip/}));
   fireEvent.change(composer, {target: {value: 'I enjoy data'}});
   await waitFor(() => expect(screen.getByRole('button', {name: 'Send message'})).toBeEnabled());
   fireEvent.click(screen.getByRole('button', {name: 'Send message'}));

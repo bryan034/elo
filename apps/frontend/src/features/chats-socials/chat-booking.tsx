@@ -13,7 +13,7 @@ export function ReportChat({ booking, token, close, saved }: { booking: ChatBook
    if (reason.trim()) void command.run({ reason: reason.trim() }, saved);
   }}>
    <label>What happened?<textarea required maxLength={2000} rows={4} value={reason} disabled={command.busy} onChange={event => setReason(event.target.value)}/></label>
-   <p className="small">elo’s team will review your report.</p>
+   <p className="small">Our team will review your report.</p>
    {command.error && <p role="alert" className="socials-error">{command.error}</p>}
    <button className="btn pri" disabled={command.busy || !reason.trim()}>{command.busy ? 'Sending report…' : 'Send report'}</button>
   </form>

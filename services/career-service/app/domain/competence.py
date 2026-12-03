@@ -145,7 +145,7 @@ def target_for(skill, research=None, goal=None):
     if ceiling and level>ceiling: level,bound=ceiling,f'The job description asks only for basic understanding ({ceiling}).'
     reason=_fit(rating.rationale,600) if rating else None
     facts=[f for f in (_plain_reason(r) for r in reasons) if f!='role']
-    weighed='elo weighed it from '+(f"the role: {'; '.join(facts)}." if facts else 'the role.')
+    weighed='Pip weighed it from '+(f"the role: {'; '.join(facts)}." if facts else 'the role.')
     summary=f'{reason} {weighed}' if reason else f'Research hasn’t rated this skill yet, so {weighed}'
     explanation=_fit(f'{bound} {summary}' if bound else summary, 600)
     demand=getattr(rating,'employer_demand',None) if rating else None

@@ -28,7 +28,7 @@ it('starts with an upload-first screen and a chat alternative without opening ch
  expect(screen.getByLabelText('CV document')).toBeEnabled();
  expect(screen.getByRole('button',{name:'Add skills by chat'})).toBeEnabled();
  expect(screen.getByRole('heading',{name:'What happens next'})).toBeVisible();
- expect(screen.getByText(/Until you add a CV, elo can’t generate a roadmap/)).toBeVisible();
+ expect(screen.getByText(/Until you add a CV, Pip can’t generate a roadmap/)).toBeVisible();
  expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
  expect(cvApi.openConversation).not.toHaveBeenCalled();
  expect(cvApi.sendMessage).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ it('reports what the review changed and shows the review note in the skill panel
  } : emptySkillList);
  render(<ResumePreview/>);
  const banner=await screen.findByRole('region',{name:'Your CV review is complete'});
- expect(banner).toHaveTextContent('You answered 21 questions across 8 experiences. From your answers, elo added 3 skills, corrected 2 and removed 1.');
+ expect(banner).toHaveTextContent('You answered 21 questions across 8 experiences. From your answers, Pip added 3 skills, corrected 2 and removed 1.');
  fireEvent.click(await screen.findByRole('button',{name:/^Python/}));
  const panel=screen.getByRole('region',{name:'Chat with Pip about Python'});
  expect(within(panel).getByText(/You wrote the ETL scripts yourself\./)).toBeVisible();

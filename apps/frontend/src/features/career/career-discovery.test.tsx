@@ -63,7 +63,7 @@ it('opens an empty account with the Python introduction and makes no mutation re
 it('starts the single chat only after the user sends a message and never starts research from a message',async()=>{
  configure(()=>({available:true,session:{...base,messages:[...empty.messages,{role:'user',content:'Software engineering, keep it broad'},{role:'assistant',content:'Tell me what interests you about it.'}]}}));
  await open();
- expect(screen.queryByRole('checkbox',{name:/Allow elo/})).toBeNull();
+ expect(screen.queryByRole('checkbox',{name:/Allow Pip/})).toBeNull();
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  send();
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
