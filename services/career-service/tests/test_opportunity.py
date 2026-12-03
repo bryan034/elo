@@ -52,6 +52,10 @@ def completion(lines,urls=None,finish='stop'):
         status='incomplete' if finish=='length' else 'completed',usage={'input_tokens':13500,'output_tokens':1400,'total_tokens':14900}))
 
 
+DEPTH='Explain its concepts and weigh trade-offs when writing reports.'
+EXAMPLES='Window functions [F1]; Query tuning'
+
+
 def asked_fields(body):
     return [f for f in FIELD_GUIDANCE if f'\n{f}: ' in body['instructions']]
 
@@ -64,7 +68,7 @@ def every_field(body):
     """One fact per requested field from two pages, and a tier for every listed skill."""
     facts=[fact(i,f,f'Example interns report **{f.replace("_"," ")}** details.',REVIEWS if f in FIELDS['company_intelligence'] else PAGE)
         for i,f in enumerate(asked_fields(body),1)]
-    return [*facts,*[f'{index} | supporting | F1 | Interviews test this in practice.' for index,_ in asked_skills(body)]]
+    return [*facts,*[f'{index} | {DEPTH} | {EXAMPLES} | supporting | F1 | Interviews test this in practice.' for index,_ in asked_skills(body)]]
 
 
 class Web:
@@ -143,7 +147,7 @@ def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow)
         'total_tokens':14900,'cached_tokens':0,'reasoning_tokens':0,'model_calls':1,'searches':1}
     assert {'searching_interviews','searching_company','preparing_summary','research_complete'}<=set(workspace['activities'])
     record=saved_research(flow,workspace)
-    assert (record['generation']['provider'],record['generation']['model'],record['generation']['prompt_version'])==('openai',MODEL,'opportunity-single-call-v1')
+    assert (record['generation']['provider'],record['generation']['model'],record['generation']['prompt_version'])==('openai',MODEL,'opportunity-single-call-v2')
     assert 'process' not in record and 'skills' not in record
     overview=flow[0].post(BASE+'/summary',headers=headers(),json={'session_id':workspace['session_id'],
         'expected_version':workspace['current']['goal']['version'],'research_id':workspace['research_id']})

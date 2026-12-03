@@ -127,6 +127,24 @@ it('explains a researched target by the employer’s demand, what people report 
  expect(why.getByText('Interviews probe SQL hard, so elo set 8.')).toBeVisible();
  expect(why.getByText('From role research')).toBeVisible();
 });
+it('shows the depth research expects and its named examples, linking only cited ones',()=>{
+ const expectation={depth:'Explain joins and weigh query trade-offs for reporting.',research_id:'0123456789abcdef01234567',written_at:'2026-12-01T00:00:00Z',
+  examples:[{name:'Window functions',source_url:'https://www.example.test/post'},{name:'Query plans',source_url:null},{name:'Indexes',source_url:'javascript:alert(1)'}]};
+ render(<SkillsNeeded skills={[{...sql,expectation}]}/>);
+ fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
+ const card=within(row('SQL'));
+ expect(card.getByText('What the role expects you to understand')).toBeVisible();
+ expect(card.getByText('Explain joins and weigh query trade-offs for reporting.')).toBeVisible();
+ expect(card.getByRole('link',{name:'Window functions ↗'})).toHaveAttribute('href','https://www.example.test/post');
+ expect(card.getByText('Query plans')).toBeVisible();
+ expect(card.getByText('Indexes')).toBeVisible();
+ expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
+});
+it('leaves the expectation out when research has not written one',()=>{
+ render(<SkillsNeeded skills={[{...sql,expectation:null}]}/>);
+ fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
+ expect(within(row('SQL')).queryByText('What the role expects you to understand')).toBeNull();
+});
 it('explains the target and the person’s level when a skill is opened',()=>{
  const skill={...sql,item_id:'sql'};
  const {rerender}=render(<SkillsNeeded skills={[skill]} outcomes={{sql:outcome({demonstrated_score:6,required_score:8,score_explanation:'Wrote reporting queries in one internship.'})}}/>);

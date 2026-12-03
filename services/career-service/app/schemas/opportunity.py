@@ -90,6 +90,20 @@ class SkillLevelExample(Model):
     text:Text
     finding_id:str
 
+ExpectationDepth=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=300)]
+ExampleName=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=80)]
+MIN_EXPECTED_EXAMPLES=2
+MAX_EXPECTED_EXAMPLES=5
+
+class ExpectedExample(Model):
+    name:ExampleName
+    finding_id:str|None=None
+
+class ExpectedDepth(Model):
+    """What the role expects of a skill, written before its tier: the depth of understanding and named examples."""
+    depth:ExpectationDepth
+    examples:list[ExpectedExample]=Field(min_length=MIN_EXPECTED_EXAMPLES,max_length=MAX_EXPECTED_EXAMPLES)
+
 class SkillLevelRating(Model):
     """How central one skill is to the role, judged from research; elo weighs the level from it."""
     skill:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=200)]
@@ -99,6 +113,7 @@ class SkillLevelRating(Model):
     rationale:Text
     # Findings of this report that informed the tier; empty when it rests on the role alone.
     finding_ids:list[str]=Field(default_factory=list,max_length=4)
+    expectation:ExpectedDepth|None=None
 
     @model_validator(mode='before')
     @classmethod

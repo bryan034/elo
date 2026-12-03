@@ -162,6 +162,34 @@
       "title": "DiscoveryEvidence",
       "type": "object"
     },
+    "ExpectationExample": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ExpectationExample",
+      "type": "object"
+    },
     "Generation": {
       "additionalProperties": false,
       "properties": {
@@ -652,6 +680,45 @@
       "title": "SkillChange",
       "type": "object"
     },
+    "SkillExpectation": {
+      "additionalProperties": false,
+      "description": "What public research found the role expects of the skill; the roadmap aims for this depth.",
+      "properties": {
+        "depth": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Depth",
+          "type": "string"
+        },
+        "examples": {
+          "items": {
+            "$ref": "#/$defs/ExpectationExample"
+          },
+          "maxItems": 5,
+          "minItems": 2,
+          "title": "Examples",
+          "type": "array"
+        },
+        "research_id": {
+          "pattern": "^[0-9a-f]{24}$",
+          "title": "Research Id",
+          "type": "string"
+        },
+        "written_at": {
+          "format": "date-time",
+          "title": "Written At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "depth",
+        "examples",
+        "research_id",
+        "written_at"
+      ],
+      "title": "SkillExpectation",
+      "type": "object"
+    },
     "TargetExample": {
       "additionalProperties": false,
       "description": "Something candidates or public sources reported about the skill, with the source that reported it.",
@@ -694,6 +761,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/CompetenceTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expectation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillExpectation"
             },
             {
               "type": "null"

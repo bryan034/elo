@@ -125,12 +125,21 @@ function TargetReasons({target}:{target:NonNullable<ReviewSkill['competence_targ
   <p><b>Why elo rated it {target.level}.</b> {target.rating_reason?.trim()||target.explanation} <small>{TARGET_BASIS[target.basis]}</small></p>
  </>;
 }
+function ExpectedDepth({expectation}:{expectation:NonNullable<ReviewSkill['expectation']>}){
+ return <>
+  <p>{expectation.depth}</p>
+  <ul>{expectation.examples.map((item,index)=>{const link=item.source_url?sourceLink(item.source_url):null;
+   return <li key={index}>{link?<a href={link.url} target="_blank" rel="noopener noreferrer">{item.name} ↗</a>:item.name}</li>;})}</ul>
+ </>;
+}
 function RatingReasons({row}:{row:Row}){
  const {skill,outcome,level,target,status}=row,goal=skill.competence_target;
+ const expectation=skill.expectation?.depth.trim()?skill.expectation:null;
  const targetReason=goal&&target===goal.level&&goal.explanation.trim()?goal:null;
  const levelReason=status!=='unrated'&&level!=null?outcome?.score_explanation?.trim():null;
- if(!targetReason&&!levelReason)return null;
+ if(!expectation&&!targetReason&&!levelReason)return null;
  return <dl className="ws-why">
+  {expectation&&<div><dt>What the role expects you to understand</dt><dd><ExpectedDepth expectation={expectation}/></dd></div>}
   {targetReason&&<div><dt>Why the target is {target} / 10</dt><dd><TargetReasons target={targetReason}/></dd></div>}
   {levelReason&&level!=null&&<div><dt>{row.assessedLevel!=null&&row.assessedLevel!==level?`Assessed at ${formatLevel(row.assessedLevel)} / 10`:`Why you’re at ${formatLevel(level)} / 10`}</dt><dd>{levelReason}</dd></div>}
  </dl>;

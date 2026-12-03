@@ -31,14 +31,15 @@ because it may have been billed. Starting a new run or refresh is the way to ask
 The system message and the parser are in `app/ai/opportunity_contracts.py`. It lists only the
 requested fields and the search topics for the requested categories. The user message holds the
 employer, role, field, location, seniority, employment type, recruitment year and, for a run of all
-five categories, each goal skill's name. It never holds the JD text, the job
-URL, employer wording about a skill, CV data or user text.
+five categories, up to 20 goal skill names (required first, then preferred, then the rest), each
+followed by up to four of its learning-item names in brackets as hints. It never holds the JD text,
+the job URL, employer wording about a skill, learning reasons, CV data or user text.
 
 Native OpenAI web search rejects JSON mode, so the answer is one line per fact or skill:
 
 ```text
 F1 | field | scope | origin | confidence | round | conflict | fact ([site](https://page))
-S1 | tier | F1, F3 | reason
+S1 | depth | example [F1]; example; example | tier | F1, F3 | reason
 ```
 
 - The provider annotates each distinct URL once. A fact counts only when its link equals an
@@ -47,8 +48,13 @@ S1 | tier | F1, F3 | reason
   most 240 characters. An invalid line is dropped and counted without affecting the others.
 - A round is kept only on interview fields, numbered 1–10. A name longer than three words is
   dropped, and one round keeps one name, so new reports never need the round-title model call below.
-- A skill line needs a listed skill, a tier (`core`, `supporting` or `peripheral`) and a reason of
-  at most 300 characters. It cites up to two accepted facts. Other skills count as supporting.
+- A skill line writes the expectation before the tier: a plain-text depth of understanding of at
+  most 300 characters (explain concepts, weigh trade-offs, handle edge cases or know internals; no
+  number) and 2–5 semicolon-separated example names of at most 80 characters. An example ending in
+  an accepted fact such as `[F3]` keeps that fact; any other example has none. The line also needs a
+  listed skill, a tier (`core`, `supporting` or `peripheral`) and a reason of at most 300
+  characters, and cites up to two accepted facts. An invalid line drops only that skill, which then
+  counts as supporting with no expectation.
 - When the answer stops at its length limit, its last line is dropped.
 
 ## Findings and evidence
@@ -77,8 +83,13 @@ keeps at most 20 findings. A refresh adds to the category's saved findings and s
 
 Skill tiers feed competence targets (see
 [the specification](SPECIFICATION.md#role-competence-targets)). `employer_demand` is the goal's
-stored wording for the skill, not model text. Examples and finding IDs come from the cited facts. A
-single-category refresh sends no skills and keeps the saved tiers.
+stored wording for the skill, not model text. Examples and finding IDs come from the cited facts.
+Each rating keeps its `expectation` (depth and example names with the finding they cite). When a
+run finishes for the goal's current target revision, Career writes each expectation into the goal
+skill of the same name with the cited finding's source URL, bumping only that skill's version and
+logging one `research` change (see
+[the specification](SPECIFICATION.md#role-competence-targets)). A single-category refresh sends no
+skills and keeps the saved tiers and expectations.
 
 ## Outcomes and recovery
 
@@ -101,8 +112,8 @@ and one active job per owner, goal and run. A recovery poller resumes due jobs. 
 coordinate identical public contexts across users, while goal access stays owner-scoped. Reports are
 fresh for `OPPORTUNITY_FRESHNESS_HOURS`, or `OPPORTUNITY_INCOMPLETE_HOURS` for categories with missing
 fields or errors. Reusing a fresh report makes no request. The cache policy is
-`opportunity-single-call-v8`, so earlier reports stay readable but are not reused for new research.
-Reports record the search model and prompt version `opportunity-single-call-v1`.
+`opportunity-single-call-v9`, so earlier reports stay readable but are not reused for new research.
+Reports record the search model and prompt version `opportunity-single-call-v2`.
 
 Job metrics hold one stage, `research_search`: prompt, completion, total, cached and reasoning
 tokens, model calls, searches and latency. Activities are fixed public stage IDs. Logs hold no

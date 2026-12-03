@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from bson import ObjectId
 from pymongo import MongoClient
-from app.domain.goal_changes import CHANGE_LOG_LIMIT, revise, same_target, trimmed
+from app.domain.goal_changes import CHANGE_LOG_LIMIT, confirmable, revise, same_target, trimmed, with_research
 from app.repositories.goals import GoalStore, now
 from app.schemas.analysis import CareerGoal, TargetSkill
 
@@ -129,3 +129,79 @@ def test_persisting_a_new_target_keeps_the_goal_id_and_replays_safely(database):
     assert new_target and str(replaced['_id']) == draft.id and replaced['target_revision'] == 2
     again, _ = store.persist_target(replacement, 'jd')
     assert again['version'] == replaced['version'] and database.career_goals.count_documents({'user_id': OWNER}) == 1
+
+
+RESEARCH_ID = str(ObjectId())
+
+
+def expectation(depth='Explain joins and weigh query trade-offs.', examples=('Window functions', 'Query plans')):
+    return {'depth': depth, 'examples': [{'name': name, 'source_url': None} for name in examples], 'research_id': RESEARCH_ID, 'written_at': now()}
+
+
+def researched():
+    saved = with_research(first(), {'sql': expectation()}, now())
+    assert saved is not None
+    return saved
+
+
+def test_research_writes_expectations_by_name_without_a_new_goal_version():
+    saved = first()
+    written = with_research(saved, {' SQL ': expectation(), 'Python': expectation()}, now())
+    assert (written.version, written.target_revision, written.skills[0].version) == (saved.version, saved.target_revision, 2)
+    assert written.skills[0].expectation.depth == 'Explain joins and weigh query trade-offs.'
+    entry = written.changes[-1]
+    assert (entry.kind, entry.source, entry.version, entry.fields) == ('research', 'research', saved.version, [])
+    assert [(c.name, c.change, c.fields, c.from_version, c.to_version) for c in entry.skills] == [('SQL', 'edited', ['expectation'], 1, 2)]
+    assert same_target(written, saved.version)
+
+
+def test_rewriting_the_same_expectation_changes_nothing_and_a_new_one_bumps_the_skill():
+    saved = researched()
+    assert with_research(saved, {'SQL': {**expectation(), 'research_id': str(ObjectId())}}, now()) is None
+    assert with_research(saved, {'SQL': {**expectation(), 'examples': [{'name': 'Only one'}]}}, now()) is None
+    rewritten = with_research(saved, {'SQL': expectation(examples=('CTEs', 'Indexes', 'Joins'))}, now())
+    assert rewritten.skills[0].version == 3 and [e.name for e in rewritten.skills[0].expectation.examples] == ['CTEs', 'Indexes', 'Joins']
+
+
+def test_user_edits_never_count_or_change_the_expectation_and_the_confirmation_ignores_it():
+    saved = researched()
+    assert revise(saved, goal(skills=[skill()]), 'review', now()) == (None, False)
+    assert revise(saved, goal(skills=[skill(expectation=expectation('Forged.'))]), 'chat', now()) == (None, False)
+    refined, new_target = revise(saved, goal(skills=[skill(required_experience_months=6), skill('Python')], location='Singapore'), 'chat', now())
+    assert not new_target and refined.skills[0].expectation == saved.skills[0].expectation and refined.skills[1].expectation is None
+    unresearched = first()
+    assert confirmable(unresearched) == confirmable(with_research(unresearched, {'SQL': expectation()}, now()))
+    replaced, new_target = revise(saved, goal(role='Engineer'), 'review', now())
+    assert new_target and replaced.skills[0].expectation is None
+
+
+def test_recording_research_skips_a_changed_target_and_retries_once_after_a_concurrent_change(database):
+    store = GoalStore(database)
+    store.ensure_indexes()
+    saved, _ = store.persist_target(goal(source_review_id=str(ObjectId()), source_review_version=1), 'jd')
+    goal_id = str(saved['_id'])
+    assert store.record_research(OWNER, goal_id, 2, {'SQL': expectation()}) is None
+    assert store.stored(OWNER).skills[0].expectation is None
+    find = store.goals.find_one
+    calls = []
+    def concurrent(query, *args, **kwargs):
+        row = find(query, *args, **kwargs)
+        if not calls:
+            calls.append(1)
+            store.goals.update_one({'_id': row['_id']}, {'$set': {'location': 'Singapore', 'skills.0.version': 5}})
+        return row
+    store.goals.find_one = concurrent
+    written = store.record_research(OWNER, goal_id, 1, {'SQL': expectation()})
+    store.goals.find_one = find
+    stored = store.stored(OWNER)
+    assert written is not None and stored.version == saved['version'] and stored.location == 'Singapore'
+    assert stored.skills[0].version == 6 and stored.skills[0].expectation.examples[0].name == 'Window functions'
+    assert stored.changes[-1].kind == 'research'
+    assert store.record_research(OWNER, goal_id, 1, {'SQL': expectation()}) is None
+
+
+def test_a_refinement_keeps_the_requirement_reference_when_the_source_item_id_changes():
+    saved = first()
+    changed, _ = revise(saved, goal(skills=[skill(item_id='new-source-id', required_experience_months=24)]), 'chat', now())
+    assert changed.skills[0].item_id == saved.skills[0].item_id
+    assert changed.skills[0].version == 2

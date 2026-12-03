@@ -32,3 +32,9 @@ def test_changes_during_assembly_are_rejected(documents,change):
 def test_missing_goal_does_not_read_research():
     research=Research(None);value=asyncio.run(assessment_input(request(Goals(None),research),'synthetic-owner'))
     assert value['ready'] is False and value['goal'] is None and not research.calls
+def test_goal_carries_its_target_revision_and_skill_versions(documents):
+    data=deepcopy(documents['goal']);data['target_revision']=3;data['skills'][0]['version']=4
+    goal=CareerGoal.model_validate(data)
+    value=asyncio.run(assessment_input(request(Goals(goal),Research(None)),goal.user_id))
+    assert value['goal']['target_revision']==3 and value['goal']['version']==goal.version
+    assert value['goal']['skills'][0]['version']==4 and all(isinstance(s['version'],int) for s in value['goal']['skills'])

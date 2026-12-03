@@ -16,7 +16,7 @@ def same_target(target_revision):
 class OpportunityStore:
     def __init__(self,db,settings):
         db=db.with_options(codec_options=CodecOptions(tz_aware=True));self.db=db;self.rows=db.research_contexts;self.settings=settings
-        self.research=ResearchStore(db);self.research.policy='opportunity-single-call-v8'
+        self.research=ResearchStore(db);self.research.policy='opportunity-single-call-v9'
         self.rows.create_index([('kind',1),('finished',1),('next_attempt_at',1)])
         self.rows.create_index([('owner',1),('goal_id',1),('created_at',-1)])
         self.rows.create_index([('owner',1),('goal_id',1),('run',1)],unique=True,partialFilterExpression={'kind':'opportunity_job','finished':False})

@@ -16,7 +16,7 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 from bson import BSON, ObjectId
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
-from app.schemas.opportunity import OpportunityReport,Finding
+from app.schemas.opportunity import OpportunityReport,Finding,ExpectationDepth,ExampleName,MIN_EXPECTED_EXAMPLES,MAX_EXPECTED_EXAMPLES
 
 OBJECT_ID_LENGTH = 24
 
@@ -172,9 +172,28 @@ class CompetenceTarget(Contract):
     rating_reason: Evidence | None = None
     source_urls: list[SourceUrl] = Field(default_factory=list, max_length=10)
 
+class ExpectationExample(Contract):
+    name: ExampleName
+    source_url: SourceUrl | None = None
+
+class SkillExpectation(Contract):
+    """What public research found the role expects of the skill; the roadmap aims for this depth."""
+    depth: ExpectationDepth
+    examples: list[ExpectationExample] = Field(min_length=MIN_EXPECTED_EXAMPLES, max_length=MAX_EXPECTED_EXAMPLES)
+    research_id: str = Field(pattern=r'^[0-9a-f]{24}$')
+    written_at: datetime
+
+    @field_validator('written_at')
+    @classmethod
+    def aware_written_at(cls, value):
+        if value.tzinfo is None:
+            raise ValueError('Use a timezone-aware timestamp.')
+        return value.replace(microsecond=(value.microsecond // 1000) * 1000)
+
 class TargetSkill(Contract):
     version: Version = 1
     competence_target: CompetenceTarget | None = None
+    expectation: SkillExpectation | None = None
     learning_items: list[LearningItem] = Field(default_factory=list,max_length=12)
     canonical_skill_id: str | None = None
     skill_registry_version: str = MAPPING_VERSION

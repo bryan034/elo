@@ -19,7 +19,7 @@ async def assessment_input(request:Request,account=Depends(owner)):
     research_store=request.app.state.research_store
     record=await thread(research_store.read,account,goal.id,current=True,goal_version=goal.version) if research_store else None
     latest=await thread(goals.current,account)
-    if latest['selection_version']!=first['selection_version'] or latest['goal'].version!=goal.version:
+    if latest['selection_version']!=first['selection_version'] or latest['goal']!=goal:
         raise GoalError('The selected goal changed during input assembly. Reload and retry.')
     data=calibrated_goal(goal,record).model_dump(mode='json',by_alias=True)
     for skill in data['skills']: skill.update(identity(skill['name'],skill['category']))

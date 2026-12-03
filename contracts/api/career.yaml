@@ -4610,6 +4610,33 @@
         ],
         "title": "EvidenceView"
       },
+      "ExpectationExample": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ExpectationExample"
+      },
       "Generation": {
         "properties": {
           "provider": {
@@ -7047,6 +7074,16 @@
               }
             ]
           },
+          "expectation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillExpectation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "learning_items": {
             "items": {
               "$ref": "#/components/schemas/LearningItem"
@@ -7562,6 +7599,45 @@
         "title": "SkillChange",
         "description": "One goal skill a change request added, edited or removed, with its version before and after."
       },
+      "SkillExpectation": {
+        "properties": {
+          "depth": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Depth"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectationExample"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 2,
+            "title": "Examples"
+          },
+          "research_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "title": "Research Id"
+          },
+          "written_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Written At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "depth",
+          "examples",
+          "research_id",
+          "written_at"
+        ],
+        "title": "SkillExpectation",
+        "description": "What public research found the role expects of the skill; the roadmap aims for this depth."
+      },
       "SkillFrequency": {
         "properties": {
           "name": {
@@ -7962,6 +8038,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CompetenceTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillExpectation"
               },
               {
                 "type": "null"

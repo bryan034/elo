@@ -5,14 +5,16 @@ new content, bumps `version` (and `target_revision` for a new target), gives eac
 version and appends one change-log entry.
 """
 import json
+from pydantic import ValidationError
+from app.schemas.analysis import SkillExpectation
 
 TARGET_FIELDS = ('role', 'company', 'field', 'seniority_level', 'employment_type', 'target_type')
 NEW_TARGET_SOURCES = ('jd', 'direction')
-SKILL_DERIVED = {'version', 'competence_target', 'item_id', 'skill_registry_version', 'skill_id', 'correction'}
+SKILL_DERIVED = {'version', 'competence_target', 'expectation', 'item_id', 'skill_registry_version', 'skill_id', 'correction'}
 GOAL_UNTRACKED = {'id', 'user_id', 'version', 'target_revision', 'changes', 'created_at', 'updated_at', 'skills',
                   'schema_version', 'skill_mapping_version', 'generation', 'generation_version', 'readiness',
                   'source_review_id', 'source_review_version', 'exploration_draft_version'}
-RESEARCH_SKILL_FIELDS = {'version'}
+RESEARCH_SKILL_FIELDS = {'version', 'expectation'}
 CHANGE_LOG_LIMIT = 200
 CHANGE_LOG_BYTES = 192 * 1024
 SKILLS_PER_CHANGE = 60
@@ -46,23 +48,30 @@ def is_new_target(previous, goal, source):
     return bool(after and before and _key(after.selected_area) != _key(before.selected_area))
 
 
-def skill_changes(previous, skills):
-    """Each skill with its version, and the skills added, edited or removed against `previous`."""
+def skill_changes(previous, skills, *, keep_expectations=True):
+    """Each skill with its version, and the skills added, edited or removed against `previous`.
+
+    Expectations are written only by research: a continued skill keeps its stored one when
+    `keep_expectations`, and every other skill has none.
+    """
     remaining = list(previous)
     versioned, changes = [], []
     for skill in skills:
         old = _match(skill, remaining)
         if old is None:
-            versioned.append(skill.model_copy(update={'version': 1}))
+            versioned.append(skill.model_copy(update={'version': 1, 'expectation': None}))
             changes.append({'item_id': skill.item_id, 'name': skill.name, 'change': 'added', 'to_version': 1})
             continue
         remaining.remove(old)
+        if keep_expectations and old.item_id:
+            skill = skill.model_copy(update={'item_id': old.item_id})
+        expectation = old.expectation if keep_expectations and _key(old.name) == _key(skill.name) else None
         before, after = _skill_body(old), _skill_body(skill)
         fields = sorted(k for k in after if before.get(k) != after[k])
         if not fields:
-            versioned.append(skill.model_copy(update={'version': old.version}))
+            versioned.append(skill.model_copy(update={'version': old.version, 'expectation': expectation}))
             continue
-        versioned.append(skill.model_copy(update={'version': old.version + 1}))
+        versioned.append(skill.model_copy(update={'version': old.version + 1, 'expectation': expectation}))
         changes.append({'item_id': skill.item_id, 'name': skill.name, 'change': 'edited', 'fields': fields[:30],
                         'from_version': old.version, 'to_version': old.version + 1})
     changes += [{'item_id': old.item_id, 'name': old.name, 'change': 'removed', 'from_version': old.version} for old in remaining]
@@ -91,7 +100,7 @@ def revise(previous, goal, source, at, *, kind=None, force=False):
     Returns the goal to store and whether this change sets a new target.
     """
     new_target = kind == 'new_target' if kind else is_new_target(previous, goal, source)
-    skills, skill_log = skill_changes(previous.skills if previous else [], goal.skills)
+    skills, skill_log = skill_changes(previous.skills if previous else [], goal.skills, keep_expectations=not new_target)
     fields = goal_fields(previous, goal)
     if previous is not None and not new_target and not fields and not skill_log and not force:
         return None, False
@@ -108,6 +117,40 @@ def revise(previous, goal, source, at, *, kind=None, force=False):
     data = {**goal.model_dump(mode='python'), **values}
     data['_id'] = data.pop('id')
     return type(goal).model_validate(data), new_target
+
+
+def _expectation_body(value):
+    return {'depth': value['depth'], 'examples': value['examples']} if value else None
+
+
+def with_research(goal, expectations, at):
+    """`goal` with research-written expectations, matched to its skills by name, or None when none changed.
+
+    Only the skills whose expectation changed get a new version; the goal keeps its version and target.
+    """
+    by_name = {_key(name): value for name, value in expectations.items()}
+    skills, log = [], []
+    for skill in goal.skills:
+        try:
+            value = SkillExpectation.model_validate(by_name[_key(skill.name)])
+        except (KeyError, ValidationError):
+            skills.append(skill)
+            continue
+        old = skill.expectation.model_dump(mode='json') if skill.expectation else None
+        if _expectation_body(old) == _expectation_body(value.model_dump(mode='json')):
+            skills.append(skill)
+            continue
+        skills.append(skill.model_copy(update={'expectation': value, 'version': skill.version + 1}))
+        log.append({'item_id': skill.item_id, 'name': skill.name, 'change': 'edited', 'fields': ['expectation'],
+                    'from_version': skill.version, 'to_version': skill.version + 1})
+    if not log:
+        return None
+    entry = {'version': goal.version, 'target_revision': goal.target_revision, 'at': at, 'kind': 'research', 'source': 'research',
+             'fields': [], 'skills': log[:SKILLS_PER_CHANGE], 'skills_omitted': max(0, len(log) - SKILLS_PER_CHANGE)}
+    data = {**goal.model_dump(mode='python'), 'skills': [s.model_dump(mode='python') for s in skills],
+            'changes': trimmed([*(c.model_dump(mode='python') for c in goal.changes), entry])}
+    data['_id'] = data.pop('id')
+    return type(goal).model_validate(data)
 
 
 def same_target(goal, version):

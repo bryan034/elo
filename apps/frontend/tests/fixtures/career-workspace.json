@@ -31,6 +31,7 @@
         {
           "version": 1,
           "competence_target": null,
+          "expectation": null,
           "learning_items": [],
           "canonical_skill_id": "language.sql",
           "skill_registry_version": "skills-v2",

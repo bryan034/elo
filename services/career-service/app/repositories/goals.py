@@ -14,7 +14,7 @@ from pymongo.errors import DuplicateKeyError
 from pydantic import ValidationError
 from app.schemas.analysis import CareerGoal, mongo_document, goal_skill_groups
 from app.schemas.goals import GoalDraft
-from app.domain.goal_changes import revise
+from app.domain.goal_changes import revise, with_research
 from elo_shared.skills import MAPPING_VERSION
 from elo_shared.plans import singapore_month
 
@@ -207,7 +207,9 @@ class GoalStore:
 
         Returns (None, False) when `goal` is the content the stored goal already holds.
         """
-        previous = self.stored(goal.user_id)
+        return self.revised(self.stored(goal.user_id), goal, source, kind)
+
+    def revised(self, previous, goal, source, kind):
         if previous and previous.source_review_id and (previous.source_review_id, previous.source_review_version) == (goal.source_review_id, goal.source_review_version):
             return None, False
         return revise(previous, goal, source, now(), kind=kind)
@@ -218,19 +220,26 @@ class GoalStore:
         The stored goal keeps its id and is replaced under a version check; the account's first goal
         takes the id of the draft it came from. Replaying an applied draft returns the stored goal.
         """
-        previous = self.stored(goal.user_id)
-        revised, new_target = self.merged(goal, source, kind=kind)
-        if revised is None:
-            return mongo_document(previous), False
-        payload = {**mongo_document(revised), 'record_type': 'goal'}
-        if previous:
-            result = self.goals.replace_one({'_id': ObjectId(previous.id), 'user_id': goal.user_id, 'version': previous.version}, payload)
-            if not result.matched_count:
-                latest = self.stored(goal.user_id)
-                if not latest or (latest.source_review_id, latest.source_review_version) != (goal.source_review_id, goal.source_review_version):
-                    raise GoalError('Your career goal changed while saving. Reload before retrying.')
-                return mongo_document(latest), new_target
-            return payload, new_target
+        for _ in range(2):
+            row = self.goals.find_one({'user_id': goal.user_id, 'record_type': 'goal'})
+            previous = load_goal(row) if row else None
+            revised, new_target = self.revised(previous, goal, source, kind)
+            if revised is None:
+                return mongo_document(previous), False
+            payload = {**mongo_document(revised), 'record_type': 'goal'}
+            if not previous:
+                break
+            result = self.goals.replace_one({'_id': row['_id'], 'user_id': goal.user_id,
+                                             'version': previous.version, 'skills': row['skills']}, payload)
+            if result.matched_count:
+                return payload, new_target
+            latest = self.stored(goal.user_id)
+            if not latest or latest.version != previous.version:
+                if latest and (latest.source_review_id, latest.source_review_version) == (goal.source_review_id, goal.source_review_version):
+                    return mongo_document(latest), new_target
+                raise GoalError('Your career goal changed while saving. Reload before retrying.')
+        else:
+            raise GoalError('Your career goal changed while saving. Reload before retrying.')
         draft = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
         if draft:
             payload.update({k: draft[k] for k in ('source_hash', 'receipts') if k in draft})
@@ -327,6 +336,28 @@ class GoalStore:
             for collection in ('career_checkpoints', 'career_checkpoint_writes'):
                 self.db[collection].delete_many(threads)
             rows.delete_one({'_id': row['_id'], 'owner': owner, 'kind': 'career_discovery'})
+
+    def record_research(self, owner, goal_id, target_revision, expectations):
+        """Write research expectations into the goal when it still has the researched target; returns the stored goal or None.
+
+        The goal version stays, so a concurrent user change wins the compare-and-swap and research retries once on top of it.
+        """
+        for _ in range(2):
+            row = self.goals.find_one({'_id': ObjectId(goal_id), 'user_id': owner, 'record_type': 'goal'})
+            if not row:
+                return None
+            goal = load_goal(row)
+            if goal.target_revision != target_revision:
+                return None
+            revised = with_research(goal, expectations, now())
+            if revised is None:
+                return None
+            payload = mongo_document(revised)
+            written = self.goals.update_one({'_id': row['_id'], 'user_id': owner, 'version': goal.version, 'skills': row['skills']},
+                                            {'$set': {'skills': payload['skills'], 'changes': payload['changes']}})
+            if written.matched_count:
+                return revised
+        return None
 
     def goal_version(self, owner, identifier):
         row = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner}, {'version': 1})

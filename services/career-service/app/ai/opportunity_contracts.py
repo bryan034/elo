@@ -2,12 +2,14 @@
 import re
 from typing import Annotated,Literal
 from pydantic import Field,StringConstraints,ValidationError
-from app.schemas.opportunity import CATEGORIES,FIELDS,MAX_ROUNDS,TIERS,Model,RoundName,Scope,Tier,plain_text,tidy_bold
+from app.schemas.opportunity import CATEGORIES,FIELDS,MAX_EXPECTED_EXAMPLES,MAX_ROUNDS,MIN_EXPECTED_EXAMPLES,TIERS,ExampleName,ExpectationDepth,Model,RoundName,Scope,Tier,plain_text,tidy_bold
 from app.schemas.round_titles import TITLE_WORDS
 
-PROMPT_VERSION='opportunity-single-call-v1'
-RATING_COLUMNS=4
+PROMPT_VERSION='opportunity-single-call-v2'
+RATING_COLUMNS=6
 MAX_CITED_FACTS=2
+MAX_HINTS=4
+EXAMPLE_FACT=re.compile(r'\s*\[F?(\d{1,3})\]\s*$')
 
 FIELD_GUIDANCE={
  'recruitment_stages':'every screen, test and interview in order',
@@ -61,7 +63,11 @@ End every fact line with the citation of its one supporting page. Give up to 3 l
 SKILL_INSTRUCTIONS='''
 
 After the facts, write one line per listed skill, starting with its S number:
-S number | tier | fact numbers or - | reason
+S number | depth | example; example; example | tier | fact numbers or - | reason
+Write the depth and the examples first, then choose the tier from what they expect.
+depth: what this role expects someone to understand about the skill, in at most 40 plain words and no numbers or levels. Say whether they must explain its concepts, weigh its trade-offs, handle its edge cases or know its internals, and for what work.
+examples: 2 to 5 named things the role expects someone to do or know with the skill, each at most 10 words, separated by semicolons. End an example with the one fact that reports it, such as [F3]; leave it without a fact when none does.
+hints: topics in brackets after a skill name come from the job's learning plan. Use them only as ideas for examples, never as facts.
 tier: how central the skill is to this role, compared with the other listed skills.
 core: the role is defined by it; the work, screening or interviews centre on it.
 supporting: used regularly in the role, but not what the role is hired for.
@@ -85,8 +91,15 @@ class Fact(Model):
     title:str|None=None
 
 
+class RatedExample(Model):
+    name:ExampleName
+    fact:int|None=None
+
+
 class Rating(Model):
     skill:str
+    depth:ExpectationDepth
+    examples:list[RatedExample]=Field(min_length=MIN_EXPECTED_EXAMPLES,max_length=MAX_EXPECTED_EXAMPLES)
     tier:Tier
     facts:list[int]
     rationale:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=300)]
@@ -117,7 +130,10 @@ def research_question(public,year,skills):
     rows=[f'{label}: {line(public[key])}' for key,label in labels.items() if public.get(key)]
     rows.append(f'recruitment year: {year}')
     if skills:rows.append('skills:')
-    return '\n'.join([*rows,*(f"S{i} {line(s['name'])}" for i,s in enumerate(skills,1))])
+    def skill(index,value):
+        hints=[line(h) for h in value.get('hints') or []][:MAX_HINTS]
+        return f"S{index} {line(value['name'])}"+(f" ({'; '.join(hints)})" if hints else '')
+    return '\n'.join([*rows,*(skill(i,s) for i,s in enumerate(skills,1))])
 
 
 def parse_round(text,field):
@@ -139,14 +155,26 @@ def parse_fact(columns,line,fields):
     except ValidationError:return None
 
 
+def parse_examples(text,known):
+    """Semicolon-separated example names; one ending in [F3] keeps that fact when it was accepted."""
+    examples=[]
+    for part in filter(None,(p.strip() for p in text.split(';'))):
+        match=EXAMPLE_FACT.search(part)
+        fact=int(match[1]) if match else None
+        examples.append({'name':' '.join(plain_text(part[:match.start()] if match else part).split()),'fact':fact if fact in known else None})
+    return examples
+
+
 def parse_rating(columns,skills,known):
     if len(columns)!=RATING_COLUMNS:return None
-    tier=columns[1].casefold()
-    if tier not in TIERS:return None
+    _,depth,examples,tier,facts,reason=columns
+    tier=tier.casefold()
+    if tier not in TIERS or depth in ('','-'):return None
     index=int(columns[0][1:])
     if not 1<=index<=len(skills):return None
-    cited=[n for n in dict.fromkeys(int(n) for n in re.findall(r'\d{1,3}',columns[2])) if n in known]
-    try:return Rating(skill=skills[index-1],tier=tier,facts=cited[:MAX_CITED_FACTS],rationale=plain_text(columns[3]))
+    cited=[n for n in dict.fromkeys(int(n) for n in re.findall(r'\d{1,3}',facts)) if n in known]
+    try:return Rating(skill=skills[index-1],depth=' '.join(plain_text(depth).split()),examples=parse_examples(examples,known),
+        tier=tier,facts=cited[:MAX_CITED_FACTS],rationale=plain_text(reason))
     except ValidationError:return None
 
 
