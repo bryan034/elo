@@ -1,7 +1,7 @@
 """Public, claim-level opportunity intelligence; private target links live outside reports."""
 import re
 from datetime import datetime
-from typing import Annotated,Literal
+from typing import Annotated,Literal,get_args
 from pydantic import BaseModel,ConfigDict,Field,StringConstraints,model_validator
 
 MAX_BOLD_SPANS = 3
@@ -30,6 +30,8 @@ MAX_ROUNDS=10
 Confidence=Literal['high','medium','low','insufficient_evidence']
 EvidenceType=Literal['official','candidate_reported','third_party','inferred']
 Scope=Literal['exact','related_role','related_location','related_employment','general']
+Tier=Literal['core','supporting','peripheral']
+TIERS=get_args(Tier)
 Category=Literal['interview_intelligence','internship_insights','career_progression','conversion_outcomes','company_intelligence']
 CATEGORIES=('interview_intelligence','internship_insights','career_progression','conversion_outcomes','company_intelligence')
 FIELDS={
@@ -89,14 +91,20 @@ class SkillLevelExample(Model):
     finding_id:str
 
 class SkillLevelRating(Model):
-    """The level a role needs in one skill on elo's shared 1-10 understanding scale, rated from research."""
+    """How central one skill is to the role, judged from research; elo weighs the level from it."""
     skill:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=200)]
-    level:int=Field(ge=1,le=10,strict=True)
+    tier:Tier='supporting'
     employer_demand:Text|None=None
     reported_examples:list[SkillLevelExample]=Field(default_factory=list,max_length=2)
     rationale:Text
-    # Findings of this report that informed the level; empty when it rests on the role alone.
+    # Findings of this report that informed the tier; empty when it rests on the role alone.
     finding_ids:list[str]=Field(default_factory=list,max_length=4)
+
+    @model_validator(mode='before')
+    @classmethod
+    def drop_rated_level(cls,value):
+        """Ignore a stored model-picked `level`; only the tier feeds the target."""
+        return {k:v for k,v in value.items() if k!='level'} if isinstance(value,dict) else value
 
 class OpportunityReport(Model):
     schema_version:Literal[2]=2
