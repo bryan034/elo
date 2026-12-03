@@ -13,7 +13,6 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
   const url = new URL(route.request().url());
   if(url.pathname.startsWith('/api/v1/assessments/')) return route.fulfill({json:{version:0,stale:false,ready:false,model_available:true,result:null,operation:null,issues:[]}});
   if (url.pathname.includes('/cv/conversations')) return route.fallback();
-  if (url.pathname === '/api/v1/career/discoveries') return route.fulfill({json:{items:[],next_cursor:null}});
     if (url.pathname.endsWith('/auth/session')) return route.fulfill({json:{id:'synthetic',name:'Synthetic',provider:'local_test',onboarding_complete:false}});
     if (url.pathname.endsWith('/auth/logout')) return route.fulfill({json:{ok:true}}); apiCalls.push(url.pathname);
   if(url.pathname.endsWith('/cv/policy'))return route.fulfill({json:policy});

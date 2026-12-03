@@ -4,7 +4,7 @@ Career owns transient job inputs, the account's canonical goal and guided chat, 
 
 Free accounts can set one career goal per Singapore calendar month. They can refine and research their existing goal between resets. Deleting the current goal leaves that month's allowance used. Admission returns HTTP 429 with `career_monthly_allowance` when the allowance is used. Premium accounts can replace their goal at any time.
 
-Saving a new goal by any path (JD intake, direction, discovery publication) deletes every other discovery chat saved before it, with its LangGraph checkpoints, for every plan. The discovery that produced the goal stays. Its activation writes `discovery_cleanup` with the goal; the deletion runs right after and again on replay, and the discovery sweeper cancels research whose chat is gone. A deleted chat returns 404, and the discovery page falls back to the new-chat entry.
+Saving a new goal by any path (JD intake, direction, discovery research) deletes every other discovery chat saved before it, with its LangGraph checkpoints, for every plan. The discovery that produced the goal stays. Its activation writes `discovery_cleanup` with the goal; the deletion runs right after and again on replay, and the discovery sweeper cancels research whose chat is gone. A deleted chat returns 404, and the discovery page falls back to the new-chat entry.
 
 Research also rates each goal skill’s required competence on the shared 1–10 scale (understanding of the subject: 1–3 basic, 4–6 moderate, 7–8 good, 9–10 expert). Ratings come from the same request as the findings and keep their finding references; stated employer expectations are a floor. A skill without a rating keeps its description-based target.
 
@@ -85,7 +85,7 @@ Career's CV transport/projection intake is bounded at **512 KiB**, separately fr
 
 ## Discovery and public research — J08 / J10 / J12 / J13
 
-`/api/v1/career/discoveries` provides conversational direction setting without requiring a CV. A clear direction automatically starts research; ambiguous directions receive a focused question. Bounded conversation context supports follow-up chat during research. Reviewed requirements still need explicit confirmation before publication through the same canonical goal store. See [CAREER_DISCOVERY.md](CAREER_DISCOVERY.md) for exact session/message/research routes and models.
+`/api/v1/career/discoveries` provides conversational direction setting without requiring a CV, in one chat per account. Once seven topics (including where to work) are covered, it suggests exactly three directions; the user chooses one or asks for three more, and only then does research run. Each chosen place is searched separately and pooled. The result saves automatically through the same canonical goal store, replacing any current goal. Start over deletes the chat and the current goal. See [CAREER_DISCOVERY.md](CAREER_DISCOVERY.md) for exact routes and models.
 
 `GET` / `POST /api/v1/career/goals/{id}/opportunity-research` read/start/reuse/refresh owner-linked public research, with independently saved category outcomes. Interviews, internship experience, career progression/conversion salary, historical conversion rates and culture retain citations, uncertainty and missing fields. Progress is compact and evidence loads on demand. See [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md) and [ANALYSIS_CONTRACTS.md](ANALYSIS_CONTRACTS.md) for the single research request, models and version/quota recovery.
 
@@ -208,12 +208,17 @@ and [application setup](../../docs/setup.md). Skill-gap comparisons belong to [A
 
 ## Career discovery — conversational targets
 
-`POST /api/v1/career/discoveries`, `GET /api/v1/career/discoveries/current`, and owned
-`/discoveries/{id}` message/research routes implement a career guidance conversation,
-automatic job-listing research after a backend readiness gate, bounded memory
+Career discovery routes, all under `/api/v1/career/discoveries`:
+
+- Chat: `GET /current`, `POST ''` (returns the one chat or creates it), `GET /{id}`, `POST /{id}/messages`.
+- Directions: `POST /{id}/directions/more`, `POST /{id}/directions/confirm` (starts research, 202; 429 for the free monthly allowance).
+- Start over: `POST /restart` deletes the chat and the current goal (goal CAS, 409 on a mismatch) and returns a fresh chat.
+
+They implement a career guidance conversation, three suggested directions after a
+backend readiness gate, job-listing research for the chosen direction, bounded memory
 and model skill synthesis using the configured Career providers. Greetings, usage
 help and career/job/internship questions are welcome before any fields are complete.
-Exact greetings and basic usage help work without a model call. Discovery's five
+Exact greetings and basic usage help work without a model call. Discovery's six
 model stages use schema-constrained generation. Valid sections survive an invalid
 section, with at most two targeted corrections after initial generation and an honest
 partial-result notice when some details remain unavailable. Discovery requires
@@ -224,22 +229,23 @@ the request budget; repeated introductions and duplicate follow-ups are discoura
 by the prompt, with duplicate reply/question text suppressed by the backend.
 Wholly unrelated requests get
 a fixed redirect without changing context or starting research; the turn's model
-call performs scope classification. The six clarification topics must be addressed
-before research; explicit unsure/skip answers are accepted. Role scope can
+call performs scope classification. The seven clarification topics, the last being
+where to work (several places allowed), must be addressed before directions are
+suggested; explicit unsure/skip answers are accepted, and unsure places search Singapore. Role scope can
 stay broad without a separate broad-exploration or industry question.
 Discovery restores the latest owner-scoped MongoDB conversation after refresh or
 re-entry, including after goal confirmation. Empty chats show a fixed Python
-introduction excluded from model history. The first message creates an initial
-session; **New chat** immediately persists a distinct empty session. Opening or
-creating an empty chat makes no model/search calls. Chat remains open during research
+introduction excluded from model history. Starting returns the existing chat, so an
+account never has a second one. Opening or creating an empty chat makes no
+model/search calls. Chat remains open during research
 and supports source-linked follow-up questions.
 Discovery assesses and ranks candidates by relevance and available employer metadata;
 faithful paraphrases are accepted and rejected evidence gets one replacement search;
 usable sources survive replacement shortfalls, with honest coverage warnings;
 truncated extraction batches split without discarding completed source work.
 The chat summary groups findings under headings with inline citations and a bold
-closing invitation to ask questions or refine the goal. Skill edits/direction
-refinements go through messages; the frontend has no separate editor panel. Validated results
+closing invitation to ask questions or refine the goal. Skill edits go through
+messages and, once research has saved a goal, rebuild it at once from the saved listings; the frontend has no separate editor panel. Validated results
 automatically publish all goal fields through the shared persistence path; there is
 no in-chat save action. Failed or superseded work preserves the current valid goal.
 No CV is needed. See [Career Discovery](CAREER_DISCOVERY.md) for exact routes, models,

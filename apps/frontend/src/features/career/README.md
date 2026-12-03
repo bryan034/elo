@@ -1,23 +1,29 @@
 # Career Goal
 
-Career Discovery restores the account's latest saved conversation from Career on
-opening, refresh and re-entry, including confirmed conversations. Sent messages and
-structured progress live in Career's owner-scoped MongoDB records; the browser does
-not persist private chat content. Restored messages appear in full. Unsent drafts
-remain in page memory.
+`/career-goal` shows the route chooser (`goal-chooser.tsx`) when the account has no
+goal and for **Set a new goal** (`?new=1`). Its two cards open the job-description
+intake at `/career-goal/job-description` and Career Discovery at
+`/career-goal/discovery`. Legacy `/career-goal?job_url=…` links redirect to the intake
+with the URL prefilled, and `?explore=1` still opens `/career-goal/chat`.
+
+Career Discovery keeps one chat per account. Opening a saved chat with messages shows
+a resume card (last exchange, topics covered out of 7, whether directions were
+suggested) with **Continue chat** and **Start over**. Sent messages and structured
+progress live in Career's owner-scoped MongoDB records; the browser does not persist
+private chat content. Restored messages appear in full. Unsent drafts remain in page
+memory.
 
 An account with no conversation sees the Python introduction and an editable composer.
-Its first message creates a session with `consent=true`. **New chat** immediately
-creates a distinct empty saved session, so refresh also restores that new session
-before a message is sent. Creation retries reuse the request key, and failures keep
-the previous conversation visible. Opening or creating an empty chat makes no model
-or search calls. Completed research and validated refinements automatically publish
-all structured goal fields through Career's shared persistence path. There is no
-save/confirmation button or separate Career Discovery review/editor panel. Users
-request skill changes and direction refinements in the composer. Career Goal reads
-the latest fields on navigation, polls for background changes while visible, and
-refreshes on tab focus. The separate
-CV-context acknowledgement remains explicit and version-bound.
+Its first message creates the chat with `consent=true`. Opening the chat makes no
+model or search calls. The right rail, **What Pip knows**, shows the seven topics from
+`decision.understanding` and a research card. Once all topics are covered, Pip
+suggests three directions; **Research this** calls `directions/confirm` and **Suggest 3
+more** calls `directions/more`. Research runs only after a direction is confirmed and
+saves the goal automatically; there is no publish or review step. **Start over**
+confirms, then calls `/discoveries/restart` with the current goal's id and selection
+version, deleting both the chat and the saved goal. Career Goal reads the latest
+fields on navigation, polls for background changes while visible, and refreshes on
+tab focus. The separate CV-context acknowledgement remains explicit and version-bound.
 
 New research summaries use Markdown headings, grouped bullet lists, inline sources,
 learning priorities and coverage limitations. The final invitation to ask questions

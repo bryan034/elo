@@ -128,6 +128,20 @@ export function deleteCareerGoal(token: string, goalId: string, selectionVersion
   body: JSON.stringify({goal_id: goalId, expected_selection_version: selectionVersion})});
 }
 
+export type DiscoveryAnswer={status:'unanswered'|'known'|'unsure'|'skipped';value:string|null;evidence:string|null};
+export type DiscoveryTopic='field'|'role_family_or_work'|'interest'|'other_interests'|'career_stage'|'location'|'avoided_activities'|'work_preferences'|'skill_ambiguity';
+export type DiscoveryUnderstanding=Record<DiscoveryTopic,DiscoveryAnswer>;
+export type DiscoveryScope={field:string;area:string;specificity:'field'|'role_area'|'specialisation';career_stage:'internship'|'entry_level'|'experienced'|'unspecified';location:string|null;locations?:string[]};
+export type DiscoveryDirection={area:string;explanation:string;typical_work:string;difference:string};
+export type DiscoveryDecision={understanding?:DiscoveryUnderstanding;action:string;scope:DiscoveryScope|null;question:string|null;reply:string;recommendations:DiscoveryDirection[]};
+export type LocationCoverage={location:string;listings_analysed:number};
+export type DiscoverySession={id:string;version:number;status:'conversation'|'researching'|'waiting'|'failed'|'review'|'confirmed';stage:string|null;
+ decision:DiscoveryDecision|null;scope:DiscoveryScope|null;messages?:{role:'user'|'assistant';content:string}[];
+ directions?:DiscoveryDirection[];selected_direction?:string|null;location_coverage?:LocationCoverage[];
+ related_roles:string[];sources:ResearchSource[];warnings:string[];listings_analysed:number;employers_analysed:number;coverage:string|null;
+ error_code:string|null;limit_scope:string|null;provider:string|null;retry_after:number|null};
+export type DiscoveryView={available:boolean;session:DiscoverySession|null;introduction?:string};
+
 export function isGoalLimit(cause: unknown): cause is CareerApiError {
  return cause instanceof CareerApiError && cause.code === 'career_monthly_allowance';
 }

@@ -13,7 +13,7 @@ test.describe('Career extraction through real services',()=>{
   await page.getByRole('button',{name:'Employed',exact:true}).click();await fillCurrentEmployment(page);
   await page.getByRole('button',{name:'No applicable previous education'}).click();
   await page.getByRole('button',{name:'Enter elo',exact:true}).click();
-  await page.goto('/career-goal?new=1');
+  await page.goto('/career-goal/job-description?new=1');
   await page.getByRole('tab',{name:'Upload document'}).click();
   await page.getByLabel('Job description document',{exact:true}).setInputFiles({name:'synthetic-role.txt',mimeType:'text/plain',buffer:Buffer.from(source)});
   await expect(page.getByRole('textbox',{name:'Review and edit the preview'})).toHaveValue(source);
@@ -49,7 +49,7 @@ test.describe('Career extraction through real services',()=>{
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:test.info().outputPath('career-fixture.png'),fullPage:true});
   const noOwner=await page.request.get('/api/v1/career/goals/current');expect(noOwner.status()).toBe(401);
-  await page.goto('/career-goal?new=1');
+  await page.goto('/career-goal/job-description?new=1');
   await page.getByRole('textbox',{name:'Job description',exact:true}).fill(source+' Synthetic malformed output.');
   await page.getByRole('button',{name:'Extract career goal'}).click();
   await expect(page.getByRole('log').getByRole('alert')).toBeVisible({timeout:30_000});

@@ -8,6 +8,7 @@ import {useProfile} from '@/features/profile/profile-provider';
 import {careerApi,deleteCareerGoal,refreshWorkspace,type CareerWorkspace,type ReviewSkill} from '@/lib/api/career';
 import {useCareerSession} from './career-session';
 import {CareerGoal,pendingExtraction} from './career-goal';
+import {GoalChooser,JD_ROUTE} from './goal-chooser';
 import {OpportunityIntelligence} from './opportunity-intelligence';
 import {sourceLink} from './source-links';
 import {OTHER_SKILLS,groupSkills,type SkillGroupMap} from '@/lib/skill-groups';
@@ -29,11 +30,13 @@ import { PageSkeleton } from '@/components/ui/workspace-ui';
 const processing=['research_pending','researching','waiting_quota'];
 export type GoalView='skills'|'interview'|'role';
 export function CareerGoalHome({view='skills'}:{view?:GoalView}={}){
- const {token,account}=useProfile(),params=useSearchParams();
+ const {token,account}=useProfile(),params=useSearchParams(),router=useRouter();
  const [workspace,setWorkspace]=useState<CareerWorkspace>(),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
  const [extracting]=useState(()=>typeof window!=='undefined'&&Boolean(pendingExtraction(account?.id||'')));
- const creating=params.get('new')==='1'||extracting;
  const replacingGoal=params.get('new')==='1';
+ const redirect=params.has('job_url')?`${JD_ROUTE}?${params}`:params.get('explore')==='1'?'/career-goal/chat':null;
+ const creating=replacingGoal||extracting||Boolean(redirect);
+ useEffect(()=>{if(redirect&&!extracting)router.replace(redirect);},[redirect,extracting,router]);
  useEffect(()=>{
   if(creating)return;
   const refresh=()=>{if(document.visibilityState==='visible')setAttempt(value=>value+1);};
@@ -53,10 +56,11 @@ export function CareerGoalHome({view='skills'}:{view?:GoalView}={}){
   }catch{if(!abort.signal.aborted)setError('Your saved goal could not be loaded. Please retry.');}}
   void load();return()=>{abort.abort();clearTimeout(timer);};
  },[token,creating,attempt]);
- if(creating&&!replacingGoal)return <CareerGoal/>;
- if(creating)return <><div className="goal-return"><Link href="/career-goal">← Back to saved goal</Link><p className="small">Your current goal stays saved until the new description is successfully extracted.</p></div><CareerGoal replacing/></>;
+ if(extracting)return <CareerGoal replacing={replacingGoal}/>;
+ if(redirect)return <PageSkeleton label="Opening your career goal…"/>;
+ if(replacingGoal)return <GoalChooser replacing/>;
  if(!workspace)return <section className="page on ws-page"><h1>Career Goal</h1>{error?<><p role="alert">{error}</p><button className="btn pri" onClick={()=>setAttempt(v=>v+1)}>Retry loading goal</button></>:<PageSkeleton label="Opening your career goal…"/>}</section>;
- if(!workspace.current?.goal)return <CareerGoal/>;
+ if(!workspace.current?.goal)return <GoalChooser/>;
  return <CareerGoalOverview view={view} workspace={workspace} loadError={error} onDeleted={()=>{setWorkspace(undefined);setAttempt(v=>v+1);}} onReload={()=>setAttempt(v=>v+1)}/>;
 }
 function originLabel(item:{correction?:string;origin?:string}){

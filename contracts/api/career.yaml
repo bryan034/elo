@@ -36,7 +36,7 @@
           "Career discovery"
         ],
         "summary": "Current",
-        "description": "Restore the owner's latest saved chat; empty chats include display-only copy.\n\nNo model or research calls are made by this read.",
+        "description": "Restore the owner's one saved chat; empty chats include display-only copy.\n\nNo model or research calls are made by this read.",
         "operationId": "current_api_v1_career_discoveries_current_get",
         "responses": {
           "200": {
@@ -63,7 +63,7 @@
           "Career discovery"
         ],
         "summary": "Start",
-        "description": "Persist a distinct empty chat immediately; retries with the same key reuse it.",
+        "description": "Return the owner's one chat, creating an empty chat only when none exists.",
         "operationId": "start_api_v1_career_discoveries_post",
         "security": [
           {
@@ -102,78 +102,6 @@
               }
             }
           },
-          "429": {
-            "description": "The free calendar-month career goal allowance has been used.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      },
-      "get": {
-        "tags": [
-          "Career discovery"
-        ],
-        "summary": "Sessions",
-        "operationId": "sessions_api_v1_career_discoveries_get",
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ],
-        "parameters": [
-          {
-            "name": "before",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Before"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 50,
-              "minimum": 1,
-              "default": 20,
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -187,28 +115,20 @@
         }
       }
     },
-    "/api/v1/career/discoveries/{session_id}/publish": {
+    "/api/v1/career/discoveries/restart": {
       "post": {
         "tags": [
           "Career discovery"
         ],
-        "summary": "Publish",
-        "operationId": "publish_api_v1_career_discoveries__session_id__publish_post",
+        "summary": "Restart",
+        "description": "Start over: delete the chat and the current goal (goal CAS, 409 on a mismatch), then open an empty chat.",
+        "operationId": "restart_api_v1_career_discoveries_restart_post",
         "security": [
           {
             "HTTPBearer": []
           }
         ],
         "parameters": [
-          {
-            "name": "session_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Session Id"
-            }
-          },
           {
             "name": "Idempotency-Key",
             "in": "header",
@@ -224,7 +144,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PublishDiscovery"
+                "$ref": "#/components/schemas/RestartDiscovery"
               }
             }
           }
@@ -236,16 +156,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiscoveryView"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "The free calendar-month career goal allowance has been used.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -316,7 +226,7 @@
           "Career discovery"
         ],
         "summary": "Message",
-        "description": "Converse/refine; validated synthesis updates this chat's own goal, but replacing another goal awaits /publish.",
+        "description": "Converse; once every topic is covered, suggest three directions. Only choosing a direction starts research.",
         "operationId": "message_api_v1_career_discoveries__session_id__messages_post",
         "security": [
           {
@@ -364,6 +274,16 @@
               }
             }
           },
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -377,13 +297,14 @@
         }
       }
     },
-    "/api/v1/career/discoveries/{session_id}/research": {
+    "/api/v1/career/discoveries/{session_id}/directions/more": {
       "post": {
         "tags": [
           "Career discovery"
         ],
-        "summary": "Research",
-        "operationId": "research_api_v1_career_discoveries__session_id__research_post",
+        "summary": "More Directions",
+        "description": "Suggest three new directions that exclude every direction already suggested in this chat.",
+        "operationId": "more_directions_api_v1_career_discoveries__session_id__directions_more_post",
         "security": [
           {
             "HTTPBearer": []
@@ -414,7 +335,74 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ResearchDiscovery"
+                "$ref": "#/components/schemas/MoreDirections"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/career/discoveries/{session_id}/directions/confirm": {
+      "post": {
+        "tags": [
+          "Career discovery"
+        ],
+        "summary": "Confirm Direction",
+        "description": "Research the chosen direction; the goal saves automatically when research finishes.",
+        "operationId": "confirm_direction_api_v1_career_discoveries__session_id__directions_confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmDirection"
               }
             }
           }
@@ -426,6 +414,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiscoveryView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
                 }
               }
             }
@@ -3427,6 +3425,28 @@
         ],
         "title": "ConfirmCvGoal"
       },
+      "ConfirmDirection": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          },
+          "area": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Area"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "area"
+        ],
+        "title": "ConfirmDirection"
+      },
       "ConversationMemory": {
         "properties": {
           "interests": {
@@ -3812,7 +3832,7 @@
               "$ref": "#/components/schemas/Suggestion"
             },
             "type": "array",
-            "maxItems": 5,
+            "maxItems": 3,
             "title": "Recommendations"
           },
           "reply": {
@@ -4105,6 +4125,27 @@
               }
             ]
           },
+          "directions": {
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Directions"
+          },
+          "selected_direction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected Direction"
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/ChatMessage"
@@ -4196,6 +4237,14 @@
               }
             ],
             "title": "Coverage"
+          },
+          "location_coverage": {
+            "items": {
+              "$ref": "#/components/schemas/LocationCoverage"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Location Coverage"
           },
           "error_code": {
             "anyOf": [
@@ -5288,6 +5337,29 @@
         ],
         "title": "LearningItem"
       },
+      "LocationCoverage": {
+        "properties": {
+          "location": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Location"
+          },
+          "listings_analysed": {
+            "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
+            "title": "Listings Analysed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "location",
+          "listings_analysed"
+        ],
+        "title": "LocationCoverage"
+      },
       "MarketSummary": {
         "properties": {
           "responsibility_refs": {
@@ -5380,6 +5452,21 @@
           "code"
         ],
         "title": "MonthlyGoalLimitView"
+      },
+      "MoreDirections": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version"
+        ],
+        "title": "MoreDirections"
       },
       "NonSkillRequirement": {
         "properties": {
@@ -6346,26 +6433,6 @@
         ],
         "title": "PublicSource"
       },
-      "PublishDiscovery": {
-        "properties": {
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Expected Version"
-          },
-          "expected_selection_version": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Expected Selection Version"
-          }
-        },
-        "type": "object",
-        "required": [
-          "expected_version",
-          "expected_selection_version"
-        ],
-        "title": "PublishDiscovery"
-      },
       "QuestionResearchView": {
         "properties": {
           "research_id": {
@@ -6575,36 +6642,6 @@
         ],
         "title": "ResearchCoverage"
       },
-      "ResearchDiscovery": {
-        "properties": {
-          "expected_version": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Expected Version"
-          },
-          "scope": {
-            "$ref": "#/components/schemas/Scope"
-          },
-          "confirmed": {
-            "type": "boolean",
-            "const": true,
-            "title": "Confirmed"
-          },
-          "refresh": {
-            "type": "boolean",
-            "title": "Refresh",
-            "default": false
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "expected_version",
-          "scope",
-          "confirmed"
-        ],
-        "title": "ResearchDiscovery"
-      },
       "ResearchProgress": {
         "properties": {
           "status": {
@@ -6813,6 +6850,44 @@
           "url"
         ],
         "title": "ResearchSource"
+      },
+      "RestartDiscovery": {
+        "properties": {
+          "confirmed": {
+            "type": "boolean",
+            "const": true,
+            "title": "Confirmed"
+          },
+          "goal_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Id"
+          },
+          "expected_selection_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Selection Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmed"
+        ],
+        "title": "RestartDiscovery"
       },
       "ReviewReference": {
         "properties": {
@@ -7222,6 +7297,16 @@
               }
             ],
             "title": "Location"
+          },
+          "locations": {
+            "items": {
+              "type": "string",
+              "maxLength": 160,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Locations"
           }
         },
         "additionalProperties": false,

@@ -42,11 +42,11 @@ def test_assignment_uses_the_same_retention_policy():
     assert memory.open_questions==['Question 2','Question 3','Question 4']
 
 
-def test_five_complete_career_suggestions_are_accepted_but_six_are_rejected():
+def test_three_complete_career_suggestions_are_accepted_but_four_are_rejected():
     suggestions=[{'area':f'Area {i}','explanation':'Why this direction may appeal.',
         'typical_work':'Representative work in this field.','difference':'How it differs from the other areas.'}
-        for i in range(6)]
-    assert len(Decision.model_validate(decision(recommendations=suggestions[:5])).recommendations)==5
+        for i in range(4)]
+    assert len(Decision.model_validate(decision(recommendations=suggestions[:3])).recommendations)==3
     with pytest.raises(ValidationError):Decision.model_validate(decision(recommendations=suggestions))
 
 

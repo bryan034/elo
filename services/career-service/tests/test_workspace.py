@@ -122,7 +122,6 @@ def test_account_plan_allows_a_first_goal_and_replay(flow,request):
     ('/imports/document',{'files':{'file':('job.txt',b'SQL is required.','text/plain')}}),
     ('/explorations/cv/document',{'files':{'file':('cv.txt',b'Synthetic CV.','text/plain')}}),
     ('/explorations',{'json':{'consent':True}}),
-    ('/discoveries',{'json':{'consent':True}}),
 ])
 @pytest.mark.parametrize('flow',['free'],indirect=True)
 def test_free_plan_blocks_replacement_entry_points(flow,path,kwargs):
@@ -453,7 +452,15 @@ def test_interview_synthesis_repairs_repeatedly_without_repeating_search(flow):
 @pytest.mark.parametrize('flow',['free','premium'],indirect=True)
 def test_a_job_description_goal_removes_discovery_chats_and_their_checkpoints(flow):
     client,db,_,_=flow;discoveries='/api/v1/career/discoveries'
-    chats=[client.post(discoveries,headers=headers(),json={'consent':True}).json()['session']['id'] for _ in range(2)]
+    legacy=str(ObjectId())
+    db.research_contexts.insert_one({'_id':legacy,'kind':'career_discovery','owner':OWNER,'version':1,'status':'conversation',
+        'decision':None,'messages':[],'receipts':[],'created_at':now()-timedelta(days=1),'updated_at':now()-timedelta(days=1)})
+    db.career_state.update_one({'_id':OWNER},{'$set':{'active_discovery':str(ObjectId())},'$setOnInsert':{'version':0,'goal_id':None,'receipts':[]}},upsert=True)
+    assert client.post(discoveries,headers=headers(),json={'consent':True}).json()['session']['id']==legacy
+    newer=str(ObjectId())
+    db.research_contexts.insert_one({'_id':newer,'kind':'career_discovery','owner':OWNER,'version':1,'status':'conversation',
+        'decision':None,'messages':[],'receipts':[],'created_at':now(),'updated_at':now()})
+    chats=[legacy,newer]
     for identifier in chats:
         db.career_checkpoints.insert_one({'thread_id':'discovery:'+identifier+':run','checkpoint_ns':''})
         db.career_checkpoint_writes.insert_one({'thread_id':'discovery-conversation:'+identifier+':key','checkpoint_ns':''})

@@ -191,7 +191,7 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
    </div>
   </div>}
   <Tracker items={applications} onStatus={changeStatus} onRemove={remove} onSaveLink={link=>saveJobLink(token,link)} onSaved={remember} onDetails={async(item,fields)=>{try{remember(await updateApplicationDetails(token,item,fields));}catch(problem){await recover(problem);throw problem;}}}/>
-  <aside className="job-handoff"><p><strong>Found a role you like?</strong> Use its job description to set your Career Goal.</p><Link className="btn pri" href="/career-goal?new=1">Set as Career Goal<span aria-hidden="true"> ›</span></Link></aside>
+  <aside className="job-handoff"><p><strong>Found a role you like?</strong> Use its job description to set your Career Goal.</p><Link className="btn pri" href="/career-goal/job-description?new=1">Set as Career Goal<span aria-hidden="true"> ›</span></Link></aside>
  </section>;
 }
 
@@ -221,7 +221,7 @@ function JobCard({posting,item,onSave,onApply}:{posting:Posting;item?:Applicatio
    {posting.excerpt&&<p className="job-excerpt">{posting.excerpt}</p>}
    <div className="job-card-actions">
     {item?<span className="small">{STATUSES[item.status]} in Saved jobs</span>:<button type="button" className="btn ghost" onClick={onSave}>Save job</button>}
-    {listing&&<Link className="btn ghost" href={`/career-goal?new=1&job_url=${encodeURIComponent(listing)}`}>Use as career goal</Link>}
+    {listing&&<Link className="btn ghost" href={`/career-goal/job-description?new=1&job_url=${encodeURIComponent(listing)}`}>Use as career goal</Link>}
     {apply&&<a className="btn pri" href={apply} target="_blank" rel="noopener noreferrer" onClick={onApply}>Apply on employer site<span aria-hidden="true"> ↗</span><span className="cv-visually-hidden">Opens in a new tab</span></a>}
    </div>
   </div>

@@ -20,19 +20,27 @@ with a scrollable user/assistant transcript and an always-visible composer. Send
 clears the composer immediately; users can type the next draft while awaiting the
 response. Failed messages have a separate retry action that preserves that draft.
 Opening or refreshing the page reads `GET /discoveries/current`, restoring the
-owner's latest saved session, transcript, understanding and research/review progress.
+owner's one saved chat, transcript, understanding, directions and research progress.
 Leaving and returning uses the same conversation, including after automatic goal publication.
 Restored replies display in full; newly received replies reveal word by word.
 An account with no session sees a fixed introduction authored in Python
 (`app/domain/discovery_conversation.py`) and an editable composer without a consent
 checkbox. Its first message creates a private session with `consent=true`.
 
-**New chat** immediately calls `POST /discoveries` with a new idempotency key to
-persist an empty conversation. Refresh before sending a message restores that empty
-session. The previous chat stays visible if creation fails; retry uses the same key.
-Every distinct start key creates a separate session without copying memory, scope,
-suggestions, sources or review. Earlier sessions, evidence and confirmed goals remain
-saved. There is no history picker. **Reload saved progress** reads the displayed
+Each account has one chat. `POST /discoveries` returns the existing chat for any
+idempotency key and creates an empty one only when none exists; it never creates a
+second chat. `career_state.active_discovery` marks the chat, and a start that loses a
+creation race removes its own empty row and returns the winner. Accounts with several
+chats from earlier versions keep them readable; start adopts the latest.
+
+**Start over** calls `POST /discoveries/restart` with `confirmed=true`, the current
+`goal_id` and `expected_selection_version` (both null when there is no goal). It deletes
+the chat, its LangGraph checkpoints and the current saved goal through
+`GoalStore.delete_current()` (the same CAS as goal deletion; a mismatch returns 409 and
+changes nothing), stops research whose chat is gone, then creates one fresh empty chat.
+Without a goal it clears the chat with a selection-version check instead. Deleting does
+not refund a free account's monthly goal allowance. The same key returns the same fresh
+chat. There is no history picker. **Reload saved progress** reads the displayed
 session ID, and initial load failures must be recovered before sending.
 
 Opening the page or creating an empty session makes no model or public-search calls.
@@ -44,8 +52,8 @@ Messages and structured memory persist privately in Career's `research_contexts`
 records with `kind=career_discovery`, independently of the 24-hour workflow checkpoint
 TTL. Only bounded recent context enters model input. No new collection, migration or
 browser chat storage is required. Unsent drafts remain in page memory. Legacy confirmed
-sessions accept follow-up messages. Validated direction/skill refinements automatically
-update the current goal in the same conversation; incomplete or failed work retains
+sessions accept follow-up messages. Research for a chosen direction automatically
+updates the current goal in the same conversation; incomplete or failed work retains
 the prior valid goal.
 Other Career chat and JD workflows are unchanged.
 
@@ -67,7 +75,8 @@ These lists are ordered oldest to newest: case/whitespace-equivalent duplicates 
 not use another slot or renew an entry's age; overflow keeps the newest distinct
 entries. Every supplied entry is validated before trimming, so invalid entries
 cannot be hidden by overflow. Character limits and citation-reference caps stay strict.
-The model can suggest up to five career directions, each explaining its work and differences.
+A conversational turn can mention at most three directions. The directions a user
+chooses between come from the separate `discovery_directions` stage described below.
 
 `open_questions` tracks useful unresolved clarifications, for example whether a user
 prefers building applications or analysing data. It is not a required questionnaire.
@@ -75,8 +84,9 @@ The model is instructed to remove answered, declined, superseded or irrelevant q
 while continuing research with unknown optional context. The backend validates this
 list's format, deduplication and capacity; semantic resolution relies on the model.
 
-Research readiness is explicit and enforced in Python after model interpretation.
-The agent naturally asks one useful missing topic at a time, using existing answers:
+Readiness for suggesting directions is explicit and enforced in Python after model
+interpretation. The agent naturally asks one useful missing topic at a time, using
+existing answers:
 
 1. Field and, if possible, a specific role or kind of work; offer **keep it broad**.
 2. What interests the user about that field.
@@ -84,6 +94,8 @@ The agent naturally asks one useful missing topic at a time, using existing answ
 4. Activities the user strongly wants to avoid.
 5. Career stage.
 6. Work preferences or constraints.
+7. Where the user would like to work: “Where would you like to work? You can name
+   more than one place, or say unsure.”
 
 There is no full missing-fields questionnaire or repeated clarification preface. The agent
 offers a broad direction and accepts unsure/skip answers without repeating a scripted
@@ -91,7 +103,11 @@ suffix each turn. Backend fallback questions explicitly offer “You can keep it
 or “You can say unsure.”
 Already answered topics are omitted. The first topic fills both `field` and
 `role_family_or_work`; the remaining required answers are `interest`,
-`other_interests`, `avoided_activities`, `career_stage` and `work_preferences`.
+`other_interests`, `avoided_activities`, `career_stage`, `work_preferences` and
+`location`. A known `location` value lists distinct places separated by `; `; Python
+splits it into up to five places (`Scope.locations`) and keeps `Scope.location` as the
+joined display string, which the saved goal uses. Unsure or skipped leaves both empty,
+and research then searches Singapore.
 Each answer has `status`, `value` and user-message `evidence`; status is
 `unanswered`, `known`, `unsure` or `skipped`. Missing answers stay unanswered;
 explicit unsure/skip (including a blanket answer about the remaining topics) counts.
@@ -103,8 +119,7 @@ An explicit broad choice is stored in `role_family_or_work` as known value
 The stored-shape upgrade folds earlier `broad_exploration`/`industry` answers into these
 fields, preserving an explicit broad choice when the role was unspecified or simply
 repeated the field. New `other_interests`
-answers still need to be collected for older chats. Location is optional, captured
-only if volunteered; it does not add a seventh question or block research.
+and `location` answers still need to be collected for older chats.
 `skill_ambiguity` remains an internal model assessment, not a required user answer.
 A material ambiguity prompts the role/keep-it-broad question; explicit broad choice
 allows a comparative sample without pretending every role requires the same skills.
@@ -113,8 +128,38 @@ Python grounds proposed answers in this session's USER statements and requires
 explicit uncertainty/skip wording for unsure/skipped answers. Semantic interpretation
 still relies on the model; a matching quotation is not a proof of correct interpretation.
 Saved answers survive the bounded recent-message window. A viable field must be
-identified before research; otherwise the conversation continues with options.
-The readiness gate also applies to the compatibility `/research` endpoint.
+identified before directions are suggested; otherwise the conversation continues with
+options.
+
+## Directions
+
+Messages never start full research. Once all seven topics are covered, the turn does
+one light grounding lookup: a single `collect_query` web search for the field, work and
+places, run under its own research budget. At most five titles with 300-character
+excerpts reach the model; a failed lookup is skipped. The `discovery_directions` stage
+then returns exactly three distinct directions (area, why it fits, typical work and how
+it differs). Python rejects fewer or repeated directions and any area suggested earlier
+in the chat; section repair retries only the failing direction. The turn returns
+`action=SUGGEST_ROLES`, saves `session.directions` and `decision.recommendations`, sets
+`stage=awaiting_direction`, and writes the directions as one assistant message.
+Suggestions are generated again only after a changed field clears them.
+
+While directions await a choice, questions are answered and the choice stays open; a
+turn that tries to start research is replaced with a prompt to choose one of the three
+or ask for more. `POST /discoveries/{id}/directions/more` returns three new directions
+that exclude every area suggested in this chat (the last 30 are kept), reusing the saved
+grounding without another lookup, and appends an assistant message. It returns 409
+unless the stage is `awaiting_direction`.
+
+`POST /discoveries/{id}/directions/confirm` takes an `area` that must match one of the
+current directions, ignoring case and surrounding spaces, or returns 409. It checks the
+free monthly goal allowance (429 with `career_monthly_allowance`), sets
+`selected_direction` and the research scope (field from the conversation, the
+direction's area, stage and places from the topics), appends the user and assistant
+messages and starts research with 202. A chat message that clearly picks one of the
+current directions (`CONFIRM_AREA` naming its area) is handled the same way. Confirming
+is refused while research is running. After research finishes, the same directions can
+be confirmed again; the new result replaces the goal.
 
 Exact greetings, thanks and basic usage-help messages are answered in Python with
 career-focused copy and, on a first message only, one missing-topic follow-up. Later
@@ -139,7 +184,7 @@ detection for model-routed turns requires this model call; it is not a keyword f
 of perfect semantic classification. Existing research may continue independently.
 Discovery uses its own stage-specific system prompts; these scope instructions are
 sent in that prompt, rather than relying on the generic Career prompt.
-All five Discovery model stages request schema-constrained generation from their
+All six Discovery model stages request schema-constrained generation from their
 Pydantic contracts through Chat Completions. Compatible endpoints must explicitly
 use verified `json_schema_strict` support;
 Discovery never silently downgrades to JSON-only mode. Unsupported configurations
@@ -173,24 +218,26 @@ queries are invented. Provider failures during correction preserve accepted sect
 authentication/configuration errors, stale input and cancellation remain failures.
 Malformed/truncated JSON is never salvaged by guessing its missing contents.
 
-Changed fields clear obsolete field/role/field-interest answers and retire previous
-active research; other interests, stage, location and general work preferences are
-retained. Other interests inform personalisation during synthesis, and do not become
-compulsory unrelated industry/job filters or automatically require new searches.
-No separate scope confirmation is required once the six topics are addressed.
+Changed fields clear obsolete field/role/field-interest answers and the current
+directions; other interests, stage, location and general work preferences are
+retained. Running research is not changed by chat. Other interests inform
+personalisation during synthesis, and do not become compulsory unrelated
+industry/job filters or automatically require new searches.
 Completed validated results automatically update the current goal without a separate
-save or confirmation action. The fixed Python introduction explains that questions
-help understand interests and personalise the goal; it remains excluded from LLM input.
+save, review or publish action. The fixed Python introduction explains the questions,
+the three directions and the automatic save; it remains excluded from LLM input.
 
 Two existing LangGraph flows run inside Career:
 
-1. `understand_intent` → `evaluate_readiness` → `clarify_scope` or `scope_ready`:
+1. `understand_intent` → `evaluate_readiness` → `clarify_scope`, `suggest_directions`,
+   `choose_direction`, `settle_turn` or `confirm_direction`:
    Python handles exact social/help turns; otherwise the model interprets the message,
    with at most two corrections for failed sections. Python then routes the result.
    Guidance replies bypass missing-field clarification. Partial answers
    retain the model's acknowledgement and follow-up; a premature research action
-   falls back to one missing-topic question. A private checkpoint stores the structured decision and
-   payload digest for safe replay. Accepted user/assistant messages and compact
+   falls back to one missing-topic question. Turns during or after research, and skill
+   refinements, are answered without research. A private checkpoint stores the
+   structured decision, grounding and directions with the payload digest for safe replay. Accepted user/assistant messages and compact
    memory persist in the owner-scoped discovery session. Sessions stop accepting new turns at
    996 transcript entries or 3.5 MB before requiring completion; existing sessions without
    messages/memory remain readable. Earlier raw messages cannot be reconstructed.
@@ -201,19 +248,24 @@ Two existing LangGraph flows run inside Career:
    clarification per run while remaining research continues. A user's answer informs
    synthesis; unknown context never blocks the result.
 
-Questions reuse bounded evidence without starting research. Skill refinements
-re-synthesise fresh evidence for the same scope; changed scopes start a new run,
-reusing a fresh equivalent-scope sample when available. Explicit refresh bypasses
-reuse. Every worker checks its run/lease; an older run cannot publish into a changed
-direction. Synthesis checks the conversation version and recomputes if new answers
+Questions reuse bounded evidence without starting research. Skill exclusions and
+additions are saved on the decision. After research has saved a goal, they rebuild it at once from
+the saved listings, without new searches. Confirming a
+direction reuses a fresh equivalent-scope sample when available. Every worker checks
+its run/lease; an older run cannot publish into a changed direction. Synthesis checks the conversation version and recomputes if new answers
 arrive before publication. Research progress never overwrites user messages/memory.
 The output publishes the validated goal automatically; readiness and the separate CV-context acknowledgement remain independent.
 
 The model plans related titles and searches. Career keeps up to five cited
 sources per query. Discovery runs at most four initial queries and two targeted
-follow-ups, with two requests at a time. Queries retain the selected field, area,
-and available location and stage. The model checks each returned source for
-relevance. A query can contribute fewer than five useful sources.
+follow-ups in total. Each place in `scope.locations` is searched separately: the
+planned queries and follow-ups are split across places (at least one query per place),
+each query names its place, and the search country follows that place. Queries retain
+the selected field, area and stage. Results from every place are pooled into one
+requirement aggregate. `location_coverage` reports listings analysed per place, from
+the place each source was first found under, during and after research. The model
+checks each returned source for relevance. A query can contribute fewer than five
+useful sources.
 
 All returned candidates across queries are deduplicated before evidence selection.
 Known search-index/template URL shapes are excluded in code. The model assesses the
@@ -232,7 +284,7 @@ cannot supply employer names. The selected sample is bounded by
 `DISCOVERY_MAX_LISTINGS`.
 
 A rejected candidate, invalid assessment/extraction response, or unsupported listing
-triggers one replacement query for the same field/area/stage/location. Accepted
+triggers one replacement query for the same field/area/stage and the first place. Accepted
 candidates, assessments and completed extractions are retained. Previously returned
 URLs do not count as replacements. Invalid output is not regenerated using the same
 evidence. The error-replacement budget is one search per research run (persisted
@@ -245,12 +297,12 @@ recovery fails with `invalid_output` only when no usable listing remains after t
 one attempt. Rejected evidence is never relabeled relevant to fill the sample.
 Ordinary coverage follow-ups and the existing output-limit splitting below are
 separate from this error retry. Rejected pages remain excluded and are disclosed in
-coverage warnings. Explicit refresh starts fresh under the new research policy.
+coverage warnings.
 
 The model extracts batches of at most three sources. Supporting evidence can be a
 faithful paraphrase; exact requirement-name/quote matching is not required. Role title
-and location still have source checks, and stage mismatches/senior roles are excluded
-from internship/entry-level samples. Schema/reference errors trigger replacement.
+and location still have source checks: a listing must be in one of the chosen places
+when any are named. Stage mismatches/senior roles are excluded from internship/entry-level samples. Schema/reference errors trigger replacement.
 If the model returns truncated output or a batch exceeds its input budget, the worker
 checkpoints a split and processes smaller batches instead of repeating the same
 oversized request. A single source gets one compact retry with at most eight
@@ -284,7 +336,7 @@ source references become citations; model-written links cannot introduce sources
 No skill-gap assessment or roadmap is generated.
 
 There is no review/editor panel or save action in the chat. Users request skill
-additions/removals and direction refinements through messages. Once synthesis succeeds,
+additions/removals through messages and choose directions. Once synthesis succeeds,
 Career uses `ReviewStore.goal()` and the shared `GoalStore.confirm()` persistence
 orchestration internally to publish the goal's metadata, responsibilities, skills,
 conditions, summary, discovery evidence and declared interests/preferences. The
@@ -294,8 +346,9 @@ questions do not republish unchanged guidance. Generic review/confirmation endpo
 remain compatibility APIs, with no Discovery UI dependency.
 
 Publication pins the selection revision captured when research begins, and checks
-`career_state.active_discovery` in the atomic current-pointer update. New chat changes
-that marker; a new JD input explicitly clears it. An older run cannot replace a newer
+`career_state.active_discovery` in the atomic current-pointer update. Start over
+replaces that marker; a new JD input explicitly clears it. Research replaces an
+existing goal without a review step. An older run cannot replace a newer
 conversation or goal. A bounded 30-second `publication_until` lease excludes message
 mutations during publication; callers retain their retry identity. Stable publication
 receipts allow replay if a worker stops after updating the goal and before completing
@@ -304,8 +357,9 @@ current goal and retained evidence. The stored-shape upgrade makes each account'
 pre-upgrade conversation active when its goal context has not been replaced. While
 another worker holds the publication lease, the run is rescheduled a second later
 without changing its status.
-The existing `review` status now means synthesis and automatic publication completed;
-it does not request a user save. Automatic saving never acknowledges CV context.
+The existing `review` status now means synthesis and automatic publication completed
+(`stage=career_goal_updated`); it does not request a user save. Automatic saving never
+acknowledges CV context.
 
 `ReviewStore.goal()` constructs both JD and discovery targets; **both persist through
 `GoalStore.persist_target()`**, followed by the existing optimistic selection update.
@@ -329,8 +383,7 @@ No new collection or destructive migration. Existing collections gain additive d
   reconstructs research after restart or checkpoint expiry.
 
 Fresh equivalent scopes reuse evidence within the same owner's sessions (case and
-whitespace normalised) only under the current Discovery relevance policy, preserving the original freshness timestamp. Explicit refresh
-bypasses this cache. A worker has a 330-second lease and a 300-second active execution
+whitespace normalised) only under the current Discovery relevance policy, preserving the original freshness timestamp. A worker has a 330-second lease and a 300-second active execution
 deadline; rate limits save the actual provider/local retry time and release the worker.
 A sweeper resumes due jobs. Quota resumes skip previously completed extractions.
 Model schema/reference failures use section correction before publication. Unusable
@@ -350,11 +403,15 @@ and return no-store responses. POSTs require UUID `Idempotency-Key`.
 
 | Method and suffix | Purpose |
 |---|---|
-| `GET /discoveries/current` | Read latest owned session; an empty session includes the fixed introduction |
-| `POST /discoveries` | Create a clean session with `consent=true`; same-key retries reuse it without AI calls |
-| `GET /discoveries/{session_id}` | Read/poll owned conversation, progress, evidence and review |
-| `POST /discoveries/{session_id}/messages` | Send `message`, `expected_version`; converse/refine and automatically research only after readiness passes |
-| `POST /discoveries/{session_id}/research` | Compatibility retry/refresh for current `scope`, with `confirmed=true`, `expected_version`, optional `refresh`; returns 202 |
+| `GET /discoveries/current` | Read the owner's one chat or null; an empty chat includes the fixed introduction |
+| `POST /discoveries` | `consent=true`; return the existing chat or create one, without AI calls |
+| `POST /discoveries/restart` | `confirmed=true`, `goal_id`, `expected_selection_version`; delete the chat and current goal (409 on a goal mismatch), return a fresh empty chat |
+| `GET /discoveries/{session_id}` | Read/poll owned conversation, directions, progress, `location_coverage`, evidence and review |
+| `POST /discoveries/{session_id}/messages` | Send `message`, `expected_version`; converse, and suggest three directions once all seven topics are covered. Never starts research except when the message picks a current direction |
+| `POST /discoveries/{session_id}/directions/more` | `expected_version`; three new directions excluding earlier ones; 409 unless `stage=awaiting_direction` |
+| `POST /discoveries/{session_id}/directions/confirm` | `expected_version`, `area`; research the chosen direction (202); 409 for an unknown area, 429 for the free monthly allowance |
+
+The session list, `/publish` and `/research` routes were removed.
 
 Detailed schemas are in `contracts/api/career.yaml`. After automatic publication the existing
 saved-goal page checks the CV service's owner-scoped assessment status. CV upload and
@@ -409,10 +466,10 @@ From `services/career-service`, run `python -m pytest` with a disposable
 `MONGODB_TEST_URI`; external AI/search calls are mocked. From the root run
 `npm run typecheck --workspace apps/frontend` and `npm test --workspace apps/frontend`.
 The Chromium discovery journey uses mocked API boundaries and checks an initial
-introduction without inference, restored history after refresh/navigation, explicit
-New chat, automatic research, inline citations, chat-based skill removal, summary
-headings/bold invitation, automatic goal updates without save requests and
-narrow-screen layout.
+introduction without inference, restored history after refresh/navigation, inline
+citations, summary headings/bold invitation, automatic goal updates without save
+requests and narrow-screen layout. The browser journey for directions and Start over
+is owned by the frontend.
 
 Sources can be sparse, stale or contain only snippets. Coverage warnings and unknown
 values are expected; 10–20 listings/five employers are targets, not fabricated quotas.
