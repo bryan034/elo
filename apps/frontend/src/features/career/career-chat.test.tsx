@@ -95,7 +95,7 @@ it('keeps the imported JD chat mounted when an older workspace read returns empt
  await screen.findByText('Ask me anything about this goal set!');
  await act(async()=>finishRead(empty as never));
  expect(screen.getByRole('log')).toHaveTextContent('Ask me anything about this goal set!');
- expect(screen.queryByText(/Hi, I’m your career agent/)).toBeNull();
+ expect(screen.queryByText(/Hi, I’m Pip, your career coach/)).toBeNull();
 });
 async function chat(){mount();await screen.findByText(/Let’s look at Engineer/);}
 it('labels the career assistant as Pip and never as elo',async()=>{
@@ -187,7 +187,7 @@ describe('single career conversation',()=>{
  it('starts separate exploration without a session chooser or goal confirmation', async () => {
   active = empty;
   mount();
-  await screen.findByText(/Hi, I’m your career agent/);
+  await screen.findByText(/Hi, I’m Pip, your career coach/);
   const composer = screen.getByRole('textbox', {name:'Message Pip'});
   await waitFor(() => expect(composer).toBeEnabled());
   fireEvent.click(screen.getByRole('checkbox', {name:/Allow elo/}));

@@ -286,7 +286,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {loadError&&<div className="notice" role="alert">{loadError} <button className="btn ghost sm" onClick={onReload}>Retry loading goal</button></div>}
   {goal.requirements_need_review&&<p className="notice">Your role context changed. Refine your goal to review which requirements still apply.</p>}
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
-  {view==='skills'&&working&&<ProcessingCard title="Skills needed" intro="elo is working out what this role needs and how your skills compare." progressLabel="Working out the skills needed" steps={processingSteps}
+  {view==='skills'&&working&&<ProcessingCard title="Skills needed" intro="Pip is working out what this role needs and how your skills compare." progressLabel="Working out the skills needed" steps={processingSteps}
    footer={<p>{workspace.phase==='waiting_quota'?waitingText:'You can leave this page. elo keeps working, and your skills will be here when it’s done.'}</p>}></ProcessingCard>}
   {view==='skills'&&<>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>

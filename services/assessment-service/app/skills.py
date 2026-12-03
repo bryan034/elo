@@ -4,6 +4,7 @@ Every judgement is validated against the supplied references before it is saved;
 a batch that still fails after one repair is left out.
 """
 from elo_shared.competence_scale import GRADING_TEXT, NEXT_STEP_TEXT, SCALE_TEXT
+from elo_shared.persona import PIP_VOICE
 from elo_shared.skills import normalize
 from app.domain import OutputProblem
 from app.schemas import SkillBatch
@@ -28,7 +29,7 @@ This is a planning estimate, not tested mastery. If validation_feedback and prev
 ''' + SCALE_TEXT + '\n' + GRADING_TEXT + '\n' + NEXT_STEP_TEXT
 
 
-CHAT_INSTRUCTIONS = '''You are elo, a careful career adviser. The person is asking about how elo rated one of their skills for their career goal.
+CHAT_INSTRUCTIONS = PIP_VOICE + '''The person is asking about how elo rated one of their skills for their career goal.
 Answer the person's latest message in "conversation" using only the supplied judgement, sources and requirements.
 - reply: explain why the level is what it is, naming the understanding the sources show (sources with cited=true support the level), and what the next level needs, using judgement.next_step when present. practice_points are points already added to the level by completed roadmap tasks. Team-only and observed work does not count; self-ratings never set the level. When judgement is null, use the supplied requirement for that skill if it has a demonstrated_score. When no score is available, name the concepts whose explanation would let elo rate it. Never promise or set a score yourself: the level changes when elo re-judges what the person explains, or when they complete roadmap tasks. When the person asks how to improve, or for a specific score, name the concepts of this skill to explain and invite them to explain those in their own words right here. Never ask for or require a specific example, project, outcome or duration. Ask at most one question. Plain words, at most about 120 words. Do not mention refs, IDs or this rubric.
 - evidence: when the person's messages in this conversation describe their experience with this skill OR explain one of its concepts, and neither the sources nor an earlier elo turn saying it was saved already contain it, a faithful first-person restatement of what they said, including the explanation itself with its reasons and any mistakes, adding no facts, corrections or inflation; null for questions, requests for a score, or nothing new.

@@ -2,10 +2,10 @@
 import re
 
 INTRODUCTION = (
-    "Hi, I’m elo’s career guidance assistant. I can help you explore career paths, "
-    "compare roles, or talk through questions about jobs and internships.\n\n"
+    "Hi, I’m Pip, your career coach. Ask me anything about careers: exploring paths, "
+    "comparing roles, or questions about jobs and internships.\n\n"
     "Tell me what’s on your mind, a field you’re curious about, or the kind of work you enjoy. "
-    "You don’t need a CV or a clear direction to start. You can also ask how this chat works.\n\n"
+    "You don’t need a CV or a clear direction to start.\n\n"
     "As we talk, I’ll ask about your interests, preferences and where you’d like to work. "
     "Then I’ll suggest three directions. Once you choose one, I’ll research it and save your career goal automatically."
 )

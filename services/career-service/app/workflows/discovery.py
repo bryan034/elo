@@ -446,7 +446,7 @@ class DiscoveryEngine:
         rejected=decision['action']=='REJECT_OUT_OF_SCOPE'
         if rejected:
             decision=Decision(action='REJECT_OUT_OF_SCOPE',scope=None,question=None,
-                reply='I can help with careers, jobs and internships. What kind of work or career question would you like to explore?').model_dump(mode='json')
+                reply='That one’s outside what I can help with, but I’m all yours for anything career-related. Tell me what kind of work interests you, or ask me about a role, an application or an interview.').model_dump(mode='json')
         if decision['action']=='ANSWER':decision['scope']=row.get('scope') or decision.get('scope')
         values={'updated_at':now()}
         reply=plain_reply(decision['reply'])

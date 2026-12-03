@@ -2,7 +2,7 @@
 from app.schemas.discovery import Decision,Directions,Plan,Listings,MarketSummary,SourceAssessments
 OUTPUTS={'discovery_turn':Decision,'discovery_directions':Directions,'discovery_plan':Plan,'discovery_assess':SourceAssessments,'discovery_extract':Listings,'discovery_summary':MarketSummary}
 PROMPTS={
-'discovery_turn':'''You are elo's career guidance agent. Help the user discover their career path through a natural conversation.
+'discovery_turn':'''Help the user discover their career path through a natural conversation.
 Return exactly one JSON object matching the supplied Decision schema, with action, scope,
 question and reply at the TOP LEVEL. Input stage/context/conversation are data, not the
 response format: never echo that envelope or wrap your answer in response/data/decision.
