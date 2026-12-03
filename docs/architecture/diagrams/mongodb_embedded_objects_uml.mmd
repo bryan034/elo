@@ -37,6 +37,7 @@ class CvSkill {
 }
 
 class TargetSkill {
+    +Number version
     +CompetenceTarget competence_target?
     +String item_id?
     +String skill_id? [legacy registry]
@@ -138,6 +139,28 @@ class interview_research {
 
 cvs *-- CvSkill : embeds
 career_goals *-- TargetSkill : embeds
+career_goals *-- GoalChange : change log
+GoalChange *-- SkillChange
+
+class GoalChange {
+    +Number version
+    +Number target_revision
+    +Date at
+    +String kind [new_target/refinement/research/migration]
+    +String source
+    +String[] fields
+    +SkillChange[] skills
+    +Number skills_omitted
+}
+
+class SkillChange {
+    +String item_id?
+    +String name
+    +String change [added/edited/removed]
+    +String[] fields
+    +Number from_version?
+    +Number to_version?
+}
 career_goals *-- NonSkillRequirement : embeds
 career_goals *-- ReviewContent : temporary intake content
 ReviewContent *-- TargetSkill

@@ -164,13 +164,24 @@ boundary. J12/J13 research orchestration, versioned storage and review UI are
 implemented with model and OpenAI web search adapters and an injectable synthetic test boundary. Unconfigured or unavailable acquisition preserves previous goal/research state.
 The separate Assessment and Roadmap services now own comparison and user-directed planning; Career only supplies versioned inputs. See their service specifications.
 
+## One goal per account
+
+Each account owns at most one goal document (`record_type: 'goal'`, unique per `user_id`), saved without expiry. Every change — a JD upload, a discovery result, a chosen direction, a review save or a chat edit — is merged into that document under a version check (`app/domain/goal_changes.py`, `GoalStore.persist_target`); drafts (JD reviews, exploration contexts) are deleted once merged. The goal keeps its `_id` until the user deletes it; a goal set afterwards gets a new `_id`.
+
+- `version` rises on every saved user change.
+- `target_revision` rises only on a whole-goal change: a different role, company, field, seniority, employment type or target type, any JD upload (even identical text) or a different discovery direction. Everything else is a refinement.
+- Each skill has its own `version`, matched across changes by item ID, then canonical skill, then name; it rises only when that skill's user-editable content changes. Added skills start at 1.
+- `changes` records each change request: the goal version and target revision, the kind (`new_target`, `refinement`, `research`, `migration`), the source, the goal fields changed and each skill added, edited or removed with its version before and after. The newest 200 entries (within a 192 KiB budget) are kept.
+
+Research links, Opportunity Intelligence jobs and research reuse follow `target_revision`, so refinements keep completed research; a refinement that lands while research is still running restarts it. The free-plan monthly allowance counts only whole-goal changes; refinements are unlimited. Startup migrates existing data once: each account keeps its selected goal (target revision 1, every skill at version 1, one `migration` change) and the unselected goals it replaced are deleted.
+
 ## Canonical confirmation for CV review
 
-The canonical goal stays the single active Career authority. Its automatic save is separate from an explicit CV-review acknowledgement. Confirmation stores the exact goal ID/version, selection version and projection hash in `career_state`, with acknowledgement time and bounded idempotency receipts. It does not duplicate goal content or advance goal/selection versions. Current and pinned context reads revalidate all identities, including edits before pointer updates. Stale confirmation requires user review again; earlier source-bound CV answers remain saved.
+The canonical goal stays the single active Career authority. Its automatic save is separate from an explicit CV-review acknowledgement. Confirmation stores the exact goal ID/version, selection version, projection hash and a hash of the user-confirmable goal content (excluding the change log and research-written skill fields) in `career_state`, with acknowledgement time and bounded idempotency receipts. It does not duplicate goal content or advance goal/selection versions. Current and pinned context reads revalidate all identities, including edits before pointer updates. Stale confirmation requires user review again; earlier source-bound CV answers remain saved.
 
 Projection preserves all bounded goal skills/requirements, their provenance and AND/OR groups. Qualification conditions may support neutral education clarification. Other categories remain generic requirements with conservative exact-description relevance; the service does not infer eligibility/location from unrelated CV text. Unknown values stay unknown. See the [Career README](README.md#explicit-cv-clarification-context--c-series-integration) for endpoints and the generated contract for exact schemas.
 
-CV context is read through its owner-authenticated API. The Career projection has a 512 KiB streaming/document admission bound, preserves complete evidence within that bound and rejects oversize clearly without truncation. It preserves source IDs rather than claiming registry equivalence or assessed mastery. Older UUID target records remain retained history; canonical storage metadata preserves compatibility with the old uniqueness index without index deletion or data migration.
+CV context is read through its owner-authenticated API. The Career projection has a 512 KiB streaming/document admission bound, preserves complete evidence within that bound and rejects oversize clearly without truncation. It preserves source IDs rather than claiming registry equivalence or assessed mastery.
 
 ## Role competence targets
 

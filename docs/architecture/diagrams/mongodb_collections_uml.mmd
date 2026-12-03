@@ -49,7 +49,9 @@ class cvs {
 
 class career_goals {
     +DiscoveryEvidence discovery?
-    +String record_type?
+    +String record_type [goal/requirement_review/exploration_draft/exploration_context]
+    +Number target_revision?
+    +GoalChange[] changes?
     +String readiness?
     +Answer[] answers?
     +Turn[] turns?
@@ -160,7 +162,7 @@ career_goals "1" --> "0..2" research_briefs : briefed by
 interview_research "0..*" --> "0..*" skill_gap_analyses : referenced by
 
 note for users "Logical account/profile projection of the existing Profile authority, not a new users collection. Physical account records are in elo_profile.accounts; profile_versions, auth_flows, auth_limits, auth_sessions, password_resets, profile_mutations and capability_mutations remain Profile-owned. No collection rename or auth migration."
-note for career_goals "One current goal/chat per account; validated saves automatically move the current pointer. Current goals use owner/version CAS edits. Versioned exploration drafts and temporary structured intake records share this collection. Intake promotes the same document into the current goal; no duplicate original-content copy is saved. Draft role/field may be unknown; confirmed role/field are required. Drafts retain adaptive topic context, current focus/question, total_turns and latest 30 turns. Structured progress and bounded evidence only; no raw JD/CV text."
+note for career_goals "Exactly one goal per account (record_type goal, unique user_id), saved without expiry and edited in place under owner/version CAS; every change merges into it and appends to its capped change log. target_revision rises only on a whole-goal change; each skill carries its own version. Versioned exploration drafts, exploration contexts and temporary structured intake records share this collection and are deleted once merged into the goal; the first goal takes its intake document id. Draft role/field may be unknown; confirmed role/field are required. Drafts retain adaptive topic context, current focus/question, total_turns and latest 30 turns. Structured progress and bounded evidence only; no raw JD/CV text."
 
 note for interview_prep_suggestions "Private, owner-scoped AI fills for interview questions/preparation the saved research left empty; replaced per goal version and research revision. Labelled as AI-generated; never shared and never stored in interview_research."
 
@@ -252,8 +254,8 @@ users "1" --> "0..1" career_state : owns current goal metadata
 career_state --> career_goals : exact current goal reference
 note for cvs "Evidence may be a source-supported summary; semantic approval is transient. Bounded source-linked other_information retains uncategorised content; extraction dates are optional hints. CV-owned structured evidence, overlays, interpretation and history. UUID IDs and private temporary originals; public reads expose no path or owner metadata. The latest extraction/repair graph checkpoint, including parsed source text, persists separately in cv_extraction_states for restart recovery. Saved evidence and history survive expiry cleanup of the original file. Deletion erases checkpoint content and retains a content-free marker to fence later writes. Deleted sources retain content-free receipts, excluded from reads and saved-record quota."
 note for cv_conversations "Nullable CV permits manual-only entry. Bounded messages/action receipts have separate transcript revisions; no automatic history expiry."
-note for career_state "Automatic goal saving is distinct from explicit CV confirmation. Stamp binds goal ID/version, selection revision and projection hash. Changes invalidate it without another goal record or deleting CV facts."
-note for career_goals "Older UUID reviewed-target documents remain retained history, excluded from canonical ObjectId reads. The stored-shape upgrade drops the retired (user_id, create_key) index; historical documents are kept."
+note for career_state "Automatic goal saving is distinct from explicit CV confirmation. Stamp binds goal ID/version, selection revision, projection hash and a hash of user-confirmable goal content (no change log or research-written skill fields). Changes invalidate it without another goal record or deleting CV facts."
+note for career_goals "Startup migration keeps each account's selected goal as its one goal and deletes the unselected goals it replaced. The stored-shape upgrade drops the retired (user_id, create_key) index."
 
 class assessment_workspaces["elo_assessment.workspaces"] {
     <<operational>>
