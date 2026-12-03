@@ -6,12 +6,12 @@ import type {InterviewProgress, InterviewTopic} from './types';
 
 type InterviewStatus = InterviewProgress['status'];
 import { Icon } from '@/components/ui/icon';
+import { PipWorking } from '@/components/ui/pip-chat';
 import { formatDate } from '@/lib/format';
 import { useComparison } from '@/features/assessment/comparison';
 import { useProcessingPercent } from './cv-processing-progress';
-import type { CvDetail, CvItem, CvSummary } from './types';
+import type { CvDetail, CvSummary } from './types';
 
-const stageRank: Record<string, number> = {queued: 0, source_read: 0, document_parse: 0, model_request: 1, extraction_validation: 2, model_repair: 2, publication: 2, ready: 3};
 const Tick = ({size = 11, color = 'currentColor'}: {size?: number; color?: string}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>;
 
 export function FirstUploadNextSteps() {
@@ -29,19 +29,10 @@ export function FirstUploadNextSteps() {
  </aside>;
 }
 
-export function SkillsProcessing({token, title, cv, items, busy, cancel, review, later}: {token?: string; title: ReactNode; cv: CvSummary; items: CvItem[]; busy: boolean; cancel: () => void; review?: () => void; later?: () => void}) {
+export function SkillsProcessing({token, title, cv, busy, cancel, review, later}: {token?: string; title: ReactNode; cv: CvSummary; busy: boolean; cancel: () => void; review?: () => void; later?: () => void}) {
  const comparison = useComparison(token, `processing:${cv.id}`);
  const goalRole = comparison.context?.goal?.role;
- const {progress, percent, active} = useProcessingPercent(cv);
- const stage = progress?.stage ?? 'queued';
- const current = Math.min(stageRank[stage] ?? 0, 2);
- const found = items.filter(item => !item.removed && item.kind !== 'skill');
- const steps = [
-  {name: 'Uploaded', detail: 'Done', state: 'done'},
-  {name: 'Read your CV', detail: current > 0 ? 'Done' : cv.status === 'queued' ? 'Waiting to start' : 'In progress', state: current > 0 ? 'done' : 'now'},
-  {name: 'Finding your experiences', detail: current > 1 ? 'Done' : current === 1 ? (found.length ? `${found.length} found so far` : 'In progress') : 'Up next', state: current > 1 ? 'done' : current === 1 ? 'now' : 'todo'},
-  {name: 'Listing your skills', detail: current === 2 ? 'In progress' : 'Up next', state: current === 2 ? 'now' : 'todo'},
- ];
+ const {progress, percent, active, message, retrying} = useProcessingPercent(cv);
  const name = cv.display_name ?? cv.file_name;
  return <div className="skills-home skills-run">
   <header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
@@ -58,11 +49,11 @@ export function SkillsProcessing({token, title, cv, items, busy, cancel, review,
      <div><p id="skills-read-label">Reading your CV</p><p className="skills-run-percent">{progress ? <>{percent}%<span> complete</span></> : <span>In progress</span>}</p></div>
      <div className={`skills-run-track${progress ? '' : ' is-indeterminate'}`} role="progressbar" aria-labelledby="skills-read-label" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress ? percent : undefined} aria-valuetext={progress ? `${percent}% complete` : 'In progress'}><span style={{width: progress ? `${percent}%` : '35%'}}/></div>
     </div>
-    <ol className="skills-run-steps">{steps.map(step => <li key={step.name} aria-current={step.state === 'now' ? 'step' : undefined}>
-     <span className={`skills-run-mark is-${step.state}`} aria-hidden="true">{step.state === 'done' && <Tick/>}</span>
-     <span><strong>{step.name}</strong><span>{step.detail}</span></span>
-    </li>)}</ol>
-    <p role="status" className="skills-run-note">You can leave this page. elo keeps reading, and your profile will be here when it’s done.</p>
+    <div className="skills-run-pip">
+     <PipWorking paused={cv.status === 'queued' && retrying}/>
+     <p role="status" className={retrying ? undefined : 'cv-visually-hidden'}>{message}</p>
+     <p className="skills-run-note">You can leave this page. {cv.status === 'queued' && retrying ? 'Pip will try again automatically.' : 'Pip keeps reading your CV, and your Skills Profile will be here when it’s done.'}</p>
+    </div>
    </div>
   </section>
  </div>;
@@ -124,8 +115,11 @@ export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}
     <div><p id="skills-finishing-label">Finishing your review</p><p className="skills-run-percent"><span>In progress</span></p></div>
     <div className="skills-run-track is-indeterminate" role="progressbar" aria-labelledby="skills-finishing-label" aria-valuemin={0} aria-valuemax={100} aria-valuetext="In progress"><span style={{width: '35%'}}/></div>
    </div>
-   <p role="status" className="skills-run-note">{slow ? 'This is taking longer than usual. An answer may still need attention in your review.' : 'elo is applying your answers and using your CV as written for skipped topics. Your skills will appear here in a moment.'}</p>
-   {slow && <button type="button" className="btn ghost sm" onClick={review}>Open review</button>}
+   <div className="skills-run-pip">
+    <PipWorking/>
+    <p role="status" className="skills-run-note">{slow ? 'This is taking longer than usual. An answer may need attention. You can leave this page and return to check your review.' : 'You can leave this page. Pip keeps applying your answers, and your skills will be here when it’s done.'}</p>
+    {slow && <button type="button" className="btn ghost sm" onClick={review}>Open review</button>}
+   </div>
   </div>
  </section>;
 }

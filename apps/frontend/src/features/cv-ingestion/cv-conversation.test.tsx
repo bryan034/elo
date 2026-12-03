@@ -29,7 +29,9 @@ describe('saved CV conversation', () => {
   vi.mocked(cvApi.openConversation).mockResolvedValue(current);
   vi.mocked(cvApi.conversation).mockResolvedValue(current);
   render(<CvConversationPanel {...props()} purpose="skills_profile"/>);
-  expect(await screen.findByText('Reviewing your answer…')).toHaveAttribute('role','status');
+  const thinking=await screen.findByRole('status',{name:'Pip is thinking'});
+  expect(thinking).toHaveTextContent('Thinking…');
+  expect(screen.queryByText('Reviewing your answer…')).not.toBeInTheDocument();
   const composer=screen.getByRole('textbox',{name:'Message Pip'});
   fireEvent.change(composer,{target:{value:'My next draft'}});
   expect(composer).toHaveValue('My next draft');
@@ -38,6 +40,23 @@ describe('saved CV conversation', () => {
   expect(cvApi.sendMessage).not.toHaveBeenCalled();
   expect(screen.getByRole('button',{name:'Send message'})).toBeDisabled();
   expect(screen.getByText('Your message will send as soon as Pip finishes.')).toBeVisible();
+ });
+ it('shows one thinking row while a sent message waits and after the send returns with a pending reply', async () => {
+  const current=conversation({purpose:'skills_profile',messages:[message('m1','What did you build?')]});
+  const pending={...current,revision:2,messages:[...current.messages,message('m2','I built the dashboard.',[],'user'),message('m3','Working on your answer.',[action({id:'clarify-pending',kind:'clarify',status:'pending'})])]};
+  let finish!:(value:CvConversation)=>void;
+  vi.mocked(cvApi.openConversation).mockResolvedValue(current);
+  vi.mocked(cvApi.conversation).mockResolvedValue(pending);
+  vi.mocked(cvApi.sendMessage).mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+  render(<CvConversationPanel {...props()} purpose="skills_profile"/>);
+  await screen.findByText('What did you build?');
+  expect(screen.queryByRole('status',{name:'Pip is thinking'})).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'I built the dashboard.'}});
+  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
+  expect(await screen.findAllByRole('status',{name:'Pip is thinking'})).toHaveLength(1);
+  await act(async()=>finish(pending));
+  expect(screen.getAllByRole('status',{name:'Pip is thinking'})).toHaveLength(1);
+  expect(screen.getByText('I built the dashboard.')).toBeVisible();
  });
  it('offers skip and continue after a failed next-step decision without an active question', async () => {
   const failed=action({id:'route-failed',kind:'route',status:'failed',title:'Continue review',summary:'Could not continue.',changes:[],error:'Try a different topic.',error_code:'no_valid_next_step'});

@@ -24,7 +24,7 @@ import '@/styles/evaluate.css';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { loadSkills, useSection } from '@/lib/api/workspace-summary';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
-import { ProcessingCard, type ProcessingStep } from '@/components/ui/processing-card';
+import { ProcessingCard } from '@/components/ui/processing-card';
 
 const explanation = (error: unknown) => errorText(error, 'Your saved work could not be confirmed. Retry to recover it.');
 
@@ -291,7 +291,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {!activeView&&!misaligned&&planner.active&&<EvidenceProposals token={token} version={workspace.version} onSaved={()=>void load()}/>}
   {!activeView && context.availability === 'unavailable' && <div className="roadmap-notice"><p>We can’t check your latest CV and Career goal right now. Your saved roadmap and conversation are still here; new plans and accepting a preview need this check.</p><button className="btn ghost" onClick={() => void load()}>Retry source check</button></div>}
   {(!activeView || misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
-  <GenerationProgress active={starting || (running && stages.some(([key]) => key === workspace.operation?.stage))} stage={running ? workspace.operation?.stage : undefined} context={context} />
+  <GenerationProgress active={starting || (running && stages.some(([key]) => key === workspace.operation?.stage))} submitted={running} stage={running ? workspace.operation?.stage : undefined} context={context} />
   {(failedOutline || failedWeek) && <div className="roadmap-notice" role="status"><p>{friendlyOperationError(workspace.operation?.error, 'Your roadmap could not be created. Your saved work is unchanged.')}</p><button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={() => retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', (failedOutline || failedWeek)!, workspace.operation?.error?.code === 'inputs_changed')}>Try again</button></div>}
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
@@ -310,18 +310,16 @@ export function generationProgress(stage?: string) {
  if (index < 0) return { percent: 8, label: 'Starting', step: 0 };
  return { percent: stages[index][2], label: stages[index][1], step: index + 1 };
 }
-function GenerationProgress({ active, stage, context }: { active: boolean; stage?: string; context?: Context }) {
+function GenerationProgress({ active, submitted, stage, context }: { active: boolean; submitted: boolean; stage?: string; context?: Context }) {
  const box = useRef<HTMLDivElement>(null);
  useEffect(() => { if (active) box.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [active]);
  if (!active) return null;
  const { percent, step } = generationProgress(stage);
- const shown = stages.filter((_, index) => index < 2 || stage === 'correcting');
- const steps: ProcessingStep[] = shown.map(([, name], index) => ({ label: name, state: index + 1 < step ? 'done' : index + 1 === step ? 'now' : 'next', note: index + 1 === step && stage === 'correcting' ? 'Now' : undefined }));
  return <div ref={box}>{(context?.goal || context?.cv) && <section className="processing-using" aria-labelledby="using-h"><h2 id="using-h">What elo is using</h2>
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}
   {context.cv?.name && <div className="processing-using-row"><h3>CV</h3><span className="processing-chip">{context.cv.name}</span></div>}
-  <p className="small">Your plan is locked while elo generates. Nothing is lost if you leave this page.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? 'Building your plan' : 'Starting: saving your settings'} percent={percent} steps={steps}
-  footer={<p>You can leave this page. Your roadmap will be here when it’s done.</p>}/></div>;
+  <p className="small">Your plan is locked during generation.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? 'Building your plan' : 'Starting: saving your settings'} percent={percent}
+  footer={<p>{submitted ? 'You can leave this page while Pip keeps working. Your roadmap will be here when it’s done.' : 'Once generation starts, you can leave this page while Pip keeps working.'}</p>}/></div>;
 }
 
 const requirements = [

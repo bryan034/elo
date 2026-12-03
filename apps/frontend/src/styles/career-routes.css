@@ -82,12 +82,6 @@
 .discovery-coverage{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0;padding:0;list-style:none}
 .discovery-coverage li{padding:4px 9px;border-radius:99px;background:color-mix(in srgb,var(--on-fill) 12%,transparent);font-size:11px}
 .discovery-coverage b{font-weight:600;color:var(--mint)}
-.discovery-phases{display:grid;gap:10px;margin:14px 0 0;padding:0;list-style:none}
-.discovery-phases li{display:flex;align-items:center;gap:10px;font-size:12px;color:color-mix(in srgb,var(--on-fill) 65%,transparent)}
-.discovery-phases i{width:8px;height:8px;border-radius:50%;background:var(--slate)}
-.discovery-phases li.done i{background:var(--mint)}
-.discovery-phases li.now{color:var(--on-fill)}
-.discovery-phases li.now i{background:var(--on-fill);box-shadow:0 0 0 4px color-mix(in srgb,var(--mint) 35%,transparent)}
 
 .discovery-directions{margin:0 0 24px calc(var(--pip-portrait-size, 32px) + 10px);max-width:760px}
 .discovery-directions ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
@@ -136,5 +130,5 @@
  .discovery-resume-wrap{padding:24px 14px}
  .discovery-resume{padding:20px}
 }
-.career-discovery-page :is(.discovery-directions ul, .discovery-resume-meta, .discovery-coverage, .discovery-phases){padding-left:0}
-.career-discovery-page :is(.discovery-directions, .discovery-resume-meta, .discovery-coverage, .discovery-phases) li{margin:0}
+.career-discovery-page :is(.discovery-directions ul, .discovery-resume-meta, .discovery-coverage){padding-left:0}
+.career-discovery-page :is(.discovery-directions, .discovery-resume-meta, .discovery-coverage) li{margin:0}

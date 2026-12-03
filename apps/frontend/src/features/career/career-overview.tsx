@@ -22,7 +22,7 @@ import type { NextStep, SkillLevel } from '@/lib/api/assessment';
 import { linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { PageFlow } from '@/components/ui/page-flow';
 import { loadRoadmap, loadSkills, useSection, type ProfileLevel } from '@/lib/api/workspace-summary';
-import { ProcessingCard, type ProcessingStep } from '@/components/ui/processing-card';
+import { ProcessingCard, stepPercent } from '@/components/ui/processing-card';
 import type { Requirement } from '@/features/roadmap/types';
 import { formatDayMonthYear } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
@@ -240,12 +240,6 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const goal={...saved,summary:saved.summary||null,responsibilities:saved.responsibilities||[],non_skill_requirements:saved.non_skill_requirements||[]};
  const working=processing.includes(workspace.phase);
  const waitingText=workspace.phase==='waiting_quota'?`Research is waiting for the service allowance and will resume automatically${workspace.retry_after?` in about ${workspace.retry_after} seconds`:''}.`:'Researching opportunity information. Your extracted goal is already saved.';
- const processingSteps:ProcessingStep[]=[
-  {label:'Read the job description',state:'done'},
-  {label:'Listing the skills',state:goal.skills.length?'done':'now'},
-  {label:'Researching the role',state:goal.skills.length?'now':'next',note:workspace.phase==='waiting_quota'?'Waiting to resume':'Checking interviews and similar roles'},
-  {label:'Rating your competence',state:'next'},
- ];
  const facts=[
   goal.company,
   goal.employment_type&&goal.employment_type!=='unknown'?sentence(goal.employment_type.replaceAll('_',' ')):null,
@@ -295,8 +289,8 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {loadError&&<div className="notice" role="alert">{loadError} <button className="btn ghost sm" onClick={onReload}>Retry loading goal</button></div>}
   {goal.requirements_need_review&&<p className="notice">Your role context changed. Refine your goal to review which requirements still apply.</p>}
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
-  {view==='skills'&&working&&<ProcessingCard title="Skills needed" intro="Pip is working out what this role needs and how your skills compare." progressLabel="Working out the skills needed" steps={processingSteps}
-   footer={<p>{workspace.phase==='waiting_quota'?waitingText:'You can leave this page. elo keeps working, and your skills will be here when it’s done.'}</p>}></ProcessingCard>}
+  {view==='skills'&&working&&<ProcessingCard title="Skills needed" progressLabel="Working out the skills needed" percent={stepPercent(goal.skills.length?['done','done','now','next']:['done','now','next','next'])} paused={workspace.phase==='waiting_quota'}
+   footer={<p>{workspace.phase==='waiting_quota'?`${waitingText} You can leave this page in the meantime.`:'You can leave this page while Pip keeps working. Your skills will be here when it’s done.'}</p>}/>}
   {view==='skills'&&<>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
    <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>

@@ -43,7 +43,7 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await expect(page.getByText('Python',{exact:true})).toBeVisible();
  await page.getByText('Teamwork',{exact:true}).click();
  await expect(page.locator('.ws-sk-more:visible').getByText('This skill hasn’t been compared with your Skills Profile yet.',{exact:true})).toBeVisible();
- await expect(page.getByRole('status').filter({hasText:'elo keeps working'})).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:'Pip keeps working'})).toBeVisible();
  await expect(page.locator('.evaluate-banner')).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Job description'})).toHaveCount(0);
  await expect(page.getByRole('complementary',{name:'Your starting point'})).toHaveCount(0);

@@ -9,7 +9,8 @@ import { announceInputsChanged } from '@/features/assessment/comparison';
 import {AgentActivity,AgentMarkdown,AgentReply} from './agent-message';
 import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
-import {ChatBubble} from './chat-bubble';
+import {ChatBubble,ThinkingReply} from './chat-bubble';
+import {PipWorking} from '@/components/ui/pip-chat';
 import {JD_ROUTE} from './goal-chooser';
 import '@/styles/goal.css';
 import '@/styles/career-routes.css';
@@ -23,13 +24,6 @@ const TOPICS:{label:string;keys:DiscoveryTopic[]}[]=[
  {label:'Preferences',keys:['work_preferences']},
  {label:'Where to work',keys:['location']},
 ];
-const RESEARCH_PHASES:{label:string;stages:string[]}[]=[
- {label:'Planning searches',stages:['plan_research']},
- {label:'Finding listings in each location',stages:['search_job_listings','assess_job_listings']},
- {label:'Extracting requirements',stages:['extract_requirements','aggregate_requirements']},
- {label:'Preparing your goal',stages:['generate_career_target']},
-];
-const ACTIVITY:Record<string,string>={plan_research:'Planning job-listing searches',search_job_listings:'Finding relevant job listings',assess_job_listings:'Checking listing relevance and employer coverage',extract_requirements:'Extracting supported requirements',aggregate_requirements:'Comparing requirements across listings',generate_career_target:'Preparing your career goal'};
 const removed=(cause:unknown)=>!!cause&&typeof cause==='object'&&'status' in cause&&cause.status===404;
 const conflict=(cause:unknown)=>!!cause&&typeof cause==='object'&&'status' in cause&&cause.status===409;
 const researching=(session?:DiscoverySession|null)=>!!session&&['researching','waiting'].includes(session.status);
@@ -141,9 +135,9 @@ function DiscoveryConversation({token}:{token:string|undefined}){
      {session?.messages?.map((turn,index)=><ChatBubble role={turn.role} key={`${session.id}-${index}`}>{turn.role==='user'?<p>{turn.content}</p>:<AgentReply animate={restored.current?.id!==session.id||index>=restored.current.count} onProgress={followReply}>{turn.content}</AgentReply>}</ChatBubble>)}
      {!session?.messages?.length&&session?.decision&&<ChatBubble role="assistant"><AgentReply animate={restored.current?.id!==session.id||restored.current.reply!==JSON.stringify(session.decision)} onProgress={followReply}>{[session.decision.reply,session.decision.question].filter(Boolean).join('\n\n')}</AgentReply></ChatBubble>}
      {pending&&<ChatBubble role="user"><p>{pending}</p></ChatBubble>}
-     {busy&&pending&&<ChatBubble role="assistant"><AgentActivity label="Considering your message…"/></ChatBubble>}
+     {busy&&pending&&<ThinkingReply/>}
      {directions.length>0&&session&&<Directions directions={directions} session={session} busy={busy} onConfirm={area=>void runAction('directions/confirm',{area},'Research could not start. Try again.')} onMore={()=>void runAction('directions/more',{},'Pip could not suggest more directions. Try again.')}/>}
-     {researching(session)&&<ChatBubble role="assistant"><AgentActivity label={session!.status==='waiting'?(session!.limit_scope==='user'?'Waiting for the AI service to resume':`${session!.provider==='compatible'?'The AI service':session!.provider||'Research provider'} is rate limiting requests`):ACTIVITY[session!.stage||'']||'Researching your career direction'} detail={session!.status==='waiting'?`Resuming in ${seconds} seconds. You can keep chatting.`:`${session!.sources.length} source excerpts retrieved. You can keep chatting, or leave and return.`}/></ChatBubble>}
+     {session?.status==='waiting'&&<ChatBubble role="assistant"><AgentActivity label={session.limit_scope==='user'?'Waiting for the AI service to resume':`${session.provider==='compatible'?'The AI service':session.provider||'Research provider'} is rate limiting requests`} detail={`Resuming in ${seconds} seconds. You can keep chatting.`}/></ChatBubble>}
      {session?.status==='failed'&&<div role="alert" className="goal-error"><p>Research could not finish. Choose a direction again to retry.</p></div>}
      {error&&<div role="alert" className="goal-error"><p>{error}</p>{failedMessage&&<><p>Message not sent: {failedMessage}</p><button className="btn ghost sm" disabled={busy} onClick={()=>void send(failedMessage,true)}>Retry message</button></>}<button className="btn ghost sm" disabled={busy} onClick={()=>setReload(v=>v+1)}>Reload saved progress</button></div>}
     </div>
@@ -221,13 +215,13 @@ function ResearchCard({session}:{session:DiscoverySession|null}){
   <Link className="btn sm" href="/career-goal">Open Career Goal</Link>
  </section>;
  if(researching(session)){
-  const current=RESEARCH_PHASES.findIndex(phase=>phase.stages.includes(session!.stage||''));
+  const paused=session!.status==='waiting';
   const coverage=session!.location_coverage??[];
   return <section className="discovery-research running" aria-label="Research">
    <strong>Researching · {session!.selected_direction||session!.scope?.area||'your direction'}</strong>
-   <p>{session!.status==='waiting'?'Waiting for the service to resume. Research continues automatically.':'Listings are pooled from every place you named. Your goal saves when research finishes.'}</p>
    {coverage.length>0&&<ul className="discovery-coverage" aria-label="Listings analysed by place">{coverage.map(item=><li key={item.location}>{item.location} · <b>{item.listings_analysed}</b></li>)}</ul>}
-   <ol className="discovery-phases">{RESEARCH_PHASES.map((phase,index)=><li key={phase.label} className={index<current?'done':index===current||(current<0&&index===0)?'now':undefined} aria-current={index===current?'step':undefined}><i aria-hidden="true"/>{phase.label}</li>)}</ol>
+   <PipWorking paused={paused}/>
+   <p>{paused?'You can leave this page. Pip will resume research automatically.':'You can leave this page while Pip keeps researching. Your goal saves when research finishes.'}</p>
   </section>;
  }
  if(session?.status==='failed')return <section className="discovery-research idle" aria-label="Research"><strong>Research could not finish</strong><p>Choose a direction again to retry. Your answers are kept.</p></section>;
