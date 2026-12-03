@@ -47,17 +47,6 @@ export function Toggle({expanded,controls,onClick,children}:{expanded:boolean;co
  return <button type="button" className="brief-toggle" aria-expanded={expanded} aria-controls={controls} onClick={onClick}>{children}</button>;
 }
 
-export function SectionPanel({id,title,description,tag,dashed=false,children}:{id:string;title:string;description?:ReactNode;tag?:ReactNode;dashed?:boolean;children:ReactNode}){
- return <section className={`brief-panel${dashed?' is-dashed':''}`} aria-labelledby={id}>
-  <div className="brief-panel-head">
-   <h3 id={id}>{title}</h3>
-   {tag}
-   {description&&<p>{description}</p>}
-  </div>
-  <div className="brief-panel-body">{children}</div>
- </section>;
-}
-
 function ExternalIcon(){
  return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>;
 }

@@ -1,0 +1,67 @@
+.brief .role-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;max-width:none}
+.role-meta>span+span::before{content:'';display:inline-block;width:3px;height:3px;margin-right:10px;border-radius:50%;background:var(--haze-strong);vertical-align:middle}
+
+.role-lead{margin:0;max-width:760px;font-size:clamp(22px,1.2vw + 14px,30px);font-weight:600;line-height:1.25;letter-spacing:-.025em;color:var(--ink)}
+.role-lead span{font-weight:500;color:var(--slate)}
+
+.role-layout{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:56px}
+.role-story{display:flex;flex-direction:column;min-width:0}
+.role-chapter{display:grid;grid-template-columns:180px minmax(0,1fr);gap:8px 40px;padding:40px 0 44px;border-top:1px solid var(--haze);scroll-margin-top:100px}
+.role-chapter:first-child{padding-top:8px;border-top:0}
+.role-chapter h3{margin:0;font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.03em}
+.role-chapter-body{display:flex;flex-direction:column;gap:22px;min-width:0}
+.role-intro{margin:0;font-size:17px;line-height:1.55;overflow-wrap:anywhere}
+
+.brief .role-duties{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;counter-reset:duty}
+.role-duties li{counter-increment:duty;display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--haze);font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+.role-duties li:first-child{padding-top:0;border-top:0}
+.role-duties li::before{content:counter(duty);font-size:14px;font-weight:600;color:var(--slate);font-variant-numeric:tabular-nums}
+.role-chapter-body>.brief-toggle{margin-top:-14px}
+
+.brief .role-rows{display:flex;flex-direction:column;margin:0}
+.role-row{display:grid;grid-template-columns:140px minmax(0,1fr);gap:4px 24px;padding:16px 0;border-top:1px solid var(--haze)}
+.role-row:first-child{padding-top:0;border-top:0}
+.role-row dt{grid-column:1;padding-top:3px;font-size:13px;font-weight:600;color:var(--slate)}
+.role-row dd{grid-column:2;margin:0;font-size:16px;line-height:1.55;overflow-wrap:anywhere}
+.role-qual{margin-left:8px;font-size:12.5px;color:var(--slate)}
+
+.role-voices{display:flex;flex-direction:column;gap:10px}
+.role-voices-head{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:600;color:var(--slate)}
+.role-voices-head .brief-tag{margin-left:0}
+.role-voice-pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));overflow:hidden;background:var(--white);border:1px solid var(--haze);border-radius:16px}
+.role-voice-pair>div{display:flex;flex-direction:column;gap:6px;padding:18px 20px;box-shadow:-1px 0 0 var(--haze),0 -1px 0 var(--haze)}
+.role-voice-pair p{margin:0;font-size:15.5px;line-height:1.55;overflow-wrap:anywhere}
+.role-voice-label{font-size:12px;font-weight:600;color:var(--slate)}
+
+.role-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:28px 32px}
+.role-stat{display:flex;flex-direction:column;gap:6px;padding-top:14px;border-top:2px solid var(--ink);min-width:0}
+.role-stat-label{font-size:13px;font-weight:600;color:var(--slate)}
+.role-stat-value{font-size:clamp(32px,3vw,44px);line-height:1.05;font-weight:700;letter-spacing:-.04em;overflow-wrap:anywhere}
+.role-stat p{margin:0;font-size:14.5px;line-height:1.5;color:var(--slate);overflow-wrap:anywhere}
+.role-stat .role-qual{display:block;margin:2px 0 0}
+
+.role-toc{position:sticky;top:28px;align-self:start;font-size:13.5px}
+.role-toc p{margin:0 0 10px;font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--slate)}
+.brief .role-toc ol{margin:0;padding:0;list-style:none}
+.role-toc a{display:block;padding:7px 0 7px 12px;border-left:2px solid var(--haze);color:var(--slate);text-decoration:none}
+.role-toc a:hover{color:var(--ink)}
+.role-toc a.is-active{border-left-color:var(--ink);color:var(--ink);font-weight:500}
+
+.role-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px;align-items:start}
+.role-box{min-width:0;padding:22px 24px;background:var(--white);border:1px solid var(--haze);border-radius:18px}
+.role-box.is-dashed{background:none;border-style:dashed;border-color:var(--haze-strong)}
+.role-box h3{margin:0 0 12px;font-size:16px;font-weight:600}
+.role-box .brief-gaps li{padding:6px 12px;font-size:13.5px}
+
+@media (max-width:960px){
+ .role-layout{grid-template-columns:minmax(0,1fr)}
+ .role-toc{display:none}
+}
+@media (max-width:720px){
+ .role-chapter{grid-template-columns:minmax(0,1fr);padding:28px 0 32px}
+ .role-chapter h3{font-size:22px}
+ .role-row{grid-template-columns:minmax(0,1fr)}
+ .role-row dt,.role-row dd{grid-column:1}
+ .role-end{grid-template-columns:minmax(0,1fr)}
+ .role-box{padding:20px}
+}

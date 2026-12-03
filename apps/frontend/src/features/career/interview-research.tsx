@@ -50,7 +50,7 @@ export function interviewSources(result:IntelligenceResult|undefined,available:R
  return findingSources(storyFindings(result,story).ordered,available);
 }
 
-function useActiveSection(ids:string[]){
+export function useActiveSection(ids:string[]){
  const [active,setActive]=useState<string|null>(ids[0]??null);
  const key=ids.join(' ');
  useEffect(()=>{

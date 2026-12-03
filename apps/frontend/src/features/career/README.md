@@ -111,19 +111,23 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   source, the competence bar and the "What you need" learning items. Job-description quotes
   are not shown in skill cards. Long lists start with ten skills.
 - Interview preparation and About the role (`opportunity-intelligence.tsx`, components in
-  `research-brief.tsx`, styles in `research-brief.css`) share outlined panels and numbered citations.
+  `research-brief.tsx`) share numbered citations, the Estimated and Conflicting reports tags and one
+  disclaimer ("Pip can get details wrong, so check the sources").
   Both tabs render saved category findings from `/goals/{id}/opportunity-research` directly,
   including available findings while research runs. Neither requests a separate brief or summary
-  or condenses the findings for display. The backend may shorten overlong round names once as described below. Both headers show "Researched <date> from N sources",
-  and one AI disclaimer. Neither tab has a research-start or refresh action. Existing saved findings work without regeneration.
-- About the role (`role-research.tsx`): **Who can apply** and **What you would do** show the saved
-  goal's extracted requirements and duties verbatim (four duties initially, "Show N more").
-  **What it is like** displays the original findings for projects, benefits, mentorship, intern
-  hours, company/team culture, management and company hours. **Pay and what comes after** displays
-  original intern pay, full-time opportunities, career progression, full-time pay, conversion rates,
-  historical cohorts and offer acceptance. There are no generated takeaways, sentiment labels or
-  invented missing values. Available findings, citations and uncertainty remain visible during
-  research or provider failures; settled missing topics appear under **Not found yet**.
+  or condenses the findings for display. The backend may shorten overlong round names once as described below. Both headers show the research date and source count.
+  Neither tab has a research-start or refresh action. Existing saved findings work without regeneration.
+- About the role (`role-research.tsx`, styles in `role-story.css`) reads as a story in chapters, each
+  with its title beside its content and a sticky **Sections** list: **Getting in** (the saved goal's
+  requirements verbatim), **Your day-to-day** (duties verbatim, numbered from 1, four shown then
+  "Show N more duties", then projects), **The people around you** (mentorship, team culture,
+  management, company culture), **The pace** (intern hours, company hours, benefits), **What it pays**
+  (intern and full-time pay) and **What comes next** (conversion rate, past cohorts, full-time route,
+  career path, offer acceptance). Each topic is a labelled row of its original findings with
+  citations and qualifiers inline. Findings in one conflict group sit side by side as "One report" and
+  "Another report". In the pay and next chapters, a finding whose text already bolds a figure also
+  shows that figure large above the full finding; nothing is parsed or invented. Chapters without
+  content are hidden; settled missing topics appear under **Not found yet**, beside **Sources**.
 - Interview preparation (`interview-research.tsx`): the reported rounds appear first as linked
   boxes, each with its number, title and the API's cited-key-term `summary` (or the first saved
   "What happens" finding when there is none); the box for the section in view is highlighted.

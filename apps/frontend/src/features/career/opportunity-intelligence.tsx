@@ -3,9 +3,9 @@ import {useEffect,useState} from 'react';
 import {useProfile} from '@/features/profile/profile-provider';
 import {careerApi,type OpportunityView,type OpportunityAvailabilityIssue,type IntelligenceCategory} from '@/lib/api/career';
 import {formatDayMonthYear} from '@/lib/format';
-import {EstimatedTag,SectionPanel,Toggle} from './research-brief';
+import {EstimatedTag} from './research-brief';
 import {InterviewResearch,interviewSources} from './interview-research';
-import {RoleResearch,roleCategories,roleSources} from './role-research';
+import {RoleResearch,roleCategories,roleSources,type GoalBasics} from './role-research';
 import '@/styles/research-brief.css';
 
 type Section='interview'|'role';
@@ -15,29 +15,6 @@ const availabilityMessages:Record<OpportunityAvailabilityIssue,string>={
  model_not_configured:'The configured model is not connected to the Career service.',
  search_not_configured:'The configured search provider is not connected to the Career service.',
 };
-const VISIBLE_DUTIES=4;
-function Duties({duties,id}:{duties:string[];id:string}){
- const [open,setOpen]=useState(false);
- const extra=duties.length-VISIBLE_DUTIES;
- return <>
-  <ul className="brief-duties" id={id}>{(open?duties:duties.slice(0,VISIBLE_DUTIES)).map(duty=><li key={duty}>
-   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-   <span>{duty}</span>
-  </li>)}</ul>
-  {extra>0&&<div><Toggle expanded={open} controls={id} onClick={()=>setOpen(value=>!value)}>{open?'Show fewer':`Show ${extra} more`}</Toggle></div>}
- </>;
-}
-
-export type GoalBasics={requirements:string[];duties:string[]};
-function GoalOnly({goal}:{goal:GoalBasics}){
- return <>
-  {goal.requirements.length>0&&<SectionPanel id="goal-requirements-title" title="Who can apply" description="From your saved goal.">
-   <ul className="brief-duties">{goal.requirements.map(item=><li key={item}><span>{item}</span></li>)}</ul>
-  </SectionPanel>}
-  {goal.duties.length>0&&<SectionPanel id="goal-duties-title" title="What you would do" description="From your saved goal."><Duties id="goal-duties" duties={goal.duties}/></SectionPanel>}
- </>;
-}
-
 export function OpportunityIntelligence({goalId,section='interview',goal}:{goalId:string;section?:Section;goal?:GoalBasics}){
  const {token}=useProfile();const [data,setData]=useState<OpportunityView>(),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
  const path=`/goals/${goalId}/opportunity-research`;
@@ -69,11 +46,14 @@ export function OpportunityIntelligence({goalId,section='interview',goal}:{goalI
   <h2 id={`${section}-research-heading`} className="brief-sr">{title}</h2>
   <header className="brief-head">
    <div className="brief-head-row">
-    <p className="brief-meta" role="note">
+    {section==='role'?<p className="brief-meta role-meta" role="note">
+     {researchedAt?<><span>Researched {formatDayMonthYear(researchedAt)}</span><span>{sourceCount} public source{sourceCount===1?'':'s'}</span></>:<span>No completed research yet</span>}
+     <span>Pip can get details wrong, so check the sources</span>
+    </p>:<p className="brief-meta" role="note">
      {researchedAt?`Researched ${formatDayMonthYear(researchedAt)} from ${sourceCount} public source${sourceCount===1?'':'s'}. `:'No completed research yet. '}
-     AI can get details wrong, so check the sources before relying on them.
+     Pip can get details wrong, so check the sources before relying on them.
      {estimated&&<> Items tagged <EstimatedTag/> are AI suggestions, not from a source.</>}
-    </p>
+    </p>}
    </div>
   </header>
   {!data&&!error&&<p role="status" className="small">Checking opportunity research…</p>}
@@ -82,6 +62,6 @@ export function OpportunityIntelligence({goalId,section='interview',goal}:{goalI
   {pending&&<p role="status" className="notice">{states.some(v=>['rate_limited','source_rate_limited'].includes(v.error_code||''))?`Waiting for the AI allowance${data?.retry_after?`; resuming in about ${data.retry_after} seconds`:''}.`:'Researching…'} Available findings stay visible.</p>}
   {notices.map(notice=><p key={notice} className="notice">{notice}</p>)}
   {section==='interview'&&interview&&<InterviewResearch result={interview} sources={sources} story={data?.interview_story}/>}
-  {section==='role'&&<>{goal&&<GoalOnly goal={goal}/>}<RoleResearch categories={data?.categories||{}} sources={sources}/></>}
+  {section==='role'&&<RoleResearch categories={data?.categories||{}} sources={sources} goal={goal}/>}
  </section>;
 }
