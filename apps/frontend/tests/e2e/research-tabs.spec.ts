@@ -68,15 +68,17 @@ test('About the role displays saved findings, goal details and citations without
  await mockCareer(page,requests);
  await page.setViewportSize({width:1280,height:900});
  await page.goto('/career-goal/role');
- await expect(page.getByRole('region',{name:'What it is like'})).toContainText(roleResearch.internship_insights!.findings[2].value);
- await expect(page.getByRole('region',{name:'Who can apply'})).toContainText(roleGoal.requirements[0]);
- await expect(page.getByRole('region',{name:'What you would do'})).toContainText(roleGoal.duties[0]);
- await expect(page.getByRole('region',{name:'Pay and what comes after'})).toContainText('S$1,799/mo');
- await expect(page.getByRole('note')).toContainText('Researched 21 Nov 2026 from 7 public sources.');
+ await expect(page.getByRole('region',{name:'The people around you'})).toContainText(roleResearch.internship_insights!.findings[2].value);
+ await expect(page.getByRole('region',{name:'Getting in'})).toContainText(roleGoal.requirements[0]);
+ await expect(page.getByRole('region',{name:'Your day-to-day'})).toContainText(roleGoal.duties[0]);
+ await expect(page.getByRole('region',{name:'What it pays'}).locator('.role-stat-value')).toHaveText('S$1,799/mo');
+ await expect(page.getByRole('note')).toContainText('7 public sources');
+ await expect(page.getByRole('note')).toContainText('Pip can get details wrong');
+ await expect(page.getByRole('navigation',{name:'Sections'}).getByRole('link')).toHaveText(['Getting in','Your day-to-day','The people around you','The pace','What it pays','What comes next']);
  await capture(page,'about-role-findings');
 
- const pay=page.getByRole('region',{name:'Pay and what comes after'});
- await pay.getByRole('link',{name:'Source 7: Role report 7'}).first().click();
+ const pace=page.getByRole('region',{name:'The pace'});
+ await pace.getByRole('link',{name:/^Source 7: /}).first().click();
  await expect(page.locator('#role-src-7')).toHaveClass(/is-flash/);
  await expect(page.locator('#role-src-7')).toBeInViewport();
  await expect(page.locator('#role-src-7 a')).toBeFocused();
@@ -85,14 +87,14 @@ test('About the role displays saved findings, goal details and citations without
  await expect(page.locator('#role-src-6')).toHaveCount(0);
 
  await expandAll(page);
- await expect(page.getByRole('region',{name:'What you would do'}).getByRole('listitem')).toHaveCount(6);
+ await expect(page.getByRole('region',{name:'Your day-to-day'}).locator('ol.role-duties > li')).toHaveCount(6);
  await expect(page.getByText(/limited time to mentor/)).toBeVisible();
- await citationsResolve(page,'role',roleResearchSources.map(source=>source.title!));
+ await citationsResolve(page,'role',[1,3,4,5,6,7,2].map(n=>roleResearchSources[n-1].title!));
  await capture(page,'about-role-expanded');
 
  await expect(page.getByRole('button',{name:/Refresh research|Research opportunity/})).toHaveCount(0);
  await page.reload();
- await expect(page.getByRole('region',{name:'What it is like'})).toContainText(roleResearch.internship_insights!.findings[2].value);
+ await expect(page.getByRole('region',{name:'The people around you'})).toContainText(roleResearch.internship_insights!.findings[2].value);
  expect(requests.summaryCalls||0).toBe(0);
  expect(requests.researchWrites||0).toBe(0);
 });

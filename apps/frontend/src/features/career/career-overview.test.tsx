@@ -234,7 +234,7 @@ it('links the three goal pages as tabs and keeps eligibility on About the role',
  render(<CareerSessionProvider><CareerGoalOverview view="role" workspace={workspace} onReload={vi.fn()}/></CareerSessionProvider>);
  expect(within(screen.getByRole('navigation',{name:'Career goal pages'})).getByRole('link',{name:'About the role'})).toHaveAttribute('aria-current','page');
  expect(screen.queryByRole('heading',{name:'Skills needed'})).not.toBeInTheDocument();
- expect(within(screen.getByRole('region',{name:'Who can apply'})).getByText('A relevant degree')).toBeVisible();
+ expect(within(screen.getByRole('region',{name:'Getting in'})).getByText('A relevant degree')).toBeVisible();
  expect(screen.getByRole('heading',{name:'About the role'})).toBeInTheDocument();
 });
 it('displays extracted categories while research is still running',async()=>{

@@ -48,7 +48,7 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await expect(page.getByRole('textbox',{name:'Job description'})).toHaveCount(0);
  await expect(page.getByRole('complementary',{name:'Your starting point'})).toHaveCount(0);
  await page.getByRole('navigation',{name:'Career goal pages'}).getByRole('link',{name:'About the role'}).click();
- await expect(page.getByRole('region',{name:'Who can apply'})).toContainText('Degree in a related discipline');
+ await expect(page.getByRole('region',{name:'Getting in'})).toContainText('Degree in a related discipline');
  researching=false;
  await page.getByRole('navigation',{name:'Career goal pages'}).getByRole('link',{name:'Interview preparation'}).click();
  await expect(page.locator('#interview-preparation')).toContainText('Technical interview · Coding exercise');

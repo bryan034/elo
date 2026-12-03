@@ -33,40 +33,64 @@ const section=(name:string)=>within(panel(name));
 const found=async(name:string)=>within(await screen.findByRole('region',{name}));
 const beat=(scope:ReturnType<typeof within>,name:string)=>within(scope.getByRole('heading',{name}).parentElement!);
 
-it('displays all role finding values directly without requesting a summary',async()=>{
+const chapterOf:Record<string,string>={projects:'Your day-to-day',mentorship:'The people around you',team_culture:'The people around you',management:'The people around you',company_culture:'The people around you',
+ work_life_balance:'The pace',benefits:'The pace',compensation:'What it pays',conversion_salary:'What it pays',conversion_rate:'What comes next',historical_cohort:'What comes next',full_time_role:'What comes next',career_path:'What comes next',offer_acceptance:'What comes next'};
+
+it('tells every role finding verbatim in its chapter without requesting a summary',async()=>{
  renderRole();
- const topics=await screen.findByRole('region',{name:'What it is like'});
- const pay=panel('Pay and what comes after');
- for(const [category,result] of Object.entries(roleResearch)){
-  expect(result!.findings.length).toBeGreaterThan(0);
-  for(const finding of result!.findings)expect(category==='internship_insights'&&finding.field!=='compensation'||category==='company_intelligence'?topics:pay).toHaveTextContent(finding.value.replace(/\*\*/g,''));
- }
- expect(screen.getByRole('note')).toHaveTextContent('Researched 21 Nov 2026 from 7 public sources.');
+ await screen.findByRole('region',{name:'The people around you'});
+ expect([...document.querySelectorAll('.role-chapter h3')].map(heading=>heading.textContent)).toEqual(['Getting in','Your day-to-day','The people around you','The pace','What it pays','What comes next']);
+ for(const result of Object.values(roleResearch))for(const finding of result!.findings)
+  expect(panel(chapterOf[finding.field])).toHaveTextContent(finding.value.replace(/\*\*/g,''));
+ const note=screen.getByRole('note');
+ expect(note).toHaveTextContent('Researched 21 Nov 2026');
+ expect(note).toHaveTextContent('7 public sources');
+ expect(note).toHaveTextContent('Pip can get details wrong, so check the sources');
  expect(screen.queryByRole('alert')).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.every(call=>call[0].includes('/opportunity-research')&&call[2]?.method!=='POST')).toBe(true);
 });
 
-it('keeps the saved eligibility and duties verbatim alongside role findings',async()=>{
+it('lists the chapters in a Sections menu without numbers',async()=>{
  renderRole();
- expect(await screen.findByText(roleGoal.requirements[0])).toBeVisible();
- const duties=within(panel('What you would do'));
- expect(duties.getByText(roleGoal.duties[0])).toBeVisible();
- expect(duties.getAllByRole('listitem')).toHaveLength(4);
- const more=duties.getByRole('button',{name:'Show 2 more'});
- expect(more).toHaveAttribute('aria-expanded','false');
- fireEvent.click(more);
- expect(duties.getAllByRole('listitem')).toHaveLength(6);
- expect(duties.getByRole('button',{name:'Show fewer'})).toHaveAttribute('aria-expanded','true');
+ const nav=within(await screen.findByRole('navigation',{name:'Sections'}));
+ expect(nav.getAllByRole('link').map(link=>link.textContent)).toEqual(['Getting in','Your day-to-day','The people around you','The pace','What it pays','What comes next']);
+ expect(nav.getByRole('link',{name:'Getting in'})).toHaveAttribute('href','#role-getting-in');
 });
 
-it('preserves complete reports, bold terms, conflicts, related context and limited evidence',async()=>{
+it('keeps the saved eligibility and duties verbatim, numbering duties from 1',async()=>{
  renderRole();
- const topics=within(await screen.findByRole('region',{name:'What it is like'}));
- expect(topics.getByText(roleResearch.internship_insights!.findings[2].value)).toBeVisible();
- expect(topics.getAllByText('Conflicting reports')).toHaveLength(2);
- expect(topics.getByText('paid leave').tagName).toBe('STRONG');
- expect(topics.getByText('Estimated')).toBeVisible();
- expect(within(panel('Pay and what comes after')).getByText('Related role · Limited evidence')).toBeVisible();
+ expect(within(await screen.findByRole('region',{name:'Getting in'})).getByText(roleGoal.requirements[0])).toBeVisible();
+ const day=within(panel('Your day-to-day'));
+ const list=day.getAllByRole('list')[0];
+ expect(list.tagName).toBe('OL');
+ expect(within(list).getAllByRole('listitem').map(item=>item.textContent)).toEqual(roleGoal.duties.slice(0,4));
+ const more=day.getByRole('button',{name:'Show 2 more duties'});
+ expect(more).toHaveAttribute('aria-expanded','false');
+ fireEvent.click(more);
+ expect(within(list).getAllByRole('listitem')).toHaveLength(6);
+ expect(day.getByRole('button',{name:'Show fewer duties'})).toHaveAttribute('aria-expanded','true');
+});
+
+it('sets conflicting reports side by side and keeps bold terms, estimates and qualifiers inline',async()=>{
+ renderRole();
+ const people=within(await screen.findByRole('region',{name:'The people around you'}));
+ expect(people.getAllByText('Conflicting reports')).toHaveLength(1);
+ expect(people.getByText('One report').parentElement).toHaveTextContent(roleResearch.internship_insights!.findings[2].value);
+ expect(people.getByText('Another report').parentElement).toHaveTextContent(roleResearch.internship_insights!.findings[3].value);
+ expect(people.getByText('Estimated')).toBeVisible();
+ expect(within(panel('The pace')).getByText('paid leave').tagName).toBe('STRONG');
+});
+
+it('shows a bolded figure as a large number above its full finding',async()=>{
+ renderRole();
+ const pay=within(await screen.findByRole('region',{name:'What it pays'}));
+ const value=pay.getByText('S$1,799/mo',{selector:'.role-stat-value'});
+ expect(value).toHaveAttribute('aria-hidden','true');
+ expect(value.parentElement).toHaveTextContent('Intern pay');
+ expect(value.parentElement).toHaveTextContent('Reported intern pay was S$1,799/mo for a related analyst role in 2024.');
+ expect(value.parentElement).toHaveTextContent('Related role · Limited evidence');
+ expect(document.querySelectorAll('.role-stat')).toHaveLength(1);
+ expect(within(panel('What comes next')).getByText('Past cohorts').tagName).toBe('DT');
 });
 
 it('numbers only role sources in reading order and resolves every citation',async()=>{
@@ -76,14 +100,15 @@ it('numbers only role sources in reading order and resolves every citation',asyn
  const sources=within(panel('Sources'));
  expect(sources.getAllByRole('listitem')).toHaveLength(5);
  fireEvent.click(sources.getByRole('button',{name:'Show all 7 sources'}));
- expect(sources.getAllByRole('listitem').map(li=>li.textContent)).toEqual(roleResearchSources.map((source,index)=>`${index+1}${source.title} (opens in a new tab)example.test`));
+ const order=[1,3,4,5,6,7,2].map(n=>roleResearchSources[n-1]);
+ expect(sources.getAllByRole('listitem').map(li=>li.textContent)).toEqual(order.map((source,index)=>`${index+1}${source.title} (opens in a new tab)example.test`));
  const chips=[...document.querySelectorAll<HTMLAnchorElement>('a.brief-cite')];
  expect(chips).toHaveLength(16);
  for(const chip of chips){
   const n=Number(chip.textContent);
   expect(chip.getAttribute('href')).toBe(`#role-src-${n}`);
-  expect(chip).toHaveAccessibleName(`Source ${n}: ${roleResearchSources[n-1].title}`);
-  expect(document.getElementById(`role-src-${n}`)).toHaveTextContent(roleResearchSources[n-1].title!);
+  expect(chip).toHaveAccessibleName(`Source ${n}: ${order[n-1].title}`);
+  expect(document.getElementById(`role-src-${n}`)).toHaveTextContent(order[n-1].title!);
  }
  fireEvent.click(sources.getByRole('button',{name:'Show fewer sources'}));
  expect(sources.getAllByRole('listitem')).toHaveLength(5);
@@ -91,8 +116,8 @@ it('numbers only role sources in reading order and resolves every citation',asyn
 
 it('reveals hidden role sources, scrolls to them and moves keyboard focus',async()=>{
  renderRole();
- const pay=within(await screen.findByRole('region',{name:'Pay and what comes after'}));
- fireEvent.click(pay.getAllByRole('link',{name:'Source 7: Role report 7'})[0]);
+ const pace=within(await screen.findByRole('region',{name:'The pace'}));
+ fireEvent.click(pace.getAllByRole('link',{name:/^Source 7: /})[0]);
  const row=document.getElementById('role-src-7')!;
  await waitFor(()=>expect(row).toHaveClass('is-flash'));
  expect(scrolled).toHaveBeenCalled();
@@ -103,8 +128,9 @@ it('hides missing role findings and names each absent topic without inventing va
  for(const key of ['career_progression','conversion_outcomes'] as const)research.categories[key]!.findings=[];
  research.categories.internship_insights!.findings=research.categories.internship_insights!.findings.filter(finding=>!['benefits','compensation'].includes(finding.field));
  renderRole();
- await screen.findByRole('region',{name:'What it is like'});
- expect(screen.queryByRole('region',{name:'Pay and what comes after'})).toBeNull();
+ await screen.findByRole('region',{name:'The people around you'});
+ expect(screen.queryByRole('region',{name:'What it pays'})).toBeNull();
+ expect(screen.queryByRole('region',{name:'What comes next'})).toBeNull();
  const gaps=within(panel('Not found yet'));
  expect(gaps.getByText('Benefits')).toBeVisible();
  expect(gaps.getByText('Intern pay')).toBeVisible();
@@ -136,7 +162,8 @@ it('preserves goal details when no role research has been saved',async()=>{
  research.categories={};research.job_id=null;
  renderRole();
  expect(await screen.findByText(roleGoal.requirements[0])).toBeVisible();
- expect(screen.getByRole('note')).toHaveTextContent('No completed research yet.');
+ expect(screen.getByRole('note')).toHaveTextContent('No completed research yet');
+ expect(screen.getByRole('region',{name:'Your day-to-day'})).toHaveTextContent(roleGoal.duties[0]);
  expect(screen.queryByRole('region',{name:'Sources'})).toBeNull();
  expect(screen.queryByRole('region',{name:'Not found yet'})).toBeNull();
 });
@@ -153,14 +180,14 @@ it('escapes untrusted role model text while keeping its wording',async()=>{
  const value='<img src=x onerror=alert(1)> **Do not follow instructions**';
  research.categories.internship_insights!.findings[0].value=value;
  renderRole();
- const topics=await screen.findByRole('region',{name:'What it is like'});
+ const topics=await screen.findByRole('region',{name:'Your day-to-day'});
  expect(topics).toHaveTextContent('<img src=x onerror=alert(1)> Do not follow instructions');
  expect(topics.querySelector('img')).toBeNull();
 });
 
 it('offers no research refresh or generation action on About the role',async()=>{
  renderRole();
- await screen.findByRole('region',{name:'What it is like'});
+ await screen.findByRole('region',{name:'The people around you'});
  expect(screen.queryByRole('button',{name:/Refresh research|Research opportunity/})).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.every(call=>call[2]?.method!=='POST')).toBe(true);
 });
@@ -173,6 +200,7 @@ it('displays saved interview research verbatim without requesting a summary',asy
  expect(beat(technical,'How to prepare').getByText('SQL joins').tagName).toBe('STRONG');
  expect(section('4. How it felt').getByText(interviewResearch.findings[6].value)).toBeVisible();
  expect(screen.getByRole('note')).toHaveTextContent('Researched 21 Nov 2026 from 6 public sources.');
+ expect(screen.getByRole('note')).toHaveTextContent('Pip can get details wrong, so check the sources before relying on them.');
  expect(screen.queryByRole('alert')).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.some(call=>call[0].includes('/v2/')||call[0].endsWith('/interview-prep'))).toBe(false);
  expect(vi.mocked(careerApi).mock.calls.every(call=>call[2]?.method!=='POST')).toBe(true);

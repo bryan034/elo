@@ -1,54 +1,150 @@
 "use client";
-import type {OpportunityView,ResearchSource} from '@/lib/api/career';
-import {CitationProvider,SectionPanel,SourceList} from './research-brief';
-import {FindingCard,findingSources,type FindingSource} from './research-findings';
+import {useState} from 'react';
+import type {IntelligenceFinding,OpportunityView,ResearchSource} from '@/lib/api/career';
+import {CitationChips,CitationProvider,ConflictTag,EstimatedTag,SourceList,Toggle} from './research-brief';
+import {FindingText,findingCitations,findingQualifier,findingSources,type FindingSource} from './research-findings';
+import {useActiveSection} from './interview-research';
+import '@/styles/role-story.css';
 
 type Categories=OpportunityView['categories'];
 export const roleCategories=['internship_insights','career_progression','conversion_outcomes','company_intelligence'] as const;
-const sections=[
- {id:'role-topics',title:'What it is like',fields:[
-  ['internship_insights','projects','Projects'],
-  ['internship_insights','benefits','Benefits'],
-  ['internship_insights','mentorship','Mentorship'],
-  ['internship_insights','work_life_balance','Intern hours and workload'],
-  ['company_intelligence','company_culture','Company culture'],
-  ['company_intelligence','team_culture','Team culture'],
-  ['company_intelligence','management','Management'],
-  ['company_intelligence','work_life_balance','Company hours and workload'],
- ]},
- {id:'role-pay',title:'Pay and what comes after',fields:[
-  ['internship_insights','compensation','Intern pay'],
-  ['career_progression','full_time_role','Full-time opportunities'],
-  ['career_progression','career_path','Career progression'],
-  ['career_progression','conversion_salary','Full-time pay'],
-  ['conversion_outcomes','conversion_rate','Conversion rate'],
-  ['conversion_outcomes','historical_cohort','Historical cohorts'],
-  ['conversion_outcomes','offer_acceptance','Offer acceptance'],
- ]},
-] as const;
+type Category=typeof roleCategories[number];
+export type GoalBasics={requirements:string[];duties:string[]};
+type Topic={category:Category;field:string;title:string};
+type Chapter={id:string;title:string;goal?:keyof GoalBasics;stats?:boolean;topics:Topic[]};
+type Block={kind:'stat';topic:Topic;finding:IntelligenceFinding;figure:string}|{kind:'conflict'|'row';topic:Topic;findings:IntelligenceFinding[]};
 
-function groups(categories:Categories){
- return sections.map(section=>({...section,groups:section.fields.map(([category,field,title])=>({
-  category,title,findings:categories[category]?.findings.filter(finding=>finding.field===field)||[],
- }))}));
+const topic=(category:Category,field:string,title:string):Topic=>({category,field,title});
+const chapters:Chapter[]=[
+ {id:'role-getting-in',title:'Getting in',goal:'requirements',topics:[]},
+ {id:'role-day-to-day',title:'Your day-to-day',goal:'duties',topics:[topic('internship_insights','projects','Projects')]},
+ {id:'role-people',title:'The people around you',topics:[
+  topic('internship_insights','mentorship','Mentorship'),
+  topic('company_intelligence','team_culture','Team culture'),
+  topic('company_intelligence','management','Management'),
+  topic('company_intelligence','company_culture','Company culture'),
+ ]},
+ {id:'role-pace',title:'The pace',topics:[
+  topic('internship_insights','work_life_balance','Intern hours'),
+  topic('company_intelligence','work_life_balance','Company hours'),
+  topic('internship_insights','benefits','Benefits'),
+ ]},
+ {id:'role-pay',title:'What it pays',stats:true,topics:[
+  topic('internship_insights','compensation','Intern pay'),
+  topic('career_progression','conversion_salary','Full-time pay'),
+ ]},
+ {id:'role-next',title:'What comes next',stats:true,topics:[
+  topic('conversion_outcomes','conversion_rate','Conversion rate'),
+  topic('conversion_outcomes','historical_cohort','Past cohorts'),
+  topic('career_progression','full_time_role','Full-time route'),
+  topic('career_progression','career_path','Career path'),
+  topic('conversion_outcomes','offer_acceptance','Offer acceptance'),
+ ]},
+];
+const VISIBLE_DUTIES=4;
+const figureOf=(value:string)=>value.match(/\*\*([^*\n]+)\*\*/)?.[1]?.trim();
+
+function topicFindings(categories:Categories,item:Topic){
+ return categories[item.category]?.findings.filter(finding=>finding.field===item.field)||[];
 }
+
+function chapterBlocks(chapter:Chapter,categories:Categories):Block[]{
+ const stats:Block[]=[],rest:Block[]=[];
+ for(const item of chapter.topics){
+  const findings=topicFindings(categories,item);
+  const groups=new Map<string,IntelligenceFinding[]>();
+  findings.forEach(finding=>{if(finding.conflict_group)groups.set(finding.conflict_group,[...groups.get(finding.conflict_group)||[],finding]);});
+  const conflicted=[...groups.values()].filter(group=>group.length>1);
+  const inConflict=new Set(conflicted.flat());
+  const rows:IntelligenceFinding[]=[];
+  for(const finding of findings.filter(finding=>!inConflict.has(finding))){
+   const figure=chapter.stats?figureOf(finding.value):undefined;
+   if(figure)stats.push({kind:'stat',topic:item,finding,figure});else rows.push(finding);
+  }
+  conflicted.forEach(group=>rest.push({kind:'conflict',topic:item,findings:group}));
+  if(rows.length)rest.push({kind:'row',topic:item,findings:rows});
+ }
+ return [...stats,...rest];
+}
+
+const blockFindings=(block:Block)=>block.kind==='stat'?[block.finding]:block.findings;
 
 export function roleSources(categories:Categories,available:ResearchSource[]):FindingSource[]{
- return findingSources(groups(categories).flatMap(section=>section.groups.flatMap(group=>group.findings)),available);
+ return findingSources(chapters.flatMap(chapter=>chapterBlocks(chapter,categories).flatMap(blockFindings)),available);
 }
 
-export function RoleResearch({categories,sources}:{categories:Categories;sources:FindingSource[]}){
+function Finding({finding,numbers,inConflict=false}:{finding:IntelligenceFinding;numbers:Map<string,number>;inConflict?:boolean}){
+ const qualifier=findingQualifier(finding);
+ return <>
+  <FindingText value={finding.value}/><CitationChips citations={findingCitations(finding,numbers)}/>
+  {qualifier&&<span className="role-qual">{qualifier}</span>}
+  {!inConflict&&finding.conflict_group&&<ConflictTag/>}
+  {finding.evidence_type==='inferred'&&<EstimatedTag/>}
+ </>;
+}
+
+function Duties({duties}:{duties:string[]}){
+ const [open,setOpen]=useState(false);
+ const extra=duties.length-VISIBLE_DUTIES;
+ return <>
+  <ol className="role-duties" id="role-duties">{(open?duties:duties.slice(0,VISIBLE_DUTIES)).map((duty,index)=><li key={`${index}-${duty}`}>{duty}</li>)}</ol>
+  {extra>0&&<Toggle expanded={open} controls="role-duties" onClick={()=>setOpen(value=>!value)}>{open?'Show fewer duties':`Show ${extra} more ${extra===1?'duty':'duties'}`}</Toggle>}
+ </>;
+}
+
+function Blocks({blocks,numbers}:{blocks:Block[];numbers:Map<string,number>}){
+ const stats=blocks.filter(block=>block.kind==='stat');
+ const rest=blocks.filter(block=>block.kind!=='stat');
+ const rows=(items:Block[])=><dl className="role-rows">{items.map(block=>block.kind==='row'&&<div key={block.topic.title} className="role-row">
+  <dt>{block.topic.title}</dt>
+  {block.findings.map(finding=><dd key={finding.finding_id}><Finding finding={finding} numbers={numbers}/></dd>)}
+ </div>)}</dl>;
+ const runs:Block[][]=[];
+ rest.forEach(block=>{const last=runs[runs.length-1];if(block.kind==='row'&&last?.[0].kind==='row')last.push(block);else runs.push([block]);});
+ return <>
+  {stats.length>0&&<div className="role-stats">{stats.map(block=>block.kind==='stat'&&<div key={block.finding.finding_id} className="role-stat">
+   <span className="role-stat-label">{block.topic.title}</span>
+   <span className="role-stat-value" aria-hidden="true">{block.figure}</span>
+   <p><Finding finding={block.finding} numbers={numbers}/></p>
+  </div>)}</div>}
+  {runs.map(run=>run[0].kind==='conflict'?<div key={run[0].findings[0].finding_id} className="role-voices">
+   <p className="role-voices-head">{run[0].topic.title}<ConflictTag/></p>
+   <div className="role-voice-pair">{run[0].findings.map((finding,index)=><div key={finding.finding_id}>
+    <span className="role-voice-label">{index===0?'One report':'Another report'}</span>
+    <p><Finding finding={finding} numbers={numbers} inConflict/></p>
+   </div>)}</div>
+  </div>:<div key={run.map(block=>block.topic.title).join()}>{rows(run)}</div>)}
+ </>;
+}
+
+export function RoleResearch({categories,sources,goal}:{categories:Categories;sources:FindingSource[];goal?:GoalBasics}){
  const numbers=new Map(sources.map(source=>[source.source_id,source.index]));
- const content=groups(categories);
- const missing=content.flatMap(section=>section.groups.filter(group=>categories[group.category]&&!['pending','running','not_applicable'].includes(categories[group.category]!.status)&&!group.findings.length).map(group=>group.title));
+ const content=chapters.map(chapter=>({...chapter,blocks:chapterBlocks(chapter,categories),basics:chapter.goal?goal?.[chapter.goal]||[]:[]}))
+  .filter(chapter=>chapter.blocks.length>0||chapter.basics.length>0);
+ const active=useActiveSection(content.map(chapter=>chapter.id));
+ const settled=(category:Category)=>!!categories[category]&&!['pending','running','not_applicable'].includes(categories[category]!.status);
+ const missing=chapters.flatMap(chapter=>chapter.topics.filter(item=>settled(item.category)&&!topicFindings(categories,item).length).map(item=>item.title));
  return <CitationProvider prefix="role" sources={sources}>
-  {content.map(section=>section.groups.some(group=>group.findings.length>0)&&<SectionPanel key={section.id} id={`${section.id}-title`} title={section.title}>
-   {section.groups.filter(group=>group.findings.length>0).map(group=><div key={`${group.category}-${group.title}`} className="brief-reports brief-topic">
-    <h4>{group.title}</h4>
-    <ul className="brief-cards">{group.findings.map(finding=><FindingCard key={finding.finding_id} finding={finding} numbers={numbers}/>)}</ul>
-   </div>)}
-  </SectionPanel>)}
-  {missing.length>0&&<SectionPanel id="role-gaps-title" title="Not found yet" dashed><ul className="brief-gaps">{missing.map(title=><li key={title}>{title}</li>)}</ul></SectionPanel>}
-  {sources.length>0&&<SectionPanel id="role-sources-title" title="Sources" description="Numbered to match the citations above."><SourceList sources={sources}/></SectionPanel>}
+  {content.length>0&&<p className="role-lead">The role, start to finish: <span>who gets in, what your days look like, who you work with, the pace, the pay, and where it can lead.</span></p>}
+  {content.length>0&&<div className="role-layout">
+   <div className="role-story">
+    {content.map(chapter=><section key={chapter.id} id={chapter.id} className="role-chapter" aria-labelledby={`${chapter.id}-title`}>
+     <h3 id={`${chapter.id}-title`}>{chapter.title}</h3>
+     <div className="role-chapter-body">
+      {chapter.goal==='requirements'&&chapter.basics.map((item,index)=><p key={`${index}-${item}`} className="role-intro">{item}</p>)}
+      {chapter.goal==='duties'&&chapter.basics.length>0&&<Duties duties={chapter.basics}/>}
+      <Blocks blocks={chapter.blocks} numbers={numbers}/>
+     </div>
+    </section>)}
+   </div>
+   <nav className="role-toc" aria-label="Sections">
+    <p>Sections</p>
+    <ol>{content.map(chapter=><li key={chapter.id}><a href={`#${chapter.id}`} className={active===chapter.id?'is-active':undefined} aria-current={active===chapter.id?'location':undefined}>{chapter.title}</a></li>)}</ol>
+   </nav>
+  </div>}
+  {(missing.length>0||sources.length>0)&&<div className="role-end">
+   {missing.length>0&&<section className="role-box is-dashed" aria-labelledby="role-gaps-title"><h3 id="role-gaps-title">Not found yet</h3><ul className="brief-gaps">{missing.map(title=><li key={title}>{title}</li>)}</ul></section>}
+   {sources.length>0&&<section className="role-box" aria-labelledby="role-sources-title"><h3 id="role-sources-title">Sources</h3><SourceList sources={sources}/></section>}
+  </div>}
  </CitationProvider>;
 }
