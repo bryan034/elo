@@ -1,57 +1,142 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
+import Image from 'next/image';
+import { billingRedirect } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
+import { errorText } from '@/lib/errors';
 import { useProfile } from '@/features/profile/profile-provider';
 
-const COPY: Record<PremiumFeature, { title: string; free: string }> = {
- career: { title: 'Changing your career goal', free: 'You can keep refining your current goal and asking questions about it.' },
- cv: { title: 'Re-uploading a saved CV file', free: 'You can upload one CV each calendar month, and retry its analysis if it fails.' },
- roadmap: { title: 'Changing your whole roadmap', free: 'You can plan one more week each calendar month after your first two, and add your own tasks to any week.' },
- roadmap_outline: { title: 'Generating another roadmap', free: 'You can keep editing your current roadmap and its tasks.' },
+const TRIGGER: Record<PremiumFeature, string> = {
+ career: 'Switching your goal is Premium',
+ cv: 'Re-uploading a CV is Premium',
+ roadmap: 'Changing your roadmap is Premium',
+ roadmap_outline: 'Generating another roadmap is Premium',
 };
+
+const ROWS: { feature: PremiumFeature; area: string; free: string; premium: string }[] = [
+ { feature: 'career', area: 'Career goal', free: '1 goal a month', premium: 'Switch goals anytime' },
+ { feature: 'cv', area: 'Skills Profile', free: '1 CV upload a month', premium: '3 CVs, re-upload anytime' },
+ { feature: 'roadmap', area: 'Roadmap', free: '+1 week a month', premium: 'Plan every week now' },
+ { feature: 'roadmap_outline', area: 'Generate', free: '1 roadmap', premium: 'Regenerate anytime' },
+];
 
 function feature(value: unknown): PremiumFeature | null {
  const detail = value && typeof value === 'object' && 'feature' in value ? value.feature : null;
  return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' ? detail : null;
 }
 
+function Cross() {
+ return <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2L2 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>;
+}
+
+function Tick() {
+ return <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 export function PremiumDialog() {
- const premium = useProfile().account?.account_type === 'premium';
+ const { account, token } = useProfile();
+ const premium = account?.account_type === 'premium';
  const [open, setOpen] = useState<{ feature: PremiumFeature; premium: boolean } | null>(null);
+ const [opening, setOpening] = useState(false);
+ const [error, setError] = useState('');
+ const dialog = useRef<HTMLDivElement>(null);
  const close = useRef<HTMLButtonElement>(null);
- const plans = useRef<HTMLAnchorElement>(null);
  const returnTo = useRef<HTMLElement | null>(null);
+ const navigation = useRef<AbortController | null>(null);
  useEffect(() => {
   const show = (event: Event) => {
    const next = feature((event as CustomEvent).detail);
    if (!next) return;
    if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('.premium-dialog')) returnTo.current = document.activeElement;
+   setError('');
    setOpen({ feature: next, premium });
   };
   window.addEventListener(PREMIUM_REQUIRED_EVENT, show);
   return () => window.removeEventListener(PREMIUM_REQUIRED_EVENT, show);
  }, [premium]);
+ useEffect(() => {
+  const restored = (event: PageTransitionEvent) => {
+   if (!event.persisted) return;
+   navigation.current?.abort();
+   navigation.current = null;
+   setOpening(false);
+  };
+  window.addEventListener('pageshow', restored);
+  return () => { window.removeEventListener('pageshow', restored); navigation.current?.abort(); };
+ }, []);
  useEffect(() => { if (open) close.current?.focus(); }, [open]);
- const dismiss = () => { setOpen(null); returnTo.current?.focus(); returnTo.current = null; };
+ const dismiss = () => {
+  navigation.current?.abort();
+  navigation.current = null;
+  setOpening(false);
+  setOpen(null);
+  returnTo.current?.focus();
+  returnTo.current = null;
+ };
  useEffect(() => { if (open && premium && !open.premium) dismiss(); }, [open, premium]);
+
+ async function upgrade() {
+  if (!token || navigation.current) return;
+  const controller = new AbortController();
+  navigation.current = controller;
+  setOpening(true);
+  setError('');
+  try {
+   const url = await billingRedirect('checkout', token, controller.signal);
+   if (!controller.signal.aborted) window.location.assign(url);
+  } catch (cause) {
+   if (controller.signal.aborted) return;
+   navigation.current = null;
+   setOpening(false);
+   setError(errorText(cause, 'Stripe Checkout could not be opened. Try again.'));
+  }
+ }
+
  if (!open) return null;
- const copy = COPY[open.feature];
  return <div className="premium-dialog-veil" onClick={event => { if (event.target === event.currentTarget) dismiss(); }}>
-  <div className="premium-dialog" role="dialog" aria-modal="true" aria-labelledby="premium-dialog-title" aria-describedby="premium-dialog-description"
+  <div ref={dialog} className="premium-dialog" role="dialog" aria-modal="true" aria-labelledby="premium-dialog-title" aria-describedby="premium-dialog-description"
    onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
     if (event.key === 'Tab') {
+     const focusable = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
+     if (!focusable.length) return;
      event.preventDefault();
-     if (document.activeElement === close.current) plans.current?.focus();
-     else close.current?.focus();
+     const index = focusable.indexOf(document.activeElement as HTMLElement);
+     const step = event.shiftKey ? -1 : 1;
+     focusable[(index + step + focusable.length) % focusable.length].focus();
     }
    }}>
-   <p className="premium-dialog-tag">Premium feature</p>
-   <h2 id="premium-dialog-title">{copy.title}</h2>
-   <p id="premium-dialog-description">{copy.title} is part of elo Premium.</p>
-   <p className="small">{copy.free}</p>
-   <div className="premium-dialog-actions"><button ref={close} type="button" className="btn ghost" onClick={dismiss}>Close</button><Link ref={plans} href="/profile/billing" prefetch={false} className="btn pri" onClick={dismiss}>View Premium plan</Link></div>
+   <button ref={close} type="button" className="premium-dialog-close" aria-label="Close" onClick={dismiss}><Cross /></button>
+   <p className="premium-dialog-trigger">
+    <span aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2" y="4.5" width="6" height="4.5" rx="1" fill="currentColor" /><path d="M3.3 4.5V3.3a1.7 1.7 0 013.4 0v1.2" stroke="currentColor" fill="none" /></svg></span>
+    {TRIGGER[open.feature]}
+   </p>
+   <h2 id="premium-dialog-title">Plan your career <em>without the waiting.</em></h2>
+   <p id="premium-dialog-description" className="premium-dialog-sub">Change direction whenever you need to.</p>
+   <div className="premium-plans">
+    <section className="premium-plan premium-plan-free" aria-label="Free">
+     <header><span>Free</span><span className="premium-plan-current">Your plan</span></header>
+     <ul>{ROWS.map(row => <li key={row.feature} className={row.feature === open.feature ? 'hit' : undefined}>
+      <span className="premium-mark no"><Cross /></span><span><b>{row.free}</b><small>{row.area}</small></span>
+     </li>)}</ul>
+    </section>
+    <section className="premium-plan premium-plan-premium" aria-label="Premium">
+     <header><span>Premium</span><span className="premium-plan-badge">Unlock</span></header>
+     <ul>{ROWS.map(row => <li key={row.feature} className={row.feature === open.feature ? 'hit' : undefined}>
+      <span className="premium-mark yes"><Tick /></span><span><b>{row.premium}</b><small>{row.area}</small></span>
+     </li>)}</ul>
+     <p className="premium-plan-all"><span className="premium-mark"><Tick /></span>Plus everything in Free</p>
+     <Image className="premium-plan-pip" src="/brand/pip-the-sprout.svg?pose=cheer#cheer" alt="" width={92} height={92} unoptimized draggable={false} />
+    </section>
+   </div>
+   {error && <p className="premium-dialog-error" role="alert">{error}</p>}
+   <div className="premium-dialog-actions">
+    <button type="button" className="premium-dialog-later" onClick={dismiss}>Not now</button>
+    <span className="premium-dialog-fine">Cancel anytime</span>
+    <button type="button" className="premium-dialog-upgrade" disabled={opening || !token} onClick={() => void upgrade()}>
+     {opening ? 'Opening Stripe…' : 'Upgrade to Premium'}<span aria-hidden="true">→</span>
+    </button>
+   </div>
   </div>
  </div>;
 }
