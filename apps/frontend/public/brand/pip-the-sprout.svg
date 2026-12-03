@@ -10,6 +10,12 @@
       #wave:target ~ g [data-pip-part="arm"] { animation: pip-lift 1.4s ease-in-out infinite; }
       #wave:target ~ g [data-pip-part="hand"] { animation: pip-wave 1.4s ease-in-out infinite; }
     }
+    #cheer:target ~ g [data-pip-part] { transform-box: view-box; transform-origin: 0 0; }
+    #cheer:target ~ g [data-pip-part="head"] { animation: pip-breathe 1.8s ease-in-out infinite; }
+    #cheer:target ~ g [data-pip-part^="eye-"] { animation: pip-blink 4s ease-in-out infinite; }
+    #cheer:target ~ g [data-pip-part^="leaf-"] { animation: pip-sway .9s ease-in-out infinite; }
+    #cheer:target ~ g [data-pip-part="arm"] { animation: pip-cheer-arm .9s ease-in-out infinite; }
+    #cheer:target ~ g [data-pip-part="hand"] { animation: pip-cheer-wave .45s ease-in-out infinite alternate; }
     @keyframes pip-breathe { 50% { transform: translateY(-3px) scale(1.014, .986); } }
     @keyframes pip-blink { 46%, 52% { transform: scaleY(1); } 48%, 50% { transform: scaleY(.09); } }
     @keyframes pip-sway { 50% { transform: rotate(2.5deg); } }
@@ -19,6 +25,8 @@
       23%, 51% { transform: rotate(20deg); }
       75%, 100% { transform: none; }
     }
+    @keyframes pip-cheer-arm { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(-17deg); } }
+    @keyframes pip-cheer-wave { from { transform: rotate(-26deg); } to { transform: rotate(30deg); } }
   </style>
   <defs>
     <radialGradient id="elo-pip-ground">
@@ -116,6 +124,7 @@
   </defs>
   <g id="idle"/>
   <g id="wave"/>
+  <g id="cheer"/>
   <g transform="translate(17 20) scale(.93) translate(-53 -87)">
     <g data-pip-part="shadow" fill="url(#elo-pip-ground)">
       <ellipse cx="304" cy="551" rx="113" ry="23"/>
