@@ -11,6 +11,8 @@ test('Career previews validate real sessions, read a document and discard source
  await page.getByRole('link', {name:'Go to Home', exact:true}).click();
  await expect(page).toHaveURL(/\/dashboard$/);
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
+ await page.getByRole('link',{name:'I have a job opening in mind'}).click();
+ await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await page.getByRole('tab',{name:'Upload document'}).click();
  const source='Synthetic analyst\nResponsibilities\n• Research & communicate findings.\nSQL or Python.';
  await page.getByLabel('Job description document',{exact:true}).setInputFiles({name:'role.txt',mimeType:'text/plain',buffer:Buffer.from(source)});
@@ -28,7 +30,7 @@ test('Career previews validate real sessions, read a document and discard source
  const failedOperation=await failure;
  expect(await failedOperation.json()).toMatchObject({code:'not_configured'});
  await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('AI is disabled');
- await expect(page).toHaveURL(/\/career-goal$/);
+ await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  const input=page.getByRole('textbox',{name:'Job description',exact:true});
  await expect(input).toHaveValue(source);
  await expect(page.getByRole('button',{name:'Retry extraction',exact:true})).toBeEnabled();
@@ -46,9 +48,9 @@ test('Career goal persists through the real gateway and owner database',async({p
  await page.getByRole('button',{name:'No applicable previous education'}).click();
  await page.getByRole('button',{name:'Enter elo',exact:true}).click();
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
- await page.getByRole('button',{name:'Explore careers'}).click();
+ await page.getByRole('link',{name:'I want to explore career options'}).click();
  await expect(page).toHaveURL(/\/career-goal\/discovery$/);
- await expect(page.getByRole('heading',{name:'Career discovery'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Find your direction'})).toBeVisible();
  await seedCanonicalGoal(account,{role:'Synthetic analyst',field:'Research',skills:[]});
  await page.goto('/career-goal/chat');await page.reload();
  await expect(page.getByRole('main')).toContainText('Synthetic analyst');
