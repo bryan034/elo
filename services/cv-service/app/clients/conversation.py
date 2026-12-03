@@ -103,7 +103,7 @@ class ConversationRouter(Extractor):
         """Rate each skill's own level from the CV and review answers; one bounded JSON call."""
         if not self.configured: raise ValueError('Skill level evaluation is not configured.')
         options = {'ensure_ascii': False, 'separators': (',', ':')}
-        payload = {'model': self.model, 'temperature': 0, **self.effort, 'response_format': {'type': 'json_object'},
+        payload = {'model': self.model, **self.model_parameters, 'response_format': {'type': 'json_object'},
             'messages': [{'role': 'system', 'content': SKILL_LEVEL_SYSTEM + '\nSchema: ' + json.dumps(SkillLevelReview.model_json_schema(), **options)},
                          {'role': 'user', 'content': json.dumps(context, **options)}]}
         try:
@@ -147,7 +147,7 @@ class ConversationRouter(Extractor):
         interview = task in {'cv_interview_interpret', 'cv_interview_plan'}
         model_context = interview_model_context(context) if interview else context
         json_options = {'ensure_ascii': False, 'separators': (',', ':')} if interview else {}
-        payload = {'model': self.model, 'temperature': 0, **self.effort, 'response_format': {'type': 'json_object'},
+        payload = {'model': self.model, **self.model_parameters, 'response_format': {'type': 'json_object'},
             'messages': [{'role': 'system', 'content': system + '\nSchema: ' + json.dumps(schema.model_json_schema(), **json_options)},
                          {'role': 'user', 'content': json.dumps(model_context, **json_options)}]}
         try:

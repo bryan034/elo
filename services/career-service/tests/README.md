@@ -71,7 +71,7 @@ use synthetic HTTP transport; these checks do not measure live token savings.
 Bounded output, insufficient follow-up time, specific API errors and
 safe reasoning/cache/finish-reason metrics. No live credentials are used.
 
-OpenRouter transport checks verify cited evidence, public query scope, provider
+OpenAI web search transport checks verify cited evidence, public query scope, provider
 errors, and rate-limit delays. Historical report tests verify that source citations
 and summary attribution survive a read from MongoDB.
 

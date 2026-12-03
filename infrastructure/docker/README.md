@@ -12,13 +12,13 @@ The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV
 
 ## Configuration
 
-The public [`.env.example`](.env.example) lists deployment inputs. Keep private values in the single ignored `infrastructure/docker/.env`; preserve existing database passwords and never commit real keys. The template configures Career, CV, Assessment and Roadmap for OpenRouter with one `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`. Career public research uses OpenRouter native web search. See [model and search setup](../../docs/setup.md#career-model-and-search-configuration), including migration for existing private files. With `AI_ENABLED=true`, Career requires a model key to start; set it to false until the key is configured if starting without inference.
+The public [`.env.example`](.env.example) lists deployment inputs. Keep private values in the single ignored `infrastructure/docker/.env`; preserve existing database passwords and never commit real keys. The template configures Career, CV, Assessment and Roadmap for OpenRouter with one `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`. Career public research uses OpenAI's native web search directly. See [model and search setup](../../docs/setup.md#career-model-and-search-configuration), including migration for existing private files. With `AI_ENABLED=true`, Career requires a model key to start; set it to false until the key is configured if starting without inference.
 
 The shared OpenRouter credential is injected only into the four services that use it. Each service uses its own non-empty `*_LLM_API_KEY` first; the shared key is used only for HTTPS `openrouter.ai` on the default port or port 443. Future model-backed services should explicitly inject `OPENROUTER_API_KEY` only when needed, use `resolve_model_api_key(base_url, service_key)` from `packages/elo-shared/elo_shared/model_sdk.py` before creating the model client, and test that credentials cannot be sent to other endpoints. Do not inject it into the frontend, unrelated services or images. Configuration is not automatically inherited by new features.
 
-Use `CAREER_LLM_API_KEY` for a Career-specific model credential. Public research uses
-`OPENROUTER_API_KEY` or the Career-specific key when Career inference also uses
-the OpenRouter endpoint.
+Use `CAREER_LLM_API_KEY` for a Career-specific model credential. Public research calls
+OpenAI directly with `CAREER_RESEARCH_API_KEY`, or the Career-specific key when Career
+inference also uses `https://api.openai.com/v1`.
 CV extraction/repair defaults to schema-constrained decoding with `CV_LLM_RESPONSE_MODE=json_schema`. Rebuild the CV image to install its LangGraph runtime, then retry saved uploads. Only providers that support schema output should use this mode; providers without it require explicitly setting `CV_LLM_RESPONSE_MODE=json_object` yourself, which opts out of constrained decoding. The runtime allows one validated repair within the existing worker lease and shared model budgets.
 
 CV may use the shared OpenRouter key or its own `CV_LLM_API_KEY` override; no service-specific `.env` file is needed for Compose. Fixed internal API URLs/database wiring and the CV volume path remain

@@ -50,7 +50,7 @@ flowchart TB
     APIs -->|Service-specific outbound requests| External
 ```
 
-The [detailed deployment diagram](diagrams/dockerised-mvp.puml) expands the API group into individual services and database owners. Model calls use the OpenAI Python SDK with OpenRouter defaults and service-specific overrides. Career public research uses OpenRouter native web search.
+The [detailed deployment diagram](diagrams/dockerised-mvp.puml) expands the API group into individual services and database owners. Model calls use the OpenAI Python SDK with OpenRouter defaults and service-specific overrides. Career public research uses OpenAI's native web search directly.
 
 Review is not part of this deployment. The gateway blocks `/internal/` and unknown `/api/` paths. Profile database bootstrap runs through MongoDB's `init-profile.js` mount; the other databases use the one-shot initialisers.
 

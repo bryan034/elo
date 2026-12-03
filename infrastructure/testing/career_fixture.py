@@ -12,8 +12,8 @@ from app.ai.adapter import MODEL_OUTPUTS
 
 
 class EmptyPublicResearch:
-    configured=openrouter_ready=True
-    backend='openrouter'
+    configured=True
+    provider='openai'
     search_model='synthetic-career-fixture'
     cache_policy='synthetic-empty-career-flow-v1'
 

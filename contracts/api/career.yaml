@@ -4229,7 +4229,7 @@
                 "type": "string",
                 "enum": [
                   "compatible",
-                  "openrouter"
+                  "openai"
                 ]
               },
               {
@@ -5673,7 +5673,7 @@
                 "type": "string",
                 "enum": [
                   "compatible",
-                  "openrouter"
+                  "openai"
                 ]
               },
               {
@@ -8171,7 +8171,7 @@
                 "type": "string",
                 "enum": [
                   "compatible",
-                  "openrouter"
+                  "openai"
                 ]
               },
               {
@@ -8359,7 +8359,7 @@
                 "type": "string",
                 "enum": [
                   "compatible",
-                  "openrouter"
+                  "openai"
                 ]
               },
               {

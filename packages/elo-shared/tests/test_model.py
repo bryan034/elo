@@ -44,10 +44,14 @@ def test_embedded_rate_limit_keeps_provider_cooldown(monkeypatch, prefix):
     asyncio.run(run())
 
 @pytest.mark.parametrize('prefix',['ASSESSMENT','ROADMAP'])
-def test_model_endpoint_json_contract_and_credentials(monkeypatch,prefix):
-    base='https://openrouter.ai/api/v1'
+@pytest.mark.parametrize('base,model,effort', [
+    ('https://openrouter.ai/api/v1','synthetic-cloud-model',None),
+    ('https://api.openai.com/v1','gpt-6-luna','none'),
+])
+def test_model_endpoint_json_contract_and_credentials(monkeypatch,prefix,base,model,effort):
     monkeypatch.setenv(prefix+'_LLM_BASE_URL',base)
-    monkeypatch.setenv(prefix+'_LLM_MODEL','synthetic-cloud-model')
+    monkeypatch.setenv(prefix+'_LLM_MODEL',model)
+    if effort is not None:monkeypatch.setenv(prefix+'_LLM_REASONING_EFFORT',effort)
     monkeypatch.setenv(prefix+'_LLM_API_KEY','preserved-cloud-key')
     async def run():
         calls=[]
@@ -55,15 +59,15 @@ def test_model_endpoint_json_contract_and_credentials(monkeypatch,prefix):
             calls.append(request)
             return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':'{"reply":"Synthetic answer"}'}}]})
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            model=Model(client,prefix)
-            assert (await model.generate(Answer,'Answer the question.',{'question':'Synthetic question'})).reply=='Synthetic answer'
+            adviser=Model(client,prefix)
+            assert (await adviser.generate(Answer,'Answer the question.',{'question':'Synthetic question'})).reply=='Synthetic answer'
         request=calls[0];payload=json.loads(request.content)
         assert str(request.url)==base+'/chat/completions'
-        assert request.headers['authorization']=='Bearer preserved-cloud-key' and model.timeout==55
-        assert payload['model']=='synthetic-cloud-model'
+        assert request.headers['authorization']=='Bearer preserved-cloud-key' and adviser.timeout==55
+        assert payload['model']==model
         assert payload['response_format']=={'type':'json_object'}
         assert 'JSON schema:' in payload['messages'][0]['content']
-        assert 'reasoning_effort' not in payload and 'thinking' not in payload
+        assert payload.get('reasoning_effort')==effort and 'thinking' not in payload
     asyncio.run(run())
 
 @pytest.mark.parametrize('prefix',['ASSESSMENT','ROADMAP'])

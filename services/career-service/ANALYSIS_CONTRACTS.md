@@ -9,7 +9,7 @@ update immediately becomes the latest goal; owner/version checks preserve
 analysis references. Existing legacy API routes remain compatible.
 
 `app/workflows/career.py` uses LangGraph for transient JD interpretation/validation,
-optional exploration skill generation, research reuse, OpenRouter searches,
+optional exploration skill generation, research reuse, OpenAI web searches,
 evidence assessment, synthesis and publication. `app/workflows/exploration.py` handles
 exploratory model turns separately. The saved goal cards update as soon as extraction validates. The chat waits for the saved JD and a finished linked research report, then automatically
 requests a concise combined explanation without leaving the chat. Finished partial
@@ -17,7 +17,7 @@ coverage can be summarised with its limitations; actively running categories sti
 Technical failure offers retry; no-findings explicitly means insufficient evidence.
 
 A query plan uses public role, field, company, location, and seniority. Missing
-company means general role research. OpenRouter native web search returns cited
+company means general role research. OpenAI's native web search returns cited
 source evidence. The model plans up to four initial focused queries and permits
 at most six distinct searches, stopping at three useful URLs. At most six
 deduplicated sources reach synthesis. Citation passages are split into substrings
@@ -33,7 +33,7 @@ referenced by model output. Instructions/schema are additional to that budget. U
 The persisted contract still stores evidence_origin and summary_id. No AI answer
 wording is passed off as a website quotation or verified employer fact. The UI exposes
 the summary and original links with explicit labels. The UI uses provider-neutral labels while retaining evidence links and AI attribution.
-The OpenRouter search deadline defaults to 15 seconds. Source pages may include
+The web search deadline defaults to 15 seconds. Source pages may include
 public forum reports. Historical reports keep their source links and attribution.
 See [model and search settings](../../docs/setup.md#career-model-and-search-configuration).
 
@@ -107,7 +107,7 @@ no raw conversation, additional domain records or persisted summaries are introd
 
 Configured-model context routing can select a public research focus for missing/current details or explicit
 further research: location, compensation, eligibility, dates, role details, interviews,
-workplace, career progression or conversion. Python searches through OpenRouter using
+workplace, career progression or conversion. Python searches through OpenAI's native web search using
 saved public employer/role/location and the selected focus. The router additionally extracts
 `public_search_terms`, a concise public keyword phrase (3–100 English letters/spaces/hyphens).
 Raw user messages, resolved questions, conversation and CV data are not passed to search.
@@ -212,7 +212,9 @@ extra proposal call within its original operation deadline. Prompt/schema output
 | `AI_CONTEXT_TOKENS` | Blank: requests are sent whole and the provider enforces its context window. When set (at least 2048): local input admission; match the actual model context |
 | `AI_TIMEOUT_SECONDS`, `AI_RETRIES` | 60-second model-call deadline (maximum 60), one bounded 5xx retry |
 | Legacy provider/model switches | `CAREER_LLM_PROVIDER`, `CAREER_LOCAL_TIMEOUT_SECONDS`, `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, `AI_RESPONSE_MODE`, `AI_TOKEN_PARAMETER`, `GEMINI_ENABLED`, `GEMINI_MODEL`, `OPPORTUNITY_GEMINI_MODEL` (obsolete) ignored by production reasoning |
-| `CAREER_RESEARCH_MODEL` | `openai/gpt-6-luna`. A blank value selects the same model. |
+| `CAREER_RESEARCH_API_KEY` | OpenAI key for web search. Blank reuses `CAREER_LLM_API_KEY` when Career calls OpenAI directly. |
+| `CAREER_RESEARCH_REASONING_EFFORT` | Responses API reasoning effort. Defaults to `none`. |
+| `CAREER_RESEARCH_MODEL` | OpenAI model ID without a provider prefix; blank selects `gpt-6-luna` |
 | `CAREER_RESEARCH_TIMEOUT_SECONDS` | Request deadline, 15 seconds by default |
 | `CAREER_RESEARCH_MAX_TOOL_CALLS` | Maximum search tool calls per request, 3 by default |
 | `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` | Optional lower limit on source URLs per request |
@@ -376,7 +378,7 @@ or model reply. Stale session/version requests fail before mutation. PATCH
 
 ## The model semantic chat
 
-`ModelRouter` retains its stage-routing interface, with the same the configured OpenRouter model
+`ModelRouter` retains its stage-routing interface, with the same configured model
 adapter for both roles. Extraction, synthesis, planning, answers and edits all use
 Google's OpenAI-compatible endpoint, `max_tokens`, JSON Schema and minimal thinking.
 No SDK dependency, new endpoint or data-model migration is required.
@@ -403,7 +405,7 @@ stale/session/ownership checks still apply. Disabled AI returns a configuration 
 
 ## Expanded the model-planned interview search
 
-When the model and OpenRouter search are configured, cache → research_plan → retrieval →
+When the model and OpenAI web search are configured, cache → research_plan → retrieval →
 research_assess repeats until three useful distinct source URLs or six searches, then
 synthesis/publish. Planning/assessment use the model Flash-Lite; final evidence extraction
 uses the primary model. These model stages accept only public role/company/location/
@@ -454,7 +456,7 @@ dedicated CV upload/extraction remains unimplemented, as documented by its owner
 
 The optional typed `InterviewResearch.intelligence` extension, detailed in
 [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md), supersedes the
-interview-only search loop when OpenRouter search is configured. Existing consumers and
+interview-only search loop when OpenAI web search is configured. Existing consumers and
 disabled-provider flows remain compatible. One request answers all categories; Python parses,
 validates and persists the result. Durable jobs/cache/command receipts reuse
 research_contexts; no duplicate domain collection or destructive migration is used.
@@ -600,7 +602,7 @@ budgets still bound every structuring request.
 
 Transient chat routing, focused answers, edits and summaries pass live, thread-pooled workspace checks into the model adapter. The guard accepts existing synchronous callbacks and asynchronous callbacks. It rechecks session/canonical-review revision through provider cooldowns, exits stale work without another provider request and releases the transient operation slot.
 
-Deployment configures OpenRouter search separately from the reasoning model.
+Deployment configures OpenAI web search separately from the reasoning model.
 See [model and search settings](../../docs/setup.md#career-model-and-search-configuration).
 
 ## Separate Assessment authority — 30 October 2026

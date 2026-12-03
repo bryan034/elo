@@ -59,7 +59,7 @@ def answer_findings(answer,categories,public):
     """Findings per requested category, the pages they cite and how many facts were kept; a fact reaches every category with its field."""
     cited=[]
     for fact in answer.facts:
-        try:cited.append((fact,pool([SourceAPIs.source('openrouter',fact.url,fact.title,SUMMARY_LABEL+fact.value)])[0]))
+        try:cited.append((fact,pool([SourceAPIs.source(SourceAPIs.provider,fact.url,fact.title,SUMMARY_LABEL+fact.value)])[0]))
         except (GoalError,ValueError):continue
     findings={};sources={}
     for category in categories:

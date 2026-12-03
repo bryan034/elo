@@ -14,6 +14,7 @@ from app.schemas.analysis import ResearchContext
 from app.schemas.discovery import DiscoverySource as ResearchSource
 from app.schemas.discovery import SourceAssessment,SourceAssessments,Listings,Listing,Requirement,Scope
 from app.workflows.discovery import validated_listings
+from tests.web_search import cited, response
 
 
 def source(index,company='Employer'):
@@ -26,16 +27,14 @@ def test_discovery_requests_at_most_five_cited_sources():
         calls=[]
         def handler(request):
             calls.append(json.loads(request.content))
-            return httpx.Response(200,json={'choices':[{'message':{'annotations':[
-                {'type':'url_citation','url_citation':{'url':f'https://example.test/job/{i}',
-                    'title':f'Portfolio Manager {i}','content':f'Portfolio Manager {i} manages portfolios.'}}
-                for i in range(6)]}}]})
+            text='\n'.join(f'- Portfolio Manager {i} manages portfolios ([site](https://example.test/job/{i})).' for i in range(6))
+            return httpx.Response(200,json=response(text,cited(text,{f'https://example.test/job/{i}':f'Portfolio Manager {i}' for i in range(6)})))
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            provider=SourceAPIs(client,openrouter_key='synthetic',search_model='fixture')
+            provider=SourceAPIs(client,api_key='synthetic',search_model='fixture')
             context=ResearchContext(field='Finance',role='Portfolio Management')
             found=await provider.collect_discovery_query(context,'Finance Portfolio Management employer vacancy')
         assert {v.url for v in found}=={f'https://example.test/job/{i}' for i in range(5)}
-        assert calls[0]['tools'][0]['parameters']['max_results']==5
+        assert calls[0]['tools']==[{'type':'web_search'}]
         assert all(v.company is None for v in found)
     asyncio.run(run())
 

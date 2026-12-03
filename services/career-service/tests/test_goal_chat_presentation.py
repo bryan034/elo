@@ -271,7 +271,7 @@ def test_public_search_quota_resumes_without_repeating_successful_retrieval(monk
         calls=[];waits=[];checks=[]
         async def collect(context,query):
             calls.append(query)
-            if len(calls)==1:raise SourceRateLimit(1,'openrouter')
+            if len(calls)==1:raise SourceRateLimit(1,'openai')
             return record.sources
         async def pause(seconds):waits.append(seconds)
         async def check():checks.append(1)

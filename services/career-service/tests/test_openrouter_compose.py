@@ -45,6 +45,8 @@ def test_openrouter_template_renders_and_career_discovery_uses_strict_schema(tmp
         if service not in prefixes:
             assert 'OPENROUTER_API_KEY' not in settings.get('environment', {})
     career = services['career-service']['environment']
+    assert career['CAREER_RESEARCH_API_KEY'] == '' and career['CAREER_RESEARCH_MODEL'] == 'gpt-6-luna'
+    assert career['CAREER_RESEARCH_REASONING_EFFORT'] == 'none'
     for name, value in career.items():
         if name.startswith(('CAREER_LLM_', 'OPENROUTER_', 'AI_')) and value is not None:
             monkeypatch.setenv(name, str(value))
@@ -69,3 +71,20 @@ def test_openrouter_model_does_not_override_other_provider_models(tmp_path):
     assert services['cv-service']['environment']['CV_LLM_MODEL'] == 'openai-specific-model'
     for service, prefix in [('assessment-service', 'ASSESSMENT'), ('roadmap-service', 'ROADMAP')]:
         assert services[service]['environment'][prefix + '_LLM_MODEL'] == 'openai/gpt-4o-mini'
+
+
+@pytest.mark.skipif(COMPOSE is None and DOCKER is None, reason='Docker Compose is required to render direct OpenAI settings')
+def test_direct_openai_inference_preserves_per_service_effort_overrides(tmp_path):
+    prefixes = ('CAREER', 'CV', 'ASSESSMENT', 'ROADMAP')
+    overrides = {
+        f'{prefix}_LLM_{setting}': value for prefix in prefixes for setting, value in {
+            'BASE_URL': 'https://api.openai.com/v1', 'MODEL': 'gpt-6-luna',
+            'API_KEY': 'synthetic-openai', 'REASONING_EFFORT': 'none',
+        }.items()
+    }
+    overrides['ROADMAP_GENERATION_REASONING_EFFORT'] = 'low'
+    overrides['CAREER_RESEARCH_REASONING_EFFORT'] = 'low'
+    services = render(tmp_path, ROOT / 'infrastructure/docker/.env.example', overrides)
+    for prefix in prefixes:
+        settings = services[f'{prefix.lower()}-service']['environment']
+        assert all(settings[name] == value for name, value in overrides.items() if name.startswith(prefix + '_'))

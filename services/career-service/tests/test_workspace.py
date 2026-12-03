@@ -60,7 +60,7 @@ class AI:
         if kwargs.get('validate_output'):kwargs['validate_output'](output)
         return SimpleNamespace(data=output,generation=Generation(provider='fixture',model='fixture',prompt_version='test',generated_at=now()))
 class Sources:
-    provider='openrouter';configured=False;cache_policy='synthetic-web'
+    provider='openai';configured=False;cache_policy='synthetic-web'
     def __init__(self):self.calls=[];self.block=False;self.empty=False
     async def collect(self,context,round=0):
         self.calls.append((context,'web',round))
@@ -313,7 +313,7 @@ def test_attributed_summary_survives_graph_storage_and_cross_user_cache_reuse(fl
 def test_context_access_failure_preserves_goal_and_explains_the_required_access(flow):
     from app.repositories.goals import GoalError
     client,db,ai,sources=flow
-    async def collect(*args,**kwargs):raise GoalError('OpenRouter search credentials or access need checking.',503)
+    async def collect(*args,**kwargs):raise GoalError('Web search credentials or access need checking.',503)
     sources.collect=collect
     ingest(flow);value=wait(flow,'research_failed')
     assert value['current']['goal']['skills']

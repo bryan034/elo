@@ -90,16 +90,20 @@ def test_compatible_provider_contract_and_incomplete_output(monkeypatch, finish,
         with pytest.raises(ValueError): extractor.extract([])
 
 
-@pytest.mark.parametrize('base_url', [
-    'https://api.groq.com/openai/v1',
-    'https://openrouter.ai/api/v1',
-    'https://api.openai.com/v1',
+@pytest.mark.parametrize('base_url,model,effort,temperature', [
+    ('https://api.groq.com/openai/v1', 'synthetic-cloud-model', None, 0),
+    ('https://openrouter.ai/api/v1', 'synthetic-cloud-model', 'low', 0),
+    ('https://api.openai.com/v1', 'gpt-6-luna', 'none', 0),
+    ('https://api.openai.com/v1', 'gpt-6-luna', 'low', None),
+    ('https://api.openai.com/v1', 'gpt-6-luna', None, None),
 ])
 @pytest.mark.parametrize('operation', ['extract', 'route', 'interpret'])
-def test_cv_requests_send_no_vendor_extensions_for_any_host(monkeypatch, base_url, operation):
+def test_cv_requests_send_no_vendor_extensions_for_any_host(monkeypatch, base_url, model, effort, temperature, operation):
     configure(monkeypatch)
     monkeypatch.setenv('CV_LLM_BASE_URL', base_url)
-    monkeypatch.setenv('CV_LLM_MODEL', 'synthetic-cloud-model')
+    monkeypatch.setenv('CV_LLM_MODEL', model)
+    if effort is not None:
+        monkeypatch.setenv('CV_LLM_REASONING_EFFORT', effort)
     outputs = {
         'extract': {'items': []},
         'route': {'reply': 'Please describe your contribution.', 'actions': []},
@@ -123,15 +127,15 @@ def test_cv_requests_send_no_vendor_extensions_for_any_host(monkeypatch, base_ur
         output, metadata = Interpreter().interpret({'id': 'item-1'},
             {'id': 'question-1', 'uncertainty': 'proficiency', 'question': 'What did you do?'}, 'I do not know.', 1)
     assert output == outputs[operation]
-    assert metadata['model'] == 'synthetic-cloud-model'
+    assert metadata['model'] == model
     assert len(captured) == 1
     request = captured[0]
     payload = json.loads(request.content)
     assert request.method == 'POST'
-    assert request.url.path.endswith('/chat/completions')
+    assert str(request.url) == base_url + '/chat/completions'
     assert request.headers['Authorization'] == 'Bearer synthetic-test-key'
-    assert payload['model'] == 'synthetic-cloud-model'
-    assert payload['temperature'] == 0
+    assert payload['model'] == model
+    assert payload.get('temperature') == temperature
     if operation == 'extract':
         assert payload['response_format']['type'] == 'json_schema'
         assert payload['response_format']['json_schema']['strict'] is True
@@ -139,7 +143,7 @@ def test_cv_requests_send_no_vendor_extensions_for_any_host(monkeypatch, base_ur
         assert payload['response_format'] == {'type': 'json_object'}
     assert 'max_tokens' not in payload
     assert 'thinking' not in payload
-    assert 'reasoning_effort' not in payload
+    assert payload.get('reasoning_effort') == effort
 
 
 @pytest.mark.parametrize('base_url', [

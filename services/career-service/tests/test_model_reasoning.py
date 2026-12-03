@@ -59,7 +59,7 @@ def test_only_unleased_obsolete_model_waits_resume_without_losing_work(kind):
         'finished':False,'lease_until':stamp,'worker_until':stamp,
         'evidence':{'saved':['synthetic public report']},'evaluated':['completed query']}
     values=[{'_id':'retired',**common},{'_id':'old-local',**common,'provider':None,'limit_scope':'user'},
-        {'_id':'compatible',**common,'provider':'compatible'},{'_id':'openrouter',**common,'provider':'openrouter'},
+        {'_id':'compatible',**common,'provider':'compatible'},{'_id':'openai',**common,'provider':'openai'},
         {'_id':'active',**common,'lease_until':future,'worker_until':future},
         {'_id':'complete',**common,'status':'completed','finished':True}]
     if kind=='opportunity_job':values.append({'_id':'parallel-search',**common,
@@ -78,7 +78,7 @@ def test_only_unleased_obsolete_model_waits_resume_without_losing_work(kind):
 
 
 @pytest.mark.parametrize('provider,expected',[
-    ('compatible','compatible'),('openrouter','openrouter'),('retired-provider',None),(None,None)])
+    ('compatible','compatible'),('openai','openai'),('openrouter',None),('retired-provider',None),(None,None)])
 def test_public_responses_normalise_historical_provider_names(provider,expected):
     from pydantic import TypeAdapter
     from app.schemas.providers import ResearchProvider

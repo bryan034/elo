@@ -35,7 +35,7 @@ class AI:
         if kwargs.get('validate_output'):kwargs['validate_output'](value)
         return SimpleNamespace(data=value,generation=provenance())
 class Sources:
-    provider='openrouter';configured=False;cache_policy='synthetic-web'
+    provider='openai';configured=False;cache_policy='synthetic-web'
     def __init__(self):self.contexts=[];self.fail=False
     async def collect(self,context,round=0):
         self.contexts.append(context)

@@ -22,6 +22,7 @@ from app.schemas.opportunity import CATEGORIES,FIELDS
 from app.workflows.opportunity.domain import public_opportunity
 from app.workflows.opportunity.engine import OpportunityEngine
 from tests.test_workspace import AI,OWNER,OTHER,headers,BASE,ingest
+from tests.web_search import citation,response
 
 MODEL='synthetic/search-model'
 PAGE='https://example.test/intern-guide?utm_source=openai'
@@ -47,17 +48,16 @@ def completion(lines,urls=None,finish='stop'):
     """A provider response: url_citation annotations come once per distinct URL, not once per line."""
     text='\n'.join(lines)
     urls=dict.fromkeys(re.findall(r'\]\((https?://[^)]+)\)',text)) if urls is None else urls
-    return httpx.Response(200,json={'choices':[{'index':0,'finish_reason':finish,'message':{'role':'assistant','content':text,
-        'annotations':[{'type':'url_citation','url_citation':{'url':url,'title':'Example internship page','start_index':0,'end_index':1}} for url in urls]}}],
-        'usage':{'prompt_tokens':13500,'completion_tokens':1400,'total_tokens':14900}})
+    return httpx.Response(200,json=response(text,[citation(url,'Example internship page') for url in urls],
+        status='incomplete' if finish=='length' else 'completed',usage={'input_tokens':13500,'output_tokens':1400,'total_tokens':14900}))
 
 
 def asked_fields(body):
-    return [f for f in FIELD_GUIDANCE if f'\n{f}: ' in body['messages'][0]['content']]
+    return [f for f in FIELD_GUIDANCE if f'\n{f}: ' in body['instructions']]
 
 
 def asked_skills(body):
-    return re.findall(r'^(S\d+) (.+) \(\d+\)$',body['messages'][1]['content'],re.M)
+    return re.findall(r'^(S\d+) (.+) \(\d+\)$',body['input'],re.M)
 
 
 def every_field(body):
@@ -68,10 +68,10 @@ def every_field(body):
 
 
 class Web:
-    """Synthetic OpenRouter endpoint behind the real client; records every request it receives."""
+    """Synthetic OpenAI Responses endpoint behind the real client; records every request it receives."""
     def __init__(self):self.requests=[];self.reply=every_field;self.hold=False
     async def __call__(self,request):
-        assert request.url.host=='openrouter.ai'
+        assert request.url.host=='api.openai.com'
         body=json.loads(request.content);self.requests.append(body)
         while self.hold:await asyncio.sleep(.01)
         response=self.reply(body)
@@ -85,7 +85,7 @@ def opportunity_flow():
     uri=os.getenv('MONGODB_TEST_URI')
     if not uri:pytest.skip('Requires disposable MongoDB')
     mongo=MongoClient(uri,serverSelectionTimeoutMS=3000);db=mongo['elo_opportunity_test_'+uuid4().hex];primary=Primary();web=Web()
-    source=SourceAPIs(httpx.AsyncClient(transport=httpx.MockTransport(web)),openrouter_key='synthetic',search_model=MODEL)
+    source=SourceAPIs(httpx.AsyncClient(transport=httpx.MockTransport(web)),api_key='synthetic',search_model=MODEL)
     def profile(req):return httpx.Response(200,json={'id':OTHER if req.headers.get('Authorization')=='Bearer other' else OWNER,'email_verified':True,'account_type':'premium'} if req.url.path.endswith('/session') else {'onboarding_complete':True})
     try:
         with TestClient(create_app(database=db,ai=primary,research_client=source,profile_client=httpx.AsyncClient(base_url='http://profile.test',transport=httpx.MockTransport(profile)))) as client:
@@ -134,8 +134,8 @@ def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow)
     assert result['summary']['overview_refs']
     assert len(flow[3].requests)==1
     body=flow[3].requests[0]
-    assert body['model']==MODEL and 0 < body['max_tokens'] < 20_000 and body['max_tool_calls']==1
-    assert body['tools']==[{'type':'openrouter:web_search','parameters':{'engine':'native'}}]
+    assert body['model']==MODEL and 0 < body['max_output_tokens'] < 20_000 and body['max_tool_calls']==1
+    assert body['tools']==[{'type':'web_search'}]
     assert 'response_format' not in body and asked_fields(body)==list(FIELD_GUIDANCE)
     metrics=job_row(flow)['metrics']
     assert set(metrics)=={'research_search'}
@@ -143,7 +143,7 @@ def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow)
         'total_tokens':14900,'cached_tokens':0,'reasoning_tokens':0,'model_calls':1,'searches':1}
     assert {'searching_interviews','searching_company','preparing_summary','research_complete'}<=set(workspace['activities'])
     record=saved_research(flow,workspace)
-    assert (record['generation']['provider'],record['generation']['model'],record['generation']['prompt_version'])==('openrouter',MODEL,'opportunity-single-call-v1')
+    assert (record['generation']['provider'],record['generation']['model'],record['generation']['prompt_version'])==('openai',MODEL,'opportunity-single-call-v1')
     assert 'process' not in record and 'skills' not in record
     overview=flow[0].post(BASE+'/summary',headers=headers(),json={'session_id':workspace['session_id'],
         'expected_version':workspace['current']['goal']['version'],'research_id':workspace['research_id']})
@@ -165,15 +165,15 @@ def test_a_singapore_goal_searches_from_singapore(opportunity_flow):
         return result
     flow[2].generate=located
     ingest(flow);research(flow)
-    parameters=flow[3].requests[0]['tools'][0]['parameters']
-    assert parameters['user_location']['country']=='SG' and 'location: Singapore' in flow[3].requests[0]['messages'][1]['content']
+    tool=flow[3].requests[0]['tools'][0]
+    assert tool['user_location']['country']=='SG' and 'location: Singapore' in flow[3].requests[0]['input']
 
 
 def test_the_request_holds_only_public_details_and_skill_names(opportunity_flow):
     flow=opportunity_flow
     assert ingest(flow,'SQL is required. PRIVATE description sentence.').status_code==202
     research(flow)
-    rows=flow[3].requests[0]['messages'][1]['content'].split('\n')
+    rows=flow[3].requests[0]['input'].split('\n')
     assert 'skills with reference level:' in rows
     skills=rows[rows.index('skills with reference level:')+1:]
     assert all(row.split(': ')[0] in PUBLIC_KEYS for row in rows[:rows.index('skills with reference level:')])
@@ -226,7 +226,7 @@ def test_exhausted_research_finishes_without_sending_a_request(opportunity_flow)
     assert flow[3].requests==[]
 
 
-def test_an_openrouter_rate_limit_finishes_without_resending(opportunity_flow):
+def test_a_provider_rate_limit_finishes_without_resending(opportunity_flow):
     flow=opportunity_flow;flow[3].reply=lambda body:httpx.Response(429,headers={'retry-after':'1'})
     ingest(flow);workspace,result,_=research(flow)
     assert len(flow[3].requests)==1
@@ -291,7 +291,7 @@ def test_evidence_is_labelled_as_a_model_summary(opportunity_flow):
 def test_a_general_target_marks_every_finding_general_and_names_no_employer(opportunity_flow):
     flow=opportunity_flow;flow[2].company=None;ingest(flow)
     workspace,result,_=research(flow)
-    assert len(flow[3].requests)==1 and 'company:' not in flow[3].requests[0]['messages'][1]['content']
+    assert len(flow[3].requests)==1 and 'company:' not in flow[3].requests[0]['input']
     assert saved_research(flow,workspace)['intelligence']['opportunity_id'] is None
     assert all(f['scope']=='general' and f['confidence']=='low' for c in result['categories'].values() for f in c['findings'])
 
@@ -318,7 +318,7 @@ def test_a_category_refresh_asks_only_its_fields_and_keeps_the_skill_levels(oppo
     assert len(flow[3].requests)==2
     body=flow[3].requests[1]
     assert set(asked_fields(body))==set(FIELDS['company_intelligence'])
-    assert 'intern pay' not in body['messages'][0]['content'] and 'S number' not in body['messages'][0]['content'] and not asked_skills(body)
+    assert 'intern pay' not in body['instructions'] and 'S number' not in body['instructions'] and not asked_skills(body)
     assert second['categories']['internship_insights']['findings']==first['categories']['internship_insights']['findings']
     assert levels and saved_levels(flow)==levels
     replay={'expected_version':workspace['current']['goal']['version'],'expected_selection_version':workspace['current']['selection_version'],'refresh':True,'category':'company_intelligence'}
