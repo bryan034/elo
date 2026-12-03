@@ -16,6 +16,7 @@ from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.outlines import OUTLINE_SECONDS
 from app.planning.chat import chat_turn
+from app.planning.goal_alignment import require_goal_alignment
 from app.planning.generator import PLANNING_SECONDS
 from app.planning.outlines import accept_outline, prepare_outline
 from app.planning.retired_settings import remove_retired_settings
@@ -40,11 +41,21 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             await thread(remove_retired_settings,instance.state.store)
             yield
     app.router.lifespan_context=lifespan
-    async def context(account, tolerate_unavailable=False):
+    async def context(account, tolerate_unavailable=False, *, plan=None):
         try:source=await app.state.upstream.read('assessment','/api/v1/assessments/context',account['token'])
         except Problem as error:
             if not tolerate_unavailable or error.status in (401,403):raise
             source={'ready':False,'issues':[],'goal':None,'cv':None,'input_hash':None,'availability':'unavailable'}
+        goal=source.get('goal') or {}
+        if (plan and not (plan.get('assessment') or {}).get('inputs') and source.get('availability')!='unavailable'
+                and (goal.get('_id') or 'goal' in source and source['goal'] is None)
+                and plan['assessment_hash']!=source.get('input_hash')):
+            try:
+                prior=await app.state.upstream.read('assessment','/api/v1/assessments/'+plan['assessment_id'],account['token'])
+            except Problem as error:
+                if error.status!=404 and (not tolerate_unavailable or error.status in (401,403)):raise
+            else:
+                source={**source,'legacy_assessment_inputs':prior.get('inputs')}
         profile=account['profile']
         return {**source,'model_available':app.state.model.configured,'planning_defaults':{
             'application_date':profile.get('application_date'),'weekly_hours':profile.get('weekly_hours'),
@@ -86,7 +97,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             state=copy.deepcopy(state)
             latest=await app.state.upstream.account(account['token'])
             if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
-            source=await context(latest)
+            source=await context(latest,plan=state['active'])
             accept_outline(state,source,state['outline_candidate']['id'],app.state.clock(),
                 require_first_week=week_prepared or state['active'] is None)
             latest=await app.state.upstream.account(account['token'])
@@ -116,19 +127,19 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             if error.status in (401,403):raise
             logging.getLogger('uvicorn.error').warning('Could not confirm skill practice update: %s',error.code)
             return assessment_before_workspace
-        refreshed=await context(account,tolerate_unavailable=True)
+        refreshed=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
         return assessment_before_workspace if refreshed.get('availability')=='unavailable' else refreshed
 
     def visible(row,source,account,time_zone=None):
         return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
-            'assessment':row.get('assessment'),'operation':operation_view(row),'context':{k:v for k,v in source.items() if k!='evidence'},
+            'assessment':row.get('assessment'),'operation':operation_view(row),'context':{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},
             'stale':bool(row.get('active') and source.get('input_hash') and row['active']['assessment_hash']!=source['input_hash']),
             'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium')}
 
     @app.get('/api/v1/roadmaps/workspace',response_model=Workspace)
     async def workspace(request:Request,time_zone:str|None=None,account=Depends(authenticated)):
-        source=await context(account,tolerate_unavailable=True)
         row=await thread(app.state.store.load,account['id'])
+        source=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         return visible(row,await sync_saved_practice(account,row,source),account,time_zone)
     @app.get('/api/v1/roadmaps/progress',response_model=OperationAccepted)
@@ -149,29 +160,35 @@ def create_app(store=None,upstream=None,model=None,clock=None):
 
     @app.post('/api/v1/roadmaps/messages',status_code=202,response_model=OperationAccepted)
     async def message(body:Message,request:Request,account=Depends(authenticated)):
-        source=await context(account)
+        row=await thread(app.state.store.load,account['id'])
+        plan=planner_state(row)['active']
+        source=await context(account,plan=plan)
+        require_goal_alignment(plan,source)
         if not source['ready']:raise Problem('Complete your selected CV and extracted Career goal first.',409,'inputs_missing')
         row=await thread(begin,app.state.store,account['id'],body,'message',PLANNING_SECONDS)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         return {'version':row['version'],'operation':operation_view(row)}
 
-    async def mutate(body,account,action,operation=None,mark_baseline=False):
+    async def mutate(body,account,action,operation=None,mark_baseline=False,allow_goal_replacement=False):
         row=await thread(app.state.store.load,account['id']);payload=body.model_dump(mode='json');key=payload['mutation_id']
         fingerprint=digest({'operation':operation,'payload':payload}) if operation else digest(payload)
         prior=next((r for r in row['receipts'] if r['id']==key),None)
         if prior:
             if prior['hash']!=fingerprint:raise Problem('This request key was used for a different change.')
-            source=await context(account,tolerate_unavailable=True)
             row=await thread(app.state.store.load,account['id'])
+            source=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
             return visible(row,await sync_saved_practice(account,row,source),account)
         if row.get('pending'):raise Problem('Wait for the current adviser response before applying a change.')
         if row['version']!=body.expected_version:raise Problem('Your plan changed in another session. Reload before applying the change.')
         if len(row['receipts'])>=1000:raise Problem('This workspace reached its retained-operation capacity.',413,'workspace_capacity')
-        source=await context(account,tolerate_unavailable=True)
+        plan=planner_state(row)['active']
+        source=await context(account,tolerate_unavailable=True,plan=plan)
+        if not allow_goal_replacement:require_goal_alignment(plan,source)
         updated=action(copy.deepcopy(row),source)
         fresh_account=await app.state.upstream.account(account['token'])
         if fresh_account['id']!=account['id']:raise Problem('Your account changed during saving.',401,'session')
-        fresh=await context(fresh_account,tolerate_unavailable=True)
+        fresh=await context(fresh_account,tolerate_unavailable=True,plan=planner_state(updated)['active'])
+        if not allow_goal_replacement:require_goal_alignment(plan,fresh)
         if fresh.get('input_hash')!=source.get('input_hash') or mark_baseline and planning_source_changed(source,fresh):raise Problem('Your selected inputs, evaluation or availability changed during saving. Refresh and retry.',409,'inputs_changed')
         updated['receipts'].append({'id':key,'hash':fingerprint})
         accepted=planner_state(updated)['active']

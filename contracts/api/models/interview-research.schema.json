@@ -171,6 +171,61 @@
       "title": "CategoryResult",
       "type": "object"
     },
+    "ExpectedDepth": {
+      "additionalProperties": false,
+      "description": "What the role expects of a skill, written before its tier: the depth of understanding and named examples.",
+      "properties": {
+        "depth": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Depth",
+          "type": "string"
+        },
+        "examples": {
+          "items": {
+            "$ref": "#/$defs/ExpectedExample"
+          },
+          "maxItems": 5,
+          "minItems": 2,
+          "title": "Examples",
+          "type": "array"
+        }
+      },
+      "required": [
+        "depth",
+        "examples"
+      ],
+      "title": "ExpectedDepth",
+      "type": "object"
+    },
+    "ExpectedExample": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "finding_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finding Id"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ExpectedExample",
+      "type": "object"
+    },
     "Finding": {
       "additionalProperties": false,
       "properties": {
@@ -1066,6 +1121,17 @@
           "maxItems": 4,
           "title": "Finding Ids",
           "type": "array"
+        },
+        "expectation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExpectedDepth"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [

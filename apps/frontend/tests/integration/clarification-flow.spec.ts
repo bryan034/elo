@@ -62,6 +62,8 @@ test('confirmed Career targets drive saved project, work and skill clarification
  await expect(page.getByRole('button', { name: 'Answer voluntarily', exact: true })).toHaveCount(1);
 
  const exploration=await seedCanonicalGoal(account,{role:'Synthetic visual designer',field:'Design',target_type:'career_exploration',skills:[{name:'Illustration'}]});
+ expect(exploration.id).toBe(targetId);
+ expect(exploration.version).toBeGreaterThan(target.version);
  const explorationGoal=await (await account.get('/api/v1/career/goals/current')).json();
  expect(explorationGoal.goal.target_type).toBe('career_exploration');
  expect(await (await account.get('/api/v1/career/goals/current/confirmed-context')).json()).toBeNull();
@@ -80,7 +82,7 @@ test('confirmed Career targets drive saved project, work and skill clarification
  expect(switched.effective_version).toBe(clarified.effective_version);
  expect(switched.clarifications).toEqual(clarified.clarifications);
 
- const restored=await seedCanonicalGoal(account,{goal_id:targetId,role:'Synthetic data analyst',field:'Data analytics',skills:[{name:'Python',evidence:'Build reports using Python.'},{name:'SQL',evidence:'Query data using SQL.'}]});
+ const restored=await seedCanonicalGoal(account,{role:'Synthetic data analyst',field:'Data analytics',skills:[{name:'Python',evidence:'Build reports using Python.'},{name:'SQL',evidence:'Query data using SQL.'}]});
  await confirmCanonicalGoal(page,account,restored);
  await page.goto('/cv');await openCvReviewTools(page);
  await page.getByRole('button', { name: 'Prepare relevant questions', exact: true }).click();

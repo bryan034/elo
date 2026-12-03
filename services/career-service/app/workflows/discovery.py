@@ -921,9 +921,9 @@ class DiscoveryEngine:
             goal=self.app.state.review_store.goal(review,owner,key,command)
             memory=(row.get('decision') or {}).get('memory',{})
             goal.interests=memory.get('interests',[]);goal.preferences=memory.get('preferences',[])
-            self.app.state.goal_store.confirm(owner,key,command,goal,discovery_id=row['_id'],plan=account_type(row))
+            saved=self.app.state.goal_store.confirm(owner,key,command,goal,discovery_id=row['_id'],plan=account_type(row))['goal']
             changed=self.rows.update_one(query,{'$set':{'summary':summary.model_dump(),'summary_version':row['version'],
-                'review_id':review.id,'status':'review','aggregate':result,'stage':'career_goal_updated',
+                'review_id':saved.id if saved else review.id,'status':'review','aggregate':result,'stage':'career_goal_updated',
                 'researched_at':evidence.researched_at,'error_code':None,'lease_until':now(),'updated_at':now()},
                 '$push':{'messages':{'role':'assistant','content':message(AUTO_SAVED)}}})
             return bool(changed.matched_count)

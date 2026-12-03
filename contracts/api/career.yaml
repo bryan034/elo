@@ -1267,6 +1267,16 @@
               }
             }
           },
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Validation Error",
             "content": {
@@ -1455,6 +1465,16 @@
               }
             },
             "description": "Accepted"
+          },
+          "429": {
+            "description": "The free calendar-month career goal allowance has been used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonthlyGoalLimitView"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2896,6 +2916,20 @@
             "type": "string",
             "format": "date-time",
             "title": "Updated At"
+          },
+          "target_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Target Revision",
+            "default": 1
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/GoalChange"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Changes"
           },
           "job_dates": {
             "items": {
@@ -4576,6 +4610,33 @@
         ],
         "title": "EvidenceView"
       },
+      "ExpectationExample": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ExpectationExample"
+      },
       "Generation": {
         "properties": {
           "provider": {
@@ -4617,6 +4678,85 @@
           "generated_at"
         ],
         "title": "Generation"
+      },
+      "GoalChange": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "target_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Target Revision"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "new_target",
+              "refinement",
+              "research",
+              "migration"
+            ],
+            "title": "Kind"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "jd",
+              "review",
+              "chat",
+              "direction",
+              "discovery",
+              "research",
+              "migration",
+              "sample"
+            ],
+            "title": "Source"
+          },
+          "fields": {
+            "items": {
+              "type": "string",
+              "maxLength": 160,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Fields"
+          },
+          "skills": {
+            "items": {
+              "$ref": "#/components/schemas/SkillChange"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "title": "Skills"
+          },
+          "skills_omitted": {
+            "type": "integer",
+            "maximum": 1200.0,
+            "minimum": 0.0,
+            "title": "Skills Omitted",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "target_revision",
+          "at",
+          "kind",
+          "source"
+        ],
+        "title": "GoalChange",
+        "description": "What one change request changed in the account's single goal."
       },
       "GoalContent": {
         "properties": {
@@ -6912,10 +7052,32 @@
       },
       "ReviewSkill": {
         "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
           "competence_target": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CompetenceTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillExpectation"
               },
               {
                 "type": "null"
@@ -7363,6 +7525,119 @@
         ],
         "title": "SendAnswer"
       },
+      "SkillChange": {
+        "properties": {
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "edited",
+              "removed"
+            ],
+            "title": "Change"
+          },
+          "fields": {
+            "items": {
+              "type": "string",
+              "maxLength": 160,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 30,
+            "title": "Fields"
+          },
+          "from_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Version"
+          },
+          "to_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "change"
+        ],
+        "title": "SkillChange",
+        "description": "One goal skill a change request added, edited or removed, with its version before and after."
+      },
+      "SkillExpectation": {
+        "properties": {
+          "depth": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Depth"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectationExample"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "minItems": 2,
+            "title": "Examples"
+          },
+          "research_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "title": "Research Id"
+          },
+          "written_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Written At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "depth",
+          "examples",
+          "research_id",
+          "written_at"
+        ],
+        "title": "SkillExpectation",
+        "description": "What public research found the role expects of the skill; the roadmap aims for this depth."
+      },
       "SkillFrequency": {
         "properties": {
           "name": {
@@ -7753,10 +8028,26 @@
       },
       "TargetSkill": {
         "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "default": 1
+          },
           "competence_target": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/CompetenceTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expectation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillExpectation"
               },
               {
                 "type": "null"

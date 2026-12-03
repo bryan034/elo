@@ -246,10 +246,10 @@ def test_reevaluating_a_skill_needs_a_finished_evaluation_and_no_other_changed_i
     with TestClient(create_app(MemoryStore(), sources, model)) as client:
         assert client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H).json()['code'] == 'evaluation_required'
     client = _evaluated(sources, model)
-    sources.goal['version'] = 2
+    sources.goal.update(version=2, target_revision=2)
     response = client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H)
     assert response.status_code == 409 and response.json()['code'] == 'full_evaluation_required'
-    sources.goal['version'] = 1
+    sources.goal.update(version=1, target_revision=1)
     assert client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Nope'}, headers=H).json()['code'] == 'skill_not_found'
     assert len(model.sent) == 1
 

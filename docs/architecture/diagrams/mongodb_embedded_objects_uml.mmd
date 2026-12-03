@@ -37,7 +37,9 @@ class CvSkill {
 }
 
 class TargetSkill {
+    +Number version
     +CompetenceTarget competence_target?
+    +SkillExpectation expectation? [research_written]
     +String item_id?
     +String skill_id? [legacy registry]
     +String canonical_skill_id?
@@ -138,6 +140,28 @@ class interview_research {
 
 cvs *-- CvSkill : embeds
 career_goals *-- TargetSkill : embeds
+career_goals *-- GoalChange : change log
+GoalChange *-- SkillChange
+
+class GoalChange {
+    +Number version
+    +Number target_revision
+    +Date at
+    +String kind [new_target/refinement/research/migration]
+    +String source
+    +String[] fields
+    +SkillChange[] skills
+    +Number skills_omitted
+}
+
+class SkillChange {
+    +String item_id?
+    +String name
+    +String change [added/edited/removed]
+    +String[] fields
+    +Number from_version?
+    +Number to_version?
+}
 career_goals *-- NonSkillRequirement : embeds
 career_goals *-- ReviewContent : temporary intake content
 ReviewContent *-- TargetSkill
@@ -857,6 +881,19 @@ class TargetExample {
 }
 TargetSkill *-- CompetenceTarget
 CompetenceTarget *-- TargetExample
+class SkillExpectation {
+    +String depth [max_300_chars; plain_text_no_level]
+    +ExpectationExample[] examples [2..5]
+    +String research_id
+    +Date written_at
+}
+class ExpectationExample {
+    +String name [max_80_chars]
+    +String source_url?
+}
+TargetSkill *-- SkillExpectation
+SkillExpectation *-- ExpectationExample
+note for SkillExpectation "Written only by a finished Opportunity Intelligence run for the same target revision, matched by skill name. Bumps only that skill's version and logs a research change; never the goal version, user-change diffs or the CV confirmation stamp. Sets the depth the roadmap aims for."
 note for CompetenceTarget "Career prepares weighted role targets. Current goal, workspace and Assessment handoff use fresh model ratings when available, subject to employer-stated bounds. The rating uses public role context and findings when available."
 note for ReviewFact "self_rating is an explicitly stated skill-specific whole number 1..10, saved as a string with an exact answer quote. It informs review but never overrides evidence-based competence."
 
@@ -880,7 +917,18 @@ class RequiredSkillLevel {
     +SkillLevelExample[] reported_examples [max_2]
     +String rationale
     +String[] finding_ids
+    +ExpectedDepth expectation?
 }
+class ExpectedDepth {
+    +String depth
+    +ExpectedExample[] examples [2..5]
+}
+class ExpectedExample {
+    +String name
+    +String finding_id?
+}
+RequiredSkillLevel *-- ExpectedDepth
+ExpectedDepth *-- ExpectedExample
 class SkillLevelExample {
     +String text
     +String finding_id

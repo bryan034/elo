@@ -34,7 +34,7 @@ def question_views(records):
              'findings':record.question_findings,'sources':record.sources,'updated_at':record.updated_at} for record in records]
 
 async def presentation(request,account,goal):
-    service=engine(request);job=await thread(service.store.latest,account,goal.id,goal.version)
+    service=engine(request);job=await thread(service.store.latest,account,goal.id,goal.target_revision)
     availability={'available':service.available,'availability_issues':service.availability_issues,
                   'question_research':question_views(await question_records(request,account,goal))}
     if not job:return {**availability,'status':'pending','job_id':None,'career_target_id':goal.id,'research_id':None,'categories':{},'error_code':None}
@@ -49,9 +49,9 @@ async def presentation(request,account,goal):
 @router.get('/{goal_id}/opportunity-research/progress',response_model=ResearchProgress)
 async def progress(goal_id:str,request:Request,account=Depends(owner)):
     service=engine(request);goal_id=identifier(goal_id)
-    version=await thread(request.app.state.goal_store.goal_version,account,goal_id)
-    if version is None:raise GoalError('This career goal was not found.',404)
-    job=await thread(service.store.latest_job,account,goal_id,version)
+    revision=await thread(request.app.state.goal_store.target_revision,account,goal_id)
+    if revision is None:raise GoalError('This career goal was not found.',404)
+    job=await thread(service.store.latest_job,account,goal_id,revision)
     if not job:return {'status':'pending','finished':True,'result_version':None,'categories':{}}
     if not job['finished']:service.launch(job['_id'])
     return jsonable_encoder({'status':job['status'],'finished':job['finished'],'categories':job['categories'],

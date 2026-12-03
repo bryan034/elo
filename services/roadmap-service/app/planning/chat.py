@@ -2,6 +2,7 @@
 from pydantic import ValidationError
 from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import Problem, stamp
+from app.planning.goal_alignment import require_goal_alignment
 from app.planning.capacity import Capacity, blackout_problem, normalized
 from app.planning.outlines import prepare_outline
 from app.planning.state import completed_sessions, planner_state, saved_config
@@ -37,7 +38,8 @@ def apply_settings(config,patch,today):
 async def chat_turn(app,row,account,assess,read_context):
     """One saved chat message: answer, collect settings and, with a plan present, prepare a preview."""
     body=row['pending']['body'];state=planner_state(row)
-    source=await read_context(account)
+    source=await read_context(account,plan=state['active'])
+    require_goal_alignment(state['active'],source)
     if not source['ready']:raise Problem('Complete your selected CV and extracted Career goal first.',409,'inputs_missing')
     config=saved_config(state,periods=source['planning_defaults']['availability_periods']);now=app.state.clock()
     capacity=Capacity(config,now,completed_sessions(state['active']))

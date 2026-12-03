@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.runtime import Problem, authenticated, stamp
 from app.planning.state import planner_state
+from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.tasks import change_status, ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, task_readiness, validate_links
 from app.schemas.planner import Workspace
@@ -24,6 +25,9 @@ def register_task_routes(app,context,mutate):
         if (start_date is None)!=(end_date is None) or (start_date and end_date<start_date):
             raise Problem('Choose a valid start and end date.',422,'validation')
         row=await thread(app.state.store.load,account['id']);plan=copy.deepcopy(active(row))
+        source=await context(account,tolerate_unavailable=True,plan=plan)
+        alignment=goal_alignment(plan,source)
+        changed={change['ref'] for change in alignment['changes']}
         all_tasks=ensure_tasks(plan); result=[]
         for task in all_tasks:
             if task.get('removed'):continue
@@ -33,16 +37,15 @@ def register_task_routes(app,context,mutate):
             view['readiness']=task_readiness(task,all_tasks,plan)
             snapshot_changed=(task.get('requirement_source_hash',plan.get('assessment_hash'))!=plan.get('assessment_hash') or
                 task.get('requirement_source_id',plan.get('assessment_id'))!=plan.get('assessment_id'))
-            view['stale_requirement_refs']=[ref for ref in task['requirement_refs'] if snapshot_changed or ref not in requirement_ids(plan)]
+            view['stale_requirement_refs']=[ref for ref in task['requirement_refs'] if snapshot_changed or (ref in changed and (task.get('goal_skill_version') is None or task.get('goal_skill_version') != (source.get('inputs') or {}).get('goal_skill_versions',{}).get(ref))) or alignment['status']=='misaligned' or ref not in requirement_ids(plan)]
             view['unscheduled_minutes']=max(0,task['estimated_minutes']-sum(s['duration_minutes'] for s in slots))
             result.append(view)
-        source=await context(account,tolerate_unavailable=True)
         if source.get('availability')=='unavailable':freshness='unavailable'
         elif source.get('ready') is not True or not source.get('input_hash'):freshness='not_ready'
         elif not plan.get('assessment_hash'):freshness='unavailable'
-        else:freshness='current' if source['input_hash']==plan['assessment_hash'] else 'stale'
+        else:freshness='current' if assessment_matches(plan,source) else 'stale'
         return {'version':row['version'],'plan_id':plan['id'],
-            'stale':bool(source.get('input_hash') and source['input_hash']!=plan['assessment_hash']),
+            'goal_alignment':alignment,'stale':bool(source.get('input_hash') and not assessment_matches(plan,source)),
             'source_unavailable':source.get('availability')=='unavailable','freshness':freshness,
             'tasks':result,'warnings':schedule_warnings(plan,app.state.clock())}
 

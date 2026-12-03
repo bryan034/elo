@@ -36,3 +36,15 @@ it('does not label cached data current after a failed source check', () => {
  fireEvent.click(screen.getByRole('button', {name: 'Check evaluation'}));
  expect(c.retry).toHaveBeenCalledOnce();
 });
+it('names refined requirements and runs the targeted refresh', () => {
+ const refreshRequirements = vi.fn();
+ const c = comparison({goal_changes: [
+  {ref: 'job:sql', name: 'SQL', change: 'edited'},
+  {ref: 'job:python', name: 'Python', change: 'added'},
+ ]}, {refreshRequirements});
+ render(<EvaluationStatusPanel comparison={c} actions />);
+ expect(screen.getByText('SQL changed · Python added')).toBeVisible();
+ fireEvent.click(screen.getByRole('button', {name: 'Update changed skills'}));
+ expect(refreshRequirements).toHaveBeenCalledOnce();
+ expect(c.compare).not.toHaveBeenCalled();
+});

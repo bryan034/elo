@@ -2097,6 +2097,129 @@
         ]
       }
     },
+    "/api/v1/roadmaps/planner/sessions/refresh-goal-skills": {
+      "post": {
+        "summary": "Refresh Goal Skills",
+        "operationId": "refresh_goal_skills_api_v1_roadmaps_planner_sessions_refresh_goal_skills_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mutation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workspace"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/roadmaps/planner/outlines/generate": {
       "post": {
         "summary": "Generate",
@@ -4908,6 +5031,35 @@
         ],
         "title": "ChangeTaskStatus"
       },
+      "ChangedGoalSkill": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "edited",
+              "removed"
+            ],
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ref",
+          "name",
+          "change"
+        ],
+        "title": "ChangedGoalSkill"
+      },
       "ChatMessage": {
         "properties": {
           "id": {
@@ -5740,6 +5892,17 @@
             ],
             "title": "Requirement Source Id"
           },
+          "goal_skill_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Skill Version"
+          },
           "prerequisites": {
             "items": {
               "type": "string"
@@ -6328,6 +6491,34 @@
           "week_start"
         ],
         "title": "GenerateWeek"
+      },
+      "GoalAlignment": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "unknown",
+              "aligned",
+              "refined",
+              "misaligned"
+            ],
+            "title": "Status"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangedGoalSkill"
+            },
+            "type": "array",
+            "title": "Changes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "changes"
+        ],
+        "title": "GoalAlignment"
       },
       "InputExperience": {
         "properties": {
@@ -8699,6 +8890,14 @@
       },
       "PlannerView": {
         "properties": {
+          "goal_alignment": {
+            "$ref": "#/components/schemas/GoalAlignment"
+          },
+          "refreshable_sessions": {
+            "type": "integer",
+            "title": "Refreshable Sessions",
+            "default": 0
+          },
           "config": {
             "$ref": "#/components/schemas/PlannerConfig-Output"
           },
@@ -8864,6 +9063,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "goal_alignment",
           "config",
           "config_saved",
           "runway",
@@ -11504,6 +11704,9 @@
       },
       "TaskList": {
         "properties": {
+          "goal_alignment": {
+            "$ref": "#/components/schemas/GoalAlignment"
+          },
           "version": {
             "type": "integer",
             "title": "Version"
@@ -11548,6 +11751,7 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "goal_alignment",
           "version",
           "plan_id",
           "stale",
@@ -11954,6 +12158,17 @@
               }
             ],
             "title": "Requirement Source Id"
+          },
+          "goal_skill_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Skill Version"
           },
           "prerequisites": {
             "items": {

@@ -8,10 +8,15 @@ from app.repositories.research import ResearchStore
 from app.schemas.opportunity import CATEGORIES, CategoryResult, MAX_CATEGORY_SOURCES
 from .domain import public_opportunity,rating_skills
 
+
+def same_target(target_revision):
+    """Job rows researched for this target revision; rows saved before revisions count as the first."""
+    return [{'target_revision':target_revision},*([{'target_revision':{'$exists':False}}] if target_revision==1 else [])]
+
 class OpportunityStore:
     def __init__(self,db,settings):
         db=db.with_options(codec_options=CodecOptions(tz_aware=True));self.db=db;self.rows=db.research_contexts;self.settings=settings
-        self.research=ResearchStore(db);self.research.policy='opportunity-single-call-v8'
+        self.research=ResearchStore(db);self.research.policy='opportunity-single-call-v9'
         self.rows.create_index([('kind',1),('finished',1),('next_attempt_at',1)])
         self.rows.create_index([('owner',1),('goal_id',1),('created_at',-1)])
         self.rows.create_index([('owner',1),('goal_id',1),('run',1)],unique=True,partialFilterExpression={'kind':'opportunity_job','finished':False})
@@ -54,7 +59,7 @@ class OpportunityStore:
         pending=[k for k,v in categories.items() if v['status']=='pending']
         summary_pending=bool(cached and cached.intelligence.summary_unavailable)
         retained={category:[s for s in sources if s['source_id'] in set(value.get('source_ids',[]))|{sid for finding in value['findings'] for sid in finding['source_ids']}][:MAX_CATEGORY_SOURCES] for category,value in categories.items()}
-        row={'_id':identifier,'kind':'opportunity_job','owner':owner,'goal_id':goal.id,'goal_version':goal.version,'selection':selection,'session':session,'run':run,
+        row={'_id':identifier,'kind':'opportunity_job','owner':owner,'goal_id':goal.id,'goal_version':goal.version,'target_revision':goal.target_revision,'selection':selection,'session':session,'run':run,
              'digest':digest,'public':public,'context':context.model_dump(mode='json'),'status':'pending' if pending or summary_pending else cached.intelligence.status,
              'metrics':{},'finished':not (pending or summary_pending),'categories':categories,
              'retained_sources':retained,'requested':pending,'skills':rating_skills(goal),'skill_levels':[v.model_dump(mode='json') for v in cached.intelligence.skill_levels] if cached else [],'research_id':cached.id if cached else None,'created_at':now(),'updated_at':now(),'next_attempt_at':now(), 'summary':cached.intelligence.summary.model_dump() if cached else {}}
@@ -67,11 +72,10 @@ class OpportunityStore:
             return self.start(owner,goal,selection,session,run,key,command)
         return row
 
-    def latest(self,owner,goal_id,goal_version=None):
+    def latest(self,owner,goal_id,target_revision=None):
+        """The newest research job for this goal's target; refinements keep their target's research."""
         query={'kind':'opportunity_job','owner':owner,'goal_id':goal_id}
-        if goal_version is not None:
-            query['$or']=[{'goal_version':goal_version}]
-            if goal_version==1:query['$or'].append({'goal_version':{'$exists':False}})
+        if target_revision is not None:query['$or']=same_target(target_revision)
         return self.rows.find_one(query,sort=[('created_at',-1)])
 
     def claim(self,identifier,token):
@@ -94,10 +98,8 @@ class OpportunityStore:
         return list(self.rows.find({'kind':'opportunity_job','finished':False,'next_attempt_at':{'$lte':now()},
             '$or':[{'worker_until':{'$exists':False}},{'worker_until':{'$lte':now()}}]}, {'_id':1}).limit(20))
 
-    def latest_job(self,owner,goal_id,goal_version):
-        versions=[{'goal_version':goal_version}]
-        if goal_version==1:versions.append({'goal_version':{'$exists':False}})
-        return self.rows.find_one({'kind':'opportunity_job','owner':owner,'goal_id':goal_id,'$or':versions},
+    def latest_job(self,owner,goal_id,target_revision):
+        return self.rows.find_one({'kind':'opportunity_job','owner':owner,'goal_id':goal_id,'$or':same_target(target_revision)},
             {'status':1,'finished':1,'categories.status':1,'categories.error_code':1,'updated_at':1,'research_id':1,'next_attempt_at':1},sort=[('created_at',-1)])
 
     def run_job(self,owner,goal_id,run):

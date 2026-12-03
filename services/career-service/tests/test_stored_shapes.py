@@ -121,8 +121,9 @@ def test_new_goals_and_drafts_save_after_the_retired_index_is_dropped(db, docume
     store = GoalStore(db)
     store.ensure_indexes()
     first = CareerGoal.model_validate({**documents['goal'], '_id': str(ObjectId())})
-    store.persist_target(first)
-    store.persist_target(first.model_copy(update={'id': str(ObjectId())}))
+    saved, _ = store.persist_target(first, 'jd')
+    replaced, new_target = store.persist_target(first.model_copy(update={'id': str(ObjectId()), 'source_review_id': str(ObjectId())}), 'jd')
+    assert replaced['_id'] == saved['_id'] and new_target and db.career_goals.count_documents({'user_id': first.user_id, 'record_type': 'goal'}) == 1
     draft = store.start(OWNER, str(uuid4()), {'consent': True}, CvContext())
     assert store.draft(draft.id, OWNER) == draft
 

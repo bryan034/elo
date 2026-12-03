@@ -9,6 +9,9 @@ from app.clients.search_sources import SUMMARY_LABEL,SourceAPIs
 from .sources import pool
 
 MIN_COMPANY_WORD = 3
+MAX_RATED_SKILLS = 20
+MAX_SKILL_HINTS = 4
+PRIORITY_ORDER = {'required':0,'preferred':1}
 
 
 def public_job_url(value):
@@ -87,10 +90,14 @@ def interview_projection(categories,sources=()):
 
 
 def rating_skills(goal):
-    """Skill names and the employer's stated expectations for each; never the whole job text, CV or user notes."""
-    return [{'name':s.name,'priority':s.priority,'stated_proficiency':s.required_proficiency,'required_experience_months':s.required_experience_months,
-             'employer_context':s.context if s.origin=='employer' else None}
-            for s in goal.skills if s.origin!='user_declaration'][:60]
+    """Up to 20 skills, required first, then preferred: names, learning-item names as hints and the employer's stated expectations.
+
+    Only names and hints are sent to research; never the whole job text, learning reasons, CV or user notes.
+    """
+    skills=sorted((s for s in goal.skills if s.origin!='user_declaration'),key=lambda s:PRIORITY_ORDER.get(s.priority,len(PRIORITY_ORDER)))
+    return [{'name':s.name,'hints':[item.name for item in s.learning_items[:MAX_SKILL_HINTS]],'priority':s.priority,'stated_proficiency':s.required_proficiency,
+             'required_experience_months':s.required_experience_months,'employer_context':s.context if s.origin=='employer' else None}
+            for s in skills[:MAX_RATED_SKILLS]]
 
 
 def rated_skills(answer,skills,categories):
@@ -99,13 +106,29 @@ def rated_skills(answer,skills,categories):
     def finding(number):
         fact=facts[number];category=next(c for c in CATEGORIES if fact.field in FIELDS[c])
         return next((f for f in categories[category].findings if f.field==fact.field and plain_text(f.value)==plain_text(fact.value)),None)
+    def example(value):
+        found=finding(value.fact) if value.fact in facts else None
+        return {'name':value.name,'finding_id':found.finding_id if found else None}
     levels=[]
     for rating in answer.ratings:
         cited=[f for f in map(finding,rating.facts) if f]
         levels.append({'skill':rating.skill,'tier':rating.tier,'employer_demand':contexts.get(rating.skill) or None,
             'reported_examples':[{'text':plain_text(f.value),'finding_id':f.finding_id} for f in cited],
-            'rationale':rating.rationale,'finding_ids':list(dict.fromkeys(f.finding_id for f in cited))})
+            'rationale':rating.rationale,'finding_ids':list(dict.fromkeys(f.finding_id for f in cited)),
+            'expectation':{'depth':rating.depth,'examples':[example(e) for e in rating.examples]}})
     return levels
+
+
+def goal_expectations(record,written_at):
+    """Each rated skill's expectation as the goal stores it, its examples linked to the first page of the finding they cite."""
+    urls={s.source_id:s.url for s in record.sources}
+    findings={f.finding_id:f for result in record.intelligence.categories.values() for f in result.findings}
+    def url(finding_id):
+        finding=findings.get(finding_id)
+        return next((urls[s] for s in finding.source_ids if s in urls),None) if finding else None
+    return {level.skill:{'depth':level.expectation.depth,'research_id':record.id,'written_at':written_at,
+                         'examples':[{'name':e.name,'source_url':url(e.finding_id)} for e in level.expectation.examples]}
+            for level in record.intelligence.skill_levels if level.expectation}
 
 
 def summary_input(categories):

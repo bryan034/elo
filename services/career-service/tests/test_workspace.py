@@ -110,7 +110,8 @@ def test_account_plan_allows_a_first_goal_and_replay(flow,request):
             result=client.get(operation,headers=headers()).json()
             if result['status']=='succeeded':break
             time.sleep(.02)
-        assert result['result']['current']['goal']['_id']!=first_id
+        replaced=result['result']['current']['goal']
+        assert replaced['_id']==first_id and replaced['target_revision']==2 and replaced['changes'][-1]['source']=='jd'
         return
     assert replacement.status_code==429 and replacement.json()['code']=='career_monthly_allowance'
     assert client.get(BASE,headers=headers()).json()['current']['goal']['_id']==first_id
@@ -500,3 +501,36 @@ def test_delete_preserves_free_goal_allowance_until_singapore_month_changes(flow
     second=ingest(flow,'Second job: SQL is required.')
     assert second.status_code==202 and second.json()['current']['goal']['role']=='Second Analyst'
     assert client.request('DELETE',path,headers=headers(),json=payload).status_code==409
+
+
+@pytest.mark.parametrize('flow',['free'],indirect=True)
+def test_refinements_edit_the_one_goal_in_place_and_log_each_change(flow):
+    client,db,_,_=flow;ingest(flow);first=wait(flow);goal=first['current']['goal']
+    content=goal_content(goal);content['skills'].append({**content['skills'][0],'name':'Python','item_id':None,'skill_id':None,'evidence':'Python is preferred.','priority':'preferred','priority_evidence':'Python is preferred.'})
+    saved=client.patch(BASE+'/review',headers=headers(),json={'session_id':first['session_id'],'expected_version':first['revision'],'content':content})
+    assert saved.status_code==200,saved.text
+    refined=saved.json()['current']['goal']
+    assert refined['_id']==goal['_id'] and refined['target_revision']==goal['target_revision']==1
+    assert [(s['name'],s['version']) for s in refined['skills']]==[('SQL',1),('Python',1)]
+    change=refined['changes'][-1]
+    assert (change['kind'],change['source'],change['version'])==('refinement','review',refined['version'])
+    assert [(s['name'],s['change']) for s in change['skills']]==[('Python','added')]
+    content=goal_content(refined);content['skills'][0]['required_experience_months']=24
+    edited=client.patch(BASE+'/review',headers=headers(),json={'session_id':first['session_id'],'expected_version':refined['version'],'content':content}).json()['current']['goal']
+    assert [(s['name'],s['version']) for s in edited['skills']]==[('SQL',2),('Python',1)]
+    assert edited['changes'][-1]['skills']==[{'item_id':edited['skills'][0]['item_id'],'name':'SQL','change':'edited','fields':['required_experience_months'],'from_version':1,'to_version':2}]
+    assert db.career_goals.count_documents({'user_id':OWNER,'record_type':'goal'})==1
+    assert db.career_goals.count_documents({'user_id':OWNER})==1
+    content=goal_content(edited);content['role']='Product Manager'
+    blocked=client.patch(BASE+'/review',headers=headers(),json={'session_id':first['session_id'],'expected_version':edited['version'],'content':content,'acknowledge_context':True})
+    assert blocked.status_code==429 and blocked.json()['code']=='career_monthly_allowance'
+
+
+@pytest.mark.parametrize('flow',['premium'],indirect=True)
+def test_a_new_job_description_replaces_the_target_inside_the_same_goal(flow):
+    client,db,_,_=flow;ingest(flow);first=wait(flow)['current']['goal']
+    assert ingest(flow,'Second role. SQL is required.').status_code==202
+    second=wait(flow)['current']['goal']
+    assert second['_id']==first['_id'] and second['target_revision']==2 and second['version']==first['version']+1
+    assert (second['changes'][-1]['kind'],second['changes'][-1]['source'])==('new_target','jd') and 'role' in second['changes'][-1]['fields']
+    assert db.career_goals.count_documents({'user_id':OWNER})==1

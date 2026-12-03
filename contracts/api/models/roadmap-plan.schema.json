@@ -449,6 +449,18 @@
           "default": null,
           "title": "Requirement Source Id"
         },
+        "goal_skill_version": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Goal Skill Version"
+        },
         "prerequisites": {
           "items": {
             "type": "string"

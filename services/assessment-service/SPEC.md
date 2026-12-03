@@ -217,3 +217,10 @@ Assessment reuses reviewed CV levels for goal comparisons and profile skill
 judgements. A declaration that explains the skill can change the level.
 The model still determines relevance and links to goal requirements. Assessment
 checks source fingerprints during processing and before publication.
+
+
+## Career goal refinements
+
+Assessment pins the goal ID, target revision and per-skill versions. Within the same target, comparison changes are reported as added, edited or removed requirements. The saved evaluation stays current when the remaining inputs still match. The planning hash stays stable through these refinements. The exact input hash changes on a skill revision, including expectations written by research.
+
+`POST /requirements/refresh` checks the expected workspace version. It compares up to eight added or edited requirements in one batch, removes deleted requirements and retains other outcomes. Broader changes use the full evaluation operation. Each changed outcome retains the researched expectation supplied by Career. Results saved before target revisions were pinned use their original freshness rules.

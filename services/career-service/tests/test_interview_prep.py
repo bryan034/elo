@@ -21,7 +21,7 @@ def record(findings=None,research_id='r1'):
 
 
 def goal(version=3):
-    return NS(id='a'*24,version=version,target_type='specific_job',role='Analyst',company='Example',field='Data',location='Singapore',seniority_level=None,
+    return NS(id='a'*24,version=version,target_revision=1,target_type='specific_job',role='Analyst',company='Example',field='Data',location='Singapore',seniority_level=None,
               employment_type='internship',responsibilities=['Build dashboards'],skills=[NS(name='SQL',priority='required',category='Data')])
 
 

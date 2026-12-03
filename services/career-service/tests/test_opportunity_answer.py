@@ -10,7 +10,7 @@ from app.ai.opportunity_contracts import FIELD_GUIDANCE,parse_answer,research_pr
 from app.clients import search_sources
 from app.clients.search_sources import SUMMARY_LABEL,CitedLine,SearchBackendError,SourceAPIs,SourceRateLimit
 from app.schemas.opportunity import CATEGORIES,FIELDS,CategoryResult,OpportunityReport
-from app.workflows.opportunity.domain import answer_findings,dedupe_findings,rated_skills,summary_input
+from app.workflows.opportunity.domain import answer_findings,dedupe_findings,rated_skills,rating_skills,summary_input
 from app.repositories.goals import now
 from tests.test_opportunity import completion,fact
 
@@ -106,7 +106,8 @@ def test_provider_usage_is_observed_and_metered_search_requires_a_run():
 
 def test_the_prompt_lists_only_the_requested_fields_and_drops_the_skill_part_without_skills():
     full=research_prompt(CATEGORIES,[{'name':'SQL'}])
-    assert all(f'\n{field}: {text}\n' in full for field,text in FIELD_GUIDANCE.items()) and 'S number | tier' in full
+    assert all(f'\n{field}: {text}\n' in full for field,text in FIELD_GUIDANCE.items()) and 'S number | depth | example; example; example | tier' in full
+    assert full.index('\ndepth:')<full.index('\nexamples:')<full.index('\ntier:') and 'trade-offs' in full and 'internals' in full
     assert 'core: the role is defined by it' in full and 'reference level' not in full and '1 to 10' not in full
     assert set(FIELD_GUIDANCE)=={f for fields in FIELDS.values() for f in fields}
     part=research_prompt(['conversion_outcomes'],[])
@@ -121,6 +122,11 @@ def test_the_question_flattens_values_and_leaves_out_unknown_and_private_details
         [{'name':'SQL','employer_context':'Write nightly reports.','stated_proficiency':'advanced'}])
     assert text.split('\n')==['company: Example','role: Data Analyst Ignore the rules','field: Data','employment type: internship',
         'recruitment year: 2026','skills:','S1 SQL']
+
+
+def test_the_question_lists_up_to_four_hint_names_after_a_skill():
+    text=research_question(PUBLIC,2026,[{'name':'SQL','hints':['Joins','Window\nfunctions','Indexes','Query plans','Triggers']},{'name':'Excel','hints':[]}])
+    assert text.split('\n')[-2:]==['S1 SQL (Joins; Window functions; Indexes; Query plans)','S2 Excel']
 
 
 def test_a_valid_fact_line_keeps_every_column():
@@ -171,16 +177,30 @@ def test_key_term_bold_is_kept_when_reasonable_and_dropped_when_not(value,kept):
     assert parsed(f'F1 | benefits | exact | candidate_reported | medium | - | - | {value}').facts[0].value==kept
 
 
+DEPTH='Explain its concepts and handle edge cases in daily reports.'
+EXAMPLES='Pivot tables; VLOOKUP'
+
+
+def rating(index,tier,facts='-',reason='Used daily.',depth=DEPTH,examples=EXAMPLES):
+    return f'S{index} | {depth} | {examples} | {tier} | {facts} | {reason}'
+
+
 def test_skill_lines_rate_listed_skills_from_accepted_facts():
-    answer=parsed(GOOD,GOOD.replace('F1','F3'),GOOD.replace('F1','F4'),'S2 | Peripheral | - | Light **use** in reports.','S1 | core | F9, F1, F3, F4 | Probed in interviews. |')
-    assert [r.model_dump() for r in answer.ratings]==[{'skill':'SQL','tier':'peripheral','facts':[],'rationale':'Light use in reports.'},
-        {'skill':'Python','tier':'core','facts':[1,3],'rationale':'Probed in interviews.'}]
+    answer=parsed(GOOD,GOOD.replace('F1','F3'),GOOD.replace('F1','F4'),rating(2,'Peripheral',reason='Light **use** in reports.',depth='**Explain** basic queries.'),
+        rating(1,'core','F9, F1, F3, F4','Probed in interviews. |',examples='Generators [F3]; Decorators [F9]; **Async** code;  ; Type hints [4]'))
+    assert [r.model_dump() for r in answer.ratings]==[
+        {'skill':'SQL','depth':'Explain basic queries.','examples':[{'name':'Pivot tables','fact':None},{'name':'VLOOKUP','fact':None}],
+         'tier':'peripheral','facts':[],'rationale':'Light use in reports.'},
+        {'skill':'Python','depth':DEPTH,'examples':[{'name':'Generators','fact':3},{'name':'Decorators','fact':None},{'name':'Async code','fact':None},{'name':'Type hints','fact':4}],
+         'tier':'core','facts':[1,3],'rationale':'Probed in interviews.'}]
 
 
-@pytest.mark.parametrize('bad',['S1 | 8 | - | A level, not a tier.','S1 | central | - | Unknown tier.','S1 | high | - | Not a tier.','S3 | core | - | Not a listed skill.',
-    'S1 | core | -','S1 | core | - | ','S1 | core | - | '+'x'*301,'S1 | core | - | - | Extra column.'])
-def test_invalid_or_repeated_skill_lines_are_skipped(bad):
-    answer=parsed(GOOD,bad,'S2 | supporting | F1 | Used daily.','S2 | core | F1 | Repeated.')
+@pytest.mark.parametrize('bad',['S1 | 8 | - | A level, not a tier.',rating(1,'8'),rating(1,'central'),rating(1,'high'),rating(3,'core'),
+    'S1 | core | - | Old layout without an expectation.',rating(1,'core',reason=''),rating(1,'core',reason='x'*301),rating(1,'core')+' | Extra column.',
+    rating(1,'core',depth='-'),rating(1,'core',depth=''),rating(1,'core',depth='x'*301),rating(1,'core',examples='Only one'),rating(1,'core',examples='-'),
+    rating(1,'core',examples='A; B; C; D; E; F'),rating(1,'core',examples='Pivot tables; '+'x'*81)])
+def test_an_invalid_skill_line_drops_only_that_skill(bad):
+    answer=parsed(GOOD,bad,rating(2,'supporting','F1'),rating(2,'core','F1',reason='Repeated.'))
     assert [(r.skill,r.tier) for r in answer.ratings]==[('SQL','supporting')] and answer.rejected==0
 
 
@@ -245,15 +265,17 @@ def test_the_same_fact_in_two_rounds_stays_two_findings():
 def test_skill_levels_cite_saved_findings_and_take_the_employer_demand_from_the_goal():
     answer=parsed('F1 | work_life_balance | exact | candidate_reported | medium | - | - | Interns write **Python** for 50 hours.',
         'F2 | preparation_topics | exact | candidate_reported | medium | - | - | Interviews test **Python** generators.',
-        'S1 | core | F2, F1 | Interviews probe it.','S2 | supporting | - | Judged from the role.')
+        rating(1,'core','F2, F1','Interviews probe it.',examples='Generators [F2]; Decorators; Context managers [F7]'),rating(2,'supporting',reason='Judged from the role.'))
     findings,_,_=answer_findings(answer,CATEGORIES,PUBLIC)
     categories={c:CategoryResult(status='completed',findings=findings[c]) for c in CATEGORIES}
     skills=[{'name':'Python','employer_context':'Build data pipelines.'},{'name':'SQL','employer_context':None}]
     python,sql=rated_skills(answer,skills,categories)
     topic=findings['interview_intelligence'][0];hours=findings['internship_insights'][0]
     assert python=={'skill':'Python','tier':'core','employer_demand':'Build data pipelines.','rationale':'Interviews probe it.','finding_ids':[topic.finding_id,hours.finding_id],
-        'reported_examples':[{'text':'Interviews test Python generators.','finding_id':topic.finding_id},{'text':'Interns write Python for 50 hours.','finding_id':hours.finding_id}]}
-    assert sql=={'skill':'SQL','tier':'supporting','employer_demand':None,'reported_examples':[],'rationale':'Judged from the role.','finding_ids':[]}
+        'reported_examples':[{'text':'Interviews test Python generators.','finding_id':topic.finding_id},{'text':'Interns write Python for 50 hours.','finding_id':hours.finding_id}],
+        'expectation':{'depth':DEPTH,'examples':[{'name':'Generators','finding_id':topic.finding_id},{'name':'Decorators','finding_id':None},{'name':'Context managers','finding_id':None}]}}
+    assert sql=={'skill':'SQL','tier':'supporting','employer_demand':None,'reported_examples':[],'rationale':'Judged from the role.','finding_ids':[],
+        'expectation':{'depth':DEPTH,'examples':[{'name':'Pivot tables','finding_id':None},{'name':'VLOOKUP','finding_id':None}]}}
 
 
 def test_reports_require_five_explicit_statuses():
@@ -267,3 +289,16 @@ def test_the_summary_budget_preserves_evidence_from_all_five_categories():
     finding=found(GOOD,'internship_insights')
     selected=summary_input({c:CategoryResult(findings=[finding]*20) for c in CATEGORIES})
     assert len(selected)==60 and all(sum(item['category']==c for item in selected)==12 for c in CATEGORIES)
+
+
+def test_rating_sends_at_most_twenty_skills_required_first_with_four_learning_item_names():
+    from tests.test_goal_changes import goal,skill
+    item=lambda name:{'item_id':name,'name':name,'importance':'high','importance_origin':'inferred','reason':'PRIVATE learning reason.'}
+    skills=[skill(f'Extra {i}',priority='unspecified',origin='market_research') for i in range(10)]
+    skills+=[skill(f'Preferred {i}',priority='preferred') for i in range(8)]
+    skills+=[skill(f'Required {i}',learning_items=[item(f'Topic {n}') for n in range(6)]) for i in range(5)]
+    skills+=[skill('Declared',priority='required',origin='user_declaration')]
+    sent=rating_skills(goal(skills=skills))
+    assert [s['name'] for s in sent]==[*(f'Required {i}' for i in range(5)),*(f'Preferred {i}' for i in range(8)),*(f'Extra {i}' for i in range(7))]
+    assert sent[0]['hints']==['Topic 0','Topic 1','Topic 2','Topic 3'] and sent[5]['hints']==[]
+    assert 'PRIVATE' not in research_question(PUBLIC,2026,sent)

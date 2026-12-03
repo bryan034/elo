@@ -101,7 +101,7 @@ remain immutable. Career persists one canonical current goal in `career_goals` a
 
 The projection retains up to 200 named skills and 100 complete non-skill requirements, including source identities, categories, origins and AND/OR alternatives. CV derives its name-based skill relevance keys without claiming equivalence to Career's registry or mastery. Qualification conditions use neutral education matching. Other requirement categories stay generic, unresolved context; exact source relevance never infers citizenship, location or eligibility from unrelated CV text. Full descriptions/evidence remain bounded at 600 characters, without truncation.
 
-Older UUID reviewed-target documents and their selection metadata are retained as historical data. They do not form a second active target flow. Canonical history filters their schema explicitly. The one-off stored-shape upgrade (`python -m app.workers.upgrade_stored_shapes --apply`) drops the retired `(user_id, create_key)` index; it deletes no historical documents and converts no targets. CV retains exact goal/selection/extraction versions when preparing prompts and rechecks them before publication. A confirmed goal or completed clarification is not an assessment or readiness claim.
+Career's startup migration retains each account's selected canonical goal and removes unused goal copies. The stored-shape upgrade (`python -m app.workers.upgrade_stored_shapes --apply`) drops the retired `(user_id, create_key)` index. CV retains exact goal/selection/extraction versions when preparing prompts and rechecks them before publication. A confirmed goal or completed clarification is not an assessment or readiness claim.
 
 ## Clarification interpretation and reconciliation
 
@@ -170,6 +170,8 @@ Career's 512 KiB CV transport/projection admission limit is separate from CV's 1
 ## Assessment and adviser boundary — 30 October 2026
 
 The user's revised architecture separates Assessment from Career and places its UI in Roadmap. Assessment owns a separate database containing `skill_gap_analyses` and operational `workspaces`; Roadmap owns `roadmaps` and its own `workspaces`. Career's old analysis-v1 contracts remain compatibility code, with no automatic data migration. Producer exports preserve owner/reference/version checks. Shared canonical IDs/registry versions are additive; legacy CV/Profile skill keys and source IDs remain stable.
+
+Assessment pins Career's target revision and skill versions with each result. Roadmap reads those pins and the latest context through Assessment. A new target locks edits to the previous plan. A refinement identifies changed requirements while retaining accepted progress. Researched expectations travel with assessed requirements so planners can use the same depth and examples.
 
 Profile continues to own baseline P04–P06 defaults. User-chosen preparation target/ongoing horizon, weekly/day budgets and learning preferences are specific to the Roadmap plan and do not silently edit the Profile baseline. Day-specific scheduling supersedes the old equal-seven-day assumption only in this planner. The adviser provides recommendations and the user chooses scope and activation. The current skill level includes points from completed Roadmap tasks. Reopening a task removes its points. See [Assessment](../../services/assessment-service/SPEC.md) and [Roadmap](../../services/roadmap-service/SPEC.md) for implemented behaviour and remaining limits.
 

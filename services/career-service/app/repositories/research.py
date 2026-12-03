@@ -7,6 +7,7 @@ from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 from app.repositories.analysis import AnalysisRepository
 from app.repositories.goals import GoalError, now
+from app.domain.goal_changes import same_target
 from app.domain.review import MAPPING_VERSION
 from app.schemas.analysis import ResearchContext
 from app.workflows.opportunity.domain import public_opportunity
@@ -26,7 +27,7 @@ class ResearchStore:
     def goal(self,owner,goal_id,version=None):
         goal=self.records.get_private('career_goals',goal_id,owner)
         if not goal:raise GoalError('Confirmed career goal was not found.',404)
-        if version is not None and goal.version!=version:
+        if version is not None and not same_target(goal,version):
             raise GoalError('Your career goal changed. Reload before using its research.')
         return goal
 
@@ -43,7 +44,7 @@ class ResearchStore:
         result=[]
         for identifier in linked:
             meta=metadata.get(identifier,{})
-            if meta.get('goal_version',1)!=goal.version:continue
+            if meta.get('target_revision',1 if meta.get('goal_version',1)==goal.version else 0)!=goal.target_revision:continue
             context_key=meta.get('context_key')
             if context_key is None:
                 old=self.records.database.interview_research.find_one({'_id':ObjectId(identifier)},{'context_key':1}) or {}
@@ -99,6 +100,6 @@ class ResearchStore:
             raise GoalError('The public research context changed. Research was retained as history.')
         receipt={'key':key,'hash':digest,'goal_id':goal_id,'goal_version':goal_version,'research_id':record.id}
         matched=self.state.update_one({'_id':owner,'version':selection,'goal_id':ObjectId(goal_id)},
-            {'$set':{'research_link_meta.'+goal_id+'.'+record.id:{'reused':reused,'goal_version':goal_version,'context_key':record.context_key}},'$addToSet':{'research_links.'+goal_id:record.id},'$push':{'research_receipts':{'$each':[receipt],'$slice':-100}}})
+            {'$set':{'research_link_meta.'+goal_id+'.'+record.id:{'reused':reused,'goal_version':goal_version,'target_revision':goal.target_revision,'context_key':record.context_key}},'$addToSet':{'research_links.'+goal_id:record.id},'$push':{'research_receipts':{'$each':[receipt],'$slice':-100}}})
         if not matched.matched_count:raise GoalError('The selected goal changed. Research was not attached to your goal.')
         self.goal(owner,goal_id,goal_version)

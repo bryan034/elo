@@ -29,10 +29,12 @@ def database():
         client.drop_database(name); client.close()
 
 
-def test_saving_the_sample_selects_it_and_replaces_the_previous_goal(database):
+def test_saving_the_sample_selects_it_and_replaces_the_previous_goal_in_place(database):
     store = GoalStore(database)
     first = save_sample_goal(store, OWNER)
     second = save_sample_goal(store, OWNER)
-    assert second['goal'].role == 'Junior Data Analyst' and second['goal'].id != first['goal'].id
+    assert second['goal'].role == 'Junior Data Analyst' and second['goal'].id == first['goal'].id
+    assert second['goal'].version == first['goal'].version + 1 and second['goal'].target_revision == 2
+    assert database.career_goals.count_documents({'user_id': OWNER}) == 1
     assert second['selection_version'] == first['selection_version'] + 1
     assert not second['dependent_results_need_review']

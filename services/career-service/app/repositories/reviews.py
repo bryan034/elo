@@ -5,7 +5,8 @@ from bson.codec_options import CodecOptions
 from pymongo.errors import DuplicateKeyError
 from pydantic import ValidationError
 from app.domain.review import METADATA, MAPPING_VERSION, prepare
-from app.repositories.goals import GoalError, fingerprint, now, stable_id
+from app.repositories.goals import GoalError, fingerprint, load_goal, now, stable_id
+from app.domain.goal_changes import revise
 from app.schemas.analysis import CareerGoal, TargetSkill, mongo_document
 from app.schemas.jd import JDExtraction, RequirementReview
 
@@ -63,7 +64,7 @@ class ReviewStore:
     def version(self, identifier, owner):
         return self._row(identifier,owner)['version']
 
-    def save(self, identifier, owner, key, body, *, chat_receipt=None):
+    def save(self, identifier, owner, key, body, *, chat_receipt=None, on_new_target=None):
         row = self._row(identifier, owner)
         digest = fingerprint(body.model_dump(mode='json'))
         for receipt in row.get('receipts',[]):
@@ -87,10 +88,14 @@ class ReviewStore:
             if not changed:
                 self.rows.update_one({'_id':ObjectId(identifier),'user_id':owner,'version':body.expected_version},{'$push':{'receipts':{'$each':[receipt],'$slice':-100}}})
                 return self.get(identifier,owner)
-            values=content.model_dump(mode='python')
-            values.update(requirements_need_review=needs_review,readiness='pending',updated_at=now(),version=draft.version+(1 if changed else 0))
-            try:CareerGoal.model_validate({**{k:v for k,v in row.items() if k in CareerGoal.model_fields or k=='_id'},**values})
+            values=content.model_dump(mode='python',exclude={'skills':{'__all__':{'version'}}})
+            values.update(requirements_need_review=needs_review,readiness='pending')
+            previous=load_goal(row)
+            try:candidate=CareerGoal.model_validate({**{k:v for k,v in row.items() if k in CareerGoal.model_fields or k=='_id'},**values})
             except ValueError:raise GoalError('The edited career goal is inconsistent.',422) from None
+            revised,new_target=revise(previous,candidate,'chat' if chat_receipt else 'review',now(),force=True)
+            if new_target and on_new_target:on_new_target()
+            values={k:v for k,v in mongo_document(revised).items() if k!='_id'}
             result=self.rows.update_one({'_id':ObjectId(identifier),'user_id':owner,'version':body.expected_version},
                 {'$set':values,'$push':{'receipts':{'$each':[receipt],'$slice':-100}}})
             if not result.matched_count:
@@ -117,7 +122,7 @@ class ReviewStore:
             raise GoalError('Confirm the saved review values. Save your edits first.',422)
         if not content.role or not content.field: raise GoalError('Fill in the role and field before confirming.',422)
         stamp=now()
-        skills=[TargetSkill.model_validate(s.model_dump()) for s in content.skills]
+        skills=[TargetSkill.model_validate(s.model_dump(exclude={'version'})) for s in content.skills]
         ready=bool(skills) and not draft.requirements_need_review and draft.generation is not None and all(s.skill_id and s.priority!='conflicting' and (s.origin!='employer' or s.evidence) for s in skills) and all(r.priority!='conflicting' for r in content.non_skill_requirements)
         base=CareerGoal.model_validate({k:v for k,v in self._row(draft.base_goal_id,owner).items() if k in CareerGoal.model_fields or k=='_id'}) if draft.base_goal_id else None
         inherited={f:getattr(base,f) for f in ('interests','preferences','exploration_draft_id','exploration_draft_version','source_cv_id','source_cv_version','source_extraction_version','source_profile_version')} if base else {}

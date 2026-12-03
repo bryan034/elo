@@ -4,11 +4,12 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from elo_shared.runtime import digest
 from elo_shared.milestone_review import removal_needs_review
 from elo_shared.skill_groups import skill_groups
+from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.capacity import Capacity, to_minute
-from app.planning.tasks import legacy_inference_source_is_safe, project_assignments, slot_id, task_link_source_is_current
+from app.planning.tasks import ensure_tasks, legacy_inference_source_is_safe, project_assignments, slot_id, task_link_source_is_current
 from app.schemas.roadmap import DISPLAY_FIELDS, SHAPE_FIELDS, PlannerConfig, ReducedPeriod
 
-ASSESSMENT_FIELDS=('id','input_hash','role','target_type','job_skill_gaps','interview_prep_gaps','constraints','groups','priorities','research_coverage','evidence','skill_profile')
+ASSESSMENT_FIELDS=('id','input_hash','planning_hash','inputs','role','target_type','job_skill_gaps','interview_prep_gaps','constraints','groups','priorities','research_coverage','evidence','skill_profile')
 
 def planner_state(row):
     state=row.setdefault('planner',{})
@@ -73,6 +74,20 @@ def completed_sessions(plan):
     else:
         assignments=plan.get('assignments',[])
     return [a for a in assignments if a['status']=='completed']
+def progress_for_target(plan, source):
+    if goal_alignment(plan, source)['status'] != 'misaligned':
+        return plan
+    plan = copy.deepcopy(plan)
+    tasks = [task for task in ensure_tasks(plan) if task['status'] == 'completed']
+    task_ids = {task['id'] for task in tasks}
+    milestone_keys = {task.get('milestone_key') for task in tasks}
+    for task in tasks:
+        task['prerequisites'] = [key for key in task.get('prerequisites', []) if key in task_ids]
+    plan['editable_tasks'] = tasks
+    plan['milestones'] = [milestone for milestone in plan['milestones'] if milestone['key'] in milestone_keys]
+    project_assignments(plan)
+    return plan
+
 def session_has_passed(session,capacity):
     day=str(session['date']);today=capacity.today.isoformat()
     return day<today or (day==today and to_minute(session['start_time'])<capacity.now_minute)
@@ -180,7 +195,7 @@ def revision_signals(state,source):
     if state['outline_candidate']:return signals
     if settings_differ(basis,state):
         add('settings','Your timeline, weekly hours or learning focus changed since this roadmap was prepared.')
-    if source.get('input_hash') and basis['assessment_hash']!=source['input_hash']:
+    if source.get('input_hash') and not assessment_matches(basis,source):
         add('evidence','Your CV, skills or Career goal changed since this roadmap was prepared.')
     if active and not outline:
         add('progress','This roadmap was made before weekly planning. Generate an updated roadmap to plan week by week; your progress is kept.')

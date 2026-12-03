@@ -14,7 +14,8 @@ from app.planning.generator import planning_assessment, set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.partial_outline import recover_outline
 from app.planning.placement import reservations
-from app.planning.state import (ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
+from app.planning.goal_alignment import assessment_matches, goal_alignment
+from app.planning.state import (progress_for_target, ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
     shape_digest, schedule_digest, with_periods, planning_source_changed)
 from app.planning.tasks import ensure_tasks
 from app.planning.validator import check_gaps, check_milestones, issue
@@ -26,7 +27,7 @@ from app.schemas.planner import Workspace
 
 OUTLINE_SECONDS=420
 OUTLINE_MODEL_ATTEMPTS=2
-OUTLINE_INSTRUCTIONS='''Create a milestone outline for the user's career goal from the supplied assessment and capacity. Return milestones, prerequisite order, demonstrable outcomes, dates, effort and any beyond-deadline work. List in beyond_deadline only required work that cannot fit before the target date; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Do not create tasks. Also return weeks: one objective for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week with estimated_minutes close to its usable_minutes; never add rest or contingency weeks, because the user chooses rest through their study times. Size milestone estimated_minutes so the weeks inside each milestone can be filled. Each objective names the main thing to achieve that week, an expected_outcome the user could observe, estimated_minutes within that week's usable_minutes, the milestone_key it advances (weeks with positive effort must fall inside that milestone's dates; use zero effort for unavailable or post-scope weeks and explain that no additional work is planned) and the gap_ids it works on. A week's objectives for one milestone must not total more than the milestone's estimated_minutes. Later weeks are projections that are refined as the user progresses. Every requirement_ref, on a gap or an exclusion, must be one of permitted_requirement_refs; a gap without one is inferred and has no requirement_ref. Material unknowns must have a diagnostic intent or a confirmation question; do not invent a skill gap. Include routine rules only where the user requested recurring practice; show weekdays, duration, topic progression and difficulty. Keep each combined activity, difficulty and topic title under 12 whitespace-separated words (at most 11), summarising the action. Routine effort is included in its milestone estimate, not additional effort. Keep work within the runway and capacity. Preserve completed work and milestone keys. Exclusions require an exact quote from the user's instruction. Correct all validation errors when supplied.'''
+OUTLINE_INSTRUCTIONS='''Create a milestone outline for the user's career goal from the supplied assessment and capacity. Return milestones, prerequisite order, demonstrable outcomes, dates, effort and any beyond-deadline work. List in beyond_deadline only required work that cannot fit before the target date; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Do not create tasks. Also return weeks: one objective for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week with estimated_minutes close to its usable_minutes; never add rest or contingency weeks, because the user chooses rest through their study times. Size milestone estimated_minutes so the weeks inside each milestone can be filled. Each objective names the main thing to achieve that week, an expected_outcome the user could observe, estimated_minutes within that week's usable_minutes, the milestone_key it advances (weeks with positive effort must fall inside that milestone's dates; use zero effort for unavailable or post-scope weeks and explain that no additional work is planned) and the gap_ids it works on. A week's objectives for one milestone must not total more than the milestone's estimated_minutes. Later weeks are projections that are refined as the user progresses. Every requirement_ref, on a gap or an exclusion, must be one of permitted_requirement_refs; a gap without one is inferred and has no requirement_ref. Material unknowns must have a diagnostic intent or a confirmation question; do not invent a skill gap. Include routine rules only where the user requested recurring practice; show weekdays, duration, topic progression and difficulty. Keep each combined activity, difficulty and topic title under 12 whitespace-separated words (at most 11), summarising the action. Routine effort is included in its milestone estimate, not additional effort. Keep work within the runway and capacity. Preserve completed work and milestone keys. Exclusions require an exact quote from the user's instruction. Correct all validation errors when supplied. When a goal skill has a researched expectation, use its depth and examples to choose relevant practice at the target level. Treat the expectation as role guidance.'''
 
 def outline_generation_locked(account,state,operation_id):
     """A free account generates one outline; only the operation that generated it may run again."""
@@ -208,10 +209,12 @@ async def prepare_outline(app,row,account,assess,read_context,*,config=None,inst
     config=with_periods(config or saved_config(state),periods)
     await set_stage(app,row,owner,'assessing')
     result=await assess(account)
-    source=await read_context(account)
-    if not source['ready'] or source.get('input_hash')!=result['input_hash']:raise Problem('Your selected inputs changed. Refresh before planning.',409,'inputs_changed')
+    source=await read_context(account,plan=destination()['active'])
+    if not source['ready'] or not assessment_matches({'assessment_hash':result['input_hash']},source):raise Problem('Your selected inputs changed. Refresh before planning.',409,'inputs_changed')
+    if not result.get('planning_hash') and source.get('planning_hash'):
+        result={**result,'input_hash':source['input_hash'],'planning_hash':source['planning_hash'],'inputs':source['inputs']}
     await set_stage(app,row,owner,'writing')
-    state=destination();active=state['active'];accepted=state['outline_active'];confirmations=state['confirmations'];now=app.state.clock()
+    state=destination();saved_plan=state['active'];active=progress_for_target(saved_plan,source);accepted=state['outline_active'];confirmations=state['confirmations'];now=app.state.clock()
     completed=completed_sessions(active);capacity=Capacity(config,now,outline_reservations(active))
     report=capacity.report(allow_past_start=bool(active or accepted))
     if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
@@ -250,6 +253,7 @@ async def prepare_outline(app,row,account,assess,read_context,*,config=None,inst
     retained={m.key for m in draft.milestones}
     state['outline_candidate']=build_outline(draft,result,config,report['first_planning_week'],operation_id,attempt,accepted,confirmations,active,
         [key for key in clamped if key in retained])
+    state['outline_candidate']['base_progress_hash']=digest(saved_plan)
     if partial_review:state['outline_candidate']['partial_review']=partial_review
     state['week_candidate']=None
     row['assessment']={k:result.get(k) for k in ASSESSMENT_FIELDS}
@@ -267,8 +271,9 @@ def accept_outline(state,source,identifier,now,*,require_first_week=False):
         raise Problem('Your saved progress changed. Review a fresh outline preview.',409,'progress_changed')
     current_config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'))
     if schedule_digest(current_config)!=schedule_digest(PlannerConfig.model_validate(candidate['config'])):raise Problem('Your scheduling settings or availability changed. Generate a fresh outline preview.',409,'inputs_changed')
-    capacity=Capacity(current_config,now,outline_reservations(state['active']))
-    errors=validate_outline(draft_from_outline(candidate),capacity,candidate['assessment'],state['confirmations'],completed_sessions(state['active']),existing=state['active'],authorized_exclusions=authorized_exclusions(candidate),require_weeks=bool(candidate.get('weeks')),partial_review=candidate.get('partial_review'))
+    progress=progress_for_target(state['active'],source)
+    capacity=Capacity(current_config,now,outline_reservations(progress))
+    errors=validate_outline(draft_from_outline(candidate),capacity,candidate['assessment'],state['confirmations'],completed_sessions(progress),existing=progress,authorized_exclusions=authorized_exclusions(candidate),require_weeks=bool(candidate.get('weeks')),partial_review=candidate.get('partial_review'))
     if errors:raise Problem(' '.join(e['message'] for e in errors[:3]),409,errors[0]['code'])
     if active:
         history=state.setdefault('outline_history',[])
@@ -293,8 +298,10 @@ def accept_outline(state,source,identifier,now,*,require_first_week=False):
     candidate['status']='accepted';candidate['accepted_at']=stamp();candidate.pop('first_week_error',None)
     state['outline_active']=candidate;state['outline_candidate']=None
     previous=state['active']
-    state['active']=publish_outline(candidate,previous)
-    mark_plan_membership_changes(previous,state['active'])
+    if goal_alignment(previous,source)['status']=='misaligned':
+        state['week_blocks']=[];state['month_blocks']=[]
+    state['active']=publish_outline(candidate,progress)
+    mark_plan_membership_changes(progress,state['active'])
     week=state.get('week_candidate')
     if require_first_week and (not week or week['outline_id']!=candidate['id']):
         raise Problem('The first week could not be prepared. Retry creating your roadmap.',409,'first_week_required')
@@ -343,12 +350,12 @@ def register_outline_routes(app,context,mutate,worker):
             if partial_review:state['outline_candidate']['partial_review']=partial_review
             state['week_candidate']=None
             return row
-        return await mutate(body,account,apply,operation='outline.edit:'+identifier)
+        return await mutate(body,account,apply,allow_goal_replacement=True,operation='outline.edit:'+identifier)
     @app.post(prefix+'/{identifier}/accept',response_model=Workspace)
     async def accept(identifier:str,body:Mutation,request:Request,account=Depends(authenticated)):
         def apply(row,source):
             accept_outline(planner_state(row),source,identifier,app.state.clock());return row
-        return await mutate(body,account,apply,operation='outline.accept:'+identifier,mark_baseline=True)
+        return await mutate(body,account,apply,allow_goal_replacement=True,operation='outline.accept:'+identifier,mark_baseline=True)
     @app.post(prefix+'/{identifier}/discard',response_model=Workspace)
     async def discard(identifier:str,body:Mutation,request:Request,account=Depends(authenticated)):
         def apply(row,_source):
@@ -358,4 +365,4 @@ def register_outline_routes(app,context,mutate,worker):
             if week and week['outline_id']==identifier:state['week_candidate']=None
             state['outline_candidate']=None
             return row
-        return await mutate(body,account,apply,operation='outline.discard:'+identifier)
+        return await mutate(body,account,apply,allow_goal_replacement=True,operation='outline.discard:'+identifier)

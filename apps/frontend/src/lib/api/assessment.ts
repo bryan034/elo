@@ -16,7 +16,9 @@ export async function currentSkillMatches(token: string, signal: AbortSignal): P
    .filter(group => group.operator === 'any' && group.match_status === 'supported' && Array.isArray(group.requirement_refs))
    .flatMap(group => group.requirement_refs as unknown[]));
   const matches: Record<string, SkillMatch> = {};
-  for (const outcome of value.result.job_skill_gaps as Outcome[]) {
+  const changed = new Set<unknown>(Array.isArray(value.evaluation?.goal_changes) ? value.evaluation.goal_changes.map((item: GoalRequirementChange) => item.ref) : []);
+ for (const outcome of value.result.job_skill_gaps as Outcome[]) {
+  if (changed.has(outcome.ref)) continue;
    if (typeof outcome.ref !== 'string' || !outcome.ref.startsWith('job:') || !statuses.includes(outcome.match_status as typeof statuses[number])) continue;
    matches[outcome.ref.slice(4)] = outcome.match_status !== 'supported' && covered.has(outcome.ref) ? 'covered' : outcome.match_status as SkillMatch;
   }
@@ -69,7 +71,12 @@ export type NextStep = { level: number; message: string };
 export type SkillLevel = { name: string; canonical_skill_id: string | null; level: number | null; assessed_level?: number | null; practice_points?: number; next_step?: NextStep | null; target?: number | null };
 
 /** Derived by Assessment from the saved result and live source revisions. */
+export type GoalRequirementChange = { ref: string; name: string; change: 'added' | 'edited' | 'removed' };
+export const refreshGoalRequirements = (token: string, version: number, signal?: AbortSignal) =>
+ assessmentApi<{ version: number; result_id: string; refreshed: GoalRequirementChange[] }>('/requirements/refresh', token, { expected_version: version }, signal);
+
 export type EvaluationStatus = {
+ goal_changes?: GoalRequirementChange[];
  freshness: 'missing' | 'current' | 'outdated' | 'unavailable';
  processing: 'idle' | 'evaluating' | 'failed';
  completeness: 'complete' | 'partial' | null;

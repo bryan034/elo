@@ -44,10 +44,9 @@ def sample_goal(owner):
 
 def save_sample_goal(store, owner):
     """Replace the owner's selected goal with the sample goal and return the store's current view."""
-    goal = sample_goal(owner)
-    store.persist_target(goal)
+    payload, _ = store.persist_target(sample_goal(owner), 'sample', kind='new_target')
     store.state.update_one({'_id': owner}, {
-        '$set': {'goal_id': ObjectId(goal.id), 'dependent_results_need_review': False},
+        '$set': {'goal_id': ObjectId(payload['_id']), 'dependent_results_need_review': False},
         '$setOnInsert': {'receipts': []},
         '$unset': {'workspace': '', 'selected_review': '', 'cv_confirmation': '', 'active_discovery': '', 'incoming': ''},
         '$inc': {'version': 1}}, upsert=True)

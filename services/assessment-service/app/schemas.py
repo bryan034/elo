@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, create_model, model_validator
@@ -98,14 +99,26 @@ class InputVersions(Contract):
     goal_id:str
     goal_version:int
     goal_selection_version:int
+    goal_target_revision:int|None=None
+    goal_skill_versions:dict[str,int]|None=None
+    goal_condition_hashes:dict[str,str]|None=None
     research_id:str|None
     research_version:int|None
     research_coverage:Literal['available','no_findings','unavailable','stale','partial']
     registry_version:str
+class ExpectationExample(Contract):
+    name:str
+    source_url:str|None=None
+class SkillExpectation(Contract):
+    depth:str
+    examples:list[ExpectationExample]
+    research_id:str
+    written_at:datetime
 class Outcome(Practised):
     model_config=ConfigDict(extra='allow')
     ref:str
     kind:Literal['job_skill','interview_preparation','constraint']
+    expectation:SkillExpectation|None=None
     name:str
     match_status:Literal['supported','partial','uncertain','confirmed_shortfall']
     components:list[Component]
@@ -129,6 +142,7 @@ class Result(Contract):
     created_at:str
     inputs:InputVersions
     input_hash:str
+    planning_hash:str|None=None
     source_snapshot:dict
     evidence:dict[str,dict]
     target_type:Literal['specific_job','career_exploration']
@@ -142,12 +156,18 @@ class Result(Contract):
     research_coverage:Literal['available','no_findings','unavailable','stale','partial']
     # Absent on results saved before per-skill evaluation existed.
     skill_profile:SkillProfile|None=None
+class GoalRequirementChange(Contract):
+    """A goal requirement added, edited or removed since the saved evaluation, within the same goal target."""
+    ref:str
+    name:str
+    change:Literal['added','edited','removed']
 class EvaluationStatus(Contract):
     freshness:Literal['missing','current','outdated','unavailable']
     processing:Literal['idle','evaluating','failed']
     completeness:Literal['complete','partial']|None=None
     evaluated_at:str|None=None
     reasons:list[str]=Field(default_factory=list)
+    goal_changes:list[GoalRequirementChange]=Field(default_factory=list)
 class SkillLevelView(Contract):
     """One skill's level with practice points, and the level the goal targets for it."""
     name:str
@@ -164,6 +184,8 @@ class Context(Contract):
     goal:dict|None=None
     cv:dict|None=None
     input_hash:str|None=None
+    legacy_input_hash:str|None=None
+    planning_hash:str|None=None
     inputs:InputVersions|None=None
     research_coverage:str|None=None
     evidence:dict[str,dict]|None=None
@@ -202,6 +224,13 @@ class SkillReevaluateInput(Contract):
     """Re-judge one skill after the person added evidence for it. Nothing else is re-evaluated."""
     name:SkillName
     canonical_skill_id:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]|None=None
+class RequirementsRefresh(Contract):
+    """Compare only the goal requirements changed since the saved evaluation, within the same goal target."""
+    expected_version:int=Field(strict=True,ge=0)
+class RequirementsRefreshed(Contract):
+    version:int
+    result_id:str
+    refreshed:list[GoalRequirementChange]
 class SkillReevaluated(Contract):
     version:int
     skill:EvaluatedSkill

@@ -1044,6 +1044,130 @@
         ]
       }
     },
+    "/api/v1/assessments/requirements/refresh": {
+      "post": {
+        "summary": "Refresh Requirements",
+        "description": "Compare only the goal requirements added or edited since the saved evaluation, drop removed ones, and save the\noutcome as a new immutable result. Every other outcome and the Skills Profile judgements are kept. Allowed only while\nthe evaluation is current for the same goal target and at most eight requirements need comparing.",
+        "operationId": "refresh_requirements_api_v1_assessments_requirements_refresh_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequirementsRefresh"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementsRefreshed"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/assessments/skills/chat": {
       "get": {
         "summary": "Skill Chat History",
@@ -1694,6 +1818,28 @@
             ],
             "title": "Input Hash"
           },
+          "legacy_input_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legacy Input Hash"
+          },
+          "planning_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planning Hash"
+          },
           "inputs": {
             "anyOf": [
               {
@@ -2166,6 +2312,13 @@
             },
             "type": "array",
             "title": "Reasons"
+          },
+          "goal_changes": {
+            "items": {
+              "$ref": "#/components/schemas/GoalRequirementChange"
+            },
+            "type": "array",
+            "title": "Goal Changes"
           }
         },
         "additionalProperties": false,
@@ -2175,6 +2328,31 @@
           "processing"
         ],
         "title": "EvaluationStatus"
+      },
+      "ExpectationExample": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ExpectationExample"
       },
       "Generate": {
         "properties": {
@@ -2201,6 +2379,36 @@
           "mutation_id"
         ],
         "title": "Generate"
+      },
+      "GoalRequirementChange": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "edited",
+              "removed"
+            ],
+            "title": "Change"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ref",
+          "name",
+          "change"
+        ],
+        "title": "GoalRequirementChange",
+        "description": "A goal requirement added, edited or removed since the saved evaluation, within the same goal target."
       },
       "InputVersions": {
         "properties": {
@@ -2302,6 +2510,45 @@
           "goal_selection_version": {
             "type": "integer",
             "title": "Goal Selection Version"
+          },
+          "goal_target_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Target Revision"
+          },
+          "goal_skill_versions": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Skill Versions"
+          },
+          "goal_condition_hashes": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Goal Condition Hashes"
           },
           "research_id": {
             "anyOf": [
@@ -2421,6 +2668,16 @@
               "constraint"
             ],
             "title": "Kind"
+          },
+          "expectation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SkillExpectation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "name": {
             "type": "string",
@@ -2637,6 +2894,49 @@
         "title": "PractisedSkill",
         "description": "The points one skill earned from completed roadmap tasks."
       },
+      "RequirementsRefresh": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version"
+        ],
+        "title": "RequirementsRefresh",
+        "description": "Compare only the goal requirements changed since the saved evaluation, within the same goal target."
+      },
+      "RequirementsRefreshed": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "result_id": {
+            "type": "string",
+            "title": "Result Id"
+          },
+          "refreshed": {
+            "items": {
+              "$ref": "#/components/schemas/GoalRequirementChange"
+            },
+            "type": "array",
+            "title": "Refreshed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "result_id",
+          "refreshed"
+        ],
+        "title": "RequirementsRefreshed"
+      },
       "Result": {
         "properties": {
           "schema_version": {
@@ -2662,6 +2962,17 @@
           "input_hash": {
             "type": "string",
             "title": "Input Hash"
+          },
+          "planning_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planning Hash"
           },
           "source_snapshot": {
             "additionalProperties": true,
@@ -2907,6 +3218,39 @@
           "evidence"
         ],
         "title": "SkillChatReply"
+      },
+      "SkillExpectation": {
+        "properties": {
+          "depth": {
+            "type": "string",
+            "title": "Depth"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectationExample"
+            },
+            "type": "array",
+            "title": "Examples"
+          },
+          "research_id": {
+            "type": "string",
+            "title": "Research Id"
+          },
+          "written_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Written At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "depth",
+          "examples",
+          "research_id",
+          "written_at"
+        ],
+        "title": "SkillExpectation"
       },
       "SkillLevelChange": {
         "properties": {

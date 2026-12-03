@@ -165,6 +165,7 @@ class EditableTask(Contract):
     requirement_refs:list[str]=Field(default_factory=list)
     requirement_source_hash:str|None=None
     requirement_source_id:str|None=None
+    goal_skill_version:int|None=None
     prerequisites:list[str]=Field(default_factory=list)
     milestone_key:str|None=None
     schedule:list[SavedTaskSlot]=Field(default_factory=list)
@@ -207,7 +208,15 @@ class TaskWarning(Contract):
     code:str
     message:str
     task_ids:list[str]
+class ChangedGoalSkill(Contract):
+    ref:str
+    name:str
+    change:Literal['added','edited','removed']
+class GoalAlignment(Contract):
+    status:Literal['unknown','aligned','refined','misaligned']
+    changes:list[ChangedGoalSkill]
 class TaskList(Contract):
+    goal_alignment:GoalAlignment
     version:int
     plan_id:str
     stale:bool

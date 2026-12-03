@@ -151,7 +151,7 @@ def test_changed_inputs_mark_the_result_stale_until_evaluated_again():
     sources = Reviewed();model = Interpreter()
     with TestClient(create_app(MemoryStore(), sources, model)) as client:
         first = evaluate(client)['result']['id']
-        sources.goal = {**sources.goal, 'version': 2}
+        sources.goal = {**sources.goal, 'version': 2, 'target_revision': 2}
         changed = settle(client)
         assert changed['stale'] is True and changed['result']['id'] == first and model.calls == 1
         second = evaluate(client)

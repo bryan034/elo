@@ -3,8 +3,10 @@ import copy
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.runtime import Problem, authenticated, stamp, digest
+from app.planning.goal_alignment import require_goal_alignment
 from app.planning.capacity import Capacity, normalized
 from app.planning.outlines import register_outline_routes
+from app.planning.session_refresh import register_session_refresh
 from app.planning.session_routes import register_session_routes
 from app.planning.state import completed_sessions, learning_view, planner_state, with_periods
 from app.planning.task_routes import register_task_routes
@@ -37,6 +39,7 @@ def register_planner(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner'
     register_task_routes(app,context,mutate)
     register_session_routes(app,mutate)
+    register_session_refresh(app,context,mutate)
     register_outline_routes(app,context,mutate,worker)
     register_week_routes(app,context,mutate,worker)
     @app.get('/api/v1/roadmaps/learning',response_model=LearningPlan)
@@ -58,7 +61,7 @@ def register_planner(app,context,mutate,worker):
             today=Capacity(config,app.state.clock()).today
             planner_state(row)['config']=normalized(config,today).model_dump(mode='json')
             return row
-        return await mutate(body,account,apply)
+        return await mutate(body,account,apply,allow_goal_replacement=True)
 
     @app.get(prefix+'/evidence-proposals',response_model=EvidenceProposals)
     async def proposals(request:Request,account=Depends(authenticated)):
@@ -75,6 +78,8 @@ def register_planner(app,context,mutate,worker):
         if row['version']!=body.expected_version:raise Problem('Your roadmap changed. Review the evidence proposal again.',409,'inputs_changed')
         proposal=next((item for item in evidence_proposals(row) if item['id']==proposal_id and item['proposal_hash']==body.proposal_hash),None)
         if not proposal:raise Problem('This evidence proposal changed or was already confirmed.',409,'inputs_changed')
+        plan=planner_state(row)['active']
+        require_goal_alignment(plan,await context(account,plan=plan))
         await app.state.upstream.write('profile','/api/v1/profile/capabilities',account['token'],
             {'expected_version':body.expected_declarations_version,'mutation_id':'roadmap_'+body.proposal_hash,
              'name':proposal['name'],'description':proposal['description'],'mode':'new'})

@@ -23,7 +23,7 @@ from app.schemas.opportunity import CATEGORIES,FIELDS,SEARCH_ALLOWANCE_WAIT,SUMM
 from .store import OpportunityStore
 from .sources import pool,retain_useful,cited_findings
 from app.domain.review import MAPPING_VERSION
-from .domain import answer_findings,summary_input,dedupe_findings,one_name_per_round,rated_skills
+from .domain import answer_findings,summary_input,dedupe_findings,one_name_per_round,rated_skills,goal_expectations
 from pymongo.errors import PyMongoError
 
 logger=logging.getLogger('uvicorn.error.opportunity')
@@ -47,8 +47,12 @@ def availability_issues(settings,ai,source):
 
 def valid_levels(levels,categories):
     ids={f.finding_id for result in categories.values() for f in result.findings}
+    def expectation(value):
+        if not value:return None
+        return {**value,'examples':[{**e,'finding_id':e.get('finding_id') if e.get('finding_id') in ids else None} for e in value['examples']]}
     return [{**level,'finding_ids':[i for i in level.get('finding_ids',[]) if i in ids],
-             'reported_examples':[e for e in level.get('reported_examples',[]) if e.get('finding_id') in ids]} for level in levels or []][:60]
+             'reported_examples':[e for e in level.get('reported_examples',[]) if e.get('finding_id') in ids],
+             'expectation':expectation(level.get('expectation'))} for level in levels or []][:60]
 
 class State(TypedDict,total=False):
     job_id:str
@@ -263,6 +267,8 @@ class OpportunityEngine:
             await thread(self.store.research.attach,job['owner'],job['goal_id'],job['selection'],job['_id'],job['digest'],record,goal_version=job.get('goal_version',w.get('revision')))
             categories=record.intelligence.categories.values()
             pending=not job['finished'] or any(v.status in ('pending','running') for v in categories)
+            if not pending and (expectations:=goal_expectations(record,now())):
+                await thread(self.app.state.goal_store.record_research,job['owner'],job['goal_id'],job.get('target_revision',1),expectations)
             failed=any(v.status in ('failed','partial') or v.error_code for v in categories)
             code=next((v.error_code for v in categories if v.error_code),None) or job.get('error_code')
             waiting=pending and code=='source_rate_limited' and job['next_attempt_at']>now()

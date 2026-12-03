@@ -227,7 +227,11 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const frozen = busy || running || !!error || unknown || !!pending || !!workspace.operation?.retry_after;
  const plan = planner.candidate || planner.active; const preview = !!planner.outline_candidate || !!planner.week_candidate;
  const sourceHash = planner.outline_candidate?.assessment_hash || plan?.assessment_hash;
- const sourceChanged = !!sourceHash && !!context.input_hash && sourceHash !== context.input_hash;
+ const alignment = planner.goal_alignment;
+ const misaligned = alignment?.status === 'misaligned';
+ const sourceChanged = !planner.outline_candidate && plan?.assessment.planning_hash && context.planning_hash
+  ? plan.assessment.planning_hash !== context.planning_hash
+  : !!sourceHash && !!context.input_hash && sourceHash !== context.input_hash && sourceHash !== context.legacy_input_hash;
  const review = preview ? planner.candidate_review : planner.active_review;
  const showOutline = !!(planner.outline_candidate || planner.outline_active) && !configuring;
  const showRoadmap = !!plan && !!review && !configuring;
@@ -235,7 +239,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const activeView = showRoadmap && !preview;
  const signals = planner.signals.filter(signal => !sourceChanged || signal.kind !== 'evidence');
  const updates = (sourceChanged ? 1 : 0) + signals.length + (context.availability === 'unavailable' ? 1 : 0);
- const goalName = context.goal ? [context.goal.role, context.goal.company].filter(Boolean).join(' · ') : plan?.assessment.role || 'Your goal';
+ const goalName = !misaligned && context.goal ? [context.goal.role, context.goal.company].filter(Boolean).join(' · ') : plan?.assessment.role || 'Your goal';
  const actions: RoadmapActions = {
   setDone: (session, done) => change(TASK_STATUS_PATH, { task_id: session.task_id, status: done ? 'completed' : 'not_started' }),
   saveSession: (id, changes, allowOverlap) => change('/planner/sessions/save', { session_id: id, changes, allow_overlap: allowOverlap }),
@@ -251,21 +255,32 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
 
  const failedOutline = workspace.operation?.status === 'failed' ? planner.retry_outline : null;
  const failedWeek = workspace.operation?.status === 'failed' ? planner.retry_week : null;
- const helper = helperOpen && !blocked && <AdviserChat workspace={workspace} runway={settings.runway} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_candidate || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={() => void send()}
+ const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} runway={settings.runway} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_candidate || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={() => void send()}
 
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;
- const weeklyPlanning = <WeeklyPlanning planner={planner} premium={premium} frozen={frozen} change={(path,data,method) => change(path,data,false,method)} acceptBlocked={sourceChanged || !context.ready || (!!context.evaluation && context.evaluation.freshness !== 'current')} settings={() => setConfiguring(true)}/>;
+ const weeklyPlanning = <WeeklyPlanning planner={planner} premium={premium} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} acceptBlocked={sourceChanged || !context.ready || (!!context.evaluation && context.evaluation.freshness !== 'current')} settings={() => setConfiguring(true)}/>;
  return <section className="roadmap-adviser side-chat">
   <div className={`roadmap-workspace${helper ? ' helper-open' : ''}`}><div className="roadmap-main">
   {blocked && <Prerequisites issues={context.issues} />}
   {!showRoadmap && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1><p>{plan ? 'Plan settings: change your schedule, then update your roadmap.' : 'Make room for the career you want.'}</p></div>
    <div className="roadmap-heading-side">
-    <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
+    <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked || misaligned} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
     {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
    </div>
   </header>}
-  {!activeView && sourceChanged && <section className="evaluate-banner change-banner" aria-labelledby="roadmap-outdated-title">
+  {misaligned && <section className="evaluate-banner change-banner" aria-label="Roadmap goal alignment">
+   <p>This roadmap is not aligned with your new goal. Generate a new roadmap.</p>
+   <div className="evaluate-banner-actions"><button type="button" className="btn pri" disabled={starting || frozen || !context.ready || !context.model_available} onClick={() => {
+    if (context.evaluation?.freshness === 'current') void generate();
+    else setConfiguring(true);
+   }}>Generate new roadmap</button></div>
+  </section>}
+  {alignment?.status === 'refined' && <section className="roadmap-notice" aria-label="Changed roadmap skills">
+   {!!planner.refreshable_sessions && <button type="button" className="btn" disabled={frozen || sourceChanged || !context.model_available || context.evaluation?.freshness !== 'current' || !!context.evaluation?.goal_changes?.length} onClick={() => void change('/planner/sessions/refresh-goal-skills', {})}>Update upcoming sessions</button>}
+   <p>{alignment.changes.map(change => `${change.name} ${change.change === 'edited' ? 'changed' : change.change}`).join(' · ')}</p>
+  </section>}
+  {!misaligned && !activeView && sourceChanged && <section className="evaluate-banner change-banner" aria-labelledby="roadmap-outdated-title">
    <span className="evaluate-banner-mark" aria-hidden="true">↻</span>
    <div><h2 id="roadmap-outdated-title">Your roadmap is out of date</h2><p>Your CV, skills or career goal changed. Regenerate your roadmap to build a plan from your latest information. The updated tasks will appear automatically.</p></div>
    <div className="evaluate-banner-actions"><button type="button" className="btn pri" disabled={starting || frozen || !context.ready || !context.model_available || (!!context.evaluation && context.evaluation.freshness !== 'current')} onClick={() => void generate()}>Regenerate roadmap</button></div>
@@ -273,14 +288,14 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}
   {unknown && !error && <div className="roadmap-notice"><p>The previous change is awaiting confirmation.</p><button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button></div>}
-  {!activeView&&planner.active&&<EvidenceProposals token={token} version={workspace.version} onSaved={()=>void load()}/>}
+  {!activeView&&!misaligned&&planner.active&&<EvidenceProposals token={token} version={workspace.version} onSaved={()=>void load()}/>}
   {!activeView && context.availability === 'unavailable' && <div className="roadmap-notice"><p>We can’t check your latest CV and Career goal right now. Your saved roadmap and conversation are still here; new plans and accepting a preview need this check.</p><button className="btn ghost" onClick={() => void load()}>Retry source check</button></div>}
-  {!activeView && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
+  {(!activeView || misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
   <GenerationProgress active={starting || (running && stages.some(([key]) => key === workspace.operation?.stage))} stage={running ? workspace.operation?.stage : undefined} context={context} />
   {(failedOutline || failedWeek) && <div className="roadmap-notice" role="status"><p>{friendlyOperationError(workspace.operation?.error, 'Your roadmap could not be created. Your saved work is unchanged.')}</p><button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={() => retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', (failedOutline || failedWeek)!, workspace.operation?.error?.code === 'inputs_changed')}>Try again</button></div>}
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
-   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen} updates={updates} openSettings={() => setConfiguring(true)} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} taskEditor={<TaskEditor tasks={(planner.active?.editable_tasks || []).filter((task): task is EditableRoadmapTask & typeof task => typeof task.title === 'string' && typeof task.instructions === 'string' && typeof task.completion_outcome === 'string' && typeof task.estimated_minutes === 'number' && Array.isArray(task.schedule) && !!task.status && task.milestone_key !== undefined)} milestones={planner.active!.milestones} frozen={frozen} change={(path, data) => change(path, data)} />} />
+   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={() => setConfiguring(true)} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} taskEditor={<TaskEditor tasks={(planner.active?.editable_tasks || []).filter((task): task is EditableRoadmapTask & typeof task => typeof task.title === 'string' && typeof task.instructions === 'string' && typeof task.completion_outcome === 'string' && typeof task.estimated_minutes === 'number' && Array.isArray(task.schedule) && !!task.status && task.milestone_key !== undefined)} milestones={planner.active!.milestones} frozen={frozen || misaligned} change={(path, data) => change(path, data)} />} />
    : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel profileSkills={profileSkills.state} workspace={workspace} settings={settings} partial={partial} setPartial={setPartial} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => setConfiguring(false) : null} /></>}
 
   </div>

@@ -18,10 +18,10 @@ async def owned_goal(request,account,goal_id):
 
 
 async def research_state(request,account,goal):
-    """(finished, record) for the latest research of this goal version; no research counts as finished."""
+    """(finished, record) for the latest research of this goal's target; no research counts as finished."""
     service=getattr(request.app.state,'opportunities',None)
     if service is None:return True,None
-    job=await thread(service.store.latest,account,goal.id,goal.version)
+    job=await thread(service.store.latest,account,goal.id,goal.target_revision)
     if not job:return True,None
     record=await thread(service.store.research.records.get_research,job['research_id']) if job.get('research_id') else None
     return bool(job.get('finished',True)),record

@@ -246,3 +246,10 @@ Explicit evidence confirmation uses stable proposal content as its identity. Unr
 progress does not reoffer the same confirmed evidence, and an exact confirmation retry
 checks the local receipt before making another Profile write. Completing a task adds
 practice points in Assessment. Submitting a suggestion to Profile requires explicit confirmation.
+
+
+## Goal changes after acceptance
+
+The active roadmap stores the goal target and requirement versions from Assessment. A new target makes the old roadmap read-only. Finished work and saved revisions remain available. Configuring and accepting a replacement remains available under the existing plan allowance.
+
+A refinement keeps the active roadmap usable. The workspace lists changed skills, and the task list flags outdated requirement links. Update the changed requirements in Assessment before refreshing sessions. Each refresh rewrites up to 12 eligible generated tasks or adds practice for newly added skills. New tasks use available study slots or appear as unscheduled tasks. It retires untouched future tasks for removed skills when no other task depends on them. Started, completed, edited and recurring tasks keep their definitions and history. The accepted outline and milestone estimates still describe their original scope. Generate a revised outline to revise longer-term objectives or routines.

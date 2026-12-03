@@ -1,6 +1,7 @@
 """Version-bound operational acknowledgement; canonical goals remain authoritative."""
 import unicodedata
 import re
+from app.domain.goal_changes import confirmable
 from uuid import uuid5, NAMESPACE_URL
 from bson import ObjectId
 from app.repositories.goals import GoalError, fingerprint, now
@@ -97,7 +98,7 @@ class CvConfirmationService:
             context=project(goal,state['version'])
             stamp=state.get('cv_confirmation') or {}
             expected={'goal_id':goal.id,'goal_version':goal.version,'selection_version':state['version'],
-                      'projection_hash':fingerprint(context),'goal_hash':fingerprint(goal.model_dump(mode='json',by_alias=True))}
+                      'projection_hash':fingerprint(context),'goal_hash':fingerprint(confirmable(goal))}
             if all(stamp.get(key)==item for key,item in expected.items()):
                 value.update(confirmed=True,context=context)
         return CvConfirmationView.model_validate(value).model_dump(mode='json')
@@ -120,7 +121,7 @@ class CvConfirmationService:
         if (goal.id,goal.version,state['version'])!=expected:
             raise GoalError('Your Career goal changed. Reload and confirm the current version.')
         stamp={'goal_id':goal.id,'goal_version':goal.version,'selection_version':state['version'],
-               'projection_hash':fingerprint(context),'goal_hash':fingerprint(goal.model_dump(mode='json',by_alias=True)),'confirmed_at':now()}
+               'projection_hash':fingerprint(context),'goal_hash':fingerprint(confirmable(goal)),'confirmed_at':now()}
         receipt={'key':key,'hash':digest}
         result=self.state.update_one({'_id':owner,'goal_id':ObjectId(goal.id),'version':state['version'],
             'cv_confirmation_receipts.key':{'$ne':key}},
