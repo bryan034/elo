@@ -71,7 +71,7 @@ export function OpportunityIntelligence({goalId,section='interview',goal}:{goalI
    <div className="brief-head-row">
     <p className="brief-meta" role="note">
      {researchedAt?`Researched ${formatDayMonthYear(researchedAt)} from ${sourceCount} public source${sourceCount===1?'':'s'}. `:'No completed research yet. '}
-     AI can get details wrong, so check the sources before relying on them.
+     Pip can get details wrong, so check the sources before relying on them.
      {estimated&&<> Items tagged <EstimatedTag/> are AI suggestions, not from a source.</>}
     </p>
    </div>
