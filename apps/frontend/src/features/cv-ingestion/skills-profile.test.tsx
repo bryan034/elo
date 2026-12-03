@@ -103,15 +103,18 @@ it('withholds final saving while a conversation update needs attention',async()=
 });
 
 
-it('shows a page-level reading screen with real progress while the only CV is processing',async()=>{
- const reading={...savedCv('reading'),status:'processing' as const,processing_progress:{stage:'model_request' as const,percent:55,message:'Finding your experiences'}};
+it('shows a page-level reading screen with real progress and Pip while the only CV is processing',async()=>{
+ const reading={...savedCv('reading'),status:'processing' as const,processing_progress:{stage:'model_request' as const,percent:55,message:'Identifying your experience and skills.'}};
  vi.mocked(cvApi.list).mockResolvedValue({cvs:[reading],selection:{cv_id:null,version:0}});vi.mocked(cvApi.get).mockResolvedValue(reading);
  render(<ResumePreview/>);
  expect(await screen.findByRole('heading',{name:'resume.pdf',level:2})).toBeVisible();
  expect(screen.getByRole('progressbar',{name:'Reading your CV'})).toHaveAttribute('aria-valuenow','55');
- expect(screen.getByText('Finding your experiences',{selector:'strong'}).closest('li')).toHaveAttribute('aria-current','step');
- expect(screen.getByText(/You can leave this page/)).toBeVisible();
- expect(await screen.findByText('1 found so far')).toBeVisible();
+ const run=screen.getByRole('progressbar',{name:'Reading your CV'}).closest('section')!;
+ expect(run.querySelector('.pip-working')).toBeInTheDocument();
+ expect(within(run).getByRole('status')).toHaveTextContent('Identifying your experience and skills.');
+ expect(within(run).getByText(/You can leave this page\. Pip keeps reading your CV/)).toBeVisible();
+ expect(within(run).queryByRole('list')).not.toBeInTheDocument();
+ expect(within(run).getByRole('button',{name:'Cancel upload'})).toBeEnabled();
  expect(screen.queryByText('Team dashboard')).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Experiences found so far'})).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Skills by category'})).not.toBeInTheDocument();
@@ -151,6 +154,9 @@ it('shows a finishing state once every topic is reviewed or skipped, then the pr
  vi.mocked(cvApi.conversation).mockResolvedValue({...chat,id:'now',cv_id:'done',purpose:'skills_profile',interview:{status:'reviewing',reviewed_items:2,total_items:2,estimates:[],topics:[{id:'a',title:'First job',status:'reviewed'},{id:'b',title:'Side project',status:'deferred'}]}});
  render(<ResumePreview/>);
  expect(await screen.findByText('Finishing your review')).toBeVisible();
+ const finishing=screen.getByRole('progressbar',{name:'Finishing your review'}).closest('section')!;
+ expect(finishing.querySelector('.pip-working')).toBeInTheDocument();
+ expect(within(finishing).getByRole('status')).toHaveTextContent('You can leave this page. Pip keeps applying your answers');
  expect(screen.queryByText('Review not finished')).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Finish your CV review to build your profile'})).not.toBeInTheDocument();
  marked=true;

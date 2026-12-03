@@ -133,8 +133,9 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   verbatim, their citations and qualifiers; a beat with no findings is labelled rather than filled.
   Findings without a round appear only when no rounds are reported, as one **Interview process**
   section. A sticky **Sections** list mirrors the numbering. `story-vine.tsx` draws a decorative
-  (aria-hidden) vine that coils around the pole as the reader scrolls down and uncoils on the way
-  back; with reduced motion it tracks scrolling without easing. Display titles come from the API
+  (aria-hidden) vine whose tip follows the bottom of the viewport as the reader scrolls down,
+  reaching the end of the pole as it comes into view. It retracts when the reader scrolls up.
+  With reduced motion, leaves appear at full size as the tip passes them. Display titles come from the API
   (`round_titles`, 1–3 words); missing topics appear under **Not found yet** once research settles.
 - Inferred findings carry an amber **Estimated** tag; findings where sources disagree carry
   **Conflicting reports**. A settled section with no data is hidden and named under Not found yet.
@@ -153,8 +154,8 @@ processing screen and reconnects to the same operation with that key, then opens
 conversation once it finishes. A new tab or another browser does not reconnect; the goal still
 saves server-side. Once saved, the goal conversation
 (`job-review-chat.tsx`) shows the same screen while the role is researched and the summary is
-prepared. Steps and progress come from the observed workspace phase
-and server activities. The chat and composer open once the summary is ready; refinement
+prepared. The bar reflects the observed workspace phase, and Pip’s animation takes the place of the visible step list.
+The chat and composer open once the summary is ready. Refinement
 (`?refine=1`) and failed or empty states go straight to the chat.
 
 Skill rows show a current-position marker and a labelled 10/10 goal endpoint before expansion. Details separate the evidence level from the stricter role target, show estimate confidence and target-source links, and explain that 10/10 satisfies this specific role’s goal. Only 10 receives the target-met band. Old rubric comparisons are stale until explicitly evaluated again.

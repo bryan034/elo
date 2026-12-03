@@ -52,7 +52,7 @@ export async function openCvReviewTools(page: Page) {
   if (review) {
     if (await page.getByRole('region',{name:'CV conversation',exact:true}).count()) {
       await expect(page.getByRole('textbox',{name:'Message Pip',exact:true})).toBeEnabled({timeout:35_000});
-      await expect(page.locator('.cv-chat-action-pending')).toHaveCount(0,{timeout:35_000});
+      await expect(page.getByRole('status',{name:'Pip is thinking',exact:true})).toHaveCount(0,{timeout:35_000});
     }
     await page.getByRole('button', {name:review === 'manual' ? 'Back to Skills Profile' : 'Save and review later', exact:true}).click();
   }

@@ -179,7 +179,7 @@ test('switching tabs and healthy revalidation preserve JD drafts after five minu
  await other.close();
 });
 
-test('JD extraction stays in chat with observed progress, typed summaries and saved cards',async({page})=>{
+test('JD extraction shows Pip and progress before opening the goal chat',async({page})=>{
  await workspace(page);let complete=false;
  const operation={operation_id:'f'.repeat(32),status:'running',retry_after:null,result:null,activities:['identifying_job','extracting_requirements','searching_interviews','PRIVATE search tool output']};
  await page.route('**/api/v1/career/**',route=>{
@@ -194,10 +194,17 @@ test('JD extraction stays in chat with observed progress, typed summaries and sa
  await page.goto('/career-goal/job-description');
  await page.getByRole('textbox',{name:'Job description',exact:true}).fill('Analyst in Singapore. SQL is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();
- const progress=page.getByRole('status',{name:'Career goal progress'});
- await expect(progress).toContainText('Searching for relevant interview experiences');
- await expect(progress).not.toContainText(/API|PRIVATE/);
+ const card=page.getByRole('region',{name:'Skills needed'});
+ await expect(card.getByRole('progressbar',{name:'Reading the job description'})).toHaveAttribute('aria-valuenow','13');
+ const pip=card.locator('img[src$="#working"]');
+ await expect(pip).toBeVisible();
+ await expect.poll(()=>pip.evaluate(element=>element instanceof HTMLImageElement&&element.naturalWidth>0)).toBe(true);
+ await expect(card).toContainText('You can leave this page while Pip keeps working.');
+ await expect(card).not.toContainText(/API|PRIVATE/);
  await page.screenshot({path:test.info().outputPath('jd-chat-progress-mobile.png'),fullPage:true});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await expect.poll(()=>pip.evaluate(element=>element instanceof HTMLImageElement&&element.currentSrc.endsWith('#working-still'))).toBe(true);
+ await page.emulateMedia({reducedMotion:'no-preference'});
  complete=true;
  await expect(page.getByRole('heading',{name:'Your career goal',exact:true})).toBeVisible();
  expect(await page.locator('.agent-reply[aria-busy="true"]').count()).toBeGreaterThan(0);

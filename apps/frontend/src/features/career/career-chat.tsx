@@ -10,6 +10,7 @@ import {useCareerSession} from './career-session';
 import {careerApi,importExplorationCV,type CareerContext,type CurrentGoal,type GoalDraft,type RoleSuggestion,type SavedGoal,type CareerWorkspace} from '@/lib/api/career';
 const warning='For more reliable current-skill extraction, use the dedicated CV upload section. This career-goal agent may interpret a CV attached here less accurately.';
 import {AgentMarkdown,AgentActivity,AgentReply,AgentRecovery,errorCode} from './agent-message';
+import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {JobReviewChat} from './job-review-chat';
 import { errorText } from '@/lib/errors';
 import { isPremiumRequired } from '@/lib/api/premium';
@@ -67,7 +68,7 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
   if(!token||busy||!consent||(!skip&&!message.trim()))return;
   resumeFollow();
   const n=++seq.current;const abort=new AbortController();controller.current?.abort();controller.current=abort;
-  setActivity('Considering your career direction…');setBusy(true);setError('');setCode('');setNotice('');setPending(skip?'I’m not sure about that.':message.trim());
+  setBusy(true);setError('');setCode('');setNotice('');setPending(skip?'I’m not sure about that.':message.trim());
   try{
    let active=draft;
    if(!active){
@@ -124,7 +125,7 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    {draft?.turns.map((turn,index)=><div className="agent-exchange" key={`${draft._id}-${index}`}><div className="agent-message user"><span className="agent-message-label">You</span><p>{turn.answer.value||'I’m not sure; skip this for now.'}</p></div><div className="agent-message assistant"><span className="agent-message-label">Pip</span><AgentReply animate={index===draft.turns.length-1} onProgress={followReply}>{turn.reply}</AgentReply></div></div>)}
    {draft&&(draft.total_turns||0)>draft.turns.length&&<p className="small">Earlier messages are summarised in the saved conversation details.</p>}
    {pending&&<div className="agent-message user"><span className="agent-message-label">You</span><p>{pending}</p></div>}
-   {busy&&<div className="agent-message assistant"><span className="agent-message-label">Pip</span><AgentActivity label={activity}/></div>}
+   {busy&&(pending?<ThinkingReply/>:<ChatBubble role="assistant"><AgentActivity label={activity}/></ChatBubble>)}
    {draft?.context_complete&&!!draft.suggestions.length&&<div className="agent-directions"><p className="small">Directions we can explore · AI guidance</p>{draft.suggestions.map((role,index)=><article key={index}><h2>{role.role}</h2><AgentMarkdown>{role.rationale}</AgentMarkdown><p className="small">Still uncertain: {role.uncertainty}</p><button className="btn ghost sm" disabled={busy} onClick={()=>void chooseDirection(index)}>Explore this direction</button></article>)}</div>}
    {notice&&<p role="status" className="goal-notice">{notice}</p>}
    {error&&<AgentRecovery message={error} code={code} disabled={busy||loading} label="Reload conversation" onRetry={()=>{

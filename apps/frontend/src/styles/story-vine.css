@@ -31,7 +31,7 @@
 
 .story-vine__tendril {
   stroke: var(--vine-light);
-  stroke-width: 1.5px;
+  stroke-width: 2.25px;
 }
 
 [data-vine-layer="back"] .story-vine__tendril { stroke: var(--vine-body); }

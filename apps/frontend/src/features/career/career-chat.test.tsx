@@ -47,7 +47,7 @@ beforeEach(()=>{
 });
 function Import(){const session=useCareerSession(),[show,setShow]=useState(false);return show?<CareerChat/>:<button onClick={()=>{session.chooseJD({text:'Private synthetic Python JD',kind:'text',name:'Pasted description'});setShow(true);}}>Import test JD</button>;}
 function mount(){return render(<CareerSessionProvider><CareerChat/></CareerSessionProvider>);}
-it('shows live summary steps and automatically replaces them with the completed answer',async()=>{
+it('shows summary progress and automatically replaces it with the completed answer',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
   const api=vi.mocked(careerApi),original=api.getMockImplementation()!;let polls=0;
@@ -60,7 +60,7 @@ it('shows live summary steps and automatically replaces them with the completed 
   });
   await act(async()=>{view=mount();});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Preparing your summary');
-  expect(screen.getByRole('status',{name:'Career goal progress'})).toHaveTextContent('Preparing your career-goal summary');
+  expect(screen.getByRole('progressbar',{name:'Preparing your summary'})).toHaveAttribute('aria-valuenow','88');
   expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Refining the response');
@@ -283,19 +283,19 @@ it('presents category summaries with source links without duplicate interview st
  expect(active).not.toHaveProperty('research');
 });
 
-it('shows activity inside the pending reply and replaces it with formatted output',async()=>{
+it('shows Pip thinking inside the pending reply and replaces it with formatted output',async()=>{
  await chat();
  let resolve!:(value:never)=>void;
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation((path,token,options)=>path==='/workspace/messages'?new Promise(done=>{resolve=done;}):original(path,token,options));
  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Explain SQL'}});
  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
- const status=screen.getByRole('status');
+ const status=screen.getByRole('status',{name:'Pip is thinking'});
  expect(screen.getByRole('log')).toContainElement(status);
- expect(status).toHaveTextContent('Preparing your answer');
+ expect(status).toHaveTextContent('Thinking…');
  expect(screen.getByText('Explain SQL',{selector:'p'})).toBeInTheDocument();
  await act(async()=>resolve({reply:'Learn **SQL**.\n\n- Practise joins',proposed_skills:null} as never));
- expect(screen.queryByText('Preparing your answer…')).toBeNull();
+ expect(screen.queryByRole('status',{name:'Pip is thinking'})).toBeNull();
  expect(screen.getByText('SQL',{selector:'strong'})).toBeInTheDocument();
  expect(screen.getByText('Practise joins',{selector:'li'})).toBeInTheDocument();
  expect(screen.getAllByText('Explain SQL')).toHaveLength(1);
@@ -432,7 +432,8 @@ it('keeps schema correction details in the operation response and displays the r
  try{
   fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Explain Python'}});
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Send message'}));});
-  expect(screen.getByRole('status')).toHaveTextContent('Refining the response');
+  expect(screen.getByRole('status',{name:'Pip is thinking'})).toBeInTheDocument();
+  expect(screen.getByText('Refining the response…')).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
   expect(screen.queryByText('schema_validation')).toBeNull();expect(screen.queryByText('missing')).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
@@ -461,7 +462,7 @@ it.each([0,1,3])('shows assessed source coverage honestly for %i useful sources'
 });
 
 
-it('shows observed research steps during JD extraction without exposing provider names',async()=>{
+it('shows a progress bar during JD extraction without exposing provider names',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation(async(path,token,options)=>{
@@ -473,7 +474,7 @@ it('shows observed research steps during JD extraction without exposing provider
  try{
   view=render(<CareerSessionProvider><Import/></CareerSessionProvider>);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Import test JD'}));});
-  expect(screen.getByRole('status',{name:'Career goal progress'})).toHaveTextContent('Searching for relevant interview experiences');
+  expect(screen.getByRole('progressbar',{name:'Reading the job description'})).toHaveAttribute('aria-valuenow','13');
   expect(screen.getByRole('region',{name:'Skills needed'})).not.toHaveTextContent(/OpenRouter|API/);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
@@ -872,7 +873,7 @@ it('recovers interrupted JD progress polling and shows completion without a refr
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Reconnecting to task updates');
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Checking sources against this career goal');
+  expect(screen.getByRole('progressbar',{name:'Researching the role'})).toHaveAttribute('aria-valuenow','63');
   expect(screen.queryByText(/Reconnecting to task updates/)).toBeNull();
   active=initial();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});

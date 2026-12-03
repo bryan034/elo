@@ -376,7 +376,8 @@ it('researches a chosen direction, marks it selected and dims the others',async(
  expect(screen.queryByRole('button',{name:/Suggest 3 more/})).toBeNull();
  expect(within(rail).getByRole('list',{name:'Listings analysed by place'})).toHaveTextContent('Singapore · 14');
  expect(within(rail).getByRole('list',{name:'Listings analysed by place'})).toHaveTextContent('Remote APAC · 6');
- expect(within(rail).getByText('Finding listings in each location')).toHaveAttribute('aria-current','step');
+ expect(within(rail).getByText(/You can leave this page while Pip keeps researching/)).toBeVisible();
+ expect(within(rail).getByRole('progressbar',{name:'Topics covered'})).toHaveAttribute('aria-valuenow','7');
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.endsWith('/research')||path.endsWith('/publish'))).toBe(false);
 });
 

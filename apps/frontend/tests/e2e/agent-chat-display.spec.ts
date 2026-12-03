@@ -44,7 +44,8 @@ test('chat hides validation diagnostics and replaces repair activity with a Mark
  await expect(log.getByRole('status')).toHaveCount(0);
  await expect(composer).toHaveValue('How should I prepare?');
  await page.getByRole('button',{name:'Send message'}).click();
- await expect(log.getByRole('status')).toContainText('Refining the response');
+ await expect(log.getByRole('status',{name:'Pip is thinking'})).toHaveText('Thinking…');
+ await expect(log.getByText('Refining the response…')).toBeVisible();
  await expect(composer).toBeEnabled();
  await expect(composer).toHaveValue('');
  await composer.fill('My next question');

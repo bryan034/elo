@@ -92,19 +92,23 @@ it('has no Starting point tab or panel, before or after a roadmap exists', async
 });
 
 it('shows a generation progress bar from the click and moves it with the reported stage', async () => {
- let finish: (value: unknown) => void = () => {};
+ let finish: (value: Workspace) => void = () => {};
  const value = state(); value.planner = planner({ runway: runway({ can_generate: true }) });
- api.mockImplementation((path: string) => path === '/generate' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(value));
+ api.mockImplementation((path: string) => path === '/planner/outlines/generate' ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(value));
  render(<RoadmapPlanner />);
  const button = await screen.findByRole('button', { name: /^Create roadmap/ });
  fireEvent.click(button);
  const bar = await screen.findByRole('progressbar', { name: 'Starting: saving your settings' });
  expect(bar).toHaveAttribute('aria-valuenow', String(generationProgress().percent));
+ expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('Once generation starts, you can leave this page while Pip keeps working.');
  expect(generationProgress('assessing')).toMatchObject({ step: 1, percent: 30 });
  expect(generationProgress('writing')).toMatchObject({ step: 2, percent: 50 });
  expect(generationProgress('correcting')).toMatchObject({ step: 4, percent: 88 });
  expect(generationProgress('anything-else')).toMatchObject({ step: 0, percent: 8 });
- await act(async () => finish({ version: 1, operation: { id: 'op', status: 'running', stage: 'writing' } }));
+ await waitFor(() => expect(api).toHaveBeenCalledWith('/planner/outlines/generate', expect.anything(), expect.anything(), undefined, undefined));
+ await act(async () => finish({ ...value, version: 1, operation: { id: 'op', status: 'running', stage: 'writing' } }));
+ expect(screen.getByRole('progressbar', { name: 'Building your plan' })).toHaveAttribute('aria-valuenow', '50');
+ expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('You can leave this page while Pip keeps working. Your roadmap will be here when it’s done.');
 });
 
 it('distinguishes an unavailable source check from missing input and retains saved chat', async () => {

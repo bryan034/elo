@@ -1,6 +1,6 @@
 "use client";
 import { BrandLogo } from '@/components/ui/brand-logo';
-import {ChatBubble} from './chat-bubble';
+import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
 import {useEffect,useRef,useState} from 'react';
 import {useRouter} from 'next/navigation';
@@ -13,7 +13,7 @@ import {careerApi,refreshWorkspace,type OpportunityView,type CareerWorkspace} fr
 import { errorText } from '@/lib/errors';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
-import { ProcessingCard, type ProcessingStep } from '@/components/ui/processing-card';
+import { ProcessingCard, stepPercent } from '@/components/ui/processing-card';
 import '@/styles/goal.css';
 
 type QueuedMessage={id:string;input:string;key:string;body?:string;session?:string|null};
@@ -156,21 +156,21 @@ export function JobReviewChat(){
  const processing=!ready&&!error&&!refining.current&&workspace?.phase!=='empty'&&(!workspace||researchPending(workspace)||loadingResearch||(researchReady&&!ready));
  if(processing){
   const waiting=activeOperation?.status==='waiting_quota'||workspace?.phase==='waiting_quota';
-  const steps:ProcessingStep[]=[
-   {label:'Read the job description',state:goal?'done':'now',note:goal?undefined:'Extracting your career goal'},
-   {label:'Listing the skills',state:goal?'done':'next'},
-   {label:'Researching the role',state:researchReady?'done':goal?'now':'next',note:researchReady?undefined:goal?(waiting?'Waiting to resume':'Checking interviews and similar roles'):undefined},
-   {label:'Preparing your summary',state:researchReady?'now':'next',note:researchReady&&activeOperation?.status==='repairing'?'Refining the response…':undefined},
-  ];
+  const percent=stepPercent([goal?'done':'now',goal?'done':'next',researchReady?'done':goal?'now':'next',researchReady?'now':'next']);
+  const progressLabel=researchReady?'Preparing your summary':goal?'Researching the role':'Reading the job description';
   return <section className="page on goal-overview career-briefing" aria-busy="true">
    <section className="briefing-target goal-header" aria-label="Your target role">
     <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>{goal?.role||'Working out your career goal'}</h1></div>
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>router.push('/career-goal')}>← Career Goal</button></div>
    </section>
-   <ProcessingCard title="Skills needed" intro="Pip is working out what this role needs." progressLabel={goal?'Researching the role':'Reading the job description'} steps={steps}
-    footer={<p>{waiting?(secondsLeft>0?`${waitLabel}. Resuming in ${secondsLeft} seconds.`:`${waitLabel}.`):connectionIssue?'Connection interrupted. Reconnecting to task updates…':'You can leave this page. Pip keeps working, and your goal conversation will open here when it’s done.'}</p>}>
-    <AgentProgress steps={[...extractionSteps,...(activeOperation?.activities||[]),...(workspace?.activities||[])]}/>
-   </ProcessingCard>
+   <ProcessingCard title="Skills needed" progressLabel={progressLabel} percent={percent} paused={waiting}
+    footer={<>
+     {waiting?<p>{secondsLeft>0?`${waitLabel}. Resuming in ${secondsLeft} seconds.`:`${waitLabel}.`} You can leave this page in the meantime.</p>:<>
+      {connectionIssue&&<p>Connection interrupted. Reconnecting to task updates…</p>}
+      {activeOperation?.status==='repairing'&&<p>Refining the response…</p>}
+      <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
+     </>}
+    </>}/>
   </section>;
  }
  return <section className="page on career-agent-page goal-chat-screen">
@@ -194,7 +194,9 @@ export function JobReviewChat(){
      </>}
     </ChatBubble>
     {ready&&workspace?.edit_question&&!turns.length&&!pendingMessage&&<ChatBubble role="assistant"><AgentReply onProgress={followReply}>{workspace.edit_question}</AgentReply></ChatBubble>}
-    {turns.map((turn,i)=>isQueued(turn)?null:<div className="agent-exchange" key={turn.id}><ChatBubble role="user"><p>{turn.message}</p></ChatBubble>{turn.reply!==null?<ChatBubble role="assistant"><AgentReply animate={i===turns.length-1} onProgress={followReply}>{turn.reply}</AgentReply></ChatBubble>:turn.id===pendingTurn?<ChatBubble role="assistant"><AgentProgress steps={activeOperation?.activities||[]}/><AgentActivity step label={activeOperation?.status==='waiting_quota'?waitLabel:activeOperation?.status==='repairing'?'Refining the response…':observedActivity(activeOperation?.activities)||'Preparing your answer…'} detail={activeOperation?.status==='waiting_quota'?`Resuming automatically in ${secondsLeft} seconds.`:'Using your career goal and saved interview research.'}/></ChatBubble>:turn.failed?<p className="small">Message failed. <button type="button" className="btn ghost sm" onClick={()=>send(turn.message,turn.id)}>Retry message</button></p>:null}</div>)}
+    {turns.map((turn,i)=>isQueued(turn)?null:<div className="agent-exchange" key={turn.id}><ChatBubble role="user"><p>{turn.message}</p></ChatBubble>{turn.reply!==null?<ChatBubble role="assistant"><AgentReply animate={i===turns.length-1} onProgress={followReply}>{turn.reply}</AgentReply></ChatBubble>:turn.id===pendingTurn?activeOperation?.status==='waiting_quota'
+     ?<ChatBubble role="assistant"><AgentActivity label={waitLabel} detail={`Resuming automatically in ${secondsLeft} seconds.`}/></ChatBubble>
+     :<ThinkingReply><AgentProgress steps={activeOperation?.activities||[]}/>{activeOperation?.status==='repairing'&&<p className="small">Refining the response…</p>}</ThinkingReply>:turn.failed?<p className="small">Message failed. <button type="button" className="btn ghost sm" onClick={()=>send(turn.message,turn.id)}>Retry message</button></p>:null}</div>)}
     {error&&<AgentRecovery message={error} code={code} seconds={retryAt?secondsLeft:undefined} disabled={busy||chatCooldown} onRetry={()=>{if(source.current)setReload(v=>v+1);else if(failedMessage)void send(failedMessage);else if(goal&&message.trim())void send();else if(researchReady&&!ready)setSummaryRetry(v=>v+1);else if(loadingResearch)setResearchRetry(v=>v+1);else void retry();}}/>}
    </div>
    <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>

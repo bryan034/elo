@@ -27,6 +27,56 @@
     }
     @keyframes pip-cheer-arm { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(-17deg); } }
     @keyframes pip-cheer-wave { from { transform: rotate(-26deg); } to { transform: rotate(30deg); } }
+    :is(#working, #working-still):target ~ g [data-pip-part] { transform-box: view-box; transform-origin: 0 0; }
+    :is(#working, #working-still):target ~ g [data-pip-part="smile"],
+    :is(#working, #working-still):target ~ g [data-pip-part^="thinking-"] { display: none; }
+    :is(#working, #working-still):target ~ g [data-pip-part="notebook"],
+    :is(#working, #working-still):target ~ g [data-pip-part^="focused-"] { display: inline; }
+    :is(#working, #working-still):target ~ g [data-pip-part="arm"] { transform: rotate(46deg); }
+    :is(#working, #working-still):target ~ g [data-pip-part="hand"] { transform: rotate(105deg); }
+    :is(#working, #working-still):target ~ g :is([data-pip-part="head"], [data-pip-part="crown"]) { transform: translate(6px, 8px) rotate(9deg); }
+    :is(#working, #working-still):target ~ g [data-pip-part^="eye-"] { transform: translate(7px, 8px) scale(.94, .8); }
+    :is(#working, #working-still):target ~ g [data-pip-part="writing"] path { stroke-dashoffset: 0; }
+    @media (prefers-reduced-motion: no-preference) {
+      #working:target ~ g [data-pip-part^="thinking-"] { display: inline; animation: pip-thinking-face 4.8s step-end infinite; }
+      #working:target ~ g [data-pip-part^="focused-"] { animation: pip-focused-face 4.8s step-end infinite; }
+      #working:target ~ g [data-pip-part="arm"] { animation: pip-working-arm 4.8s ease-in-out infinite; }
+      #working:target ~ g [data-pip-part="hand"] { animation: pip-working-hand 4.8s ease-in-out infinite; }
+      #working:target ~ g :is([data-pip-part="head"], [data-pip-part="crown"]) { animation: pip-working-head 4.8s ease-in-out infinite; }
+      #working:target ~ g [data-pip-part^="eye-"] { animation: pip-working-eyes 4.8s ease-in-out infinite; }
+      #working:target ~ g [data-pip-part="writing"] { animation: pip-writing-clear 4.8s linear infinite; }
+      #working:target ~ g [data-pip-part="writing"] path { animation: pip-write 4.8s linear infinite; }
+      #working:target ~ g [data-pip-part="writing"] path:nth-child(2) { animation-name: pip-write-second; }
+      #working:target ~ g [data-pip-part="writing"] path:nth-child(3) { animation-name: pip-write-third; }
+    }
+    @keyframes pip-thinking-face { 0%, 100% { opacity: 1; } 48% { opacity: 0; } }
+    @keyframes pip-focused-face { 0%, 100% { opacity: 0; } 48% { opacity: 1; } }
+    @keyframes pip-working-arm {
+      0%, 44%, 100% { transform: rotate(-32deg); }
+      12%, 30% { transform: rotate(-37deg); }
+      21% { transform: rotate(-32deg); }
+      54%, 90% { transform: rotate(46deg); }
+      64%, 80% { transform: rotate(49deg); }
+      72% { transform: rotate(44deg); }
+    }
+    @keyframes pip-working-hand {
+      0%, 14%, 28%, 44%, 100% { transform: rotate(-130deg); }
+      7%, 21%, 36% { transform: rotate(-144deg); }
+      54%, 62%, 70%, 78%, 86% { transform: rotate(100deg); }
+      58%, 66%, 74%, 82%, 90% { transform: rotate(110deg); }
+    }
+    @keyframes pip-working-head {
+      0%, 44%, 100% { transform: rotate(7deg); }
+      54%, 92% { transform: translate(6px, 8px) rotate(9deg); }
+    }
+    @keyframes pip-working-eyes {
+      0%, 44%, 100% { transform: translate(4px, -5px); }
+      54%, 92% { transform: translate(7px, 8px) scale(.94, .8); }
+    }
+    @keyframes pip-write { 0%, 56% { stroke-dashoffset: 1.1; } 66%, 100% { stroke-dashoffset: 0; } }
+    @keyframes pip-write-second { 0%, 66% { stroke-dashoffset: 1.1; } 76%, 100% { stroke-dashoffset: 0; } }
+    @keyframes pip-write-third { 0%, 76% { stroke-dashoffset: 1.1; } 86%, 100% { stroke-dashoffset: 0; } }
+    @keyframes pip-writing-clear { 0%, 94% { opacity: 1; } 99%, 100% { opacity: 0; } }
   </style>
   <defs>
     <radialGradient id="elo-pip-ground">
@@ -125,12 +175,26 @@
   <g id="idle"/>
   <g id="wave"/>
   <g id="cheer"/>
+  <g id="working"/>
+  <g id="working-still"/>
   <g transform="translate(17 20) scale(.93) translate(-53 -87)">
     <g data-pip-part="shadow" fill="url(#elo-pip-ground)">
       <ellipse cx="304" cy="551" rx="113" ry="23"/>
       <ellipse cx="245" cy="542" rx="29" ry="8"/>
       <ellipse cx="365" cy="535" rx="29" ry="8"/>
       <ellipse cx="286" cy="558" rx="33" ry="9"/>
+    </g>
+    <g transform="translate(500 426) rotate(-7)">
+      <g data-pip-part="notebook" display="none">
+        <rect x="-46" y="-30" width="92" height="62" rx="7" fill="#1e6a4f"/>
+        <rect x="-42" y="-33" width="86" height="60" rx="6" fill="#f7fbe8" stroke="#2a7a58" stroke-width="2.5"/>
+        <path d="M-30-19H34M-30-5H34M-30 9H34" stroke="#cfe6c4" stroke-width="2" stroke-linecap="round"/>
+        <g data-pip-part="writing" fill="none" stroke="#2f9a62" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M-28-22C-24-28-20-16-16-22S-8-28-4-22S4-16 8-22S16-27 22-22" pathLength="1" stroke-dasharray="1 1.2"/>
+          <path d="M-28-8C-23-14-19-2-14-8S-6-14-1-8S8-3 14-8" pathLength="1" stroke-dasharray="1 1.2"/>
+          <path d="M-28 6C-24 0-20 12-15 6S-7 0-2 6" pathLength="1" stroke-dasharray="1 1.2"/>
+        </g>
+      </g>
     </g>
     <g transform="translate(388 388)">
       <g data-pip-part="arm">
@@ -199,8 +263,18 @@
               <circle cx="4.2" cy="6.5" r="1.7" fill="#8cc7bf" opacity=".76"/>
             </g>
           </g>
+          <g data-pip-part="thinking-brows" display="none" fill="none" stroke="#192d3e" stroke-width="5" stroke-linecap="round">
+            <path d="M-49-40Q-37-50-22-44"/>
+            <path d="M21-31Q33-30 46-35"/>
+          </g>
+          <g data-pip-part="focused-brows" display="none" fill="none" stroke="#192d3e" stroke-width="5" stroke-linecap="round">
+            <path d="M-45-31Q-34-40-23-32"/>
+            <path d="M27-30Q38-38 49-29"/>
+          </g>
           <g transform="translate(0 19)">
             <g data-pip-part="mouth">
+              <path data-pip-part="thinking-mouth" display="none" d="M-2 3Q5-2 10 3Q5 9-2 3Z" fill="#192d3e" stroke="#192d3e" stroke-width="5" stroke-linejoin="round"/>
+              <path data-pip-part="focused-mouth" display="none" d="M-12 2Q0 12 12 2" fill="none" stroke="#192d3e" stroke-width="7" stroke-linecap="round"/>
               <path data-pip-part="smile" d="M-27 0Q0 25 27 0" fill="none" stroke="#192d3e" stroke-width="8.5" stroke-linecap="round"/>
               <g data-pip-part="speaking-mouth" display="none">
                 <path d="M-26 0Q0 10 26 0C22 19 11 30 0 30S-22 19-26 0Z" fill="#192d3e"/>

@@ -23,6 +23,8 @@ describe('CV preparation progress', () => {
   expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThan(intermediate);
   expect(screen.getByText(/Estimated progress/)).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent(cv.processing_progress.message);
+  expect(document.querySelector('.pip-working')).toBeInTheDocument();
+  expect(screen.getByText(/You can leave this page\. Pip keeps preparing your review/)).toBeVisible();
  });
  it('honors observed stages and reserves 100 percent for backend readiness', () => {
   vi.useFakeTimers();
@@ -60,6 +62,8 @@ describe('CV preparation progress', () => {
   act(() => vi.advanceTimersByTime(60000));
   expect(bar).toHaveAttribute('aria-valuenow', paused);
   expect(bar).not.toHaveClass('is-active');
+  expect(document.querySelector('.pip-working')).not.toBeInTheDocument();
+  expect(screen.queryByText(/You can leave this page/)).not.toBeInTheDocument();
  });
  it('resets display estimates for a different saved upload', () => {
   vi.useFakeTimers();

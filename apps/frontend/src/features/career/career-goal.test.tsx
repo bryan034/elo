@@ -113,7 +113,7 @@ describe('extracting a career goal',()=>{
   vi.mocked(careerOperation).mockImplementationOnce(()=>new Promise(()=>{})).mockResolvedValueOnce({} as never);
   const first=renderPage(<><a href="/dashboard">Home</a><CareerGoal/></>);type();
   fireEvent.click(screen.getByRole('button',{name:'Extract career goal'}));
-  expect(screen.getByText(/You can leave this page\. Pip keeps working/)).toBeVisible();
+  expect(screen.getByText(/You can leave this page while Pip keeps working/)).toBeVisible();
   fireEvent.click(screen.getByRole('link',{name:'Home'}));
   expect(confirm).not.toHaveBeenCalled();
   first.unmount();
