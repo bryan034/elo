@@ -108,16 +108,16 @@ async def ingest_jd(body,request,account,key,digest,account_type):
 class WorkspaceEdit(SaveReview):
     session_id:str=Field(pattern=r'^[0-9a-f]{24}$')
 
-@router.patch('/review',response_model=WorkspaceView)
-async def edit(body:WorkspaceEdit,request:Request,account=Depends(owner),key=Depends(request_key)):
+@router.patch('/review',response_model=WorkspaceView,responses=MONTHLY_GOAL_RESPONSE)
+async def edit(body:WorkspaceEdit,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
     repo=store(request);row=await thread(repo.row,account);w=row.get('workspace',{})
     if not w.get('review_id'):raise GoalError('Add a job description or explore a role first.',404)
     await thread(repo.check,account,body.session_id)
     if body.content and (not body.content.role or not body.content.field):
         raise GoalError('Keep a role and field in your career goal before saving.',422)
     command=SaveReview.model_validate(body.model_dump(exclude={'session_id'}))
-    review=await thread(repo.reviews.save,w['review_id'],account,key,command)
-    updated=await thread(repo.activate,account,w['session_id'],review)
+    review=await thread(repo.reviews.save,w['review_id'],account,key,command,on_new_target=lambda:repo.goals.check_replacement(account,account_type))
+    updated=await thread(repo.activate,account,w['session_id'],review,replacement_plan=account_type)
     request.app.state.workflow.launch(account,replace=updated['workspace']['run_id']!=w['run_id'])
     return await state(request,account)
 
@@ -145,21 +145,21 @@ async def summary(body:SummaryRequest,request:Request,response:Response,account=
             lambda:summarize(request,account,body))
     return await summarize(request,account,body)
 
-@router.post('/messages',response_model=WorkspaceChatReply|OperationView,responses={202:{'model':OperationView}})
-async def message(body:Chat,request:Request,response:Response,account=Depends(owner),prefer:str|None=Header(default=None,alias='Prefer'),idempotency_key:str|None=Header(default=None,alias='Idempotency-Key')):
+@router.post('/messages',response_model=WorkspaceChatReply|OperationView,responses={202:{'model':OperationView},**MONTHLY_GOAL_RESPONSE})
+async def message(body:Chat,request:Request,response:Response,account=Depends(owner),account_type=Depends(plan),prefer:str|None=Header(default=None,alias='Prefer'),idempotency_key:str|None=Header(default=None,alias='Idempotency-Key')):
     if prefer == 'respond-async':
         key=request_key(idempotency_key or '')
         response.status_code=202
         return request.app.state.operations.submit(account,key,fingerprint(body.model_dump(mode='json')),'chat',
-            lambda: answer_message(body,request,account,key))
-    return await answer_message(body,request,account,request_key(idempotency_key) if idempotency_key else str(uuid4()))
+            lambda: answer_message(body,request,account,key,account_type))
+    return await answer_message(body,request,account,request_key(idempotency_key) if idempotency_key else str(uuid4()),account_type)
 
 @router.get('/operations/{operation_id}',response_model=OperationView,responses={
     **MONTHLY_GOAL_RESPONSE,503:{'model':OperationError,'description':'Failed AI operation with its ID and safe validation diagnostics.'}})
 async def operation(operation_id:str,request:Request,account=Depends(owner)):
     return request.app.state.operations.read(account,operation_id)
 
-async def answer_message(body,request,account,key):
+async def answer_message(body,request,account,key,account_type=None):
     repo=store(request);digest=fingerprint(body.model_dump(mode='json'))
     if await thread(repo.chat_replay,account,key,digest,body.session_id):
         return {'reply':'Your requested career goal changes have already been saved.','proposed_skills':None,'edit_status':'saved','workspace':await state(request,account)}
@@ -186,9 +186,10 @@ async def answer_message(body,request,account,key):
         return {'reply':decision.reply,'proposed_skills':None,'edit_status':'cancelled'}
     content=apply_changes(review.content,decision.changes,decision.intent)
     updated=await thread(repo.reviews.save,review.id,account,key,SaveReview(expected_version=body.expected_version,
-        content=content,acknowledge_context=decision.acknowledge_context),chat_receipt={'key':key,'hash':digest})
+        content=content,acknowledge_context=decision.acknowledge_context),chat_receipt={'key':key,'hash':digest},
+        on_new_target=lambda:repo.goals.check_replacement(account,account_type))
     if updated.version!=review.version:
-        await thread(repo.activate,account,body.session_id,updated,chat_receipt={'key':key,'hash':digest})
+        await thread(repo.activate,account,body.session_id,updated,chat_receipt={'key':key,'hash':digest},replacement_plan=account_type)
         request.app.state.workflow.launch(account,replace=True)
     else:
         await thread(repo.edit_draft,account,body.session_id,body.expected_version,None)
@@ -233,7 +234,7 @@ async def direction(body:Direction,request:Request,account=Depends(owner),key=De
         interests=draft.interests,preferences=draft.preferences,skills=[],requirements_source='career_exploration',
         generation_version='pending-skills',generation=draft.generation,readiness='pending',exploration_draft_id=draft.id,exploration_draft_version=draft.version,
         source_cv_id=draft.cv.cv_id,source_cv_version=draft.cv.version,source_extraction_version=draft.cv.extraction_version,source_profile_version=draft.cv.profile_version)
-    await thread(repo.goals.persist_target,goal)
+    await thread(repo.goals.save_context,goal)
     content=JDExtraction(role=goal.role,field=goal.field,company=None,skills=[])
     review=await thread(repo.reviews.create_guidance,account,key,digest,goal,content,draft.generation)
     await thread(repo.activate,account,w['session_id'],review,replacement_plan=account_type,

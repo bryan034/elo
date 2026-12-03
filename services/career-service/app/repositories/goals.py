@@ -1,6 +1,7 @@
-"""Atomic private draft updates and explicit, idempotent selection.
+"""Atomic private draft updates and the account's single goal.
 
-Confirmed revisions are inserted before selection CAS.
+Each account has at most one goal document (`record_type: 'goal'`). Every change is merged into it
+under a version check before the selection pointer moves; drafts are deleted once merged.
 """
 import hashlib
 import json
@@ -10,8 +11,10 @@ from bson import ObjectId
 from bson.codec_options import CodecOptions
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
+from pydantic import ValidationError
 from app.schemas.analysis import CareerGoal, mongo_document, goal_skill_groups
 from app.schemas.goals import GoalDraft
+from app.domain.goal_changes import revise
 from elo_shared.skills import MAPPING_VERSION
 from elo_shared.plans import singapore_month
 
@@ -47,6 +50,10 @@ def stable_id(owner, key, prefix):
     return str(ObjectId(hashlib.sha256(f'{prefix}:{owner}:{key}'.encode()).hexdigest()[:24]))
 
 
+def load_goal(row):
+    return CareerGoal.model_validate({k: v for k, v in row.items() if k in CareerGoal.model_fields or k == '_id'})
+
+
 class GoalStore:
     def __init__(self, database):
         self.db = database.with_options(codec_options=CodecOptions(tz_aware=True))
@@ -55,6 +62,29 @@ class GoalStore:
     def ensure_indexes(self):
         self.goals.create_index([('user_id', 1), ('created_at', -1)])
         self.goals.create_index([('user_id', 1), ('record_type', 1), ('updated_at', -1)])
+        self.migrate_single_goal()
+        self.goals.create_index([('user_id', 1)], unique=True, name='one_goal_per_account',
+                                partialFilterExpression={'record_type': 'goal'})
+
+    def migrate_single_goal(self):
+        """Keep each account's selected goal as its one goal and delete the goals it replaced. Safe to rerun."""
+        unmarked = {'record_type': {'$exists': False}}
+        if not self.goals.count_documents(unmarked, limit=1):
+            return
+        stamp, selected = now(), []
+        for state in self.state.find({'goal_id': {'$ne': None}}, {'goal_id': 1}):
+            selected.append(state['goal_id'])
+            row = self.goals.find_one({'_id': state['goal_id'], 'user_id': state['_id'], **unmarked})
+            try:
+                load_goal(row or {})
+            except ValidationError:
+                continue
+            entry = {'version': row['version'], 'target_revision': 1, 'at': stamp, 'kind': 'migration', 'source': 'migration',
+                     'fields': [], 'skills': [], 'skills_omitted': 0}
+            self.goals.update_one({'_id': row['_id'], **unmarked}, {'$set': {
+                'record_type': 'goal', 'target_revision': 1, 'changes': [entry],
+                'skills': [{**skill, 'version': 1} for skill in row.get('skills', [])]}})
+        self.goals.delete_many({**unmarked, '_id': {'$nin': selected}})
 
     def draft(self, identifier, owner):
         data = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner, 'record_type': 'exploration_draft'})
@@ -167,25 +197,71 @@ class GoalStore:
         self.clear_discoveries(owner)
         return self.current(owner)
 
-    def persist_target(self, goal):
-        """Shared final persistence for JD, discovery and reviewed goal revisions."""
-        payload=mongo_document(CareerGoal.model_validate(goal))
-        draft=self.goals.find_one({'_id':payload['_id'],'user_id':goal.user_id,'record_type':'requirement_review'})
+    def stored(self, owner):
+        """The account's single goal, or None."""
+        row = self.goals.find_one({'user_id': owner, 'record_type': 'goal'})
+        return load_goal(row) if row else None
+
+    def merged(self, goal, source, *, kind=None):
+        """`goal` as the next revision of the account's single goal, and whether it sets a new target.
+
+        Returns (None, False) when `goal` is the content the stored goal already holds.
+        """
+        previous = self.stored(goal.user_id)
+        if previous and previous.source_review_id and (previous.source_review_id, previous.source_review_version) == (goal.source_review_id, goal.source_review_version):
+            return None, False
+        return revise(previous, goal, source, now(), kind=kind)
+
+    def persist_target(self, goal, source, *, kind=None):
+        """Write `goal` into the account's single goal document and return (payload, new_target).
+
+        The stored goal keeps its id and is replaced under a version check; the account's first goal
+        takes the id of the draft it came from. Replaying an applied draft returns the stored goal.
+        """
+        previous = self.stored(goal.user_id)
+        revised, new_target = self.merged(goal, source, kind=kind)
+        if revised is None:
+            return mongo_document(previous), False
+        payload = {**mongo_document(revised), 'record_type': 'goal'}
+        if previous:
+            result = self.goals.replace_one({'_id': ObjectId(previous.id), 'user_id': goal.user_id, 'version': previous.version}, payload)
+            if not result.matched_count:
+                latest = self.stored(goal.user_id)
+                if not latest or (latest.source_review_id, latest.source_review_version) != (goal.source_review_id, goal.source_review_version):
+                    raise GoalError('Your career goal changed while saving. Reload before retrying.')
+                return mongo_document(latest), new_target
+            return payload, new_target
+        draft = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
         if draft:
-            payload.update({k:draft[k] for k in ('source_hash','receipts') if k in draft})
-            result=self.goals.replace_one({'_id':payload['_id'],'user_id':goal.user_id,'record_type':'requirement_review','version':goal.version},payload)
-            if not result.matched_count:raise GoalError('The goal changed while saving.')
-            return payload
-        try:self.goals.insert_one(payload)
+            payload.update({k: draft[k] for k in ('source_hash', 'receipts') if k in draft})
+            if not self.goals.replace_one({'_id': payload['_id'], 'user_id': goal.user_id, 'record_type': {'$ne': 'goal'}}, payload).matched_count:
+                existing = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
+                if not existing:
+                    raise GoalError('This target could not be recovered.')
+                return existing, new_target
+            return payload, new_target
+        try:
+            self.goals.insert_one(payload)
         except DuplicateKeyError:
-            existing=self.goals.find_one({'_id':payload['_id'],'user_id':goal.user_id})
-            if not existing:raise GoalError('This target could not be recovered.')
-            previous=CareerGoal.model_validate({k:v for k,v in existing.items() if k in CareerGoal.model_fields or k=='_id'})
-            fields=set(CareerGoal.model_fields)-{'created_at','updated_at'}
-            if any(getattr(previous,f)!=getattr(goal,f) for f in fields):
-                raise GoalError('This request key was used for another target.')
-            payload=mongo_document(previous)
-        return payload
+            existing = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
+            if not existing:
+                raise GoalError('This target could not be recovered.')
+            return existing, new_target
+        return payload, new_target
+
+    def save_context(self, goal):
+        """Store the chosen direction as a draft that a guidance review builds on; it never becomes the goal."""
+        try:
+            self.goals.insert_one({**mongo_document(goal), 'record_type': 'exploration_context'})
+        except DuplicateKeyError:
+            existing = self.goals.find_one({'_id': ObjectId(goal.id), 'user_id': goal.user_id, 'record_type': 'exploration_context'})
+            if not existing or (existing['role'], existing['field']) != (goal.role, goal.field):
+                raise GoalError('This direction key was used for a different choice.') from None
+
+    def discard_draft(self, owner, draft_id, goal_id):
+        """Delete a draft once its content lives in the goal; never the goal itself."""
+        if draft_id and str(draft_id) != str(goal_id):
+            self.goals.delete_one({'_id': ObjectId(draft_id), 'user_id': owner, 'record_type': {'$in': ['requirement_review', 'exploration_context']}})
 
     def confirm(self, owner, key, data, goal, *, discovery_id=None, plan=None):
         digest = fingerprint(data.model_dump(mode='json'))
@@ -198,7 +274,6 @@ class GoalStore:
             self.clear_discoveries(owner)
             return self.current(owner)
         month = singapore_month(now())
-        self.require_new_goal(owner, plan, state, month)
         if discovery_id and state.get('active_discovery')!=discovery_id:
             raise GoalError('A newer conversation replaced this discovery.')
         selection_query={'_id':owner,'version':state['version']}
@@ -206,30 +281,34 @@ class GoalStore:
         if state['version'] != data.expected_selection_version:
             raise GoalError('Your selected goal changed. Reload before confirming.')
         previous = self.current(owner)['goal']
-        fields = ('job_dates','discovery','target_type','field','role','employment_type','company','location','seniority_level','job_url','interests','preferences','source_cv_id','source_cv_version','source_extraction_version','source_profile_version','exploration_draft_id','exploration_draft_version','skills','non_skill_requirements','summary','responsibilities','readiness','requirements_need_review','skill_mapping_version')
-        if previous and all(getattr(previous, f) == getattr(goal, f) for f in fields):
+        revised, new_target = self.merged(goal, 'discovery')
+        if new_target:
+            self.require_new_goal(owner, plan, state, month)
+        if revised is None:
             receipt={'key':key,'hash':digest}
             changed=self.state.update_one({**selection_query,'receipts.key':{'$ne':key}},
-                {'$set':{'selected_review':{'id':goal.source_review_id,'version':goal.source_review_version} if goal.source_review_id else None},'$push':{'receipts':{'$each':[receipt],'$slice':-100}}}).modified_count
+                {'$set':{'selected_review':{'id':previous.id,'version':previous.version}},'$push':{'receipts':{'$each':[receipt],'$slice':-100}}})
             if not changed and not self.state.find_one({'_id':owner,'receipts':{'$elemMatch':receipt}}):
                 raise GoalError('Another goal was selected. Reload before retrying.')
+            self.discard_draft(owner, goal.source_review_id, previous.id)
             return self.current(owner)
-        payload = self.persist_target(goal)
+        payload, new_target = self.persist_target(goal, 'discovery')
         receipt = {'key': key, 'hash': digest}
         discovery_workspace={}
         if goal.discovery:
-            discovery_workspace={'workspace':{'session_id':goal.source_review_id,'kind':'exploration','review_id':goal.source_review_id,'revision':goal.source_review_version,
+            discovery_workspace={'workspace':{'session_id':str(payload['_id']),'kind':'exploration','review_id':str(payload['_id']),'revision':payload['version'],
                 'run_id':str(ObjectId()),'phase':'ready','research_id':None,'coverage':[],'error':None,'error_code':None,'retry_after':None,'expires_at':now()+timedelta(hours=24)}}
-        allowance = {'last_goal_month': month} if plan is not None else {}
+        allowance = {'last_goal_month': month} if plan is not None and new_target else {}
+        cleanup = {'discovery_cleanup': discovery_cleanup(goal, discovery_id)} if new_target else {}
         changed = self.state.update_one(selection_query,
-            {'$set': {**discovery_workspace, **allowance,'goal_id': payload['_id'], 'dependent_results_need_review': bool(previous),
-                       'discovery_cleanup': discovery_cleanup(goal, discovery_id),
-                       'selected_review':{'id':goal.source_review_id,'version':goal.source_review_version} if goal.source_review_id else None},
+            {'$set': {**discovery_workspace, **allowance, **cleanup, 'goal_id': payload['_id'], 'dependent_results_need_review': bool(previous),
+                       'selected_review':{'id':str(payload['_id']),'version':payload['version']}},
              '$inc': {'version': 1}, '$push': {'receipts': {'$each': [receipt], '$slice': -100}}}).modified_count
         if not changed:
             replay = self.state.find_one({'_id': owner, 'receipts': {'$elemMatch': receipt}})
             if not replay:
                 raise GoalError('Another goal was selected. Reload before retrying.')
+        self.discard_draft(owner, goal.source_review_id, payload['_id'])
         self.clear_discoveries(owner)
         return self.current(owner)
 
@@ -252,3 +331,7 @@ class GoalStore:
     def goal_version(self, owner, identifier):
         row = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner}, {'version': 1})
         return row['version'] if row else None
+
+    def target_revision(self, owner, identifier):
+        row = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner}, {'target_revision': 1})
+        return row.get('target_revision', 1) if row else None

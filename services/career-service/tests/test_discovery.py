@@ -213,7 +213,7 @@ def test_unknown_stage_and_location_do_not_block_research(flow):
 
 def test_research_and_reviewed_chat_refinements_publish_through_shared_persistence(flow,monkeypatch):
     seen=[];original=GoalStore.persist_target
-    def save(store,goal):seen.append(goal);return original(store,goal)
+    def save(store,goal,source,**options):seen.append(goal);return original(store,goal,source,**options)
     monkeypatch.setattr(GoalStore,'persist_target',save)
     row=wait(flow,start(flow))
     assert row['listings_analysed']==10 and row['employers_analysed']==10
@@ -264,7 +264,10 @@ def test_another_direction_replaces_the_goal_automatically_and_keeps_evidence_sn
     row=start(flow);row=wait(flow,row);review=row['review'];calls=len(flow[3].calls)
     latest=wait(flow,confirm(flow,row,'Data Engineering'))
     assert latest['stage']=='career_goal_updated' and latest['selected_direction']=='Data Engineering'
-    assert len(flow[3].calls)>calls and latest['review']['current']['goal']['_id']!=review['current']['goal']['_id']
+    goal=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']
+    assert len(flow[3].calls)>calls and latest['review']['current']['goal']['_id']==review['current']['goal']['_id']==goal['_id']
+    assert goal['target_revision']==2 and goal['changes'][-1]['kind']=='new_target' and goal['changes'][-1]['source']=='discovery'
+    assert flow[1].career_goals.count_documents({'record_type':'goal'})==1
     assert flow[1].research_contexts.count_documents({'kind':'career_discovery_evidence'})==2
     assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']['_id']==latest['review']['current']['goal']['_id']
     assert len([m for m in latest['messages'] if '## Your career direction' in m['content']])==2

@@ -161,7 +161,14 @@ def test_context_mismatch_staleness_and_policy_change_do_not_reuse_results(flow)
     assert 'record' not in repo.begin(context,False)
 
 
-@pytest.mark.parametrize('changes',[{'role':'Product Analyst'},{'summary':'Updated personal review of the same public role.'}])
+def test_a_refinement_keeps_the_research_of_its_target(flow):
+    client,db,ai,sources,goal=flow;repo=client.app.state.research_store
+    original=acquire(flow,goal)
+    edit_current_goal(client,goal,summary='Updated personal review of the same public role.')
+    assert repo.read(OWNER,goal.id)==original
+
+
+@pytest.mark.parametrize('changes',[{'role':'Product Analyst'},{'seniority_level':'Senior'}])
 def test_old_research_is_explicit_history_until_current_revision_is_attached(flow,changes):
     client,db,ai,sources,goal=flow;repo=client.app.state.research_store
     original=acquire(flow,goal)

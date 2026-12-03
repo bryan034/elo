@@ -36,7 +36,7 @@ def record(research_id='r1'):
 
 
 def goal(version=3):
-    return NS(id='a'*24,version=version,role='GenAI Intern',company='Example Health',field='Data',location='Singapore',employment_type='internship',
+    return NS(id='a'*24,version=version,target_revision=1,role='GenAI Intern',company='Example Health',field='Data',location='Singapore',employment_type='internship',
               seniority_level=None,summary='Coordinate GenAI projects.',responsibilities=['Coordinate project timelines','Run workshops'],
               non_skill_requirements=[NS(requirement_id='grad',description='Graduating Dec 2026 or May 2027.',source_urls=['https://jobs.example.test/123'])],
               job_url='https://jobs.example.test/123')

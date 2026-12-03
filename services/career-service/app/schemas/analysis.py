@@ -173,6 +173,7 @@ class CompetenceTarget(Contract):
     source_urls: list[SourceUrl] = Field(default_factory=list, max_length=10)
 
 class TargetSkill(Contract):
+    version: Version = 1
     competence_target: CompetenceTarget | None = None
     learning_items: list[LearningItem] = Field(default_factory=list,max_length=12)
     canonical_skill_id: str | None = None
@@ -366,7 +367,38 @@ def goal_skill_groups(goal):
     return skill_groups((skill.name, skill.category) for skill in goal.skills) if goal else {}
 
 
+class SkillChange(Contract):
+    """One goal skill a change request added, edited or removed, with its version before and after."""
+    item_id: Text | None = None
+    name: Text
+    change: Literal['added', 'edited', 'removed']
+    fields: list[Text] = Field(default_factory=list, max_length=30)
+    from_version: Version | None = None
+    to_version: Version | None = None
+
+
+class GoalChange(Contract):
+    """What one change request changed in the account's single goal."""
+    version: Version
+    target_revision: Version
+    at: datetime
+    kind: Literal['new_target', 'refinement', 'research', 'migration']
+    source: Literal['jd', 'review', 'chat', 'direction', 'discovery', 'research', 'migration', 'sample']
+    fields: list[Text] = Field(default_factory=list, max_length=40)
+    skills: list[SkillChange] = Field(default_factory=list, max_length=60)
+    skills_omitted: Count = 0
+
+    @field_validator('at')
+    @classmethod
+    def aware_at(cls, value):
+        if value.tzinfo is None:
+            raise ValueError('Use timezone-aware timestamps.')
+        return value.replace(microsecond=(value.microsecond // 1000) * 1000)
+
+
 class CareerGoal(Document):
+    target_revision: Version = 1
+    changes: list[GoalChange] = Field(default_factory=list, max_length=200)
     job_dates: list[JobDate] = Field(default_factory=list, max_length=8)
     discovery: DiscoveryEvidence | None = None
     user_id: AccountId

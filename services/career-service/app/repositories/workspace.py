@@ -2,10 +2,10 @@
 from datetime import timedelta
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
-from app.repositories.goals import GoalError,discovery_cleanup,now,stable_id
+from app.repositories.goals import GoalError,discovery_cleanup,load_goal,now,stable_id
+from app.domain.goal_changes import same_target
 from elo_shared.plans import singapore_month
 from app.schemas.goals import SaveGoal
-from app.schemas.analysis import CareerGoal
 
 EXPLORATION_LIFETIME = timedelta(hours=24)
 
@@ -25,9 +25,11 @@ class WorkspaceStore:
                 {'$set':{'workspace.review_id':str(goal['_id']),'workspace.revision':version,'selected_review':{'id':str(goal['_id']),'version':version}}})
             row=self.rows.find_one({'_id':owner}) or {};workspace=row.get('workspace',{});goal['version']=version
         if goal and workspace.get('review_id')==str(goal['_id']) and goal['version']>workspace.get('revision',0):
-            changes={'workspace.revision':goal['version'],'workspace.run_id':str(ObjectId()),'workspace.research_id':None,
-                'workspace.phase':'research_pending','workspace.error':None,'workspace.error_code':None,'workspace.retry_after':None,'workspace.limit_scope':None,'workspace.provider':None,
-                'selected_review':{'id':str(goal['_id']),'version':goal['version']},'dependent_results_need_review':True}
+            changes={'workspace.revision':goal['version'],'selected_review':{'id':str(goal['_id']),'version':goal['version']},'dependent_results_need_review':True}
+            stored=self.goals.goals.find_one({'_id':goal['_id'],'user_id':owner})
+            if workspace.get('phase')!='ready' or not stored or not same_target(load_goal(stored),workspace.get('revision',0)):
+                changes.update({'workspace.run_id':str(ObjectId()),'workspace.research_id':None,
+                    'workspace.phase':'research_pending','workspace.error':None,'workspace.error_code':None,'workspace.retry_after':None,'workspace.limit_scope':None,'workspace.provider':None})
             self.rows.update_one({'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0)},
                 {'$set':changes,'$inc':{'version':1},'$unset':{'workspace.edit_draft':'','workspace.worker_until':''}})
             row=self.rows.find_one({'_id':owner}) or {}
@@ -61,7 +63,6 @@ class WorkspaceStore:
                  replacement_plan=None,direction_receipt=None):
         row=self.row(owner);workspace=row.get('workspace',{})
         month=singapore_month(now())
-        self.goals.require_new_goal(owner,replacement_plan,row,month)
         query={'_id':owner,'version':row.get('version',0)}
         if input_key:query['incoming.key']=input_key
         else:query['workspace.session_id']=session
@@ -76,20 +77,27 @@ class WorkspaceStore:
             location=review.content.location,seniority_level=review.content.seniority_level,job_url=review.content.job_url,employment_type=review.content.employment_type,
             review_id=review.id,expected_review_version=review.version,expected_selection_version=row.get('version',0))
         if review.base_goal_id==review.id:
-            goal=CareerGoal.model_validate({k:v for k,v in self.reviews._row(review.id,owner).items() if k in CareerGoal.model_fields or k=='_id'})
+            goal=load_goal(self.reviews._row(review.id,owner))
             if goal.version!=review.version:raise GoalError('Newer career-goal changes arrived. Reload.')
+            last=goal.changes[-1] if goal.changes else None
+            new_target=bool(last and last.version==goal.version and last.kind=='new_target')
         else:
-            goal=self.reviews.goal(review,owner,stable_id(owner,session+':'+str(review.version)+review.id,'auto-goal'),command)
-            self.goals.persist_target(goal)
+            source='jd' if input_key else 'direction' if direction_receipt else 'review'
+            candidate=self.reviews.goal(review,owner,stable_id(owner,session+':'+str(review.version)+review.id,'auto-goal'),command)
+            if self.goals.merged(candidate,source)[1]:self.goals.require_new_goal(owner,replacement_plan,row,month)
+            payload,new_target=self.goals.persist_target(candidate,source)
+            goal=load_goal(payload)
         stamp=now()
+        keep_research=not new_target and workspace.get('review_id')==goal.id and not input_key and workspace.get('phase')=='ready'
+        research={k:workspace[k] for k in ('research_id','coverage','phase','error','retry_after','run_id') if k in workspace} if keep_research else {}
         workspace={**({} if input_key else workspace),'session_id':session,'kind':'jd' if review.target_type=='specific_job' else 'exploration',
             'review_id':goal.id,'revision':goal.version,'research_id':None,'coverage':[],'phase':'research_pending','error':None,'retry_after':None,
-            'expires_at':stamp+timedelta(hours=24),'updated_at':stamp,'run_id':workspace.get('run_id') if keep_run else str(ObjectId())}
+            'expires_at':stamp+timedelta(hours=24),'updated_at':stamp,'run_id':workspace.get('run_id') if keep_run else str(ObjectId()),**research}
         workspace.pop('edit_draft',None)
         if direction_receipt:workspace['direction_receipt']=direction_receipt
-        if not keep_run:workspace.pop('worker_until',None)
+        if not keep_run and not keep_research:workspace.pop('worker_until',None)
         update={'$set':{'goal_id':ObjectId(goal.id),'workspace':workspace,'selected_review':{'id':goal.id,'version':goal.version},'dependent_results_need_review':True},'$inc':{'version':1}}
-        if row.get('goal_id')!=ObjectId(goal.id):
+        if new_target:
             update['$set']['discovery_cleanup']=discovery_cleanup(goal)
             if replacement_plan is not None:update['$set']['last_goal_month']=month
         if input_key:
@@ -98,6 +106,8 @@ class WorkspaceStore:
         if chat_receipt:
             update.setdefault('$push',{})['chat_receipts']={'$each':[chat_receipt],'$slice':-100}
         if not self.rows.update_one(query,update).matched_count:raise GoalError('Newer career-goal changes arrived. Reload the current conversation.')
+        self.goals.discard_draft(owner,review.id,goal.id)
+        if review.base_goal_id and review.base_goal_id!=goal.id:self.goals.discard_draft(owner,review.base_goal_id,goal.id)
         self.goals.clear_discoveries(owner)
         return self.row(owner)
 

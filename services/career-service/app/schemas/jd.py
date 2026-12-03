@@ -8,6 +8,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 ChatText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
 
 class ReviewSkill(Contract):
+    version: Version | None = None
     competence_target: CompetenceTarget | None = None
     learning_items: list[LearningItem] = Field(default_factory=list,max_length=12)
     canonical_skill_id: str | None = None

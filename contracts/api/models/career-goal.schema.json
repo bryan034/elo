@@ -204,6 +204,85 @@
       "title": "Generation",
       "type": "object"
     },
+    "GoalChange": {
+      "additionalProperties": false,
+      "description": "What one change request changed in the account's single goal.",
+      "properties": {
+        "version": {
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "target_revision": {
+          "minimum": 1,
+          "title": "Target Revision",
+          "type": "integer"
+        },
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "new_target",
+            "refinement",
+            "research",
+            "migration"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "jd",
+            "review",
+            "chat",
+            "direction",
+            "discovery",
+            "research",
+            "migration",
+            "sample"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 40,
+          "title": "Fields",
+          "type": "array"
+        },
+        "skills": {
+          "items": {
+            "$ref": "#/$defs/SkillChange"
+          },
+          "maxItems": 60,
+          "title": "Skills",
+          "type": "array"
+        },
+        "skills_omitted": {
+          "default": 0,
+          "maximum": 1200,
+          "minimum": 0,
+          "title": "Skills Omitted",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "target_revision",
+        "at",
+        "kind",
+        "source"
+      ],
+      "title": "GoalChange",
+      "type": "object"
+    },
     "JobDate": {
       "additionalProperties": false,
       "properties": {
@@ -496,6 +575,83 @@
       "title": "NonSkillRequirement",
       "type": "object"
     },
+    "SkillChange": {
+      "additionalProperties": false,
+      "description": "One goal skill a change request added, edited or removed, with its version before and after.",
+      "properties": {
+        "item_id": {
+          "anyOf": [
+            {
+              "maxLength": 160,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        },
+        "name": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "change": {
+          "enum": [
+            "added",
+            "edited",
+            "removed"
+          ],
+          "title": "Change",
+          "type": "string"
+        },
+        "fields": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Fields",
+          "type": "array"
+        },
+        "from_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Version"
+        },
+        "to_version": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Version"
+        }
+      },
+      "required": [
+        "name",
+        "change"
+      ],
+      "title": "SkillChange",
+      "type": "object"
+    },
     "TargetExample": {
       "additionalProperties": false,
       "description": "Something candidates or public sources reported about the skill, with the source that reported it.",
@@ -528,6 +684,12 @@
     "TargetSkill": {
       "additionalProperties": false,
       "properties": {
+        "version": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
         "competence_target": {
           "anyOf": [
             {
@@ -800,6 +962,20 @@
       "format": "date-time",
       "title": "Updated At",
       "type": "string"
+    },
+    "target_revision": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Target Revision",
+      "type": "integer"
+    },
+    "changes": {
+      "items": {
+        "$ref": "#/$defs/GoalChange"
+      },
+      "maxItems": 200,
+      "title": "Changes",
+      "type": "array"
     },
     "job_dates": {
       "items": {

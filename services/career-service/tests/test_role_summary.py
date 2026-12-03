@@ -21,7 +21,7 @@ def record(research_id='r1'):
 
 
 def goal(version=3):
-    return NS(id='a'*24,version=version,role='Analyst',company='Example',field='Data',location='Singapore',employment_type='internship',seniority_level=None,summary='Build reporting for the finance team.',
+    return NS(id='a'*24,version=version,target_revision=1,role='Analyst',company='Example',field='Data',location='Singapore',employment_type='internship',seniority_level=None,summary='Build reporting for the finance team.',
               responsibilities=['Maintain dashboards','Clean source data'],non_skill_requirements=[NS(requirement_id='visa',description='Must be eligible to work in Singapore.')])
 
 
