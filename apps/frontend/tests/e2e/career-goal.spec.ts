@@ -25,8 +25,8 @@ test('Career Goal supports three temporary inputs, recovery and responsive navig
   }
   return route.fulfill({json:careerFixture(route.request().url(),{kind:'document',text:'Document analyst\n• Communication',source_name:'role.txt',notices:[]})});
  });
- await page.goto('/career-goal');
- await expect(page.getByRole('heading',{level:1,name:'Career Goal',exact:true})).toBeVisible();
+ await page.goto('/career-goal/job-description');
+ await expect(page.getByRole('heading',{level:1,name:'Bring the opportunity into focus.',exact:true})).toBeVisible();
  const labels=await page.getByRole('navigation').getByRole('link').allTextContents();expect(labels.slice(0,5)).toEqual(['Home','Career Goal','Skills Profile','Roadmap','Search Jobs']);
  await expect(page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true})).toHaveAttribute('aria-current','page');
  const pasted='Analyst 🧭\n\n• Research & SQL\n';
@@ -52,7 +52,7 @@ test('Career Goal supports three temporary inputs, recovery and responsive navig
  const stored=await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
  expect(stored).not.toContain('Research');expect(stored).not.toContain('Edited preview');
  page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('navigation').getByRole('link',{name:'Home',exact:true}).click();
- await expect(page).toHaveURL(/\/career-goal$/);
+ await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.getByRole('tab',{name:'Job URL'}).focus();await page.keyboard.press('ArrowRight');
@@ -67,7 +67,7 @@ test('late Career imports cannot restore content after the page is left',async({
  let release!:(value:unknown)=>void;
  const held=new Promise(resolve=>{release=resolve;});
  await page.route('**/api/v1/career/imports/url',async route=>{await held;await route.fulfill({json:careerFixture(route.request().url(),{kind:'url',text:'Old private source',source_name:'old.test',notices:[]})}).catch(()=>{});});
- await page.goto('/career-goal');
+ await page.goto('/career-goal/job-description');
  await page.getByRole('tab',{name:'Job URL'}).click();await page.getByLabel('Job description URL',{exact:true}).fill('https://example.test/job');
  await page.getByRole('button',{name:'Import job page'}).click();
  await expect(page.getByText('Preparing a temporary preview. You can switch methods to cancel.')).toBeVisible();
@@ -81,7 +81,7 @@ function prepared(){
  return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',review:{review_id:'000000000000000000000081',version:1,target_type:'specific_job',extraction,metadata_origins:{},requirements_need_review:false,is_confirmed:false,generation:{}},current:{selection_version:1,goal:null,dependent_results_need_review:false},research:{_id:'000000000000000000000091',version:1,research_status:'succeeded',last_researched_at:'2026-01-01T00:00:00Z',skills:[{name:'SQL',category:'Technical',skill_id:null,interview_stage:'Technical interview',assessment_type:'SQL exercise',source_ids:['s1'],question_patterns:[],independent_report_count:0}],sources:[{source_id:'s1',platform:'reddit',title:'Public interview report',url:'https://example.test/report',evidence:'Reported SQL exercise',reliability:'anecdotal',role_match:'related',published_date:null}]},coverage:[{platform:'web',status:'succeeded'},{platform:'reddit',status:'succeeded'}],error:null,retry_after:null,expires_at:null,exploration_id:null};
 }
 
-test('a paused JD extraction shows the processing screen at once, survives same-page navigation and reaches the saved goal without a 409 loop',async({page})=>{
+test('a paused JD extraction shows the processing screen at once, survives navigation and reaches the saved goal without a 409 loop',async({page})=>{
  await workspace(page);let complete=false;const keys:string[]=[];
  const operation={operation_id:'e'.repeat(32),status:'waiting_quota',retry_after:1,result:null};
  await page.route('**/api/v1/career/**',route=>{
@@ -95,18 +95,18 @@ test('a paused JD extraction shows the processing screen at once, survives same-
   if(path.endsWith('/context/assessment'))return route.fulfill({json:careerFixture(route.request().url(),{status:'no_cv',cv_uploaded:false,skills_evaluated:false})});
   return route.fulfill({json:careerFixture(route.request().url(),complete?prepared():{phase:'empty',review:null,current:{goal:null},exploration_id:null})});
  });
- await page.goto('/career-goal');
+ await page.goto('/career-goal/job-description');
  await page.getByRole('textbox',{name:'Job description',exact:true}).fill('Synthetic analyst position. SQL is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();
  await expect(page.getByRole('region',{name:'Skills needed'})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Working out your career goal'})).toBeVisible();
  await expect(page.getByRole('status')).toContainText('Waiting for the research service to resume');
  await expect(page.getByText('You can leave this page in the meantime.')).toBeVisible();
- await expect(page).toHaveURL(/\/career-goal$/);
+ await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
  await expect(page.getByRole('region',{name:'Skills needed'})).toBeVisible();
  await expect(page.getByRole('status')).toContainText('Waiting for the research service to resume');
- expect(keys).toHaveLength(1);
+ await expect.poll(()=>keys.length).toBeGreaterThan(1);expect(new Set(keys).size).toBe(1);
  page.on('dialog',dialog=>{throw new Error(`Unexpected dialog: ${dialog.message()}`);});
  await page.goto('/profile');
  await page.goto('/career-goal');
@@ -149,7 +149,7 @@ test('one exploration conversation chooses a role without a confirmation step',a
 
 test('switching tabs and healthy revalidation preserve JD drafts after five minutes',async({page,context})=>{
  await page.clock.install();
- const session=await workspace(page);await page.goto('/career-goal');
+ const session=await workspace(page);await page.goto('/career-goal/job-description');
  const input=page.getByRole('textbox',{name:'Job description',exact:true});
  await input.fill('Unsaved synthetic requirements: SQL.');
  const other=await context.newPage();await other.goto('about:blank');await other.bringToFront();
@@ -191,7 +191,7 @@ test('JD extraction stays in chat with observed progress, typed summaries and sa
   return route.fulfill({json:careerFixture(route.request().url(),complete?prepared():{phase:'empty',review:null,current:{goal:null},exploration_id:null})});
  });
  await page.setViewportSize({width:390,height:844});
- await page.goto('/career-goal');
+ await page.goto('/career-goal/job-description');
  await page.getByRole('textbox',{name:'Job description',exact:true}).fill('Analyst in Singapore. SQL is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();
  const progress=page.getByRole('status',{name:'Career goal progress'});
@@ -224,13 +224,13 @@ test('malformed extraction JSON keeps the draft and retries without crashing or 
   if(path.includes('/workspace/operations/'))return route.fulfill({json:{operation_id:'d'.repeat(32),status:'succeeded',result:submissions===1?{current:{goal:{skills:{name:'PRIVATE malformed result'}}}}:careerFixture('http://fixture.test/api/v1/career/workspace',prepared())}});
   return route.fulfill({json:careerFixture(route.request().url(),submissions>1?prepared():{phase:'empty',current:{goal:null}})});
  });
- await page.goto('/career-goal');
+ await page.goto('/career-goal/job-description');
  const input=page.getByRole('textbox',{name:'Job description',exact:true});
  await input.fill('Synthetic analyst position. SQL is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();
  await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('Career returned an invalid response');
  await expect(page.locator('main')).not.toContainText('PRIVATE');
- await expect(page).toHaveURL(/\/career-goal$/);
+ await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await expect(input).toHaveValue('Synthetic analyst position. SQL is required.');
  await page.getByRole('button',{name:'Retry extraction',exact:true}).click();
  await expect(page).toHaveURL(/\/career-goal\/chat\?source=jd$/);

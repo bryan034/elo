@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCareerSession } from './career-session';
 import { Icon } from '@/components/ui/icon';
@@ -11,10 +12,12 @@ import { AgentProgress } from './agent-message';
 import { PENDING_EXTRACTION, forgetExtraction } from './pending-extraction';
 import { errorText } from '@/lib/errors';
 import { ProcessingCard, type ProcessingStep } from '@/components/ui/processing-card';
+import { DISCOVERY_ROUTE } from './goal-chooser';
 import '@/styles/goal.css';
+import '@/styles/career-routes.css';
 
 const methods = [
- { id: 'text', label: 'Paste description', icon: 'doc', hint: 'Bring the opportunity into focus.', detail: 'Copy the complete description from one job listing, including responsibilities and requirements.' },
+ { id: 'text', label: 'Paste description', icon: 'doc', hint: 'Paste the full description.', detail: 'Copy the complete description from one job listing, including responsibilities and requirements.' },
  { id: 'url', label: 'Job URL', icon: 'link', hint: 'Start with the link.', detail: 'Import a public job page, then check and edit its description. Some websites block automated access.' },
  { id: 'document', label: 'Upload document', icon: 'up', hint: 'Have the description in a file?', detail: 'Choose a PDF, DOCX or UTF-8 TXT file. We’ll prepare an editable preview for you.' },
 ] as const;
@@ -44,7 +47,6 @@ function rememberExtraction(value:PendingExtraction){try{window.sessionStorage.s
 export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
  const { token, account } = useProfile(); const owner=account?.id||'';
  const router=useRouter();const {jd,chooseJD}=useCareerSession();
- useEffect(()=>{if(new URLSearchParams(window.location.search).get('explore')==='1')router.replace('/career-goal/chat');},[router]);
  const [resume]=useState(()=>typeof window!=='undefined'?pendingExtraction(owner):null);
  const [method,setMethod] = useState<Method>(()=>resume?resume.method:typeof window!=='undefined'&&new URLSearchParams(window.location.search).has('job_url')?'url':'text');
  const [drafts,setDrafts] = useState(()=>{const values=empty();if(jd)values.text={text:jd.text};if(resume)values[resume.method]=resume.draft;return values;});
@@ -133,8 +135,9 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
   </section>;
  }
  return <section className="page on career-goal">
-  <div className="ptitle"><div><h1>Career Goal</h1><p className="small goal-lede">Bring a job description that interests you. Start with its text, a link or a document.</p></div><div className="goal-title-actions">{!replacing&&<button type="button" className="btn ghost" onClick={()=>router.push('/career-goal/chat')}>Continue career conversation</button>}<button type="button" className="btn ghost" onClick={()=>{chooseJD(null);router.push('/career-goal/discovery');}}>Explore careers</button></div></div>
-  <div className="goal-grid"><div className="card goal-editor">
+  <p className="route-crumb"><Link href={replacing?'/career-goal?new=1':'/career-goal'}>← Change route</Link><span aria-hidden="true">·</span><span>Specific opening</span></p>
+  <div className="ptitle"><div><h1>Bring the opportunity into focus.</h1><p className="small goal-lede">Use the full description from one listing: responsibilities, skills and qualifications.</p>{replacing&&<p className="small goal-lede">Your current goal stays saved until the new description is successfully extracted.</p>}</div></div>
+  <div className="goal-grid jd-route-grid"><div className="card goal-editor">
    <div className="goal-tabs" role="tablist" aria-label="Job description input method">{methods.map((item,index)=><button key={item.id} id={`goal-tab-${item.id}`} type="button" role="tab" aria-selected={method===item.id} aria-controls="goal-panel" tabIndex={method===item.id?0:-1} onKeyDown={event=>keyboard(event,index)} onClick={()=>changeMethod(item.id)}><Icon name={item.icon}/>{item.label}</button>)}</div>
    <div id="goal-panel" role="tabpanel" aria-labelledby={`goal-tab-${method}`} className="goal-panel">
     <h2>{active.hint}</h2><p className="small goal-help">{active.detail}</p>
@@ -156,6 +159,21 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
     </div>}
     <div className="row between goal-actions"><button type="button" className="btn ghost sm" disabled={!draft.text&&!(method==='url'?url:method==='document'?file:false)} onClick={clear}>Clear input</button><button type="button" className="btn pri" disabled={!draft.text.trim()||tooLong||busy||extracting} onClick={()=>void extractGoal()}>{extracting?'Extracting career goal…':extractError?'Retry extraction':'Extract career goal'}</button></div>
    </div>
-  </div></div>
+  </div>
+  <aside className="jd-route-aside" aria-label="About this route">
+   <section className="card jd-route-steps" aria-labelledby="jd-route-steps-title">
+    <h2 id="jd-route-steps-title">What happens next</h2>
+    <ol>
+     <li><b aria-hidden="true">1</b><div><strong>We extract the role</strong>Title, seniority and the skills the listing asks for.</div></li>
+     <li><b aria-hidden="true">2</b><div><strong>You refine it with Pip</strong>Correct anything we got wrong in the goal chat.</div></li>
+     <li><b aria-hidden="true">3</b><div><strong>Measure your gap</strong>Compare your Skills Profile against the role.</div></li>
+    </ol>
+   </section>
+   <section className="jd-route-switch" aria-label="Explore careers instead">
+    <p>No single listing yet? Explore what fits you first.</p>
+    <Link className="btn" href={DISCOVERY_ROUTE}>Explore careers instead<span aria-hidden="true">→</span></Link>
+   </section>
+  </aside>
+  </div>
  </section>;
 }

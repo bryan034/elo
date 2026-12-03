@@ -167,3 +167,20 @@ it('keeps the specific message and other sources for non-blocking URL failures',
  expect(alert).toHaveTextContent('no longer available');
  expect(within(alert).getByRole('button',{name:'Upload document'})).toBeVisible();
 });
+
+describe('job description route',()=>{
+ it('links back to the chooser and to discovery instead of the old header buttons',()=>{
+  renderPage(<CareerGoal/>);
+  expect(screen.getByRole('link',{name:'← Change route'})).toHaveAttribute('href','/career-goal');
+  expect(screen.getByRole('link',{name:/Explore careers instead/})).toHaveAttribute('href','/career-goal/discovery');
+  expect(screen.getByRole('region',{name:'What happens next'})).toHaveTextContent('We extract the role');
+  expect(screen.queryByRole('button',{name:'Continue career conversation'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Explore careers'})).not.toBeInTheDocument();
+  expect(screen.getByRole('textbox',{name:'Job description'})).toBeVisible();
+ });
+ it('returns a user replacing a goal to the chooser in replacement mode',()=>{
+  renderPage(<CareerGoal replacing/>);
+  expect(screen.getByRole('link',{name:'← Change route'})).toHaveAttribute('href','/career-goal?new=1');
+  expect(screen.getByText(/current goal stays saved/)).toBeVisible();
+ });
+});

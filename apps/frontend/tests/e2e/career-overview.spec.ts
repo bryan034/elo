@@ -64,6 +64,10 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await page.getByRole('button',{name:'← Career Goal'}).click();
  await expect(page.getByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
  await page.getByRole('button',{name:/Set a new goal/}).click();
+ await expect(page.getByRole('heading',{level:1,name:'Where are you headed?'})).toBeVisible();
+ await expect(page.getByRole('link',{name:'← Back to saved goal'})).toHaveAttribute('href','/career-goal');
+ await page.getByRole('link',{name:'I have a job opening in mind'}).click();
+ await expect(page).toHaveURL(/\/career-goal\/job-description\?new=1$/);
  expect(extractions).toBe(0);
  await page.getByRole('textbox',{name:'Job description',exact:true}).fill('A Data Engineer builds data pipelines. Python is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();

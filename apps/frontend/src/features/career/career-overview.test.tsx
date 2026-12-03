@@ -4,7 +4,8 @@ import {CareerGoalHome,CareerGoalOverview,SkillsNeeded,goalSkillLevel} from './c
 import {CareerSessionProvider} from './career-session';
 import {careerApi,deleteCareerGoal,refreshWorkspace,type CareerWorkspace} from '@/lib/api/career';
 const push=vi.fn(),params=new URLSearchParams();
-vi.mock('next/navigation',()=>({useRouter:()=>({push,replace:vi.fn()}),useSearchParams:()=>params}));
+vi.mock('next/navigation',()=>({useRouter:vi.fn(),useSearchParams:()=>params}));
+import {useRouter} from 'next/navigation';
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-token'})}));
 vi.mock('@/lib/api/career',()=>({careerApi:vi.fn(),deleteCareerGoal:vi.fn(),importCareer:vi.fn(),refreshWorkspace:vi.fn()}));
 const extraction={role:'Backend Software Engineer',field:'Software Engineering',company:'Example',location:'Singapore',seniority_level:'Entry level',job_url:null,summary:'Build backend services.',responsibilities:['Build APIs'],skills:[{item_id:'sql',name:'SQL',category:'Technical',priority:'required' as const,origin:'employer' as const},{item_id:'team',name:'Teamwork',category:'Transferable',priority:'preferred' as const,origin:'employer' as const}],non_skill_requirements:[{requirement_id:'degree',category:'Qualifications',description:'A relevant degree',priority:'preferred',evidence:'A relevant degree is preferred.',group_id:null,group_operator:'all' as const}]};
@@ -12,7 +13,7 @@ const workspace:CareerWorkspace={session_id:'session',revision:1,kind:'jd',phase
 
 function overview(value=workspace){return render(<CareerSessionProvider><CareerGoalOverview workspace={value} onReload={vi.fn()}/></CareerSessionProvider>);}
 afterEach(()=>vi.useRealTimers());
-beforeEach(()=>{vi.resetAllMocks();vi.mocked(refreshWorkspace).mockImplementation(async(_previous,token,signal)=>careerApi('/workspace',token,{signal}));params.forEach((_,key)=>params.delete(key));vi.mocked(careerApi).mockImplementation(async(path)=>path==='/workspace'?workspace as never:{status:'no_cv',cv_uploaded:false,skills_evaluated:false} as never);});
+beforeEach(()=>{vi.resetAllMocks();vi.mocked(refreshWorkspace).mockImplementation(async(_previous,token,signal)=>careerApi('/workspace',token,{signal}));[...params.keys()].forEach(key=>params.delete(key));vi.mocked(useRouter).mockReturnValue({push,replace:vi.fn()} as never);vi.mocked(careerApi).mockImplementation(async(path)=>path==='/workspace'?workspace as never:{status:'no_cv',cv_uploaded:false,skills_evaluated:false} as never);});
 const serve=(context:object,current:object={})=>vi.stubGlobal('fetch',vi.fn(async(url:string,init?:RequestInit)=>new Response(JSON.stringify(init?.method==='POST'?{version:1,operation:{id:'op',status:'pending'}}:String(url).endsWith('/context')?{ready:true,model_available:true,cv_reviewed:true,research_pending:false,goal:{role:'Backend Software Engineer'},...context}:{version:0,ready:true,operation:null,stale:false,result:null,issues:[],...current}),{status:init?.method==='POST'?202:200})));
 const outcome=(extra:object={})=>({ref:'job:sql',name:'SQL',match_status:'partial' as const,components:[],...extra});
 const sql={...extraction.skills[0],competence_target:{level:8,basis:'job_description' as const,explanation:'Write joins and window queries unaided.',source_urls:[]}};
@@ -224,10 +225,33 @@ it('restores the overview after reload instead of showing a new input form',asyn
  expect(await screen.findByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
  expect(screen.queryByRole('textbox',{name:'Job description'})).not.toBeInTheDocument();
 });
-it('new-goal mode keeps the saved goal untouched and opens the input methods',()=>{
+it('new-goal mode keeps the saved goal untouched and opens the route chooser',()=>{
  params.set('new','1');render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);
- expect(screen.getByRole('textbox',{name:'Job description'})).toBeVisible();expect(careerApi).not.toHaveBeenCalled();
+ expect(screen.getByRole('heading',{level:1,name:'Where are you headed?'})).toBeVisible();expect(careerApi).not.toHaveBeenCalled();
  expect(screen.getByRole('link',{name:'← Back to saved goal'})).toHaveAttribute('href','/career-goal');
+ expect(screen.getByRole('link',{name:'I have a job opening in mind'})).toHaveAttribute('href','/career-goal/job-description?new=1');
+ expect(screen.getByRole('link',{name:'I want to explore career options'})).toHaveAttribute('href','/career-goal/discovery');
+ expect(screen.queryByRole('textbox',{name:'Job description'})).not.toBeInTheDocument();
+});
+it('shows the route chooser when the account has no goal',async()=>{
+ vi.mocked(careerApi).mockImplementation(async()=>({...workspace,phase:'empty',current:{...workspace.current,goal:null}}) as never);
+ render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);
+ expect(await screen.findByRole('heading',{level:1,name:'Where are you headed?'})).toBeVisible();
+ const opening=screen.getByRole('link',{name:'I have a job opening in mind'}),explore=screen.getByRole('link',{name:'I want to explore career options'});
+ expect(opening).toHaveAttribute('href','/career-goal/job-description');
+ expect(opening).toHaveAccessibleDescription(/Bring one job description/);
+ expect(explore).toHaveAttribute('href','/career-goal/discovery');
+ expect(explore).toHaveAccessibleDescription(/Chat with Pip/);
+ expect(screen.queryByRole('link',{name:'← Back to saved goal'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('textbox',{name:'Job description'})).not.toBeInTheDocument();
+});
+it('sends legacy job links to the job description route without loading the goal',()=>{
+ params.set('new','1');params.set('job_url','https://jobs.example.test/1');
+ const replace=vi.fn();
+ vi.mocked(useRouter).mockReturnValue({push,replace} as never);
+ render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);
+ expect(replace).toHaveBeenCalledWith('/career-goal/job-description?new=1&job_url=https%3A%2F%2Fjobs.example.test%2F1');
+ expect(careerApi).not.toHaveBeenCalled();
 });
 
 it('refreshes automatically when returning to a goal page updated by discovery',async()=>{

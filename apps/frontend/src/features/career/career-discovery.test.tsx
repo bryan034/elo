@@ -1,17 +1,16 @@
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {CareerDiscovery} from './career-discovery';
-import {careerApi} from '@/lib/api/career';
+import {CareerApiError,careerApi} from '@/lib/api/career';
 const push=vi.fn();
 const profileState=vi.hoisted(()=>({token:'synthetic'}));
 vi.mock('next/navigation',()=>({useRouter:()=>({push}),useSearchParams:()=>new URLSearchParams()}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>profileState}));
-vi.mock('@/lib/api/career',()=>({careerApi:vi.fn()}));
+vi.mock('@/lib/api/career',async importOriginal=>({...await importOriginal<typeof import('@/lib/api/career')>(),careerApi:vi.fn()}));
 const introduction='Welcome to Career Discovery. Tell me a field, role or work you enjoy.';
 const scope={field:'Software Engineering',area:'Software Engineering',specificity:'field',career_stage:'entry_level',location:'Singapore'};
 const decision={scope,reply:'You can keep Software Engineering broad.',action:'START_RESEARCH',question:null,recommendations:[]};
-const extraction={role:'Software Engineering',field:'Software Engineering',company:null,job_url:null,location:'Singapore',seniority_level:'entry_level',employment_type:'unknown',summary:'A sample of real job requirements.',responsibilities:['Build APIs'],non_skill_requirements:[],skills:[{item_id:'sql',name:'SQL',category:'technical',priority:'required',origin:'market_research',evidence:'SQL required.'},{item_id:'py',name:'Python',category:'technical',priority:'preferred',origin:'market_research',evidence:'Python preferred.'}]};
-const base={id:'000000000000000000000001',version:2,status:'conversation',stage:null,decision,scope,related_roles:[],sources:[],stats:[],warnings:[],listings_analysed:0,employers_analysed:0,coverage:null,error_code:null,limit_scope:null,provider:null,retry_after:null,review:null};
+const base={id:'000000000000000000000001',version:2,status:'conversation',stage:null,decision,scope,directions:[],selected_direction:null,location_coverage:[],related_roles:[],sources:[],stats:[],warnings:[],listings_analysed:0,employers_analysed:0,coverage:null,error_code:null,limit_scope:null,provider:null,retry_after:null};
 const empty={...base,version:1,decision:null,scope:null,messages:[]};
 function configure(handler:(path:string,options?:RequestInit)=>unknown){
  let starts=0;
@@ -22,6 +21,7 @@ function configure(handler:(path:string,options?:RequestInit)=>unknown){
  });
 }
 async function open(){render(<CareerDiscovery/>);await screen.findByText(introduction);}
+const resume=async()=>fireEvent.click(await screen.findByRole('button',{name:'Continue chat'}));
 function send(message='Software engineering, keep it broad'){
  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:message}});
  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
@@ -60,19 +60,19 @@ it('opens an empty account with the Python introduction and makes no mutation re
  expect(vi.mocked(careerApi).mock.calls[0][0]).toBe('/discoveries/current');
 });
 
-it('starts a session and automatic research only after the user sends a message',async()=>{
- configure(()=>({available:true,session:{...base,status:'researching',stage:'plan_research',messages:[...empty.messages,{role:'user',content:'Software engineering, keep it broad'},{role:'assistant',content:'Researching Software Engineering.'}]}}));
+it('starts the single chat only after the user sends a message and never starts research from a message',async()=>{
+ configure(()=>({available:true,session:{...base,messages:[...empty.messages,{role:'user',content:'Software engineering, keep it broad'},{role:'assistant',content:'Tell me what interests you about it.'}]}}));
  await open();
  expect(screen.queryByRole('checkbox',{name:/Allow elo/})).toBeNull();
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  send();
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
- await screen.findByText('Planning job-listing searches');
+ await waitFor(()=>expect(screen.getByRole('log')).toHaveTextContent('Software engineering, keep it broad'));
  const start=vi.mocked(careerApi).mock.calls.find(([path])=>path==='/discoveries')!;
  expect(JSON.parse(start[2]!.body as string)).toEqual({consent:true});
  expect(screen.getAllByText(introduction)).toHaveLength(1);
  expect(screen.queryByRole('button',{name:'Confirm area and research jobs'})).toBeNull();
- expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.endsWith('/research')||path==='/goals/confirm')).toBe(false);
+ expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.endsWith('/research')||path.endsWith('/publish')||path==='/goals/confirm')).toBe(false);
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
 });
 
@@ -102,36 +102,10 @@ it('retains a failed message for retry without overwriting the next draft',async
  expect(input).toHaveValue('My next draft');
 });
 
-it('keeps edits in chat and never requires a save or confirmation request',async()=>{
- const review={current:{goal:{...extraction,_id:'000000000000000000000081',version:1,target_type:'career_exploration'}}};
- let edited=false;
- configure((path,options)=>{
-  if(path.endsWith('/messages')){
-   const message=JSON.parse(options!.body as string).message;edited=message==='Remove Python';
-   return {available:true,session:{...base,status:'review',version:edited?3:2,review,
-    messages:[{role:'user',content:message},{role:'assistant',content:edited?'Python has been removed from your career goal.':'Your career goal has been updated.'}]}};
-  }
-  throw new Error(path);
- });
- await open();send();await screen.findByRole('button',{name:'Show full response'});
- fireEvent.click(screen.getByRole('button',{name:'Show full response'}));
- expect(screen.getByText('Your career goal has been updated.')).toBeInTheDocument();
- expect(screen.queryByRole('heading',{name:'Review your career target'})).toBeNull();
- expect(screen.queryByRole('button',{name:'Confirm and save goal'})).toBeNull();
- expect(screen.queryByRole('textbox',{name:'Career title'})).toBeNull();
- send('Remove Python');
- await screen.findByRole('button',{name:'Show full response'});
- fireEvent.click(screen.getByRole('button',{name:'Show full response'}));
- expect(screen.getByText('Python has been removed from your career goal.')).toBeInTheDocument();
- expect(edited).toBe(true);
- expect(vi.mocked(careerApi).mock.calls.every(([path])=>path.startsWith('/discoveries'))).toBe(true);
- expect(push).not.toHaveBeenCalled();
-});
-
 it('renders summary headings and a bold final invitation inside the conversation',async()=>{
  const closing='You can ask questions and refine your career goal through this chat.';
  vi.mocked(careerApi).mockResolvedValue({available:true,session:{...base,messages:[{role:'assistant',content:`## Your career direction\n\n**Software Engineering**\n\n### Recommended skills\n\n- **SQL** — high learning priority.\n\n**${closing}**`}]}} as never);
- render(<CareerDiscovery/>);
+ render(<CareerDiscovery/>);await resume();
  expect(await screen.findByRole('heading',{name:'Your career direction'})).toBeInTheDocument();
  expect(screen.getByRole('heading',{name:'Recommended skills'})).toBeInTheDocument();
  expect(screen.getByText(closing).tagName).toBe('STRONG');
@@ -146,30 +120,6 @@ it('shows provider waits after sending without hiding the composer',async()=>{
  expect(screen.queryByRole('button',{name:'Confirm and save goal'})).toBeNull();
 });
 
-it('shows all five suggested career directions',async()=>{
- const recommendations=Array.from({length:5},(_,index)=>({area:`Career area ${index+1}`,explanation:'A direction matching your interests.',typical_work:'Representative responsibilities.',difference:'A different kind of work.'}));
- configure(()=>({available:true,introduction,session:{...base,decision:{...decision,action:'SUGGEST_ROLES',scope:null,recommendations}}}));
- await open();send('I am unsure');
- for(const recommendation of recommendations){
-  expect(await screen.findByRole('heading',{name:recommendation.area})).toBeInTheDocument();
-  expect(screen.getByRole('button',{name:`Choose ${recommendation.area}`})).toBeInTheDocument();
- }
-});
-
-it('New chat persists an empty session and clears history, recommendations, scope and the draft',async()=>{
- configure(()=>({available:true,introduction,session:{...base,messages:[...empty.messages,{role:'user',content:'My old direction'},{role:'assistant',content:'Earlier advice'}]}}));
- await open();send('My old direction');await screen.findByText('Earlier advice');
- fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Unsent draft'}});
- const posts=vi.mocked(careerApi).mock.calls.filter(([, ,options])=>options?.method==='POST').length;
- fireEvent.click(screen.getByRole('button',{name:'New chat'}));await waitFor(()=>expect(screen.queryByText('Earlier advice')).toBeNull());
- expect(screen.getByRole('log').querySelectorAll('.agent-message')).toHaveLength(1);
- expect(screen.queryByText('Earlier advice')).toBeNull();expect(screen.queryByText('My old direction')).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
- expect(screen.queryByRole('checkbox',{name:/Allow elo/})).toBeNull();
- expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
- expect(vi.mocked(careerApi).mock.calls.filter(([, ,options])=>options?.method==='POST')).toHaveLength(posts+1);
-});
-
 it('restores the saved transcript on re-entry and continues the same session',async()=>{
  const saved={...base,messages:[{role:'user',content:'My saved interests'},{role:'assistant',content:'Previous complete answer'}]};
  vi.mocked(careerApi).mockImplementation(async(path)=>{
@@ -178,10 +128,10 @@ it('restores the saved transcript on re-entry and continues the same session',as
   throw new Error(path);
  });
  const mounted=render(<CareerDiscovery/>);
- await screen.findByText('Previous complete answer');
+ await resume();await screen.findByText('Previous complete answer');
  expect(screen.queryByRole('button',{name:'Show full response'})).toBeNull();
  mounted.unmount();render(<CareerDiscovery/>);
- await screen.findByText('Previous complete answer');
+ await resume();await screen.findByText('Previous complete answer');
  expect(screen.getByText('My saved interests')).toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Show full response'})).toBeNull();
  send('Tell me more');
@@ -193,46 +143,9 @@ it('restores the saved transcript on re-entry and continues the same session',as
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/discoveries')).toBe(false);
 });
 
-it('refreshing after New chat restores the newly saved empty session',async()=>{
- let saved:typeof empty|undefined;
- const fresh={...empty,id:'000000000000000000000009'};
- vi.mocked(careerApi).mockImplementation(async(path)=>{
-  if(path==='/discoveries/current')return {available:true,introduction,session:saved||null} as never;
-  if(path==='/discoveries'){saved=fresh;return {available:true,introduction,session:fresh} as never;}
-  if(path.endsWith('/messages'))return {available:true,session:{...fresh,version:2,messages:[{role:'user',content:'Hello'}]}} as never;
-  throw new Error(path);
- });
- const mounted=render(<CareerDiscovery/>);await screen.findByText(introduction);
- fireEvent.click(screen.getByRole('button',{name:'New chat'}));
- await waitFor(()=>expect(screen.getByRole('button',{name:'New chat'})).toBeEnabled());
- mounted.unmount();await open();send('Hello');
- await waitFor(()=>expect(vi.mocked(careerApi).mock.calls.some(([path])=>path===`/discoveries/${fresh.id}/messages`)).toBe(true));
- expect(vi.mocked(careerApi).mock.calls.filter(([path])=>path==='/discoveries')).toHaveLength(1);
-});
-
-it('keeps the existing conversation when New chat fails and retries its creation key',async()=>{
- let attempts=0;
- vi.mocked(careerApi).mockImplementation(async(path)=>{
-  if(path==='/discoveries/current')return {available:true,session:{...base,messages:[{role:'assistant',content:'Saved advice'}]}} as never;
-  if(path==='/discoveries'){
-   if(++attempts===1)throw new Error('Synthetic connection failure');
-   return {available:true,introduction,session:{...empty,id:'000000000000000000000009'}} as never;
-  }
-  throw new Error(path);
- });
- render(<CareerDiscovery/>);await screen.findByText('Saved advice');
- fireEvent.click(screen.getByRole('button',{name:'New chat'}));
- await screen.findByText('Synthetic connection failure');
- expect(screen.getByText('Saved advice')).toBeInTheDocument();
- fireEvent.click(screen.getByRole('button',{name:'New chat'}));
- await screen.findByText(introduction);
- const starts=vi.mocked(careerApi).mock.calls.filter(([path])=>path==='/discoveries');
- expect(starts[0][2]!.headers).toEqual(starts[1][2]!.headers);
-});
-
 it('does not create a different session after returning to a confirmed discovery',async()=>{
  vi.mocked(careerApi).mockResolvedValue({available:true,session:{...base,status:'confirmed',messages:[{role:'assistant',content:'Your saved direction'}]}} as never);
- render(<CareerDiscovery/>);await screen.findByText('Your saved direction');send('Thanks');
+ render(<CareerDiscovery/>);await resume();await screen.findByText('Your saved direction');send('Thanks');
  await waitFor(()=>expect(vi.mocked(careerApi).mock.calls.some(([path])=>path===`/discoveries/${base.id}/messages`)).toBe(true));
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/discoveries')).toBe(false);
 });
@@ -298,7 +211,7 @@ it('clears private history on account changes and ignores an earlier account rea
  await waitFor(()=>expect(oldRead).toBeTypeOf('function'));
  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'Private draft'}});
  profileState.token='other-account';mounted.rerender(<CareerDiscovery/>);
- await screen.findByText('New account conversation');
+ await resume();await screen.findByText('New account conversation');
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
  await act(async()=>oldRead({available:true,session:{...base,messages:[{role:'assistant',content:'Old private conversation'}]}}));
  expect(screen.queryByText('Old private conversation')).toBeNull();
@@ -314,7 +227,7 @@ function removedChat(session:Record<string,unknown>){
 it('replaces a discovery removed during research with the new chat entry',async()=>{
  removedChat({...base,status:'researching',stage:'plan_research',messages:[{role:'user',content:'Software engineering, keep it broad'},{role:'assistant',content:'Researching Software Engineering.'}]});
  render(<CareerDiscovery/>);
- await screen.findByText('Software engineering, keep it broad');
+ await resume();await screen.findByText('Software engineering, keep it broad');
  await screen.findByText(introduction,{},{timeout:4000});
  expect(screen.queryByText('Software engineering, keep it broad')).toBeNull();
  expect(screen.queryByRole('alert')).toBeNull();
@@ -322,10 +235,182 @@ it('replaces a discovery removed during research with the new chat entry',async(
 it('keeps an unsent message and opens the new chat entry when its discovery was removed',async()=>{
  removedChat({...base,messages:[{role:'user',content:'Software engineering, keep it broad'},{role:'assistant',content:'Tell me more.'}]});
  render(<CareerDiscovery/>);
- await screen.findByText('Tell me more.');
+ await resume();await screen.findByText('Tell me more.');
  send('I prefer backend work');
  await screen.findByText(introduction);
  expect(screen.queryByText('Tell me more.')).toBeNull();
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('I prefer backend work');
  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+const answer=(value:string|null,status='known')=>({status,value,evidence:value??'unsure'});
+const unanswered={status:'unanswered',value:null,evidence:null};
+const understanding={field:answer('Product'),role_family_or_work:answer('Product Analyst'),interest:answer('Product decisions'),other_interests:answer(null,'unsure'),avoided_activities:unanswered,career_stage:unanswered,work_preferences:unanswered,location:unanswered,skill_ambiguity:unanswered};
+const covered={...understanding,avoided_activities:answer('Heavy coding'),career_stage:answer('Fresh graduate'),work_preferences:answer('Hybrid'),location:answer('Singapore; Remote APAC')};
+const directions=[
+ {area:'Product Analyst',explanation:'Bridges data and product decisions.',typical_work:'Metrics and A/B reads.',difference:'More analysis.'},
+ {area:'Associate Product Manager',explanation:'Owns features end to end.',typical_work:'Specs and roadmaps.',difference:'More ownership.'},
+ {area:'UX Researcher',explanation:'Turns user behaviour into design choices.',typical_work:'Interviews and synthesis.',difference:'More research.'},
+];
+const suggested={...base,version:5,stage:'awaiting_direction',decision:{...decision,action:'SUGGEST_ROLES',understanding:covered},directions,
+ messages:[{role:'assistant',content:'Where would you like to work? You can name more than one place.'},{role:'user',content:'Singapore, or remote within APAC'},{role:'assistant',content:'These three fit what you told me. Pick one and I will research it properly.'}]};
+function saved(session:Record<string,unknown>,handler:(path:string,options?:RequestInit)=>unknown=path=>{throw new Error(path);}){
+ vi.mocked(careerApi).mockImplementation(async(path,_token,options)=>{
+  if(path==='/discoveries/current')return {available:true,session} as never;
+  return await handler(path,options) as never;
+ });
+}
+const posted=(path:string)=>vi.mocked(careerApi).mock.calls.filter(([called,,options])=>called===path&&options?.method==='POST').map(([, ,options])=>JSON.parse(options!.body as string));
+
+it('offers a returning user a resume card with the last exchange and progress before the chat',async()=>{
+ saved(suggested);
+ render(<CareerDiscovery/>);
+ const card=await screen.findByRole('region',{name:'Pick up where you left off?'});
+ const preview=within(card).getByLabelText('Last exchange');
+ expect(preview).toHaveTextContent('Singapore, or remote within APAC');
+ expect(preview).toHaveTextContent('These three fit what you told me.');
+ expect(preview).not.toHaveTextContent('Where would you like to work?');
+ expect(within(card).getByText('7 of 7 topics')).toBeInTheDocument();
+ expect(within(card).getByText('Directions suggested')).toBeInTheDocument();
+ expect(screen.queryByRole('log')).toBeNull();
+ fireEvent.click(within(card).getByRole('button',{name:'Continue chat'}));
+ expect(screen.queryByRole('region',{name:'Pick up where you left off?'})).toBeNull();
+ expect(screen.getByRole('log')).toHaveTextContent('Where would you like to work?');
+ expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
+ expect(vi.mocked(careerApi).mock.calls.every(([, ,options])=>!options?.method)).toBe(true);
+});
+
+it('confirms before starting over, then deletes the chat and the current goal with its selection version',async()=>{
+ saved({...base,messages:[{role:'user',content:'I like data'},{role:'assistant',content:'What else interests you?'}]},path=>{
+  if(path==='/goals/current')return {goal:{_id:'goal-7'},selection_version:4,dependent_results_need_review:false};
+  if(path==='/discoveries/restart')return {available:true,introduction,session:{...empty,id:'000000000000000000000002'}};
+  throw new Error(path);
+ });
+ render(<CareerDiscovery/>);
+ fireEvent.click(within(await screen.findByRole('region',{name:'Pick up where you left off?'})).getByRole('button',{name:'Start over'}));
+ const dialog=screen.getByRole('alertdialog',{name:'Start over?'});
+ expect(dialog).toHaveTextContent('deletes your chat with Pip and your current saved career goal');
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
+ expect(screen.queryByRole('alertdialog')).toBeNull();
+ expect(posted('/discoveries/restart')).toHaveLength(0);
+ fireEvent.click(screen.getByRole('button',{name:'Start over'}));
+ fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button',{name:'Delete and start over'}));
+ await screen.findByText(introduction);
+ expect(posted('/discoveries/restart')).toEqual([{confirmed:true,goal_id:'goal-7',expected_selection_version:4}]);
+ expect(screen.queryByRole('alertdialog')).toBeNull();
+ expect(screen.queryByText('What else interests you?')).toBeNull();
+ expect(screen.getByRole('log').querySelectorAll('.agent-message')).toHaveLength(1);
+});
+
+it('starts over from the chat header and sends nulls when there is no saved goal',async()=>{
+ saved({...base,messages:[{role:'assistant',content:'Saved advice'}]},path=>{
+  if(path==='/goals/current')return {goal:null,selection_version:2,dependent_results_need_review:false};
+  if(path==='/discoveries/restart')return {available:true,introduction,session:{...empty,id:'000000000000000000000003'}};
+  throw new Error(path);
+ });
+ render(<CareerDiscovery/>);await resume();
+ expect(screen.getByRole('link',{name:/I have a job opening/})).toHaveAttribute('href','/career-goal/job-description');
+ expect(screen.getByRole('link',{name:'← Change route'})).toHaveAttribute('href','/career-goal');
+ fireEvent.click(screen.getByRole('button',{name:'Start over'}));
+ fireEvent.click(screen.getByRole('button',{name:'Delete and start over'}));
+ await screen.findByText(introduction);
+ expect(posted('/discoveries/restart')).toEqual([{confirmed:true,goal_id:null,expected_selection_version:null}]);
+});
+
+it('keeps the chat and explains when the goal changed before starting over',async()=>{
+ saved({...base,messages:[{role:'assistant',content:'Saved advice'}]},path=>{
+  if(path==='/goals/current')return {goal:{_id:'goal-7'},selection_version:4,dependent_results_need_review:false};
+  throw Object.assign(new Error('Conflict'),{status:409});
+ });
+ render(<CareerDiscovery/>);
+ fireEvent.click(within(await screen.findByRole('region',{name:'Pick up where you left off?'})).getByRole('button',{name:'Start over'}));
+ fireEvent.click(screen.getByRole('button',{name:'Delete and start over'}));
+ expect(await within(screen.getByRole('alertdialog')).findByRole('alert')).toHaveTextContent('changed in another tab');
+ fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
+ expect(screen.getByRole('region',{name:'Pick up where you left off?'})).toBeInTheDocument();
+});
+
+it('shows what Pip knows for the seven topics and which one it asks next',async()=>{
+ configure(()=>({available:true,session:{...base,decision:{...decision,action:'ASK_CLARIFICATION',understanding},messages:[{role:'user',content:'Product analytics'},{role:'assistant',content:'What do you want to avoid?'}]}}));
+ await open();
+ const rail=screen.getByRole('complementary',{name:'What Pip knows'});
+ expect(within(rail).getByText('0 of 7 topics')).toBeInTheDocument();
+ expect(within(rail).getAllByText('asking next')).toHaveLength(1);
+ expect(within(rail).getByText('Research starts later')).toBeInTheDocument();
+ send('Product analytics');
+ await waitFor(()=>expect(within(rail).getByText('3 of 7 topics')).toBeInTheDocument());
+ const topic=(label:string)=>within(rail).getByText(label).closest('div')!;
+ expect(within(rail).getAllByRole('term').map(term=>term.textContent?.replace('✓',''))).toEqual(['Field / role','Interest','Other interests','Avoids','Career stage','Preferences','Where to work']);
+ expect(topic('Field / role')).toHaveTextContent('Product · Product Analyst');
+ expect(topic('Interest')).toHaveTextContent('Product decisions');
+ expect(topic('Other interests')).toHaveTextContent('unsure');
+ expect(topic('Avoids')).toHaveTextContent('asking next');
+ expect(within(rail).getAllByText('asking next')).toHaveLength(1);
+ expect(within(rail).getByRole('progressbar',{name:'Topics covered'})).toHaveAttribute('aria-valuenow','3');
+});
+
+it('researches a chosen direction, marks it selected and dims the others',async()=>{
+ saved(suggested,(path,options)=>{
+  if(path.endsWith('/directions/confirm')){
+   const area=JSON.parse(options!.body as string).area;
+   return {available:true,session:{...suggested,version:6,status:'researching',stage:'search_job_listings',selected_direction:area,location_coverage:[{location:'Singapore',listings_analysed:14},{location:'Remote APAC',listings_analysed:6}],
+    messages:[...suggested.messages,{role:'user',content:`Let's go with ${area}.`},{role:'assistant',content:'Great choice. I am reading listings now.'}]}};
+  }
+  throw new Error(path);
+ });
+ render(<CareerDiscovery/>);await resume();
+ const rail=screen.getByRole('complementary',{name:'What Pip knows'});
+ expect(within(rail).getByText('No research yet')).toBeInTheDocument();
+ expect(within(rail).getByText('7 of 7 topics')).toBeInTheDocument();
+ const cards=within(screen.getByRole('region',{name:'Suggested directions'})).getAllByRole('listitem');
+ expect(cards).toHaveLength(3);
+ expect(cards[0]).toHaveTextContent('Bridges data and product decisions.');
+ expect(cards[0]).toHaveTextContent('Metrics and A/B reads.');
+ fireEvent.click(within(cards[1]).getByRole('button',{name:'Research this'}));
+ await within(rail).findByText('Researching · Associate Product Manager');
+ expect(posted(`/discoveries/${base.id}/directions/confirm`)).toEqual([{expected_version:5,area:'Associate Product Manager'}]);
+ const after=within(screen.getByRole('region',{name:'Suggested directions'})).getAllByRole('listitem');
+ expect(within(after[1]).getByText('Selected')).toBeInTheDocument();
+ expect(after[0]).toHaveClass('is-dimmed');expect(after[2]).toHaveClass('is-dimmed');expect(after[1]).not.toHaveClass('is-dimmed');
+ expect(screen.queryByRole('button',{name:'Research this'})).toBeNull();
+ expect(screen.queryByRole('button',{name:/Suggest 3 more/})).toBeNull();
+ expect(within(rail).getByRole('list',{name:'Listings analysed by place'})).toHaveTextContent('Singapore · 14');
+ expect(within(rail).getByRole('list',{name:'Listings analysed by place'})).toHaveTextContent('Remote APAC · 6');
+ expect(within(rail).getByText('Finding listings in each location')).toHaveAttribute('aria-current','step');
+ expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.endsWith('/research')||path.endsWith('/publish'))).toBe(false);
+});
+
+it('asks for three more directions when none fit',async()=>{
+ const more=[{area:'Data Analyst',explanation:'Finds patterns in data.',typical_work:'Dashboards.',difference:'More data.'},{area:'Business Analyst',explanation:'Improves processes.',typical_work:'Requirements.',difference:'More process.'},{area:'Growth Analyst',explanation:'Drives user growth.',typical_work:'Experiments.',difference:'More marketing.'}];
+ saved(suggested,path=>{
+  if(path.endsWith('/directions/more'))return {available:true,session:{...suggested,version:6,directions:more,messages:[...suggested.messages,{role:'assistant',content:'Here are three different directions.'}]}};
+  throw new Error(path);
+ });
+ render(<CareerDiscovery/>);await resume();
+ fireEvent.click(screen.getByRole('button',{name:'None of these fit. Suggest 3 more'}));
+ expect(await screen.findByRole('heading',{name:'Data Analyst'})).toBeInTheDocument();
+ expect(screen.queryByRole('heading',{name:'Product Analyst'})).toBeNull();
+ expect(posted(`/discoveries/${base.id}/directions/more`)).toEqual([{expected_version:5}]);
+});
+
+it('shows the monthly goal limit when a direction cannot be confirmed',async()=>{
+ saved(suggested,()=>{throw new CareerApiError('You can set one new goal each calendar month.',429,'career_monthly_allowance');});
+ render(<CareerDiscovery/>);await resume();
+ fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button',{name:'Research this'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('one new goal each calendar month');
+});
+
+it('links to the saved goal once research completes',async()=>{
+ saved({...suggested,status:'confirmed',stage:null,selected_direction:'Product Analyst'});
+ render(<CareerDiscovery/>);await resume();
+ const rail=screen.getByRole('complementary',{name:'What Pip knows'});
+ expect(within(rail).getByText('Saved as your goal')).toBeInTheDocument();
+ expect(within(rail).getByRole('link',{name:'Open Career Goal'})).toHaveAttribute('href','/career-goal');
+});
+
+it('has no history, New chat or publish controls and never lists sessions',async()=>{
+ saved({...suggested,status:'review',selected_direction:'Product Analyst'});
+ render(<CareerDiscovery/>);await resume();
+ for(const name of ['New chat','Previous sessions','Replace current goal','Retry research','Conversation details'])expect(screen.queryByRole('button',{name})).toBeNull();
+ expect(vi.mocked(careerApi).mock.calls.map(([path])=>path)).toEqual(['/discoveries/current']);
 });

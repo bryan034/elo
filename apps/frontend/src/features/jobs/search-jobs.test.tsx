@@ -301,7 +301,7 @@ describe('Search Jobs',()=>{
   const card=(await screen.findByRole('heading',{name:'Data Intern'})).closest('li')!;
   const use=within(card).getByRole('link',{name:'Use as career goal'});
   expect(new URLSearchParams(use.getAttribute('href')!.split('?')[1]).get('job_url')).toMatch(/^https:\/\//);
-  expect(use.getAttribute('href')).toMatch(/^\/career-goal\?new=1&/);
+  expect(use.getAttribute('href')).toMatch(/^\/career-goal\/job-description\?new=1&/);
  });
  it('never renders a non-HTTPS link from a listing',async()=>{
   search=()=>json({items:[posting('a','Unsafe Role',{apply_url:'javascript:alert(1)',listing_url:'http://jobs.example.test/a'})],total:1,next_cursor:null});

@@ -13,9 +13,10 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 |---|---|
 | `/` | Public account entry, with distinct sign-in and create-account actions |
 | `/dashboard` | Protected **Home**: welcome hero with the roadmap timeline, today's to-do list, this week's progress and backlog, roadmap and next checkpoint, and a cited tip or practice question; see the [dashboard README](src/features/dashboard/README.md) |
-| `/career-goal` | Saved career briefing with the skills the role needs by category, marked from a saved comparison when one exists, collapsible role/research context, guided refinement and CV handoff; new accounts see JD inputs/exploration |
-| `/career-goal/discovery` | Chat with bounded memory, automatic concurrent research, cited skill recommendations and explicit shared-goal confirmation |
-| `/career-goal?new=1` | Replace the goal using a new text, URL or document JD; preserve the previous goal until extraction succeeds |
+| `/career-goal` | Saved career briefing with the skills the role needs by category, marked from a saved comparison when one exists, collapsible role/research context, guided refinement and CV handoff; accounts with no goal see the route chooser |
+| `/career-goal?new=1` | Route chooser for replacing the goal; the previous goal stays saved until a new one replaces it |
+| `/career-goal/job-description` | Job-description intake (text, URL or document); `?new=1` keeps the previous goal until extraction succeeds |
+| `/career-goal/discovery` | One saved chat per account: resume card, seven-topic rail, three suggested directions, research after a direction is confirmed, and Start over |
 | `/career-goal/chat` | Saved-goal Q&A or separate career exploration; `?refine=1` opens guided goal refinement |
 | `/onboarding` | P13/P14 full-screen question-by-question setup, ending with Enter elo |
 | `/profile` | Occupation, education and employment summary with inline Edit profile, Save changes and Cancel |
@@ -196,8 +197,9 @@ is shown only when established. No-company employer sections are not applicable.
 
 Career Discovery uses the AI model for direction setting and no CV inputs. Its research
 review groups core, specialisation-specific and optional skills, with sample counts,
-coverage, qualifications, responsibilities and source links. A ready direction is
-published through `/discoveries/{id}/publish`.
+coverage, qualifications, responsibilities and source links. Research starts only
+when the user confirms one of the suggested directions and then saves the goal
+automatically.
 The initial chat response and composer wait for extraction and complete research;
 saved-goal backend APIs remain available during research waits/failures. A
 pending chat request's own quota recovery pauses that submission. Wait labels identify
@@ -254,9 +256,9 @@ the frontend renders the returned wording without paraphrasing it. Detailed
 Opportunity Intelligence preserves individual saved findings and their citations.
 
 Explore careers uses the goal-chat layout at `/career-goal/discovery`. Discovery alone
-keeps its owner-scoped transcript on the server, permits chat during automatic research,
+keeps its owner-scoped transcript on the server, permits chat while research runs,
 and clears the composer on send without overwriting the next draft. Completed
-validated research and refinements automatically update the current goal. See [Career Discovery](../../services/career-service/CAREER_DISCOVERY.md).
+research for the confirmed direction automatically updates the current goal. See [Career Discovery](../../services/career-service/CAREER_DISCOVERY.md).
 
 ## Saved conversational CV review
 
@@ -266,12 +268,12 @@ History is stored by CV and resumes after reload, including manual-only conversa
 
 Career remains the single goal authority. The saved goal overview shows whether the current goal/version/selection has been confirmed for CV review. Confirmation is explicit and independent of Career's automatic saving. A changed or replaced goal requires a fresh confirmation; earlier source-bound CV answers remain saved. CV context preserves requirement provenance and alternatives rather than treating unknown eligibility or location as a qualification fact. No second active target editor is required.
 
-Career Discovery restores its latest owner-scoped MongoDB transcript and progress on
-refresh or re-entry. **New chat** immediately saves a new empty conversation; previous
-sessions and confirmed goals remain saved. Creation failures keep the displayed
-conversation and allow retry. Confirmed chats accept follow-up messages in the same
-session. Unsent drafts remain in page memory. Opening or creating an empty chat makes
-no model/search calls; initial load failures require recovery before sending.
+Career Discovery keeps one owner-scoped MongoDB chat per account and restores it on
+refresh or re-entry behind a resume card. **Start over** asks for confirmation, then
+deletes the chat and the current saved goal through `/discoveries/restart`.
+Confirmed chats accept follow-up messages in the same session. Unsent drafts remain
+in page memory. Opening an empty chat makes no model/search calls; initial load
+failures require recovery before sending.
 
 Empty conversations show the fixed Python-supplied introduction, kept separately from
 the transcript and excluded from model history. Restored replies appear in full;
@@ -283,11 +285,13 @@ refreshes on tab focus. New research summaries have headings,
 grouped bullets, inline citations and a bold closing invitation to ask questions and
 refine the goal in this chat.
 
-Career Discovery collects its six research-readiness topics in a numbered bundle,
-omitting topics already answered. Role scope offers “keep it broad”; other questions
-end with “You can say unsure.” There is no repeated clarification preface. Explicit unsure/skip answers count, missing answers do not. The Career
-backend gates automatic research and publishes validated refinements automatically;
-CV-context acknowledgement stays separate.
+Career Discovery collects its seven topics, including where to work, in a numbered
+bundle, omitting topics already answered. Role scope offers “keep it broad”; other
+questions end with “You can say unsure.” There is no repeated clarification preface.
+Explicit unsure/skip answers count, missing answers do not. The **What Pip knows**
+rail shows each answer, “unsure”, or “asking next” for the first missing topic. Once
+all seven are covered, Pip suggests three directions; the user researches one or asks
+for three more. CV-context acknowledgement stays separate.
 
 ## Roadmap adviser
 
