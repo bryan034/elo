@@ -6,6 +6,19 @@ from elo_shared.runtime import digest
 from elo_shared.skills import identity, MAPPING_VERSION
 from app.competence import RUBRIC_VERSION
 
+GOAL_PINS=('goal_target_revision','goal_skill_versions','goal_condition_hashes')
+GOAL_REFINEMENTS=('goal_version','goal_selection_version','goal_skill_versions','goal_condition_hashes')
+
+def input_hash(vector):
+    return digest({'inputs':vector,'scoring_rubric':RUBRIC_VERSION})
+
+def legacy_input_hash(vector):
+    return input_hash({k:v for k,v in vector.items() if k not in GOAL_PINS})
+
+def planning_hash(vector):
+    """Changes with every input except a refinement of the same goal target."""
+    return digest({'inputs':{k:v for k,v in vector.items() if k not in GOAL_REFINEMENTS},'scoring_rubric':RUBRIC_VERSION})
+
 async def capture(upstream,account):
     token=account['token']
     career,listing,manual=await asyncio.gather(
@@ -90,13 +103,16 @@ async def capture(upstream,account):
     interview_status=((research or {}).get('intelligence') or {}).get('categories',{}).get('interview_intelligence',{}).get('status')
     research_pending=bool(research and (research.get('research_status') in ('pending','processing') or interview_status in ('pending','running')))
     time_sensitive=bool(goal.get('non_skill_requirements') or any(item.get('ongoing') for item in source['items']))
+    skill_versions={r['ref']:r.get('version') or 1 for r in requirements if r['kind']=='job_skill'}
+    condition_hashes={r['ref']:digest({k:v for k,v in r.items() if k not in ('ref','kind')}) for r in requirements if r['kind']=='constraint'}
     vector={'evidence_hash':digest(evidence),'source_mode':'cv_and_profile' if cv_id else 'profile_only','as_of_date':datetime.now(ZoneInfo('Asia/Singapore')).date().isoformat() if time_sensitive else None,'cv_id':cv_id,'cv_version':source['cv_version'],'extraction_version':source['extraction_version'],
         'effective_version':source['effective_version'],'cv_selection_version':source['selection_version'],
         'declarations_version':source['declarations_version'],'profile_version':account['profile']['version'],
         'goal_id':goal['_id'],'goal_version':goal['version'],'goal_selection_version':career['selection_version'],
+        'goal_target_revision':goal.get('target_revision') or 1,'goal_skill_versions':skill_versions,'goal_condition_hashes':condition_hashes,
         'research_id':research['_id'] if research else None,'research_version':research['version'] if research else None,
         'research_coverage':coverage,'registry_version':MAPPING_VERSION}
     return {'ready':True,'issues':[],'goal':goal,'cv':{'id':cv_id,'name':cv['file_name']} if cv else None,'inputs':vector,
-        'input_hash':digest({'inputs':vector,'scoring_rubric':RUBRIC_VERSION}),'requirements':requirements,'evidence':evidence,
+        'input_hash':input_hash(vector),'planning_hash':planning_hash(vector),'requirements':requirements,'evidence':evidence,
         'source_snapshot':{'capabilities':source,'goal':goal,'research':research,'education':education},'research_coverage':coverage,
         'cv_reviewed':reviewed,'research_pending':research_pending}

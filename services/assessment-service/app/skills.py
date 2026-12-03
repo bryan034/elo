@@ -77,6 +77,7 @@ def _goal(snapshot, outcomes):
     requirements = [{'ref': r['ref'], 'name': r['name'], 'priority': r.get('priority'), 'category': r.get('category'),
                      'required_proficiency': r.get('required_proficiency'),
                      'competence_target': r.get('competence_target'),
+                     'expectation': r.get('expectation'),
                      'required_experience_months': r.get('required_experience_months'),
                      'match_status': status.get(r['ref'])}
                     for r in snapshot['requirements'] if r['kind'] == 'job_skill']

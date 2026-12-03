@@ -5,8 +5,8 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample, sample_mutation
 from elo_shared.runtime import application, authenticated, Problem, begin, launch, operation_view, stamp, digest
-from app.schemas import Generate, Result, Context, Current, DashboardSource, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, batch_schema
-from app.inputs import capture
+from app.schemas import Generate, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, batch_schema
+from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence, ASSESSMENT_CONTEXT_BYTES
 from app.skills import evaluate_skills, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
@@ -14,6 +14,38 @@ from app.practice import earned, practice_store, practised_result, practised_ski
 from app.competence import RUBRIC_VERSION
 from app.freshness import evaluation_status
 from app.dev_sample import respond as sample_answers
+
+async def judge_requirements(model,requirements,evidence):
+    """Compare one batch of at most eight requirements with the evidence, repairing rejected output once."""
+    model_context={'requirements':requirements,'evidence':model_evidence(evidence,requirements)}
+    schema=batch_schema(requirements,evidence)
+    for attempt in range(2):
+        output=await model.generate(schema,INSTRUCTIONS,model_context)
+        try:
+            return validate_batch(output,requirements,evidence)
+        except Problem as error:
+            if error.code!='assessment_output' or attempt:
+                raise
+            model_context={**model_context,'validation_feedback':getattr(error,'feedback',None) or error.detail,
+                           'previous_output':output.model_dump(mode='json')}
+
+def summarize(outcomes):
+    """AND/OR group results and the ordered refs of explicit shortfalls not already covered by a satisfied OR group."""
+    groups={}
+    for outcome in outcomes:
+        if outcome.get('group_id') and outcome['kind']!='interview_preparation':groups.setdefault(outcome['group_id'],[]).append(outcome)
+    group_results=[]
+    for key,items in groups.items():
+        operators={i.get('group_operator','all') for i in items}
+        if len(operators)!=1:raise Problem('A requirement group has conflicting AND/OR operators. Review the goal.',409,'goal_conditions')
+        operator=next(iter(operators))
+        group_results.append({'id':key,'operator':operator,'requirement_refs':[i['ref'] for i in items],
+            'match_status':group_outcome(items,operator),
+            'known_shortfall_refs':[i['ref'] for i in items if any(c['status']=='confirmed_shortfall' for c in i['components'])]})
+    satisfied_or={ref for group in group_results if group['operator']=='any' and group['match_status']=='supported' for ref in group['requirement_refs']}
+    priorities=[o['ref'] for o in sorted(outcomes,key=lambda o:({'required':0,'preferred':1,'unspecified':2,'conflicting':3,'suggested':4}.get(o.get('priority'),2),o['ref']))
+        if o['kind']!='constraint' and o['ref'] not in satisfied_or and any(c['status']=='confirmed_shortfall' for c in o['components'])]
+    return group_results,priorities
 
 def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model,max_context_bytes=ASSESSMENT_CONTEXT_BYTES)
@@ -32,7 +64,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if snapshot['research_coverage'] not in ('available','no_findings') and not row['pending']['body']['allow_partial']:
             raise Problem('Interview research is unavailable, incomplete or stale. Retry research or choose a labelled target-only analysis.',409,'research_partial')
         previous = evaluation_status(row, snapshot)
-        if previous['freshness'] == 'current' and previous['completeness'] == 'complete':
+        if previous['freshness'] == 'current' and previous['completeness'] == 'complete' and not previous['goal_changes']:
             return row
         checkpoint=row['pending'].get('checkpoint')
         if checkpoint and checkpoint.get('scoring_rubric')!=RUBRIC_VERSION and checkpoint['input_hash']==digest(snapshot['inputs']):
@@ -50,20 +82,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             if verified['id']!=account['id']:raise Problem('Your account changed during assessment.',401,'session')
             live=await capture(app.state.upstream,verified)
             if live.get('input_hash')!=snapshot['input_hash']:raise Problem('Your inputs changed before the next comparison step.',409,'inputs_changed')
-            requirements=snapshot['requirements'][start:start+8]
-            model_context={'requirements':requirements,'evidence':model_evidence(snapshot['evidence'],requirements)}
-            schema=batch_schema(requirements,snapshot['evidence'])
-            for attempt in range(2):
-                output=await app.state.model.generate(schema,INSTRUCTIONS,model_context)
-                try:
-                    validated=validate_batch(output,requirements,snapshot['evidence'])
-                    break
-                except Problem as error:
-                    if error.code!='assessment_output' or attempt:
-                        raise
-                    model_context={**model_context,'validation_feedback':getattr(error,'feedback',None) or error.detail,
-                                   'previous_output':output.model_dump(mode='json')}
-            outcomes.extend(validated)
+            outcomes.extend(await judge_requirements(app.state.model,snapshot['requirements'][start:start+8],snapshot['evidence']))
             row['pending']['checkpoint']['outcomes']=outcomes
             row['pending']['stage']='assessed_'+str(len(outcomes))
             await thread(app.state.store.checkpoint,account['id'],row)
@@ -74,27 +93,14 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             await thread(app.state.store.checkpoint,account['id'],row)
         skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,judged,save_skills)
         link_profile(outcomes,skill_profile)
-        groups={}
-        for outcome in outcomes:
-            if outcome.get('group_id') and outcome['kind']!='interview_preparation':groups.setdefault(outcome['group_id'],[]).append(outcome)
-        group_results=[]
-        for key,items in groups.items():
-            operators={i.get('group_operator','all') for i in items}
-            if len(operators)!=1:raise Problem('A requirement group has conflicting AND/OR operators. Review the goal.',409,'goal_conditions')
-            operator=next(iter(operators))
-            group_results.append({'id':key,'operator':operator,'requirement_refs':[i['ref'] for i in items],
-                'match_status':group_outcome(items,operator),
-                'known_shortfall_refs':[i['ref'] for i in items if any(c['status']=='confirmed_shortfall' for c in i['components'])]})
-        satisfied_or={ref for group in group_results if group['operator']=='any' and group['match_status']=='supported' for ref in group['requirement_refs']}
-        priorities=[o['ref'] for o in sorted(outcomes,key=lambda o:({'required':0,'preferred':1,'unspecified':2,'conflicting':3,'suggested':4}.get(o.get('priority'),2),o['ref']))
-            if o['kind']!='constraint' and o['ref'] not in satisfied_or and any(c['status']=='confirmed_shortfall' for c in o['components'])]
+        group_results,priorities=summarize(outcomes)
         current_account=await app.state.upstream.account(account['token'])
         if current_account['id']!=account['id']:raise Problem('Your account changed during assessment.',401,'session')
         fresh=await capture(app.state.upstream,current_account)
         if fresh.get('input_hash')!=snapshot['input_hash']:raise Problem('Your evidence or goal changed during assessment. Refresh and retry.',409,'inputs_changed')
         identifier=str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':'+row['pending']['id']))
         result={'request_hash':row['pending']['hash'],'schema_version':'assessment-v1','id':identifier,'created_at':stamp(),'inputs':snapshot['inputs'],
-            'input_hash':snapshot['input_hash'],'source_snapshot':snapshot['source_snapshot'],'evidence':snapshot['evidence'],
+            'input_hash':snapshot['input_hash'],'planning_hash':snapshot['planning_hash'],'source_snapshot':snapshot['source_snapshot'],'evidence':snapshot['evidence'],
             'target_type':snapshot['goal']['target_type'],'role':snapshot['goal']['role'],
             'job_skill_gaps':[o for o in outcomes if o['kind']=='job_skill'],
             'interview_prep_gaps':[o for o in outcomes if o['kind']=='interview_preparation'],
@@ -110,8 +116,9 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         snapshot=await capture(app.state.upstream,account)
         row=await thread(app.state.store.load,account['id'])
         evaluation=evaluation_status(row,snapshot)
-        view={k:snapshot.get(k) for k in ('ready','issues','goal','cv','input_hash','inputs','research_coverage','evidence','cv_reviewed','research_pending')} | {'model_available':app.state.model.configured,'evaluation':evaluation}
+        view={k:snapshot.get(k) for k in ('ready','issues','goal','cv','input_hash','planning_hash','inputs','research_coverage','evidence','cv_reviewed','research_pending')} | {'model_available':app.state.model.configured,'evaluation':evaluation}
         if not snapshot['ready']:return view
+        view['legacy_input_hash']=legacy_input_hash(snapshot['inputs'])
         saved=await thread(saved_practice().read,account['id'])
         return {**view,'practice_digest':saved['digest'],
             'skill_levels':skill_levels(snapshot,row['result'] if evaluation['freshness']=='current' else None,saved)}
@@ -229,12 +236,61 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         before=next((item for item in profile['skills'] if skill_key(item)==key),None)
         skills=[judged if skill_key(item)==key else item for item in profile['skills']]
         if judged not in skills:skills.append(judged)
-        row['result']={**result,'skill_profile':{**profile,'skills':skills},'evidence':now,'inputs':snapshot['inputs'],'input_hash':snapshot['input_hash'],'source_snapshot':snapshot['source_snapshot']}
+        inputs={**snapshot['inputs'],**{k:result['inputs'][k] for k in GOAL_REFINEMENTS if k in result['inputs']}}
+        row['result']={**result,'skill_profile':{**profile,'skills':skills},'evidence':now,'inputs':inputs,'input_hash':input_hash(inputs),
+            'planning_hash':planning_hash(inputs),'source_snapshot':snapshot['source_snapshot']}
         saved=await thread(app.state.store.cas,account['id'],row['version'],row)
         points=await practice_points(account['id']);after=practised_skill(judged,points)
         await thread(saved_chats().append,account['id'],chat_key(body.name,body.canonical_skill_id),body.name,
                      elo_turn(judged['explanation'],level={'before':practised_skill(before,points)['competence_score'] if before else None,'after':after['competence_score']}))
         return {'version':saved['version'],'skill':after}
+
+    @app.post('/api/v1/assessments/requirements/refresh',response_model=RequirementsRefreshed)
+    async def refresh_requirements(body:RequirementsRefresh,account=Depends(authenticated)):
+        """Compare only the goal requirements added or edited since the saved evaluation, drop removed ones, and save the
+        outcome as a new immutable result. Every other outcome and the Skills Profile judgements are kept. Allowed only while
+        the evaluation is current for the same goal target and at most eight requirements need comparing."""
+        if not app.state.model.configured:raise Problem('Skill comparison is unavailable right now.',503,'model_unavailable')
+        row=await thread(app.state.store.load,account['id'])
+        if row.get('pending'):raise Problem('Wait for the current evaluation to finish.',409,'operation_pending')
+        if row['version']!=body.expected_version:raise Problem('Your workspace changed. Reload before updating.',409,'version_conflict')
+        result=row.get('result')
+        if not result:raise Problem('Evaluate your skills against your goal first.',409,'evaluation_required')
+        snapshot=await capture(app.state.upstream,account)
+        if not snapshot['ready']:raise Problem('Complete your CV and Career goal first.',409,'inputs_missing')
+        status=evaluation_status(row,snapshot)
+        if status['freshness']!='current':raise Problem('Your inputs changed beyond your goal skills. Re-evaluate your skills.',409,'full_evaluation_required')
+        changes=status['goal_changes']
+        if not changes:raise Problem('No goal skills changed since your last evaluation.',409,'nothing_to_refresh')
+        requirements={r['ref']:r for r in snapshot['requirements']}
+        changed={c['ref'] for c in changes}
+        compare=[requirements[c['ref']] for c in changes if c['ref'] in requirements]
+        if len(compare)>8:raise Problem('More than eight goal requirements changed. Re-evaluate all your skills.',409,'full_evaluation_required')
+        try:judged=await judge_requirements(app.state.model,compare,snapshot['evidence']) if compare else []
+        except OutputProblem as error:raise Problem('These skills could not be compared just now. Try again.',502,'assessment_output') from error
+        fresh=await capture(app.state.upstream,account)
+        if fresh.get('input_hash')!=snapshot['input_hash']:raise Problem('Your evidence or goal changed during the update. Refresh and retry.',409,'inputs_changed')
+        latest=await thread(app.state.store.load,account['id'])
+        if latest['version']!=row['version']:raise Problem('Your workspace changed. Try again.',409,'version_conflict')
+        replaced={o['ref']:o for o in judged}
+        order={ref:index for index,ref in enumerate(requirements)}
+        outcomes=[o for section in ('job_skill_gaps','interview_prep_gaps','constraints') for o in result[section] if o['ref'] not in changed]+judged
+        outcomes.sort(key=lambda o:order.get(o['ref'],len(order)))
+        profile=result.get('skill_profile')
+        if profile:
+            profile={**profile,'skills':[{**skill,'requirement_refs':[ref for ref in skill['requirement_refs'] if ref in requirements]} for skill in profile['skills']]}
+            link_profile([o for o in outcomes if o['ref'] in replaced],profile)
+        groups,priorities=summarize(outcomes)
+        refreshed={**result,'id':str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':refresh:'+result['id']+':'+str(row['version'])+':'+snapshot['input_hash'])),
+            'request_hash':digest({'refresh':result['id'],'input_hash':snapshot['input_hash']}),'created_at':stamp(),
+            'inputs':snapshot['inputs'],'input_hash':snapshot['input_hash'],'planning_hash':snapshot['planning_hash'],
+            'source_snapshot':snapshot['source_snapshot'],'evidence':snapshot['evidence'],
+            'job_skill_gaps':[o for o in outcomes if o['kind']=='job_skill'],'interview_prep_gaps':[o for o in outcomes if o['kind']=='interview_preparation'],
+            'constraints':[o for o in outcomes if o['kind']=='constraint'],'groups':groups,'priorities':priorities,'skill_profile':profile}
+        refreshed=await thread(app.state.store.save_result,account['id'],refreshed)
+        row['result']=refreshed
+        saved=await thread(app.state.store.cas,account['id'],row['version'],row)
+        return {'version':saved['version'],'result_id':refreshed['id'],'refreshed':changes}
 
     @app.get('/api/v1/assessments/skills/chat',response_model=SkillChatHistory)
     async def skill_chat_history(name:Annotated[str,Query(min_length=1,max_length=120)],

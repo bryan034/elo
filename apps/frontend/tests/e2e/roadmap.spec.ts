@@ -158,3 +158,16 @@ test('moves and resizes the full-body Pip launcher and remembers it after reload
  await pip.hover();
  await expect.poll(() => pip.locator('img').evaluate(img => img instanceof HTMLImageElement && new URL(img.currentSrc).hash)).toBe('');
 });
+
+test('keeps a roadmap for the previous goal visible and read-only', async ({ page }) => {
+ await signIn(page);
+ const plan = roadmap();
+ const state = workspace({ planner: {
+  ...blankPlanner(), active: plan, active_review: review(plan), goal_alignment: {status: 'misaligned', changes: []},
+ } });
+ await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
+ await page.goto('/roadmap');
+ await expect(page.getByRole('region', {name: 'Roadmap goal alignment'})).toContainText('This roadmap is not aligned with your new goal.');
+ await expect(page.getByRole('button', {name: 'Generate new roadmap'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Mark done: Write one tested Python endpoint.'})).toBeDisabled();
+});

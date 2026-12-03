@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import ConfigDict, Field, StringConstraints, model_validator
 from .base import Contract, Mutation, Text
 from .notes import NotesDocument
-from .tasks import EditableTask, RevisionReview, SavedTaskSlot, TaskReadiness, TaskSkill, TaskSkillGain, TaskTitle, TaskWarning
+from .tasks import EditableTask, GoalAlignment, RevisionReview, SavedTaskSlot, TaskReadiness, TaskSkill, TaskSkillGain, TaskTitle, TaskWarning
 
 Day=date
 Clock=Annotated[str,StringConstraints(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
@@ -632,6 +632,8 @@ class WeekOverview(SavedWeekObjective):
     planned_minutes:int=0
 
 class PlannerView(Contract):
+    goal_alignment:GoalAlignment
+    refreshable_sessions:int=0
     config:PlannerConfig
     config_saved:bool
     runway:Runway

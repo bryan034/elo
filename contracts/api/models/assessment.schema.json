@@ -214,6 +214,32 @@
       "title": "EvaluatedSkill",
       "type": "object"
     },
+    "ExpectationExample": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Url"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "ExpectationExample",
+      "type": "object"
+    },
     "InputVersions": {
       "additionalProperties": false,
       "properties": {
@@ -317,6 +343,48 @@
         "goal_selection_version": {
           "title": "Goal Selection Version",
           "type": "integer"
+        },
+        "goal_target_revision": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Goal Target Revision"
+        },
+        "goal_skill_versions": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Goal Skill Versions"
+        },
+        "goal_condition_hashes": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Goal Condition Hashes"
         },
         "research_id": {
           "anyOf": [
@@ -438,6 +506,17 @@
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "expectation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillExpectation"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "name": {
           "title": "Name",
@@ -617,6 +696,39 @@
       "title": "Outcome",
       "type": "object"
     },
+    "SkillExpectation": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "title": "Depth",
+          "type": "string"
+        },
+        "examples": {
+          "items": {
+            "$ref": "#/$defs/ExpectationExample"
+          },
+          "title": "Examples",
+          "type": "array"
+        },
+        "research_id": {
+          "title": "Research Id",
+          "type": "string"
+        },
+        "written_at": {
+          "format": "date-time",
+          "title": "Written At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "depth",
+        "examples",
+        "research_id",
+        "written_at"
+      ],
+      "title": "SkillExpectation",
+      "type": "object"
+    },
     "SkillProfile": {
       "additionalProperties": false,
       "properties": {
@@ -676,6 +788,18 @@
     "input_hash": {
       "title": "Input Hash",
       "type": "string"
+    },
+    "planning_hash": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Planning Hash"
     },
     "source_snapshot": {
       "additionalProperties": true,

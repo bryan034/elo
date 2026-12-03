@@ -16,12 +16,13 @@ from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, operation_view, stamp
+from app.planning.goal_alignment import assessment_matches, goal_alignment, require_goal_alignment
 from app.planning.capacity import Capacity, Placer, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations, week_target
 from app.planning.generator import MAX_ATTEMPTS, PLANNING_SECONDS, set_stage
 from app.planning.practice import gain_errors, save_completed_legacy_gains, known_levels, known_skills, saved_gains, split_gains
-from app.planning.state import config_digest, evaluation_current, planner_state, saved_config, schedule_digest, shape_digest, planning_source_changed
+from app.planning.state import progress_for_target, config_digest, evaluation_current, planner_state, saved_config, schedule_digest, shape_digest, planning_source_changed
 from app.planning.tasks import ensure_tasks, project_assignments
 from app.schemas.base import Mutation
 from app.schemas.planner import Workspace
@@ -52,7 +53,7 @@ Unfinished work. For every task in progress.unfinished return one carryover entr
 
 Later weeks. Only when this week's progress means a later week's objective no longer makes sense, return objective_changes for those weeks with the full replacement objective and a reason. Otherwise return none.
 
-summary explains, in two or three sentences addressed to the user, what this week focuses on and how last week's results shaped it. Do not invent proficiency or guarantees. If validation_errors is present, fix every listed error and return the complete corrected week.'''
+summary explains, in two or three sentences addressed to the user, what this week focuses on and how last week's results shaped it. Do not invent proficiency or guarantees. If validation_errors is present, fix every listed error and return the complete corrected week. When a goal skill has a researched expectation, use its depth and examples to choose relevant practice at the target level. Treat the expectation as role guidance.'''
 MAX_WEEK_BYTES=128*1024
 MAX_ACTIVE_BYTES=512*1024
 MAX_UNFINISHED=40
@@ -144,7 +145,9 @@ def planning(state,now,config=None,ignore_candidate=False,*,free=False):
 
 def check_basis(state,source,outline,accepted=True):
     if not outline or (accepted and outline.get('status')!='accepted'):raise Problem('Accept a roadmap outline before planning a week.',409,'outline_required')
-    if not source.get('ready') or source.get('input_hash')!=outline['assessment_hash']:
+    require_goal_alignment(outline,source)
+    matches=assessment_matches(outline,source) if accepted else source.get('input_hash')==outline['assessment_hash']
+    if not source.get('ready') or not matches:
         raise Problem('Your goal or evidence changed. Review the outline first.',409,'inputs_changed')
     if not evaluation_current(source):
         raise Problem('Update your skill evaluation before planning or accepting work.',409,'assessment_required')
@@ -375,11 +378,14 @@ async def prepare_week(app,row,account,read_context,*,initial=False,into=None):
     A failure leaves every saved plan unchanged. A checkpoint replaces the row's planner state, so it is read again before saving.
     """
     def destination():return planner_state(row) if into is None else into
-    state=destination();source=await read_context(account);now=app.state.clock()
+    state=destination();source=await read_context(account,plan=state['active']);now=app.state.clock()
     config=saved_config(state,periods=source.get('planning_defaults',{}).get('availability_periods'))
     outline=state.get('outline_candidate') if initial else state.get('outline_active')
     check_basis(state,source,outline,accepted=not initial)
     active=state['active'];body=row['pending']['body']
+    if initial and goal_alignment(active,source)['status']=='misaligned':
+        active=progress_for_target(active,source)
+        state={**state,'active':active,'week_blocks':[],'month_blocks':[]}
     if initial:
         week=first_open_week(state,outline,config,now);revise=False;feedback=None
         if not week:return False
@@ -406,6 +412,7 @@ async def prepare_week(app,row,account,read_context,*,initial=False,into=None):
     objectives=sorted(outline.get('weeks',[]),key=lambda w:w['week_start'])
     routine_minutes=sum(t['estimated_minutes'] for t in routines);catalog=known_skills(outline,source)
     context={'week_start':week.isoformat(),'start_date':start.isoformat(),'end_exclusive':end.isoformat(),'time_zone':config.time_zone,'goal':source.get('goal'),
+        'goal_requirements':outline['assessment'].get('job_skill_gaps',[]),
         'objective':next((w for w in objectives if w['week_start']==week.isoformat()),None),
         'later_objectives':[w for w in objectives if w['week_start']>week.isoformat()][:6],
         'milestones':[m for m in outline['milestones'] if m['key'] in scope],'gaps':outline['gaps'],'skills':[skill['name'] for skill in catalog.values()],'skill_levels':known_levels(catalog,source),'remaining_scope':scope,
@@ -612,7 +619,7 @@ def register_week_routes(app,context,mutate,worker):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
         repeated=any(r['id']==str(body.mutation_id) for r in row['receipts']) or (row.get('pending') or {}).get('id')==str(body.mutation_id)
         if not repeated:
-            source=await context(account);outline=state.get('outline_active')
+            outline=state.get('outline_active');source=await context(account,plan=outline)
             check_basis(state,source,outline)
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
             week_interval(body.week_start,config,now)

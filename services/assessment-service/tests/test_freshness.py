@@ -21,7 +21,7 @@ def test_status_reuses_saved_result_and_reports_partial_research_without_stalene
         assert client.get('/api/v1/assessments/current',headers=H).json()['evaluation']['freshness']=='missing'
         state=evaluated(client)
         status=state['evaluation']
-        assert status=={'freshness':'current','processing':'idle','completeness':'partial','evaluated_at':state['result']['created_at'],'reasons':[]}
+        assert status=={'freshness':'current','processing':'idle','completeness':'partial','evaluated_at':state['result']['created_at'],'reasons':[],'goal_changes':[]}
         calls=(model.calls,model.skill_calls)
         for route in ('current','context','dashboard-source'):
             assert client.get('/api/v1/assessments/'+route,headers=H).json()['evaluation']==status
@@ -35,7 +35,7 @@ def test_cv_goal_and_review_overlay_changes_make_the_saved_evaluation_outdated(c
     with TestClient(create_app(MemoryStore(),sources,Interpreter())) as client:
         state=evaluated(client)
         if change=='cv':sources.source['cv_version']+=1
-        if change=='goal':sources.goal['version']+=1
+        if change=='goal':sources.goal.update(version=2,target_revision=2)
         if change=='level':sources.source['items'][0]['skill_claims'][0]['skill_level']={'level':3}
         if change=='evidence':sources.source['items'][0]['description']='Changed personal evidence.'
         current=client.get('/api/v1/assessments/current',headers=H).json()

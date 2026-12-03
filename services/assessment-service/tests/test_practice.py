@@ -189,7 +189,7 @@ def test_context_reports_the_current_evaluations_level_and_falls_back_when_it_is
     client = evaluated(sources)
     [python] = read(client, '/context')['skill_levels']
     assert (python['level'], python['next_step'], python['target']) == (5.5, {'level': 6, 'message': MESSAGE}, 5)
-    sources.goal['version'] = 2
+    sources.goal.update(version=2, target_revision=2)
     [python] = read(client, '/context')['skill_levels']
     assert python['level'] is None and python['next_step'] is None
 

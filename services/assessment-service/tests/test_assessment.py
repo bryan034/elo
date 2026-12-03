@@ -206,7 +206,7 @@ def test_source_reports_current_stale_and_owner_isolation():
         assert current['input_hash']==saved['result']['input_hash']
         assert current['inputs']['goal_id']==sources.goal['_id']
         assert current['workspace_updated_at'] and current['result']['created_at']
-        sources.goal['version']+=1
+        sources.goal.update(version=2,target_revision=2)
         stale=client.get(PATH,headers=H).json()
         assert stale['freshness']=='stale' and stale['result']['id']==saved['result']['id']
         sources.owner='22222222-2222-4222-8222-222222222222'
@@ -450,7 +450,7 @@ def test_previous_rubric_results_are_stale_without_rewriting_history():
         client.post('/api/v1/assessments',headers=H,json={'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True})
         saved=finish(client)
         row=store.load(OWNER)
-        row['result']['input_hash']=digest(row['result']['inputs'])
+        row['result']['input_hash']=digest(row['result']['inputs']);row['result'].pop('planning_hash')
         row['result']['job_skill_gaps'][0]['competence_score']=10
         store.cas(OWNER,row['version'],row)
         current=client.get('/api/v1/assessments/current',headers=H).json()
