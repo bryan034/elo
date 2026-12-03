@@ -87,6 +87,19 @@ def test_valid_recommendations_survive_another_invalid_recommendation(fixed):
     assert set(calls[1][1]['response_format']['json_schema']['schema']['properties'])=={'skills.1'}
 
 
+def direction(area):
+    return {'area':area,'explanation':'Why it fits.','typical_work':'Representative work.','difference':'How it differs.'}
+
+
+def test_excluded_or_repeated_directions_are_repaired_without_losing_valid_ones():
+    first={'directions':[direction('Data Analyst'),direction('Product Analyst'),direction('data analyst')]}
+    repair={'directions.0':direction('Risk Analyst'),'directions.2':direction('Business Analyst')}
+    result,calls=generate('discovery_directions',{'excluded_areas':['Data Analyst']},[first,repair])
+    assert [item.area for item in result.data.directions]==['Risk Analyst','Product Analyst','Business Analyst']
+    assert len(calls)==2 and result.failed_sections==()
+    assert set(calls[1][1]['response_format']['json_schema']['schema']['properties'])=={'directions.0','directions.2'}
+
+
 def test_valid_assessment_survives_rejected_sibling_without_inventing_relevance():
     first={'sources':[{'ref':0,'relevant':True,'score':3,'quote':'Data work.'},
         {'ref':99,'relevant':True,'score':3,'quote':'Data work.'}]}

@@ -13,7 +13,7 @@ from pymongo import MongoClient
 from bson import ObjectId
 from app.main import create_app
 from app.ai.errors import AIError
-from app.schemas.discovery import Scope,Decision,Plan,Listings,MarketSummary,Listing,Requirement,RecommendedSkill,ConversationMemory,SourceAssessment,SourceAssessments,DiscoveryUnderstanding,DiscoveryAnswer
+from app.schemas.discovery import Scope,Decision,Directions,Suggestion,Plan,Listings,MarketSummary,Listing,Requirement,RecommendedSkill,ConversationMemory,SourceAssessment,SourceAssessments,DiscoveryUnderstanding,DiscoveryAnswer
 from app.schemas.analysis import Generation,CareerGoal
 from app.schemas.discovery import DiscoverySource as ResearchSource
 from app.repositories.goals import now,GoalStore
@@ -35,6 +35,9 @@ def complete_understanding(profile=PROFILE):
     if profile==UNSURE_PROFILE:
         for key in ('career_stage','location'):setattr(result,key,DiscoveryAnswer(status='unsure',evidence=profile))
     return result
+
+
+AREAS=('Software Engineering','Backend Engineering','Data Engineering','Platform Engineering','Mobile Engineering','Security Engineering','Frontend Engineering')
 
 
 class AI:
@@ -63,6 +66,11 @@ class AI:
                 reply='Let’s explore your career direction.',understanding=understanding,memory=memory,recommendations=[],
                 excluded_skills=[message.removeprefix('Remove ')] if message.startswith('Remove ') else previous.get('excluded_skills',[]),
                 requested_skills=[message.removeprefix('Add ')] if message.startswith('Add ') else previous.get('requested_skills',[]))
+        elif request.stage=='discovery_directions':
+            excluded={area.casefold() for area in data['excluded_areas']}
+            result=Directions(directions=[Suggestion(area=area,explanation='It builds on your interest in software.',
+                typical_work='Designing and building services.',difference='It focuses on a different layer of the system.')
+                for area in AREAS if area.casefold() not in excluded][:3])
         elif request.stage=='discovery_plan':result=Plan(related_roles=['Software Engineer','Backend Engineer'],queries=['graduate software jobs','graduate backend jobs'])
         elif request.stage=='discovery_assess':
             result=SourceAssessments(sources=[SourceAssessment(ref=i,relevant=True,score=3,quote='Software Engineer') for i,source in enumerate(data['sources'])])
@@ -85,7 +93,11 @@ class AI:
 
 class Sources:
     configured=True;provider='openai';cache_policy='synthetic-discovery'
-    def __init__(self):self.calls=[];self.empty=False;self.fail=False
+    def __init__(self):self.calls=[];self.grounding=[];self.empty=False;self.fail=False
+    async def collect_query(self,context,query):
+        self.grounding.append((context.location,query))
+        return [ResearchSource(source_id='grounding',platform='employer',url='https://example.test/grounding',title='Employer · Software Engineer',
+            evidence='Software Engineer roles in '+context.location+'.',reliability='official',retrieved_at=now())]
     async def collect_discovery_query(self,context,query):
         self.calls.append(query)
         if self.fail:raise TimeoutError()
@@ -107,17 +119,24 @@ def flow(request):
         with TestClient(create_app(database=db,ai=ai,context_ai=ai,research_client=sources,profile_client=upstream)) as client:yield client,db,ai,sources
     finally:mongo.drop_database(db.name);mongo.close()
 
-def start(flow,message='I want to stay broad in software engineering',profile=PROFILE):
+def start(flow,message='I want to stay broad in software engineering',profile=PROFILE,choose=True):
+    """Send the opening message and, once three directions are suggested, choose the one the message names."""
     if profile:message+='\n'+profile
     client=flow[0];row=client.post(BASE,headers=headers(),json={'consent':True}).json()['session']
     response=client.post(f"{BASE}/{row['id']}/messages",headers=headers(),json={'expected_version':row['version'],'message':message})
     assert response.status_code==200,response.text
-    return response.json()['session']
+    row=response.json()['session']
+    if choose and row['stage']=='awaiting_direction':
+        row=confirm(flow,row,'Backend Engineering' if 'Backend' in message else 'Software Engineering')
+    return row
 
-def research(flow,row,**kwargs):
-    response=flow[0].post(f"{BASE}/{row['id']}/research",headers=headers(),json={'expected_version':row['version'],'scope':row['decision']['scope'],'confirmed':True,**kwargs})
+def confirm(flow,row,area,key=None):
+    response=flow[0].post(f"{BASE}/{row['id']}/directions/confirm",headers=headers(key=key),json={'expected_version':row['version'],'area':area})
     assert response.status_code==202,response.text
     return response.json()['session']
+
+def current(flow):
+    return flow[0].get(BASE+'/current',headers=headers()).json()['session']
 
 
 @pytest.mark.parametrize('flow',['free'],indirect=True)
@@ -129,34 +148,34 @@ def test_free_discovery_can_save_its_first_goal_and_reopen_its_start_request(flo
     message=client.post(f"{BASE}/{row['id']}/messages",headers=headers(),
         json={'expected_version':row['version'],'message':'I want to stay broad in software engineering\n'+PROFILE})
     assert message.status_code==200,message.text
-    saved=wait(flow,row)
+    saved=wait(flow,confirm(flow,message.json()['session'],'Software Engineering'))
     assert saved['stage']=='career_goal_updated'
     replay=client.post(BASE,headers=headers(key=key),json={'consent':True})
     assert replay.status_code==200 and replay.json()['session']['id']==row['id']
-    replacement=client.post(f"{BASE}/{row['id']}/publish",headers=headers(),
-        json={'expected_version':saved['version'],'expected_selection_version':1})
+    replacement=client.post(f"{BASE}/{row['id']}/directions/confirm",headers=headers(),
+        json={'expected_version':saved['version'],'area':'Backend Engineering'})
     assert replacement.status_code==429 and replacement.json()['code']=='career_monthly_allowance'
+    assert current(flow)['version']==saved['version']
 
 def wait(flow,row,status='review'):
     for _ in range(200):
         response=flow[0].get(f"{BASE}/{row['id']}",headers=headers());assert response.status_code==200,response.text
         value=response.json()['session']
-        if value['status']==status:
-            if status=='review' and value.get('stage')=='awaiting_goal_confirmation':
-                before=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()
-                assert before['goal']['_id']!=value['review']['current']['goal']['_id']
-                published=flow[0].post(f"{BASE}/{value['id']}/publish",headers=headers(key=str(uuid4())),json={'expected_version':value['version'],'expected_selection_version':before['selection_version']})
-                assert published.status_code==200,published.text
-                return published.json()['session']
-            return value
+        if value['status']==status:return value
         if value['status']=='failed' and status!='failed':pytest.fail(str(value))
         time.sleep(.025)
     pytest.fail(str(value))
 
 @pytest.mark.parametrize('message',['Software Engineering','I want Backend Engineering','Keep it broad: Software Engineering','I changed my mind: Backend Engineering'])
-def test_clear_direction_automatically_researches_and_saves_current_goal(flow,message):
-    row=start(flow,message)
-    assert row['status']=='researching' and row['decision']['action']=='START_RESEARCH'
+def test_choosing_a_suggested_direction_researches_and_saves_current_goal(flow,message):
+    suggested=start(flow,message,choose=False)
+    assert suggested['status']=='conversation' and suggested['stage']=='awaiting_direction'
+    assert suggested['decision']['action']=='SUGGEST_ROLES' and flow[3].calls==[]
+    assert [item['area'] for item in suggested['directions']]==list(AREAS[:3])
+    row=confirm(flow,suggested,'Backend Engineering' if 'Backend' in message else 'Software Engineering')
+    assert row['status']=='researching' and row['decision']['action']=='CONFIRM_AREA'
+    assert row['selected_direction']==row['scope']['area']
+    assert row['messages'][-1]['content'].startswith('Researching '+row['scope']['area']+' in Singapore.')
     row=wait(flow,row)
     assert flow[3].calls
     assert flow[0].get(f"{BASE}/{row['id']}",headers=headers(other=True)).status_code==404
@@ -184,9 +203,12 @@ def test_hi_and_usage_help_work_even_when_model_would_fail(flow):
 
 def test_unknown_stage_and_location_do_not_block_research(flow):
     row=start(flow,'Broad direction',profile=UNSURE_PROFILE)
-    assert row['status']=='researching' and row['scope']['location'] is None
+    assert row['status']=='researching' and row['scope']['location'] is None and row['scope']['locations']==[]
     assert row['scope']['career_stage']=='unspecified'
-    assert wait(flow,row)['status']=='review'
+    row=wait(flow,row)
+    assert row['status']=='review' and all(q.startswith('Singapore ') or ' Singapore ' in q for q in flow[3].calls)
+    assert row['location_coverage']==[{'location':'Singapore','listings_analysed':10}]
+    assert flow[3].grounding==[('Singapore',flow[3].grounding[0][1])] and 'Singapore' in flow[3].grounding[0][1]
 
 
 def test_research_and_reviewed_chat_refinements_publish_through_shared_persistence(flow,monkeypatch):
@@ -207,9 +229,12 @@ def test_research_and_reviewed_chat_refinements_publish_through_shared_persisten
     assert goal.skills[0].source_urls and goal.skills[0].origin=='generated_guidance'
     assert goal.skills[0].priority=='suggested' and goal.skills[0].evidence is None
     assert flow[1].research_contexts.find_one({'_id':goal.discovery.research_id})['aggregate']['listings']
-    refined=wait(flow,send(flow,row,'Remove Python'))
+    searches=len(flow[3].calls)
+    noted=send(flow,row,'Remove Python')
+    assert noted['status']=='review' and noted['decision']['excluded_skills']==['Python'] and len(flow[3].calls)==searches
+    refined=wait(flow,confirm(flow,noted,'Backend Engineering'))
     updated=flow[0].get('/api/v1/career/workspace',headers=headers()).json()['current']
-    assert updated['goal']['_id']==refined['review']['current']['goal']['_id']
+    assert updated['goal']['_id']==refined['review']['current']['goal']['_id'] and updated['goal']['role']=='Backend Engineering'
     assert [skill['name'] for skill in updated['goal']['skills']]==['SQL']
     assert updated['selection_version']==2 and len(seen)==2
     assert flow[1].career_goals.find_one({'_id':ObjectId(goal.id),'user_id':OWNER})
@@ -234,19 +259,21 @@ def test_empty_sources_and_empty_supported_listings_are_honest(flow):
     assert len(flow[3].calls)==3 and 'alternative employers' in flow[3].calls[-1]
 
 
-def test_refresh_preserves_evidence_snapshot_and_confirms_goal_replacement(flow):
+def test_another_direction_replaces_the_goal_automatically_and_keeps_evidence_snapshots(flow):
     row=start(flow);row=wait(flow,row);review=row['review'];calls=len(flow[3].calls)
-    research(flow,row,refresh=True);latest=wait(flow,row)
+    latest=wait(flow,confirm(flow,row,'Data Engineering'))
+    assert latest['stage']=='career_goal_updated' and latest['selected_direction']=='Data Engineering'
     assert len(flow[3].calls)>calls and latest['review']['current']['goal']['_id']!=review['current']['goal']['_id']
     assert flow[1].research_contexts.count_documents({'kind':'career_discovery_evidence'})==2
     assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']['_id']==latest['review']['current']['goal']['_id']
+    assert len([m for m in latest['messages'] if '## Your career direction' in m['content']])==2
 
 
 def test_schema_errors_are_bounded_and_leave_session_recoverable(flow):
     flow[2].fail=True;
     original=flow[2].generate
     async def generate(request,*args,**kwargs):
-        flow[2].fail=request.stage!='discovery_turn'
+        flow[2].fail=request.stage not in ('discovery_turn','discovery_directions')
         return await original(request,*args,**kwargs)
     flow[2].generate=generate
     row=start(flow);row=wait(flow,row,'failed')
@@ -327,9 +354,14 @@ def test_duplicate_message_replay_does_not_duplicate_transcript_or_research(flow
     assert response.status_code==409
 
 
-def test_skill_refinement_reuses_evidence_and_retains_original_market_observations(flow):
+def test_skill_refinements_wait_for_the_next_research_and_keep_original_market_observations(flow):
     row=wait(flow,start(flow));searches=len(flow[3].calls);previous=row['review']['current']['goal']['discovery']['research_id']
-    row=wait(flow,send(flow,row,'Remove Python'))
+    summaries=flow[2].calls.count('discovery_summary')
+    noted=send(flow,row,'Remove Python')
+    assert noted['status']=='review' and noted['stage']=='career_goal_updated' and noted['decision']['excluded_skills']==['Python']
+    assert len(flow[3].calls)==searches and flow[2].calls.count('discovery_summary')==summaries
+    assert [s['name'] for s in flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']['skills']]==['SQL','Python']
+    row=wait(flow,confirm(flow,noted,'Software Engineering'))
     assert len(flow[3].calls)==searches
     assert [s['name'] for s in row['review']['current']['goal']['skills']]==['SQL']
     assert any(s['name']=='Python' for s in row['stats'])
@@ -338,7 +370,7 @@ def test_skill_refinement_reuses_evidence_and_retains_original_market_observatio
     assert [skill['name'] for skill in flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']['skills']]==['SQL']
 
 
-def test_chat_and_scope_change_during_search_prevent_old_results_from_publishing(flow):
+def test_chat_during_research_never_restarts_or_redirects_it(flow):
     import threading
     entered=threading.Event();release=threading.Event();original=flow[3].collect_discovery_query
     async def slow(context,query):
@@ -347,16 +379,20 @@ def test_chat_and_scope_change_during_search_prevent_old_results_from_publishing
             while not release.is_set():await asyncio.sleep(.01)
         return await original(context,query)
     flow[3].collect_discovery_query=slow
-    row=start(flow);assert entered.wait(2)
+    row=start(flow);assert entered.wait(2);run=flow[1].research_contexts.find_one({'_id':row['id']})['run']
     try:
         answered=send(flow,row,'Question: I prefer problem solving')
-        assert answered['status']=='researching' and len(answered['messages'])==4
+        assert answered['status']=='researching' and answered['messages'][-1]['role']=='assistant'
         changed=send(flow,answered,'I changed my mind: Backend Engineering')
-        assert changed['scope']['area']=='Backend Engineering'
+        assert changed['status']=='researching' and changed['scope']['area']=='Software Engineering'
+        assert changed['messages'][-1]['content']=='Your career direction is Software Engineering. Research for this direction is continuing.'
+        assert flow[1].research_contexts.find_one({'_id':row['id']})['run']==run
+        response=flow[0].post(f"{BASE}/{row['id']}/directions/confirm",headers=headers(),json={'expected_version':changed['version'],'area':'Backend Engineering'})
+        assert response.status_code==409
     finally:release.set()
     final=wait(flow,changed)
-    assert final['review']['current']['goal']['role']=='Backend Engineering'
-    assert all('## Your career direction\n\n**Software Engineering**' not in m['content'] for m in final['messages'])
+    assert final['review']['current']['goal']['role']=='Software Engineering'
+    assert len([m for m in final['messages'] if '## Your career direction' in m['content']])==1
 
 
 def test_research_asks_optional_question_without_stopping_and_accepts_answer(flow):
@@ -399,7 +435,7 @@ def test_conversation_changed_during_synthesis_recomputes_before_publishing(flow
 
 def test_user_added_skill_is_never_presented_as_a_market_requirement(flow):
     row=wait(flow,start(flow));searches=len(flow[3].calls)
-    row=wait(flow,send(flow,row,'Add Drawing'))
+    row=wait(flow,confirm(flow,send(flow,row,'Add Drawing'),'Software Engineering'))
     skill=next(s for s in row['review']['current']['goal']['skills'] if s['name']=='Drawing')
     assert skill['origin']=='user_declaration' and skill['evidence'] is None and skill['source_urls']==[]
     assert len(flow[3].calls)==searches
@@ -456,7 +492,8 @@ def test_discovery_openapi_models_match_application():
     from pathlib import Path
     saved=json.loads((Path(__file__).resolve().parents[3]/'contracts/api/career.yaml').read_text())
     current=create_app().openapi()
-    for name in ('Decision','DiscoveryAnswer','DiscoveryUnderstanding','DiscoveryView','DiscoverySession','ConversationMemory','ChatMessage','MarketSummary','RecommendedSkill'):
+    for name in ('Decision','DiscoveryAnswer','DiscoveryUnderstanding','DiscoveryView','DiscoverySession','ConversationMemory','ChatMessage','MarketSummary','RecommendedSkill',
+                 'Scope','Suggestion','LocationCoverage','ConfirmDirection','MoreDirections','RestartDiscovery'):
         assert saved['components']['schemas'][name]==current['components']['schemas'][name]
 
 
@@ -587,7 +624,7 @@ def test_repeated_irrelevant_contexts_keep_relevant_results_after_one_replacemen
 def test_retry_does_not_reuse_candidates_from_old_twenty_url_policy(flow):
     row=wait(flow,start(flow));previous=row['review']['current']['goal']['discovery']['research_id'];calls=len(flow[3].calls)
     flow[1].research_contexts.update_one({'_id':row['id']},{'$set':{'research_policy':'discovery-listings-v2','status':'failed'}})
-    row=wait(flow,research(flow,row))
+    row=wait(flow,confirm(flow,current(flow),'Software Engineering'))
     assert len(flow[3].calls)>calls
     assert row['review']['current']['goal']['discovery']['research_id']!=previous
     assert flow[1].research_contexts.find_one({'_id':previous})
@@ -609,23 +646,71 @@ def test_new_session_returns_display_introduction_without_model_or_search_calls(
     assert flow[2].calls==[] and flow[3].calls==[]
 
 
-def test_distinct_start_keys_create_isolated_chats_with_no_inherited_memory(flow):
-    from app.domain.discovery_conversation import INTRODUCTION
+def test_start_returns_the_existing_chat_for_any_key(flow):
     previous=wait(flow,start(flow,'I enjoy problem solving'))
     calls=list(flow[2].calls);searches=list(flow[3].calls)
     response=flow[0].post(BASE,headers=headers(),json={'consent':True})
     assert response.status_code==200
-    fresh=response.json()['session']
-    assert fresh['id']!=previous['id'] and fresh['version']==1
-    assert fresh['messages']==[]
-    assert response.json()['introduction']==INTRODUCTION
-    assert fresh['decision'] is None and fresh['scope'] is None and fresh['review'] is None and fresh['sources']==[]
+    assert response.json()['session']['id']==previous['id'] and response.json()['session']['messages']==previous['messages']
+    assert 'introduction' not in response.json()
     assert flow[2].calls==calls and flow[3].calls==searches
-    fresh=wait(flow,send(flow,fresh,'Backend Engineering\n'+PROFILE))
+    assert flow[1].research_contexts.count_documents({'kind':'career_discovery','owner':OWNER})==1
+
+
+def restart(flow,body=None,key=None):
+    goal=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()
+    body=body or {'confirmed':True,'goal_id':goal['goal']['_id'] if goal['goal'] else None,'expected_selection_version':goal['selection_version']}
+    return flow[0].post(BASE+'/restart',headers=headers(key=key),json=body)
+
+
+def test_restart_deletes_the_chat_and_goal_then_opens_an_isolated_empty_chat(flow):
+    from app.domain.discovery_conversation import INTRODUCTION
+    previous=wait(flow,start(flow,'I enjoy problem solving'))
+    goal=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()
+    calls=list(flow[2].calls);searches=list(flow[3].calls);key=str(uuid4())
+    response=restart(flow,key=key)
+    assert response.status_code==200,response.text
+    fresh=response.json()['session']
+    assert fresh['id']!=previous['id'] and fresh['version']==1 and fresh['messages']==[]
+    assert response.json()['introduction']==INTRODUCTION
+    assert fresh['decision'] is None and fresh['scope'] is None and fresh['review'] is None and fresh['directions']==[]
+    assert flow[0].get(f"{BASE}/{previous['id']}",headers=headers()).status_code==404
+    assert flow[1].career_checkpoints.count_documents({'thread_id':{'$regex':'^discovery(-conversation)?:'+previous['id']}})==0
+    after=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()
+    assert after['goal'] is None and after['selection_version']==goal['selection_version']+1
+    assert current(flow)['id']==fresh['id']
+    replay=flow[0].post(BASE+'/restart',headers=headers(key=key),json={'confirmed':True,'goal_id':goal['goal']['_id'],'expected_selection_version':goal['selection_version']})
+    assert replay.status_code==200 and replay.json()['session']['id']==fresh['id']
+    reused=flow[0].post(BASE+'/restart',headers=headers(key=key),json={'confirmed':True,'goal_id':None,'expected_selection_version':None})
+    assert reused.status_code==409
+    assert flow[2].calls==calls and flow[3].calls==searches
+    fresh=wait(flow,start(flow,'Backend Engineering'))
     request,context=[v for v in flow[2].contexts if v[0].stage=='discovery_turn'][-1]
     assert context['previous']=={} and context['memory']=={} and context['facts']==[]
     assert all('problem solving' not in message.content for message in request.conversation)
-    assert flow[0].get(f"{BASE}/{previous['id']}",headers=headers()).status_code==404
+
+
+@pytest.mark.parametrize('stale',['wrong_goal','old_version','missing_goal'])
+def test_restart_needs_the_current_goal_and_selection_version(flow,stale):
+    row=wait(flow,start(flow))
+    goal=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()
+    body={'confirmed':True,'goal_id':goal['goal']['_id'],'expected_selection_version':goal['selection_version']}
+    if stale=='wrong_goal':body['goal_id']=str(ObjectId())
+    elif stale=='old_version':body['expected_selection_version']-=1
+    else:body.update(goal_id=None,expected_selection_version=None)
+    response=restart(flow,body)
+    assert response.status_code==409
+    assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()==goal
+    assert current(flow)['id']==row['id']
+
+
+def test_restart_without_a_goal_clears_the_chat_and_its_checkpoints(flow):
+    row=start(flow,'Unsure')
+    response=restart(flow)
+    assert response.status_code==200,response.text
+    assert response.json()['session']['id']!=row['id']
+    assert flow[1].research_contexts.count_documents({'kind':'career_discovery','owner':OWNER})==1
+    assert flow[1].career_checkpoints.count_documents({'thread_id':{'$regex':row['id']}})==0
 
 
 def test_introduction_is_display_only_and_never_sent_to_ai(flow):
@@ -811,9 +896,11 @@ def test_finance_alone_asks_about_work_without_research_even_if_model_requests_i
     assert 'keep it broad' in row['decision']['reply']
     assert 'Let’s clarify' not in row['messages'][-1]['content']
     assert flow[2].calls==['discovery_turn'] and flow[3].calls==[]
-    response=flow[0].post(f"{BASE}/{row['id']}/research",headers=headers(),json={
-        'expected_version':row['version'],'scope':row['decision']['scope'],'confirmed':True})
-    assert response.status_code==422 and flow[3].calls==[]
+    response=flow[0].post(f"{BASE}/{row['id']}/directions/confirm",headers=headers(),json={
+        'expected_version':row['version'],'area':'Finance'})
+    assert response.status_code==409 and flow[3].calls==[]
+    more=flow[0].post(f"{BASE}/{row['id']}/directions/more",headers=headers(),json={'expected_version':row['version']})
+    assert more.status_code==409 and flow[2].calls==['discovery_turn']
 
 
 @pytest.mark.parametrize('missing',REQUIRED_FIELDS)
@@ -841,8 +928,11 @@ def test_blanket_unsure_fills_remaining_answers_then_starts_automatically(flow):
     row=start(flow,'Software Engineering',profile=None)
     assert row['status']=='conversation' and flow[3].calls==[]
     row=send(flow,row,'Unsure about everything else')
+    assert row['status']=='conversation' and row['stage']=='awaiting_direction' and len(row['directions'])==3
+    assert flow[3].calls==[]
+    row=confirm(flow,row,'Data Engineering')
     assert row['status']=='researching' and row['scope']['career_stage']=='unspecified'
-    assert row['scope']['location'] is None
+    assert row['scope']['location'] is None and row['scope']['area']=='Data Engineering'
     assert wait(flow,row)['status']=='review'
     assert flow[2].calls.count('discovery_turn')==2
 
@@ -872,7 +962,8 @@ def test_material_skill_ambiguity_blocks_until_addressed_or_broad_scope_is_expli
     row=start(flow)
     assert row['status']=='conversation' and flow[3].calls==[]
     row=send(flow,row,'Compare the broad options')
-    assert row['status']=='researching' and wait(flow,row)['status']=='review'
+    assert row['stage']=='awaiting_direction' and flow[3].calls==[]
+    assert wait(flow,confirm(flow,row,'Software Engineering'))['status']=='review'
 
 
 def test_readiness_answers_survive_context_window_and_new_field_invalidates_old_direction(flow):
@@ -884,13 +975,14 @@ def test_readiness_answers_survive_context_window_and_new_field_invalidates_old_
         return result
     flow[2].result_override=override
     row=send(flow,row,'Switch to Finance')
-    assert row['status']=='conversation' and row['review'] is None and row['sources']==[]
-    assert row['scope']['field']=='Finance' and len(flow[3].calls)==calls
+    assert row['status']=='review' and row['directions']==[] and row['review'] is not None
+    assert row['scope']['field']=='Software Engineering' and row['decision']['scope']['field']=='Finance'
+    assert len(flow[3].calls)==calls and row['messages'][-1]['content'].count('?')==1
     assert row['decision']['understanding']['role_family_or_work']['status']=='unanswered'
     assert row['decision']['understanding']['career_stage']['status']=='known'
 
 
-def test_incomplete_new_field_retires_active_research_without_publishing_old_results(flow):
+def test_restart_during_research_cancels_it_without_publishing(flow):
     import threading
     entered=threading.Event();release=threading.Event()
     original=flow[3].collect_discovery_query
@@ -898,22 +990,18 @@ def test_incomplete_new_field_retires_active_research_without_publishing_old_res
         entered.set()
         while not release.is_set():await asyncio.sleep(.01)
         return await original(context,query)
-    def override(request,result):
-        if request.stage=='discovery_turn' and request.conversation[-1].content=='Switch to Finance':
-            result.scope=Scope(field='Finance',area='Finance')
-            result.understanding.field=DiscoveryAnswer(status='known',value='Finance',evidence='Switch to Finance')
-        return result
-    flow[3].collect_discovery_query=collect;flow[2].result_override=override
+    flow[3].collect_discovery_query=collect
     row=start(flow);assert entered.wait(2)
     try:
-        changed=send(flow,row,'Switch to Finance')
-        assert changed['status']=='conversation' and changed['scope']['field']=='Finance'
+        response=restart(flow)
+        assert response.status_code==200,response.text
     finally:release.set()
     deadline=time.monotonic()+2
-    while flow[0].app.state.discovery.tasks and time.monotonic()<deadline:time.sleep(.01)
-    assert not flow[0].app.state.discovery.tasks
-    current=flow[0].get(f"{BASE}/{row['id']}",headers=headers()).json()['session']
-    assert current['status']=='conversation' and current['review'] is None and current['sources']==[]
+    while row['id'] in flow[0].app.state.discovery.tasks and time.monotonic()<deadline:time.sleep(.01)
+    assert row['id'] not in flow[0].app.state.discovery.tasks
+    assert flow[0].get(f"{BASE}/{row['id']}",headers=headers()).status_code==404
+    time.sleep(.2)
+    assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal'] is None
     assert 'discovery_summary' not in flow[2].calls
 
 
@@ -931,7 +1019,9 @@ def test_only_unanswered_topic_is_reasked_and_broad_role_starts_research(flow):
     assert message.endswith('You can keep it broad.') and 'unsure' not in message.lower()
     assert row['status']=='conversation' and flow[3].calls==[]
     row=send(flow,row,'Keep it broad')
-    assert row['status']=='researching' and wait(flow,row)['status']=='review'
+    assert row['stage']=='awaiting_direction' and flow[3].calls==[]
+    row=wait(flow,confirm(flow,row,'Software Engineering'))
+    assert row['status']=='review'
     assert 'broad_exploration' not in row['decision']['understanding']
     assert 'industry' not in row['decision']['understanding']
 
@@ -944,7 +1034,9 @@ def test_other_interests_personalise_synthesis_without_researching_unrelated_hob
             result.understanding.other_interests=DiscoveryAnswer(status='known',value='photography',evidence='I also enjoy photography')
         return result
     flow[2].result_override=override
-    row=wait(flow,send(flow,row,'I also enjoy photography'))
+    row=send(flow,row,'I also enjoy photography')
+    assert row['status']=='review' and flow[2].calls.count('discovery_summary')==1
+    row=wait(flow,confirm(flow,row,'Software Engineering'))
     assert len(flow[3].calls)==searches
     context=[data for request,data in flow[2].contexts if request.stage=='discovery_summary'][-1]
     assert context['understanding']['other_interests']['value']=='photography'
@@ -975,23 +1067,25 @@ def test_current_restores_private_transcript_from_database_in_another_app_instan
     assert flow[1].research_contexts.count_documents({'kind':'career_discovery'})==1
 
 
-def test_new_chat_is_current_even_before_its_first_message_and_keeps_old_history(flow):
+def test_start_never_creates_a_second_chat_and_restores_an_empty_one(flow):
     from app.domain.discovery_conversation import INTRODUCTION
-    previous=start(flow,'Hi',profile=None)
-    key=str(uuid4())
-    started=flow[0].post(BASE,headers=headers(key=key),json={'consent':True})
-    assert started.status_code==200
-    fresh=started.json()['session']
-    assert fresh['id']!=previous['id'] and fresh['messages']==[]
-    for _ in range(2):
-        restored=flow[0].get(BASE+'/current',headers=headers()).json()
-        assert restored['session']['id']==fresh['id']
-        assert restored['session']['messages']==[] and restored['introduction']==INTRODUCTION
-    replay=flow[0].post(BASE,headers=headers(key=key),json={'consent':True}).json()['session']
-    assert replay['id']==fresh['id']
-    assert flow[1].research_contexts.count_documents({'kind':'career_discovery','owner':OWNER})==2
-    assert flow[0].get(f"{BASE}/{previous['id']}",headers=headers()).json()['session']['messages']==previous['messages']
+    keys=[str(uuid4()) for _ in range(3)]
+    started=[flow[0].post(BASE,headers=headers(key=key),json={'consent':True}) for key in keys]
+    assert all(response.status_code==200 for response in started)
+    assert len({response.json()['session']['id'] for response in started})==1
+    assert all(response.json()['introduction']==INTRODUCTION for response in started)
+    restored=flow[0].get(BASE+'/current',headers=headers()).json()
+    assert restored['session']['id']==started[0].json()['session']['id'] and restored['introduction']==INTRODUCTION
+    assert flow[1].research_contexts.count_documents({'kind':'career_discovery','owner':OWNER})==1
     assert flow[2].calls==[] and flow[3].calls==[]
+
+
+def test_start_adopts_an_existing_legacy_chat_that_is_not_marked_active(flow):
+    row=start(flow,'Hi',profile=None)
+    flow[1].career_state.update_one({'_id':OWNER},{'$set':{'active_discovery':None}})
+    reopened=flow[0].post(BASE,headers=headers(),json={'consent':True}).json()['session']
+    assert reopened['id']==row['id']
+    assert flow[1].career_state.find_one({'_id':OWNER})['active_discovery']==row['id']
 
 
 def test_legacy_confirmed_discovery_keeps_chat_and_goal_on_an_ordinary_followup(flow):
@@ -1007,7 +1101,7 @@ def test_legacy_confirmed_discovery_keeps_chat_and_goal_on_an_ordinary_followup(
     assert flow[1].research_contexts.count_documents({'kind':'career_discovery','owner':OWNER})==1
 
 
-@pytest.mark.parametrize('replacement',['new_chat','jd_input','goal_change'])
+@pytest.mark.parametrize('replacement',['jd_input','goal_change'])
 def test_late_discovery_cannot_replace_a_newer_conversation_or_goal(flow,replacement):
     import threading
     entered=threading.Event();release=threading.Event()
@@ -1018,11 +1112,9 @@ def test_late_discovery_cannot_replace_a_newer_conversation_or_goal(flow,replace
             entered.set()
             while not release.is_set():await asyncio.sleep(.01)
     flow[2].hook=hook
-    pending=send(flow,initial,'Remove Python');assert entered.wait(2)
+    pending=confirm(flow,initial,'Backend Engineering');assert entered.wait(2)
     try:
-        if replacement=='new_chat':
-            assert flow[0].post(BASE,headers=headers(),json={'consent':True}).status_code==200
-        elif replacement=='jd_input':
+        if replacement=='jd_input':
             flow[0].app.state.workspace_store.claim_input(OWNER,str(uuid4()),'synthetic-new-jd')
         else:
             workspace=flow[0].get('/api/v1/career/workspace',headers=headers()).json()
@@ -1039,11 +1131,11 @@ def test_late_discovery_cannot_replace_a_newer_conversation_or_goal(flow,replace
     assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()==expected
 
 
-def test_failed_refinement_preserves_the_previous_current_goal(flow):
+def test_failed_research_for_another_direction_preserves_the_current_goal(flow):
     initial=wait(flow,start(flow))
     expected=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()
     flow[3].fail=True
-    failed=wait(flow,send(flow,initial,'I changed my mind: Backend Engineering'),'failed')
+    failed=wait(flow,confirm(flow,initial,'Backend Engineering'),'failed')
     assert failed['status']=='failed'
     assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()==expected
 
@@ -1082,3 +1174,134 @@ def test_publication_replay_after_a_worker_failure_does_not_select_the_goal_twic
     assert engine.publish_target(raw,review,summary,raw['aggregate'],goal.discovery,message)
     assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()==before
     assert engine.get(row['id'],OWNER)['status']=='review'
+
+
+def test_more_directions_exclude_every_earlier_direction_without_another_lookup(flow):
+    row=start(flow,choose=False)
+    assert len(flow[3].grounding)==1 and flow[3].calls==[]
+    key=str(uuid4());path=f"{BASE}/{row['id']}/directions/more"
+    response=flow[0].post(path,headers=headers(key=key),json={'expected_version':row['version']})
+    assert response.status_code==200,response.text
+    more=response.json()['session']
+    assert [item['area'] for item in more['directions']]==list(AREAS[3:6])
+    assert more['stage']=='awaiting_direction' and more['version']==row['version']+1
+    assert more['messages'][-1]['role']=='assistant' and more['messages'][-1]['content'].startswith('Here are three more directions')
+    assert len(more['messages'])==len(row['messages'])+1
+    context=[data for request,data in flow[2].contexts if request.stage=='discovery_directions'][-1]
+    assert context['excluded_areas']==list(AREAS[:3]) and context['grounding']
+    replay=flow[0].post(path,headers=headers(key=key),json={'expected_version':row['version']})
+    assert replay.status_code==200 and replay.json()['session']['directions']==more['directions']
+    assert flow[2].calls.count('discovery_directions')==2
+    exhausted=flow[0].post(path,headers=headers(),json={'expected_version':more['version']})
+    assert exhausted.status_code>=400 and current(flow)['directions']==more['directions']
+    assert flow[0].post(path,headers=headers(),json={'expected_version':row['version']}).status_code==409
+    assert len(flow[3].grounding)==1 and flow[3].calls==[]
+
+
+def test_more_directions_fail_without_saving_when_the_model_repeats_an_earlier_one(flow):
+    row=start(flow,choose=False)
+    def override(request,result):
+        if request.stage=='discovery_directions':result.directions[0].area=AREAS[0]
+        return result
+    flow[2].result_override=override
+    response=flow[0].post(f"{BASE}/{row['id']}/directions/more",headers=headers(),json={'expected_version':row['version']})
+    assert response.status_code>=400
+    assert current(flow)['directions']==row['directions'] and current(flow)['version']==row['version']
+
+
+def test_more_directions_need_directions_awaiting_a_choice(flow):
+    row=wait(flow,start(flow))
+    response=flow[0].post(f"{BASE}/{row['id']}/directions/more",headers=headers(),json={'expected_version':row['version']})
+    assert response.status_code==409 and flow[2].calls.count('discovery_directions')==1
+
+
+def test_confirm_needs_one_of_the_current_directions_and_replays_by_key(flow):
+    row=start(flow,choose=False);path=f"{BASE}/{row['id']}/directions/confirm"
+    for area in ('Finance','Software'):
+        response=flow[0].post(path,headers=headers(),json={'expected_version':row['version'],'area':area})
+        assert response.status_code==409
+    assert flow[0].post(path,headers=headers(),json={'expected_version':row['version']}).status_code==422
+    assert current(flow)['version']==row['version'] and flow[3].calls==[]
+    key=str(uuid4())
+    started=confirm(flow,row,'  backend ENGINEERING ',key=key)
+    assert started['selected_direction']=='Backend Engineering' and started['scope']['area']=='Backend Engineering'
+    assert started['scope']['field']=='Software Engineering' and started['scope']['locations']==['Singapore']
+    assert started['messages'][-2]=={'role':'user','content':'Let’s research Backend Engineering.'}
+    replay=confirm(flow,row,'  backend ENGINEERING ',key=key)
+    assert replay['id']==started['id'] and replay['messages']==started['messages']
+    response=flow[0].post(path,headers=headers(key=key),json={'expected_version':row['version'],'area':'Data Engineering'})
+    assert response.status_code==409
+    assert wait(flow,started)['review']['current']['goal']['role']=='Backend Engineering'
+
+
+def test_choosing_a_direction_in_chat_starts_research_like_the_confirm_route(flow):
+    row=start(flow,choose=False)
+    def override(request,result):
+        if request.stage=='discovery_turn' and 'go with' in request.conversation[-1].content:
+            result.action='CONFIRM_AREA';result.scope=SCOPE.model_copy(update={'area':'data engineering'})
+        return result
+    flow[2].result_override=override
+    row=send(flow,row,'Let’s go with data engineering')
+    assert row['status']=='researching' and row['decision']['action']=='CONFIRM_AREA'
+    assert row['selected_direction']=='Data Engineering' and row['scope']['area']=='Data Engineering'
+    assert row['messages'][-1]['content'].startswith('Researching Data Engineering in Singapore.')
+    assert wait(flow,row)['review']['current']['goal']['role']=='Data Engineering'
+
+
+def test_questions_about_a_direction_keep_the_choice_open(flow):
+    row=start(flow,choose=False)
+    asked=send(flow,row,'Question: what does Backend Engineering involve?')
+    assert asked['stage']=='awaiting_direction' and asked['status']=='conversation'
+    assert asked['directions']==row['directions'] and flow[3].calls==[]
+    assert flow[2].calls.count('discovery_directions')==1 and len(flow[3].grounding)==1
+
+
+def test_each_place_is_searched_separately_and_pooled_with_location_coverage(flow):
+    message='I want to stay broad in software engineering\nI would work in Singapore or London'
+    def override(request,result):
+        if request.stage=='discovery_turn':
+            result.understanding.location=DiscoveryAnswer(status='known',value='Singapore; London',evidence='Singapore or London')
+        if request.stage=='discovery_extract':
+            data=json.loads(request.context)
+            for listing in result.listings:
+                listing.location='London' if 'London' in data['sources'][listing.ref]['excerpt'] else 'Singapore'
+        return result
+    async def collect(context,query):
+        flow[3].calls.append((context.location,query))
+        return [ResearchSource(source_id=f'{context.location}-{i}',platform='employer',url=f'https://example.test/{context.location}/jobs/{i}',
+            company=f'{context.location} Employer {i}',title=f'{context.location} Employer {i} · Software Engineer',
+            evidence=f'{context.location} Employer {i} Software Engineer {context.location}. SQL is required. Python preferred. Build APIs.') for i in range(5)]
+    flow[2].result_override=override;flow[3].collect_discovery_query=collect
+    row=start(flow,message,profile=PROFILE.replace('Singapore','Singapore or London'))
+    assert row['scope']['locations']==['Singapore','London'] and row['scope']['location']=='Singapore; London'
+    assert flow[3].grounding[0][0]=='Singapore; London'
+    row=wait(flow,row)
+    assert sorted(place for place,_ in flow[3].calls)==['London','Singapore']
+    assert all(query.startswith(place+' ') for place,query in flow[3].calls)
+    assert row['listings_analysed']==10 and row['employers_analysed']==10
+    assert row['location_coverage']==[{'location':'Singapore','listings_analysed':5},{'location':'London','listings_analysed':5}]
+    assert row['stats'][0]['sample_size']==10
+    assert row['review']['current']['goal']['location']=='Singapore; London'
+
+
+def test_a_listing_in_any_chosen_place_is_kept():
+    scope=SCOPE.model_copy(update={'location':'Singapore; Remote APAC','locations':['Singapore','Remote APAC']})
+    sources=[ResearchSource(source_id=f's{i}',platform='employer',url=f'https://example.test/{i}',title='Employer · Software Engineer',
+        evidence=f'Employer Software Engineer {place}. SQL required.') for i,place in enumerate(('Singapore','Remote APAC','Tokyo'))]
+    listings=Listings(listings=[Listing(ref=i,job_title='Software Engineer',location=place,career_stage='entry_level',relevant=True,
+        requirements=[Requirement(kind='skill',name='SQL',quote='SQL required.')]) for i,place in enumerate(('Singapore','Remote APAC','Tokyo'))])
+    assert [item['location'] for item in validated_listings(listings,sources,scope)]==['Singapore','Remote APAC']
+
+
+def test_saved_chats_from_before_directions_still_load(flow):
+    row=start(flow,'Hi',profile=None)
+    recommendations=[{'area':f'Area {i}','explanation':'Why.','typical_work':'Work.','difference':'Different.'} for i in range(5)]
+    flow[1].research_contexts.update_one({'_id':row['id']},{'$unset':{'directions':''},
+        '$set':{'decision.recommendations':recommendations,'scope':{'field':'Data','area':'Data','location':'Singapore'}}})
+    for path in (BASE+'/current',f"{BASE}/{row['id']}"):
+        response=flow[0].get(path,headers=headers())
+        assert response.status_code==200,response.text
+        session=response.json()['session']
+        assert session['decision']['recommendations']==recommendations[:3]
+        assert session['directions']==[] and session['location_coverage']==[] and session['selected_direction'] is None
+        assert session['scope']['locations']==[]

@@ -1,13 +1,12 @@
 """Owned discovery conversation with automatic, resumable market research."""
-from fastapi import APIRouter,Depends,Request,Query
+from fastapi import APIRouter,Depends,Request
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool as thread
 from app.api.v1.dependencies import owner, plan, request_key, identifier, review_view
 from app.repositories.goals import GoalError,now
-from app.schemas.goals import SaveGoal
-from pydantic import BaseModel,Field
-from app.schemas.discovery import StartDiscovery,DiscoveryMessage,ResearchDiscovery,DiscoveryView
+from app.schemas.discovery import Scope,StartDiscovery,DiscoveryMessage,MoreDirections,ConfirmDirection,RestartDiscovery,DiscoveryView
 from app.schemas.preview import MONTHLY_GOAL_RESPONSE
+from app.workflows.discovery import location_coverage
 
 from app.domain.discovery_conversation import INTRODUCTION
 
@@ -25,17 +24,24 @@ async def view(service,row):
     aggregate=row.get('aggregate') or {}
     return jsonable_encoder({'available':available,'session':{
         'id':row['_id'],'version':row['version'],'status':row['status'],'stage':row.get('stage'),
-        'decision':row['decision'],'scope':row.get('scope'),'related_roles':(row.get('plan') or {}).get('related_roles',[]),
+        'decision':row['decision'],'directions':row.get('directions') or [],'selected_direction':row.get('selected_direction'),
+        'scope':Scope.model_validate(row['scope']).model_dump(mode='json') if row.get('scope') else None,'related_roles':(row.get('plan') or {}).get('related_roles',[]),
         'messages':row.get('messages',[]),'summary':row.get('summary'),
         'sources':row.get('sources') or [],'stats':aggregate.get('stats',[]),'warnings':aggregate.get('warnings',[]),
         'listings_analysed':len(aggregate.get('listings',[])),'employers_analysed':aggregate.get('employers',0),'coverage':aggregate.get('coverage'),
+        'location_coverage':location_coverage(row),
         'error_code':row.get('error_code'),'limit_scope':row.get('limit_scope'),'provider':row.get('provider'),
         'retry_after':max(0,int((row['next_attempt_at']-now()).total_seconds())) if row['status']=='waiting' else None,
         'review':review_view(review) if review else None}},by_alias=True)
 
+async def introduced(service,row):
+    result=await view(service,row)
+    if not result['session']['messages']:result['introduction']=INTRODUCTION
+    return result
+
 @router.get('/current',response_model=DiscoveryView,response_model_exclude_unset=True)
 async def current(request:Request,account=Depends(owner)):
-    """Restore the owner's latest saved chat; empty chats include display-only copy.
+    """Restore the owner's one saved chat; empty chats include display-only copy.
 
     No model or research calls are made by this read.
     """
@@ -45,62 +51,42 @@ async def current(request:Request,account=Depends(owner)):
     if row is None or not row.get('messages'):result['introduction']=INTRODUCTION
     return result
 
-@router.post('',response_model=DiscoveryView,response_model_exclude_unset=True,responses=MONTHLY_GOAL_RESPONSE)
-async def start(body:StartDiscovery,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
-    """Persist a distinct empty chat immediately; retries with the same key reuse it."""
+@router.post('',response_model=DiscoveryView,response_model_exclude_unset=True)
+async def start(body:StartDiscovery,request:Request,account=Depends(owner),key=Depends(request_key)):
+    """Return the owner's one chat, creating an empty chat only when none exists."""
     service=engine(request)
-    result=await view(service,await thread(service.start,account,key,account_type))
-    if not result['session']['messages']:result['introduction']=INTRODUCTION
-    return result
+    return await introduced(service,await thread(service.start,account,key))
 
-class PublishDiscovery(BaseModel):
-    expected_version:int=Field(ge=1)
-    expected_selection_version:int=Field(ge=0)
-
-@router.get('')
-async def sessions(request:Request,before:str|None=None,limit:int=Query(20,ge=1,le=50),account=Depends(owner)):
+@router.post('/restart',response_model=DiscoveryView,response_model_exclude_unset=True)
+async def restart(body:RestartDiscovery,request:Request,account=Depends(owner),key=Depends(request_key)):
+    """Start over: delete the chat and the current goal (goal CAS, 409 on a mismatch), then open an empty chat."""
     service=engine(request)
-    anchor=await thread(service.get,identifier(before),account) if before else None
-    rows=await thread(service.sessions,account,anchor,limit+1)
-    items=[{'id':row['_id'],'version':row['version'],'status':row['status'],'title':(row.get('scope') or {}).get('area') or 'Career discovery',
-            'last_message':(row.get('messages') or [{}])[-1].get('content',''),'updated_at':row['updated_at']} for row in rows[:limit]]
-    return jsonable_encoder({'items':items,'next_cursor':rows[limit-1]['_id'] if len(rows)>limit else None})
-
-@router.post('/{session_id}/publish',response_model=DiscoveryView,response_model_exclude_unset=True,responses=MONTHLY_GOAL_RESPONSE)
-async def publish(session_id:str,body:PublishDiscovery,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
-    service=engine(request);row=await thread(service.get,identifier(session_id),account)
-    if row.get('published_key')==key:return await view(service,row)
-    store=service.app.state.goal_store
-    await thread(store.check_replacement,account,account_type)
-    if row.get('stage')!='awaiting_goal_confirmation':
-        raise GoalError('There is no completed direction awaiting confirmation.')
-    if row['version']!=body.expected_version:raise GoalError('This discovery changed. Reload it before replacing your goal.')
-    review=await thread(service.app.state.review_store.get,row['review_id'],account)
-    content=review.content
-    command=SaveGoal(target_type='career_exploration',role=content.role,field=content.field,company=None,
-        job_url=None,location=content.location,seniority_level=content.seniority_level,employment_type=content.employment_type,
-        review_id=review.id,expected_review_version=review.version,expected_selection_version=body.expected_selection_version)
-    goal=await thread(service.app.state.review_store.goal,review,account,key,command)
-    await thread(store.confirm,account,key,command,goal,discovery_id=row['_id'],plan=account_type)
-    await thread(service.mark_published,row['_id'],account,body.expected_version,key)
-    return await view(service,await thread(service.get,row['_id'],account))
+    row=await thread(service.restart,account,key,body)
+    await service.stop_removed()
+    return await introduced(service,row)
 
 @router.get('/{session_id}',response_model=DiscoveryView,response_model_exclude_unset=True)
 async def get(session_id:str,request:Request,account=Depends(owner)):
     service=engine(request);row=await thread(service.get,identifier(session_id),account)
     if row['status'] in ('researching','waiting'):service.launch(row['_id'])
-    result=await view(service,row)
-    if not result['session']['messages']:result['introduction']=INTRODUCTION
-    return result
+    return await introduced(service,row)
 
-@router.post('/{session_id}/messages',response_model=DiscoveryView,response_model_exclude_unset=True)
+@router.post('/{session_id}/messages',response_model=DiscoveryView,response_model_exclude_unset=True,responses=MONTHLY_GOAL_RESPONSE)
 async def message(session_id:str,body:DiscoveryMessage,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
-    """Converse/refine; validated synthesis updates this chat's own goal, but replacing another goal awaits /publish."""
+    """Converse; once every topic is covered, suggest three directions. Only choosing a direction starts research."""
     service=engine(request);row=await service.converse(identifier(session_id),account,key,body,account_type)
     if row['status'] in ('researching','waiting'):service.launch(row['_id'])
     return await view(service,row)
 
-@router.post('/{session_id}/research',status_code=202,response_model=DiscoveryView,response_model_exclude_unset=True)
-async def research(session_id:str,body:ResearchDiscovery,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
-    service=engine(request);row=await thread(service.begin,identifier(session_id),account,key,body,account_type)
-    service.launch(row['_id']);return await view(service,row)
+@router.post('/{session_id}/directions/more',response_model=DiscoveryView,response_model_exclude_unset=True)
+async def more_directions(session_id:str,body:MoreDirections,request:Request,account=Depends(owner),key=Depends(request_key)):
+    """Suggest three new directions that exclude every direction already suggested in this chat."""
+    service=engine(request)
+    return await view(service,await service.more_directions(identifier(session_id),account,key,body))
+
+@router.post('/{session_id}/directions/confirm',status_code=202,response_model=DiscoveryView,response_model_exclude_unset=True,responses=MONTHLY_GOAL_RESPONSE)
+async def confirm_direction(session_id:str,body:ConfirmDirection,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
+    """Research the chosen direction; the goal saves automatically when research finishes."""
+    service=engine(request);row=await thread(service.confirm,identifier(session_id),account,key,body,account_type)
+    service.launch(row['_id'])
+    return await view(service,row)

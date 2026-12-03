@@ -7,8 +7,10 @@ import json
 import logging
 import math
 import re
+from collections import Counter
 from datetime import timedelta
 from uuid import uuid4
+from bson import ObjectId
 from pymongo import ReturnDocument
 from langgraph.graph import StateGraph,START,END
 from langgraph.checkpoint.mongodb import MongoDBSaver
@@ -25,12 +27,12 @@ from app.clients.search_sources import SourceRateLimit
 from app.domain.review import ALIASES
 from app.repositories.goals import GoalError,now,fingerprint,stable_id
 from app.schemas.analysis import ResearchContext,DiscoveryEvidence,Generation
-from app.schemas.discovery import Scope,Decision,Plan,Listings,MarketSummary,SourceAssessments,DiscoverySource,DiscoveryUnderstanding
+from app.schemas.discovery import Scope,Decision,Directions,Plan,Listings,MarketSummary,SourceAssessments,DiscoverySource,DiscoveryUnderstanding
 from app.schemas.jd import JDExtraction,ReviewSkill
 from app.schemas.goals import SaveGoal
 from app.domain.discovery_sources import POLICY,excluded_kind,candidates,validate_assessments,ranked_sources
 from app.domain.discovery_conversation import conversational_reply
-from app.domain.discovery_readiness import clarification_bundle,grounded_understanding,ready_for_research,research_context,missing_fields
+from app.domain.discovery_readiness import clarification_bundle,grounded_understanding,ready_for_research,research_context,missing_fields,places,search_places,filter_places
 from pymongo.errors import PyMongoError
 from app.workflows.boundaries import UnexpectedFailure, contained
 
@@ -39,7 +41,11 @@ NARROWED_REQUIREMENTS = 8
 MAX_SUMMARY_MESSAGE = 12000
 
 AUTO_SAVED = 'Your Career Goal has been updated automatically.'
-NEEDS_CONFIRMATION = 'This direction is saved. Confirm below before it replaces your current Career Goal.'
+
+MAX_DIRECTIONS = 3
+MAX_EXCLUDED_AREAS = 30
+GROUNDING_SOURCES = 5
+GROUNDING_EXCERPT = 300
 
 MAX_TRANSCRIPT_MESSAGES = 996
 MAX_TRANSCRIPT_BYTES = 3_500_000
@@ -59,6 +65,47 @@ def check_conversation_capacity(row):
     messages=row.get('messages',[])
     if len(messages)>=MAX_TRANSCRIPT_MESSAGES or len(json.dumps(messages,ensure_ascii=False).encode())>=MAX_TRANSCRIPT_BYTES:
         raise GoalError('This conversation is full. Save your reviewed goal before starting another discovery.',422)
+
+
+def readable(row):
+    """Trim stored conversational recommendations to the three the API returns."""
+    decision=(row or {}).get('decision')
+    if decision and len(decision.get('recommendations') or [])>MAX_DIRECTIONS:
+        decision['recommendations']=decision['recommendations'][:MAX_DIRECTIONS]
+    return row
+
+
+def matching_direction(directions,area):
+    return next((item for item in directions or [] if normal(item['area'])==normal(area)),None)
+
+
+def listed(areas):
+    return ', '.join(areas[:-1])+' or '+areas[-1] if len(areas)>1 else ''.join(areas)
+
+
+def directions_reply(more=False):
+    return ('Here are three more directions to compare.' if more else 'Here are three directions to compare.')+' Choose one and I’ll research it, or ask for three more.'
+
+
+def directions_message(directions,more=False):
+    lines=[f"{i}. **{plain_reply(item['area'])}**: {plain_reply(item['explanation'])} Typical work: {plain_reply(item['typical_work'])} {plain_reply(item['difference'])}"
+        for i,item in enumerate(directions,1)]
+    lead='Here are three more directions to compare:' if more else 'Here are three directions to compare:'
+    return lead+'\n\n'+'\n'.join(lines)+'\n\nChoose one and I’ll research it, or ask for three more.'
+
+
+def research_message(scope):
+    return (f'Researching {scope.area} in {"; ".join(search_places(scope))}. You can keep chatting while I compare '
+        'representative listings. Your career goal saves automatically when the research finishes.')
+
+
+def location_coverage(row):
+    """Listings analysed per searched place, counted from the place each source was first found under."""
+    if not row.get('scope') or not row.get('source_places'):return []
+    selected={source['source_id'] for source in row.get('sources') or []}
+    listings=(row.get('aggregate') or {}).get('listings') or [v for v in row.get('listings') or [] if v['source_id'] in selected]
+    counts=Counter(row['source_places'].get(listing['source_id']) for listing in listings)
+    return [{'location':place,'listings_analysed':min(30,counts[place])} for place in search_places(Scope.model_validate(row['scope']))]
 
 
 def research_facts(row):
@@ -127,7 +174,8 @@ def validated_listings(output,sources,scope):
             raise AIError('invalid_output',reason='listing_provenance')
         if scope.career_stage!='unspecified' and listing.career_stage!=scope.career_stage:continue
         if scope.career_stage in ('internship','entry_level') and any(word in normal(listing.job_title).split() for word in ('senior','lead','principal','director')):continue
-        if scope.location and (not listing.location or normal(scope.location) not in normal(listing.location)):continue
+        wanted=filter_places(scope)
+        if wanted and (not listing.location or not any(normal(place) in normal(listing.location) for place in wanted)):continue
         if listing.location and normal(listing.location) not in normal(metadata):continue
         if listing.requirements:result.append({**listing.model_dump(mode='json'),'company':getattr(source,'company',None),'source_id':source.source_id,'source_url':source.url,'published_at':source.published_date.isoformat() if source.published_date else None})
     return result
@@ -206,26 +254,63 @@ class DiscoveryEngine:
         if owner:query['owner']=owner
         row=self.rows.find_one(query)
         if not row:raise GoalError('Career discovery was not found.',404)
-        return row
+        return readable(row)
 
     def current(self,owner):
         state=self.app.state.goal_store.state.find_one({'_id':owner},{'active_discovery':1}) or {}
         if state.get('active_discovery'):
             active=self.rows.find_one({'_id':state['active_discovery'],'owner':owner,'kind':'career_discovery'})
-            if active:return active
-        return self.rows.find_one({'owner':owner,'kind':'career_discovery'},sort=[('created_at',-1)])
+            if active:return readable(active)
+        return readable(self.rows.find_one({'owner':owner,'kind':'career_discovery'},sort=[('created_at',-1)]))
 
-    def start(self,owner,key,plan):
-        identifier=stable_id(owner,key,'career-discovery');stamp=now()
-        existing=self.rows.find_one({'_id':identifier,'owner':owner,'kind':'career_discovery'})
-        if existing:return existing
-        self.app.state.goal_store.check_replacement(owner,plan)
+    def adopt(self,owner,identifier):
+        """Make this chat the account's one active chat unless another existing chat already is."""
+        state=self.app.state.goal_store.state
+        state.update_one({'_id':owner},{'$setOnInsert':{'version':0,'goal_id':None,'receipts':[]}},upsert=True)
+        active=(state.find_one({'_id':owner},{'active_discovery':1}) or {}).get('active_discovery')
+        if active==identifier:return True
+        if active and self.rows.find_one({'_id':active,'owner':owner,'kind':'career_discovery'},{'_id':1}):return False
+        return bool(state.update_one({'_id':owner,'active_discovery':active},{'$set':{'active_discovery':identifier}}).matched_count)
+
+    def insert_chat(self,owner,identifier,stamp):
         row={'_id':identifier,'kind':'career_discovery','owner':owner,'version':1,'status':'conversation','decision':None,
-            'messages':[],'created_at':stamp,'updated_at':stamp,'receipts':[]}
-        inserted=self.rows.update_one({'_id':identifier},{'$setOnInsert':row},upsert=True)
-        if inserted.upserted_id:
-            self.app.state.goal_store.state.update_one({'_id':owner},
-                {'$set':{'active_discovery':identifier},'$setOnInsert':{'version':0,'goal_id':None,'receipts':[]}},upsert=True)
+            'directions':[],'messages':[],'created_at':stamp,'updated_at':stamp,'receipts':[]}
+        self.rows.update_one({'_id':identifier},{'$setOnInsert':row},upsert=True)
+
+    def start(self,owner,key):
+        existing=self.current(owner)
+        if existing:
+            self.adopt(owner,existing['_id'])
+            return existing
+        identifier=stable_id(owner,key,'career-discovery')
+        self.insert_chat(owner,identifier,now())
+        if self.adopt(owner,identifier):return self.get(identifier,owner)
+        self.rows.delete_one({'_id':identifier,'owner':owner,'messages':[]})
+        return self.current(owner)
+
+    def restart(self,owner,key,body):
+        """Delete the chat and the current goal (goal CAS), then open one fresh chat; same key, same chat."""
+        store=self.app.state.goal_store;digest=fingerprint(body.model_dump(mode='json'))
+        identifier=stable_id(owner,key,'career-discovery-restart')
+        store.state.update_one({'_id':owner},{'$setOnInsert':{'version':0,'goal_id':None,'receipts':[]}},upsert=True)
+        state=store.state.find_one({'_id':owner})
+        receipt=state.get('discovery_restart') or {}
+        if receipt.get('key')==key:
+            if receipt['hash']!=digest:raise GoalError('This request key was used for another restart.')
+            return self.get(identifier,owner)
+        changed=GoalError('Your career goal changed. Reload before starting over.')
+        if body.goal_id is not None:
+            if not ObjectId.is_valid(body.goal_id) or body.expected_selection_version is None:raise changed
+            store.delete_current(owner,key,body.goal_id,body.expected_selection_version)
+        elif state.get('goal_id') or body.expected_selection_version not in (None,state['version']):raise changed
+        else:
+            cleared=store.state.update_one({'_id':owner,'version':state['version'],'goal_id':None},
+                {'$set':{'discovery_cleanup':{'at':now(),'keep':None}},'$unset':{'active_discovery':''}})
+            if not cleared.matched_count:raise changed
+            store.clear_discoveries(owner)
+        cleanup=store.state.find_one({'_id':owner},{'discovery_cleanup':1})['discovery_cleanup']
+        self.insert_chat(owner,identifier,max(now(),cleanup['at']+timedelta(milliseconds=1)))
+        store.state.update_one({'_id':owner},{'$set':{'active_discovery':identifier,'discovery_restart':{'key':key,'hash':digest}}})
         return self.get(identifier,owner)
 
     def research_row(self,state):
@@ -259,6 +344,7 @@ class DiscoveryEngine:
         check_conversation_capacity(row)
         facts=research_facts(row)
         allowed={source for fact in facts for source in fact['source_ids']}
+        awaiting=row.get('stage')=='awaiting_direction'
         async def understand(state):
             previous=row.get('decision') or {}
             messages=row.get('messages',[])
@@ -274,7 +360,8 @@ class DiscoveryEngine:
             history=[DiscoveryHistoryMessage(**m) for m in messages[-28:]]
             request=AIInput(stage='discovery_turn',context=json.dumps({
                 'previous':direction,'memory':previous.get('memory',{}),'understanding':DiscoveryUnderstanding.model_validate(previous.get('understanding',{})).model_dump(mode='json'),'scope':row.get('scope'),
-                'research_status':row['status'],'research_question':row.get('research_question'),'facts':facts},separators=(',',':')),
+                'research_status':row['status'],'research_question':row.get('research_question'),'facts':facts,
+                'current_directions':[item['area'] for item in row.get('directions') or []] if awaiting else []},separators=(',',':')),
                 conversation=[*history,Message(role='user',content=body.message)])
             result=await self.ai.generate(request,
                 Operation(owner,str(row['version']),'discovery_turn'),current_revision=lambda:str(row['version']))
@@ -293,16 +380,28 @@ class DiscoveryEngine:
             if decision.action=='ANSWER':
                 decision.scope=Scope.model_validate(row['scope']) if row.get('scope') else None
             previous=row.get('decision') or {}
-            changed_field=bool(row.get('scope') and decision.scope and normal(row['scope']['field'])!=normal(decision.scope.field))
+            changed_field=bool(previous.get('scope') and decision.scope and normal(previous['scope']['field'])!=normal(decision.scope.field))
             decision.understanding=grounded_understanding(decision.understanding,previous.get('understanding'),row.get('messages',[]),
                 changed_field=changed_field,current_message=body.message)
             if decision.scope:
                 stage=decision.understanding.career_stage;location=decision.understanding.location
                 if stage.status in ('unsure','skipped'):decision.scope.career_stage='unspecified'
                 elif stage.status=='known' and stage.value in ('internship','entry_level','experienced','unspecified'):decision.scope.career_stage=stage.value
-                if location.status in ('unanswered','unsure','skipped'):decision.scope.location=None
-                elif location.status=='known':decision.scope.location=location.value
-            return {**state,'decision':decision.model_dump(mode='json'),'research_ready':ready_for_research(decision)}
+                if location.status=='known':
+                    decision.scope.locations=places(decision.understanding)
+                    decision.scope.location='; '.join(decision.scope.locations) or None
+                elif location.status in ('unanswered','unsure','skipped'):decision.scope.locations=[];decision.scope.location=None
+            picked=matching_direction(row.get('directions'),decision.scope.area) if (awaiting and decision.scope
+                and decision.action=='CONFIRM_AREA') else None
+            return {**state,'decision':decision.model_dump(mode='json'),'research_ready':ready_for_research(decision),
+                'changed_field':changed_field,'picked':picked['area'] if picked else None}
+        def route(state):
+            action=state['decision']['action']
+            if state.get('picked'):return 'pick'
+            if action in ('ANSWER','REJECT_OUT_OF_SCOPE') or not state['research_ready']:return 'clarify'
+            if row['status'] in ('researching','waiting') or action=='REFINE_SKILLS':return 'settle'
+            if row.get('directions') and not state.get('changed_field'):return 'choose' if awaiting else 'settle'
+            return 'suggest'
         def clarify(state):
             decision=state['decision']
             if decision['action'] in ('ANSWER','REJECT_OUT_OF_SCOPE'):return state
@@ -312,16 +411,38 @@ class DiscoveryEngine:
             if not decision.get('question') and '?' not in decision['reply']:
                 decision['question']=questions[0].split('. ',1)[1]
             return {**state,'decision':decision}
-        def proceed(state):
+        def choose(state):
             decision=state['decision']
-            if row['status'] in ('conversation','failed') and decision['action'] in ('ASK_CLARIFICATION','SUGGEST_ROLES'):
-                decision.update(action='START_RESEARCH',question=None)
+            question='Which direction should I research: '+listed([item['area'] for item in row['directions']])+'? You can also ask for three more.'
+            if decision['action'] in ('START_RESEARCH','CONFIRM_AREA','SUGGEST_ROLES'):
+                decision.update(action='ASK_CLARIFICATION',reply=question,question=None)
+            elif not decision.get('question') and '?' not in decision['reply']:decision['question']=question
+            decision['recommendations']=[]
             return {**state,'decision':decision}
-        graph=StateGraph(dict);graph.add_node('understand_intent',understand)
-        graph.add_node('evaluate_readiness',evaluate);graph.add_node('clarify_scope',clarify);graph.add_node('scope_ready',proceed)
+        def settle(state):
+            decision=state['decision']
+            if decision['action'] in ('START_RESEARCH','CONFIRM_AREA','SUGGEST_ROLES'):
+                decision.update(action='ANSWER',question=None)
+                if row.get('scope'):
+                    decision['reply']='Your career direction is '+row['scope']['area']+'.'+(
+                        ' Research for this direction is continuing.' if row['status'] in ('researching','waiting') else '')
+            decision['recommendations']=[]
+            return {**state,'decision':decision}
+        async def suggest(state):
+            decision=Decision.model_validate(state['decision'])
+            grounding=await self.ground(row,key,decision)
+            directions=await self.suggest_directions(row,decision,row.get('suggested_areas') or [],grounding)
+            value=decision.model_dump(mode='json')
+            value.update(action='SUGGEST_ROLES',question=None,recommendations=directions,reply=directions_reply())
+            return {**state,'decision':value,'directions':directions,'grounding':grounding}
+        def pick(state):
+            state['decision'].update(action='CONFIRM_AREA',question=None)
+            return state
+        graph=StateGraph(dict);graph.add_node('understand_intent',understand);graph.add_node('evaluate_readiness',evaluate)
+        for name,node in (('clarify_scope',clarify),('choose_direction',choose),('settle_turn',settle),('suggest_directions',suggest),('confirm_direction',pick)):
+            graph.add_node(name,node);graph.add_edge(name,END)
         graph.add_edge(START,'understand_intent');graph.add_edge('understand_intent','evaluate_readiness')
-        graph.add_conditional_edges('evaluate_readiness',lambda state:'ready' if state['research_ready'] else 'clarify',{'ready':'scope_ready','clarify':'clarify_scope'})
-        graph.add_edge('scope_ready',END);graph.add_edge('clarify_scope',END)
+        graph.add_conditional_edges('evaluate_readiness',route,{'clarify':'clarify_scope','choose':'choose_direction','settle':'settle_turn','suggest':'suggest_directions','pick':'confirm_direction'})
         compiled=graph.compile(checkpointer=self.saver)
         config={'configurable':{'thread_id':'discovery-conversation:'+identifier+':'+key}}
         with tracing_context(enabled=False):
@@ -333,26 +454,23 @@ class DiscoveryEngine:
         if rejected:
             decision=Decision(action='REJECT_OUT_OF_SCOPE',scope=None,question=None,
                 reply='I can help with careers, jobs and internships. What kind of work or career question would you like to explore?').model_dump(mode='json')
-        proposed=decision.get('scope')
-        if decision['action']=='ANSWER':proposed=row.get('scope') or proposed;decision['scope']=proposed
+        if decision['action']=='ANSWER':decision['scope']=row.get('scope') or decision.get('scope')
         values={'updated_at':now()}
-        if not rejected:values['decision']=decision
-        previous_memory=(row.get('decision') or {}).get('memory',{})
-        preference_changed=any(decision.get('memory',{}).get(k,[])!=previous_memory.get(k,[])
-            for k in ('interests','preferences','rejected_directions')) or research_context(decision.get('understanding'))!=research_context((row.get('decision') or {}).get('understanding')) or (decision.get('understanding',{}).get('other_interests') or {}).get('value')!=((row.get('decision') or {}).get('understanding',{}).get('other_interests') or {}).get('value')
-        ready=not value.get('partial') and ready_for_research(decision) and proposed and (decision['action'] in ('START_RESEARCH','CONFIRM_AREA','REFINE_SKILLS') or preference_changed and row['status'] in ('review','confirmed'))
-        changed_scope=proposed and proposed!=row.get('scope')
-        if ready and (changed_scope or row['status'] in ('conversation','failed') or decision['action']=='REFINE_SKILLS' or preference_changed and row['status'] in ('review','confirmed')):
-            values.update(await thread(self.research_values,row,proposed,False,decision['understanding'],plan))
-        if changed_scope and not ready and row['status'] in ('researching','waiting','review','confirmed'):
-            values.update(run=uuid4().hex,status='conversation',stage=None,scope=proposed,review_id=None,summary=None,summary_version=None,sources=[],aggregate=None)
-            decision['source_ids']=[]
         reply=plain_reply(decision['reply'])
-        if decision['action'] in ('START_RESEARCH','CONFIRM_AREA') and proposed:
-            reply='Your career direction is '+proposed['area']+'.'
-            if row['status'] in ('researching','waiting') and not values.get('status'):reply+=' Research for this direction is continuing.'
-            decision['reply']=reply
-            if decision.get('question') and re.search(r'(?i)(?:start|begin|confirm|approve|proceed).*(?:research|area|scope)|(?:research).*(?:start|begin)',decision['question']):decision['question']=None
+        if value.get('directions'):
+            values.update(directions=value['directions'],stage='awaiting_direction',grounding=value['grounding'],
+                suggested_areas=list(dict.fromkeys([*(row.get('suggested_areas') or []),*[item['area'] for item in value['directions']]]))[-MAX_EXCLUDED_AREAS:])
+            if row['status']=='failed':values.update(status='conversation',error_code=None)
+            reply=directions_message(value['directions'])
+        elif value.get('changed_field') and row.get('directions'):
+            values['directions']=[]
+            if awaiting:values['stage']=None
+        if value.get('picked'):
+            research,scope=await thread(self.confirmation_values,row,value['picked'],decision,plan)
+            values.update(research)
+            reply=research_message(scope)
+            decision.update(scope=scope.model_dump(mode='json'),reply=reply)
+        if not rejected:values['decision']=decision
         if decision.get('question'):
             question=plain_reply(decision['question'])
             normalize=lambda text:' '.join(re.findall(r'\w+',text.casefold()))
@@ -361,7 +479,6 @@ class DiscoveryEngine:
             else:reply+='\n\n'+question
         links=citations(decision.get('source_ids',[])[:3],row.get('sources') or [])
         if links:reply+=' '+links
-        if values.get('status')=='researching':reply+='\n\nResearching '+proposed['area']+'. You can keep chatting while I compare representative listings.'
         if value.get('partial') and not rejected:
             reply+='\n\nSome details could not be completed. I kept the parts I could verify; you can clarify the missing details in your next message.'
         changed=await thread(self.rows.update_one,{'_id':identifier,'owner':owner,'version':body.expected_version,'status':'confirmed' if row['status']=='confirmed' else {'$ne':'confirmed'},
@@ -372,44 +489,117 @@ class DiscoveryEngine:
         if not changed.matched_count:raise GoalError('A newer discovery message arrived; reload it.')
         return await thread(self.get,identifier,owner)
 
+    async def ground(self,row,key,decision):
+        """At most one inexpensive listing lookup so suggestions reflect the user's places; failures are skipped."""
+        if not getattr(self.source,'configured',True):return []
+        understanding=decision.understanding;scope=decision.scope
+        work=understanding.role_family_or_work.value if understanding.role_family_or_work.status=='known' else None
+        work=None if work=='keep it broad' else work
+        wanted=search_places(scope)
+        context=ResearchContext(field=scope.field,role=work or scope.field,location='; '.join(wanted))
+        query=' '.join(v for v in (scope.field,work,' '.join(wanted),'jobs',str(now().year)) if v)[:180]
+        try:
+            with research_budget(self.rows.database,row['owner'],'discovery-grounding',row['_id']+':'+key):
+                async with asyncio.timeout(30):found=await self.source.collect_query(context,query)
+        except (GoalError,TimeoutError,ValueError) as error:
+            log.warning('discovery_grounding_skipped reason=%s',type(error).__name__)
+            return []
+        return [{'title':source.title,'excerpt':(source.evidence or '')[:GROUNDING_EXCERPT]} for source in found[:GROUNDING_SOURCES]]
+
+    async def suggest_directions(self,row,decision,excluded,grounding):
+        excluded=list(excluded)[-MAX_EXCLUDED_AREAS:];blocked={normal(area) for area in excluded}
+        def validate(output):
+            areas=[normal(item.area) for item in Directions.model_validate(output.model_dump()).directions]
+            if len(areas)!=MAX_DIRECTIONS or len(set(areas))!=MAX_DIRECTIONS:raise AIError('invalid_output',reason='direction_count')
+            if blocked.intersection(areas):raise AIError('invalid_output',reason='excluded_area')
+        understanding=decision.understanding
+        context={'field':decision.scope.field,'places':search_places(decision.scope),'memory':decision.memory.model_dump(mode='json'),
+            'understanding':{name:answer.value for name in DiscoveryUnderstanding.model_fields
+                if (answer:=getattr(understanding,name)).status=='known' and name!='skill_ambiguity'},
+            'excluded_areas':excluded,'grounding':grounding}
+        result=await self.ai.generate(AIInput(stage='discovery_directions',context=json.dumps(context,separators=(',',':'),ensure_ascii=False)),
+            Operation(row['owner'],str(row['version']),'discovery_directions'),current_revision=lambda:str(row['version']),validate_output=validate)
+        validate(result.data)
+        return [item.model_dump(mode='json') for item in result.data.directions]
+
+    async def more_directions(self,identifier,owner,key,body):
+        row=await thread(self.get,identifier,owner);digest=fingerprint({'more':body.model_dump(mode='json')})
+        receipt=next((v for v in row['receipts'] if v['key']==key),None)
+        if receipt:
+            if receipt['hash']!=digest:raise GoalError('This request key was used for another request.')
+            return row
+        if row['version']!=body.expected_version:raise GoalError('Reload the latest discovery before asking for more directions.')
+        if row.get('stage')!='awaiting_direction':raise GoalError('There are no directions to replace.')
+        check_conversation_capacity(row)
+        decision=Decision.model_validate(row['decision'])
+        excluded=row.get('suggested_areas') or [item['area'] for item in row.get('directions') or []]
+        directions=await self.suggest_directions(row,decision,excluded,row.get('grounding') or [])
+        value=decision.model_dump(mode='json')
+        value.update(action='SUGGEST_ROLES',question=None,recommendations=directions,reply=directions_reply(more=True))
+        changed=await thread(self.rows.update_one,{'_id':identifier,'owner':owner,'version':body.expected_version,'stage':'awaiting_direction'},
+            {'$set':{'directions':directions,'decision':value,'updated_at':now(),
+                'suggested_areas':list(dict.fromkeys([*excluded,*[item['area'] for item in directions]]))[-MAX_EXCLUDED_AREAS:]},
+             '$inc':{'version':1},'$push':{'messages':{'role':'assistant','content':directions_message(directions,more=True)},
+                'receipts':{'$each':[{'key':key,'hash':digest}],'$slice':-100}}})
+        if not changed.matched_count:raise GoalError('A newer discovery message arrived; reload it.')
+        return await thread(self.get,identifier,owner)
+
+    def confirmation_values(self,row,area,decision,plan):
+        """Research values for a chosen direction; the monthly allowance is checked before research starts."""
+        direction=matching_direction(row.get('directions'),area)
+        if not direction:raise GoalError('Choose one of the suggested directions.')
+        if row['status'] in ('researching','waiting'):raise GoalError('Research is already running for this chat.')
+        current=Decision.model_validate(decision) if decision else None
+        if not current or not current.scope:raise GoalError('Complete the discovery context in chat before choosing a direction.',422)
+        self.app.state.goal_store.check_replacement(row['owner'],plan)
+        self.adopt(row['owner'],row['_id'])
+        understanding=current.understanding;stage=understanding.career_stage;chosen=places(understanding)
+        scope=Scope(field=current.scope.field,area=direction['area'],specificity='role_area',
+            career_stage=stage.value if stage.status=='known' and stage.value in ('internship','entry_level','experienced') else 'unspecified',
+            locations=chosen,location='; '.join(chosen) or None)
+        values=self.research_values(row,scope.model_dump(mode='json'),understanding.model_dump(),plan)
+        values['selected_direction']=direction['area']
+        return values,scope
+
+    def confirm(self,identifier,owner,key,body,plan):
+        row=self.get(identifier,owner);digest=fingerprint({'confirm':body.model_dump(mode='json')})
+        receipt=next((v for v in row['receipts'] if v['key']==key),None)
+        if receipt:
+            if receipt['hash']!=digest:raise GoalError('This request key was used for another request.')
+            return row
+        if row['version']!=body.expected_version or row.get('publication_until',now())>now():raise GoalError('This discovery changed. Reload it before choosing a direction.')
+        check_conversation_capacity(row)
+        values,scope=self.confirmation_values(row,body.area,row.get('decision'),plan)
+        reply=research_message(scope)
+        values['decision']={**row['decision'],'action':'CONFIRM_AREA','scope':scope.model_dump(mode='json'),'question':None,'reply':reply}
+        changed=self.rows.update_one({'_id':identifier,'owner':owner,'version':body.expected_version,'status':row['status'],
+            '$or':[{'publication_until':{'$exists':False}},{'publication_until':{'$lte':now()}}]},
+            {'$set':values,'$inc':{'version':1},'$push':{
+                'messages':{'$each':[{'role':'user','content':'Let’s research '+scope.area+'.'},{'role':'assistant','content':reply}]},
+                'receipts':{'$each':[{'key':key,'hash':digest}],'$slice':-100}}})
+        if not changed.matched_count:raise GoalError('A newer discovery message arrived; reload it.')
+        return self.get(identifier,owner)
+
     def publication_selection(self,row):
         store=self.app.state.goal_store
         selection=store.state.find_one({'_id':row['owner']}) or {}
         if selection.get('active_discovery')!=row['_id']:raise GoalError('A newer conversation replaced this discovery. Start a new chat to change your goal.')
         return selection.get('version',0)
 
-    def research_values(self,row,scope,refresh,understanding,plan):
+    def research_values(self,row,scope,understanding,plan):
         selection_version=self.publication_selection(row)
         context=research_context(understanding)
         scope_key=fingerprint({'scope':{k:normal(v) if isinstance(v,str) else v for k,v in scope.items()},'context':context})
-        cached=None if refresh else self.rows.find_one({'kind':'career_discovery','owner':row['owner'],'scope_key':scope_key,
+        cached=self.rows.find_one({'kind':'career_discovery','owner':row['owner'],'scope_key':scope_key,
             'research_policy':self.policy,'aggregate':{'$ne':None},'researched_at':{'$gt':now()-timedelta(hours=self.settings.freshness_hours)}},sort=[('researched_at',-1)])
-        if not refresh and row.get('scope_key')==scope_key and row.get('research_policy')==self.policy and row['status'] in ('failed','researching','waiting'):cached=row
+        if row.get('scope_key')==scope_key and row.get('research_policy')==self.policy and row['status'] in ('failed','researching','waiting'):cached=row
         values={'publication_selection_version':selection_version,'account_type':plan,'run':uuid4().hex,'scope':scope,'scope_key':scope_key,'status':'researching','stage':'plan_research',
             'research_policy':self.policy,'next_attempt_at':now(),'lease':None,'lease_until':now(),'error_code':None,'limit_scope':None,'provider':None,'updated_at':now()}
-        for field in ('plan','sources','searched','listings','evaluated','aggregate','generation','researched_at','search_failures','candidates','assessments','split_batches','narrowed_sources','extraction_failures','followup_requested','rejected_source_ids','replacement_searches','replacement_query','replacement_shortfall'):
+        for field in ('plan','sources','searched','listings','evaluated','aggregate','generation','researched_at','search_failures','candidates','source_places','assessments','split_batches','narrowed_sources','extraction_failures','followup_requested','rejected_source_ids','replacement_searches','replacement_query','replacement_shortfall'):
             values[field]=cached.get(field) if cached else None
         if cached and cached.get('research_policy')!=self.policy:values.update(aggregate=None,assessments=None)
         values.update(summary=None,summary_version=None,review_id=None,attempts={},research_question=None,partial_research=False)
         return values
-
-    def begin(self,identifier,owner,key,body,plan):
-        row=self.get(identifier,owner);digest=fingerprint(body.model_dump(mode='json'))
-        receipt=next((v for v in row['receipts'] if v['key']==key),None)
-        if receipt:
-            if receipt['hash']!=digest:raise GoalError('This research key was used with another scope.')
-            return row
-        if row['version']!=body.expected_version or row['status'] in ('researching','waiting','confirmed') or row.get('publication_until',now())>now():raise GoalError('This discovery changed or research is already running.')
-        check_conversation_capacity(row)
-        decision=Decision.model_validate(row['decision']) if row['decision'] else None
-        if not decision or decision.scope!=body.scope:raise GoalError('Research must match the current direction.',422)
-        if not ready_for_research(decision):raise GoalError('Complete the discovery context in chat before researching; unsure or skip answers are allowed.',422)
-        values=self.research_values(row,body.scope.model_dump(mode='json'),body.refresh,decision.understanding.model_dump(),plan)
-        changed=self.rows.update_one({'_id':identifier,'owner':owner,'version':body.expected_version,'status':row['status'],
-            '$or':[{'publication_until':{'$exists':False}},{'publication_until':{'$lte':now()}}]},
-            {'$set':values,'$inc':{'version':1},'$push':{'receipts':{'$each':[{'key':key,'hash':digest}],'$slice':-100}}})
-        if not changed.matched_count:raise GoalError('A newer research scope arrived; reload it.')
-        return self.get(identifier,owner)
 
     async def plan(self,state):
         row=await thread(self.research_row,state)
@@ -417,32 +607,40 @@ class DiscoveryEngine:
         result=await self.model(row,'discovery_plan',{'scope':row['scope'],'research_context':research_context((row.get('decision') or {}).get('understanding')),'year':now().year})
         plan=Plan.model_validate(result.data.model_dump())
         scope=Scope.model_validate(row['scope'])
-        prefix=' '.join(v for v in (scope.field,scope.area,scope.location,scope.career_stage.replace('_',' ') if scope.career_stage!='unspecified' else None,str(now().year)) if v)
+        prefix=' '.join(v for v in (scope.field,scope.area,scope.career_stage.replace('_',' ') if scope.career_stage!='unspecified' else None,str(now().year)) if v)
         queries=list(dict.fromkeys((prefix+' '+v+' job requirements')[:180] for v in plan.queries))
         await thread(self.update,row,plan={'related_roles':plan.related_roles,'queries':queries},stage='search_job_listings')
         return state
 
     def research_queries(self,row):
-        scope=Scope.model_validate(row['scope'])
-        initial=[q if normal(scope.field) in normal(q) else scope.field+' '+q for q in row['plan']['queries']]
-        prefix=' '.join(v for v in (scope.field,scope.area,scope.location,
-            scope.career_stage.replace('_',' ') if scope.career_stage!='unspecified' else None,str(now().year)) if v)
-        followups=[(prefix+' '+term)[:180] for term in (
-            'individual employer vacancy responsibilities required skills',
-            'related role employers careers job qualifications')[:self.settings.max_followups]]
-        return list(dict.fromkeys(initial+followups))[:6],initial
+        """Per-place (query, place) pairs; the place count splits the existing query and follow-up budget."""
+        scope=Scope.model_validate(row['scope']);wanted=search_places(scope)
+        base=[q if normal(scope.field) in normal(q) else scope.field+' '+q for q in row['plan']['queries']]
+        share=max(1,len(base)//len(wanted));followup_share=self.settings.max_followups//len(wanted)
+        stage=scope.career_stage.replace('_',' ') if scope.career_stage!='unspecified' else None
+        initial=[];followups=[]
+        for place in wanted:
+            initial+=[((place+' '+query)[:180],place) for query in base[:share]]
+            prefix=' '.join(v for v in (scope.field,scope.area,place,stage,str(now().year)) if v)
+            followups+=[((prefix+' '+term)[:180],place) for term in (
+                'individual employer vacancy responsibilities required skills',
+                'related role employers careers job qualifications')[:followup_share]]
+        initial=list(dict.fromkeys(initial))
+        return list(dict.fromkeys(initial+followups)),initial
 
     async def search(self,state):
         row=await thread(self.research_row,state)
         if row.get('aggregate'):return state
-        scope=Scope.model_validate(row['scope']);context=ResearchContext(field=scope.field,role=scope.area,location=scope.location,seniority_level=scope.career_stage)
+        scope=Scope.model_validate(row['scope'])
         searched=row.get('searched') or [];found=row.get('candidates') or row.get('sources') or [];failures=row.get('search_failures') or []
+        source_places=row.get('source_places') or {}
         queries,initial=self.research_queries(row)
-        remaining=[q for q in initial if q not in searched]
+        remaining=[(q,place) for q,place in initial if q not in searched]
         if not remaining:
             if not row.get('followup_requested'):return state
-            remaining=[q for q in queries if q not in searched][:2]
-        async def fetch(query):
+            remaining=[(q,place) for q,place in queries if q not in searched]
+        async def fetch(query,place):
+            context=ResearchContext(field=scope.field,role=scope.area,location=place,seniority_level=scope.career_stage)
             for attempt in range(2):
                 try:
                     with research_budget(self.rows.database,row['owner'],'discovery',row['run']):
@@ -451,9 +649,9 @@ class DiscoveryEngine:
                 except (TimeoutError,GoalError):
                     if attempt:raise
                     await asyncio.sleep(.5)
-        for query in remaining:
+        for query,place in remaining:
             try:
-                result=await fetch(query)
+                result=await fetch(query,place)
             except SourceRateLimit:
                 await thread(self.update,row,followup_requested=True,stage='assess_job_listings')
                 raise
@@ -464,9 +662,11 @@ class DiscoveryEngine:
             except (TimeoutError,GoalError,ValueError):
                 failures.append('source_unavailable')
             else:
-                found=[source.model_dump(mode='json') for source in candidates([*found,*[v.model_dump(mode='json') for v in result]])]
+                fresh=[v.model_dump(mode='json') for v in result]
+                for source in candidates(fresh):source_places.setdefault(source.source_id,place)
+                found=[source.model_dump(mode='json') for source in candidates([*found,*fresh])]
             searched.append(query)
-            await thread(self.update,row,candidates=found,searched=searched,search_failures=failures,followup_requested=False,stage='assess_job_listings')
+            await thread(self.update,row,candidates=found,searched=searched,search_failures=failures,source_places=source_places,followup_requested=False,stage='assess_job_listings')
         return state
 
     async def assess_candidates(self,state):
@@ -505,7 +705,7 @@ class DiscoveryEngine:
                 sources=[v for v in row.get('sources') or [] if v['source_id'] not in rejected])
             return False
         scope=Scope.model_validate(row['scope'])
-        query=' '.join(v for v in (scope.field,scope.area,scope.location,
+        query=' '.join(v for v in (scope.field,scope.area,search_places(scope)[0],
             scope.career_stage.replace('_',' ') if scope.career_stage!='unspecified' else None,
             str(now().year),'alternative employers individual job vacancies responsibilities required skills') if v)[:350]
         await thread(self.update,row,replacement_searches=1,rejected_source_ids=rejected,
@@ -518,8 +718,8 @@ class DiscoveryEngine:
         row=await thread(self.research_row,state)
         query=row.get('replacement_query')
         if not query:return
-        scope=Scope.model_validate(row['scope'])
-        context=ResearchContext(field=scope.field,role=scope.area,location=scope.location,seniority_level=scope.career_stage)
+        scope=Scope.model_validate(row['scope']);place=search_places(scope)[0]
+        context=ResearchContext(field=scope.field,role=scope.area,location=place,seniority_level=scope.career_stage)
         try:
             with research_budget(self.rows.database,row['owner'],'discovery',row['run']):
                 async with asyncio.timeout(30):found=await self.source.collect_discovery_query(context,query)
@@ -530,7 +730,9 @@ class DiscoveryEngine:
         previous=row.get('candidates') or []
         known={v['url'] for v in previous}
         fresh=[v.model_dump(mode='json') for v in found if v.url not in known]
-        await thread(self.update,row,replacement_query=None,searched=[*(row.get('searched') or []),query],
+        source_places=row.get('source_places') or {}
+        for source in candidates(fresh):source_places.setdefault(source.source_id,place)
+        await thread(self.update,row,replacement_query=None,searched=[*(row.get('searched') or []),query],source_places=source_places,
             candidates=[v.model_dump(mode='json') for v in candidates([*previous,*fresh])],stage='assess_job_listings')
         if not fresh:await thread(self.update,row,replacement_shortfall=True)
 
@@ -631,7 +833,7 @@ class DiscoveryEngine:
         selected=ranked_sources(sources,row.get('assessments') or {},row.get('evaluated') or [],row.get('listings') or [],self.settings.max_listings)
         if any(v.source_id not in (row.get('evaluated') or []) for v in selected):return 'extract_requirements'
         queries,_=self.research_queries(row)
-        if any(q not in (row.get('searched') or []) for q in queries):
+        if any(q not in (row.get('searched') or []) for q,_place in queries):
             await thread(self.update,row,followup_requested=True)
             return 'search_job_listings'
         return 'aggregate_requirements'
@@ -704,7 +906,7 @@ class DiscoveryEngine:
         raise PublicationPending
 
     def publish_target(self,row,review,summary,result,evidence,message):
-        """Publish validated guidance and complete its chat entry with bounded replay."""
+        """Save validated guidance as the current goal, replacing any other goal, with bounded replay."""
         query={'_id':row['_id'],'run':row['run'],'lease':row['lease'],'version':row['version']}
         locked=self.rows.update_one({**query,'$or':[{'publication_until':{'$exists':False}},{'publication_until':{'$lte':now()}}]},
             {'$set':{'publication_until':now()+timedelta(seconds=30)}})
@@ -717,20 +919,12 @@ class DiscoveryEngine:
                 expected_selection_version=row['publication_selection_version'])
             current=self.app.state.goal_store.current(owner).get('goal')
             own_goal=current and current.discovery and current.discovery.research_id.split(':')[0]==row['_id']
-            plan=account_type(row)
-            same_direction=own_goal and normal(current.field)==normal(review.content.field) and normal(current.discovery.selected_area)==normal(evidence.selected_area)
             if not own_goal and self.publication_selection(row)!=row['publication_selection_version']:
-                raise GoalError('The current goal changed during discovery. Review this direction again.')
-            if current and (not own_goal and not row.get('publication_approved') or plan=='free' and not same_direction):
-                changed=self.rows.update_one(query,{'$set':{'summary':summary.model_dump(),'summary_version':row['version'],
-                    'review_id':review.id,'status':'review','aggregate':result,'stage':'awaiting_goal_confirmation',
-                    'researched_at':evidence.researched_at,'error_code':None,'lease_until':now(),'updated_at':now()},
-                    '$push':{'messages':{'role':'assistant','content':message(NEEDS_CONFIRMATION)}}})
-                return bool(changed.matched_count)
+                raise GoalError('The current goal changed during discovery. Choose this direction again.')
             goal=self.app.state.review_store.goal(review,owner,key,command)
             memory=(row.get('decision') or {}).get('memory',{})
             goal.interests=memory.get('interests',[]);goal.preferences=memory.get('preferences',[])
-            self.app.state.goal_store.confirm(owner,key,command,goal,discovery_id=row['_id'],plan=None if own_goal else plan)
+            self.app.state.goal_store.confirm(owner,key,command,goal,discovery_id=row['_id'],plan=account_type(row))
             changed=self.rows.update_one(query,{'$set':{'summary':summary.model_dump(),'summary_version':row['version'],
                 'review_id':review.id,'status':'review','aggregate':result,'stage':'career_goal_updated',
                 'researched_at':evidence.researched_at,'error_code':None,'lease_until':now(),'updated_at':now()},
@@ -793,14 +987,3 @@ class DiscoveryEngine:
         tasks=[self.sweeper,*self.tasks.values()]
         for task in tasks:task.cancel()
         await asyncio.gather(*tasks,return_exceptions=True)
-
-    def sessions(self,owner,anchor,limit):
-        query={'owner':owner,'kind':'career_discovery'}
-        if anchor:
-            query['$or']=[{'updated_at':{'$lt':anchor['updated_at']}},{'updated_at':anchor['updated_at'],'_id':{'$lt':anchor['_id']}}]
-        return list(self.rows.find(query).sort([('updated_at',-1),('_id',-1)]).limit(limit))
-
-    def mark_published(self,identifier,owner,version,key):
-        self.rows.update_one({'_id':identifier,'owner':owner,'version':version},
-            {'$set':{'stage':'career_goal_updated','published_key':key,'updated_at':now()},'$inc':{'version':1},
-             '$push':{'messages':{'role':'assistant','content':'Your Career Goal has been replaced with this direction.'}}})

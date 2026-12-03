@@ -10,7 +10,7 @@ class ModelRouter:
         self.context_enabled=context is not None and getattr(getattr(context,'settings',None),'enabled',True)
 
     async def generate(self,request,operation,**kwargs):
-        adapter=self.context if request.stage in ('context_route','passage_scope','context_answer','career_guidance','research_plan','research_assess','discovery_turn','discovery_plan','discovery_summary') else self.primary
+        adapter=self.context if request.stage in ('context_route','passage_scope','context_answer','career_guidance','research_plan','research_assess','discovery_turn','discovery_directions','discovery_plan','discovery_summary') else self.primary
         if adapter is None:
             raise AIError('not_configured')
         return await adapter.generate(request,operation,**kwargs)

@@ -1,7 +1,7 @@
 """Readiness is a backend decision grounded in this chat, not a model score."""
 import pytest
 from pydantic import ValidationError
-from app.domain.discovery_readiness import grounded_understanding,missing_fields,ready_for_research,clarification_bundle,REQUIRED_FIELDS
+from app.domain.discovery_readiness import grounded_understanding,missing_fields,ready_for_research,clarification_bundle,REQUIRED_FIELDS,places,search_places,filter_places
 from app.schemas.discovery import DiscoveryAnswer,DiscoveryUnderstanding,Decision,Scope
 
 
@@ -59,19 +59,51 @@ def test_repeating_a_field_as_the_role_does_not_resolve_targeted_scope():
     assert 'role_family_or_work' in missing_fields(value.model_dump())
 
 
-def test_initial_bundle_has_six_ordered_topics_and_no_preface_or_extra_questions():
+def test_initial_bundle_has_seven_ordered_topics_and_no_preface_or_extra_questions():
     questions=clarification_bundle({})
-    assert len(questions)==6
+    assert len(questions)==7
     assert 'field' in questions[0] and 'specific role' in questions[0]
     assert questions[0].endswith('You can keep it broad.')
     assert 'interests you about' in questions[1]
     assert 'other interests' in questions[2] and 'unrelated' in questions[2]
     assert 'strongly want to avoid' in questions[3]
     assert 'career stage' in questions[4] and 'work preferences' in questions[5]
-    assert all(question.endswith('You can say unsure.') for question in questions[1:])
+    assert questions[6]=='7. Where would you like to work? You can name more than one place, or say unsure.'
+    assert all(question.endswith('You can say unsure.') for question in questions[1:6])
     assert all(question.startswith(f'{i}. ') for i,question in enumerate(questions,1))
     assert 'clarify the remaining' not in '\n'.join(questions)
-    assert 'location' not in '\n'.join(questions) and 'industry' not in '\n'.join(questions)
+    assert 'industry' not in '\n'.join(questions)
+
+
+def answered(**overrides):
+    values={name:DiscoveryAnswer(status='unsure',evidence='unsure') for name in REQUIRED_FIELDS}
+    values['field']=DiscoveryAnswer(status='known',value='Finance',evidence='Finance')
+    values['role_family_or_work']=DiscoveryAnswer(status='known',value='keep it broad',evidence='keep it broad')
+    return DiscoveryUnderstanding(**{**values,**overrides})
+
+
+def test_where_to_work_is_the_seventh_required_topic():
+    assert REQUIRED_FIELDS[-1]=='location' and len(REQUIRED_FIELDS)==8
+    value=answered(location=DiscoveryAnswer())
+    assert missing_fields(value.model_dump())==['location']
+    decision=Decision(action='SUGGEST_ROLES',scope=Scope(field='Finance',area='Finance'),reply='Directions',question=None,understanding=value)
+    assert not ready_for_research(decision)
+    assert clarification_bundle(value.model_dump())==['1. Where would you like to work? You can name more than one place, or say unsure.']
+    for status in ('unsure','skipped'):
+        decision.understanding=answered(location=DiscoveryAnswer(status=status,evidence='not sure'))
+        assert ready_for_research(decision)
+
+
+def test_several_places_are_kept_distinct_and_unsure_searches_singapore():
+    value=answered(location=DiscoveryAnswer(status='known',value='Singapore; Remote APAC;  singapore \nLondon',evidence='x'))
+    assert places(value.model_dump())==['Singapore','Remote APAC','London']
+    assert places(answered().model_dump())==[]
+    assert search_places(Scope(field='Finance',area='Finance'))==['Singapore']
+    assert filter_places(Scope(field='Finance',area='Finance'))==[]
+    legacy=Scope(field='Finance',area='Finance',location='Hong Kong')
+    assert search_places(legacy)==filter_places(legacy)==['Hong Kong']
+    several=Scope(field='Finance',area='Finance',location='Singapore; London',locations=['Singapore','London'])
+    assert search_places(several)==['Singapore','London']
 
 
 def test_removed_dictionaries_are_not_in_schema_or_accepted():
@@ -86,5 +118,8 @@ def test_removed_dictionaries_are_not_in_schema_or_accepted():
 def test_introduction_copy():
     from app.domain.discovery_conversation import INTRODUCTION
     assert 'career guidance assistant' in INTRODUCTION
-    assert 'ask questions to understand your interests and preferences' in INTRODUCTION
+    assert len(INTRODUCTION)<=600
+    assert 'ask about your interests, preferences and where you’d like to work' in INTRODUCTION
+    assert 'suggest three directions' in INTRODUCTION
+    assert 'Once you choose one, I’ll research it' in INTRODUCTION
     assert 'one focused question' not in INTRODUCTION
