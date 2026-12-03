@@ -7,6 +7,8 @@ import {JobsError,externalSearches,listApplications,readJobFilters,removeApplica
  type Application,type ApplicationStatus,type ExternalSearch,type FilterOption,type FilterOptions,type JobFilters,type JobLink,type JobType,type Posting} from '@/lib/api/jobs';
 import {loadGoal,useSection} from '@/lib/api/workspace-summary';
 import {APPLICATION_RECORDED,noteApplyVisit} from './application-check';
+import {upgradeInstead} from '@/features/career/goal-limit';
+import {allowanceUsed} from '@/lib/api/premium';
 import '@/styles/jobs.css';
 import { formatDate } from '@/lib/format';
 
@@ -55,6 +57,8 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
  const filters=useMemo(()=>applied?{...toFilters(applied.keywords,applied.choices),sort:applied.sort}:null,[applied]);
  const latest=useRef(0);
  const goal=useSection(loadGoal,token);
+ const premium=useProfile().account?.account_type==='premium';
+ const goalLimited=!premium&&goal.state.status==='ready'&&allowanceUsed(goal.state.data.goal_allowance);
  const [sites,setSites]=useState<ExternalSearch[]>([]);
 
  useEffect(()=>{
@@ -185,13 +189,13 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
     {!loading&&unavailable.length>0&&<p role="status">Some employer boards could not be read. Results may be incomplete. Search again to retry.</p>}
     {!loading&&!error&&!items.length&&<p>{filtered?'No jobs match these filters. Try removing one.':'No jobs are listed right now.'}</p>}
     <ul className="job-list" aria-label="Search results">
-     {items.map(posting=><JobCard key={posting.id} posting={posting} item={tracked.get(posting.id)} onSave={()=>save(posting)} onApply={()=>visitEmployer(posting)}/>)}
+     {items.map(posting=><JobCard key={posting.id} posting={posting} item={tracked.get(posting.id)} onSave={()=>save(posting)} onApply={()=>visitEmployer(posting)} goalLimited={goalLimited}/>)}
     </ul>
     {cursor&&!loading&&<button type="button" className="btn ghost" disabled={more} onClick={loadMore}>{more?'Loading…':'Show more jobs'}</button>}
    </div>
   </div>}
   <Tracker items={applications} onStatus={changeStatus} onRemove={remove} onSaveLink={link=>saveJobLink(token,link)} onSaved={remember} onDetails={async(item,fields)=>{try{remember(await updateApplicationDetails(token,item,fields));}catch(problem){await recover(problem);throw problem;}}}/>
-  <aside className="job-handoff"><p><strong>Found a role you like?</strong> Use its job description to set your Career Goal.</p><Link className="btn pri" href="/career-goal/job-description?new=1">Set as Career Goal<span aria-hidden="true"> ›</span></Link></aside>
+  <aside className="job-handoff"><p><strong>Found a role you like?</strong> Use its job description to set your Career Goal.</p><Link className="btn pri" href="/career-goal/job-description?new=1" onClick={upgradeInstead(goalLimited)}>Set as Career Goal<span aria-hidden="true"> ›</span></Link></aside>
  </section>;
 }
 
@@ -205,7 +209,7 @@ function CheckGroup({legend,options,names,selected,onChange}:{legend:string;opti
  </fieldset>;
 }
 
-function JobCard({posting,item,onSave,onApply}:{posting:Posting;item?:Application;onSave:()=>void;onApply:()=>void}){
+function JobCard({posting,item,onSave,onApply,goalLimited}:{posting:Posting;item?:Application;onSave:()=>void;onApply:()=>void;goalLimited:boolean}){
  const apply=httpsOnly(posting.apply_url),listing=httpsOnly(posting.listing_url);
  return <li className="job-card job-result">
   <div className="job-result-main">
@@ -221,7 +225,7 @@ function JobCard({posting,item,onSave,onApply}:{posting:Posting;item?:Applicatio
    {posting.excerpt&&<p className="job-excerpt">{posting.excerpt}</p>}
    <div className="job-card-actions">
     {item?<span className="small">{STATUSES[item.status]} in Saved jobs</span>:<button type="button" className="btn ghost" onClick={onSave}>Save job</button>}
-    {listing&&<Link className="btn ghost" href={`/career-goal/job-description?new=1&job_url=${encodeURIComponent(listing)}`}>Use as career goal</Link>}
+    {listing&&<Link className="btn ghost" href={`/career-goal/job-description?new=1&job_url=${encodeURIComponent(listing)}`} onClick={upgradeInstead(goalLimited)}>Use as career goal</Link>}
     {apply&&<a className="btn pri" href={apply} target="_blank" rel="noopener noreferrer" onClick={onApply}>Apply on employer site<span aria-hidden="true"> ↗</span><span className="cv-visually-hidden">Opens in a new tab</span></a>}
    </div>
   </div>

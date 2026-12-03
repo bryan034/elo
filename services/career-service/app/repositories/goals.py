@@ -16,7 +16,9 @@ from app.schemas.analysis import CareerGoal, mongo_document, goal_skill_groups
 from app.schemas.goals import GoalDraft
 from app.domain.goal_changes import revise, with_research
 from elo_shared.skills import MAPPING_VERSION
-from elo_shared.plans import singapore_month
+from elo_shared.plans import singapore_month, singapore_month_start
+
+FREE_MONTHLY_GOALS = 1
 
 
 class GoalError(Exception):
@@ -40,6 +42,11 @@ def discovery_cleanup(goal, discovery_id=None):
 def now():
     value = datetime.now(timezone.utc)
     return value.replace(microsecond=value.microsecond // 1000 * 1000)
+
+
+def following_month(month):
+    year, number = map(int, month.split('-'))
+    return f'{year + number // 12}-{number % 12 + 1:02d}'
 
 
 def fingerprint(data):
@@ -163,9 +170,20 @@ class GoalStore:
                 return singapore_month(goal['created_at'])
         return None
 
+    def goal_used(self, owner, state, month):
+        return (self.last_goal_month(owner, state) or '') >= month
+
     def require_new_goal(self, owner, plan, state, month):
-        if plan == 'free' and (self.last_goal_month(owner, state) or '') >= month:
+        if plan == 'free' and self.goal_used(owner, state, month):
             raise MonthlyGoalLimit()
+
+    def goal_allowance(self, owner, plan):
+        if plan != 'free':
+            return None
+        month = singapore_month(now())
+        state = self.state.find_one({'_id': owner}, {'goal_id': 1, 'last_goal_month': 1}) or {}
+        return {'monthly_limit': FREE_MONTHLY_GOALS, 'used': int(self.goal_used(owner, state, month)),
+                'resets_at': singapore_month_start(following_month(month))}
 
     def check_replacement(self, owner, plan):
         if plan == 'free':

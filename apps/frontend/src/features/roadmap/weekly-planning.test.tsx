@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RoadmapPlanner } from './roadmap-planner';
+import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
 import type { Outline, WeekPreview, Workspace } from './types';
 import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
 const api = vi.hoisted(() => vi.fn());
@@ -96,12 +97,16 @@ it('labels a partial roadmap and lists omissions before acceptance', async()=>{
  expect(screen.getByRole('button',{name:'Accept roadmap and first week'})).toBeEnabled();
 });
 function thirdWeek(): Workspace {const p=roadmap();const o=outline();return workspace({planner:planner({active:p,active_review:review(p),outline_active:{...o,weeks:[...o.weeks!,{week_start:'2030-01-21',start_date:'2030-01-21',end_date:'2030-01-27',objective:'Ship the service',expected_outcome:'It runs',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]},week_planning:{action:'plan_next',week_start:'2030-01-21',available:true,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});}
-it('shows the later week goal and when Free generation renews',async()=>{
+it('shows the later week goal and offers Premium instead of generating it',async()=>{
+ const shown=vi.fn();window.addEventListener(PREMIUM_REQUIRED_EVENT,shown);
  serve(thirdWeek());render(<RoadmapPlanner/>);
  const locked=await screen.findByRole('group',{name:/Task breakdown for the week of/});
  expect(locked).toHaveTextContent('Week goal: Ship the service');
  expect(locked).toHaveTextContent('next Singapore calendar month');
- expect(screen.queryByRole('button',{name:'Plan next week'})).toBeNull();
+ fireEvent.click(within(locked).getByRole('button',{name:'Plan next week'}));
+ window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
+ expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'roadmap'});
+ expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
 it('lets Free accounts request a later week with a monthly allowance',async()=>{
  const state=thirdWeek();
