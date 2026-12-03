@@ -30,7 +30,7 @@ failed sections get at most two corrections, valid replies reach the transcript 
 unrecoverable dependent content uses a safe partial-result message. Malformed output
 is never accepted by unwrapping it.
 
-`test_discovery_sections.py` checks all five constrained Discovery stages, targeted repair schemas, preservation of valid sibling items,
+`test_discovery_sections.py` checks all six constrained Discovery stages, targeted repair schemas, preservation of valid sibling items,
 memory/understanding updates, unsupported citations and safe action dependencies.
 Generic JSON-only compatible endpoints are rejected instead of silently dropping
 constraints. Mock tests verify transport and recovery; they do not prove enforcement

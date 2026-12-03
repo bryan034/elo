@@ -1,6 +1,7 @@
 """One-off rewrite of records saved in shapes the service no longer reads."""
 from bson import ObjectId
 from bson.codec_options import CodecOptions
+from app.domain.discovery_conversation import INTRODUCTION
 from app.repositories.question_memory import VERIFIED_EVIDENCE
 from app.schemas.opportunity import CATEGORIES, FIELDS, SUMMARY_UNAVAILABLE, CategoryResult
 
@@ -34,7 +35,9 @@ RETIRED_INTRODUCTIONS = (
     "As we talk, I’ll ask questions to understand your interests and preferences. "
     "Once we have enough context, I’ll research representative roles and suggest a skill set "
     "for your direction. Your career goal updates automatically as we refine your direction together.",
+    INTRODUCTION,
 )
+MAX_DIRECTIONS = 3
 UNANSWERED = (None, 'unanswered', 'unsure', 'skipped')
 
 
@@ -94,6 +97,13 @@ class StoredShapes:
                     {'$set': {'decision.understanding': current_understanding(old)}}).modified_count
         return changed if apply else len(rows)
 
+    def discovery_recommendations(self, apply):
+        query = {'kind': 'career_discovery', f'decision.recommendations.{MAX_DIRECTIONS}': {'$exists': True}}
+        if not apply:
+            return self.contexts.count_documents(query)
+        return self.contexts.update_many(query, [{'$set': {'decision.recommendations': {
+            '$slice': ['$decision.recommendations', MAX_DIRECTIONS]}}}]).modified_count
+
     def active_discoveries(self, apply):
         owners = self.contexts.distinct('owner', {'kind': 'career_discovery'})
         adopted = 0
@@ -152,6 +162,6 @@ class StoredShapes:
 
     def upgrade(self, apply=False):
         steps = (self.retired_goal_indexes, self.goal_storage_keys, self.review_baselines, self.discovery_introductions,
-                 self.discovery_understanding, self.active_discoveries, self.first_opportunity_reports,
+                 self.discovery_understanding, self.discovery_recommendations, self.active_discoveries, self.first_opportunity_reports,
                  self.summary_flags, self.unfinished_opportunity_jobs, self.unverified_question_results)
         return {step.__name__: step(apply) for step in steps}

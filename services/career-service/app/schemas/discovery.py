@@ -28,12 +28,20 @@ class Scope(Contract):
     specificity: Literal['field','role_area','specialisation']='field'
     career_stage: Literal['internship','entry_level','experienced','unspecified']='unspecified'
     location: Text | None=None
+    locations: list[Text] = Field(default_factory=list, max_length=5)
 
 class Suggestion(Contract):
     area: Text
     explanation: Evidence
     typical_work: Evidence
     difference: Evidence
+
+class Directions(Contract):
+    directions: list[Suggestion] = Field(max_length=3)
+
+class LocationCoverage(Contract):
+    location: Text
+    listings_analysed: int = Field(ge=0, le=30)
 
 class ConversationMemory(Contract):
     interests: list[Text] = Field(default_factory=list, max_length=6)
@@ -70,7 +78,7 @@ class Decision(Contract):
     action: Literal['ASK_CLARIFICATION','SUGGEST_ROLES','CONFIRM_AREA','START_RESEARCH','ANSWER','REFINE_SKILLS','REJECT_OUT_OF_SCOPE']
     scope: Scope | None
     question: Evidence | None
-    recommendations: list[Suggestion]=Field(default_factory=list,max_length=5)
+    recommendations: list[Suggestion]=Field(default_factory=list,max_length=3)
     reply: Evidence
     memory: ConversationMemory = Field(default_factory=ConversationMemory)
     understanding: DiscoveryUnderstanding = Field(default_factory=DiscoveryUnderstanding)
@@ -146,11 +154,17 @@ class DiscoveryMessage(Contract):
     expected_version: Version
     message: Evidence
 
-class ResearchDiscovery(Contract):
+class MoreDirections(Contract):
     expected_version: Version
-    scope: Scope
+
+class ConfirmDirection(Contract):
+    expected_version: Version
+    area: Text
+
+class RestartDiscovery(Contract):
     confirmed: Literal[True]
-    refresh: bool=False
+    goal_id: str | None = None
+    expected_selection_version: int | None = Field(default=None, ge=0)
 
 class SkillFrequency(Contract):
     name: Text
@@ -170,6 +184,8 @@ class DiscoverySession(Contract):
     status: Literal['conversation','researching','waiting','failed','review','confirmed']
     stage: str | None
     decision: Decision | None
+    directions: list[Suggestion] = Field(default_factory=list, max_length=3)
+    selected_direction: Text | None = None
     messages: list[ChatMessage] = Field(default_factory=list, max_length=1000)
     summary: MarketSummary | None = None
     scope: Scope | None
@@ -180,6 +196,7 @@ class DiscoverySession(Contract):
     listings_analysed: int = Field(ge=0,le=30)
     employers_analysed: int = Field(ge=0,le=30)
     coverage: Literal['good','limited','insufficient'] | None
+    location_coverage: list[LocationCoverage] = Field(default_factory=list, max_length=5)
     error_code: str | None
     limit_scope: Literal['user','provider'] | None
     provider: ResearchProvider

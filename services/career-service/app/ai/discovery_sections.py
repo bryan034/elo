@@ -38,6 +38,7 @@ class DiscoverySections:
                 'reply':'I could not complete part of that answer. Please tell me more about your career question.',
                 'memory':context.get('memory',{}),'understanding':context.get('understanding',{}),
                 'source_ids':[],'recommendations':[]}
+        elif stage=='discovery_directions':self.baseline={'directions':[]}
         elif stage=='discovery_plan':self.baseline={'related_roles':[],'queries':[]}
         elif stage=='discovery_assess':self.baseline={'sources':[]}
         elif stage=='discovery_extract':self.baseline={'listings':[],'question':None,'question_refs':[]}
@@ -94,6 +95,11 @@ class DiscoverySections:
         if self.stage=='discovery_turn' and name=='source_ids':
             allowed={ref for fact in self.context.get('facts',[]) for ref in fact.get('source_ids',[])}
             if any(ref not in allowed for ref in value):raise ValueError('source_reference')
+        if self.stage=='discovery_directions' and name=='directions' and len(path)==LIST_ITEM_PATH:
+            area=' '.join(value.area.casefold().split())
+            if area in {' '.join(text.casefold().split()) for text in self.context.get('excluded_areas',[])}:raise ValueError('excluded_area')
+            if any(other_path!=path and other_path[0]=='directions' and ' '.join(other.area.casefold().split())==area
+                   for other_path,other in self.values.items()):raise ValueError('duplicate_direction')
         if name in ('sources','listings') and len(path)==LIST_ITEM_PATH:
             if not 0<=value.ref<len(sources):raise ValueError('source_reference')
             if any(other_path!=path and other_path[0]==name and getattr(other,'ref',None)==value.ref

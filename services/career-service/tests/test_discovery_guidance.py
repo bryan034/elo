@@ -73,17 +73,22 @@ def test_partial_answer_survives_and_asks_one_followup(conversation):
     engine.research_values.assert_not_called()
 
 
-def test_context_accumulates_across_partial_answers_until_research_is_ready(conversation):
+DIRECTIONS=[{'area':area,'explanation':'Why this direction may fit.','typical_work':'Representative work.',
+    'difference':'How it differs from the others.'} for area in ('Equity Research','Corporate Finance','Risk Analysis')]
+
+
+def test_context_accumulates_across_partial_answers_until_three_directions_are_suggested(conversation):
     engine,row,send=conversation
+    engine.ground=AsyncMock(return_value=[{'title':'Analyst · Singapore','excerpt':'Analyse companies.'}])
+    engine.suggest_directions=AsyncMock(return_value=DIRECTIONS)
     answers=[('field','Finance','Finance'),('role_family_or_work','keep it broad','keep it broad'),
         ('interest','analysing companies','analysing companies'),('other_interests','music','music'),
         ('avoided_activities','unsure','unsure'),('career_stage','unsure','unsure'),
-        ('work_preferences','unsure','unsure')]
+        ('work_preferences','unsure','unsure'),('location','Singapore; Remote APAC','Singapore or remote across APAC')]
     for index,(field,value,message) in enumerate(answers):
         understanding=DiscoveryUnderstanding(**{field:DiscoveryAnswer(
             status='unsure' if value=='unsure' else 'known',value=None if value=='unsure' else value,evidence=message)})
         final=index==len(answers)-1
-        if final:engine.research_values.side_effect=None;engine.research_values.return_value={'status':'researching'}
         result=send(Decision(action='ASK_CLARIFICATION',scope=Scope(field='Finance',area='Finance'),
             reply='Thanks, that helps us explore your direction.',question=None,understanding=understanding),
             message,key=f'partial-{index}')
@@ -91,9 +96,34 @@ def test_context_accumulates_across_partial_answers_until_research_is_ready(conv
         assert result['decision']['understanding']['field']['value']=='Finance'
         if not final:
             assert result['status']=='conversation' and result['messages'][-1]['content'].count('?')==1
-            engine.research_values.assert_not_called()
-    assert result['status']=='researching' and result['decision']['action']=='START_RESEARCH'
-    engine.research_values.assert_called_once()
+            assert result.get('stage') is None
+            engine.suggest_directions.assert_not_called()
+    assert result['status']=='conversation' and result['stage']=='awaiting_direction'
+    assert result['decision']['action']=='SUGGEST_ROLES' and result['directions']==DIRECTIONS
+    assert result['decision']['recommendations']==DIRECTIONS
+    assert result['decision']['scope']['locations']==['Singapore','Remote APAC']
+    assert all(item['area'] in result['messages'][-1]['content'] for item in DIRECTIONS)
+    engine.ground.assert_awaited_once()
+    engine.suggest_directions.assert_awaited_once()
+    engine.research_values.assert_not_called()
+
+
+@pytest.mark.parametrize('action,area',[('START_RESEARCH','Something else'),('START_RESEARCH','Equity Research'),
+    ('CONFIRM_AREA','Something else'),('SUGGEST_ROLES','Equity Research'),('ASK_CLARIFICATION','Something else')])
+def test_messages_never_start_full_research_while_directions_await_a_choice(conversation,action,area):
+    engine,row,send=conversation
+    understanding={name:{'status':'unsure','evidence':'unsure'} for name in DiscoveryUnderstanding.model_fields}
+    understanding['field']={'status':'known','value':'Finance','evidence':'Finance'}
+    previous=Decision(action='SUGGEST_ROLES',scope=Scope(field='Finance',area='Finance'),reply='Directions',question=None,
+        understanding=understanding,recommendations=DIRECTIONS).model_dump(mode='json')
+    row.update(decision=previous,directions=deepcopy(DIRECTIONS),stage='awaiting_direction',messages=[{'role':'user','content':'unsure'},{'role':'user','content':'Finance'}])
+    engine.suggest_directions=AsyncMock(side_effect=AssertionError('Unexpected directions'))
+    result=send(Decision(action=action,scope=Scope(field='Finance',area=area),reply='Let me start researching now.',
+        question=None),'Can you research something else?')
+    engine.research_values.assert_not_called()
+    assert result['status']=='conversation' and result['stage']=='awaiting_direction' and result['directions']==DIRECTIONS
+    content=result['messages'][-1]['content']
+    assert 'Equity Research, Corporate Finance or Risk Analysis' in content and 'three more' in content
 
 
 def test_premature_research_is_replaced_with_one_question(conversation):

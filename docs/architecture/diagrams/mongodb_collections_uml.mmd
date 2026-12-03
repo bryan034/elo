@@ -227,8 +227,9 @@ class career_research_usage {
 class career_state {
     +String last_goal_month?
     +GoalDeletionReceipt goal_deletion?
-    +String active_discovery? [null when superseded by JD]
+    +String active_discovery? [the account's one discovery chat; null when superseded by JD]
     +Object discovery_cleanup? [at, keep: discoveries replaced by the latest goal activation]
+    +Object discovery_restart? [key, hash: Start over receipt]
     <<operational>>
     +String _id [Profile_UUID]
     +ObjectId goal_id?

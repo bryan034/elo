@@ -52,7 +52,8 @@ def seed(db, documents):
                                         'field': {'status': 'known', 'value': 'Data'}}}},
         {'_id': 'chat-new', 'kind': 'career_discovery', 'owner': OWNER, 'created_at': stamp - timedelta(days=1),
          'messages': [{'role': 'assistant', 'content': INTRODUCTION}], 'decision': None},
-        {'_id': 'chat-other', 'kind': 'career_discovery', 'owner': OTHER, 'created_at': stamp - timedelta(days=5), 'messages': []},
+        {'_id': 'chat-other', 'kind': 'career_discovery', 'owner': OTHER, 'created_at': stamp - timedelta(days=5), 'messages': [],
+         'decision': {'action': 'SUGGEST_ROLES', 'recommendations': [{'area': f'Area {i}'} for i in range(5)]}},
         {'_id': 'job-old', 'kind': 'opportunity_job', 'finished': False, 'requested': [],
          'categories': {'interview_intelligence': {**CategoryResult(status='completed').model_dump(mode='json'),
                                                    'findings': [{'field': 'recruitment_stages'}, {'field': 'retired_field'}]},
@@ -72,7 +73,7 @@ def seed(db, documents):
 
 
 EXPECTED = {'retired_goal_indexes': 2, 'goal_storage_keys': 1, 'review_baselines': 1, 'discovery_introductions': 2,
-            'discovery_understanding': 1, 'active_discoveries': 1, 'first_opportunity_reports': 1, 'summary_flags': 1,
+            'discovery_understanding': 1, 'discovery_recommendations': 1, 'active_discoveries': 1, 'first_opportunity_reports': 1, 'summary_flags': 1,
             'unfinished_opportunity_jobs': 1, 'unverified_question_results': 1}
 
 
@@ -99,6 +100,7 @@ def test_apply_rewrites_old_records_once_and_keeps_historical_targets(db, docume
     assert old['decision']['understanding'] == {'field': {'status': 'known', 'value': 'Data'},
         'role_family_or_work': {'status': 'known', 'value': 'keep it broad', 'evidence': 'Keep it broad'}}
     assert db.research_contexts.find_one({'_id': 'chat-new'})['messages'] == []
+    assert db.research_contexts.find_one({'_id': 'chat-other'})['decision']['recommendations'] == [{'area': f'Area {i}'} for i in range(3)]
     assert db.career_state.find_one({'_id': OWNER})['active_discovery'] == 'chat-new'
     assert db.career_state.find_one({'_id': OTHER})['active_discovery'] == 'chat-other'
 

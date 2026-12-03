@@ -1,7 +1,10 @@
 """Discovery-only, evidence-backed readiness checks; no model or network calls."""
+import re
 from app.schemas.discovery import DiscoveryAnswer,DiscoveryUnderstanding,Decision
 
-REQUIRED_FIELDS=('field','role_family_or_work','interest','other_interests','avoided_activities','career_stage','work_preferences')
+REQUIRED_FIELDS=('field','role_family_or_work','interest','other_interests','avoided_activities','career_stage','work_preferences','location')
+DEFAULT_PLACE='Singapore'
+MAX_PLACES=5
 QUESTIONS = {
     'field': 'Which field and, if possible, specific role would you like to explore? You can keep it broad.',
     'role_family_or_work': 'Is there a specific role or kind of work you want to explore within this field? You can keep it broad.',
@@ -10,6 +13,7 @@ QUESTIONS = {
     'avoided_activities': 'What activities do you strongly want to avoid? You can say unsure.',
     'career_stage': 'What career stage are you looking for: internship, starting out, or experienced? You can say unsure.',
     'work_preferences': 'What work preferences or constraints matter to you? You can say unsure.',
+    'location': 'Where would you like to work? You can name more than one place, or say unsure.',
 }
 
 
@@ -22,7 +26,7 @@ def clarification_bundle(understanding):
     lines=[]
     if 'field' in missing:lines.append(QUESTIONS['field'])
     elif 'role_family_or_work' in missing:lines.append(QUESTIONS['role_family_or_work'])
-    for name in ('interest','other_interests','avoided_activities','career_stage','work_preferences'):
+    for name in ('interest','other_interests','avoided_activities','career_stage','work_preferences','location'):
         if name in missing:lines.append(QUESTIONS[name])
     if not lines:lines=[QUESTIONS['field']]
     return [f'{i}. {question}' for i,question in enumerate(lines,1)]
@@ -77,3 +81,23 @@ def research_context(understanding):
     value=DiscoveryUnderstanding.model_validate(understanding or {})
     return {name:answer.value for name in ('role_family_or_work','interest','avoided_activities','work_preferences')
             if (answer:=getattr(value,name)).status=='known'}
+
+
+def places(understanding):
+    """Distinct places from the location answer; the model separates several places with semicolons."""
+    answer=DiscoveryUnderstanding.model_validate(understanding or {}).location
+    if answer.status!='known' or not answer.value:return []
+    distinct={}
+    for part in re.split(r'[;\n]',answer.value):
+        place=' '.join(part.split())
+        if place:distinct.setdefault(place.casefold(),place)
+    return list(distinct.values())[:MAX_PLACES]
+
+
+def search_places(scope):
+    """Places to search; legacy scopes only have the display string, and unsure means Singapore."""
+    return filter_places(scope) or [DEFAULT_PLACE]
+
+
+def filter_places(scope):
+    return list(scope.locations) or ([scope.location] if scope.location else [])
