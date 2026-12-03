@@ -8,7 +8,7 @@ from uuid import UUID
 
 from bson import ObjectId
 from pymongo import MongoClient
-from app.repositories.goals import GoalStore, now
+from app.repositories.goals import GoalStore, load_goal, now
 from app.schemas.analysis import CareerGoal
 
 
@@ -28,37 +28,32 @@ def main():
     try:
         store = GoalStore(client['elo_career'])
         stamp = now()
-        if body.get('goal_id'):
-            goal = store.goals.find_one({'_id': ObjectId(body['goal_id']), 'user_id': owner})
-            if not goal or not goal.get('role', '').startswith('Synthetic '):
-                raise ValueError('Synthetic goal was not found for this owner.')
-            goal = CareerGoal.model_validate({k: v for k, v in goal.items() if k in CareerGoal.model_fields or k == '_id'})
-        else:
-            exploration = body.get('target_type') == 'career_exploration'
-            origin = 'user_declaration' if exploration else 'employer'
-            skills = []
-            for index, skill in enumerate(body.get('skills', [])):
-                name = skill['name']
-                slug = re.sub(r'[^a-z0-9]+', '_', name.casefold()).strip('_')
-                skills.append({'skill_id': 'fixture.' + (slug or str(index)), 'name': name,
-                    'category': skill.get('category', 'synthetic'), 'priority': 'preferred' if exploration else 'required',
-                    'origin': origin, 'evidence': skill.get('evidence') or 'Synthetic personal guidance for ' + name + '.'})
-            requirements = []
-            for index, condition in enumerate(body.get('conditions', [])):
-                category = str(condition.get('category', 'qualification')).casefold()
-                if category == 'qualifications': category = 'qualification'
-                requirements.append({'requirement_id': 'fixture-condition-' + str(index), 'category': category,
-                    'description': condition['description'], 'priority': 'preferred' if exploration else 'required',
-                    'evidence': condition.get('evidence') or condition['description'], 'origin': origin})
-            goal = CareerGoal.model_validate({'_id': str(ObjectId()), 'user_id': owner, 'version': 1,
-                'created_at': stamp, 'updated_at': stamp, 'skill_mapping_version': 'synthetic-fixture-v1',
-                'target_type': 'career_exploration' if exploration else 'specific_job', 'role': body['role'],
-                'field': body.get('field', 'Synthetic field'), 'company': body.get('company'), 'skills': skills,
-                'non_skill_requirements': requirements, 'requirements_source': 'career_exploration' if exploration else 'pasted_jd',
-                'readiness': 'ready' if skills else 'pending', 'generation_version': 'synthetic-fixture-v1',
-                'generation': {'provider': 'fixture', 'model': 'fixture-model', 'prompt_version': 'synthetic-fixture-v1',
-                    'schema_version': 'analysis-v1', 'generated_at': stamp}})
-            store.persist_target(goal)
+        exploration = body.get('target_type') == 'career_exploration'
+        origin = 'user_declaration' if exploration else 'employer'
+        skills = []
+        for index, skill in enumerate(body.get('skills', [])):
+            name = skill['name']
+            slug = re.sub(r'[^a-z0-9]+', '_', name.casefold()).strip('_')
+            skills.append({'skill_id': 'fixture.' + (slug or str(index)), 'name': name,
+                'category': skill.get('category', 'synthetic'), 'priority': 'preferred' if exploration else 'required',
+                'origin': origin, 'evidence': skill.get('evidence') or 'Synthetic personal guidance for ' + name + '.'})
+        requirements = []
+        for index, condition in enumerate(body.get('conditions', [])):
+            category = str(condition.get('category', 'qualification')).casefold()
+            if category == 'qualifications': category = 'qualification'
+            requirements.append({'requirement_id': 'fixture-condition-' + str(index), 'category': category,
+                'description': condition['description'], 'priority': 'preferred' if exploration else 'required',
+                'evidence': condition.get('evidence') or condition['description'], 'origin': origin})
+        goal = CareerGoal.model_validate({'_id': str(ObjectId()), 'user_id': owner, 'version': 1,
+            'created_at': stamp, 'updated_at': stamp, 'skill_mapping_version': 'synthetic-fixture-v1',
+            'target_type': 'career_exploration' if exploration else 'specific_job', 'role': body['role'],
+            'field': body.get('field', 'Synthetic field'), 'company': body.get('company'), 'skills': skills,
+            'non_skill_requirements': requirements, 'requirements_source': 'career_exploration' if exploration else 'pasted_jd',
+            'readiness': 'ready' if skills else 'pending', 'generation_version': 'synthetic-fixture-v1',
+            'generation': {'provider': 'fixture', 'model': 'fixture-model', 'prompt_version': 'synthetic-fixture-v1',
+                'schema_version': 'analysis-v1', 'generated_at': stamp}})
+        saved, _ = store.persist_target(goal, 'sample', kind='new_target')
+        goal = load_goal(saved)
         store.state.update_one({'_id': owner}, {'$set': {'goal_id': ObjectId(goal.id),
             'dependent_results_need_review': True,
             'workspace': {'session_id': goal.id, 'kind': 'exploration' if goal.target_type == 'career_exploration' else 'jd',

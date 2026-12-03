@@ -3,7 +3,7 @@ import {expect,type Page} from '@playwright/test';
 import type {createLocalAccount} from './account-helpers';
 
 type Account=Awaited<ReturnType<typeof createLocalAccount>>;
-export type SyntheticGoal={role:string;field:string;target_type?:'specific_job'|'career_exploration';company?:string;skills:{name:string;evidence?:string}[];conditions?:{description:string;evidence?:string;category?:string}[];goal_id?:string};
+export type SyntheticGoal={role:string;field:string;target_type?:'specific_job'|'career_exploration';company?:string;skills:{name:string;evidence?:string}[];conditions?:{description:string;evidence?:string;category?:string}[]};
 export type SeededGoal={id:string;version:number;selection_version:number};
 
 export async function seedCanonicalGoal(account:Account,input:SyntheticGoal):Promise<SeededGoal>{
