@@ -2,14 +2,15 @@
 import Link from 'next/link';
 import {useId,type ReactNode} from 'react';
 import {PipAvatar} from '@/components/ui/pip-chat';
+import {upgradeInstead,useGoalLimited} from './goal-limit';
 import '@/styles/career-routes.css';
 
 export const JD_ROUTE='/career-goal/job-description';
 export const DISCOVERY_ROUTE='/career-goal/discovery';
 
-function RouteCard({href,title,text,preview,mint=false}:{href:string;title:string;text:string;preview:ReactNode;mint?:boolean}){
+function RouteCard({href,title,text,preview,mint=false,limited}:{href:string;title:string;text:string;preview:ReactNode;mint?:boolean;limited:boolean}){
  const id=useId();
- return <Link className="route-card" href={href} aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`}>
+ return <Link className="route-card" href={href} onClick={upgradeInstead(limited)} aria-labelledby={`${id}-title`} aria-describedby={`${id}-text`}>
   <span className="route-card-copy"><span id={`${id}-title`} className="route-card-title">{title}</span><span id={`${id}-text`} className="route-card-text">{text}</span></span>
   <span className={`route-card-stage${mint?' mint':''}`} aria-hidden="true">{preview}</span>
  </Link>;
@@ -27,6 +28,7 @@ const chatPreview=<span className="route-minichat">
 </span>;
 
 export function GoalChooser({replacing=false}:{replacing?:boolean}){
+ const limited=useGoalLimited();
  return <section className="page on goal-chooser" aria-labelledby="goal-chooser-title">
   {replacing&&<div className="goal-return"><Link href="/career-goal">← Back to saved goal</Link><p className="small">Your current goal stays saved until a new one replaces it.</p></div>}
   <header className="goal-chooser-head">
@@ -34,8 +36,8 @@ export function GoalChooser({replacing=false}:{replacing?:boolean}){
    <p>Your goal shapes your assessment, roadmap and job matches. Start from a real opening or work it out with Pip.</p>
   </header>
   <div className="route-cards">
-   <RouteCard href={replacing?`${JD_ROUTE}?new=1`:JD_ROUTE} title="I have a job opening in mind" text="Bring one job description. elo extracts the role and its requirements so we can measure your gap against it." preview={jdPreview}/>
-   <RouteCard href={DISCOVERY_ROUTE} mint title="I want to explore career options" text="Not sure yet? Chat with Pip about what you enjoy. We’ll narrow it to one direction together." preview={chatPreview}/>
+   <RouteCard href={replacing?`${JD_ROUTE}?new=1`:JD_ROUTE} title="I have a job opening in mind" text="Bring one job description. elo extracts the role and its requirements so we can measure your gap against it." preview={jdPreview} limited={limited}/>
+   <RouteCard href={DISCOVERY_ROUTE} mint title="I want to explore career options" text="Not sure yet? Chat with Pip about what you enjoy. We’ll narrow it to one direction together." preview={chatPreview} limited={limited}/>
   </div>
  </section>;
 }

@@ -1,7 +1,7 @@
 import { browserRequest } from './browser-request';
 import { ApiError } from './profile';
 import {careerPreview,record,validCareerResponse} from './career-response';
-import {isPremiumRequired,openPremium} from './premium';
+import {promptUpgrade,type MonthlyAllowance} from './premium';
 export type CareerPreview = { kind: 'url' | 'document'; text: string; source_name: string; source_url?: string | null; notices: string[] };
 export async function importCareer(path: 'url' | 'document', body: string | FormData, token: string, signal: AbortSignal): Promise<CareerPreview> {
  const response = await fetch(`/api/v1/career/imports/${path}`, browserRequest({
@@ -12,7 +12,7 @@ export async function importCareer(path: 'url' | 'document', body: string | Form
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', { detail: token }));
   const error = new CareerApiError(record(result)&&typeof result.detail === 'string' ? result.detail : response.status === 413 ? 'Choose a file up to 2 MiB.' : 'The preview service is unavailable. Retry or paste the description.', response.status, record(result)&&typeof result.code === 'string' ? result.code : undefined);
-  if (isPremiumRequired(error)) openPremium('career');
+  promptUpgrade(error,'career');
   throw error;
  }
  if (!careerPreview(result))
@@ -37,7 +37,7 @@ export type SavedGoal = {job_dates?:JobDate[];discovery?:DiscoveryEvidence|null;
  summary?:string|null;responsibilities?:string[];non_skill_requirements?:ReviewCondition[];
  skills:ReviewSkill[];interests:string[];preferences:string[];readiness:'pending'|'ready';
  source_review_id?:string|null;source_review_version?:number|null;requirements_need_review?:boolean; exploration_draft_id:string|null;exploration_draft_version:number|null };
-export type CurrentGoal = {skill_groups?:Record<string,string>;review_selection?:{id:string;version:number}|null;selection_version:number;goal:SavedGoal|null;dependent_results_need_review:boolean};
+export type CurrentGoal = {skill_groups?:Record<string,string>;review_selection?:{id:string;version:number}|null;selection_version:number;goal:SavedGoal|null;dependent_results_need_review:boolean;goal_allowance?:MonthlyAllowance|null};
 export type CareerContext = {cvs:{id:string;filename:string;status:string;version:number;extraction_version:string}[];cv_service_available:boolean;ai_available:boolean};
 export class CareerApiError extends ApiError {
  retryAt:number|null;
@@ -54,7 +54,7 @@ export async function careerApi<T>(path:string,token:string, options:RequestInit
   if(response.status===401)window.dispatchEvent(new CustomEvent('elo:expired',{detail:token}));
   const error=record(body)?body:{};
   const failure=new CareerApiError(typeof error.detail==='string'?error.detail:'Career Goal is unavailable. Please retry.',response.status,typeof error.code==='string'?error.code:undefined,typeof error.retry_after==='number'?error.retry_after:undefined,typeof error.operation_id==='string'?error.operation_id:undefined);
-  if(isPremiumRequired(failure))openPremium('career');
+  promptUpgrade(failure,'career');
   throw failure;
  }
  assertCareerResponse(path,body);

@@ -183,8 +183,9 @@ async def answer(draft_id: str, body: SendAnswer, request: Request, account=Depe
 
 
 @router.get('/goals/current')
-async def current(request: Request, account=Depends(owner)):
+async def current(request: Request, account=Depends(owner), account_type=Depends(plan)):
     current=await run_in_threadpool(store(request).current,account)
+    current['goal_allowance']=await run_in_threadpool(store(request).goal_allowance,account,account_type)
     if current['goal']:
         goal=current['goal'];research_store=request.app.state.research_store
         record=await run_in_threadpool(research_store.read,account,goal.id,current=True,goal_version=goal.version) if research_store else None

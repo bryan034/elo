@@ -57,9 +57,10 @@ export async function openCvReviewTools(page: Page) {
     await page.getByRole('button', {name:review === 'manual' ? 'Back to Skills Profile' : 'Save and review later', exact:true}).click();
   }
   const uploadNew = page.getByRole('button', {name:'Upload new CV', exact:true});
-  await expect(uploadNew.or(page.getByLabel('CV document', {exact:true})).first()).toBeVisible();
+  const chooser = page.getByLabel('CV document', {exact:true}).or(page.getByRole('button', {name:'Choose CV file', exact:true}));
+  await expect(uploadNew.or(chooser).first()).toBeVisible();
   if (await uploadNew.count()) await uploadNew.click();
-  await expect(page.getByLabel('CV document', {exact:true})).toBeVisible();
+  await expect(chooser.first()).toBeVisible();
   if(await page.locator('.cv-pick').count())await openCvPanel(page);
   await expect(page.getByText('Loading saved CVs…', {exact: true})).toHaveCount(0);
   const tools=page.getByRole('button',{name:'Review details and corrections',exact:true});
