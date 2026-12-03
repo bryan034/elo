@@ -129,12 +129,25 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect.poll(tip).not.toEqual(before);
  await capture(page,'interview-story');
 
+ const tipDistance=async(atBottom:boolean)=>vine.evaluate((svg,atBottom)=>{
+  const {top,height}=svg.getBoundingClientRect();
+  const tip=svg.querySelector('[data-vine-tip]');
+  const match=tip?.getAttribute('transform')?.match(/ ([\d.]+)\)$/);
+  const expectedLength=atBottom?height:innerHeight-top;
+  return match?Math.abs(Number(match[1])-expectedLength):Infinity;
+ },atBottom);
+ for(const width of [390,1280]){
+  await page.setViewportSize({width,height:900});
+  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+  await expect.poll(()=>tipDistance(true)).toBeLessThan(1);
+ }
+
  await page.getByRole('region',{name:'4. How it felt'}).getByRole('link',{name:'Source 6: Interview report 7'}).click();
  await expect(page.locator('#interview-src-6')).toHaveClass(/is-flash/);
  await expect(page.locator('#interview-src-6 a')).toBeFocused();
  await citationsResolve(page,'interview',[0,1,2,4,5,6].map(index=>interviewResearchSources[index].title!));
  await page.evaluate(()=>scrollTo(0,0));
- await expect.poll(tip).toEqual(before);
+ await expect.poll(()=>tipDistance(false)).toBeLessThan(1);
 
  await expect(page.getByRole('button',{name:/Refresh research|Research opportunity/})).toHaveCount(0);
  await page.reload();

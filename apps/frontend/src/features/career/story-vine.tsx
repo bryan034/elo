@@ -25,7 +25,7 @@ const frontRibbons = [...backRibbons, ...highlights];
 function helixAt(y: number) {
   const phase = y * 2 * Math.PI / period - Math.PI / 2;
   const depth = Math.cos(phase);
-  return {x: center + amplitude * Math.sin(phase), y, depth, width: 7 + 1.5 * depth};
+  return {x: center + amplitude * Math.sin(phase), y, depth, width: 11 + 2 * depth};
 }
 
 type StemPoint = ReturnType<typeof helixAt>;
@@ -123,7 +123,7 @@ export function StoryVine({container}: {container: RefObject<HTMLElement | null>
       frame = window.requestAnimationFrame(() => {
         frame = null;
         const {top, height} = element.getBoundingClientRect();
-        const length = Math.max(0, Math.min(height, window.innerHeight * 0.45 - top));
+        const length = Math.max(0, Math.min(height, window.innerHeight - top));
         const reducedMotion = motion.matches;
         setDrawing(current => current.height === height && current.length === length && current.reducedMotion === reducedMotion
           ? current
