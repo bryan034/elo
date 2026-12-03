@@ -3,6 +3,7 @@ import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {ResumePreview} from './resume-preview';
 import {cvApi} from '@/lib/api/cv';
+import {PREMIUM_REQUIRED_EVENT} from '@/lib/api/premium';
 import {billingRedirect} from '@/lib/api/billing';
 import {emptySkillList,policy,savedCv,emptyDeclarations,clarificationState} from '../../../tests/fixtures/cv';
 import careerWorkspace from '../../../tests/fixtures/career-workspace.json';
@@ -123,11 +124,14 @@ it('shows the free monthly upload allowance with its meter and reset month',asyn
  expect(screen.getByText('Drag a PDF or DOCX here')).toBeVisible();
 });
 
-it('disables uploading once this month’s free upload is used',async()=>{
+it('shows the Premium dialog instead of uploading once this month’s free upload is used',async()=>{
  vi.mocked(cvApi.policy).mockResolvedValue({...policy,upload_allowance:{monthly_limit:1,used:1,resets_at:resetsNextJanuary}});
+ const shown=vi.fn();window.addEventListener(PREMIUM_REQUIRED_EVENT,shown);
  render(<ResumePreview/>);
- const input=await screen.findByLabelText('CV document');
- expect(input).toBeDisabled();
+ const choose=await screen.findByRole('button',{name:'Choose CV file'});
+ expect(screen.queryByLabelText('CV document')).toBeNull();
+ fireEvent.click(choose);
+ expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'cv'});
  expect(screen.getByText('Next upload available 1 Jan')).toBeVisible();
  expect(screen.getByText('You’ve used this month’s free upload')).toBeVisible();
  expect(screen.getByText(/1 of 1 used · resets 1 Jan\./)).toBeVisible();
@@ -135,6 +139,8 @@ it('disables uploading once this month’s free upload is used',async()=>{
  expect(screen.queryByRole('button',{name:'Analyse CV'})).toBeNull();
  fireEvent.drop(screen.getByText('Next upload available 1 Jan').parentElement!,{dataTransfer:{files:[new File(['synthetic'],'cv.pdf')]}});
  expect(screen.queryByText('cv.pdf')).toBeNull();
+ expect(shown).toHaveBeenCalledTimes(2);
+ window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
  expect(cvApi.upload).not.toHaveBeenCalled();
 });
 

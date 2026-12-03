@@ -2,7 +2,7 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {careerApi,importCareer} from './career';
 import {cvApi} from './cv';
 import {roadmapApi} from './roadmap';
-import {PREMIUM_REQUIRED_EVENT} from './premium';
+import {PREMIUM_REQUIRED_EVENT,allowanceUsed} from './premium';
 import {errorText} from '@/lib/errors';
 afterEach(()=>vi.unstubAllGlobals());
 function respond(value:unknown,status:number){vi.stubGlobal('fetch',vi.fn().mockImplementation(async()=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}})));}
@@ -27,4 +27,26 @@ it.each(calls)('does not announce premium for other %s failures',async(_feature,
  respond({detail:'Payment details are not used here.'},402);await call().catch(()=>null);
  respond({detail:'Conflict',code:'premium_required'},409);await call().catch(()=>null);
  expect(heard).not.toHaveBeenCalled();stop();
+});
+const allowances:[string,string,()=>Promise<unknown>][]=[
+ ['career','career_monthly_allowance',()=>careerApi('/workspace/jd','token',{method:'POST',body:'{}'})],
+ ['career','career_monthly_allowance',()=>importCareer('url',JSON.stringify({url:'https://example.test/job'}),'token',new AbortController().signal)],
+ ['cv','cv_monthly_allowance',()=>cvApi.upload(new FormData(),'token',new AbortController().signal)],
+ ['roadmap','roadmap_monthly_allowance',()=>roadmapApi('/planner/weeks/generate','token',{week_start:'2030-01-21'})],
+];
+it.each(allowances)('announces a used %s monthly allowance and still rejects with its status and code',async(feature,code,call)=>{
+ respond({detail:'Try again next month.',code},429);const {heard,stop}=listen();
+ const failure=await call().catch(error=>error);
+ expect(failure).toMatchObject({status:429,code});
+ expect(heard).toHaveBeenCalledTimes(1);expect(heard.mock.calls[0][0].detail).toEqual({feature});stop();
+});
+it.each(allowances)('does not announce premium for other %s rate limits',async(_feature,_code,call)=>{
+ const {heard,stop}=listen();
+ respond({detail:'Slow down.',code:'rate_limited'},429);await call().catch(()=>null);
+ expect(heard).not.toHaveBeenCalled();stop();
+});
+it('treats an allowance as used once it reaches the monthly limit',()=>{
+ expect(allowanceUsed({monthly_limit:1,used:1,resets_at:'2030-02-01T00:00:00+08:00'})).toBe(true);
+ expect(allowanceUsed({monthly_limit:1,used:0,resets_at:'2030-02-01T00:00:00+08:00'})).toBe(false);
+ expect(allowanceUsed(null)).toBe(false);
 });

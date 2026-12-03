@@ -9,6 +9,8 @@ import {careerApi,deleteCareerGoal,refreshWorkspace,type CareerWorkspace,type Re
 import {useCareerSession} from './career-session';
 import {CareerGoal,pendingExtraction} from './career-goal';
 import {GoalChooser,JD_ROUTE} from './goal-chooser';
+import {useGoalLimited} from './goal-limit';
+import {openPremium} from '@/lib/api/premium';
 import {OpportunityIntelligence} from './opportunity-intelligence';
 import {sourceLink} from './source-links';
 import {OTHER_SKILLS,groupSkills,type SkillGroupMap} from '@/lib/skill-groups';
@@ -226,7 +228,7 @@ function PriorityRing({skills}:{skills:ReviewSkill[]}){
 const dateKinds:Record<string,string>={application_deadline:'Apply by',interview:'Interview',job_start:'Starts'};
 const tabs:{view:GoalView;href:string;label:string}[]=[{view:'skills',href:'/career-goal',label:'Skills needed'},{view:'interview',href:'/career-goal/interview',label:'Interview preparation'},{view:'role',href:'/career-goal/role',label:'About the role'}];
 export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=onReload,view='skills'}:{workspace:CareerWorkspace;loadError?:string;onReload:()=>void;onDeleted?:()=>void;view?:GoalView}){
- const {token,account}=useProfile(),router=useRouter(),session=useCareerSession();
+ const {token,account}=useProfile(),router=useRouter(),session=useCareerSession(),goalLimited=useGoalLimited();
  const [deleting,setDeleting]=useState(false),[deleteError,setDeleteError]=useState('');
  const deletionKey=useRef<string>(null);
  const [talking,setTalking]=useState<{key:string;mode:'talk'|'build'}|null>(null);
@@ -285,7 +287,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
     <div className="ws-eyebrow">Working towards</div>
     <h1>{goal.role}</h1>
     {(facts.length>0||lateRoadmap)&&<ul className="ws-meta">{facts.map(fact=><li key={fact} className="ws-chip">{fact}</li>)}{lateRoadmap&&<li><Link className="ws-chip warn" href="/roadmap">Your roadmap ends {formatDayMonthYear(lateRoadmap)}. Match the dates</Link></li>}</ul>}
-    <div className="ws-actions"><Link className="ws-btn ghost" href="/career-goal/chat?refine=1">Refine goal</Link><button type="button" className="ws-btn ghost" onClick={()=>{session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button><button type="button" className="ws-btn ghost" disabled={deleting} onClick={()=>void removeGoal()}>Delete goal</button></div>
+    <div className="ws-actions"><Link className="ws-btn ghost" href="/career-goal/chat?refine=1">Refine goal</Link><button type="button" className="ws-btn ghost" onClick={()=>{if(goalLimited){openPremium('career');return;}session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button><button type="button" className="ws-btn ghost" disabled={deleting} onClick={()=>void removeGoal()}>Delete goal</button></div>
    </div>
    {view==='skills'&&<PriorityRing skills={goal.skills}/>}
   </section>
