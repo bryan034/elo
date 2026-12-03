@@ -90,7 +90,6 @@ skill_name must be one of the item's skill_names (or its title for a skill item)
 class Extractor:
     def __init__(self):
         self.model = os.getenv('CV_LLM_MODEL', '')
-        self.effort = effort_parameter(reasoning_effort('CV_LLM_REASONING_EFFORT'))
         self.response_mode = os.getenv('CV_LLM_RESPONSE_MODE', 'json_schema')
         if self.response_mode not in ('json_schema', 'json_object'):
             raise RuntimeError('CV_LLM_RESPONSE_MODE must be json_schema or json_object.')
@@ -99,6 +98,10 @@ class Extractor:
         development_http = os.getenv('APP_ENV') == 'development' and os.getenv('CV_LLM_ALLOW_HTTP') == 'true' and parsed.scheme == 'http'
         if (parsed.scheme != 'https' and not development_http) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise RuntimeError('CV_LLM_BASE_URL must be an HTTPS provider URL without credentials, query or fragment.')
+        effort = reasoning_effort('CV_LLM_REASONING_EFFORT')
+        self.model_parameters = effort_parameter(effort)
+        if parsed.hostname != 'api.openai.com' or effort == 'none' or (effort is None and not self.model.startswith('gpt-6')):
+            self.model_parameters['temperature'] = 0
         self.api_key = resolve_model_api_key(self.base_url, os.getenv('CV_LLM_API_KEY', ''))
 
     @property
@@ -124,7 +127,7 @@ class Extractor:
             "When uncertain, do not approve. Return only the JSON object {\"supported\":[indexes of supported summaries]}; "
             "use the supplied zero-based indexes, once each, and no other fields.")
         ids = {ref['block_id'] for ref in refs}
-        payload = {'model': self.model, 'temperature': 0, **self.effort,
+        payload = {'model': self.model, **self.model_parameters,
             'response_format': ({'type': 'json_schema', 'json_schema': {'name': 'cv_evidence_support', 'strict': True, 'schema': schema}}
                 if self.response_mode == 'json_schema' else {'type': 'json_object'}),
             'messages': [{'role': 'system', 'content': prompt}, {'role': 'user', 'content': json.dumps({
@@ -147,7 +150,7 @@ class Extractor:
         decoding_schema = extraction_schema()
         response_format = ({'type': 'json_schema', 'json_schema': {'name': 'cv_extraction', 'strict': True, 'schema': decoding_schema}}
                            if self.response_mode == 'json_schema' else {'type': 'json_object'})
-        payload = {'model': self.model, 'temperature': 0, **self.effort,
+        payload = {'model': self.model, **self.model_parameters,
                    'response_format': response_format,
                    'messages': [{'role': 'system', 'content': SYSTEM + json.dumps(EXAMPLE) + ('\nSchema: ' + json.dumps(extraction_schema()) if schema_in_prompt else '') + (REPAIR_INSTRUCTIONS if repair else '') + (PREVIOUS_FAILURE_INSTRUCTIONS if previous_failure else '')},
                                 {'role': 'user', 'content': json.dumps({'source_blocks': blocks, **(repair or {}),

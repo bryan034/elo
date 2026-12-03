@@ -1,0 +1,8 @@
+services:
+  career-service:
+    command: [uvicorn, 'opportunity_fixture:create_app_for_research_fixture', --factory, --host, '0.0.0.0', --port, '8000', --reload, --reload-dir, /service/app, --reload-dir, /fixture, --reload-delay, '0.5', --no-access-log]
+    environment:
+      APP_ENV: development
+      ELO_SYNTHETIC_TEST_FIXTURES: '1'
+      PYTHONPATH: /fixture:/service
+    volumes: [../testing/opportunity_fixture.py:/fixture/opportunity_fixture.py:ro]

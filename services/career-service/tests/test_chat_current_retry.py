@@ -19,6 +19,7 @@ from app.workflows.chat import focused_chat, edit_goal
 from app.workflows.context_chat import semantic_chat
 from app.workflows.goal_summary import summarize
 from app.workflows.operations import Operations
+from tests.web_search import cited, response
 
 
 @pytest.mark.parametrize('workflow',['semantic','focused','edit','summary'])
@@ -106,19 +107,19 @@ def test_public_research_quota_rechecks_current_workspace(monkeypatch,outcome):
             searches.append(request)
             if outcome!='unchanged' or len(searches)<4:
                 return httpx.Response(429,headers={'Retry-After':'3600' if outcome in ('revision','session') else '7'})
-            return httpx.Response(200,json={'choices':[{'message':{'annotations':[{'type':'url_citation','url_citation':{
-                'url':'https://example.test/job','title':'Analyst internship','content':'The internship is in Singapore.'}}]}}]})
+            text='- The internship is in Singapore ([example.test](https://example.test/job)).'
+            return httpx.Response(200,json=response(text,cited(text,{'https://example.test/job':'Analyst internship'})))
         async def pause(seconds):
             waits.append(seconds)
-            assert job.status=='waiting_quota' and job.provider=='openrouter'
-            assert quota_reason.get()=={'provider':'openrouter','limit_scope':'provider'}
+            assert job.status=='waiting_quota' and job.provider=='openai'
+            assert quota_reason.get()=={'provider':'openai','limit_scope':'provider'}
             if outcome=='revision':current['version']=2
             if outcome=='session':current['session']='replacement'
         monkeypatch.setattr('app.workflows.goal_question.asyncio',NS(sleep=pause))
         async with httpx.AsyncClient(transport=httpx.MockTransport(model_response)) as model_client, httpx.AsyncClient(transport=httpx.MockTransport(search_response)) as search_client:
             ai=AIAdapter(AISettings(enabled=True,model='fixture',api_key='fixture'),model_client)
             request=NS(app=NS(state=NS(workspace_store=repo,research_store=NS(),ai=ai,
-                research_client=SourceAPIs(search_client,openrouter_key='fixture',search_model='fixture'))))
+                research_client=SourceAPIs(search_client,api_key='fixture',search_model='fixture'))))
             body=NS(session_id='session',expected_version=1,message='Research the location.',conversation=[])
             async def execute():
                 try:return await semantic_chat(request,'owner',row,body)
@@ -131,7 +132,7 @@ def test_public_research_quota_rechecks_current_workspace(monkeypatch,outcome):
                 assert len(model_calls)==len(searches)==1 and waits==[5]
             else:
                 assert len(searches)==4 and waits==[5,2]*3 and sum(waits)==21
-                assert len({json.loads(request.content)['messages'][1]['content'] for request in searches})==1
+                assert len({json.loads(request.content)['input'] for request in searches})==1
                 if outcome=='unchanged':
                     assert len(model_calls)==3
                     assert 'https://example.test/job' in jobs.read('owner',job.id)['result'].reply

@@ -1,7 +1,7 @@
 # Conversational Career Discovery
 
 Current provider configuration: all model stages use the configured HTTPS
-OpenAI-compatible Career model. Discovery retrieves public evidence through OpenRouter native web search.
+OpenAI-compatible Career model. Discovery retrieves public evidence through OpenAI's native web search.
 
 
 Career discovery is a career guidance conversation that can create a researched
@@ -209,7 +209,7 @@ direction. Synthesis checks the conversation version and recomputes if new answe
 arrive before publication. Research progress never overwrites user messages/memory.
 The output publishes the validated goal automatically; readiness and the separate CV-context acknowledgement remain independent.
 
-The model plans related titles and searches. OpenRouter returns up to five cited
+The model plans related titles and searches. Career keeps up to five cited
 sources per query. Discovery runs at most four initial queries and two targeted
 follow-ups, with two requests at a time. Queries retain the selected field, area,
 and available location and stage. The model checks each returned source for
@@ -226,7 +226,7 @@ quote/name equality. The model may paraphrase cited evidence faithfully, preserv
 negations, required/preferred wording, conditions and alternatives. Semantic fidelity
 is model-interpreted, not independently proven by Python string checks.
 
-Employer names require verified source metadata. OpenRouter search citations
+Employer names require verified source metadata. Web search citations
 do not populate the employer field, so employer coverage can be unknown. The model
 cannot supply employer names. The selected sample is bounded by
 `DISCOVERY_MAX_LISTINGS`.
@@ -363,7 +363,7 @@ feature does not implement them.
 
 ## Configuration
 
-Use `AI_ENABLED=true`, a configured Career model, an OpenRouter key and search
+Use `AI_ENABLED=true`, a configured Career model, an OpenAI research key and search
 model, and Career MongoDB. Enable research with `OPPORTUNITY_ENABLED`. Compose
 passes these optional Discovery settings:
 
@@ -385,7 +385,7 @@ passes these optional Discovery settings:
 
 When `AI_CONTEXT_TOKENS` is set, Career estimates model input and leaves a safety margin. It rejects oversized evidence rather than cutting it. The provider controls Discovery model output limits.
 
-Model context limits depend on the configured [OpenRouter model](https://openrouter.ai/models).
+Model context limits depend on the configured model.
 Configured account access still needs live verification; synthetic tests do not prove billing/plan access.
 
 ## Provider waits and research reliability

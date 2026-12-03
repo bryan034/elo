@@ -31,10 +31,15 @@ def test_default_configuration_constrains_every_downstream_stage(monkeypatch,sta
 
 
 @pytest.mark.parametrize('parameter',['max_tokens','max_completion_tokens'])
-def test_sdk_model_switch_preserves_request_shape_and_does_not_own_http_client(monkeypatch,parameter):
+@pytest.mark.parametrize('base,model,effort',[
+    ('https://compatible.example.test/v1','synthetic-other-model',None),
+    ('https://api.openai.com/v1','gpt-6-luna','none'),
+])
+def test_sdk_model_switch_preserves_request_shape_and_does_not_own_http_client(monkeypatch,parameter,base,model,effort):
     monkeypatch.setenv('CAREER_LLM_API_KEY','synthetic-key')
-    monkeypatch.setenv('CAREER_LLM_BASE_URL','https://compatible.example.test/v1')
-    monkeypatch.setenv('CAREER_LLM_MODEL','synthetic-other-model')
+    monkeypatch.setenv('CAREER_LLM_BASE_URL',base)
+    monkeypatch.setenv('CAREER_LLM_MODEL',model)
+    if effort is not None:monkeypatch.setenv('CAREER_LLM_REASONING_EFFORT',effort)
     monkeypatch.setenv('CAREER_LLM_TOKEN_PARAMETER',parameter)
     monkeypatch.setenv('AI_MAX_OUTPUT_TOKENS','8192')
     async def run():
@@ -47,8 +52,9 @@ def test_sdk_model_switch_preserves_request_shape_and_does_not_own_http_client(m
             assert isinstance(adapter.sdk,AsyncOpenAI) and adapter.sdk.max_retries==0
             await adapter.generate(AIInput(stage='career_guidance',context='{}',conversation=[{'role':'user','content':'Hello'}]),Operation('synthetic','1','career_guidance'),current_revision=lambda:'1')
             payload=json.loads(calls[0].content)
-            assert payload['model']=='synthetic-other-model' and parameter not in payload
-            assert str(calls[0].url)=='https://compatible.example.test/v1/chat/completions'
+            assert payload['model']==model and parameter not in payload
+            assert payload.get('reasoning_effort')==effort
+            assert str(calls[0].url)==base+'/chat/completions'
             await adapter.sdk.close()
             assert not http.is_closed
     asyncio.run(run())

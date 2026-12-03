@@ -1,4 +1,4 @@
-"""Bounded public web search through OpenRouter."""
+"""Bounded public web search through OpenAI's native web search tool."""
 import asyncio
 import hashlib
 import html
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 import httpx
 from pydantic import SecretStr, ValidationError
-from elo_shared.model_sdk import completion_response, model_client, resolve_model_api_key
+from elo_shared.model_sdk import completion_response, model_client, reasoning_effort
 from starlette.concurrency import run_in_threadpool
 from app.repositories.research_budget import active_budget, SEARCH_TOKENS, ResearchLimit
 from app.ai.usage import input_tokens
@@ -100,8 +100,9 @@ class SourceRateLimit(GoalError):
         super().__init__('Research API rate limit reached (HTTP 429). Wait before retrying interview research.',503)
 
 
-OPENROUTER_BASE_URL='https://openrouter.ai/api/v1'
-NATIVE_SEARCH_MODEL='openai/gpt-6-luna'
+MODEL_ID=re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,99}')
+OPENAI_BASE_URL='https://api.openai.com/v1'
+NATIVE_SEARCH_MODEL='gpt-6-luna'
 SEARCH_RESPONSE_BYTES=256*1024
 MAX_SEARCH_TIMEOUT_SECONDS=20
 SUMMARY_LABEL='Search model summary of this page, not a quote: '
@@ -112,7 +113,7 @@ SEARCH_PROMPT=('You are a public web research tool. Use the web search tool to s
 
 
 class SearchBackendError(GoalError):
-    """An OpenRouter search failure."""
+    """A web search failure."""
     def __init__(self,reason,message,retry_after=None):
         self.reason=reason;self.retry_after=retry_after
         super().__init__(message,503)
@@ -142,11 +143,41 @@ class CitedLine:
 
 def search_choice(payload):
     if not isinstance(payload,dict) or payload.get('error'):
-        raise SearchBackendError('invalid_response','OpenRouter search returned an error instead of research results.')
+        raise SearchBackendError('invalid_response','Web search returned an error instead of research results.')
     choices=payload.get('choices')
     if not isinstance(choices,list) or len(choices)!=1 or not isinstance(choices[0],dict) or not isinstance(choices[0].get('message'),dict):
-        raise SearchBackendError('invalid_response','OpenRouter search returned an unreadable response.')
+        raise SearchBackendError('invalid_response','Web search returned an unreadable response.')
     return choices[0]
+
+
+def response_usage(usage):
+    if not isinstance(usage,dict):return None
+    mapped={'prompt_tokens':usage.get('input_tokens'),'completion_tokens':usage.get('output_tokens'),'total_tokens':usage.get('total_tokens')}
+    for source,target,key in (('input_tokens_details','prompt_tokens_details','cached_tokens'),('output_tokens_details','completion_tokens_details','reasoning_tokens')):
+        if isinstance(usage.get(source),dict):mapped[target]={key:usage[source].get(key)}
+    return mapped
+
+
+def completion_shape(payload):
+    """Fold a Responses API result into one chat-style choice: joined output text and re-offset url_citation annotations."""
+    if not isinstance(payload,dict) or payload.get('error'):
+        raise SearchBackendError('invalid_response','Web search returned an error instead of research results.')
+    output=payload.get('output')
+    if not isinstance(output,list):raise SearchBackendError('invalid_response','Web search returned an unreadable response.')
+    text='';annotations=[]
+    for item in output:
+        if not isinstance(item,dict) or item.get('type')!='message' or not isinstance(item.get('content'),list):continue
+        for part in item['content']:
+            if not isinstance(part,dict) or part.get('type')!='output_text' or not isinstance(part.get('text'),str):continue
+            if text:text+='\n'
+            offset=len(text)
+            for note in part.get('annotations') if isinstance(part.get('annotations'),list) else []:
+                if not isinstance(note,dict):continue
+                shifted={**note,**{key:note[key]+offset for key in ('start_index','end_index') if type(note.get(key)) is int}}
+                annotations.append(shifted)
+            text+=part['text']
+    finish='length' if payload.get('status')=='incomplete' else 'stop'
+    return {'choices':[{'finish_reason':finish,'message':{'content':text,'annotations':annotations}}]}
 
 
 def answer_text(message):
@@ -159,10 +190,9 @@ def url_citations(message):
     found=[]
     for item in annotations[:60]:
         if not isinstance(item,dict) or item.get('type')!='url_citation':continue
-        citation=item.get('url_citation') if isinstance(item.get('url_citation'),dict) else item
-        url=citation.get('url')
+        url=item.get('url')
         if not isinstance(url,str) or not url.startswith(('https://','http://')):continue
-        found.append((url,citation.get('title') if isinstance(citation.get('title'),str) else None,citation))
+        found.append((url,item.get('title') if isinstance(item.get('title'),str) else None,item))
     return found
 
 
@@ -184,35 +214,34 @@ def citation_results(payload):
     message=search_choice(payload)['message'];text=answer_text(message)
     groups={}
     for url,title,citation in url_citations(message):
-        content=citation.get('content')
-        if isinstance(content,str) and content.strip() and not error_excerpt(content):snippets=[content]
-        else:
-            line=cited_line(text,citation.get('start_index'),citation.get('end_index'))
-            snippets=[SUMMARY_LABEL+line] if line and not error_excerpt(line) else []
-        if not snippets:continue
+        line=cited_line(text,citation.get('start_index'),citation.get('end_index'))
+        if not line or error_excerpt(line):continue
+        snippet=SUMMARY_LABEL+line
         group=groups.setdefault(url,{'url':url,'title':title,'extra_snippets':[]})
         group['title']=group['title'] or title
-        group['extra_snippets'].extend(s for s in snippets if s not in group['extra_snippets'])
+        if snippet not in group['extra_snippets']:group['extra_snippets'].append(snippet)
     return list(groups.values())
 
 
-def openrouter_search_key():
-    """Career's own key only when Career's model endpoint is OpenRouter; else the shared key."""
-    base=(os.getenv('CAREER_LLM_BASE_URL','').strip() or OPENROUTER_BASE_URL).rstrip('/')
-    career_key=os.getenv('CAREER_LLM_API_KEY','').strip() if base==OPENROUTER_BASE_URL else ''
-    return resolve_model_api_key(OPENROUTER_BASE_URL,career_key)
+def research_api_key():
+    """The research key, else Career's model key when Career's model endpoint is OpenAI."""
+    key=os.getenv('CAREER_RESEARCH_API_KEY','').strip()
+    if key:return key
+    base=os.getenv('CAREER_LLM_BASE_URL','').strip().rstrip('/')
+    return os.getenv('CAREER_LLM_API_KEY','').strip() if base==OPENAI_BASE_URL else ''
 
 
 class SourceAPIs:
-    provider='openrouter'
+    provider='openai'
 
-    def __init__(self,client,*,metered=False,max_urls=None,openrouter_key='',search_model='',max_tool_calls=3,search_timeout=15):
+    def __init__(self,client,*,metered=False,max_urls=None,api_key='',search_model='',max_tool_calls=3,search_timeout=15,effort='none'):
         self.client=client
         self.metered,self.max_urls=metered,max_urls
-        self.openrouter_key,self.search_model=openrouter_key,search_model
+        self.api_key,self.search_model=api_key,search_model
         self.max_tool_calls=max_tool_calls
         self.search_timeout=min(search_timeout,MAX_SEARCH_TIMEOUT_SECONDS)
         self.sdk=None
+        self.effort=effort
 
     @classmethod
     def from_environment(cls,client):
@@ -224,25 +253,26 @@ class SourceAPIs:
             if value is None or not low<=value<=high:raise ValueError(f'Invalid {name}. Use a whole number from {low} to {high}, or leave it blank.')
             return value
         model=os.getenv('CAREER_RESEARCH_MODEL','').strip() or NATIVE_SEARCH_MODEL
-        if model!=NATIVE_SEARCH_MODEL:
-            raise ValueError(f'CAREER_RESEARCH_MODEL must be {NATIVE_SEARCH_MODEL} or blank for native web search.')
+        if not MODEL_ID.fullmatch(model):
+            raise ValueError(f'CAREER_RESEARCH_MODEL must be an OpenAI model ID without a provider prefix, such as {NATIVE_SEARCH_MODEL}, or blank.')
         return cls(client,metered=True,max_urls=setting('CAREER_RESEARCH_MAX_URLS_PER_SEARCH',1,MAX_URLS_LIMIT),
-            openrouter_key=openrouter_search_key(),search_model=model,
+            api_key=research_api_key(),search_model=model,
             max_tool_calls=setting('CAREER_RESEARCH_MAX_TOOL_CALLS',1,10,3),
-            search_timeout=setting('CAREER_RESEARCH_TIMEOUT_SECONDS',5,MAX_SEARCH_TIMEOUT_SECONDS,15))
+            search_timeout=setting('CAREER_RESEARCH_TIMEOUT_SECONDS',5,MAX_SEARCH_TIMEOUT_SECONDS,15),
+            effort=reasoning_effort('CAREER_RESEARCH_REASONING_EFFORT') or 'none')
 
     @property
     def cache_policy(self):
-        return 'public-interview-openrouter-native-v3:'+self.search_model
+        return f'public-interview-openai-native-v1:{self.search_model}:{self.effort}'
 
     @property
     def configured(self):
-        return bool(self.openrouter_key.strip() and self.search_model.strip())
+        return bool(self.api_key.strip() and self.search_model.strip())
 
     async def search(self,query,**kwargs):
-        if not self.configured:raise GoalError('Configure OPENROUTER_API_KEY, recreate the career-service container and retry.',503)
+        if not self.configured:raise GoalError('Configure CAREER_RESEARCH_API_KEY, recreate the career-service container and retry.',503)
         try:
-            return await self.openrouter_search(query,**self.bounded(kwargs))
+            return await self.web_search(query,**self.bounded(kwargs))
         except SearchBackendError as error:
             if error.reason=='rate_limited':raise SourceRateLimit(error.retry_after,self.provider) from None
             raise
@@ -276,56 +306,50 @@ class SourceAPIs:
         if self.max_urls is not None:kwargs={**kwargs,'max_sources':min(kwargs.get('max_sources',6),self.max_urls)}
         return kwargs
 
-    def search_payload(self,system,user,country,*,max_tool_calls,max_results=None):
-        parameters={'engine':'native'}
-        if max_results is not None:parameters['max_results']=max_results
-        if country=='SG':parameters['user_location']={'type':'approximate','country':'SG','timezone':'Asia/Singapore'}
-        return {'model':self.search_model,
-            'messages':[{'role':'system','content':system},{'role':'user','content':user}],
-            'tools':[{'type':'openrouter:web_search','parameters':parameters}],
-            'extra_body':{
-                'max_tool_calls':max_tool_calls,
-                'provider':{'only':['openai'],'allow_fallbacks':False},
-                'plugins':[{'id':'web','enabled':False}],
-            }}
+    def search_payload(self,system,user,country,*,max_tool_calls):
+        tool={'type':'web_search'}
+        if country=='SG':tool['user_location']={'type':'approximate','country':'SG','timezone':'Asia/Singapore'}
+        return {'model':self.search_model,'instructions':system,'input':user,'tools':[tool],
+            'max_tool_calls':max_tool_calls,'store':False,'reasoning':{'effort':self.effort}}
 
     async def complete_search(self,payload,timeout):
         """Send one search-model request and return its JSON response; failures raise SearchBackendError."""
         if self.sdk is None:
-            self.sdk=model_client(SimpleNamespace(base_url=OPENROUTER_BASE_URL,api_key=SecretStr(self.openrouter_key),
+            self.sdk=model_client(SimpleNamespace(base_url=OPENAI_BASE_URL,api_key=SecretStr(self.api_key),
                 timeout_seconds=self.search_timeout),self.client)
         prompt_tokens = input_tokens(payload)
         budget, reserved = await self.reserve(SEARCH_TOKENS, prompt_tokens + 1)
-        payload = {**payload, 'max_tokens': reserved - prompt_tokens}
+        payload = {**payload, 'max_output_tokens': reserved - prompt_tokens}
         try:
             async with asyncio.timeout(timeout):
-                async with completion_response(self.sdk.with_options(timeout=timeout),payload,telemetry={'service':'career','stage':'research_search'}) as response:
+                async with completion_response(self.sdk.with_options(timeout=timeout),payload,telemetry={'service':'career','stage':'research_search'},api='responses') as response:
                     status=response.status_code
                     if budget is not None and HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR:
                         await run_in_threadpool(budget.settle, reserved, 0)
-                    if status==HTTPStatus.TOO_MANY_REQUESTS:raise SearchBackendError('rate_limited','OpenRouter search rate limit reached (HTTP 429).',response.headers.get('retry-after'))
-                    if status==HTTPStatus.PAYMENT_REQUIRED:raise SearchBackendError('quota','OpenRouter credits or model quota are exhausted (HTTP 402).')
-                    if status in (401,403):raise SearchBackendError('access','OpenRouter search credentials or access need checking.')
-                    if status>=HTTPStatus.INTERNAL_SERVER_ERROR:raise SearchBackendError('unavailable',f'OpenRouter search is temporarily unavailable (HTTP {status}). Retry shortly.')
-                    if status!=HTTPStatus.OK:raise SearchBackendError('unavailable',f'OpenRouter search failed (HTTP {status}).')
+                    if status==HTTPStatus.TOO_MANY_REQUESTS:
+                        if b'insufficient_quota' in await response.aread():raise SearchBackendError('quota','OpenAI credits or usage quota are exhausted (HTTP 429).')
+                        raise SearchBackendError('rate_limited','Web search rate limit reached (HTTP 429).',response.headers.get('retry-after'))
+                    if status in (401,403):raise SearchBackendError('access','Web search credentials or access need checking.')
+                    if status>=HTTPStatus.INTERNAL_SERVER_ERROR:raise SearchBackendError('unavailable',f'Web search is temporarily unavailable (HTTP {status}). Retry shortly.')
+                    if status!=HTTPStatus.OK:raise SearchBackendError('unavailable',f'Web search failed (HTTP {status}).')
                     data=bytearray()
                     async for chunk in response.aiter_bytes():
                         data.extend(chunk)
                         if len(data)>SEARCH_RESPONSE_BYTES:raise SearchBackendError('invalid_response','The search response exceeded its limit.')
-        except (httpx.TimeoutException,TimeoutError):raise SearchBackendError('timeout','OpenRouter search timed out.') from None
-        except httpx.HTTPError:raise SearchBackendError('unavailable','Could not connect to OpenRouter search.') from None
-        try:payload=json.loads(bytes(data))
-        except (ValueError,UnicodeError):raise SearchBackendError('invalid_response','OpenRouter search returned an unreadable response.') from None
-        if isinstance(payload,dict):
-            usage = payload.get('usage')
+        except (httpx.TimeoutException,TimeoutError):raise SearchBackendError('timeout','Web search timed out.') from None
+        except httpx.HTTPError:raise SearchBackendError('unavailable','Could not connect to web search.') from None
+        try:result=json.loads(bytes(data))
+        except (ValueError,UnicodeError):raise SearchBackendError('invalid_response','Web search returned an unreadable response.') from None
+        if isinstance(result,dict):
+            usage = response_usage(result.get('usage'))
             observe_usage(usage)
             total = usage.get('total_tokens') if isinstance(usage, dict) else None
             if budget is not None and type(total) is int and total >= 0:
                 await run_in_threadpool(budget.settle, reserved, max(total, prompt_tokens))
-        return payload
+        return completion_shape(result)
 
     async def cited_answer(self,system,user,*,country,timeout):
-        """Use one OpenRouter request to return cited lines."""
+        """Use one web search request to return cited lines."""
         try:
             return cited_lines(await self.complete_search(self.search_payload(system,user,country,max_tool_calls=1),timeout))
         except SearchBackendError as error:
@@ -334,9 +358,9 @@ class SourceAPIs:
         except (ResearchLimit,SourceRateLimit):raise
         except GoalError:raise SearchBackendError('unavailable','Public research could not be started. Retry shortly.') from None
 
-    async def openrouter_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False):
+    async def web_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False):
         payload=await self.complete_search(self.search_payload(SEARCH_PROMPT,'Search query: '+query[:500],country,
-            max_tool_calls=self.max_tool_calls,max_results=max_sources),self.search_timeout)
+            max_tool_calls=self.max_tool_calls),self.search_timeout)
         return self.sources(citation_results(payload),focus=focus,evidence_chars=evidence_chars,max_sources=max_sources,discovery=discovery)
 
     async def aclose(self):
@@ -349,7 +373,7 @@ class SourceAPIs:
         for value in results:
             evidence=search_evidence(value,focus,budget=evidence_chars)
             if not evidence or error_excerpt(evidence):continue
-            try:source=self.source('openrouter',value['url'],value.get('title') if isinstance(value.get('title'),str) else None,evidence)
+            try:source=self.source(self.provider,value['url'],value.get('title') if isinstance(value.get('title'),str) else None,evidence)
             except (ValidationError,ValueError):continue
             try:
                 normalized=normalize_sources([source])

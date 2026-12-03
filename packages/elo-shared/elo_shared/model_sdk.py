@@ -51,7 +51,7 @@ class ProviderHTTPClient(httpx.AsyncClient):
                               content=bytes(data), request=request)
 
 
-REASONING_EFFORTS = frozenset({'none', 'minimal', 'low', 'medium', 'high', 'xhigh'})
+REASONING_EFFORTS = frozenset({'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'})
 
 
 def reasoning_effort(*names):
@@ -80,11 +80,12 @@ def model_client(settings, http_client):
 
 
 @asynccontextmanager
-async def _completion_response(client, payload):
+async def _completion_response(client, payload, api='chat'):
     parameters = dict(payload)
+    create = (client.responses if api == 'responses' else client.chat.completions).with_streaming_response.create
     rejection=None
     try:
-        async with client.chat.completions.with_streaming_response.create(**parameters) as response:
+        async with create(**parameters) as response:
             yield response.http_response
     except APIStatusError as error:
         rejection=error.response
@@ -142,13 +143,14 @@ def _sync_model_response(http_client, base_url, api_key, timeout, payload):
 
 
 @asynccontextmanager
-async def completion_response(client, payload, *, telemetry=None):
+async def completion_response(client, payload, *, telemetry=None, api='chat'):
+    """Stream one Chat Completions request, or one Responses API request when api='responses'."""
     labels = dict(telemetry or {})
     labels.setdefault('provider', client.base_url.host)
     measurement = Measurement(payload, labels)
     failure = None
     try:
-        async with _completion_response(client, payload) as response:
+        async with _completion_response(client, payload, api) as response:
             measurement.status = response.status_code
             yield measurement.wrap_async(response)
     except BaseException as exc:

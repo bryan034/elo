@@ -6,6 +6,7 @@ import pytest
 from app.clients.search_sources import SourceAPIs
 from app.repositories.research_budget import ResearchLimit, active_budget, research_budget
 from tests.test_workspace import flow
+from tests.web_search import response
 
 
 def test_requests_are_atomic_per_run_and_new_runs_start_fresh(flow):
@@ -31,11 +32,10 @@ def test_real_search_dispatch_stops_at_the_aggregate_token_budget(flow):
     calls=[]
     def respond(request):
         calls.append(request)
-        return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':'','annotations':[]}}],
-            'usage':{'total_tokens':10_000}})
+        return httpx.Response(200,json=response('',[],usage={'total_tokens':10_000}))
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            source=SourceAPIs(client,openrouter_key='synthetic',search_model='fixture',metered=True)
+            source=SourceAPIs(client,api_key='synthetic',search_model='fixture',metered=True)
             with research_budget(db,'owner','goal','bounded'):
                 assert await source.search('Analyst interviews')==[]
                 assert await source.search('Analyst skills')==[]

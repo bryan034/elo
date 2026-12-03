@@ -14,8 +14,8 @@ flowchart LR
 
 1. **Load.** The durable job holds the public opportunity, the requested categories and the goal's
    skill names. Research starts only after the goal is saved. Saving a JD makes no research request.
-2. **Research.** `SourceAPIs.cited_answer` sends one OpenRouter chat completion to
-   `CAREER_RESEARCH_MODEL` with native web search, `max_tool_calls=1` and the remaining 20,000-token research budget.
+2. **Research.** `SourceAPIs.cited_answer` sends one OpenAI Responses API request to
+   `CAREER_RESEARCH_MODEL` with the native `web_search` tool, `max_tool_calls=1` and the remaining 20,000-token research budget.
 3. **Summarize.** Python picks overview references from the saved findings. No model call is made.
    Career chat also formats its overview from this report's saved goal and cited findings.
 4. **Validate and persist.** Python validates the report and saves it as an immutable
@@ -90,7 +90,7 @@ single-category refresh sends no skills and keeps the saved levels.
 | Text without an accepted fact | `failed` | `validation_failed` / `invalid_output` |
 | Timeout | `failed` | `provider_failed` / `source_timeout` |
 | Any other failure | `failed` | `provider_failed` / `source_unavailable` |
-| OpenRouter HTTP 429 | `failed` | `provider_failed` / `source_rate_limited` |
+| OpenAI HTTP 429 rate limit | `failed` | `provider_failed` / `source_rate_limited` |
 | Research budget exhausted | `failed` | `provider_failed` and `research_budget_exhausted` |
 
 A category with earlier findings keeps them and reports `partial`. A global failure ends the run with
@@ -116,7 +116,7 @@ All routes require a verified session and completed onboarding, and answer with 
   statuses, findings, sources and summary. Reading resumes due work. `research_id` reads one exact
   owner-linked version. `available` reports configured capability, not provider billing or access.
   `availability_issues` holds fixed codes: `research_disabled`, `reasoning_disabled` (AI is off) or
-  `search_not_configured` (OpenRouter key or model is missing).
+  `search_not_configured` (research key or model is missing).
 - `POST /api/v1/career/goals/{goal_id}/opportunity-research` starts, reuses or refreshes research and
   returns 202. It needs a UUID `Idempotency-Key`, `expected_version` and
   `expected_selection_version`. Optional `refresh` refreshes every category, or only `category`.
@@ -145,8 +145,8 @@ ignored.
 | `OPPORTUNITY_INCOMPLETE_HOURS` | 1 | Freshness of categories with missing fields or errors |
 | `OPPORTUNITY_RUN_SECONDS` | 300 | Deadline of one worker attempt (60–600) |
 
-It also needs `AI_ENABLED`, MongoDB, an OpenRouter key and a
-search model (`openai/gpt-6-luna`) with native web search. Each run uses one request from its research budget. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
+It also needs `AI_ENABLED`, MongoDB, an OpenAI key and a
+search model (`gpt-6-luna` by default) with OpenAI's native web search. Each run uses one request from its research budget. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
 `CAREER_RESEARCH_TIMEOUT_SECONDS` and `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` apply
 to other research only.
 

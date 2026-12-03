@@ -3,7 +3,7 @@ import json
 import tiktoken
 
 def input_tokens(payload):
-    content={key:payload[key] for key in ('messages','response_format','tools') if key in payload}
+    content={key:payload[key] for key in ('messages','instructions','input','response_format','tools') if key in payload}
     text=json.dumps(content,ensure_ascii=False,separators=(',',':'))
     return text_tokens(text)
 

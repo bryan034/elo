@@ -15,7 +15,7 @@ Before CV clarification uses the current goal, the user explicitly confirms its 
 - Development infrastructure: Docker Compose; optional local MongoDB container.
 - Proposed production database: MongoDB Atlas, external to the application containers.
 - Email and password accounts support OTP verification, emailed password reset codes, and revocable 24-hour sessions. Local delivery and browser integration tests use Gmail SMTP. Production uses authenticated, encrypted SMTP.
-- AI: Model calls use the OpenAI Python SDK. The public deployment template configures OpenRouter for Career, CV, Assessment and Roadmap using one server-side key and a shared model setting; other compatible providers remain configurable. Career public research uses OpenRouter model-native web search. CV extraction uses schema-constrained output and validated repair. Preview endpoints make no model calls. See [model setup](docs/setup.md#career-model-and-search-configuration).
+- AI: Model calls use the OpenAI Python SDK. The public deployment template configures OpenRouter for Career, CV, Assessment and Roadmap using one server-side key and a shared model setting; other compatible providers remain configurable. Career public research uses native web search directly through OpenAI. CV extraction uses schema-constrained output and validated repair. Preview endpoints make no model calls. See [model setup](docs/setup.md#career-model-and-search-configuration).
 
 ## Repository layout
 

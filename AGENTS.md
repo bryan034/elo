@@ -37,7 +37,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 
 MongoDB 8.2 runs locally with one-shot `mongodb-*-init` containers that run `infrastructure/mongodb/init-*.js`. Production DB proposal is MongoDB Atlas, external to containers.
 
-AI: all model calls use the OpenAI Python SDK, routed to OpenRouter by default (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses OpenRouter model-native web search (`CAREER_RESEARCH_*`). Opportunity Intelligence uses one OpenRouter request per run. Tests use synthetic providers; live-model quality is unverified.
+AI: all model calls use the OpenAI Python SDK, routed to OpenRouter by default (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses native web search directly through the OpenAI Responses API (`CAREER_RESEARCH_*`). Opportunity Intelligence uses one OpenAI web search request per run. Tests use synthetic providers; live-model quality is unverified.
 
 ## Where things are
 

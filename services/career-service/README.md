@@ -10,8 +10,8 @@ Research also rates each goal skill’s required competence on the shared 1–10
 
 ## Model and search providers
 
-Career uses the OpenAI Python SDK over HTTPS. Public research uses GPT-6 Luna on
-OpenAI through OpenRouter native web search with provider fallbacks disabled.
+Career uses the OpenAI Python SDK over HTTPS. Public research calls OpenAI's
+Responses API directly with its native `web_search` tool (GPT-6 Luna by default).
 Saved research keeps its original citations and distinguishes source excerpts
 from attributed summaries.
 Follow-up questions automatically retrieve public evidence when saved facts are
@@ -144,10 +144,10 @@ attachment's limitations. Choosing a direction automatically makes it current.
 - `GET /api/v1/career/goals/{id}/role-summary` — Saved About the role digest for the current goal version and research revision (`ready`, `missing` or `researching`).
 - `POST /api/v1/career/goals/{id}/role-summary` — Generate it with `expected_version` and optional `refresh`; 409 while research is still running. Each sourced card (eligibility, work, then one per researched role topic) gets a 2–6 word `headline` and one to three short bullets (at most 12 words, up to three key terms in `**bold**`) in `cards`; every bullet cites refs from its own card and may not introduce numbers its card does not state. Every card or role topic with no source is written by the model in `generated` (a headline and one to three hedged bullets, no refs) and marked AI-made by the frontend. Summaries saved in an older `format` are regenerated.
 
-Research starts after the goal is saved. One request to the configured OpenRouter search model
+Research starts after the goal is saved. One request to the configured OpenAI search model
 searches once, returns cited facts for all five categories and rates the goal's skills.
 Python checks each fact against the links the provider attested. A provider error ends the run.
-It needs `OPPORTUNITY_ENABLED`, `AI_ENABLED` and OpenRouter search.
+It needs `OPPORTUNITY_ENABLED`, `AI_ENABLED` and OpenAI web search.
 Availability responses name the missing capability without exposing configuration.
 The research tabs only read saved results. Existing results remain available if the provider
 fails. No raw JD/CV/chat is added to shared research, and no personal capability gaps or roadmap
@@ -162,7 +162,7 @@ answers receive up to 1,600 fact tokens. The same configured model handles compa
 goal edits, JD extraction and interview synthesis. Citation and ownership checks
 remain mandatory. Follow-up chat can search for missing/current public details; unknown details stay unknown when no usable evidence is returned.
 `AI_ENABLED` is the master switch; unused provider/model/chat settings are ignored.
-Deployments configure the reasoning model and OpenRouter search model independently
+Deployments configure the reasoning model and OpenAI search model independently
 as described in [setup](../../docs/setup.md#career-model-and-search-configuration).
 
 Ordinary Q&A sends only relevant projected fields and matching facts, without full

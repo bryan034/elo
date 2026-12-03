@@ -242,7 +242,7 @@ to check for imports inside functions.
 
 
 LangGraph single-workspace checks use real disposable MongoDB with synthetic models
-and OpenRouter HTTP responses. They cover automatic current-goal saves, session
+and synthetic model and web search HTTP responses. They cover automatic current-goal saves, session
 replacement, stale-session/owner rejection, saved-goal chat during research failures, persisted
 checkpoints, quota pause/resume without repeating searches, no-findings and expiry.
 Token-limit tests verify large and concurrent model requests without a local

@@ -15,6 +15,7 @@ from app.ai.usage import input_tokens
 from app.clients.search_sources import SourceAPIs
 from app.schemas.analysis import ResearchSource,ResearchContext
 from tests.test_workspace import flow,ingest,wait,TEXT
+from tests.web_search import response
 
 
 def source(name,useful=True,url=None,evidence=None):
@@ -23,7 +24,7 @@ def source(name,useful=True,url=None,evidence=None):
 
 
 class Search:
-    provider='openrouter'
+    provider='openai'
     cache_policy='synthetic-planned-research'
     def __init__(self,batches):self.batches=batches;self.calls=[]
     async def collect_query(self,context,query):
@@ -74,13 +75,14 @@ def test_search_planning_payloads_are_public_bounded_and_country_matches_address
         def search(req):
             calls.append(req)
             payload=json.loads(req.content)
-            tool=payload['tools'][0]['parameters']
-            assert req.url.host=='openrouter.ai'
-            assert tool['user_location']['country']=='SG' and tool['max_results']==6
-            assert payload['messages'][1]['content']=='Search query: DBS technology internship Singapore interview process'
-            return httpx.Response(200,json={'choices':[{'message':{'content':'No public sources.'}}]})
+            tool=payload['tools'][0]
+            assert str(req.url)=='https://api.openai.com/v1/responses'
+            assert payload['reasoning']=={'effort':'none'}
+            assert tool['type']=='web_search' and tool['user_location']['country']=='SG'
+            assert payload['input']=='Search query: DBS technology internship Singapore interview process'
+            return httpx.Response(200,json=response('No public sources.'))
         async with httpx.AsyncClient(transport=httpx.MockTransport(search)) as client:
-            assert await SourceAPIs(client,openrouter_key='fixture',search_model='fixture').collect_query(context,'DBS technology internship Singapore interview process')==[]
+            assert await SourceAPIs(client,api_key='fixture',search_model='fixture').collect_query(context,'DBS technology internship Singapore interview process')==[]
         assert len(calls)==1
     asyncio.run(run())
 

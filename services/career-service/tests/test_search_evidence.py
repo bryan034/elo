@@ -6,9 +6,10 @@ import httpx
 import pytest
 from app.ai.errors import AIError
 from app.ai.research_planning import ResearchAssessment
-from app.clients.search_sources import SourceAPIs,error_excerpt,search_evidence
+from app.clients.search_sources import SUMMARY_LABEL,SourceAPIs,error_excerpt,search_evidence
 from app.schemas.analysis import ResearchContext,ResearchSource
 from app.workflows import research_search
+from tests.web_search import citation, response
 
 
 @pytest.mark.parametrize('content',['Key not specified','"API key not provided."','{"error":"key not specified"}','Error: authentication failed'])
@@ -28,7 +29,7 @@ def test_useful_source_count_requires_a_real_supporting_quote(monkeypatch,text,q
                 output=ResearchAssessment(useful_sources=[{'ref':'s0','quote':quote}])
                 kwargs['validate_output'](output)
                 return SimpleNamespace(data=output)
-        workflow=SimpleNamespace(goal=goal,app=SimpleNamespace(state=SimpleNamespace(ai=AI(),research_client=SimpleNamespace(provider='openrouter'))))
+        workflow=SimpleNamespace(goal=goal,app=SimpleNamespace(state=SimpleNamespace(ai=AI(),research_client=SimpleNamespace(provider='openai'))))
         source=ResearchSource(source_id='a',platform='other',url='https://example.test/report',evidence=text)
         state={'owner':'synthetic','sources':[source.model_dump(mode='json')],'latest_source_ids':['a']}
         with pytest.raises(AIError,match='invalid_output'):await research_search.assess(workflow,state)
@@ -45,10 +46,10 @@ def test_followup_search_keeps_company_and_location():
     async def run():
         queries=[]
         def handler(request):
-            queries.append(json.loads(request.content)['messages'][1]['content'])
-            return httpx.Response(200,json={'choices':[{'message':{'content':'No public sources.'}}]})
+            queries.append(json.loads(request.content)['input'])
+            return httpx.Response(200,json=response('No public sources.'))
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            provider=SourceAPIs(client,openrouter_key='synthetic',search_model='fixture')
+            provider=SourceAPIs(client,api_key='synthetic',search_model='fixture')
             context=ResearchContext(company='Example Bank',role='Analyst',field='Data',location='Singapore',seniority_level='Intern')
             for round in (0,1):
                 await provider.collect(context,round)
@@ -79,7 +80,7 @@ def test_slow_round_stops_searching_with_time_left_for_synthesis(monkeypatch):
                 return SimpleNamespace(data=output)
         class Workspaces:
             def phase(self,*args,**kwargs):pass
-        workflow=SimpleNamespace(goal=goal,app=SimpleNamespace(state=SimpleNamespace(ai=AI(),research_client=SimpleNamespace(provider='openrouter'))),workspaces=Workspaces())
+        workflow=SimpleNamespace(goal=goal,app=SimpleNamespace(state=SimpleNamespace(ai=AI(),research_client=SimpleNamespace(provider='openai'))),workspaces=Workspaces())
         source=ResearchSource(source_id='a',platform='other',url='https://example.test/report',evidence='An SQL assessment is reported.')
         state={'owner':'synthetic','session':'session','run':'run','sources':[source.model_dump(mode='json')],'latest_source_ids':['a']}
         async with asyncio.timeout(90) as budget:
@@ -110,15 +111,18 @@ def test_rich_retrieval_keeps_citation_quotes_within_the_existing_contract():
 ])
 def test_search_evidence_at_exact_budget_never_appends_a_negative_slice(description,extras):
     async def run():
-        value={'url':'https://example.test/interview','title':'Interview','description':description,'extra_snippets':extras}
-        text=search_evidence(value,budget=2400)
+        url='https://example.test/interview'
+        lines=[f'- {snippet} ([site]({url}))' for snippet in (description,*extras)]
+        answer='\n'.join(lines)
+        notes=[];start=0
+        for line in lines:
+            notes.append(citation(url,'Interview',start+line.index('(['),start+len(line)));start+=len(line)+1
+        text=search_evidence({'extra_snippets':[SUMMARY_LABEL+snippet for snippet in (description,*extras)]},budget=2400)
         assert len(text)<=2400
         async with httpx.AsyncClient(transport=httpx.MockTransport(
-            lambda _:httpx.Response(200,json={'choices':[{'message':{'annotations':[
-                {'type':'url_citation','url_citation':{'url':value['url'],'title':value['title'],'content':snippet}}
-                for snippet in (description,*extras)]}}]})
+            lambda _:httpx.Response(200,json=response(answer,notes))
         )) as client:
-            sources=await SourceAPIs(client,openrouter_key='synthetic',search_model='fixture').search('interview')
+            sources=await SourceAPIs(client,api_key='synthetic',search_model='fixture').search('interview')
         assert len(sources)==1 and sources[0].evidence==text
         from app.clients.research import normalize_batch
         assert normalize_batch(sources).sources[0].evidence==text

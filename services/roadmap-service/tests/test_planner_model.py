@@ -16,8 +16,8 @@ class Sources:
     async def read(self,service,path,token,params=None):
         if path.endswith('/context'):return {'ready':True,'issues':[],'input_hash':'hash1','research_coverage':'no_findings','goal':{'role':'Developer','target_type':'specific_job'},'cv':{'id':'cv1','name':'synthetic.docx'},'evidence':assessment()['evidence'],'evaluation':{'freshness':'current'}}
         return {'version':0,'ready':True,'result':assessment(),'stale':False,'evaluation':{'freshness':'current'},'operation':None}
-def run_flow(monkeypatch,base,*,parameter=None):
-    monkeypatch.setenv('ROADMAP_LLM_API_KEY','synthetic-key');monkeypatch.setenv('ROADMAP_LLM_BASE_URL',base);monkeypatch.setenv('ROADMAP_LLM_MODEL','synthetic-model')
+def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
+    monkeypatch.setenv('ROADMAP_LLM_API_KEY','synthetic-key');monkeypatch.setenv('ROADMAP_LLM_BASE_URL',base);monkeypatch.setenv('ROADMAP_LLM_MODEL',model)
     if parameter:monkeypatch.setenv('ROADMAP_LLM_TOKEN_PARAMETER',parameter)
     requests=[]
     def handler(request):
@@ -57,8 +57,11 @@ def test_openrouter_requests_use_the_openai_sdk_and_json_output(monkeypatch):
     assert all({'max_tokens','max_completion_tokens'}.isdisjoint(body) for _,body in requests)
 
 def test_openai_requests_use_json_output_without_a_token_parameter(monkeypatch):
-    requests=run_flow(monkeypatch,'https://api.openai.com/v1',parameter='max_completion_tokens')
-    for request,body in requests:
+    monkeypatch.setenv('ROADMAP_LLM_REASONING_EFFORT','none')
+    monkeypatch.setenv('ROADMAP_GENERATION_REASONING_EFFORT','low')
+    requests=run_flow(monkeypatch,'https://api.openai.com/v1',model='gpt-6-luna',parameter='max_completion_tokens')
+    for (request,body),effort in zip(requests,('none','low','low'),strict=True):
+        assert body['model']=='gpt-6-luna' and body['reasoning_effort']==effort
         assert str(request.url)=='https://api.openai.com/v1/chat/completions' and request.headers['user-agent'].startswith('AsyncOpenAI/Python')
         assert body['response_format']=={'type':'json_object'} and 'max_tokens' not in body and 'JSON schema' in body['messages'][0]['content']
     assert all('max_completion_tokens' not in body for _,body in requests)
