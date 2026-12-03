@@ -73,13 +73,13 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  }, [finishing]);
  const reviewedKey = reviewed ? `${cv?.id}:${cv?.effective_version}` : '';
  useEffect(() => { if (reviewedKey) announceInputsChanged(); }, [reviewedKey]);
- if (finishing && cv) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Your CV review is done. elo is adding your skills now.</p></div></header>
+ if (finishing && cv) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Your CV review is done. Pip is adding your skills now.</p></div></header>
   <ReviewFinishing cv={cv} review={() => review(cv.id)}/></div>;
  if (notFinished && cv) return <div className="skills-home skills-unfinished-page"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Your skills appear here once your CV review is finished.</p></div></header>
   {error && <div role="alert" className="cv-error"><p>{error}</p><button type="button" className="btn ghost sm" onClick={retry}>Retry skills profile</button></div>}
   <ReviewNotFinished cv={cv} topics={reviewTopics?.topics ?? null} goalRole={goalRole} review={() => review(cv.id)} saveCv={saveCv} savingCv={savingCv} pending={pending} upload={upload} chat={build}/></div>;
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
-  <p className="skills-hero-line">Upload your CV and elo lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
+  <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
  const saveDraft = profile?.status === 'draft';
  const goal = goalSection.state.status === 'ready' ? goalSection.state.data.goal : null;

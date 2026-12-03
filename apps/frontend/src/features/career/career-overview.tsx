@@ -17,7 +17,7 @@ import {OTHER_SKILLS,groupSkills,type SkillGroupMap} from '@/lib/skill-groups';
 import '@/styles/goal.css';
 import '@/styles/workspace-pages.css';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
-import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, namesSkill, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
+import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, namesSkill, ratingExplanation, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
 import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
 import type { NextStep, SkillLevel } from '@/lib/api/assessment';
@@ -100,14 +100,14 @@ function Evidence({row,evidence}:{row:Row;evidence?:Record<string,{name?:string;
  return <div className="ws-evidence">
   <div>
    <h4>Your evidence</h4>
-   {!outcome?.score_explanation?.trim()&&<p>{outcome?'elo found no evidence for this skill in your CV and review.':'Evaluate your skills to see the evidence elo used.'}</p>}
+   {!outcome?.score_explanation?.trim()&&<p>{outcome?'Pip found no evidence for this skill in your CV and review.':'Evaluate your skills to see the evidence Pip used.'}</p>}
    {refs.map((item,index)=><blockquote key={index}>{item.name?<><b>{item.name}.</b> </>:null}{item.text}</blockquote>)}
    {outcome&&<><h4>From your Skills Profile</h4>{linked.length?<ul>{linked.map(item=><li key={item.canonical_skill_id||item.name}><Link href="/cv">{item.name}</Link>{item.competence_score!=null?` · ${formatLevel(item.competence_score)} / 10`:''}</li>)}</ul>:<p>No skill in your Skills Profile covers this yet.</p>}</>}
   </div>
   <div>
    <h4>What the role expects</h4>
    {skill.context&&<p>{skill.context}</p>}
-   <p>{importanceLabels[importance]}. {inferred?'The job description doesn’t say, so elo inferred this from the description and research.':skill.origin==='market_research'?'From sampled job listings.':skill.origin==='user_declaration'||skill.correction==='user'?'Set in your refinement.':'Stated in the job description.'}</p>
+   <p>{importanceLabels[importance]}. {inferred?'The job description doesn’t say, so Pip inferred this from the description and research.':skill.origin==='market_research'?'From sampled job listings.':skill.origin==='user_declaration'||skill.correction==='user'?'Set in your refinement.':'Stated in the job description.'}</p>
    {(skill.required_proficiency||skill.required_experience_months!=null)&&<p>{[skill.required_proficiency?`${sentence(skill.required_proficiency)} level expected`:null,skill.required_experience_months!=null?`${skill.required_experience_months} months’ experience`:null].filter(Boolean).join(' · ')}</p>}
    {skill.competence_target&&<RequirementSources urls={skill.competence_target.source_urls}/>}
    {skill.group_id&&<p>{skill.group_operator==='any'?'Alternative requirement: one of the linked skills is needed.':'Part of a combined requirement.'}</p>}
@@ -117,14 +117,14 @@ function Evidence({row,evidence}:{row:Row;evidence?:Record<string,{name?:string;
   </div>
  </div>;
 }
-const TARGET_BASIS:Record<NonNullable<ReviewSkill['competence_target']>['basis'],string>={job_description:'From the job description',research:'From role research',inferred:'Estimated by elo'};
+const TARGET_BASIS:Record<NonNullable<ReviewSkill['competence_target']>['basis'],string>={job_description:'From the job description',research:'From role research',inferred:'Estimated by Pip'};
 function TargetReasons({target}:{target:NonNullable<ReviewSkill['competence_target']>}){
  const examples=(target.reported_examples??[]).filter(item=>item.text.trim());
  return <>
   {target.employer_demand?.trim()&&<p><b>What the employer expects.</b> {target.employer_demand}</p>}
   {examples.length>0&&<><p><b>What people report.</b></p><ul>{examples.map((item,index)=>{const link=item.source_url?sourceLink(item.source_url):null;
    return <li key={index}>{item.text}{link&&<> <a href={link.url} target="_blank" rel="noopener noreferrer">{link.domain} ↗</a></>}</li>;})}</ul></>}
-  <p><b>Why elo rated it {target.level}.</b> {target.rating_reason?.trim()||target.explanation} <small>{TARGET_BASIS[target.basis]}</small></p>
+  <p><b>Why Pip rated it {target.level}.</b> {target.rating_reason?.trim()||target.explanation.replace('elo weighed it from the role', 'Pip weighed it from the role')} <small>{TARGET_BASIS[target.basis]}</small></p>
  </>;
 }
 function ExpectedDepth({expectation}:{expectation:NonNullable<ReviewSkill['expectation']>}){
@@ -143,7 +143,7 @@ function RatingReasons({row}:{row:Row}){
  return <dl className="ws-why">
   {expectation&&<div><dt>What the role expects you to understand</dt><dd><ExpectedDepth expectation={expectation}/></dd></div>}
   {targetReason&&<div><dt>Why the target is {target} / 10</dt><dd><TargetReasons target={targetReason}/></dd></div>}
-  {levelReason&&level!=null&&<div><dt>{row.assessedLevel!=null&&row.assessedLevel!==level?`Assessed at ${formatLevel(row.assessedLevel)} / 10`:`Why you’re at ${formatLevel(level)} / 10`}</dt><dd>{levelReason}</dd></div>}
+  {levelReason&&level!=null&&<div><dt>{row.assessedLevel!=null&&row.assessedLevel!==level?`Assessed at ${formatLevel(row.assessedLevel)} / 10`:`Why you’re at ${formatLevel(level)} / 10`}</dt><dd>{ratingExplanation(levelReason)}</dd></div>}
  </dl>;
 }
 function SkillRow({row,evidence,talk}:{row:Row;evidence?:Record<string,{name?:string;text:string}>;talk:(row:Row,mode:'talk'|'build')=>void}){
@@ -152,7 +152,7 @@ function SkillRow({row,evidence,talk}:{row:Row;evidence?:Record<string,{name?:st
  const short=level!=null&&target!=null?formatLevel(target-level):null;
  return <li className={`ws-skill${open?' open':''}${status==='unrated'?' unrated':''}`}>
   <button className="ws-sk-row" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(value=>!value)}>
-   <span className="ws-sk-name"><b>{skill.name}{row.pending&&<span className="ws-pending">In roadmap</span>}</b><span>{importance}{inferredImportance(skill)?' · inferred by elo':''}</span></span>
+   <span className="ws-sk-name"><b>{skill.name}{row.pending&&<span className="ws-pending">In roadmap</span>}</b><span>{importance}{inferredImportance(skill)?' · inferred by Pip':''}</span></span>
    {status==='unrated'
     ?<span className="ws-lvlbar" aria-hidden="true">{target!=null&&<span className="target" style={{left:`${target*10}%`}}/>}</span>
     :<span className="ws-lvlbar" role="img" aria-label={`${formatLevel(level!)} out of 10${target!=null?`, target ${target}`:''}`}><span className="fill" style={{width:`${level!*10}%`,background:LEVEL_COLORS[status]}}/>{target!=null&&<span className="target" style={{left:`${target*10}%`}}/>}</span>}
@@ -161,7 +161,7 @@ function SkillRow({row,evidence,talk}:{row:Row;evidence?:Record<string,{name?:st
   </button>
   <div className="ws-sk-more" id={id} hidden={!open}>
    {status==='unrated'
-    ?<p>{row.outcome?'elo didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.':'This skill hasn’t been compared with your Skills Profile yet.'}</p>
+    ?<p>{row.outcome?'Pip didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.':'This skill hasn’t been compared with your Skills Profile yet.'}</p>
     :<p><b>{LEVEL_LABELS[status]}.</b> {status==='ready'?'You’ve met the target for this role.':short!=null?`${short} more to reach the target of ${target} for this ${importance.toLowerCase()} skill.`:'The role’s target for this skill isn’t set yet.'}</p>}
    <RatingReasons row={row}/>
    <NextStepNote step={row.nextStep} points={row.practicePoints}/>
@@ -298,7 +298,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {goal.requirements_need_review&&<p className="notice">Your role context changed. Refine your goal to review which requirements still apply.</p>}
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
   {view==='skills'&&working&&<ProcessingCard title="Skills needed" intro="Pip is working out what this role needs and how your skills compare." progressLabel="Working out the skills needed" steps={processingSteps}
-   footer={<p>{workspace.phase==='waiting_quota'?waitingText:'You can leave this page. elo keeps working, and your skills will be here when it’s done.'}</p>}></ProcessingCard>}
+   footer={<p>{workspace.phase==='waiting_quota'?waitingText:'You can leave this page. Pip keeps working, and your skills will be here when it’s done.'}</p>}></ProcessingCard>}
   {view==='skills'&&<>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
    <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>

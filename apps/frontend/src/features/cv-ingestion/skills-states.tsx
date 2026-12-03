@@ -16,7 +16,7 @@ const Tick = ({size = 11, color = 'currentColor'}: {size?: number; color?: strin
 
 export function FirstUploadNextSteps() {
  const steps: [string, string][] = [
-  ['elo reads your CV', 'Usually takes a minute or two. You can leave this page while it works.'],
+  ['Pip reads your CV', 'Usually takes a minute or two. You can leave this page while Pip works.'],
   ['You see what it found', 'Your experiences and skills are listed in one place.'],
   ['You answer a few questions', 'Short questions about what you did yourself, so your skills are accurate.'],
  ];
@@ -25,7 +25,7 @@ export function FirstUploadNextSteps() {
    <h2 id="skills-next-title">What happens next</h2>
    <ol className="skills-next-steps">{steps.map(([title, text], index) => <li key={title}><span className="skills-next-num" aria-hidden="true">{index + 1}</span><span><strong>{title}</strong><span>{text}</span></span></li>)}</ol>
   </section>
-  <p className="skills-first-note"><Icon name="warn"/><span>Until you add a CV, elo can’t generate a roadmap, and job matches won’t show which skills you already have.</span></p>
+  <p className="skills-first-note"><Icon name="warn"/><span>Until you add a CV, Pip can’t generate a roadmap, and job matches won’t show which skills you already have.</span></p>
  </aside>;
 }
 
@@ -45,7 +45,7 @@ export function SkillsProcessing({token, title, cv, items, busy, cancel, review,
  const name = cv.display_name ?? cv.file_name;
  return <div className="skills-home skills-run">
   <header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
-   <p className="skills-hero-line">elo is reading your CV. Your skills will be compared with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'} once it’s done.</p>
+   <p className="skills-hero-line">Pip is reading your CV. Your skills will be compared with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'} once it’s done.</p>
   </div></header>
   <section className="card skills-run-card" aria-labelledby="skills-read-title" aria-busy={active}>
    <div className="skills-run-file">
@@ -62,7 +62,7 @@ export function SkillsProcessing({token, title, cv, items, busy, cancel, review,
      <span className={`skills-run-mark is-${step.state}`} aria-hidden="true">{step.state === 'done' && <Tick/>}</span>
      <span><strong>{step.name}</strong><span>{step.detail}</span></span>
     </li>)}</ol>
-    <p role="status" className="skills-run-note">You can leave this page. elo keeps reading, and your profile will be here when it’s done.</p>
+    <p role="status" className="skills-run-note">You can leave this page. Pip keeps reading, and your profile will be here when it’s done.</p>
    </div>
   </section>
  </div>;
@@ -77,7 +77,7 @@ export function ReviewComplete({cv}: {cv: CvDetail | null}) {
  const joined = changes.length > 1 ? `${changes.slice(0, -1).join(', ')} and ${changes[changes.length - 1]}` : changes[0];
  return <section className="ws-status ok" aria-labelledby="skills-complete-title">
   <span className="ws-okdot" aria-hidden="true">✓</span>
-  <p><b><span id="skills-complete-title">Your CV review is complete</span>.</b> {answered ? `You answered ${answered} ${answered === 1 ? 'question' : 'questions'} across ${experiences} ${experiences === 1 ? 'experience' : 'experiences'}.${joined ? ` From your answers, elo ${joined}.` : ' Your skills reflect your answers.'}` : 'Your skills reflect the review you completed with elo.'}</p>
+  <p><b><span id="skills-complete-title">Your CV review is complete</span>.</b> {answered ? `You answered ${answered} ${answered === 1 ? 'question' : 'questions'} across ${experiences} ${experiences === 1 ? 'experience' : 'experiences'}.${joined ? ` From your answers, Pip ${joined}.` : ' Your skills reflect your answers.'}` : 'Your skills reflect the review you completed with Pip.'}</p>
   <Link className="go" href="/roadmap">Generate roadmap</Link><Link className="lnk" href="/jobs">Search jobs</Link>
  </section>;
 }
@@ -124,7 +124,7 @@ export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}
     <div><p id="skills-finishing-label">Finishing your review</p><p className="skills-run-percent"><span>In progress</span></p></div>
     <div className="skills-run-track is-indeterminate" role="progressbar" aria-labelledby="skills-finishing-label" aria-valuemin={0} aria-valuemax={100} aria-valuetext="In progress"><span style={{width: '35%'}}/></div>
    </div>
-   <p role="status" className="skills-run-note">{slow ? 'This is taking longer than usual. An answer may still need attention in your review.' : 'elo is applying your answers and using your CV as written for skipped topics. Your skills will appear here in a moment.'}</p>
+   <p role="status" className="skills-run-note">{slow ? 'This is taking longer than usual. An answer may still need attention in your review.' : 'Pip is applying your answers and using your CV as written for skipped topics. Your skills will appear here in a moment.'}</p>
    {slow && <button type="button" className="btn ghost sm" onClick={review}>Open review</button>}
   </div>
  </section>;
@@ -143,7 +143,7 @@ export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingC
    <div className="skills-unfinished-top">
     <p><span className="skills-unfinished-badge"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 8v5M12 16.5v.01M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18"/></svg>Review not finished</span></p>
     <h2 id="skills-unfinished-title">Finish your CV review to build your profile</h2>
-    <p className="skills-unfinished-copy">elo has read your CV, but your skills aren’t added until you’ve reviewed each topic, or skipped the ones you want to accept as written. Roadmap and Search Jobs unlock when you’re done.</p>
+    <p className="skills-unfinished-copy">Pip has read your CV, but your skills aren’t added until you’ve reviewed each topic, or skipped the ones you want to accept as written. Roadmap and Search Jobs unlock when you’re done.</p>
     <div className="skills-unfinished-actions">
      <button type="button" className="skills-unfinished-cta" onClick={review}>{started ? 'Continue review' : 'Start review'}</button>
      {list.length > 0 && <span><strong>{left} {left === 1 ? 'topic' : 'topics'} left.</strong>{next ? ` Next up: ${next.title}` : ''}</span>}

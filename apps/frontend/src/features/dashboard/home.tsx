@@ -228,7 +228,7 @@ function DailyCard({ goal, today }: { goal: Section<CurrentGoal>; today: string 
   const link = tipFinding ? sources.filter(item => tipFinding.source_ids.includes(item.source_id)).map(item => sourceLink(item.url)).find(Boolean) : null;
   const question = pick((view.categories.interview_intelligence?.findings ?? []).filter(finding => finding.field === 'interview_questions' && usable(finding)));
   return {
-   tip: tipFinding && link ? { text: tipFinding.value, source: `Found by elo on ${link.domain}. Check the source.`, cta: 'See source', href: link.url, external: true } : null,
+   tip: tipFinding && link ? { text: tipFinding.value, source: `Found by Pip on ${link.domain}. Check the source.`, cta: 'See source', href: link.url, external: true } : null,
    pq: question ? { text: question.value, source: role ? `For your ${role} goal` : 'For your career goal', cta: 'Practise this question', href: '/career-goal/interview', external: false } : null,
   };
  }, [view, today, role]);
@@ -268,9 +268,9 @@ export function HomeDashboard() {
  const open = states.indexOf('next');
  const step: Step | null = (() => {
   const base = { label: 'Finish setting up', when: `Step ${open + 1} of ${stops.length}`, chips: [] as string[], after: 'Once your roadmap is accepted, your daily tasks will appear here.' };
-  if (open === 0) return { ...base, title: 'Tell elo about your background', go: 'Add your background', href: '/profile' };
+  if (open === 0) return { ...base, title: 'Tell Pip about your background', go: 'Add your background', href: '/profile' };
   if (open === 1) return { ...base, title: 'Choose the role you are aiming for', go: 'Set Career Goal', href: '/career-goal' };
-  if (open === 2) return { ...base, title: reviewNeeded ? 'Finish your CV review so elo understands what you did' : 'Add your CV so elo can see your skills', go: reviewNeeded ? 'Continue CV review' : 'Build Skills Profile', href: '/cv' };
+  if (open === 2) return { ...base, title: reviewNeeded ? 'Finish your CV review so Pip understands what you did' : 'Add your CV so Pip can see your skills', go: reviewNeeded ? 'Continue CV review' : 'Build Skills Profile', href: '/cv' };
   if (open === 3) return !comparison.current ? null : !comparison.result
    ? { ...base, title: 'Compare your skills with your career goal', go: 'Compare my skills', href: '/career-goal' }
    : { ...base, title: planner?.candidate ? 'Review and accept your roadmap' : 'Turn your gaps into a study plan', go: planner?.candidate ? 'Review roadmap' : 'Generate roadmap', href: '/roadmap', chips: goal.state.status === 'ready' && goal.state.data.goal ? [[goal.state.data.goal.role, goal.state.data.goal.company].filter(Boolean).join(', ')] : [] };

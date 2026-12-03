@@ -76,7 +76,7 @@ def planning_estimate(requirement,outcome,evidence):
         explanation='The supplied evidence does not establish a personal skill level.'
     else:
         reason=(outcome.score_explanation or '') if level_kept(have,proposed) else level_change(have,proposed,records)
-        explanation=f'elo estimates level {have:g}/10 from your evidence; this role targets {need}/10. {reason}'.strip()
+        explanation=f'Pip estimates level {have:g}/10 from your evidence; this role targets {need}/10. {reason}'.strip()
     return {'relevance':relevance,'competence_score':goal_score(have,need) if have is not None and need else None,
         'required_score':need,'demonstrated_score':have,'score_status':'estimated' if have is not None else 'insufficient_evidence',
         'score_confidence':'low' if have is None or have<=4 or unclear else 'medium',
@@ -100,7 +100,7 @@ def validate_batch(output,requirements,evidence):
         if requirement.get('category')=='qualification' and requirement.get('kind')=='constraint':required.add('qualification')
         for dimension in sorted(required-dimensions):
             outcome.components.append(Component(dimension=dimension,status='uncertain',evidence_refs=[],
-                explanation=f'elo could not judge the {dimension} part of this requirement from your evidence.'))
+                explanation=f'Pip could not judge the {dimension} part of this requirement from your evidence.'))
         for index,component in enumerate(outcome.components):
             component.evidence_refs=list(dict.fromkeys(component.evidence_refs))
             unknown=[ref for ref in component.evidence_refs if ref not in evidence]

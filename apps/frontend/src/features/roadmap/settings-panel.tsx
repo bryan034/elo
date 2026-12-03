@@ -218,7 +218,7 @@ export function SettingsPanel({ workspace, settings, partial, setPartial, frozen
   { name: 'Breaks and next week', required: false, filled: true, content: <><label>Break minutes per hour of study <input type="number" min={0} max={30} value={config.break_minutes_per_hour ?? 10} onChange={e => update({break_minutes_per_hour: Number(e.target.value)})}/></label><p className="small">Rest follows each session in proportion to its length. Breaks do not count towards study hours. Longer tasks are split at your session limit.</p><label>Plan next week on <select value={config.plan_day ?? ''} onChange={e => update({plan_day: e.target.value === '' ? null : Number(e.target.value)})}><option value="">Last day of my week</option>{days.map((day, i) => <option key={day} value={i}>{day}</option>)}</select></label><p className="small">This week's completion, workload and difficulty ratings help curate next week's plan. Planning also opens early when all tasks are complete. You can catch up if you miss this day.</p>{featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}</> },
   { name: 'Recurring study blocks', required: true, filled: config.blocks.length > 0, content: <>
    <p className="road-clause">mostly at these times each week:</p>
-   <p className="small road-hint">These are your preferred study times. elo fills them first, then uses the overflow window if enabled. Blocked-out times are never used.</p>
+   <p className="small road-hint">These are your preferred study times. Pip fills them first, then uses the overflow window if enabled. Blocked-out times are never used.</p>
    <div className="settings-field"><label><input type="checkbox" checked={!!config.allow_overflow} onChange={e=>update({allow_overflow:e.target.checked,overflow_start:config.overflow_start||'09:00',overflow_end:config.overflow_end||'23:00'})}/> Use extra time outside my preferred blocks</label>{config.allow_overflow&&<div className="row"><label>Overflow starts<input type="time" value={config.overflow_start||'09:00'} onChange={e=>update({overflow_start:e.target.value})}/></label><label>Overflow ends<input type="time" value={config.overflow_end||'23:00'} onChange={e=>update({overflow_end:e.target.value})}/></label></div>}</div>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
@@ -238,7 +238,7 @@ export function SettingsPanel({ workspace, settings, partial, setPartial, frozen
 
  return <div className="roadmap-settings">
   <section className="planner-uses" aria-labelledby="sent-title">
-   <h2 id="sent-title">What elo will use</h2>
+   <h2 id="sent-title">What Pip will use</h2>
    <div className="use-chips">
     <span className="use-chip goal">{planner.inputs.goal?.role || 'No career goal yet'}</span>
     {planner.inputs.goal?.company && <span className="use-chip">{planner.inputs.goal.company}</span>}

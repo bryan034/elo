@@ -35,11 +35,13 @@ it('shows goal facts as plain chips, separate from the real actions',()=>{
  expect(meta).toHaveTextContent('Example');expect(meta).toHaveTextContent('Singapore');
 });
 it('shows each skill’s level against the role target from the saved comparison and filters by it',async()=>{
- vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({version:0,ready:true,model_available:true,operation:null,stale:false,result:{input_hash:'h',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8,competence_score:10},{ref:'job:team',match_status:'confirmed_shortfall',demonstrated_score:2,required_score:6,competence_score:3.3}]}}))));
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({version:0,ready:true,model_available:true,operation:null,stale:false,result:{input_hash:'h',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8,competence_score:10,score_explanation:'elo estimates level 9/10 from your evidence; this role targets 8/10. Your CV review rated this skill 9/10, so elo kept that level.'},{ref:'job:team',match_status:'confirmed_shortfall',demonstrated_score:2,required_score:6,competence_score:3.3}]}}))));
  overview();
  expect(await within(row('SQL')).findByText('9')).toBeVisible();
  expect(within(row('SQL')).getByText('/ 8')).toBeVisible();
  expect(within(row('Teamwork')).getByText('2')).toBeVisible();
+ fireEvent.click(within(row('SQL')).getByRole('button',{name:/^SQL/}));
+ expect(within(row('SQL')).getByText('Pip estimates level 9/10 from your evidence; this role targets 8/10. Your CV review rated this skill 9/10, so Pip kept that level.')).toBeVisible();
  expect(screen.getByRole('button',{name:/1 Ready/})).toBeVisible();expect(screen.getByRole('button',{name:/1 To build/})).toBeVisible();
  fireEvent.click(screen.getByRole('button',{name:/1 To build/}));
  expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();expect(screen.getByRole('button',{name:/^Teamwork/})).toBeVisible();
@@ -80,7 +82,7 @@ it('keeps provenance and safe sources, and shows the job’s own words only as e
  expect(screen.getByText(/Alternative requirement/)).toBeVisible();
  expect(screen.getByRole('link',{name:/example\.test/})).toHaveAttribute('href','https://example.test/job');
  expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
- expect(within(row('Teamwork')).getByText(/Nice to have · inferred by elo/)).toBeInTheDocument();
+ expect(within(row('Teamwork')).getByText(/Nice to have · inferred by Pip/)).toBeInTheDocument();
 });
 it('handles a goal with no skills',()=>{
  overview({...workspace,current:{...workspace.current,goal:{...workspace.current.goal!,skills:[],responsibilities:[],non_skill_requirements:[],summary:null}}});
@@ -109,12 +111,15 @@ it('counts skills as ready, getting there, to build or not rated against each ta
  expect(screen.getByRole('button',{name:/^D/})).toBeVisible();expect(screen.queryByRole('button',{name:/^A/})).not.toBeInTheDocument();
 });
 it('shows the goal’s target beside a skill that is not rated yet',()=>{
- const target={level:7,basis:'inferred' as const,explanation:'Estimated from the role.',source_urls:[]};
+ const target={level:7,basis:'inferred' as const,explanation:'Research hasn’t rated this skill yet, so elo weighed it from the role.',source_urls:[]};
  render(<SkillsNeeded skills={[{...sql,competence_target:target}]}/>);
  expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('Not rated / 7');
+ fireEvent.click(within(row('SQL')).getByRole('button',{name:/^SQL/}));
+ expect(within(row('SQL')).getByText('Why Pip rated it 7.')).toBeVisible();
+ expect(within(row('SQL')).getByText('Research hasn’t rated this skill yet, so Pip weighed it from the role.')).toBeVisible();
 });
-it('explains a researched target by the employer’s demand, what people report and elo’s reason',()=>{
- const target={level:8,basis:'research' as const,explanation:'Interviews probe SQL hard.',rating_reason:'Interviews probe SQL hard, so elo set 8.',employer_demand:'Write the team’s reporting queries.',
+it('explains a researched target by the employer’s demand, what people report and Pip’s reason',()=>{
+ const target={level:8,basis:'research' as const,explanation:'Interviews probe SQL hard.',rating_reason:'Interviews probe SQL hard, so Pip set 8.',employer_demand:'Write the team’s reporting queries.',
   reported_examples:[{text:'Candidates wrote a window query live.',source_url:'https://www.example.test/post'},{text:'Asked to explain joins.',source_url:'javascript:alert(1)'}],source_urls:[]};
  render(<SkillsNeeded skills={[{...sql,competence_target:target}]}/>);
  fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
@@ -124,7 +129,7 @@ it('explains a researched target by the employer’s demand, what people report 
  expect(why.getByRole('link',{name:/example\.test/})).toHaveAttribute('href','https://www.example.test/post');
  expect(why.getByText('Asked to explain joins.')).toBeVisible();
  expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
- expect(why.getByText('Interviews probe SQL hard, so elo set 8.')).toBeVisible();
+ expect(why.getByText('Interviews probe SQL hard, so Pip set 8.')).toBeVisible();
  expect(why.getByText('From role research')).toBeVisible();
 });
 it('shows the depth research expects and its named examples, linking only cited ones',()=>{
@@ -236,7 +241,7 @@ it('displays extracted categories while research is still running',async()=>{
  overview({...workspace,phase:'researching',research_id:null});expect(screen.getByText('SQL')).toBeVisible();
  expect(screen.getByRole('progressbar',{name:'Working out the skills needed'})).toHaveAttribute('aria-valuenow','63');
  expect(screen.getByText('Checking interviews and similar roles')).toBeVisible();
- expect(screen.getByText(/You can leave this page\. elo keeps working/)).toBeVisible();
+ expect(screen.getByText(/You can leave this page\. Pip keeps working/)).toBeVisible();
 });
 it('restores the overview after reload instead of showing a new input form',async()=>{
  render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);

@@ -36,7 +36,7 @@ export function GoalChooser({replacing=false}:{replacing?:boolean}){
    <p>Your goal shapes your assessment, roadmap and job matches. Start from a real opening or work it out with Pip.</p>
   </header>
   <div className="route-cards">
-   <RouteCard href={replacing?`${JD_ROUTE}?new=1`:JD_ROUTE} title="I have a job opening in mind" text="Bring one job description. elo extracts the role and its requirements so we can measure your gap against it." preview={jdPreview} limited={limited}/>
+   <RouteCard href={replacing?`${JD_ROUTE}?new=1`:JD_ROUTE} title="I have a job opening in mind" text="Bring one job description. Pip extracts the role and its requirements so we can measure your gap against it." preview={jdPreview} limited={limited}/>
    <RouteCard href={DISCOVERY_ROUTE} mint title="I want to explore career options" text="Not sure yet? Chat with Pip about what you enjoy. We’ll narrow it to one direction together." preview={chatPreview} limited={limited}/>
   </div>
  </section>;

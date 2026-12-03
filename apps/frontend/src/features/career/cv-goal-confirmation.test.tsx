@@ -12,7 +12,7 @@ const props=()=>({goal,selectionVersion:8,token:'owner-a',onReload:vi.fn()});
 beforeEach(()=>{vi.resetAllMocks();vi.mocked(getCvGoalConfirmation).mockResolvedValue(state());vi.mocked(confirmCvGoal).mockResolvedValue(confirmed());});
 it('requires an explicit confirmation of the current automatically saved revision',async()=>{
  render(<CvGoalConfirmationCard {...props()}/>);const button=await screen.findByRole('button',{name:'Confirm goal'});await waitFor(()=>expect(button).toBeEnabled());
- expect(confirmCvGoal).not.toHaveBeenCalled();expect(screen.getByText(/Confirming lets elo focus CV questions/)).toBeVisible();fireEvent.click(button);
+ expect(confirmCvGoal).not.toHaveBeenCalled();expect(screen.getByText(/Confirming lets Pip focus CV questions/)).toBeVisible();fireEvent.click(button);
  expect(await screen.findByRole('link',{name:'Review CV clarifications'})).toHaveAttribute('href','/cv');
  expect(confirmCvGoal).toHaveBeenCalledWith({expected_goal_id:goal._id,expected_goal_version:3,expected_selection_version:8,mutation_id:expect.any(String)},'owner-a',expect.any(AbortSignal));
 });

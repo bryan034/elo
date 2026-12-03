@@ -128,7 +128,7 @@ def test_a_research_rating_gives_its_reason_but_elo_weighs_the_level():
     target = target_for(skill(), report('peripheral'), goal())
     assert (target.level, target.basis) == (9, 'research') and target.source_urls == ['https://example.test/source1']
     assert target.rating_reason == 'Interviews test scripting.'
-    assert target.explanation.startswith('Interviews test scripting. elo weighed it from the role: required by the employer')
+    assert target.explanation.startswith('Interviews test scripting. Pip weighed it from the role: required by the employer')
     uncited = target_for(skill(), report('core', cited=()), goal())
     assert (uncited.level, uncited.basis) == (9, 'inferred') and uncited.rating_reason == 'Interviews test scripting.'
 

@@ -132,8 +132,8 @@ finished evaluation (`409 evaluation_required`).
 
 Conversations are saved per account and skill (registry identity, else the case-folded
 name) in `skill_chats`, keeping the newest 40 turns. A reply saves the person's message
-and elo's reply together; a failed model call saves nothing. A successful
-`POST /skills/reevaluate` adds an elo turn with the explanation and the level `before`
+and Pip's reply (role `elo`) together; a failed model call saves nothing. A successful
+`POST /skills/reevaluate` adds a Pip turn (role `elo`) with the explanation and the level `before`
 and `after`. `GET /skills/chat` (`name`, optional `canonical_skill_id`) returns the saved
 turns oldest first, each with `role`, `text`, `evidence`, `level` and `created_at`.
 Development reset deletes them with the rest of the account's data.

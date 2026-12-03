@@ -131,7 +131,7 @@ test('the daily tip and practice question come from cited research and link to t
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
  expect(await screen.findByText(/Mentor time can be limited/)).toBeVisible();
  expect(screen.getByRole('link', { name: 'See source' })).toHaveAttribute('href', 'https://reviews.example.test/post');
- expect(screen.getByText(/Found by elo on reviews\.example\.test/)).toBeVisible();
+ expect(screen.getByText(/Found by Pip on reviews\.example\.test/)).toBeVisible();
  fireEvent.click(screen.getByRole('tab', { name: 'Practice question' }));
  expect(screen.getByText(/two urgent requests/)).toBeVisible();
  expect(screen.getByRole('link', { name: 'Practise this question' })).toHaveAttribute('href', '/career-goal/interview');

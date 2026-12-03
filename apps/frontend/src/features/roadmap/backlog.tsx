@@ -62,7 +62,7 @@ export function ReschedulePanel({ session, context, onMoved, onClose }: { sessio
    <div className="rv-chips">{days.filter(item => weekStart(item.date) === thisWeek).map(chip)}</div>
    {days.some(item => weekStart(item.date) !== thisWeek) && <><p className="rv-rs-sub">Next week</p><div className="rv-chips">{days.filter(item => weekStart(item.date) !== thisWeek).map(chip)}</div></>}
    {day && <>
-    {day.rest_day && <p className="rv-rs-rest">{weekdayName(day.date)} is a rest day in your plan. You can still use it; elo just won’t suggest it.</p>}
+    {day.rest_day && <p className="rv-rs-rest">{weekdayName(day.date)} is a rest day in your plan. You can still use it; Pip just won’t suggest it.</p>}
     <p className="rv-rs-h">Free times {day.date === today ? 'today' : `on ${dayText(day.date, today)}`}</p>
     {day.starts.length > 0 ? <div className="rv-chips">{day.starts.slice(0, 8).map(start => <button key={start} type="button" className="rv-opt" aria-pressed={choice?.start === start} onClick={() => pick(day.date, start)}>{range(start, session.duration_minutes)}</button>)}</div>
      : <p className="rv-note">No free time left that day. Choose another day.</p>}
@@ -71,7 +71,7 @@ export function ReschedulePanel({ session, context, onMoved, onClose }: { sessio
    {note && <p className="rv-rs-warn" role="status">{note}</p>}
   </>}
   <div className="rv-chips"><button className="rv-btn sm pri" type="button" disabled={!valid || busy || frozen} onClick={() => void confirm()}>{valid ? `Move to ${dayText(choice!.date, today)}, ${range(choice!.start, session.duration_minutes)}` : 'Choose a day'}</button><button className="rv-btn sm" type="button" onClick={onClose}>Cancel</button></div>
-  <div className="rv-rs-more"><button type="button" className="rv-link" disabled={!days || busy} onClick={() => void eloPick()}>Let elo pick a time</button>
+  <div className="rv-rs-more"><button type="button" className="rv-link" disabled={!days || busy} onClick={() => void eloPick()}>Let Pip pick a time</button>
    {session.missed && <button type="button" className="rv-link danger" disabled={busy || frozen} onClick={() => void actions.skip(session.id).then(done => { if (done) onMoved(`Skipped “${session.title}”.`); })}>Skip this session</button>}</div>
  </div>;
 }
@@ -91,19 +91,19 @@ export function Backlog({ context, panel = false, autoOpen = 0 }: { context: Vie
   setBusy(true);
   const moved = await actions.move(placed.map(item => ({ session_id: item.session_id, date: item.date!, start_time: item.start_time! })));
   setBusy(false);
-  if (moved) { setProposal(null); setMessage(`elo moved ${placed.length} ${placed.length === 1 ? 'task' : 'tasks'} into free times this week and next.`); }
+  if (moved) { setProposal(null); setMessage(`Pip moved ${placed.length} ${placed.length === 1 ? 'task' : 'tasks'} into free times this week and next.`); }
  }
  if (!items.length && !panel && !message) return null;
- const autoButton = items.length > 0 && <button className="rv-btn sm warn" type="button" disabled={busy || frozen} onClick={() => void propose()}>Let elo reschedule all</button>;
+ const autoButton = items.length > 0 && <button className="rv-btn sm warn" type="button" disabled={busy || frozen} onClick={() => void propose()}>Let Pip reschedule all</button>;
  return <section className={panel ? 'rv-card rv-backlog panel' : 'rv-backlog'} aria-label="Backlog">
   {items.length > 0 || panel ? <div className="rv-row-between" style={{ padding: panel ? 0 : '8px 0', alignItems: panel ? 'baseline' : 'center' }}>
    {panel ? <h2 className="rv-lab">Backlog · {items.length}</h2> : <p className="rv-lab">Backlog · {items.length} to reschedule</p>}
    {panel ? items.length > 0 && <span className="rv-note" style={{ fontSize: 12, color: 'var(--growing-ink)' }}>{shortLength(minutesOf(items))}</span> : autoButton}
   </div> : null}
-  {panel && <p className="rv-note" style={{ margin: '8px 0 12px' }}>Sessions you didn’t tick off. Choose where each one goes, or let elo place them all.</p>}
+  {panel && <p className="rv-note" style={{ margin: '8px 0 12px' }}>Sessions you didn’t tick off. Choose where each one goes, or let Pip place them all.</p>}
   {panel && autoButton && <div style={{ marginBottom: 12 }}>{autoButton}</div>}
-  {proposal && items.length > 0 && <div className="rv-rs" role="region" aria-label="elo’s suggested times for your backlog">
-   <p className="rv-rs-h">elo’s suggested times</p>
+  {proposal && items.length > 0 && <div className="rv-rs" role="region" aria-label="Pip’s suggested times for your backlog">
+   <p className="rv-rs-h">Pip’s suggested times</p>
    <p className="rv-note" style={{ fontSize: 12 }}>Spread over this week and next, inside your study blocks. No overlaps, rest days skipped, and at most one moved task per day while there’s room.</p>
    <ul className="rv-auto-rows">{proposal.map(item => <li key={item.session_id}><span>{item.title}</span><strong className={item.date ? undefined : 'none'}>{item.date && item.start_time ? `${dayLabel(item.date, today)}, ${range(item.start_time, item.duration_minutes)}` : 'No free time in the next two weeks'}</strong></li>)}</ul>
    <div className="rv-chips"><button className="rv-btn sm pri" type="button" disabled={!placed.length || busy || frozen} onClick={() => void apply()}>Move {placed.length} {placed.length === 1 ? 'task' : 'tasks'}</button><button className="rv-btn sm" type="button" onClick={() => setProposal(null)}>Cancel</button></div>

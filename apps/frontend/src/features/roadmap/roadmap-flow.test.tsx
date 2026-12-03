@@ -38,7 +38,7 @@ it('asks for the device time zone so unsaved settings use local dates', async ()
 
 it('shows the goal and skills that will be used before any generation', async () => {
  serve(workspace()); render(<RoadmapPlanner />);
- const heading = await screen.findByRole('heading', { name: 'What elo will use' });
+ const heading = await screen.findByRole('heading', { name: 'What Pip will use' });
  const section = heading.closest('section')!;
  expect(within(section).getByText('Backend developer')).toBeVisible();
  expect(await within(section).findByText(/1 skill, 1 experience/)).toBeVisible();
@@ -53,13 +53,13 @@ it('shows the goal and skills that will be used before any generation', async ()
 it('counts skills the same way as the Skills Profile, not once per evidence source', async () => {
  profileSkills.mockResolvedValue({ total: 34, experiences: 15, groups: [{ name: 'Technical coding', count: 1, skills: ['Python'] }] });
  serve(workspace()); render(<RoadmapPlanner />);
- const section = (await screen.findByRole('heading', { name: 'What elo will use' })).closest('section')!;
+ const section = (await screen.findByRole('heading', { name: 'What Pip will use' })).closest('section')!;
  expect(await within(section).findByRole('button', { name: 'Skills profile · 34 skills, 15 experiences' })).toBeVisible();
 });
 
-it('closes a What elo will use panel with Escape, returning focus, and with a click elsewhere', async () => {
+it('closes a What Pip will use panel with Escape, returning focus, and with a click elsewhere', async () => {
  serve(workspace()); render(<RoadmapPlanner />);
- const section = (await screen.findByRole('heading', { name: 'What elo will use' })).closest('section')!;
+ const section = (await screen.findByRole('heading', { name: 'What Pip will use' })).closest('section')!;
  const menu = await within(section).findByRole('button', { name: /1 skill, 1 experience/ });
  fireEvent.click(menu);
  expect(menu).toHaveAttribute('aria-expanded', 'true');

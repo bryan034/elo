@@ -28,7 +28,7 @@ def model_conversation(turns, message):
         if turn.get('evidence'):
             text += "\nSaved to the person's Skills Profile: " + turn['evidence']
         if turn.get('level'):
-            text = ('elo re-judged this skill with what the person said: level '
+            text = ('Pip re-judged this skill with what the person said: level '
                     f"{_level(turn['level']['before'])} -> {_level(turn['level']['after'])}. {text}")
         return {'role': turn['role'], 'text': text}
     return [spoken(turn) for turn in turns[-(MODEL_TURNS - 1):]] + [{'role': 'person', 'text': message}]

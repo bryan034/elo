@@ -140,7 +140,7 @@ test('one exploration conversation chooses a role without a confirmation step',a
   if(path.endsWith('/messages')){turns++;const input=route.request().postDataJSON();draft.version++;draft.context_complete=true;draft.next_question=null;draft.suggestions=[{role:'Analyst',field:'Data',rationale:'Based on your interests.',uncertainty:'Capabilities need review.'}];draft.turns.push({answer:{value:input.answer},reply:'Analytics is a direction to explore.'});return route.fulfill({json:careerFixture(route.request().url(),draft)});}
   return route.fulfill({json:careerFixture(route.request().url(),draft)});
  });
- await page.goto('/career-goal/chat');await page.getByRole('checkbox',{name:/Allow elo/}).check();await page.getByRole('textbox',{name:'Message Pip'}).fill('I enjoy working with data');await page.getByRole('button',{name:'Send message'}).click();
+ await page.goto('/career-goal/chat');await page.getByRole('checkbox',{name:/Allow Pip/}).check();await page.getByRole('textbox',{name:'Message Pip'}).fill('I enjoy working with data');await page.getByRole('button',{name:'Send message'}).click();
  await page.getByRole('button',{name:'Explore this direction'}).click();
  await expect(page.getByRole('log')).toContainText('Let’s look at Analyst');
  await expect(page.getByRole('button',{name:/Confirm.*goal/})).toHaveCount(0);

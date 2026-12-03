@@ -129,7 +129,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>changeMethod(method)}>← Career Goal</button></div>
    </section>
    <ProcessingCard title="Skills needed" intro="Pip is working out what this role needs." progressLabel="Reading the job description" steps={steps}
-    footer={<p>{extractWait?`${extractWait} You can leave this page in the meantime.`:'You can leave this page. elo keeps working, and your goal conversation will open here when it’s done.'}</p>}>
+    footer={<p>{extractWait?`${extractWait} You can leave this page in the meantime.`:'You can leave this page. Pip keeps working, and your goal conversation will open here when it’s done.'}</p>}>
     <AgentProgress steps={extractSteps}/>
    </ProcessingCard>
   </section>;

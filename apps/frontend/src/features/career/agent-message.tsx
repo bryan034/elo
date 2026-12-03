@@ -82,8 +82,8 @@ export function AgentRecovery({message,code,onRetry,disabled=false,label='Retry'
   output_limit:'The AI response exceeded the allowed size. Retry with a more focused request.',
  };
  return <div role="alert" className={tokenLimit?'goal-error':'agent-recovery'}>
-  {scope&&<p>Please provide a job description to set your career goal. This assistant cannot process unrelated documents or carry out unrelated tasks.</p>}
-  {unavailable&&<p>AI is disabled. Configure the Career service to enable the assistant, then retry.</p>}
+  {scope&&<p>Please provide a job description to set your career goal. Pip can’t process unrelated documents or carry out unrelated tasks.</p>}
+  {unavailable&&<p>AI is disabled. Configure the Career service to enable Pip, then retry.</p>}
   {conflict&&<p>{code==='operation_in_progress'?'Another request is still being processed. Wait for it to finish before submitting different input.':'This request changed after it started. Return to Career Goal and submit the updated description again.'}</p>}
   {tokenLimit&&<p>{code==='model_daily_allowance'?'The daily model allowance has been reached. It resets at midnight UTC.':seconds!==undefined?message.replace(/ Retry after [\d.]+ seconds\./,''):message}</p>}
   {tokenLimit&&seconds!==undefined&&<p role="status">{seconds>0?`Try again in ${code==='model_daily_allowance'?formatWait(seconds):`${seconds} seconds`}.`:'You can retry now.'}</p>}

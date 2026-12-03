@@ -317,16 +317,16 @@ function GenerationProgress({ active, stage, context }: { active: boolean; stage
  const { percent, step } = generationProgress(stage);
  const shown = stages.filter((_, index) => index < 2 || stage === 'correcting');
  const steps: ProcessingStep[] = shown.map(([, name], index) => ({ label: name, state: index + 1 < step ? 'done' : index + 1 === step ? 'now' : 'next', note: index + 1 === step && stage === 'correcting' ? 'Now' : undefined }));
- return <div ref={box}>{(context?.goal || context?.cv) && <section className="processing-using" aria-labelledby="using-h"><h2 id="using-h">What elo is using</h2>
+ return <div ref={box}>{(context?.goal || context?.cv) && <section className="processing-using" aria-labelledby="using-h"><h2 id="using-h">What Pip is using</h2>
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}
   {context.cv?.name && <div className="processing-using-row"><h3>CV</h3><span className="processing-chip">{context.cv.name}</span></div>}
-  <p className="small">Your plan is locked while elo generates. Nothing is lost if you leave this page.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? 'Building your plan' : 'Starting: saving your settings'} percent={percent} steps={steps}
+  <p className="small">Your plan is locked while Pip generates. Nothing is lost if you leave this page.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? 'Building your plan' : 'Starting: saving your settings'} percent={percent} steps={steps}
   footer={<p>You can leave this page. Your roadmap will be here when it’s done.</p>}/></div>;
 }
 
 const requirements = [
- { source: 'career', tag: 'Your destination', title: 'Choose your goal', todo: 'Save and extract the role you want, so elo knows what to plan towards.', done: 'Your Career goal is set.', href: '/career-goal', action: 'Open Career Goal' },
- { source: 'cv', tag: 'Your starting point', title: 'Upload your CV', todo: 'Upload, extract and select a CV so elo knows the skills you already have.', done: 'Your CV is extracted and selected.', href: '/cv', action: 'Open CV' },
+ { source: 'career', tag: 'Your destination', title: 'Choose your goal', todo: 'Save and extract the role you want, so Pip knows what to plan towards.', done: 'Your Career goal is set.', href: '/career-goal', action: 'Open Career Goal' },
+ { source: 'cv', tag: 'Your starting point', title: 'Upload your CV', todo: 'Upload, extract and select a CV so Pip knows the skills you already have.', done: 'Your CV is extracted and selected.', href: '/cv', action: 'Open CV' },
 ] as const;
 const stopWords = ['', 'One stop', 'Two stops'];
 const previewTasks = [['Study session', '45 min', true], ['Practice task', '1 h', false], ['Review session', '30 min', false]] as const;
@@ -336,14 +336,14 @@ function Prerequisites({ issues }: { issues: { source: string; message: string; 
  return <div className="roadmap-prerequisites">
   <header className="start-hero">
    <div><h1 className="start-eyebrow">Roadmap</h1><h2 className="start-title">{stopWords[open.length] || `${open.length} stops`} before your <em>road</em> begins.</h2></div>
-   <div><p className="start-lede">elo builds your plan from the role you’re aiming for and the skills on your CV. Add both, and your first week of study is one click away.</p>
+   <div><p className="start-lede">Pip builds your plan from the role you’re aiming for and the skills on your CV. Add both, and your first week of study is one click away.</p>
     <p className="start-meter"><strong>{ready} / {requirements.length}</strong> ready to plan</p>
     <div className="start-bar" role="progressbar" aria-label="Ready to plan" aria-valuemin={0} aria-valuemax={requirements.length} aria-valuenow={ready}><i style={{ width: `${ready / requirements.length * 100}%` }} /></div></div>
   </header>
   <div className="start-layout">
    <ol className="start-road" aria-label="Steps before your roadmap">{requirements.map((item, index) => { const issue = issues.find(entry => entry.source === item.source);
     return <li key={item.source} className={`start-stop ${issue ? 'is-open' : 'is-done'}`}><span className="start-node" aria-hidden="true">{issue ? `0${index + 1}` : '✓'}</span><div className="start-card"><div><p className="start-tag">{item.tag}</p><h3>{item.title}</h3><p>{issue ? issue.message || item.todo : item.done}</p></div>{issue && <Link className={`btn ${item.source === open[0]?.source ? 'pri' : 'ghost'}`} href={issue.href || item.href}>{item.action} <span className="start-arrow" aria-hidden="true">→</span></Link>}</div></li>; })}
-    <li className="start-stop is-locked"><span className="start-node star" aria-hidden="true">★</span><div className="start-card"><div><p className="start-tag">Your roadmap</p><h3>Generate your plan</h3><p>Choose your weekly hours and start date, then elo schedules your first week.</p></div><div className="start-lock"><span className="btn start-locked-action" aria-hidden="true">Generate roadmap</span><p>Unlocks after 01 and 02</p></div></div></li>
+    <li className="start-stop is-locked"><span className="start-node star" aria-hidden="true">★</span><div className="start-card"><div><p className="start-tag">Your roadmap</p><h3>Generate your plan</h3><p>Choose your weekly hours and start date, then Pip schedules your first week.</p></div><div className="start-lock"><span className="btn start-locked-action" aria-hidden="true">Generate roadmap</span><p>Unlocks after 01 and 02</p></div></div></li>
    </ol>
    <aside className="start-preview" aria-label="What you’ll get"><p className="start-tag">What you’ll get</p><h3>A week of study, sized to your schedule.</h3><p>Timed sessions on a daily to-do list, with a ring for each day you finish.</p>
     <div className="start-week" aria-hidden="true">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => <span key={index} className={index < 2 ? 'full' : index === 2 ? 'part' : undefined}>{day}</span>)}</div>

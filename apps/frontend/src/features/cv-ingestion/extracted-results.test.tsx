@@ -25,7 +25,7 @@ function reviewedCv(): CvDetail {
 }
 
 describe('ExtractedResults', () => {
- it('summarises what elo read and what the review changed', () => {
+ it('summarises what Pip read and what the review changed', () => {
   render(<ExtractedResults cv={reviewedCv()} onBack={vi.fn()} />);
   expect(screen.getByRole('heading', { name: 'Extracted results' })).toBeInTheDocument();
   expect(screen.getByText(/Synthetic Resume/)).toBeInTheDocument();

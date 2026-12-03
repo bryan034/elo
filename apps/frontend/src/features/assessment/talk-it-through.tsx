@@ -10,7 +10,7 @@ import { errorText } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
 import { announceInputsChanged, type Comparison } from './comparison';
-import { formatLevel, levelText } from './levels';
+import { formatLevel, levelText, ratingExplanation } from './levels';
 import { NextStepNote } from './next-step';
 
 export type TalkSkill = {
@@ -51,7 +51,7 @@ function savedMessages(name: string, turns: SkillChatEntry[]): Message[] {
  return turns.flatMap((turn, index): Message[] => {
   const id = -(turns.length - index) * 3;
   if (turn.role === 'person') return [{ id, kind: 'me', body: turn.text }];
-  if (turn.level) return [{ id, kind: 'result', body: levelChange(name, turn.level.before, turn.level.after) }, { id: id + 1, kind: 'elo', body: turn.text }];
+  if (turn.level) return [{ id, kind: 'result', body: levelChange(name, turn.level.before, turn.level.after) }, { id: id + 1, kind: 'elo', body: ratingExplanation(turn.text) }];
   return [{ id, kind: 'elo', body: turn.text }, ...(turn.evidence ? [{ id: id + 1, kind: 'result' as const, body: `You shared: “${turn.evidence}”` }] : [])];
  });
 }
@@ -142,7 +142,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   try {
    const result = await reevaluateSkill(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null }, signal);
    if (signal.aborted) return;
-   push('result', levelChange(skill.name, before, result.skill.competence_score)); push('elo', result.skill.explanation);
+   push('result', levelChange(skill.name, before, result.skill.competence_score)); push('elo', ratingExplanation(result.skill.explanation));
   } catch (cause) {
    if (!signal.aborted) push('alert', cause && typeof cause === 'object' && 'status' in cause && cause.status === 409
     ? 'Your answer is saved. Your level updates the next time your skills are evaluated.'
@@ -175,7 +175,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   try {
    const workspace = await loadRoadmap(token, signal);
    if (!workspace.planner.active) {
-    push('elo', 'You don’t have a roadmap yet. Generate one and elo plans this skill into it.');
+    push('elo', 'You don’t have a roadmap yet. Generate one and I’ll include this skill.');
     setReplies([{ label: 'Generate roadmap', solid: true, href: '/roadmap' }, { label: 'Close', run: onClose }]);
     return;
    }
