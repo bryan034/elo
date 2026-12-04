@@ -30,20 +30,23 @@ describe('ExtractedResults', () => {
   expect(screen.getByRole('heading', { name: 'Extracted results' })).toBeInTheDocument();
   expect(screen.getByText(/Synthetic Resume/)).toBeInTheDocument();
   expect(screen.getByText(/Your review added 1 and removed 1/)).toBeInTheDocument();
-  expect(screen.getByText('1 question answered, 1 skipped')).toBeInTheDocument();
+  expect(screen.getByText(/You answered 1 question and skipped 1/)).toBeInTheDocument();
+  expect(screen.queryByText(/·/)).toBeNull();
  });
 
  it('marks skills added, removed and from skipped topics, and explains the selected one', () => {
   render(<ExtractedResults cv={reviewedCv()} onBack={vi.fn()} />);
-  const skills = screen.getByRole('region', { name: 'Skills by category' });
-  expect(within(skills).getByRole('button', { name: '+ Agentic AI' })).toHaveClass('is-add');
-  expect(within(skills).getByRole('button', { name: 'Tableau' })).toHaveClass('is-rem');
-  expect(within(skills).getByRole('button', { name: 'React' })).toHaveClass('is-skip');
-  const detail = screen.getByRole('complementary');
+  const skills = screen.getByRole('region', { name: 'Your skills' });
+  expect(within(skills).getByRole('button', { name: /^Agentic AI, .*added in review/ })).toHaveClass('is-add');
+  expect(within(skills).getByRole('button', { name: 'Tableau, removed in review' })).toHaveClass('is-rem');
+  expect(within(skills).getByRole('button', { name: /^React,/ })).toHaveClass('is-skip');
+  expect(screen.queryByRole('group', { name: 'Sort skills by' })).toBeNull();
+  let detail = screen.getByRole('complementary');
   expect(within(detail).getByRole('heading', { name: 'Python' })).toBeInTheDocument();
   expect(within(detail).getByText('Level corrected: scripts, not production code.')).toBeInTheDocument();
-  expect(within(detail).getByText('Team dashboard')).toBeInTheDocument();
-  fireEvent.click(within(skills).getByRole('button', { name: 'Tableau' }));
+  expect(within(detail).getByText('Team dashboard').closest('li')).toHaveTextContent(/^Team dashboard2026$/);
+  fireEvent.click(within(skills).getByRole('button', { name: 'Tableau, removed in review' }));
+  detail = screen.getByRole('complementary');
   expect(within(detail).getByRole('heading', { name: 'Tableau' })).toBeInTheDocument();
   expect(within(detail).getByText('Removed after your answers.')).toBeInTheDocument();
  });
@@ -55,7 +58,8 @@ describe('ExtractedResults', () => {
   const detail = screen.getByRole('complementary', { name: 'Python' });
   expect(within(detail).getByText('5.5 / 10').closest('p')).toHaveTextContent('5.5 / 10 from your CV and review. You explained how generators work.');
   expect(within(detail).getByText('To reach 6:').closest('p')).toHaveTextContent('To reach 6: Explain the trade-offs between approaches.');
-  fireEvent.click(screen.getByRole('button', { name: 'Excel' }));
+  expect(screen.getByRole('button', { name: /^Python, level 5\.5 out of 10/ })).toHaveTextContent('Python5.5');
+  fireEvent.click(screen.getByRole('button', { name: /^Excel,/ }));
   expect(screen.queryByText('To reach 6:')).not.toBeInTheDocument();
  });
 
@@ -71,21 +75,23 @@ describe('ExtractedResults', () => {
   expect(detail.queryByText('To reach 6:')).not.toBeInTheDocument();
  });
 
- it('regroups skills by where they came from', () => {
-  render(<ExtractedResults cv={reviewedCv()} onBack={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Where it came from' }));
-  const skills = screen.getByRole('region', { name: 'Skills by where they came from' });
-  expect(within(skills).getByText('Added in review', { selector: 'p' })).toBeInTheDocument();
-  expect(within(skills).getByText('Not in your CV, from your answers')).toBeInTheDocument();
- });
-
- it('lists experiences with dates, wording and the skills found in each', () => {
-  render(<ExtractedResults cv={reviewedCv()} onBack={vi.fn()} />);
+ it('lists experiences one line each, starting on work, with an honest review status', () => {
+  const cv = reviewedCv();
+  cv.items[1] = { ...cv.items[1], description: 'Built models. Then wrote a long report about them for the board.' };
+  cv.items.push({ ...cv.items[0], id: 'project-2', title: 'Unreviewed project', skill_ids: [] });
+  render(<ExtractedResults cv={cv} onBack={vi.fn()} />);
   const section = screen.getByRole('region', { name: 'Experiences found in your CV' });
-  expect(within(section).getByText('Jun 2026 to Aug 2026')).toBeInTheDocument();
-  expect(within(section).getByText('2025 to now')).toBeInTheDocument();
-  expect(within(section).getByText('Python, Excel')).toBeInTheDocument();
-  expect(within(within(section).getByText('Side project').closest('details')!).getByText('Skipped')).toBeInTheDocument();
+  expect(within(section).getByRole('button', { name: /Work and internships/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(within(section).getByText('2025 – present')).toBeInTheDocument();
+  expect(within(section).getByText('Built models.')).toBeInTheDocument();
+  expect(within(section).queryByText('Side project')).toBeNull();
+  expect(within(section).getByText('Not reviewed')).toBeInTheDocument();
+  fireEvent.click(within(section).getByRole('button', { name: /Projects/ }));
+  const row = (name: string) => within(section).getByRole('heading', { name }).closest('li')!;
+  expect(within(row('Team dashboard')).getByText('Reviewed')).toBeInTheDocument();
+  expect(within(row('Side project')).getByText('Skipped review')).toBeInTheDocument();
+  expect(within(row('Unreviewed project')).getByText('Not reviewed')).toBeInTheDocument();
+  expect(within(row('Team dashboard')).getByRole('list', { name: 'Skills used' })).toHaveTextContent('PythonExcel');
  });
 
  it('returns to the Skills Profile and offers no editing', () => {
