@@ -390,7 +390,9 @@ Uploaded-CV review gives free and paid users the same allowance: at most two iss
 questions for each individual project or experience, and a shared two-question
 allowance for each other structured section. Opening and skipped questions count. Saved CV
 clarification receipts rebuild counts across conversation segments; a source with
-an exhausted group can close with gaps. The active answer remains saveable even
+an exhausted group can close with gaps. A discussed topic stays open until both of its
+questions are asked and answered or skipped, unless nothing material is left or the user
+skips the topic. The active answer remains saveable even
 when older history exceeds the limit. See [interview policy](INTERVIEW.md#review-question-budget).
 
 Assistant reply publication and conversation read projections remove internal

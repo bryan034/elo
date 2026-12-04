@@ -166,7 +166,7 @@ def ownership_established(item):
 
 
 def enough_context(item):
-    """Personal ownership and concrete use of every listed skill are known, so further questions are optional."""
+    """Personal ownership and concrete use of every listed skill are known."""
     if not ownership_established(item): return False
     claims = item.get('skill_claims') or [{'name': name} for name in item.get('skill_names', [])]
     for claim in claims:
@@ -284,7 +284,7 @@ def build_context(conversation, document, memory, *, focus_id=None, recall_ids=(
                and not q.get('reconciliation_required')]
     active = conversation.get('active_question')
     active_record = next((q for q in document['clarifications'] if active and q['id'] == active['id']), None)
-    context = {'goal': 'Use the CV as evidence and ask specific questions only where a useful detail remains uncertain. Ask at most two questions per review group including the opening question; finish earlier when enough is known. Do not infer another source’s facts from an answer.',
+    context = {'goal': 'Use the CV as evidence and ask specific questions only where a useful detail remains uncertain. Ask two questions per review group including the opening question, and finish a group before moving to the next one; ask fewer only when nothing material is left to ask. Do not infer another source’s facts from an answer.',
         'cv_version': document['version'], 'evidence_version': document['effective_version'],
         'active_question': {**active, 'uncertainty': active_record['uncertainty']} if active and active_record else active,
         'review_topic_ids': memory.get('topic_ids', []),
@@ -293,7 +293,6 @@ def build_context(conversation, document, memory, *, focus_id=None, recall_ids=(
             'questions_remaining': max(0, MAX_TOPIC_QUESTIONS - topic_question_count(memory, i['id'])),
             'review_dispositions': i.get('_review_skips', []),
             'listed_skills': [c['name'] for c in i.get('skill_claims', [])],
-            'enough_context': enough_context(i),
             'clarification_targets': clarification_context(i, evidence_for(i))['clarification_targets'],
             'fields': [{'field': f['field'], 'skill_name': f.get('skill_name'), 'status': f['status']}
                        for f in evidence_for(i)], 'coverage': memory['coverage'].get(i['id'])} for i in items],

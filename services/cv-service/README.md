@@ -14,7 +14,7 @@ Free accounts can upload one CV per Singapore calendar month. Deleting a CV leav
 | C07 | Account declarations remain in [Profile](../profile-service/README.md). `GET /declaration-links` assesses source relationships without changing the saved declarations. |
 | Skills Profile | `GET /skills` returns the active or requested CV, chat and declaration skills as one owner-scoped list. Each rated skill's `level` includes its next step when a higher level is available. |
 | C09 | `PUT /selection` explicitly selects a ready source. `GET /{id}/capability-input` retains source-only compatibility; `GET /{id}/analysis-input` returns a target-bound versioned snapshot without starting an assessment. |
-| C01–C09 conversation | `POST /conversations` opens/resumes saved text chat for a CV or manual-only context. `GET /conversations` lists retained segments; `GET /conversations/{id}` pages history. `POST /conversations/{id}/messages` saves messages and starts bounded processing; in a CV review its `command` can also skip a question, skip one topic, skip all remaining topics or reopen a skipped topic ([topic skips](INTERVIEW.md#topic-skips-question-format-and-early-topic-completion)); `POST /conversations/{id}/actions/{action_id}` records source or capability choices, resolves older confirmations, or cancels or retries a saved action. |
+| C01–C09 conversation | `POST /conversations` opens/resumes saved text chat for a CV or manual-only context. `GET /conversations` lists retained segments; `GET /conversations/{id}` pages history. `POST /conversations/{id}/messages` saves messages and starts bounded processing; in a CV review its `command` can also skip a question, skip one topic, skip all remaining topics or reopen a skipped topic ([topic skips](INTERVIEW.md#topic-skips-question-format-and-topic-completion)); `POST /conversations/{id}/actions/{action_id}` records source or capability choices, resolves older confirmations, or cancels or retries a saved action. |
 
 Deletion supports ready, queued, processing and failed CVs. It clears that source if selected, releases storage quota after recoverable cleanup and preserves manual capabilities and existing analysis/roadmap snapshots. Content-free markers prevent stale uploads and extraction checkpoints from restoring deleted data. See [deletion semantics](SPEC.md#delete-a-saved-cv).
 
@@ -85,8 +85,8 @@ Interview planning supplies exact open targets and retains bounded, content-free
 rejection codes for debugging; exhausted plans explain the last rejection category.
 See [planner diagnostics](INTERVIEW.md#planner-rejection-diagnostics).
 
-Uploaded-CV review allows free and paid users at most two questions per individual
-project or job; other review sections retain a shared section allowance. Opening and skipped questions count, and
+Uploaded-CV review asks free and paid users two questions per individual
+project or job, finishing a topic before moving to the next one; other review sections retain a shared section allowance. Opening and skipped questions count, and
 saved clarification receipts rebuild the allowance across reloads. Clear sources
 need no questions. Misclassified answers are not met with the same question again;
 a bounded recovery can defer the question with uncertainty. Source-linked evidence
