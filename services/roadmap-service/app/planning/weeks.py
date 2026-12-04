@@ -16,14 +16,14 @@ from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month
 from elo_shared.dev_sample import SAMPLE
-from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, operation_view, stamp
+from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning.capacity import Capacity, Placer, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations, week_target
 from app.planning.generator import PLANNING_SECONDS
 from app.planning.practice import gain_errors, save_completed_legacy_gains, known_skills, saved_gains, split_gains
-from app.planning.state import config_digest, evaluation_current, planner_state, saved_config, schedule_digest, shape_digest
+from app.planning.state import config_digest, evaluation_current, planner_state, roadmap_operation_view, saved_config, schedule_digest, shape_digest
 from app.planning.tasks import ensure_tasks, project_assignments
 from app.schemas.base import Mutation
 from app.schemas.planner import Workspace
@@ -536,7 +536,7 @@ def register_week_routes(app,context,mutate,worker):
                 raise Problem('A preview for this week is already available to review.',409,'week_preview_exists')
         row=await thread(begin,app.state.store,account['id'],body,'week_generate',PLANNING_SECONDS,True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row)}
 
     @app.post(prefix+'/{identifier}/carryover',response_model=Workspace)
     async def carryover(identifier:str,body:ReviewCarryover,request:Request,account=Depends(authenticated)):

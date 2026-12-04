@@ -259,6 +259,8 @@ The roadmap assessment turns the gaps of the saved Evaluation (the comparison ab
 
 `POST /internal/v1/assessments/roadmap` takes `evaluation_id` and `evaluation_input_hash`. It returns `409 evaluation_changed` when they are not the owner's saved Evaluation, or when that Evaluation is outdated or has unapplied goal changes. When the latest saved assessment has the same input hash, it returns `200` with `status: ready`. Otherwise it starts or joins one background operation (`202`, `status: running`). The operation has its own workspace (`roadmap_assessment_workspaces`), separate from the Evaluation's, and a 300-second work limit. `GET /internal/v1/assessments/roadmap` returns `missing`, `running` with its stage, `ready` with the latest assessment, or `failed` with `error` (`code`, `detail`). A read also resumes a pending operation. A new request with the same inputs retries a failed operation from its checkpoint.
 
+In development (`APP_ENV=development`), Roadmap's sample data sends `sample: true` and the plans come from the sample answers in `app/dev_sample.py` without a provider call. Outside development, `sample: true` returns `403 sample_unavailable`.
+
 Gaps that get a plan:
 
 - Job skills with relevance other than `none` whose demonstrated level is unknown or below the required level, or whose match is not `supported`. They follow the Evaluation's `priorities`, then goal priority.

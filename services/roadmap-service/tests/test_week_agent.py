@@ -75,6 +75,7 @@ def test_the_first_week_is_queued_then_started_and_shown_by_a_progress_read():
         assert {k:first[k] for k in ('week_start','status','attempts','outline_id','error')}=={'week_start':'2030-01-07','status':'queued','attempts':0,'outline_id':planner['outline_active']['id'],'error':None}
         progress=client.get('/api/v1/roadmaps/progress',headers=H).json()
         assert progress['operation']['id']==str(uuid5(NAMESPACE_URL,first['outline_id']+':first-week:1')) and progress['operation']['status'] in ('pending','running')
+        assert progress['operation']['kind']=='week_generate'
         assert store.load(OWNER)['planner']['first_week']['attempts']==1
         for _ in range(300):
             progress=client.get('/api/v1/roadmaps/progress',headers=H).json()
@@ -145,3 +146,11 @@ def test_regenerating_keeps_the_review_and_queues_the_first_open_week_on_accepta
         assert (first['outline_id'],first['week_start'],first['status'])==(candidate['id'],'2030-01-14','queued')
         state=finish(client)
         assert state['planner']['first_week']['outline_id']==candidate['id'] and state['planner']['first_week']['status'] in ('planned','failed')
+
+
+def test_the_operation_view_names_the_kind_of_pending_work():
+    from app.planning.state import roadmap_operation_view
+    running={'pending':{'id':'a','status':'running','stage':'writing','kind':'week_generate','body':{}},'last_operation':None}
+    assert roadmap_operation_view(running)=={'id':'a','status':'running','stage':'writing','kind':'week_generate'}
+    finished={'pending':None,'last_operation':{'id':'b','status':'succeeded','stage':'complete'}}
+    assert roadmap_operation_view(finished)=={'id':'b','status':'succeeded','stage':'complete'}

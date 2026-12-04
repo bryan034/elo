@@ -358,6 +358,7 @@ class OperationView(Contract):
     stage:str
     error:OperationError|None=None
     retry_after:int|None=None
+    kind:Literal['outline_generate','week_generate','message']|None=Field(default=None,description='What the pending or failed operation is doing; absent on a finished one.')
 class OperationAccepted(Contract):
     version:int
     operation:OperationView|None

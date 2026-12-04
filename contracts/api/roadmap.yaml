@@ -2276,7 +2276,7 @@
             }
           },
           "409": {
-            "description": "Conflict",
+            "description": "The current Evaluation, planning inputs, or workspace version are required.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7578,6 +7578,23 @@
               }
             ],
             "title": "Retry After"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "outline_generate",
+                  "week_generate",
+                  "message"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "What the pending or failed operation is doing; absent on a finished one."
           }
         },
         "additionalProperties": false,

@@ -553,9 +553,12 @@ def test_the_panel_shows_the_goal_and_skills_and_the_outline_model_gets_closing_
 def test_missing_assessment_requires_explicit_evaluation_before_planning():
     sources=Sources();sources.result=None;model=Scripted([draft()])
     with client_for(model,sources) as client:
-        state=generate(client,configure(client))
+        configured=configure(client)
+        response=request(client,'/outlines/generate',configured)
+        assert response.status_code==409 and response.json()['code']=='assessment_required'
+        state=read(client)
         assert sources.writes==[] and state['planner']['outline_candidate'] is None
-        assert state['operation']['error']['code']=='assessment_required'
+        assert state['operation'] is None and state['version']==configured['version']
         assert model.contexts==[]
 
 def test_session_completion_and_recorded_outcomes_stay_separate_from_proficiency():
@@ -752,8 +755,9 @@ def test_a_running_evaluation_stops_generation_at_once(status):
             return await super().read(service,path,token,params)
     sources=Running();model=Scripted([draft()])
     with client_for(model,sources) as client:
-        state=generate(client,configure(client))
-    assert state['operation']['error']=={'detail':'Your evaluation is still running. Generate again when it finishes.','code':'evaluation_running'}
+        response=request(client,'/outlines/generate',configure(client))
+        assert response.status_code==409 and response.json()['code']=='evaluation_running'
+        assert read(client)['operation'] is None
     assert sources.writes==[] and model.contexts==[] and not any(path.endswith('/operation') for path in sources.reads)
 
 def test_the_current_evaluation_is_sent_to_assessment_for_its_closing_plans():
@@ -777,8 +781,9 @@ def test_unusable_saved_evaluation_never_starts_assessment_or_plan_model(kind):
             return value
     sources=NotCurrent();model=Scripted([draft()])
     with client_for(model,sources) as client:
-        state=generate(client,configure(client))
-    assert state['operation']['error']['code']=='assessment_required'
+        response=request(client,'/outlines/generate',configure(client))
+        assert response.status_code==409 and response.json()['code']=='assessment_required'
+        assert read(client)['operation'] is None
     assert sources.writes==[] and model.contexts==[]
 
 def test_preview_cannot_be_accepted_when_saved_evaluation_needs_an_update():

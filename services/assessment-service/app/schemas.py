@@ -340,6 +340,7 @@ class RoadmapAssessment(Contract):
 class RoadmapAssessmentRequest(Contract):
     evaluation_id:str=Field(min_length=1,max_length=200)
     evaluation_input_hash:str=Field(min_length=1,max_length=200)
+    sample:bool=Field(default=False,description='Answer from development sample data. Refused unless development reset is enabled.')
 class RoadmapAssessmentState(Contract):
     status:Literal['missing','running','ready','failed']
     stage:str|None=None
@@ -367,3 +368,4 @@ class RoadmapAssessmentRun(Contract):
     input_hash:str
     mutation_id:str
     expected_version:int=Field(strict=True,ge=0)
+    sample:bool=False

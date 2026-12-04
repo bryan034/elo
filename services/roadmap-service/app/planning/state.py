@@ -1,7 +1,7 @@
 """Read projections and change detection for the timed roadmap. No model calls happen here."""
 import copy
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from elo_shared.runtime import digest
+from elo_shared.runtime import digest, operation_view
 from elo_shared.milestone_review import removal_needs_review
 from elo_shared.skill_groups import skill_groups
 from app.planning.goal_alignment import assessment_matches, goal_alignment
@@ -207,3 +207,10 @@ def retry_body(row,kind):
     last=row.get('last_operation') or {}
     if last.get('status')=='failed' and last.get('kind','message')==kind and not last.get('first_week'):return last.get('body')
     return None
+
+def roadmap_operation_view(row):
+    """The shared operation view plus the kind of the pending or failed operation, so pages can tell generation from week planning."""
+    value=operation_view(row)
+    source=row.get('pending') or row.get('last_operation') or {}
+    if value is not None and source.get('kind'):value['kind']=source['kind']
+    return value

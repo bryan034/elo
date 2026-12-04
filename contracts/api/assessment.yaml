@@ -3618,6 +3618,12 @@
             "maxLength": 200,
             "minLength": 1,
             "title": "Evaluation Input Hash"
+          },
+          "sample": {
+            "type": "boolean",
+            "title": "Sample",
+            "description": "Answer from development sample data. Refused unless development reset is enabled.",
+            "default": false
           }
         },
         "additionalProperties": false,

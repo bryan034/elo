@@ -33,7 +33,7 @@ def declarations():return {'version':0,'declarations':[]}
 @app.get('/api/v1/cv')
 def listing():return {'selection':{'cv_id':'cv1','version':1},'cvs':[]}
 @app.get('/api/v1/cv/cv1')
-def cv():return {'id':'cv1','version':1,'status':'ready','file_name':'synthetic.docx'}
+def cv():return {'id':'cv1','version':1,'status':'ready','file_name':'synthetic.docx','effective_version':1,'profile_reviewed_effective_version':1}
 @app.get('/api/v1/cv/cv1/assessment-input')
 def source():return {'cv_id':'cv1','cv_version':1,'extraction_version':1,'effective_version':1,'selection_version':1,'declarations_version':0,'skills':[],'declarations':[],
  'items':[{'id':'item1','kind':'project','title':'Synthetic project','description':'I built an API using Python.','provenance':'user_clarified','removed':False,
@@ -45,48 +45,34 @@ def career():return {'ready':True,'selection_version':1,'research':None,'goal':{
 '''
 ASSESS=r'''
 from app.main import create_app
-from app.schemas import SkillBatch
+from app.dev_sample import respond
+from app.schemas import PlanBatch, SkillBatch
 class Model:
  configured=True
  async def generate(self,schema,instructions,context):
+  if issubclass(schema, PlanBatch):
+   return schema.model_validate(respond(schema,context))
   if schema is SkillBatch:
    return SkillBatch(skills=[
     {'skill_key':skill['key'],'category':'Technical coding','relevance':'high','competence_score':6,'required_score':7,
      'explanation':'Used independently in the synthetic API project.','evidence_refs':[skill['sources'][0]['ref']],
      'requirement_refs':[r['ref'] for r in context['goal']['requirements']]}
     for skill in context['skills']])
-  return schema.model_validate({'outcomes':[{'requirement_ref':r['ref'],'components':[{'dimension':'capability','status':'supported','explanation':'Declared personal API project.','evidence_refs':['cv:item1:claim:0']}],'recommendation':'Practise explaining the API decisions.','mapping_method':'canonical','mapping_reason':'Same shared Python identity.'} for r in context['requirements']]})
+  return schema.model_validate({'outcomes':[{'requirement_ref':r['ref'],'components':[{'dimension':'capability','status':'supported','explanation':'Declared personal API project.','evidence_refs':['cv:item1:claim:0']}],'recommendation':'Practise explaining the API decisions.','mapping_method':'canonical','mapping_reason':'Same shared Python identity.','demonstrated_level':3,'required_level':5,'score_explanation':'Used Python in one project.'} for r in context['requirements']]})
 app=create_app(model=Model())
 '''
 ROADMAP=r'''
 from datetime import datetime,timezone
 from app.main import create_app
-from app.schemas.roadmap import ChatTurn, OutlineDraft
-from app.schemas.weeks import WeekDraft
+from app.planning.dev_sample import respond
+from app.schemas.roadmap import ChatTurn
 BLOCKS=[{'day':2,'start_time':'19:00','duration_minutes':90},{'day':5,'start_time':'10:00','duration_minutes':120}]
-OUTCOME='A written explanation with two alternatives.'
 class Model:
  configured=True
  async def generate(self,schema,instructions,context,max_tokens=8192):
   if schema is ChatTurn:
    return ChatTurn.model_validate({'reply':'Review the settings and generate your outline.','settings':{'target_date':'2030-02-01','weekly_minutes':180,'break_minutes_per_hour':0,'blocks':BLOCKS,'blackouts':[{'frequency':'once','start_date':'2030-01-12'}]}})
-  if schema is OutlineDraft:
-   weeks=[{'week_start':row['week_start'],'objective':'Explain the API decisions.' if index==0 else 'Keep this week clear after finishing the explanation.',
-           'expected_outcome':OUTCOME,'estimated_minutes':180 if index==0 else 0,'milestone_key':'explain','gap_ids':[]}
-          for index,row in enumerate(context['weekly_capacity'])]
-   return OutlineDraft.model_validate({'summary':'Practise explaining your existing API experience.',
-    'milestones':[{'key':'explain','title':'Explain your API decisions','estimated_minutes':180,'projected_start':'2030-01-09','projected_end':'2030-01-13','demonstrable_outcome':OUTCOME}],
-    'weeks':weeks,'deadline_outcome':{'summary':'Explain the API decisions by the target date.','achievable_by_target':[OUTCOME],'fits_in_runway':True}})
-  assert schema is WeekDraft
-  return WeekDraft.model_validate({'summary':'Document the project decisions.','tasks':[{
-    'key':'first','milestone_key':'explain','title':'Explain two API design choices','label':'API design decisions','duration_minutes':60,
-    'description':'1. Choose two API decisions. 2. Compare an alternative to each. 3. Record the trade-offs.',
-    'instructions':'Describe two trade-offs in the synthetic API project.','completion_outcome':OUTCOME,
-    'skill_gains':[{'skill':'Python','points':0.2}]},{
-    'key':'second','milestone_key':'explain','title':'Compare API error responses','label':'API design decisions','duration_minutes':120,
-    'description':'1. Send invalid requests. 2. Check which errors help clients correct their input. 3. Document the results.',
-    'instructions':'Compare two Python API validation approaches.','completion_outcome':'Record two responses and explain the trade-offs.',
-    'skill_gains':[{'skill':'Python','points':0.3}]}]})
+  return schema.model_validate(respond(schema,context))
 # Wednesday 2030-01-09, 08:00 in Singapore: a partial first week with one blackout.
 app=create_app(model=Model(),clock=lambda:datetime(2030,1,9,0,0,tzinfo=timezone.utc))
 '''
@@ -147,18 +133,19 @@ def main():
                 time.sleep(.1)
             assert operation.get('status')=='succeeded',operation
             body={'expected_version':state['version'],'mutation_id':str(uuid4()),'allow_partial_assessment':True}
-            assert http.post('/api/v1/roadmaps/planner/outlines/generate',json=body).status_code==202
+            initial=http.post('/api/v1/roadmaps/planner/outlines/generate',json=body)
+            assert initial.status_code==202,initial.text
+            outline_id=initial.json()['operation']['id']
             state=finish();assert state['operation']['status']=='succeeded',state['operation']
-            assert state['planner']['outline_candidate']['assessment']['research_coverage']=='unavailable'
+            planner=state['planner'];outline=planner['outline_active']
+            assert outline['assessment']['research_coverage']=='unavailable'
             assert state['assessment']['job_skill_gaps'][0]['match_status']=='supported'
-            accept={'expected_version':state['version'],'mutation_id':str(uuid4())}
-            preview=state['planner']['week_candidate']
-            assert preview,state['planner']['outline_candidate'].get('first_week_error')
-            assert preview['outline_id']==state['planner']['outline_candidate']['id'] and preview['tasks'][0]['schedule'][0]['duration_minutes']==60
-            accept_path='/api/v1/roadmaps/planner/outlines/'+state['planner']['outline_candidate']['id']+'/accept'
-            response=http.post(accept_path,json=accept);assert response.status_code==200,response.text;state=response.json()
-            identifier=state['planner']['active']['id'];session=state['planner']['active']['assignments'][0]['id']
-            assert http.post(accept_path,json=accept).json()['planner']['active']['id']==identifier
+            assert outline['closing_plans'] and outline['weeks'][0]['items']
+            assert planner['first_week']['status']=='planned' and state['operation']['id']!=outline_id
+            assert planner['active']['editable_tasks'][0]['brief_item_id']==outline['weeks'][0]['items'][0]['id']
+            identifier=planner['active']['id'];session=planner['active']['assignments'][0]['id']
+            assert http.post('/api/v1/roadmaps/planner/outlines/generate',json=body).status_code==202
+            assert read()['planner']['active']['id']==identifier
             response=http.post('/api/v1/roadmaps/planner/assignments/status',json={'expected_version':state['version'],'mutation_id':str(uuid4()),'assignment_id':session,'status':'completed','evidence_note':'Explanation written.'})
             assert response.status_code==200,response.text
             updated=response.json()
@@ -184,7 +171,7 @@ def main():
             assert cleaned['version']==saved['version'] and [r['start_date'] for r in cleaned['planner']['config']['blackouts']]==[r['start_date'] for r in rules]
             state=read();assert state['planner']['active']['assignments']==completed['assignments'] and state['version']==before['version']
             assert http.get('/api/v1/roadmaps/history/'+completed['id']).status_code==200
-            print(json.dumps({'status':'passed','checks':['real cross-service HTTP snapshots','separate Assessment comparison','explicit partial research','chat-collected settings','calculated runway','validated timed plan','reviewed acceptance','idempotent lost-response retry','session completion and evidence','Assessment practice points','restart persistence','owner isolation','no external provider calls']}))
+            print(json.dumps({'status':'passed','checks':['real cross-service HTTP snapshots','saved Evaluation and roadmap Assessment','explicit partial research','chat-collected settings','calculated runway','validated timed plan','weekly briefs and a separate first-week operation','idempotent lost-response retry','session completion and evidence','Assessment practice points','restart persistence','owner isolation','no external provider calls']}))
     finally:
         for process in processes:
             if process.poll() is None:process.terminate()

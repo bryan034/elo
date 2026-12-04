@@ -37,10 +37,11 @@ def test_immutable_result_recovers_after_lost_pointer_commit_and_is_owner_scoped
     with pytest.raises(Problem):store.save_result('owner',{**original,'request_hash':'different'})
 
 def test_checkpoint_survives_repository_recreation_and_preserves_fencing(store):
-    row=store.cas('owner',0,{'messages':[],'receipts':[],'pending':{'id':'operation','token':'lease1','checkpoint':{'outcomes':['done']}}})
+    row=store.cas('owner',0,{'messages':[],'receipts':[],'pending':{'id':'operation','kind':'week_generate','token':'lease1','checkpoint':{'outcomes':['done']}}})
     store.checkpoint('owner',row)
     reopened=Store(store.database,'skill_gap_analyses')
     assert reopened.load('owner')['pending']['checkpoint']['outcomes']==['done']
+    assert reopened.progress('owner')['pending']=={'id':'operation','kind':'week_generate'}
     with pytest.raises(Problem):reopened.cas('owner',1,{'messages':[]})
 
 def test_oversized_history_is_rejected_before_publication(store):

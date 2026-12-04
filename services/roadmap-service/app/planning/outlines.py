@@ -11,14 +11,15 @@ from fastapi import Depends, Request
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
-from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, operation_view, stamp
+from elo_shared.dev_sample import SAMPLE
+from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.capacity import Capacity
 from app.planning.briefs import check_briefs, derived_gaps
 from app.planning.generator import PLANNING_SECONDS, set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations
 from app.planning.goal_alignment import assessment_matches, goal_alignment
-from app.planning.state import (progress_for_target, ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
+from app.planning.state import (progress_for_target, roadmap_operation_view, ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
     shape_digest, schedule_digest, with_periods, planning_source_changed)
 from app.planning.tasks import ensure_tasks
 from app.planning.validator import check_gaps, check_milestones, issue
@@ -224,7 +225,7 @@ def build_outline(draft,result,config,first_week,operation_id,attempts,active,pr
 
 async def closing_plans(app,row,account,result):
     """Assessment's closing plans for this Evaluation. Waits while Assessment writes them, for at most half of the operation's time."""
-    token=account['token'];request={'evaluation_id':result['id'],'evaluation_input_hash':result['input_hash']}
+    token=account['token'];request={'evaluation_id':result['id'],'evaluation_input_hash':result['input_hash'],**({'sample':True} if SAMPLE.get() else {})}
     deadline=time.monotonic()+row['pending'].get('work_seconds',PLANNING_SECONDS)/2
     reply=await app.state.upstream.write('assessment',ROADMAP_ASSESSMENT,token,request)
     while True:
@@ -352,10 +353,11 @@ def accept_outline(state,source,identifier,now):
     mark_plan_membership_changes(progress,state['active'])
     queue_first_week(state,current_config,now)
 
-def register_outline_routes(app,context,mutate,worker):
+def register_outline_routes(app,context,mutate,worker,evaluate):
     prefix='/api/v1/roadmaps/planner/outlines'
     @app.post(prefix+'/generate',status_code=202,response_model=OperationAccepted,
-        responses={402:{'model':ErrorView,'description':'Generating another roadmap requires elo Premium.'}})
+        responses={402:{'model':ErrorView,'description':'Generating another roadmap requires elo Premium.'},
+                   409:{'model':ErrorView,'description':'The current Evaluation, planning inputs, or workspace version are required.'}})
     async def generate(body:GeneratePlan,request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row)
         repeated=any(r['id']==str(body.mutation_id) for r in row['receipts']) or (row.get('pending') or {}).get('id')==str(body.mutation_id)
@@ -366,9 +368,10 @@ def register_outline_routes(app,context,mutate,worker):
             config=saved_config(state,periods=source['planning_defaults']['availability_periods'])
             report=Capacity(config,app.state.clock(),completed_sessions(state['active'])).report(allow_past_start=bool(state['active'] or state['outline_active']))
             if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
+            await evaluate(account)
         row=await thread(begin,app.state.store,account['id'],body,'outline_generate',OUTLINE_SECONDS,True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row)}
     @app.patch(prefix+'/{identifier}',response_model=Workspace)
     async def edit(identifier:str,body:EditOutline,request:Request,account=Depends(authenticated)):
         def apply(row,source):

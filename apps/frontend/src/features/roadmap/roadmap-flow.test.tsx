@@ -834,6 +834,7 @@ it.each(['CV', 'career goal'])('replaces source notices with a roadmap banner af
  fireEvent.click(screen.getByRole('button', { name: 'Regenerate roadmap' }));
  await screen.findByRole('heading', { name: 'Review your roadmap' });
  expect(calls('/planner/outlines/generate')).toHaveLength(1);
+ expect(calls('/planner/outlines/generate')[0]?.[2]).toMatchObject({ auto_accept: false });
  expect(screen.queryByRole('heading', { name: 'Your roadmap is out of date' })).not.toBeInTheDocument();
  expect(calls('/planner/accept')).toHaveLength(0);
 });

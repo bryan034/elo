@@ -218,7 +218,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  async function generate() {
   if (!premium && workspace?.planner.outline_generated) { openPremium('roadmap_outline'); return; }
   setStarting(true);
-  try { if (await saveSettings()) await change('/planner/outlines/generate', { allow_partial_assessment: partial, auto_accept: true }); } finally { if (mounted.current) setStarting(false); }
+  try { if (await saveSettings()) await change('/planner/outlines/generate', { allow_partial_assessment: partial, auto_accept: !latest.current?.planner.active }); } finally { if (mounted.current) setStarting(false); }
 
  }
  function retryPlanning(path: string, body: Record<string, unknown>, renew: boolean) {
@@ -299,7 +299,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    <Link className="btn" href="/cv">Complete review</Link>
   </section>}
   {activeView && (misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
-  <GenerationProgress active={starting || buildingWeek || (running && outlineStages.some(([key]) => key === workspace.operation?.stage))} submitted={running || buildingWeek} stage={running ? workspace.operation?.stage : undefined} firstWeek={buildingWeek} reconnecting={poll.failures > 1} context={context} />
+  <GenerationProgress active={starting || buildingWeek || (running && (workspace.operation?.kind === 'outline_generate' || (workspace.operation?.kind == null && outlineStages.some(([key]) => key === workspace.operation?.stage))))} submitted={running || buildingWeek} stage={running ? workspace.operation?.stage : undefined} firstWeek={buildingWeek} reconnecting={poll.failures > 1} context={context} />
   {(failedOutline || failedWeek) && <div className="roadmap-notice" role="status"><p>{friendlyOperationError(workspace.operation?.error, 'Your roadmap could not be created. Your saved work is unchanged.')}</p><button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={() => retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', (failedOutline || failedWeek)!, workspace.operation?.error?.code === 'inputs_changed')}>Try again</button></div>}
   {!buildingWeek && <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
@@ -334,7 +334,7 @@ function GenerationProgress({ active, submitted, stage, firstWeek, reconnecting,
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}
   {context.cv?.name && <div className="processing-using-row"><h3>CV</h3><span className="processing-chip">{context.cv.name}</span></div>}
   <p className="small">Your plan is locked during generation.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? label : 'Starting: saving your settings'} percent={percent} ceiling={ceiling}
-  footer={<>{reconnecting && <p>Reconnecting to check progress…</p>}<p>{submitted ? 'You can leave this page while Pip keeps working. Your roadmap will be here when it’s done.' : 'Once generation starts, you can leave this page while Pip keeps working.'}</p></>}>
+  footer={<>{reconnecting && <p>Reconnecting to check progress…</p>}<p>{submitted ? 'Keep this page open so week 1 can start as soon as the weekly briefs are ready.' : 'Pip is saving your settings before starting the plan.'}</p></>}>
   <ol className="processing-steps" aria-label="Generation steps">{steps.map((name, index) => { const state = index + 1 < step ? 'done' : index + 1 === step ? 'now' : 'next';
    return <li key={name} className={state} aria-current={state === 'now' ? 'step' : undefined}>{name}{state === 'now' && label !== name && <small>{label}</small>}<span className="visually-hidden">{state === 'done' ? ', done' : state === 'now' ? ', in progress' : ''}</span></li>; })}</ol>
  </ProcessingCard></div>;

@@ -101,13 +101,13 @@ it('shows a generation progress bar from the click and moves it with the reporte
  fireEvent.click(button);
  const bar = await screen.findByRole('progressbar', { name: 'Starting: saving your settings' });
  expect(bar).toHaveAttribute('aria-valuenow', String(generationProgress().percent));
- expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('Once generation starts, you can leave this page while Pip keeps working.');
+ expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('Pip is saving your settings before starting the plan.');
  await waitFor(() => expect(api).toHaveBeenCalledWith('/planner/outlines/generate', expect.anything(), expect.anything(), undefined, undefined));
  await act(async () => finish({ ...value, version: 1, operation: { id: 'op', status: 'running', stage: 'writing' } }));
  expect(screen.getByRole('progressbar', { name: 'Planning each week at a high level' })).toHaveAttribute('aria-valuenow', '40');
  expect(screen.getByRole('list', { name: 'Generation steps' })).toHaveTextContent('Checking your evaluation');
  expect(screen.getByText('Planning each week at a high level', { selector: 'li' })).toHaveAttribute('aria-current', 'step');
- expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('You can leave this page while Pip keeps working. Your roadmap will be here when it’s done.');
+ expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('Keep this page open so week 1 can start as soon as the weekly briefs are ready.');
 });
 
 it('maps both operations\' stages onto four steps, keeping corrections and week stages inside their step', () => {

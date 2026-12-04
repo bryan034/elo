@@ -35,12 +35,12 @@ def evidence_proposals(row):
             if proposal['proposal_hash'] not in state.get('confirmed_evidence',[]):proposals.append(proposal)
     return proposals
 
-def register_planner(app,context,mutate,worker):
+def register_planner(app,context,mutate,worker,evaluate):
     prefix='/api/v1/roadmaps/planner'
     register_task_routes(app,context,mutate)
     register_session_routes(app,mutate)
     register_session_refresh(app,context,mutate)
-    register_outline_routes(app,context,mutate,worker)
+    register_outline_routes(app,context,mutate,worker,evaluate)
     register_week_routes(app,context,mutate,worker)
     @app.get('/api/v1/roadmaps/learning',response_model=LearningPlan)
     async def learning(request:Request,account=Depends(authenticated)):

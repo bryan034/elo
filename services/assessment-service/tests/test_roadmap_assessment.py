@@ -339,3 +339,20 @@ def test_saved_assessments_are_immutable_and_their_workspace_is_apart_from_the_e
             assert client[name]['roadmap_assessments'].count_documents({'user_id': OWNER}) == 2
         finally:
             client.drop_database(name)
+
+
+def test_sample_plans_come_from_development_data_and_are_refused_outside_development(monkeypatch):
+    monkeypatch.delenv('APP_ENV', raising=False)
+    model = Planner(fail=lambda context: True)
+    with TestClient(create_app(MemoryStore(), sources('SQL'), model)) as client:
+        result = evaluate(client)
+        refused = client.post(ROADMAP, json={'evaluation_id': result['id'], 'evaluation_input_hash': result['input_hash'], 'sample': True}, headers=H)
+        assert refused.status_code == 403 and refused.json()['code'] == 'sample_unavailable'
+    monkeypatch.setenv('APP_ENV', 'development')
+    model = Planner(fail=lambda context: True)
+    with TestClient(create_app(MemoryStore(), sources('SQL'), model)) as client:
+        result = evaluate(client)
+        started = client.post(ROADMAP, json={'evaluation_id': result['id'], 'evaluation_input_hash': result['input_hash'], 'sample': True}, headers=H)
+        assert started.status_code == 202, started.text
+        state = settle(client)
+        assert state['status'] == 'ready' and len(state['assessment']['plans']) == 2 and model.plan_contexts == []

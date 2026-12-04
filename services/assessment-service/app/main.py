@@ -6,7 +6,7 @@ from fastapi import Depends, Query
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
-from elo_shared.dev_sample import run_sample, sample_mutation
+from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
 from elo_shared.runtime import application, authenticated, Problem, begin, launch, operation_view, run_operation, stamp, digest
 from app.schemas import Generate, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
@@ -371,12 +371,16 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             'created_at':stamp(),'status':status,'plans':plans})
         return row
 
-    def launch_closing(owner,token):
+    def launch_closing(owner,token,sample=False):
         """Run the owner's pending roadmap assessment in the background, beside any Evaluation operation."""
         key='roadmap-assessment:'+owner;existing=app.state.tasks.get(key)
         if (existing is not None and not existing.done()) or len(app.state.tasks)>=12:return
         runtime=SimpleNamespace(state=SimpleNamespace(store=saved_closing(),upstream=app.state.upstream,slots=app.state.slots))
-        task=asyncio.create_task(run_operation(runtime,owner,token,closing_worker));app.state.tasks[key]=task
+        if sample and not isinstance(app.state.model,SampleModel):app.state.model=SampleModel(app.state.model,sample_answers)
+        marker=SAMPLE.set(sample)
+        try:task=asyncio.create_task(run_operation(runtime,owner,token,closing_worker))
+        finally:SAMPLE.reset(marker)
+        app.state.tasks[key]=task
         def completed(done):
             if app.state.tasks.get(key) is done:app.state.tasks.pop(key,None)
             if not done.cancelled():done.exception()
@@ -389,6 +393,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         assessment when its inputs are unchanged, otherwise starts or joins the operation that prepares it.
         Never routed by the gateway."""
         owner=account['id']
+        if body.sample and not dev_reset_enabled():raise Problem('Sample data is only available in development.',403,'sample_unavailable')
         evaluation=await current_evaluation(account,body.evaluation_id,body.evaluation_input_hash)
         gaps,input_hash=await gaps_to_plan(account,evaluation)
         latest=await thread(saved_closing().latest,owner)
@@ -401,12 +406,12 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             failed=workspace.get('last_operation') or {}
             retry=failed.get('status')=='failed' and failed.get('failed_at_version')==workspace['version'] and (failed.get('body') or {}).get('input_hash')==input_hash
             run=RoadmapAssessmentRun(**failed['body']) if retry else RoadmapAssessmentRun(evaluation_id=evaluation['id'],
-                evaluation_input_hash=evaluation['input_hash'],input_hash=input_hash,mutation_id=str(uuid4()),expected_version=workspace['version'])
+                evaluation_input_hash=evaluation['input_hash'],input_hash=input_hash,mutation_id=str(uuid4()),expected_version=workspace['version'],sample=body.sample)
             try:pending=(await thread(begin,saved_closing(),owner,run,'roadmap_assessment',300))['pending']
             except Problem as error:
                 pending=(await thread(saved_closing().load,owner)).get('pending')
                 if error.code!='conflict' or not pending or pending['body']['input_hash']!=input_hash:raise
-        launch_closing(owner,account['token'])
+        launch_closing(owner,account['token'],bool(pending['body'].get('sample')))
         return JSONResponse(RoadmapAssessmentState(status='running',stage=pending['stage']).model_dump(mode='json'),202)
 
     @app.get('/internal/v1/assessments/roadmap',response_model=RoadmapAssessmentState)
@@ -415,7 +420,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         owner=account['id']
         workspace=await thread(saved_closing().load,owner)
         if pending:=workspace.get('pending'):
-            launch_closing(owner,account['token'])
+            launch_closing(owner,account['token'],bool(pending['body'].get('sample')))
             return {'status':'running','stage':pending.get('stage')}
         latest=await thread(saved_closing().latest,owner)
         failed=workspace.get('last_operation') or {}

@@ -8,7 +8,7 @@ from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
-from elo_shared.runtime import application,authenticated,Problem,begin,launch,operation_view,stamp,digest
+from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
 from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
@@ -21,7 +21,7 @@ from app.planning.outlines import accept_outline, prepare_outline
 from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals
 from app.planning.routes import register_planner
-from app.planning.state import planner_state,retry_body,with_periods
+from app.planning.state import planner_state,retry_body,roadmap_operation_view,with_periods
 from app.planning.state import plan_review, planning_source_changed
 from app.planning.tasks import ensure_tasks,project_assignments,task_readiness
 from app.planning.views import planner_view
@@ -115,7 +115,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
 
     def visible(row,source,account,time_zone=None):
         return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
-            'assessment':row.get('assessment'),'operation':operation_view(row),'context':{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},
+            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row),'context':{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},
             'stale':bool(row.get('active') and source.get('input_hash') and row['active']['assessment_hash']!=source['input_hash']),
             'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium')}
 
@@ -131,7 +131,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         row=await thread(app.state.store.progress,account['id'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         else:row=await resume_first_week(app,account,await thread(app.state.store.load,account['id']),worker)
-        return {'version':row['version'],'operation':operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row)}
 
     @app.get('/api/v1/roadmaps/dashboard-source',response_model=DashboardSource)
     async def dashboard_source(request:Request,account=Depends(authenticated)):
@@ -152,7 +152,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         if not source['ready']:raise Problem('Complete your selected CV and extracted Career goal first.',409,'inputs_missing')
         row=await thread(begin,app.state.store,account['id'],body,'message',PLANNING_SECONDS)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row)}
 
     async def mutate(body,account,action,operation=None,mark_baseline=False,allow_goal_replacement=False):
         row=await thread(app.state.store.load,account['id']);payload=body.model_dump(mode='json');key=payload['mutation_id']
@@ -186,7 +186,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
         return visible(saved,await sync_saved_practice(fresh_account,saved,fresh),fresh_account)
 
-    register_planner(app,context,mutate,worker)
+    register_planner(app,context,mutate,worker,evaluation)
 
     if dev_reset_enabled():
         @app.post('/api/v1/roadmaps/dev/sample',include_in_schema=False)
@@ -200,7 +200,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
                 return current
             configured=await mutate(body,account,apply)
             started=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,OUTLINE_SECONDS,True)
-            return {'version':started['version'],'operation':operation_view(started)}
+            return {'version':started['version'],'operation':roadmap_operation_view(started)}
 
     @app.get('/api/v1/roadmaps/history/{identifier}',response_model=PlannedRoadmap|Plan)
     async def history(identifier:str,request:Request,account=Depends(authenticated)):

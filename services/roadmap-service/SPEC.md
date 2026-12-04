@@ -31,9 +31,10 @@ routes are retired. Existing accepted plans and month blocks remain readable.
 
 ## Weekly planning
 
-Outline generation (`app/planning/outlines.py`) runs in stages: `checking` reads the
-current Evaluation and stops at once with `assessment_required` when it is missing or not
-current, or `evaluation_running` while an evaluation runs. `assessing` posts the Evaluation's
+The Generate endpoint requires a current Evaluation before it queues work. It returns HTTP
+409 with `assessment_required` if the Evaluation is missing or outdated, or
+`evaluation_running` while an Evaluation runs. In the worker, `checking` reads it again
+in case the inputs changed. `assessing` posts the Evaluation's
 id and input hash to Assessment's `/internal/v1/assessments/roadmap` and polls it every two
 seconds, for at most half the operation's time, until its closing plans are ready; a failed
 Assessment step fails generation with Assessment's own code. `writing` makes one outline
