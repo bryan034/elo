@@ -62,8 +62,10 @@ def test_interview_story_groups_rounds_into_beats_with_stronger_evidence_first()
     assert first['summary'] == 'Timed coding problems · online test'
     assert second['asks'] == [findings[3].finding_id] and second['prepare'] == [findings[4].finding_id]
     assert second['summary'] is None
+    assert first['tags'] == ['Online'] and second['tags'] == []
     assert story['general'] == {'happens': [findings[5].finding_id], 'asks': [], 'prepare': [findings[6].finding_id]}
     assert story['experience'] == [findings[7].finding_id]
+    assert story['overview'] is None and story['overview_ids'] == []
     assert len(data['categories']['interview_intelligence']['findings']) == 8
     assert 'quotes' not in data['categories']['interview_intelligence']['findings'][0]
     assert 'round_previews' not in data
@@ -81,6 +83,37 @@ def test_round_summary_keeps_two_distinct_cited_terms_within_the_display_limit()
         {'round': '1 Assessment', 'value': 'Then **a whiteboard system design exercise** follows.'})
     assert round_summary(long) == 'Forty-five minute technical interview'
     assert len(round_summary(long)) <= SUMMARY_CHARACTERS
+
+
+def test_round_tags_copy_one_mode_and_one_duration_from_the_round():
+    from app.schemas.opportunity_api import round_tags
+    findings = resolve(
+        {'round': '1 Screen', 'value': 'A **30-45 min** call over the phone, then on-site later.'},
+        {'round': '1 Screen', 'field': 'recruitment_stages', 'value': 'Takes 1 hour online.'})
+    assert round_tags(findings) == ['Phone', '30-45 min']
+    assert round_tags(resolve({'round': '1 Screen', 'value': 'A take home case.'})) == ['Take-home']
+    assert round_tags(resolve({'round': '1 Screen', 'value': 'Two **coding** problems.'})) == []
+
+
+def test_overview_summarises_findings_without_a_round_and_cites_them():
+    findings = resolve(
+        {'field': 'recruitment_stages', 'value': '**Four stages** in total.'},
+        {'field': 'application_timeline', 'value': 'Offers within **3-5 weeks**.'},
+        {'field': 'difficulty', 'value': '**Medium** difficulty overall.', 'confidence': 'low'},
+        {'field': 'preparation_topics', 'value': 'Practise **SQL**.'},
+        {'round': '1 Online test', 'value': 'A **timed test**.'})
+    story = view_of(findings).interview_story
+    assert story.overview == 'Four stages · 3-5 weeks · Medium'
+    assert story.overview_ids == [findings[0].finding_id, findings[1].finding_id, findings[2].finding_id]
+    assert [r.number for r in story.rounds] == [1]
+
+
+def test_research_prompt_asks_for_one_numbered_stage_per_round():
+    from app.ai.opportunity_contracts import research_prompt
+    prompt = research_prompt(['interview_intelligence'], [])
+    assert 'recruitment_stages: one screen, test or interview per line, in hiring order' in prompt
+    assert 'Number every stage the pages describe.' in prompt
+    assert 'except one recruitment_stages line per round' in prompt
 
 
 def test_interview_story_without_round_metadata_keeps_findings_general():

@@ -241,9 +241,23 @@ it('shows every round as a linked box at the top with its backend summary or fir
  expect(links[0]).toHaveTextContent('1HR call'+interviewResearch.findings[7].value);
  expect(links[1]).toHaveTextContent('2Technical interviewOnline call · hiring manager');
  expect(links[2]).toHaveTextContent('3Final interview'+interviewResearch.findings[9].value);
- expect(screen.getByRole('heading',{name:'3 reported interview rounds'})).toBeInTheDocument();
+ expect(screen.getByRole('heading',{name:'What to expect'}).nextElementSibling).toHaveTextContent(/^3 reported interview rounds$/);
  const container=document.getElementById('interview-preparation')!;
  expect(container.querySelector('.story-rounds')!.compareDocumentPosition(container.querySelector('.story-path')!)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('sums up the whole interview under What to expect and shows each round\'s format as chips',async()=>{
+ research.interview_story!.overview='HR call · Moderate';
+ research.interview_story!.overview_ids=[interviewResearch.findings[0].finding_id,interviewResearch.findings[3].finding_id];
+ research.interview_story!.rounds[1].tags=['Video','45 min'];
+ renderInterview();
+ const rounds=within(await screen.findByRole('navigation',{name:'Interview rounds'}));
+ const line=screen.getByRole('heading',{name:'What to expect'}).nextElementSibling as HTMLElement;
+ expect(line).toHaveTextContent('3 reported interview rounds · HR call · Moderate');
+ expect(within(line).getAllByRole('link').map(link=>link.getAttribute('aria-label'))).toEqual(['Source 1: Interview report 1','Source 2: Interview report 4']);
+ expect(rounds.getAllByRole('link')[1]).toHaveTextContent('2Technical interviewVideo45 min');
+ expect(rounds.getAllByRole('link')[0].querySelector('.story-round-tags')).toBeNull();
+ expect(screen.queryByText(/Across all rounds/)).toBeNull();
 });
 
 it('numbers rounds, How it felt and Sources in chronological order on the pole and in the side list',async()=>{
@@ -327,7 +341,7 @@ it('shows older research without round metadata as one interview process section
  expect(beat(process,'What they ask').getByText(interviewResearch.findings[4].value)).toBeVisible();
  expect(beat(process,'How to prepare').getByText('SQL joins')).toBeVisible();
  expect(screen.queryByRole('navigation',{name:'Interview rounds'})).toBeNull();
- expect(screen.getByRole('heading',{name:'Number of interview rounds not reported'})).toBeInTheDocument();
+ expect(screen.getByRole('heading',{name:'What to expect'}).nextElementSibling).toHaveTextContent('Number of interview rounds not reported');
  expect(screen.getByRole('region',{name:'2. How it felt'})).toBeVisible();
 });
 

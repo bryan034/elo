@@ -23,7 +23,7 @@ async function mockCareer(page:Page,requests:{researchWrites?:number;summaryCall
   if(path.endsWith('/opportunity-research')){
    if(route.request().method()==='POST')requests.researchWrites=(requests.researchWrites||0)+1;
    return route.fulfill({json:{available:true,status:'completed',finished:true,job_id:'job',career_target_id:goal._id,research_id:'research',sources:[...interviewResearchSources,...roleResearchSources],error_code:null,updated_at:'2026-11-21T08:00:00Z',
-    interview_story:{...interviewStory,rounds:interviewStory.rounds.map(round=>round.number===2?{...round,summary:'Online call · hiring manager'}:round)},round_titles:{'1':'HR call','2':'Technical interview','3':'Final interview'},categories:{interview_intelligence:interview,...roleResearch}}});
+    interview_story:{...interviewStory,overview:'HR call · Moderate',overview_ids:[interviewResearch.findings[0].finding_id,interviewResearch.findings[3].finding_id],rounds:interviewStory.rounds.map(round=>round.number===2?{...round,summary:'Online call · hiring manager',tags:['Video','45 min']}:round)},round_titles:{'1':'HR call','2':'Technical interview','3':'Final interview'},categories:{interview_intelligence:interview,...roleResearch}}});
   }
   return route.fulfill({json:careerFixture(route.request().url(),{phase:'ready',review:{review_id:'1'.repeat(24),version:1,target_type:'specific_job',extraction:goal,requirements_need_review:false},current:{selection_version:1,goal},research:null,coverage:[],error:null,retry_after:null})});
  });
@@ -112,11 +112,14 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect(page.getByRole('region',{name:'3. Final interview'})).toContainText('Nothing specific reported for this round.');
  await expect(page.getByRole('region',{name:'4. How it felt'})).toContainText(interviewResearch.findings[6].value);
  await expect(page.getByRole('region',{name:'5. Sources'})).toBeVisible();
- await expect(page.getByRole('note')).toContainText('Researched 21 Nov 2026 from 6 public sources.');
+ await expect(page.getByRole('note')).toContainText('Researched 21 Nov 2026 from 7 public sources.');
  await expect(page.getByRole('note')).toContainText('Pip can get details wrong');
  const rounds=page.getByRole('navigation',{name:'Interview rounds'}).getByRole('link');
  await expect(rounds).toHaveCount(3);
  await expect(rounds.nth(1)).toContainText('Online call · hiring manager');
+ await expect(rounds.nth(1).locator('.story-round-tags > span')).toHaveText(['Video','45 min']);
+ await expect(page.getByRole('heading',{name:'What to expect'}).locator('xpath=following-sibling::p[1]')).toContainText('3 reported interview rounds · HR call · Moderate');
+ expect(await technical.locator('.story-beat h4').evaluateAll(items=>items.map(item=>getComputedStyle(item,'::before').content))).toEqual(['counter(beat)','counter(beat)','counter(beat)']);
  await expect(rounds.nth(0)).toContainText(interviewResearch.findings[7].value);
  await expect(page.getByRole('navigation',{name:'Sections'}).getByRole('link')).toHaveText(['1HR call','2Technical interview','3Final interview','4How it felt','5Sources']);
  const nodes=await page.locator('.story-node').evaluateAll(items=>items.map(item=>getComputedStyle(item).backgroundColor));
@@ -144,10 +147,10 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
   await expect.poll(async()=>{const {length,height}=await vineTip();return Math.abs(height-length);}).toBeLessThan(1);
  }
 
- await page.getByRole('region',{name:'4. How it felt'}).getByRole('link',{name:'Source 6: Interview report 7'}).click();
- await expect(page.locator('#interview-src-6')).toHaveClass(/is-flash/);
- await expect(page.locator('#interview-src-6 a')).toBeFocused();
- await citationsResolve(page,'interview',[0,1,2,4,5,6].map(index=>interviewResearchSources[index].title!));
+ await page.getByRole('region',{name:'4. How it felt'}).getByRole('link',{name:'Source 7: Interview report 7'}).click();
+ await expect(page.locator('#interview-src-7')).toHaveClass(/is-flash/);
+ await expect(page.locator('#interview-src-7 a')).toBeFocused();
+ await citationsResolve(page,'interview',[0,3,1,2,4,5,6].map(index=>interviewResearchSources[index].title!));
  await page.evaluate(()=>scrollTo(0,0));
  await page.evaluate(()=>scrollTo(0,document.querySelector('.story-path')!.getBoundingClientRect().top+scrollY));
  await expect.poll(async()=>{const {length,height}=await vineTip();return length>0&&length<height;}).toBe(true);

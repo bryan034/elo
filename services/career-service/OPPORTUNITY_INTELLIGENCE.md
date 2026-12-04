@@ -48,6 +48,8 @@ S1 | depth | example [F1]; example; example | tier | F1, F3 | reason
   most 240 characters. An invalid line is dropped and counted without affecting the others.
 - A round is kept only on interview fields, numbered 1–10. A name longer than three words is
   dropped, and one round keeps one name, so new reports never need the round-title model call below.
+  The prompt asks for one `recruitment_stages` line per round, numbering every stage the pages
+  describe in hiring order, so the interview tab can show each round separately.
 - A skill line writes the expectation before the tier: a plain-text depth of understanding of at
   most 300 characters (explain concepts, weigh trade-offs, handle edge cases or know internals; no
   number) and 2–5 semicolon-separated example names of at most 80 characters. An example ending in
@@ -139,7 +141,8 @@ Research starts automatically after a goal is saved when it is available. Otherw
 runs its interview research instead.
 
 Both research tabs show saved finding values directly with their citations and uncertainty. Interview
-preparation groups findings by `round_number`. About the role shows the other four categories. The
+preparation groups findings by `round_number` and sums up findings without a round in one cited
+`overview` line. About the role shows the other four categories. The
 brief-generation APIs (`/v2/role-research`, `/v2/interview-research`, `/role-summary`,
 `/interview-prep`) remain available but the research tabs do not use them.
 
