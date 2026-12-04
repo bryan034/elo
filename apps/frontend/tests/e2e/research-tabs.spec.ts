@@ -132,19 +132,16 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect.poll(tip).not.toEqual(before);
  await capture(page,'interview-story');
 
- const tipDistance=async(pointerY:number)=>vine.evaluate((svg,pointerY)=>{
+ const vineTip=()=>vine.evaluate(svg=>{
   const {top,height}=svg.getBoundingClientRect();
-  const tip=svg.querySelector('[data-vine-tip]');
-  const match=tip?.getAttribute('transform')?.match(/ ([\d.]+)\)$/);
-  const expectedLength=Math.max(0,Math.min(height,pointerY-top));
-  return match?Math.abs(Number(match[1])-expectedLength):Infinity;
- },pointerY);
+  const match=svg.querySelector('[data-vine-tip]')?.getAttribute('transform')?.match(/ ([\d.]+)\)$/);
+  const length=match?Number(match[1]):0;
+  return {length,height,screenY:top+length};
+ });
  for(const width of [390,1280]){
   await page.setViewportSize({width,height:900});
   await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-  await expect.poll(()=>vine.evaluate(svg=>svg.getBoundingClientRect().bottom)).toBeLessThan(899);
-  await page.mouse.move(width/2,899);
-  await expect.poll(()=>tipDistance(899)).toBeLessThan(1);
+  await expect.poll(async()=>{const {length,height}=await vineTip();return Math.abs(height-length);}).toBeLessThan(1);
  }
 
  await page.getByRole('region',{name:'4. How it felt'}).getByRole('link',{name:'Source 6: Interview report 7'}).click();
@@ -152,14 +149,17 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect(page.locator('#interview-src-6 a')).toBeFocused();
  await citationsResolve(page,'interview',[0,1,2,4,5,6].map(index=>interviewResearchSources[index].title!));
  await page.evaluate(()=>scrollTo(0,0));
- await page.mouse.move(640,760);
- await expect.poll(()=>tipDistance(760)).toBeLessThan(1);
- await page.mouse.move(640,830);
- await expect.poll(()=>tipDistance(830)).toBeLessThan(1);
- await page.evaluate(()=>scrollBy(0,80));
- await expect.poll(()=>tipDistance(830)).toBeLessThan(1);
- await page.evaluate(()=>window.dispatchEvent(new PointerEvent('pointermove',{pointerType:'touch'})));
- await expect.poll(()=>tipDistance(900)).toBeLessThan(1);
+ await page.evaluate(()=>scrollTo(0,document.querySelector('.story-path')!.getBoundingClientRect().top+scrollY));
+ await expect.poll(async()=>{const {length,height}=await vineTip();return length>0&&length<height;}).toBe(true);
+ const reading=await vineTip();
+ expect(reading.screenY).toBeGreaterThan(0);
+ expect(reading.screenY).toBeLessThan(900-100);
+ await page.mouse.move(640,880);
+ await page.evaluate(()=>scrollBy(0,200));
+ await expect.poll(async()=>(await vineTip()).length).toBeGreaterThan(reading.length);
+ const grown=await vineTip();
+ await page.mouse.move(640,40);
+ await expect.poll(async()=>(await vineTip()).length).toBe(grown.length);
 
  await expect(page.getByRole('button',{name:/Refresh research|Research opportunity/})).toHaveCount(0);
  await page.reload();

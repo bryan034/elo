@@ -8,8 +8,10 @@ function Story() {
   return <div ref={container} data-testid="story"><StoryVine container={container}/></div>;
 }
 
-let top: number;
+let offset: number;
 let height: number;
+let pageHeight: number;
+let scrolled: number;
 let nextFrame: number;
 let frames: Map<number, FrameRequestCallback>;
 let notifyResize: () => void;
@@ -27,22 +29,33 @@ function mount(reducedMotion = false) {
   vi.stubGlobal('matchMedia', vi.fn(() => motion));
   const view = render(<Story/>);
   const story = view.getByTestId('story');
-  const measure = vi.spyOn(story, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, top, 300, height));
+  const measure = vi.spyOn(story, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, offset - scrolled, 300, height));
   const vine = view.container.querySelector('svg');
   if (!vine) throw new Error('StoryVine did not render an SVG');
 
-  const scrollToLength = (length: number) => {
-    top = window.innerHeight - length;
+  const scrollTo = (position: number) => {
+    scrolled = position;
     fireEvent.scroll(story);
     flushFrame();
   };
+  const scrollToLength = (length: number) => scrollTo(offset - 550 + length / 2);
+  const tipY = () => {
+    const match = vine.querySelector('[data-vine-tip]')?.getAttribute('transform')?.match(/ ([-\d.]+)\)$/);
+    return match ? Number(match[1]) : null;
+  };
 
-  return {vine, measure, motion, scrollToLength};
+  return {vine, measure, motion, scrollTo, scrollToLength, tipY};
 }
 
 beforeEach(() => {
-  top = 1050;
-  height = 620;
+  offset = 1050;
+  height = 900;
+  pageHeight = 2150;
+  scrolled = 0;
+  const page = document.documentElement;
+  vi.spyOn(page, 'scrollTop', 'get').mockImplementation(() => scrolled);
+  vi.spyOn(page, 'scrollHeight', 'get').mockImplementation(() => pageHeight);
+  vi.spyOn(page, 'clientHeight', 'get').mockImplementation(() => window.innerHeight);
   nextFrame = 0;
   frames = new Map();
   vi.stubGlobal('innerHeight', 1000);
@@ -103,22 +116,58 @@ it('grows and retracts over the same path as the story scrolls', () => {
 });
 
 it('coalesces scroll events and clamps growth to the new story height after resize', () => {
-  const {vine, measure} = mount();
+  const {measure, tipY} = mount();
   flushFrame();
   measure.mockClear();
 
-  top = window.innerHeight - height;
+  scrolled = offset - 550 + height / 2;
   fireEvent.scroll(window);
   fireEvent.scroll(window);
   expect(measure).not.toHaveBeenCalled();
   flushFrame();
   expect(measure).toHaveBeenCalledTimes(1);
-  expect(vine.querySelector('[data-vine-tip]')).toHaveAttribute('transform', expect.stringMatching(/ 620\)$/));
+  expect(tipY()).toBe(900);
 
   height = 72;
   notifyResize();
   flushFrame();
-  expect(vine.querySelector('[data-vine-tip]')).toHaveAttribute('transform', expect.stringMatching(/ 72\)$/));
+  expect(tipY()).toBe(72);
+});
+
+it('follows scroll progress with the tip on screen and reaches the pole bottom at the end', () => {
+  const {scrollTo, tipY} = mount();
+  const tipOnScreen = () => offset - scrolled + (tipY() ?? 0);
+
+  scrollTo(offset - 550 + 200);
+  expect(tipY()).toBe(400);
+  expect(tipOnScreen()).toBe(750);
+  fireEvent.pointerMove(window, {clientY: 100});
+  flushFrame();
+  expect(tipY()).toBe(400);
+
+  scrollTo(offset - 550 + 450);
+  expect(tipY()).toBe(height);
+  expect(tipOnScreen()).toBe(window.innerHeight);
+});
+
+it('reaches the pole bottom when the page ends before the story bottom reaches the viewport bottom', () => {
+  pageHeight = offset + height - 300;
+  const {scrollTo, tipY} = mount();
+  const maxScroll = pageHeight - window.innerHeight;
+
+  scrollTo(maxScroll - 75);
+  expect(tipY()).toBe(height / 2);
+  scrollTo(maxScroll);
+  expect(tipY()).toBe(height);
+});
+
+it('draws the whole vine when the page cannot scroll', () => {
+  offset = 100;
+  height = 300;
+  pageHeight = window.innerHeight;
+  const {tipY} = mount();
+  flushFrame();
+  expect(tipY()).toBe(300);
 });
 
 it('scales leaves in only after the tip passes and removes them on retraction', () => {
