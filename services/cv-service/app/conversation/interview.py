@@ -15,11 +15,11 @@ from app.domain.baseline import baseline_estimates
 from app.domain.review_context import clarification_context
 from app.domain.review_policy import effective_policy
 from uuid import uuid5, NAMESPACE_URL
-from app.domain.service import now
+from app.domain.service import now, iso
 from app.domain.skill_levels import BATCH, pending_sources, rating_failure, rating_ready, validate_level_review
 from app.schemas.cv import Mutation, AnswerMutation
 from app.clarification.service import answer, group_counts
-from app.conversation.actions import LEASE_SECONDS, key, action_in, action_message
+from app.conversation.actions import LEASE_SECONDS, MAX_MESSAGES, key, action_in, action_message
 from app.schemas.interview import InterviewTurn
 from app.schemas.interview_evidence import fact_groups, fact_group_value
 from app.conversation.interview_memory import (build_context, reconcile_memory, progress, evidence_for, target_key,
@@ -147,7 +147,8 @@ class InterviewHarness:
                     if document['effective_version'] != retained['memory']['evidence_version']:
                         reply = 'Your saved evidence changed; you can still answer or skip this saved question. ' + reply
                     return await self.publish(account, identifier, route['id'], token, recovered,
-                                              reply, active, retained['targets'], asks=True)
+                                              reply, active, retained['targets'], asks=True,
+                                              acknowledgement=retained.get('acknowledgement'))
                 if existing:
                     recovered = deepcopy(retained['memory'])
                     recovered['review_policy'] = policy
@@ -176,7 +177,8 @@ class InterviewHarness:
             if latest['version'] != retained['expected_version'] + 1:
                 raise Conflict('Your evidence changed after the question was prepared. Continue with the latest evidence.')
             return await self.publish(account, identifier, route['id'], token, retained['memory'],
-                retained['reply'], retained['active'], retained['targets'], asks=True)
+                retained['reply'], retained['active'], retained['targets'], asks=True,
+                acknowledgement=retained.get('acknowledgement'))
         command = route.get('_command')
         if command in TOPIC_COMMANDS:
             return await self.topic_command(app, account, conversation, document, route, token, memory, command)
@@ -609,6 +611,7 @@ class InterviewHarness:
         latest = self.service.cv.get(account['id'], document['_id'])
         if latest['version'] != document['version']: raise Conflict('Your CV changed while planning. Your answers are saved; retry with the latest evidence.')
         decision.reply = review_reply(decision.reply)
+        acknowledgement = review_reply(decision.acknowledgement) if decision.action == 'ask' and decision.acknowledgement else None
         for estimate in decision.estimates:
             estimate.explanation = review_reply(estimate.explanation)
         memory['coverage'] = coverage
@@ -655,10 +658,10 @@ class InterviewHarness:
         if active:
             source = next(item for item in current_items if item['id'] == active['item_id'])
             return await self.save_question(account, conversation, document, route, token, memory,
-                reply_text, active, targets, source)
+                reply_text, active, targets, source, acknowledgement)
         return await self.publish(account, conversation['_id'], route['id'], token, memory, reply_text, active, targets)
 
-    async def save_question(self, account, conversation, document, route, token, memory, reply_text, active, targets, source):
+    async def save_question(self, account, conversation, document, route, token, memory, reply_text, active, targets, source, acknowledgement=None):
         """Stage before writing so a retry publishes the same question and count exactly once."""
         uncertainty = 'claim'
         question = {'id': active['id'], 'item_id': active['item_id'],
@@ -674,7 +677,8 @@ class InterviewHarness:
         def retain_plan(current):
             action = action_in(current, route['id'])
             self.service.check_lease(action, token)
-            action['_interview_plan'] = {'memory': memory, 'reply': reply_text, 'active': active, 'targets': targets,
+            action['_interview_plan'] = {'memory': memory, 'reply': reply_text, 'acknowledgement': acknowledgement,
+                'active': active, 'targets': targets,
                 'question': question, 'expected_version': document['version']}
         await run_in_threadpool(self.service.update, account['id'], conversation['_id'], retain_plan)
         def add(current):
@@ -687,7 +691,8 @@ class InterviewHarness:
         await run_in_threadpool(self.service.cv.mutate, account['id'], document['_id'],
             Mutation(expected_version=document['version'], mutation_id=key(route['id'] + ':interview-question')),
             'interview-question', add)
-        return await self.publish(account, conversation['_id'], route['id'], token, memory, reply_text, active, targets, asks=True)
+        return await self.publish(account, conversation['_id'], route['id'], token, memory, reply_text, active, targets,
+                                  asks=True, acknowledgement=acknowledgement)
 
     async def rate_skill_levels(self, account, conversation):
         """Rate the skills of every closed or skipped topic, and of every source once the review ends.
@@ -766,9 +771,15 @@ class InterviewHarness:
         memory['status'] = 'paused'
         return await self.publish(account, identifier, route_id, token, memory, reply, None, [])
 
-    async def publish(self, account, identifier, route_id, token, memory, reply, active, targets, status_only=False, asks=False):
-        """Save the reply and the question left open; only a reply that `asks` that question is linked to it."""
-        reply = review_reply(self.lead + reply)
+    async def publish(self, account, identifier, route_id, token, memory, reply, active, targets, status_only=False, asks=False,
+                      acknowledgement=None):
+        """Save the reply and the question left open; only a reply that `asks` that question is linked to it.
+
+        When a question follows remarks about the previous answer, the remarks stay in the route's message and the
+        question gets its own message after it, so the question message holds only the next topic.
+        """
+        preface = review_reply(self.lead + (acknowledgement or '')) if asks and active else ''
+        reply = review_reply(reply if preface else self.lead + reply)
         if not reply:
             raise ValueError('The review reply contained no readable text. Your answer is saved; retry to continue.')
         if active: active = {**active, 'question': review_reply(active['question']),
@@ -779,7 +790,17 @@ class InterviewHarness:
             action.pop('_resume_requested', None)
             action.update(status='saved', summary='Interview updated.', error=None, _token=None, _lease_until=0)
             message = action_message(current, route_id)
-            message.update(text=reply, _status_only=status_only, _question_id=active['id'] if active and asks else None)
+            question_id = active['id'] if active and asks else None
+            if preface and len(current['messages']) < MAX_MESSAGES:
+                message.update(text=preface, _status_only=False, _question_id=None)
+                message_id = key(route_id + ':question-message')
+                if not any(m['id'] == message_id for m in current['messages']):
+                    current['messages'].append({'id': message_id, 'sequence': len(current['messages']) + 1,
+                        'role': 'assistant', 'text': reply, 'created_at': iso(now()), 'actions': [],
+                        '_status_only': status_only, '_question_id': question_id})
+            else:
+                message.update(text=review_reply(preface + ' ' + reply) if preface else reply,
+                               _status_only=status_only, _question_id=question_id)
             document = self.service.cv.get(account['id'], current['cv_id'])
             if document['effective_version'] != memory['evidence_version']:
                 raise Conflict('Your evidence changed before the interview reply was saved. Continue with the latest evidence.')

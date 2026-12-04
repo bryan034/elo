@@ -224,7 +224,11 @@ two consecutive failed attempts defer the group and progress with gaps.
 Side questions can receive the model's declarative explanation without changing
 saved CV evidence or issuing a new question. Only a message that asks the open
 question carries its `question_id`; the chat shows the open question from
-`active_question` whenever the latest reply does not ask it. A conservative filter rejects question
+`active_question` whenever the latest reply does not ask it. When a new question follows
+remarks about the previous answer (the planner's optional one-sentence `acknowledgement`, or a
+fixed lead such as a skip confirmation), the remarks are saved as their own assistant message and
+the question follows as a separate message that carries the `question_id`, so the question message
+holds only the next topic. A conservative filter rejects question
 marks and common direct or indirect requests for more information; when it rejects
 a reply, a fixed explanation is used. The filter cannot prove the meaning of every
 possible natural-language sentence, so semantic quality still needs evaluation.
@@ -381,7 +385,7 @@ under its lease. A skipped topic is a private `deferred_topics` entry with
 saved answers and supported estimates stay unchanged and no answer is invented. If
 the active question belongs to a skipped topic it is recorded as skipped through the
 same idempotent clarification receipt as a question skip. Skipping another topic
-keeps the current question. The reply starts with a fixed confirmation. Reopening
+keeps the current question. A fixed confirmation precedes the next question as its own message. Reopening
 needs a remaining question and an open field; the next question must be about that
 topic (rejection reason `question_requested_topic`).
 

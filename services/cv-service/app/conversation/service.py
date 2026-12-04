@@ -15,7 +15,7 @@ from app.conversation import intake
 from app.conversation.interview import InterviewHarness, reconcile_memory, progress
 from app.conversation.interview_memory import evidence_for
 from app.conversation.review import guided_review
-from app.conversation.actions import LEASE_SECONDS, key, action_in, action_message, has_outstanding, apply_requested_purpose
+from app.conversation.actions import LEASE_SECONDS, MAX_MESSAGES, key, action_in, action_message, has_outstanding, apply_requested_purpose
 from app.domain.review_context import clarification_context
 from app.domain.baseline import visible_baseline_estimates
 from app.domain.capabilities import digest, effective_items, normalized_name
@@ -28,7 +28,6 @@ from app.clarification.service import answer, prepare, envelope, context_identit
 from app.schemas.cv import Mutation, AnswerMutation, ItemMutation, PrepareMutation, ConfirmedContext
 from app.schemas.conversation import ConversationRoute, ChatAction
 
-MAX_MESSAGES = 500
 MAX_SEGMENTS = 100
 
 

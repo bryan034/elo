@@ -51,6 +51,7 @@ class InterviewCoverage(StrictModel):
 class InterviewDecision(StrictModel):
     action: Literal['ask', 'finish', 'pause', 'answer', 'recall']
     reply: str = Field(min_length=1, max_length=4000)
+    acknowledgement: str | None = Field(default=None, min_length=1, max_length=300)
     item_id: str | None = Field(default=None, min_length=1, max_length=100)
     recall_ids: list[str] = Field(default_factory=list, max_length=4)
     targets: list[InterviewTarget] = Field(default_factory=list, max_length=3)
