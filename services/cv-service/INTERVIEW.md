@@ -203,7 +203,7 @@ parent receipt’s private `_interview_planning` list (at most six events per at
 with a content-free log event. No reply, question, skill name, CV text, raw provider
 output or schema input is logged. Exhaustion returns a fixed explanation of its last
 rejection category. Earlier failures without diagnostics cannot be reconstructed
-from the generic saved error. Prompt provenance is `cv-interview-14`.
+from the generic saved error. Prompt provenance is `cv-interview-21` for interpretation and `cv-interview-22` for planning.
 
 Internal IDs remain in structured backend fields. Prompts prohibit IDs in visible
 replies/estimate explanations; the frontend also filters opaque source references
@@ -225,8 +225,8 @@ Side questions can receive the model's declarative explanation without changing
 saved CV evidence or issuing a new question. Only a message that asks the open
 question carries its `question_id`; the chat shows the open question from
 `active_question` whenever the latest reply does not ask it. When a new question follows
-remarks about the previous answer (the planner's optional one-sentence `acknowledgement`, or a
-fixed lead such as a skip confirmation), the remarks are saved as their own assistant message and
+remarks about the previous answer (the planner's one-sentence `acknowledgement`, a fixed
+fallback reply when it omits one, or a fixed lead such as a topic-skip confirmation), the remarks are saved as their own assistant message and
 the question follows as a separate message that carries the `question_id`, so the question message
 holds only the next topic. A conservative filter rejects question
 marks and common direct or indirect requests for more information; when it rejects
@@ -368,7 +368,7 @@ project is planned, or the review finishes with gaps if none remain. Deferral is
 saved before planning and source-version/fingerprint checked on retries; it survives
 reload/segment rollover and invalidates when the source changes.
 
-## Topic skips, question format and early topic completion
+## Topic skips, question format and topic completion
 
 The owner can skip a whole topic at any time with `command: "skip_topic"` and its
 `item_id`, skip every uncovered topic with `command: "skip_remaining"`, or reopen a
@@ -394,15 +394,26 @@ optional short `hints` for what the answer can cover, and a one-sentence `reason
 These hints and reasons use fixed text; explicit multiple-question proposals are rejected.
 The planner is prompted to write one plain question of at most 45 words. Older saved questions omit these fields.
 
-The harness closes a discussed topic before planning when nothing material is left to
-ask, when its group has used its two questions, or when it has enough context: supported
-personal or shared ownership, a concrete task fact and supported use of every listed
-skill (team, observed or declined skills excepted). Optional details such as
-assistance may stay unknown, so related skill levels stay uncertain. An early close
-is `reviewed` only with proven ownership; a topic whose group used both questions
-closes `reviewed_with_gaps`. The planner sees per-source `enough_context` and the
-titles in `just_completed_topics`, and the focus stays on the closed topic for that
-turn so its evidence can be cited in the handover.
+A topic stays open until both of its group's questions have been asked and answered or
+skipped. The harness closes a discussed topic before planning when its group has used
+its two questions, or earlier only when nothing material is left to ask or the person
+skips the topic. While the focused topic has been discussed and still has a question
+and an open field, the planner receives it as `unfinished_topic`; a proposal to ask
+about another topic or to finish is rejected (`question_unfinished_topic`). If the
+planner keeps leaving it until the invalid-decision allowance runs out, the topic
+closes `reviewed_with_gaps` and planning continues with the next topic. A topic closes
+`reviewed` only with proven ownership and, once both questions are used, enough
+context: supported personal or shared ownership, a concrete task fact and supported
+use of every listed skill (team, observed or declined skills excepted); otherwise it
+closes `reviewed_with_gaps`. The planner sees the titles in `just_completed_topics`,
+and the focus stays on the closed topic for that turn so its evidence can be cited
+in the handover.
+
+Every new question that follows the person's answer or skip is preceded by its own
+reply message. The planner writes it in `acknowledgement`; when the planner omits it
+and no fixed lead applies, the backend uses a fixed reply: a sentence that it has
+everything it needs about the just-completed topics, or else a short thanks (or a
+skip confirmation).
 
 ## Skill self-ratings during review
 

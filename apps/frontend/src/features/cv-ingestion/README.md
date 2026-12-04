@@ -33,7 +33,7 @@ invalidates in-flight reads so an old response cannot restore it.
 
 ## Saved conversation
 
-The review screen has a white header (logo, **Review your CV**, saved status) and a **Topics** rail: topics covered, a segmented bar (forest = done, mint = current), the percentage reviewed (or how many were reviewed and skipped) and each topic marked Done, Now · question *n* of 3, Up next or Skipped · CV used as written. Each open topic has **Skip**, confirmed inline; a skipped topic has **Review**; **Skip all remaining** sits beside the Topics heading. On phone widths the topic list is hidden, so the composer's **Skip this topic** shortcut, confirmed in the chat, is the way to skip there. The question being asked sits in a forest-outlined bubble with its topic, its position and up to four points the answer can cover; **Why this question?** shows the reason elo gives. Topics end early once elo has enough context ([backend rules](../../../../../services/cv-service/INTERVIEW.md#topic-skips-question-format-and-early-topic-completion)); the user's messages are green-tinted. When every topic is covered, a **Your CV review is complete** card lists what was added, corrected and removed (read from saved conversation actions) with **View Skills Profile** and **Generate roadmap**.
+The review screen has a white header (logo, **Review your CV**, saved status) and a **Topics** rail: topics covered, a segmented bar (forest = done, mint = current), the percentage reviewed (or how many were reviewed and skipped) and each topic marked Done, Now · question *n* of 3, Up next or Skipped · CV used as written. Each open topic has **Skip**, confirmed inline; a skipped topic has **Review**; **Skip all remaining** sits beside the Topics heading. On phone widths the topic list is hidden, so the composer's **Skip this topic** shortcut, confirmed in the chat, is the way to skip there. The question being asked sits in a forest-outlined bubble with its topic, its position and up to four points the answer can cover; **Why this question?** shows the reason elo gives. Pip replies to each answer before the next question, and a topic moves on only after both of its questions are answered or skipped ([backend rules](../../../../../services/cv-service/INTERVIEW.md#topic-skips-question-format-and-topic-completion)); the user's messages are green-tinted. When every topic is covered, a **Your CV review is complete** card lists what was added, corrected and removed (read from saved conversation actions) with **View Skills Profile** and **Generate roadmap**.
 
 The conversation opens or resumes a CV-owned server record for the viewed CV. A compact header identifies the reviewed file
 and the confirmed Career target. An upload starts basic guided questions after extraction
@@ -196,7 +196,7 @@ The backend prompt also keeps IDs out of visible prose.
 Uploaded-CV project and job topics have a backend-enforced maximum of two questions each, normally
 clarifying only material ambiguities after using the CV’s known facts. Scope,
 personal responsibilities and confidence are possible areas, not mandatory prompts.
-The agent can finish earlier when details are already known. Confidence is shown
+The agent asks fewer only when nothing material is left to ask. Confidence is shown
 as self-reported information, not assessed proficiency. Evidence/fact/answer IDs
 are removed from delivered assistant prose as well as legacy display; structured
 backend references and original user messages remain intact.

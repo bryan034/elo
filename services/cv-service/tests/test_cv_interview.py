@@ -84,10 +84,11 @@ def test_correction_saves_evidence_and_asks_the_next_question_in_the_same_turn(h
     provider.evaluation = correction
     text = 'Actually, I built the Python API with guidance.'
     chat = send(client, chat, text)
-    reply = chat['messages'][-1]
+    reply, question = chat['messages'][-2:]
     assert next(action for action in reply['actions'] if action['kind'] == 'correct')['status'] == 'saved'
+    assert reply['text'] == 'Thanks, I’ve noted that.'
     assert chat['active_question']['id'] != active['id']
-    assert reply['text'] == 'What was the scope of your task?'
+    assert question['text'] == 'What was the scope of your task?'
     detail = client.get('/api/v1/cv/' + cv['id']).json()
     assert any(question['answer'] == text for question in detail['clarifications'])
 
@@ -103,7 +104,7 @@ def test_clarification_and_field_correction_in_one_answer_both_save(harness):
         return result
     provider.evaluation = clarify_and_correct
     chat = send(client, chat, 'I built the Python API with guidance, starting in January 2023.')
-    actions = chat['messages'][-1]['actions']
+    actions = chat['messages'][-2]['actions']
     assert {a['kind']: a['status'] for a in actions if a['kind'] in {'clarify', 'correct'}} == {'clarify': 'saved', 'correct': 'saved'}, actions
     assert chat['active_question']['id'] != active['id']
     item = next(i for i in client.get('/api/v1/cv/' + cv['id']).json()['items'] if i['id'] == active['item_id'])
@@ -227,6 +228,9 @@ def test_finish_closes_a_skipped_topic_when_the_planner_omits_its_coverage(harne
     client, app, *_ = harness
     cv, chat, provider = start(harness)
     first = chat['active_question']['item_id']
+    chat = send(client, chat, 'Skip this question.')
+    assert (chat['active_question']['item_id'], chat['active_question']['number']) == (first, 2)
+    assert chat['messages'][-2]['text'] == 'No problem, we’ll leave that one.'
     provider.plans = [{'action': 'finish', 'reply': 'Your review is complete.'}]
     chat = send(client, chat, 'Skip this question.')
     assert chat['active_question'] is None, chat['messages'][-1]
@@ -942,8 +946,10 @@ def test_reviewed_with_gaps_is_a_persistent_interview_outcome(harness):
     def finish(context):
         return {'action': 'finish', 'reply': 'We have reviewed your contribution, with deployment still uncertain.',
                 'coverage': [{'item_id': context['focused_source']['id'], 'status': 'reviewed_with_gaps', 'evidence_refs': list(context['evidence_index'])[:1]}]}
+    chat = send(client, chat, 'I built the Python API with guidance.')
+    assert chat['active_question']['number'] == 2
     provider.plans = [finish]
-    chat = send(client, chat, 'I built the Python API with guidance. I do not know about deployment.')
+    chat = send(client, chat, 'It was a small internal API. I do not know about deployment.')
     assert chat['interview']['status'] == 'reviewed_with_gaps', chat['messages'][-1]
     assert chat['active_question'] is None
     assert client.get(PREFIX+'/'+chat['id']).json()['interview']['status'] == 'reviewed_with_gaps'
@@ -991,7 +997,7 @@ def test_real_provider_adapter_uses_the_typed_interview_protocol(monkeypatch, ta
         assert metadata['prompt_version'] == 'cv-interview-21'
     else:
         assert output.reply == result['reply']
-        assert metadata['prompt_version'] == 'cv-interview-20'
+        assert metadata['prompt_version'] == 'cv-interview-22'
     assert len(requests) == 1 and 'max_tokens' not in requests[0]
     assert 'untrusted' in requests[0]['messages'][0]['content'].lower()
     assert 'synthetic-secret-for-test' not in json.dumps(requests[0]['messages'])
@@ -1131,13 +1137,15 @@ def test_progress_advances_on_transition_and_stays_stable_through_next_topic(har
                               'evidence_refs': [ref for ref, value in context['evidence_index'].items()
                                                 if value['item_id'] == first]}] if explicit_coverage else []}
 
-    provider.plans = [switch, switch]
     chat = send(client, chat, 'I built the Python API with guidance.')
+    assert (chat['active_question']['item_id'], chat['active_question']['number']) == (first, 2)
+    provider.plans = [switch]
+    chat = send(client, chat, 'It was a small internal API for the team.')
     assert chat['active_question']['item_id'] == second, chat['messages'][-1]
     assert chat['interview']['reviewed_items'] == 1
     assert chat['interview']['total_items'] == 2
     states = {t['id']: t['status'] for t in chat['interview']['topics']}
-    assert states[first] == ('reviewed' if explicit_coverage else 'reviewed_with_gaps')
+    assert states[first] == 'reviewed_with_gaps'
     assert states[second] == 'current'
 
     observed = []
@@ -1538,6 +1546,8 @@ def test_skipped_ownership_is_uncertain_and_cannot_block_a_topic_transition(harn
         return {'action': 'ask', 'reply': 'What did you personally handle in the next project?',
                 'item_id': second, 'targets': [{'field': 'personal_contribution'}],
                 'coverage': [{'item_id': first, 'status': 'reviewed', 'evidence_refs': ['unusable-model-reference']}]}
+    chat = send(client, chat, 'Skip this question.', command='skip')
+    assert (chat['active_question']['item_id'], chat['active_question']['number']) == (first, 2)
     provider.plans = [next_project, next_project]
     chat = send(client, chat, 'Skip this question.', command='skip')
     assert chat['active_question']['item_id'] == second, chat['messages'][-1]
@@ -1546,7 +1556,9 @@ def test_skipped_ownership_is_uncertain_and_cannot_block_a_topic_transition(harn
     document = service.cv.get('owner-a', cv['id'])
     source = next(i for i in effective_items(document) if i['id'] == first)
     assert source['_review_skips'] == [{'field': 'personal_contribution', 'skill_name': None,
-                                       'status': 'reviewed_with_gaps', 'question_id': document['clarifications'][0]['id']}]
+                                       'status': 'reviewed_with_gaps', 'question_id': document['clarifications'][0]['id']},
+                                      {'field': 'task_scope', 'skill_name': None,
+                                       'status': 'reviewed_with_gaps', 'question_id': document['clarifications'][1]['id']}]
     assert document['original_items'] == before['original_items']
     assert document['clarifications'][0]['answer'] is None
     assert document['clarifications'][0]['interpretation'] is None
@@ -1781,7 +1793,7 @@ def test_planner_wrong_topic_after_review_request_is_rejected(harness):
     assert {'reason': 'question_requested_topic', 'action': 'ask'} in action_in(stored, route['id'])['_interview_planning']
 
 
-def test_topic_ends_early_once_ownership_and_skill_use_are_known(harness):
+def test_topic_stays_open_until_both_questions_are_answered(harness):
     client, app, *_ = harness
     cv, chat, provider = start_two_topics(harness)
     first = chat['active_question']['item_id']
@@ -1802,16 +1814,43 @@ def test_topic_ends_early_once_ownership_and_skill_use_are_known(harness):
                 'resolved_uncertainties': ['personal_contribution'], 'remaining_uncertainties': []}]}
 
     provider.evaluation = complete
-    provider.plans = [{'action': 'ask', 'item_id': first, 'reply': 'Did anyone help?', 'targets': [{'field': 'assistance', 'skill_name': 'Python'}]},
-                      {'action': 'ask', 'item_id': second, 'reply': 'What did you personally analyse?', 'targets': [{'field': 'personal_contribution'}]}]
+    move = {'action': 'ask', 'item_id': second, 'reply': 'What did you personally analyse?', 'targets': [{'field': 'personal_contribution'}]}
+    provider.plans = [move, {'action': 'ask', 'item_id': first, 'reply': 'Did anyone help?', 'targets': [{'field': 'assistance', 'skill_name': 'Python'}]}]
     chat = send(client, chat, 'I personally built the Python and SQL pipeline and wrote its tests. I rate both skills 5/10.')
+    assert (chat['active_question']['item_id'], chat['active_question']['number']) == (first, 2)
+    assert topic_status(chat, first) == 'current'
+    assert chat['messages'][-2]['text'] == 'Thanks, I’ve noted that.'
+    plan = [c for c in provider.calls if c['task'] == 'cv_interview_plan'][-1]
+    assert plan['unfinished_topic'] == {'id': first, 'title': 'Team application'}
+    stored = app.state.conversations.get('owner-a', chat['id'])
+    from app.conversation.service import action_in
+    route = next(a for a in chat['messages'][-2]['actions'] if a['kind'] == 'route')
+    assert {'reason': 'question_unfinished_topic', 'action': 'ask'} in action_in(stored, route['id'])['_interview_planning']
+
+    provider.plans = [move, move]
+    chat = send(client, chat, 'I wrote it on my own without help.')
     assert topic_status(chat, first) == 'reviewed'
     assert chat['active_question']['item_id'] == second
+    assert chat['messages'][-2]['text'] == 'Thanks, that’s everything I need about Team application.'
     raw = app.state.conversations.cv.get('owner-a', cv['id'])
-    assert len([q for q in raw['clarifications'] if q['item_id'] == first]) == 1
+    assert len([q for q in raw['clarifications'] if q['item_id'] == first]) == 2
     plan = [c for c in provider.calls if c['task'] == 'cv_interview_plan'][-1]
     assert plan['just_completed_topics'] == ['Team application']
-    assert next(s for s in plan['sources'] if s['id'] == first)['enough_context'] is True
+    assert 'unfinished_topic' not in plan
+
+
+def test_planner_that_keeps_leaving_an_unfinished_topic_closes_it_with_gaps(harness):
+    client, app, *_ = harness
+    cv, chat, provider = start_two_topics(harness)
+    first = chat['active_question']['item_id']
+    second = next(t['id'] for t in chat['interview']['topics'] if t['id'] != first)
+    provider.evaluation = evaluate
+    provider.plans = [{'action': 'ask', 'item_id': second, 'reply': 'What did you personally analyse?',
+                       'targets': [{'field': 'personal_contribution'}]}] * 3
+    chat = send(client, chat, 'I built the Python API with guidance.')
+    assert topic_status(chat, first) == 'reviewed_with_gaps'
+    assert chat['active_question']['item_id'] == second
+    assert not any(a['status'] == 'failed' for m in chat['messages'] for a in m['actions'])
 
 
 def test_acknowledgement_is_its_own_message_before_the_next_question(harness):
@@ -1820,19 +1859,19 @@ def test_acknowledgement_is_its_own_message_before_the_next_question(harness):
     first = chat['active_question']['item_id']
     second = next(t['id'] for t in chat['interview']['topics'] if t['id'] != first)
     provider.evaluation = evaluate
-    plan = {'action': 'ask', 'item_id': second, 'reply': 'What did you personally analyse?',
+    plan = {'action': 'ask', 'item_id': first, 'reply': 'What was the scope of your API work?',
             'acknowledgement': 'Thanks, I have what I need about your API work.',
-            'targets': [{'field': 'personal_contribution'}]}
+            'targets': [{'field': 'task_scope'}]}
     provider.plans = [plan, plan]
     before = len(chat['messages'])
     chat = send(client, chat, 'I built the Python API with guidance.')
     ack, question = chat['messages'][-2:]
     assert len(chat['messages']) == before + 3
     assert (ack['role'], ack['text'], ack['question_id']) == ('assistant', 'Thanks, I have what I need about your API work.', None)
-    assert question['text'] == 'What did you personally analyse?'
+    assert question['text'] == 'What was the scope of your API work?'
     assert question['question_id'] == chat['active_question']['id']
     assert question['sequence'] == ack['sequence'] + 1
-    assert chat['active_question']['question'] == 'What did you personally analyse?'
+    assert chat['active_question']['question'] == 'What was the scope of your API work?'
 
 
 def test_question_carries_its_number_answer_hints_and_reason(harness):
