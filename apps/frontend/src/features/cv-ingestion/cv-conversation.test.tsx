@@ -157,10 +157,19 @@ describe('saved CV conversation', () => {
   vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({purpose:'skills_profile',interview:{status:'reviewed',reviewed_items:1,total_items:1,estimates:[]},messages:[message('m1','Your review is complete.')]}));
   render(<CvConversationPanel {...props()} purpose="skills_profile" autoReview/>);
   expect(await screen.findByRole('button',{name:'View Skills Profile'})).toBeEnabled();
+  expect(screen.getByRole('link',{name:'Generate roadmap'})).toHaveAttribute('href','/roadmap');
+  expect(screen.queryByRole('button',{name:'Review again'})).not.toBeInTheDocument();
   expect(cvApi.sendMessage).not.toHaveBeenCalled();
-  vi.mocked(cvApi.sendMessage).mockResolvedValue(conversation({purpose:'skills_profile',revision:2,messages:[message('m2','Your review is complete.')]}));
-  fireEvent.click(screen.getByRole('button',{name:'Review again'}));
-  await waitFor(()=>expect(cvApi.sendMessage).toHaveBeenCalledWith('chat-one',expect.objectContaining({command:'review'}),'synthetic-session',expect.any(AbortSignal)));
+ });
+ it('lets the user leave a review completed with gaps even when an action is unfinished', async () => {
+  const options=props();
+  const failed=action({id:'route-failed',kind:'route',status:'failed',title:'Try understanding again',summary:'Your message is saved.',changes:[],error:'Provider unavailable.'});
+  vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({purpose:'skills_profile',interview:{status:'reviewed_with_gaps',reviewed_items:1,total_items:1,estimates:[]},messages:[message('m1','Your review is complete.',[failed])]}));
+  render(<CvConversationPanel {...options} purpose="skills_profile" autoReview/>);
+  const button=await screen.findByRole('button',{name:'View Skills Profile'});
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  expect(options.onOpenSummary).toHaveBeenCalledOnce();
  });
  it('shows one line and one action when an answer could not be processed', async () => {
   const failed=action({kind:'clarify',status:'failed'});

@@ -387,7 +387,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
    {purpose&&reviewComplete&&!historical&&<section className="cv-chat-done" aria-labelledby="cv-done-title">
     <div className="cv-chat-done-head"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10"/></svg></span><div><h3 id="cv-done-title">Your CV review is complete</h3><p>{detail?.review_summary ? `You answered ${detail.review_summary.answered_questions} questions.` : 'Your review is saved.'}</p></div></div>
     {changes.some(([, items]) => items.length) && <div className="cv-chat-done-changes">{changes.filter(([, items]) => items.length).map(([label, items, out]) => <div key={label}><p>{label} ({items.length})</p><p>{items.map((item, index) => <span key={`${item}:${index}`} className={`cv-chat-pill${out ? ' is-out' : ''}`}>{item}</span>)}</p></div>)}</div>}
-    <div className="cv-chat-done-actions"><button className="btn pri" type="button" disabled={blocked||unfinished} onClick={onOpenSummary}>View Skills Profile</button>{cvId && <button className="btn" type="button" disabled={blocked||unfinished} onClick={()=>void send('Review my CV again.', 'review')}>Review again</button>}<Link className="btn" href="/roadmap">Generate roadmap</Link></div>
+    <div className="cv-chat-done-actions"><button className="btn pri" type="button" disabled={exitBlocked} onClick={onOpenSummary}>View Skills Profile</button><Link className="btn" href="/roadmap">Generate roadmap</Link></div>
    </section>}
 
    </div>
