@@ -122,18 +122,22 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   requirements verbatim, as bullets), **Your day-to-day** (duties verbatim, numbered from 1, three shown then
   "Show N more duties" when there are more than three, then projects), **The people around you** (mentorship, team culture,
   management, company culture), **The pace** (intern hours, company hours, benefits), **What it pays**
-  (intern and full-time pay) and **What comes next** (conversion rate, past cohorts, full-time route,
+  (**Intern pay** for internships, otherwise **Pay range**, and full-time pay) and **What comes next** (conversion rate, past cohorts, full-time route,
   career path, offer acceptance). Each topic is a labelled row listing its original findings as
   bullets with citations and qualifiers inline. Findings in one conflict group sit side by side as "One report" and
   "Another report". In the pay and next chapters, a finding whose text already bolds a figure containing
   a number also shows that figure large above the full finding (a bolded phrase without a number stays
   in its row); nothing is parsed or invented. Chapters without
-  content are hidden; settled missing topics appear under **Not found yet**, beside **Sources**.
+  content are hidden and missing topics are not listed. Findings with `found_via: pip` carry a
+  **Found when you asked Pip** tag. **Sources** follows the chapters.
 - Interview preparation (`interview-research.tsx`): **What to expect** opens with the number of
   reported rounds and the API's cited one-line `overview` of findings without a round. The rounds
   follow as linked boxes, each with its number, title, the API's format `tags` as chips and its
-  cited-key-term `summary` (or the first saved "What happens" finding when there is none); the box
-  for the section in view is highlighted.
+  cited-key-term `summary` (or the first saved "What happens" finding when there is none) and its
+  length (the story's `duration`, else a predicted `round_duration`). Between boxes, the wait until
+  the next round shows the round's `wait` findings with citations, else a predicted `round_gap`.
+  Clicking a box scrolls smoothly to its section (instantly with reduced motion) and keeps that box
+  selected until another is clicked. Each round section repeats its length and wait under its title.
   Below, the API's `interview_story` is told as numbered sections along a pole: one per round,
   then **How it felt** (candidate experience) and **Sources**, numbered in sequence. Each round
   shows **What happens**, **What they ask** and **How to prepare** as numbered, labelled rows with
@@ -145,9 +149,16 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   middle of the viewport, and reaches the end of the pole when the story's end scrolls into view
   or the page reaches its bottom. It retracts when the reader scrolls up.
   With reduced motion, leaves appear at full size as the tip passes them. Display titles come from the API
-  (`round_titles`, 1–3 words); missing topics appear under **Not found yet** once research settles.
+  (`round_titles`, 1–3 words); missing topics are not listed.
+- Interview predictions come from `/goals/{id}/interview-prep`. When it reports `missing` and the
+  interview research has settled, the tab requests it once with the goal's `expected_version`; a
+  `researching` result is re-read after research settles. Failures show nothing extra. Predicted
+  questions appear under **Likely questions** with **Prepare:** and **Why:** lines (JD skill, JD duty
+  or similar interview, with citations for similar interviews' known sources); predicted topics
+  follow **How to prepare**; headline predictions sit under **What to expect**. Every predicted item
+  carries the **Estimated** tag and replaces a round's empty text.
 - Inferred findings carry an amber **Estimated** tag; findings where sources disagree carry
-  **Conflicting reports**. A settled section with no data is hidden and named under Not found yet.
+  **Conflicting reports**. A settled section with no data is hidden.
 - Sources are listed 1..N in first-cited reading order, three at first ("Show all N sources").
   Citation numbers are assigned from each tab's saved source IDs without changing findings.
   `research-findings.tsx` shares the safe bold-text rendering, provenance labels and citation mapping.

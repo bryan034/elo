@@ -27,9 +27,10 @@ const condition=shape({requirement_id:nonempty,category:oneOf('qualification','e
  completion_status:optional(oneOf('completed','in_progress','unspecified')),
 });
 const jobDate=shape({kind:oneOf('application_deadline','interview','job_start'),text:nonempty,evidence:nonempty,date:nullable(text)});
+const employment=oneOf('internship','full_time','part_time','contract','unknown');
 const goal=shape({_id:nonempty,version:positive,role:nonempty,field:nonempty,target_type:oneOf('specific_job','career_exploration'),
  company:nullable(text),location:nullable(text),seniority_level:nullable(text),job_url:nullable(text),
- employment_type:optional(oneOf('internship','full_time','part_time','contract','unknown')),
+ employment_type:optional(employment),
  skills:array(skill,200),non_skill_requirements:optional(array(condition,100)),responsibilities:optional(array(text,20)),
  job_dates:optional(array(jobDate,8)),summary:optional(nullable(text)),interests:strings,preferences:strings,
  readiness:oneOf('pending','ready'),requirements_need_review:optional(boolean),
@@ -58,7 +59,7 @@ const chat:Check=value=>reply(value)&&record(value)&&
  (value.proposed_skills===undefined||value.proposed_skills===null||array(skill,60)(value.proposed_skills));
 const finding=shape({finding_id:nonempty,field:nonempty,value:nonempty,confidence:oneOf('high','medium','low','insufficient_evidence'),
  evidence_type:oneOf('official','candidate_reported','third_party','inferred'),source_ids:strings,scope:text,conflict_group:nullable(text),last_verified_at:text,
- round_number:optional(nullable(value=>positive(value)&&Number(value)<=10)),round_name:optional(nullable(nonempty))});
+ round_number:optional(nullable(value=>positive(value)&&Number(value)<=10)),round_name:optional(nullable(nonempty)),found_via:optional(oneOf('research','pip'))});
 const category=shape({status:oneOf('pending','running','completed','partial','failed','not_applicable'),findings:array(finding,20),
  missing_fields:strings,warnings:strings,error_code:nullable(text)});
 const categories:Check=value=>record(value)&&Object.entries(value).every(([key,item])=>
@@ -71,14 +72,21 @@ const source=shape({source_id:nonempty,platform:nonempty,url:httpUrl,title:nulla
 const researchProgress=shape({status:text,finished:boolean,result_version:nullable(text),categories:value=>record(value)&&
  Object.values(value).every(shape({status:text,error_code:nullable(text)}))});
 const beats={happens:array(nonempty,20),asks:array(nonempty,20),prepare:array(nonempty,20)};
-const story=shape({overview:optional(nullable(nonempty)),overview_ids:optional(array(nonempty,20)),rounds:array(shape({...beats,number:value=>positive(value)&&Number(value)<=10,title:nonempty,summary:nullable(nonempty),tags:optional(array(nonempty,2))}),10),
+const story=shape({overview:optional(nullable(nonempty)),overview_ids:optional(array(nonempty,20)),rounds:array(shape({...beats,number:value=>positive(value)&&Number(value)<=10,title:nonempty,summary:nullable(nonempty),tags:optional(array(nonempty,2)),duration:optional(nullable(text)),wait:optional(array(nonempty,20))}),10),
  general:shape(beats),experience:array(nonempty,20)});
 const evidence=shape({finding_id:nonempty,quotes:strings,sources:array(source,30)});
-const research=shape({available:boolean,job_id:nullable(text),career_target_id:nonempty,status:oneOf('pending','running','partial','completed','failed'),
+const research=shape({employment_type:optional(employment),available:boolean,job_id:nullable(text),career_target_id:nonempty,status:oneOf('pending','running','partial','completed','failed'),
  finished:optional(boolean),research_id:optional(nullable(text)),categories,sources:optional(array(source,100)),error_code:nullable(text),
  round_titles:optional(value=>record(value)&&Object.entries(value).every(([key,title])=>/^(?:[1-9]|10)$/.test(key)&&typeof title==='string'&&title.trim().length>0&&title.length<=80&&title.trim().split(/\s+/).length<=3)),
  interview_story:optional(story),
  summary:optional(shape({overview_refs:strings,key_takeaway_refs:strings,consideration_refs:strings})),retry_after:retryAfter});
+
+const gapField=oneOf('interview_questions','preparation_topics','recruitment_stages','application_timeline','difficulty','round_duration','round_gap');
+const prepRound=nullable(positive);
+const suggestion=shape({round_number:prepRound,field:gapField,value:nonempty,prep:nullable(text),basis:nullable(oneOf('jd_skill','jd_duty','similar_interview')),ref_label:nullable(text),source_ids:strings});
+const gap=shape({round_number:prepRound,round_name:nullable(text),field:gapField,needed:integer});
+const interviewPrep=shape({status:oneOf('ready','researching','missing'),suggestions:nullable(shape({goal_id:nonempty,goal_version:positive,research_id:nullable(text),
+ generated_at:text,gaps:array(gap,200),items:array(suggestion,200)}))});
 
 export const careerPreview=shape({kind:oneOf('url','document'),text:value=>nonempty(value)&&Array.from(value as string).length<=20_000,
  source_name:nonempty,source_url:optional(nullable(text)),notices:strings});
@@ -94,6 +102,7 @@ export function validCareerResponse(path:string,value:unknown):boolean{
  if(route==='/workspace/messages')return chat(value);
  if(route==='/goals/current')return current(value);
  if(/^\/goals\/[^/]+\/opportunity-research$/.test(route))return research(value);
+ if(/^\/goals\/[^/]+\/interview-prep$/.test(route))return interviewPrep(value);
  if(/^\/goals\/[^/]+\/opportunity-research\/progress$/.test(route))return researchProgress(value);
  if(/^\/goals\/[^/]+\/opportunity-research\/findings\/[^/]+\/evidence$/.test(route))return evidence(value);
  if(route==='/explorations/cv/document')return careerPreview(value);

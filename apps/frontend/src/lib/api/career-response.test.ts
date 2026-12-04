@@ -120,3 +120,26 @@ it('accepts the interview story grouping and rejects malformed rounds',()=>{
  expect(validCareerResponse(path,{...summed,interview_story:{...summed.interview_story,rounds:[{...story.rounds[0],tags:['Online','60 min','Video']}]}})).toBe(false);
  expect(validCareerResponse(path,{...summed,interview_story:{...summed.interview_story,overview:''}})).toBe(false);
 });
+
+it('accepts round timing, Pip findings and employment type on the opportunity view',()=>{
+ const path='/goals/goal/opportunity-research';
+ const finding={finding_id:'f1',field:'round_gap',value:'One week',confidence:'medium',evidence_type:'candidate_reported',source_ids:[],scope:'exact',conflict_group:null,last_verified_at:'2026-11-21T08:00:00Z',found_via:'pip'};
+ const interview={status:'completed',findings:[finding],missing_fields:[],warnings:[],error_code:null};
+ const story={rounds:[{number:1,title:'HR call',summary:null,happens:[],asks:[],prepare:[],duration:'45 minutes',wait:['f1']}],general:{happens:[],asks:[],prepare:[]},experience:[]};
+ const value={employment_type:'internship',available:true,job_id:'job',career_target_id:'goal',status:'completed',error_code:null,categories:{interview_intelligence:interview},interview_story:story};
+ expect(validCareerResponse(path,value)).toBe(true);
+ expect(validCareerResponse(path,{...value,employment_type:'temporary'})).toBe(false);
+ expect(validCareerResponse(path,{...value,categories:{interview_intelligence:{...interview,findings:[{...finding,found_via:'chat'}]}}})).toBe(false);
+ expect(validCareerResponse(path,{...value,interview_story:{...story,rounds:[{...story.rounds[0],wait:['']}]}})).toBe(false);
+});
+
+it('validates interview prep suggestions before display',()=>{
+ const path='/goals/goal/interview-prep';
+ const item={round_number:1,field:'interview_questions',value:'Why **this team**?',prep:'Read the JD.',basis:'jd_duty',ref_label:'Reporting',source_ids:[]};
+ const suggestions={goal_id:'goal',goal_version:3,research_id:null,generated_at:'2026-11-22T08:00:00Z',gaps:[{round_number:null,round_name:null,field:'difficulty',needed:1}],items:[item]};
+ expect(validCareerResponse(path,{status:'ready',suggestions})).toBe(true);
+ expect(validCareerResponse(path,{status:'missing',suggestions:null})).toBe(true);
+ expect(validCareerResponse(path,{status:'pending',suggestions:null})).toBe(false);
+ expect(validCareerResponse(path,{status:'ready',suggestions:{...suggestions,items:[{...item,field:'salary'}]}})).toBe(false);
+ expect(validCareerResponse(path,{status:'ready',suggestions:{...suggestions,items:[{...item,basis:'guess'}]}})).toBe(false);
+});
