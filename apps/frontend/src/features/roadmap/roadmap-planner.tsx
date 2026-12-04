@@ -6,6 +6,7 @@ import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { roadmapApi, RoadmapError } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
+import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
 import { useSearchParams } from 'next/navigation';
@@ -291,6 +292,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    <p><strong>{evaluation.context.cv?.name || 'Your active CV'}</strong> hasn’t completed review. Complete review for a more accurate analysis.</p>
    <Link className="btn" href="/cv">Complete review</Link>
   </section>}
+  {activeView && (misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
   <GenerationProgress active={starting || (running && stages.some(([key]) => key === workspace.operation?.stage))} submitted={running} stage={running ? workspace.operation?.stage : undefined} context={context} />
   {(failedOutline || failedWeek) && <div className="roadmap-notice" role="status"><p>{friendlyOperationError(workspace.operation?.error, 'Your roadmap could not be created. Your saved work is unchanged.')}</p><button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={() => retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', (failedOutline || failedWeek)!, workspace.operation?.error?.code === 'inputs_changed')}>Try again</button></div>}
   <div id="plan-panel">
