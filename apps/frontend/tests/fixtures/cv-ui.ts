@@ -46,7 +46,7 @@ export async function chooseCv(page: Page, cvId: string) {
   await expect(page.locator('.cv-pick')).toHaveAttribute('data-shown-cv', cvId);
 }
 
-export async function openCvReviewTools(page: Page) {
+export async function openCvUploadPanel(page: Page) {
   await expect(page.locator('.cv-workspace')).toHaveAttribute('aria-busy','false');
   const review = new URL(page.url()).searchParams.get('review');
   if (review) {
@@ -63,7 +63,5 @@ export async function openCvReviewTools(page: Page) {
   await expect(chooser.first()).toBeVisible();
   if(await page.locator('.cv-pick').count())await openCvPanel(page);
   await expect(page.getByText('Loading saved CVs…', {exact: true})).toHaveCount(0);
-  const tools=page.getByRole('button',{name:'Review details and corrections',exact:true});
-  if(await tools.count()&&await tools.getAttribute('aria-expanded')==='false')await tools.click();
   await expect(page.locator('summary').filter({hasText: 'CV details and corrections'})).toHaveCount(0);
 }

@@ -1,6 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {chatWorkflow, setupChatScenario, sendChat, readChat, manualMessage, chatAnswer} from './chat-workflow';
-import {createLocalAccount} from './account-helpers';
+import {chatWorkflow, setupChatScenario, sendChat, readChat, chatAnswer} from './chat-workflow';
 
 test('saved chat interprets context, separates questions and corrections, resumes and retains sources', async ({page}, testInfo) => {
   test.setTimeout(180_000);
@@ -9,46 +8,6 @@ test('saved chat interprets context, separates questions and corrections, resume
     if (title.startsWith('3.')) await page.screenshot({path: testInfo.outputPath('cv-chat-desktop.png'), fullPage: true});
     if (title.startsWith('12.')) await page.screenshot({path: testInfo.outputPath('cv-chat-mobile.png'), fullPage: true});
   });
-});
-
-test('manual-only chat persists without a fake CV and recovers saved failed messages', async ({page}) => {
-  test.setTimeout(90_000);
-  const account = await createLocalAccount(page, 'Synthetic manual-only chat');
-  const profile = await (await account.get('/api/v1/profile')).json();
-  expect((await account.finish({expected_version: profile.version, occupational_status: 'employed', no_previous_education: true})).ok()).toBeTruthy();
-  await page.goto('/cv?review=manual');
-  await expect(page.getByRole('list',{name:'Saved conversation messages'})).toContainText('What can you share about your work?');
-  expect((await readChat(account,null)).messages.filter(message=>message.role==='assistant').map(message=>message.text).join('\n')).toContain('What can you share about your work?');
-  await sendChat(page, manualMessage);
-  const draft = await (await account.get('/api/v1/profile/skills-profile')).json();
-  expect(draft.status).toBe('draft');
-  expect(draft.entries[0].skills[0]).toMatchObject({name: 'Figma', description: manualMessage});
-  expect((await (await account.get('/api/v1/profile/capabilities')).json()).declarations).toHaveLength(0);
-  await page.getByRole('button', {name: 'Back to Skills Profile', exact: true}).click();
-  await page.getByRole('button', {name: 'Save profile', exact: true}).click();
-  await expect.poll(async () => (await (await account.get('/api/v1/profile/capabilities')).json()).declarations.length).toBe(1);
-  expect((await (await account.get('/api/v1/cv')).json()).cvs).toHaveLength(0);
-  const before = await readChat(account, null); await page.reload();
-  await page.getByRole('button', {name: /^Update through chat/}).click();
-  await expect(page.getByRole('button', {name: 'Skip this question', exact: true})).toBeEnabled();
-  await expect(page.getByRole('textbox', {name: 'Message Pip', exact: true})).toBeEnabled();
-  await expect(page.getByRole('list',{name:'Saved conversation messages'})).toContainText('What can you share about your work?');
-  const resumed = await readChat(account, null);
-  expect(resumed.active_question?.question).toContain('What can you share about your work?');
-  expect(resumed.messages.slice(0, before.messages.length)).toEqual(before.messages);
-  expect(resumed.messages.filter(message => message.role === 'user' && message.text === manualMessage)).toHaveLength(1);
-  await sendChat(page, 'SYNTHETIC_CHAT_PROVIDER_FAILURE');
-  const failed = await readChat(account, null), action = failed.messages.flatMap(message => message.actions).find(action => action.status === 'failed')!;
-  expect(action).toBeTruthy();
-  await Promise.all([
-    page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith(`/actions/${action.id}`)),
-    page.getByRole('button', {name: 'Try again', exact: true}).click(),
-  ]);
-  await expect.poll(async () => (await readChat(account, null)).messages.flatMap(message => message.actions).find(current => current.id === action.id)?.status).toBe('failed');
-  const retry = await readChat(account, null);
-  expect(retry.messages.filter(message => message.role === 'user' && message.text === 'SYNTHETIC_CHAT_PROVIDER_FAILURE')).toHaveLength(1);
-  expect(retry.messages.flatMap(message => message.actions).find(current => current.id === action.id)?.status).toBe('failed');
-  expect((await (await account.get('/api/v1/profile/capabilities')).json()).declarations).toHaveLength(1);
 });
 
 test('ambiguous and stale proposals cannot edit the wrong source; duplicate sends retain one turn', async ({page}) => {

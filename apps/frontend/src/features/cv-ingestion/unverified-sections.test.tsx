@@ -1,14 +1,12 @@
 import {render, screen, within} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {CvConversationPanel} from './cv-conversation';
-import {CvReview} from './cv-review';
 import {cvApi} from '@/lib/api/cv';
-import {clarificationState, confirmedTarget, policy, savedCv} from '../../../tests/fixtures/cv';
+import {confirmedTarget, savedCv} from '../../../tests/fixtures/cv';
 import type {CvConversation} from './types';
 
 vi.mock('@/lib/api/cv', async importOriginal => {const actual = await importOriginal<typeof import('@/lib/api/cv')>(); return {...actual, cvApi: Object.fromEntries(Object.keys(actual.cvApi).map(key => [key, vi.fn()]))};});
 const notice = 'Heads up: I couldn’t automatically verify “Team dashboard” against your CV, so I’ve kept what I extracted but treated it as unconfirmed. It would be better if you explain this section to me here in the chat.';
-const issue = {status: 'unverified' as const, code: 'source_excerpt', message: 'This section could not be verified against your CV, so it is kept as unconfirmed. Explain it in the review chat to confirm it.'};
 const chat = (topics: NonNullable<CvConversation['interview']>['topics']): CvConversation => ({id: 'chat-one', cv_id: 'cv-one', revision: 1, read_only: false, previous_conversation_id: null,
  active_question: {id: 'q1', item_id: 'one', title: 'Team dashboard', question: 'What did you personally build?'}, context: confirmedTarget, next_before: null, limits: {max_message_chars: 4000, max_messages: 500}, purpose: 'skills_profile',
  interview: {status: 'reviewing', reviewed_items: 0, total_items: topics!.length, estimates: [], topics},
@@ -41,16 +39,5 @@ describe('sections that could not be verified', () => {
   const topics = await screen.findByRole('group', {name: 'Review topics'});
   expect(within(topics).queryByText(/Warning/)).not.toBeInTheDocument();
   expect(screen.queryByText(/could not be verified against your CV/)).not.toBeInTheDocument();
- });
- it('marks the extracted item as unverified while keeping its extracted context visible', () => {
-  const detail = savedCv();
-  detail.items[0] = {...detail.items[0], validation_issue: issue};
-  render(<CvReview detail={detail} policy={policy} questions={clarificationState(detail, confirmedTarget, true)} token="token" signal={new AbortController().signal} onSaved={vi.fn()} refresh={vi.fn().mockResolvedValue(undefined)}/>);
-  const card = screen.getByText('Team dashboard', {selector: 'h4'}).closest('article')!;
-  expect(within(card).getByText('Warning · unverified')).toBeVisible();
-  expect(within(card).getByRole('note')).toHaveTextContent(issue.message);
-  expect(within(card).getByRole('note')).toHaveTextContent('not confirmed');
-  expect(within(card).getAllByText('Built a Python dashboard with a team.').length).toBeGreaterThanOrEqual(2);
-  expect(within(card).queryByText('Stated in CV')).not.toBeInTheDocument();
  });
 });

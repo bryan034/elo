@@ -429,7 +429,7 @@ receipts, retries with the original mutation body, stale responses and account/C
 switches. The full-stack `cv-chat.spec.ts` uses the real local gateway, services and
 MongoDB with the deterministic model fixture. Its journeys include rich answers,
 questions without evidence changes, additional context, correction cancel/save,
-reload/resume, skips, manual-only capabilities, ambiguous references, stale cards
+reload/resume, skips, ambiguous references, stale cards
 and partial failures. Existing saved-upload, Profile and Career journeys remain in
 the suite. Boundary browser checks also cover unsent chat drafts through temporary
 session failures and the absence of private CV content in browser storage.
@@ -531,9 +531,7 @@ a live saved-CV retry is separate evidence of the configured provider workflow.
 ### Current browser journey boundaries
 
 CV helpers wait for the Skills Profile's initial reads (`aria-busy=false`) before
-choosing upload/library controls. **Review details and corrections** exposes the
-existing CV editor, target-bound clarification questions and manual declarations.
-Extracted results remains a separate read-only page. First upload has no saved
+choosing upload/library controls. Extracted results is a separate read-only page. First upload has no saved
 library yet. The newest ready upload is activated automatically; full-stack tests
 verify the active source through both the UI and service API. Manual changes and
 retry/ownership assertions remain separate checks.
