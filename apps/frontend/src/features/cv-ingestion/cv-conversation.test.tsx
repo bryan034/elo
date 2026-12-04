@@ -31,6 +31,8 @@ describe('saved CV conversation', () => {
   render(<CvConversationPanel {...props()} purpose="skills_profile"/>);
   const thinking=await screen.findByRole('status',{name:'Pip is thinking'});
   expect(thinking).toHaveTextContent('Thinking…');
+  expect(screen.queryByText('Working on your answer.')).not.toBeInTheDocument();
+  expect(screen.getByText('A saved answer.')).toBeVisible();
   expect(screen.queryByText('Reviewing your answer…')).not.toBeInTheDocument();
   const composer=screen.getByRole('textbox',{name:'Message Pip'});
   fireEvent.change(composer,{target:{value:'My next draft'}});
@@ -57,6 +59,7 @@ describe('saved CV conversation', () => {
   await act(async()=>finish(pending));
   expect(screen.getAllByRole('status',{name:'Pip is thinking'})).toHaveLength(1);
   expect(screen.getByText('I built the dashboard.')).toBeVisible();
+  expect(screen.queryByText('Working on your answer.')).not.toBeInTheDocument();
  });
  it('offers skip and continue after a failed next-step decision without an active question', async () => {
   const failed=action({id:'route-failed',kind:'route',status:'failed',title:'Continue review',summary:'Could not continue.',changes:[],error:'Try a different topic.',error_code:'no_valid_next_step'});
