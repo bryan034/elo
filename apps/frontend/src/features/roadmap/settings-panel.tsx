@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import type { Comparison } from '@/features/assessment/comparison';
 import { roadmapApi } from '@/lib/api/roadmap';
@@ -74,6 +74,8 @@ function DailyHours({ minutes, onChange }: { minutes: number | null; onChange: (
  </span>;
 }
 
+const blockSign = (event: KeyboardEvent<HTMLInputElement>) => { if (event.key === '-' || event.key === '+' || event.key === 'e' || event.key === 'E') event.preventDefault(); };
+
 function Segmented({ name, customName, presets, value, min, max, step, onChange }: { name: string; customName: string; presets: number[]; value: number; min: number; max: number; step: number; onChange: (value: number) => void }) {
  const [customOpen, setCustomOpen] = useState(false);
  const custom = customOpen || !presets.includes(value);
@@ -83,7 +85,7 @@ function Segmented({ name, customName, presets, value, min, max, step, onChange 
  return <span className="segmented" role="radiogroup" aria-label={name}>
   {presets.map(preset => <label key={preset} className={!custom && value === preset ? 'on' : undefined}><input type="radio" name={group} checked={!custom && value === preset} onChange={() => { setCustomOpen(false); onChange(preset); }} />{preset}</label>)}
   <label className={custom ? 'on' : undefined}><input type="radio" name={group} checked={custom} onChange={() => setCustomOpen(true)} />Custom</label>
-  {custom && <input className="segmented-custom" type="number" aria-label={customName} min={min} max={max} step={step} value={typed} onChange={event => { const text = event.target.value; setTyped(text); if (text.trim() && Number.isFinite(Number(text))) onChange(Math.round(Number(text))); }} />}
+  {custom && <input className="segmented-custom" type="number" aria-label={customName} min={min} max={max} step={step} value={typed} onKeyDown={blockSign} onChange={event => { const text = event.target.value; const number = Number(text); if (!text.trim() || !Number.isFinite(number)) { setTyped(text); return; } const next = Math.max(0, Math.round(number)); setTyped(number < 0 ? String(next) : text); onChange(next); }} />}
  </span>;
 }
 
@@ -120,7 +122,7 @@ function BlockRow({ block, index, change, remove, close }: { block: StudyBlock; 
   <label><span aria-hidden="true">Day</span><select aria-label={`${name} day`} value={block.day} onChange={e => change({ day: Number(e.target.value) })}>{days.map((day, i) => <option key={day} value={i}>{day}</option>)}</select></label>
   <label><span aria-hidden="true">Starts</span><input aria-label={`${name} start time`} type="time" value={block.start_time} onChange={e => { if (e.target.value) change({ start_time: e.target.value }); }} /></label>
   <BlockEnd block={block} name={name} change={change} />
-  <label><span aria-hidden="true">Minutes</span><input aria-label={`${name} minutes`} type="number" min={15} max={480} step={5} value={block.duration_minutes} onChange={e => change({ duration_minutes: Math.round(Number(e.target.value)) })} /></label>
+  <label><span aria-hidden="true">Minutes</span><input aria-label={`${name} minutes`} type="number" min={15} max={480} step={5} value={block.duration_minutes} onKeyDown={blockSign} onChange={e => change({ duration_minutes: Math.max(0, Math.round(Number(e.target.value))) })} /></label>
   <button type="button" className="btn ghost" aria-label={`Remove block ${index + 1}`} onClick={remove}>Remove</button>
   <button type="button" className="btn ghost" onClick={close}>Done</button>
  </div>;
