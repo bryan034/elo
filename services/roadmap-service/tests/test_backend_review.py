@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 import pytest
 from elo_shared.runtime import Problem
-from planner_fixtures import NOW, OWNER, assignment, draft, settings
+from planner_fixtures import NOW, OWNER, assignment, draft, extra_time_blackouts, settings
 from test_planner_flow import (Clock, Scripted, Sources, H, accepted, accept_week, client_for,
     configure, generate, long_draft, plan_week, post, read, request, task, week_draft, SUNDAY)
 from app.planning.capacity import Capacity
@@ -25,6 +25,7 @@ from app.schemas.roadmap import PlannerConfig
 from app.schemas.weeks import WeekDraft
 
 CONFIG=PlannerConfig.model_validate(settings(break_minutes_per_hour=10))
+EXTRA=PlannerConfig.model_validate(settings(break_minutes_per_hour=10,extra_time=True))
 START,END=date(2030,1,14),date(2030,1,21)
 
 def saved_task(id='old', **changes):
@@ -85,7 +86,7 @@ def test_anytime_work_participates_in_week_completion_and_unfinished_analytics()
     assert last_week_summary(plan,date(2030,1,14))['tasks_completed']==1
 
 def test_fixed_day_routines_cannot_bypass_lead_time_or_date_bounds():
-    config=CONFIG.model_copy(update={'lead_minutes':1440})
+    config=EXTRA.model_copy(update={'lead_minutes':1440})
     placer=Placer(config,NOW,[],date(2030,1,9),date(2030,1,11))
     assert placer.place(30,only=date(2030,1,9)) is None
     assert placer.place(30,only=date(2030,1,12)) is None
@@ -99,7 +100,7 @@ def test_work_splits_into_shorter_windows_instead_of_failing_placement():
 
 def test_runway_and_week_target_share_breaks_around_saved_commitments_and_rest_days():
     reserved=[{'date':'2030-01-14','start_time':'19:00','duration_minutes':60}]
-    config=CONFIG.model_copy(update={'rest_days_per_week':6,'weekly_minutes':120})
+    config=EXTRA.model_copy(update={'rest_days_per_week':6,'weekly_minutes':120})
     capacity=Capacity(config,NOW,reserved)
     row=next(w for w in capacity.weeks() if w['week_start']=='2030-01-14')
     target=week_target(config,NOW,reserved,START,END)
@@ -108,7 +109,7 @@ def test_runway_and_week_target_share_breaks_around_saved_commitments_and_rest_d
     assert placer.place(60)[0]['date']=='2030-01-14'
 
 def test_irregular_minute_targets_are_not_rounded_down_to_five_minutes():
-    config=CONFIG.model_copy(update={'weekly_minutes':99})
+    config=EXTRA.model_copy(update={'weekly_minutes':99})
     assert week_target(config,NOW,[],START,END)['target_minutes']==99
 
 def test_outline_routines_can_split_and_combined_break_conflicts_are_rejected():
@@ -118,9 +119,12 @@ def test_outline_routines_can_split_and_combined_break_conflicts_are_rejected():
     value['routine_rules']=[rule]
     config=CONFIG.model_copy(update={'blackouts':[],'blocks':[type(CONFIG.blocks[0])(day=0,start_time='10:00',duration_minutes=40),type(CONFIG.blocks[0])(day=0,start_time='11:00',duration_minutes=40)]})
     assert 'routine_conflict' not in {e['code'] for e in validate_outline(OutlineDraft.model_validate(value),Capacity(config,NOW),assessment(),{})}
-    tight=config.model_copy(update={'blocks':[type(CONFIG.blocks[0])(day=0,start_time='10:00',duration_minutes=60)]})
+    hour={'day':0,'start_time':'10:00','duration_minutes':60}
+    tight=PlannerConfig.model_validate({**config.model_dump(mode='json'),'blocks':[hour],'blackouts':extra_time_blackouts([hour])})
     value['routine_rules']=[{**rule,'id':str(i),'duration_minutes':30} for i in range(2)]
     assert 'routine_conflict' in {e['code'] for e in validate_outline(OutlineDraft.model_validate(value),Capacity(tight,NOW),assessment(),{})}
+    extra=tight.model_copy(update={'blackouts':[]})
+    assert 'routine_conflict' not in {e['code'] for e in validate_outline(OutlineDraft.model_validate(value),Capacity(extra,NOW),assessment(),{})}
 
 @pytest.mark.parametrize('field,value', [('title','Changed title'),('completion_outcome','Changed definition'),('milestone_key','m2'),('self_rating',{'difficulty':9}),('notes',{'blocks':[]})])
 def test_preview_basis_detects_edits_to_carried_work(field,value):
@@ -157,7 +161,7 @@ def test_week_acceptance_rechecks_current_profile_availability():
         response=request(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
         assert response.status_code==409 and response.json()['code']=='week_stale'
 
-def test_session_proposals_use_extra_time_permission_and_session_limit():
+def test_session_proposals_skip_blocked_out_extra_time_and_respect_the_session_limit():
     from test_planner_flow import draft as plan_draft
     with client_for(Scripted([plan_draft()])) as client:
         state=accepted(client)
@@ -231,13 +235,13 @@ def test_splitting_preserves_notes_and_requires_the_remainder_before_dependants(
 
 def test_anytime_commitments_use_budget_without_fabricating_time_slots():
     from app.planning.placement import reservations
-    config=CONFIG.model_copy(update={'weekly_minutes':120})
+    config=EXTRA.model_copy(update={'weekly_minutes':120})
     saved={'editable_tasks':[saved_task(schedule=[],anytime_date='2030-01-14',estimated_minutes=90)]}
     target=week_target(config,NOW,reservations(saved),START,END)
     assert target['target_minutes']==30 and target['reasons'][0]['code']=='saved_work'
 
 def test_split_sessions_obey_the_configured_minimum_as_well_as_maximum():
-    config=CONFIG.model_copy(update={'preferred_session_minutes':30,'min_session_minutes':25})
+    config=EXTRA.model_copy(update={'preferred_session_minutes':30,'min_session_minutes':25})
     assert Placer(config,NOW,[],START,END).place(40) is None
     slots=Placer(config,NOW,[],START,END).place(55)
     assert sum(s['duration_minutes'] for s in slots)==55 and all(25<=s['duration_minutes']<=30 for s in slots)
