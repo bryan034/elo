@@ -4,7 +4,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from app.main import create_app
-from tests.conftest import docx, ready, select, upload
+from tests.conftest import allow_parallel_analysis, docx, ready, select, upload
 from tests.test_storage_capacity import limits
 
 
@@ -14,9 +14,10 @@ def development(monkeypatch):
 
 
 @pytest.fixture
-def reset_harness(harness):
+def reset_harness(harness, monkeypatch):
     if not hasattr(harness[1].state.repository, 'collection'):
         pytest.skip('Development reset requires the MongoDB repository.')
+    allow_parallel_analysis(harness[1], monkeypatch)
     return harness
 
 

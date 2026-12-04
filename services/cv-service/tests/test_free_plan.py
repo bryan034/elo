@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from tests.conftest import docx, mutation, upload
+from tests.conftest import allow_parallel_analysis, docx, mutation, upload
 
 
 @pytest.mark.parametrize('plan', ['free', None, 'premium'])
@@ -48,9 +48,10 @@ def test_free_account_can_retry_failed_extraction_on_its_first_cv(harness):
     assert client.get('/api/v1/cv/' + cv_id).json()['status'] == 'ready'
 
 
-def test_concurrent_first_uploads_get_one_free_slot(harness):
-    client, _, _, _, profile = harness
+def test_concurrent_first_uploads_get_one_free_slot(harness, monkeypatch):
+    client, app, _, _, profile = harness
     profile.account_type = 'free'
+    allow_parallel_analysis(app, monkeypatch)
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda _: upload(client), range(2)))
     assert sorted(response.status_code for response in responses) == [202, 429]
