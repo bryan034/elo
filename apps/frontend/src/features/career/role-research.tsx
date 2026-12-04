@@ -1,5 +1,5 @@
 "use client";
-import {useState} from 'react';
+import {Fragment,useState} from 'react';
 import type {IntelligenceFinding,OpportunityView,ResearchSource} from '@/lib/api/career';
 import {CitationChips,CitationProvider,ConflictTag,EstimatedTag,SourceList,Toggle} from './research-brief';
 import {FindingText,findingCitations,findingQualifier,findingSources,type FindingSource} from './research-findings';
@@ -41,8 +41,12 @@ const chapters:Chapter[]=[
   topic('conversion_outcomes','offer_acceptance','Offer acceptance'),
  ]},
 ];
-const VISIBLE_DUTIES=4;
-const figureOf=(value:string)=>value.match(/\*\*([^*\n]+)\*\*/)?.[1]?.trim();
+const VISIBLE_DUTIES=3;
+const figureOf=(value:string)=>{
+ const figure=value.match(/\*\*([^*\n]+)\*\*/)?.[1]?.trim();
+ return figure&&/\d/.test(figure)?figure:undefined;
+};
+const Title=({text}:{text:string})=>text.split(' ').map((word,index)=><Fragment key={index}>{index>0&&' '}{word.includes('-')?<span className="role-nowrap">{word}</span>:word}</Fragment>);
 
 function topicFindings(categories:Categories,item:Topic){
  return categories[item.category]?.findings.filter(finding=>finding.field===item.field)||[];
@@ -97,7 +101,7 @@ function Blocks({blocks,numbers}:{blocks:Block[];numbers:Map<string,number>}){
  const rest=blocks.filter(block=>block.kind!=='stat');
  const rows=(items:Block[])=><dl className="role-rows">{items.map(block=>block.kind==='row'&&<div key={block.topic.title} className="role-row">
   <dt>{block.topic.title}</dt>
-  {block.findings.map(finding=><dd key={finding.finding_id}><Finding finding={finding} numbers={numbers}/></dd>)}
+  <dd><ul className="role-points">{block.findings.map(finding=><li key={finding.finding_id}><Finding finding={finding} numbers={numbers}/></li>)}</ul></dd>
  </div>)}</dl>;
  const runs:Block[][]=[];
  rest.forEach(block=>{const last=runs[runs.length-1];if(block.kind==='row'&&last?.[0].kind==='row')last.push(block);else runs.push([block]);});
@@ -125,13 +129,12 @@ export function RoleResearch({categories,sources,goal}:{categories:Categories;so
  const settled=(category:Category)=>!!categories[category]&&!['pending','running','not_applicable'].includes(categories[category]!.status);
  const missing=chapters.flatMap(chapter=>chapter.topics.filter(item=>settled(item.category)&&!topicFindings(categories,item).length).map(item=>item.title));
  return <CitationProvider prefix="role" sources={sources}>
-  {content.length>0&&<p className="role-lead">The role, start to finish: <span>who gets in, what your days look like, who you work with, the pace, the pay, and where it can lead.</span></p>}
   {content.length>0&&<div className="role-layout">
    <div className="role-story">
     {content.map(chapter=><section key={chapter.id} id={chapter.id} className="role-chapter" aria-labelledby={`${chapter.id}-title`}>
-     <h3 id={`${chapter.id}-title`}>{chapter.title}</h3>
+     <h3 id={`${chapter.id}-title`}><Title text={chapter.title}/></h3>
      <div className="role-chapter-body">
-      {chapter.goal==='requirements'&&chapter.basics.map((item,index)=><p key={`${index}-${item}`} className="role-intro">{item}</p>)}
+      {chapter.goal==='requirements'&&chapter.basics.length>0&&<ul className="role-points role-checks">{chapter.basics.map((item,index)=><li key={`${index}-${item}`}>{item}</li>)}</ul>}
       {chapter.goal==='duties'&&chapter.basics.length>0&&<Duties duties={chapter.basics}/>}
       <Blocks blocks={chapter.blocks} numbers={numbers}/>
      </div>

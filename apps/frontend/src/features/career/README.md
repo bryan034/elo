@@ -118,15 +118,16 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   or condenses the findings for display. The backend may shorten overlong round names once as described below. Both headers show the research date and source count.
   Neither tab has a research-start or refresh action. Existing saved findings work without regeneration.
 - About the role (`role-research.tsx`, styles in `role-story.css`) reads as a story in chapters, each
-  with its title beside its content and a sticky **Sections** list: **Getting in** (the saved goal's
-  requirements verbatim), **Your day-to-day** (duties verbatim, numbered from 1, four shown then
-  "Show N more duties", then projects), **The people around you** (mentorship, team culture,
+  with its large forest-green title beside its content and a sticky **Sections** list: **Getting in** (the saved goal's
+  requirements verbatim, as bullets), **Your day-to-day** (duties verbatim, numbered from 1, three shown then
+  "Show N more duties" when there are more than three, then projects), **The people around you** (mentorship, team culture,
   management, company culture), **The pace** (intern hours, company hours, benefits), **What it pays**
   (intern and full-time pay) and **What comes next** (conversion rate, past cohorts, full-time route,
-  career path, offer acceptance). Each topic is a labelled row of its original findings with
-  citations and qualifiers inline. Findings in one conflict group sit side by side as "One report" and
-  "Another report". In the pay and next chapters, a finding whose text already bolds a figure also
-  shows that figure large above the full finding; nothing is parsed or invented. Chapters without
+  career path, offer acceptance). Each topic is a labelled row listing its original findings as
+  bullets with citations and qualifiers inline. Findings in one conflict group sit side by side as "One report" and
+  "Another report". In the pay and next chapters, a finding whose text already bolds a figure containing
+  a number also shows that figure large above the full finding (a bolded phrase without a number stays
+  in its row); nothing is parsed or invented. Chapters without
   content are hidden; settled missing topics appear under **Not found yet**, beside **Sources**.
 - Interview preparation (`interview-research.tsx`): **What to expect** opens with the number of
   reported rounds and the API's cited one-line `overview` of findings without a round. The rounds
@@ -147,7 +148,7 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   (`round_titles`, 1–3 words); missing topics appear under **Not found yet** once research settles.
 - Inferred findings carry an amber **Estimated** tag; findings where sources disagree carry
   **Conflicting reports**. A settled section with no data is hidden and named under Not found yet.
-- Sources are listed 1..N in first-cited reading order, five at first ("Show all N sources").
+- Sources are listed 1..N in first-cited reading order, three at first ("Show all N sources").
   Citation numbers are assigned from each tab's saved source IDs without changing findings.
   `research-findings.tsx` shares the safe bold-text rendering, provenance labels and citation mapping.
   A citation chip expands the list if needed, scrolls to its source and briefly highlights it.

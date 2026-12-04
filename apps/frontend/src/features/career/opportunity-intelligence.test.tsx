@@ -59,12 +59,14 @@ it('lists the chapters in a Sections menu without numbers',async()=>{
 
 it('keeps the saved eligibility and duties verbatim, numbering duties from 1',async()=>{
  renderRole();
- expect(within(await screen.findByRole('region',{name:'Getting in'})).getByText(roleGoal.requirements[0])).toBeVisible();
+ const entry=within(await screen.findByRole('region',{name:'Getting in'}));
+ expect(entry.getAllByRole('listitem').map(item=>item.textContent)).toEqual(roleGoal.requirements);
+ expect(screen.queryByText(/start to finish/)).toBeNull();
  const day=within(panel('Your day-to-day'));
  const list=day.getAllByRole('list')[0];
  expect(list.tagName).toBe('OL');
- expect(within(list).getAllByRole('listitem').map(item=>item.textContent)).toEqual(roleGoal.duties.slice(0,4));
- const more=day.getByRole('button',{name:'Show 2 more duties'});
+ expect(within(list).getAllByRole('listitem').map(item=>item.textContent)).toEqual(roleGoal.duties.slice(0,3));
+ const more=day.getByRole('button',{name:'Show 3 more duties'});
  expect(more).toHaveAttribute('aria-expanded','false');
  fireEvent.click(more);
  expect(within(list).getAllByRole('listitem')).toHaveLength(6);
@@ -93,12 +95,36 @@ it('shows a bolded figure as a large number above its full finding',async()=>{
  expect(within(panel('What comes next')).getByText('Past cohorts').tagName).toBe('DT');
 });
 
+it('shows no more-toggle when three duties or fewer were saved',async()=>{
+ render(<OpportunityIntelligence section="role" goalId="goal" goal={{...roleGoal,duties:roleGoal.duties.slice(0,3)}}/>);
+ const day=within(await screen.findByRole('region',{name:'Your day-to-day'}));
+ expect(day.getAllByRole('list')[0].querySelectorAll('li')).toHaveLength(3);
+ expect(day.queryByRole('button',{name:/more duties/})).toBeNull();
+});
+
+it('lists each finding of a topic as its own bullet',async()=>{
+ renderRole();
+ const people=within(await screen.findByRole('region',{name:'The people around you'}));
+ const row=people.getByText('Team culture',{selector:'dt'}).parentElement!;
+ expect(within(row).getAllByRole('listitem').length).toBeGreaterThan(0);
+});
+
+it('keeps a bolded phrase without a number as a row rather than a large figure',async()=>{
+ const outcomes=research.categories.conversion_outcomes!;
+ outcomes.findings=outcomes.findings.map(finding=>finding.field==='conversion_rate'?{...finding,value:'The firm publishes **no conversion percentage**.'}:finding);
+ renderRole();
+ const next=within(await screen.findByRole('region',{name:'What comes next'}));
+ expect(next.getByText('Conversion rate').tagName).toBe('DT');
+ expect(next.queryByText('no conversion percentage',{selector:'.role-stat-value'})).toBeNull();
+ expect(document.querySelectorAll('.role-stat')).toHaveLength(1);
+});
+
 it('numbers only role sources in reading order and resolves every citation',async()=>{
  research.sources=[...research.sources!].reverse();
  renderRole();
  await screen.findByRole('region',{name:'Sources'});
  const sources=within(panel('Sources'));
- expect(sources.getAllByRole('listitem')).toHaveLength(5);
+ expect(sources.getAllByRole('listitem')).toHaveLength(3);
  fireEvent.click(sources.getByRole('button',{name:'Show all 7 sources'}));
  const order=[1,3,4,5,6,7,2].map(n=>roleResearchSources[n-1]);
  expect(sources.getAllByRole('listitem').map(li=>li.textContent)).toEqual(order.map((source,index)=>`${index+1}${source.title} (opens in a new tab)example.test`));
@@ -111,7 +137,7 @@ it('numbers only role sources in reading order and resolves every citation',asyn
   expect(document.getElementById(`role-src-${n}`)).toHaveTextContent(order[n-1].title!);
  }
  fireEvent.click(sources.getByRole('button',{name:'Show fewer sources'}));
- expect(sources.getAllByRole('listitem')).toHaveLength(5);
+ expect(sources.getAllByRole('listitem')).toHaveLength(3);
 });
 
 it('reveals hidden role sources, scrolls to them and moves keyboard focus',async()=>{

@@ -3,7 +3,7 @@ import {createContext,useCallback,useContext,useEffect,useId,useMemo,useState,ty
 import type {BriefSource,Citations} from '@/lib/api/career';
 import {sourceLink} from './source-links';
 
-export const VISIBLE_SOURCES=5;
+export const VISIBLE_SOURCES=3;
 const FLASH_MS=2000;
 
 type CitationState={prefix:string;titles:Map<number,string>;expanded:boolean;setExpanded:(open:boolean)=>void;flash:number|null;reveal:(n:number)=>void};
