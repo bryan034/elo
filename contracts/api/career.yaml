@@ -6019,6 +6019,18 @@
             ],
             "title": "Status"
           },
+          "employment_type": {
+            "type": "string",
+            "enum": [
+              "internship",
+              "full_time",
+              "part_time",
+              "contract",
+              "unknown"
+            ],
+            "title": "Employment Type",
+            "default": "unknown"
+          },
           "finished": {
             "type": "boolean",
             "title": "Finished",
@@ -6461,6 +6473,15 @@
               }
             ],
             "title": "Round Name"
+          },
+          "found_via": {
+            "type": "string",
+            "enum": [
+              "research",
+              "pip"
+            ],
+            "title": "Found Via",
+            "default": "research"
           }
         },
         "additionalProperties": false,
@@ -7863,6 +7884,24 @@
             "type": "array",
             "maxItems": 2,
             "title": "Tags"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "wait": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Wait"
           }
         },
         "additionalProperties": false,

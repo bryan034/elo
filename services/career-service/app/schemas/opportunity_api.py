@@ -2,7 +2,7 @@
 import re
 from datetime import datetime
 from pydantic import Field,ConfigDict,computed_field
-from app.schemas.opportunity import Model,Category,CategoryResult,Summary,Finding,MAX_RESEARCH_SOURCES,plain_text
+from app.schemas.opportunity import Model,Category,CategoryResult,Summary,Finding,MAX_CATEGORY_FINDINGS,MAX_RESEARCH_SOURCES,plain_text
 from app.schemas.analysis import DomainId,ResearchSource
 from app.schemas.round_titles import RoundKey,ShortTitle
 from typing import Literal
@@ -14,10 +14,11 @@ class PublicSource(ResearchSource):
 class PublicFinding(Finding):
     model_config=ConfigDict(extra='forbid',from_attributes=True)
     quotes:list[str]=Field(default_factory=list,exclude=True)
+    found_via:Literal['research','pip']='research'
 
 class PublicCategoryResult(CategoryResult):
     model_config=ConfigDict(extra='forbid',from_attributes=True)
-    findings:list[PublicFinding]=Field(default_factory=list,max_length=20)
+    findings:list[PublicFinding]=Field(default_factory=list,max_length=MAX_CATEGORY_FINDINGS)
 
 class EvidenceView(Model):
     finding_id:str
@@ -66,6 +67,8 @@ class StoryRound(StoryBeats):
     title:str
     summary:str|None=None
     tags:list[str]=Field(default_factory=list,max_length=2)
+    duration:str|None=None
+    wait:list[str]=Field(default_factory=list)
 
 class InterviewStory(Model):
     overview:str|None=None
@@ -99,15 +102,25 @@ def key_terms(findings,fields,limit,characters):
 def round_summary(findings):
     return key_terms(findings,('round_format','recruitment_stages'),SUMMARY_TERMS,SUMMARY_CHARACTERS)
 
+def round_text(findings):
+    return ' '.join(plain_text(f.value) for f in strongest_first([f for f in findings if f.field in ('round_format','recruitment_stages')],('round_format','recruitment_stages')))
+
+def round_duration(findings):
+    """The first stated length in a round's format and stage findings, copied as written."""
+    duration=DURATION.search(round_text(findings))
+    return ' '.join(duration[0].split()) if duration else None
+
 def round_tags(findings):
     """How and how long a round runs, copied from its format and stage findings: at most one mode and one duration."""
-    text=' '.join(plain_text(f.value) for f in strongest_first([f for f in findings if f.field in ('round_format','recruitment_stages')],('round_format','recruitment_stages')))
     tags=[]
-    mode=MODE.search(text)
+    mode=MODE.search(round_text(findings))
     if mode:tags.append(MODES[mode[0].casefold().replace(' ','-')])
-    duration=DURATION.search(text)
-    if duration:tags.append(' '.join(duration[0].split()))
+    duration=round_duration(findings)
+    if duration:tags.append(duration)
     return tags
+
+def round_wait(findings):
+    return [f.finding_id for f in strongest_first([f for f in findings if f.field=='round_gap'],('round_gap',))]
 
 def interview_overview(findings):
     general=[f for f in findings if f.round_number is None]
@@ -124,6 +137,7 @@ class OpportunityView(Model):
     job_id:str|None
     career_target_id:DomainId
     status:Literal['pending','running','partial','completed','failed']
+    employment_type:Literal['internship','full_time','part_time','contract','unknown']='unknown'
     finished:bool=False
     historical:bool=False
     question_research:list[QuestionResearchView]=Field(default_factory=list,max_length=9)
@@ -147,7 +161,7 @@ class OpportunityView(Model):
         for number in sorted({finding.round_number for finding in findings if finding.round_number is not None}):
             values=[finding for finding in findings if finding.round_number==number]
             rounds.append(StoryRound(number=number,title=self.round_titles.get(str(number)) or f'Round {number}',
-                summary=round_summary(values),tags=round_tags(values),**beats(values)))
+                summary=round_summary(values),tags=round_tags(values),duration=round_duration(values),wait=round_wait(values),**beats(values)))
         general=[finding for finding in findings if finding.round_number is None]
         experience=[finding.finding_id for finding in strongest_first([f for f in findings if f.field=='candidate_experience'],('candidate_experience',))]
         overview,overview_ids=interview_overview(findings)

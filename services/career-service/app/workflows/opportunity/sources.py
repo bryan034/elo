@@ -8,6 +8,8 @@ EXCERPT_LIMIT=8000
 FACTUAL_FIELDS=frozenset({'compensation','benefits','conversion_salary','conversion_rate','historical_cohort',
     'offer_acceptance','full_time_role','application_timeline','recruitment_stages'})
 FACTUAL_SOURCES=2
+PAY_FIELDS=frozenset({'compensation','conversion_salary'})
+PAY_SOURCES=3
 REVIEW_SOURCES=4
 
 def pool(values):
@@ -26,6 +28,11 @@ def pool(values):
 def site(url):
     host=(urlsplit(url or '').hostname or '').casefold()
     return host[4:] if host.startswith('www.') else host
+
+
+def source_limit(field):
+    if field in PAY_FIELDS:return PAY_SOURCES
+    return FACTUAL_SOURCES if field in FACTUAL_FIELDS else REVIEW_SOURCES
 
 
 def retain_useful(category,findings,sources):
@@ -48,7 +55,7 @@ def retain_useful(category,findings,sources):
         chosen=[];sites=set()
         for sid in candidates:
             if site(by_id[sid].url) not in sites:chosen.append(sid);sites.add(site(by_id[sid].url))
-        chosen=set([*chosen,*[sid for sid in candidates if sid not in chosen]][:FACTUAL_SOURCES if field in FACTUAL_FIELDS else REVIEW_SOURCES])
+        chosen=set([*chosen,*[sid for sid in candidates if sid not in chosen]][:source_limit(field)])
         for finding in own:
             pairs=[(sid,quote) for sid,quote in zip(finding.source_ids,finding.quotes) if sid in chosen]
             if pairs:kept.append(finding if len(pairs)==len(finding.source_ids) else

@@ -20,7 +20,7 @@ MAX_SAVED_REPLY_CHARS = 3700
 FOCUS_FIELDS={
  'compensation':{'compensation'},'career_progression':{'conversion_salary','career_path','full_time_role'},
  'conversion':{'conversion_rate','historical_cohort','offer_acceptance'},
- 'interviews':{'recruitment_stages','interview_questions','difficulty','application_timeline','preparation_topics','candidate_experience'},
+ 'interviews':{'recruitment_stages','interview_questions','difficulty','application_timeline','preparation_topics','candidate_experience','round_format','round_gap'},
  'workplace':{'company_culture','team_culture','management','work_life_balance','mentorship','projects','benefits'},
 }
 def focused_saved_facts(focus,goal,research,item_refs=()):

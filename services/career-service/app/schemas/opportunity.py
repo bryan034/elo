@@ -35,7 +35,7 @@ TIERS=get_args(Tier)
 Category=Literal['interview_intelligence','internship_insights','career_progression','conversion_outcomes','company_intelligence']
 CATEGORIES=('interview_intelligence','internship_insights','career_progression','conversion_outcomes','company_intelligence')
 FIELDS={
- 'interview_intelligence':('recruitment_stages','interview_questions','difficulty','application_timeline','preparation_topics','candidate_experience','round_format'),
+ 'interview_intelligence':('recruitment_stages','interview_questions','difficulty','application_timeline','preparation_topics','candidate_experience','round_format','round_gap'),
  'internship_insights':('compensation','benefits','projects','mentorship','work_life_balance'),
  'career_progression':('full_time_role','career_path','conversion_salary'),
  'conversion_outcomes':('conversion_rate','historical_cohort','offer_acceptance'),
@@ -63,12 +63,13 @@ class Finding(Model):
         return self
 
 MAX_CATEGORY_SOURCES=40
+MAX_CATEGORY_FINDINGS=20
 MAX_RESEARCH_SOURCES=100
 
 class CategoryResult(Model):
     status:Literal['pending','running','completed','partial','failed','not_applicable']='pending'
     outcome:Literal['findings_found','no_relevant_sources','information_not_found','validation_failed','provider_failed']|None=None
-    findings:list[Finding]=Field(default_factory=list,max_length=20)
+    findings:list[Finding]=Field(default_factory=list,max_length=MAX_CATEGORY_FINDINGS)
     source_ids:list[str]=Field(default_factory=list,max_length=MAX_CATEGORY_SOURCES)
     missing_fields:list[str]=Field(default_factory=list,max_length=20)
     warnings:list[Text]=Field(default_factory=list,max_length=10)
