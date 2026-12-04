@@ -35,6 +35,16 @@ five categories, up to 20 goal skill names (required first, then preferred, then
 followed by up to four of its learning-item names in brackets as hints. It never holds the JD text,
 the job URL, employer wording about a skill, learning reasons, CV data or user text.
 
+Pay follows the employment type. An internship asks for the intern pay range and the graduate pay
+range per month. Every other type asks for the expected monthly pay range for the role and seniority,
+searches for the role's salary range and benefits, and never asks for intern pay. Pay is written as
+a monthly range with currency, year and source; a single reported figure stays its own line and is
+never widened into a range. The prompt names salary guides to prefer (MyCareersFuture, NodeFlair,
+Glassdoor salaries, Levels.fyi, Singapore MOM wage tables); a market range from a guide is
+`general` or `related_role`, and `exact` only when the page names the employer. When the pages do
+not describe this role's rounds, the same search covers similar roles at the same company
+(`related_role`), then similar roles at similar companies in the same location.
+
 Native OpenAI web search rejects JSON mode, so the answer is one line per fact or skill:
 
 ```text
@@ -48,7 +58,8 @@ S1 | depth | example [F1]; example; example | tier | F1, F3 | reason
   most 240 characters. An invalid line is dropped and counted without affecting the others.
 - A round is kept only on interview fields, numbered 1–10. A name longer than three words is
   dropped, and one round keeps one name, so new reports never need the round-title model call below.
-  The prompt asks for one `recruitment_stages` line per round, numbering every stage the pages
+  The prompt asks for one `recruitment_stages` line and one `round_gap` line (the wait before the
+  next round) per round, numbering every stage the pages
   describe in hiring order, so the interview tab can show each round separately.
 - A skill line writes the expectation before the tier: a plain-text depth of understanding of at
   most 300 characters (explain concepts, weigh trade-offs, handle edge cases or know internals; no
@@ -79,8 +90,8 @@ Python applies these rules to each fact:
 - Pages on private hosts or with credentials in their address are rejected.
 
 Repeated facts merge their citations. Conflicting figures stay separate and are never averaged.
-Each field keeps two sources (facts such as pay, conversion figures and process stages) or four
-(reviews and experiences), preferring different sites, exact scope and higher confidence. A category
+Each field keeps three sources for pay (`compensation`, `conversion_salary`), two for other facts
+(conversion figures and process stages) or four (reviews and experiences), preferring different sites, exact scope and higher confidence. A category
 keeps at most 20 findings. A refresh adds to the category's saved findings and sources.
 
 Skill tiers feed competence targets (see
@@ -114,8 +125,8 @@ and one active job per owner, goal and run. A recovery poller resumes due jobs. 
 coordinate identical public contexts across users, while goal access stays owner-scoped. Reports are
 fresh for `OPPORTUNITY_FRESHNESS_HOURS`, or `OPPORTUNITY_INCOMPLETE_HOURS` for categories with missing
 fields or errors. Reusing a fresh report makes no request. The cache policy is
-`opportunity-single-call-v9`, so earlier reports stay readable but are not reused for new research.
-Reports record the search model and prompt version `opportunity-single-call-v2`.
+`opportunity-single-call-v10`, so earlier reports stay readable but are not reused for new research.
+Reports record the search model and prompt version `opportunity-single-call-v3`.
 
 Job metrics hold one stage, `research_search`: prompt, completion, total, cached and reasoning
 tokens, model calls, searches and latency. Activities are fixed public stage IDs. Logs hold no
@@ -130,6 +141,11 @@ All routes require a verified session and completed onboarding, and answer with 
   owner-linked version. `available` reports configured capability, not provider billing or access.
   `availability_issues` holds fixed codes: `research_disabled`, `reasoning_disabled` (AI is off) or
   `search_not_configured` (research key or model is missing).
+  `employment_type` comes from the saved report. Pip's verified (`exact`) question findings are
+  shown in the categories too, marked `found_via: pip`: pay answers fill `compensation`, and career
+  progression answers that state a money figure fill `conversion_salary`. They are deduplicated,
+  respect the 20-finding limit, add their pages to `sources` and clear the field from
+  `missing_fields`; their evidence is served under the report's `research_id`.
 - `POST /api/v1/career/goals/{goal_id}/opportunity-research` starts, reuses or refreshes research and
   returns 202. It needs a UUID `Idempotency-Key`, `expected_version` and
   `expected_selection_version`. Optional `refresh` refreshes every category, or only `category`.
@@ -141,7 +157,8 @@ Research starts automatically after a goal is saved when it is available. Otherw
 runs its interview research instead.
 
 Both research tabs show saved finding values directly with their citations and uncertainty. Interview
-preparation groups findings by `round_number` and sums up findings without a round in one cited
+preparation groups findings by `round_number`, with each round's stated `duration` and its
+`wait` (`round_gap` findings), and sums up findings without a round in one cited
 `overview` line. About the role shows the other four categories. The
 brief-generation APIs (`/v2/role-research`, `/v2/interview-research`, `/role-summary`,
 `/interview-prep`) remain available but the research tabs do not use them.

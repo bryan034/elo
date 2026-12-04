@@ -302,3 +302,33 @@ def test_rating_sends_at_most_twenty_skills_required_first_with_four_learning_it
     assert [s['name'] for s in sent]==[*(f'Required {i}' for i in range(5)),*(f'Preferred {i}' for i in range(8)),*(f'Extra {i}' for i in range(7))]
     assert sent[0]['hints']==['Topic 0','Topic 1','Topic 2','Topic 3'] and sent[5]['hints']==[]
     assert 'PRIVATE' not in research_question(PUBLIC,2026,sent)
+
+
+def test_an_internship_asks_for_intern_and_graduate_pay_ranges():
+    prompt=research_prompt(CATEGORIES,[],'internship')
+    assert '\ncompensation: intern pay range per month with currency\n' in prompt
+    assert '\nconversion_salary: graduate pay range per month with currency\n' in prompt
+    assert 'intern pay and perks' in prompt and 'salary range and benefits for this role' not in prompt
+    assert 'not an internship' not in prompt
+
+
+@pytest.mark.parametrize('employment',['full_time','part_time','contract','unknown'])
+def test_other_jobs_ask_for_the_role_salary_range_from_salary_guides(employment):
+    prompt=research_prompt(CATEGORIES,[],employment)
+    assert f"\ncompensation: {FIELD_GUIDANCE['compensation']}\n" in prompt and 'lowest to highest' in FIELD_GUIDANCE['compensation']
+    assert 'salary range and benefits for this role' in prompt and 'intern pay' not in prompt.replace('never intern pay','')
+    assert 'never intern pay' in prompt
+    assert '**SGD X–Y** per month' in prompt and 'never invent a range' in prompt
+    assert 'MyCareersFuture, NodeFlair, Glassdoor salaries, Levels.fyi and Singapore MOM wage tables' in prompt
+    assert 'it is exact only when the page names this employer' in prompt
+    assert 'Turn yearly pay into monthly and show both' in prompt and 'never average them' in prompt
+
+
+def test_pay_and_round_notes_appear_only_with_their_fields():
+    interview=research_prompt(['interview_intelligence'],[],'full_time')
+    assert 'similar roles at this company (scope related_role)' in interview and 'similar companies in the same location' in interview
+    assert "states the round's mode and length" in interview and '\nround_gap: ' in interview
+    assert 'Pay:' not in interview
+    culture=research_prompt(['company_intelligence'],[],'full_time')
+    assert 'Pay:' not in culture and 'Rounds:' not in culture
+    assert 'Pay:' in research_prompt(['career_progression'],[],'full_time')

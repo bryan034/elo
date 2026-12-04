@@ -90,7 +90,7 @@ class OpportunityEngine:
         usage=[];observer=usage_observer.set(usage.append);started=time.monotonic();dispatched=True
         try:
             with research_budget(self.db,job['owner'],'opportunity',str(job['_id'])):
-                lines=await self.source.cited_answer(research_prompt(requested,skills),research_question(job['public'],now().year,skills),
+                lines=await self.source.cited_answer(research_prompt(requested,skills,job['public'].get('employment_type','unknown')),research_question(job['public'],now().year,skills),
                     country=search_country(job['public']['location']),timeout=self.settings.timeout_seconds)
         except ResearchLimit:
             dispatched=False
