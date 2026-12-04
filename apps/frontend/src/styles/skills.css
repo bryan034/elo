@@ -127,6 +127,7 @@
 .cv-upload-panel form>.small, .cv-upload-panel form>.btn, .cv-upload-panel form>.cv-warning{margin:0}
 .cv-upload-panel form>.small{color:var(--slate);font-size:12px;line-height:1.45}
 .cv-upload-panel form>.btn{align-self:center}
+.cv-warning.cv-analysing{border:1px solid var(--warn-line);background:var(--warn-bg);color:var(--growing-ink)}
 .cv-quota{padding:12px 14px;border:1px solid var(--warn-line);border-radius:14px;background:var(--warn-bg);color:var(--growing-ink);font-size:12px;line-height:1.5}
 .cv-quota p{margin:0}
 .cv-quota b{font-weight:700}

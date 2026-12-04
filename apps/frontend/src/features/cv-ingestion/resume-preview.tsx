@@ -282,7 +282,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
    <p>{allowance?`${Math.min(allowance.used,allowance.monthly_limit)} of ${allowance.monthly_limit} used · resets ${resetsOn}. `:''}Deleting a CV doesn’t restore it. <button type="button" className="cv-quota-upgrade" aria-busy={upgrading} disabled={upgrading} onClick={()=>void upgrade()}>{upgrading?'Opening checkout…':'Upgrade to Premium'}</button> for more CVs.</p>
    {upgradeError&&<p role="alert" className="cv-error">{upgradeError}</p>}
   </div>}
-  {analysingCv&&<p className="cv-warning" role="status">Pip is analysing {analysingCv.display_name??analysingCv.file_name}. You can upload another CV once it reaches review.</p>}
+  {analysingCv&&<p className="cv-warning cv-analysing" role="status">Pip is analysing {analysingCv.display_name??analysingCv.file_name}. You can upload another CV once it reaches review.</p>}
   {atCapacity&&<p className="cv-warning" role="status">You’ve saved {policy.max_saved_cvs} of {policy.max_saved_cvs} CVs. Delete a saved CV before uploading another.</p>}
   {!policy.extraction_configured&&<p className="cv-warning">CV extraction is not configured on this server. Your existing saved CVs and manual capabilities remain available. New files cannot be processed until it is configured.</p>}
   {(file||!allowanceUsed)&&<button className="btn pri" disabled={!file||Boolean(busy)||uploadLocked||!policy.extraction_configured||atCapacity||allowanceUsed}><Icon name="up"/>{busy==='upload'?'Uploading…':pendingUpload.current?'Retry upload':reuploadTarget?'Re-upload same source':'Analyse CV'}</button>}
