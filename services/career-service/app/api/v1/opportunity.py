@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from app.api.v1.dependencies import owner, request_key, identifier
 from app.repositories.goals import GoalError,now
 from app.domain.source_scope import money_figures
-from app.schemas.opportunity import MAX_CATEGORY_FINDINGS,MAX_RESEARCH_SOURCES,ResearchCommand,plain_text
+from app.schemas.opportunity import MAX_CATEGORY_FINDINGS,MAX_RESEARCH_SOURCES,NOT_FOUND_WARNING,ResearchCommand,plain_text
 from app.schemas.opportunity_api import OpportunityView,EvidenceView,PublicCategoryResult,PublicFinding,ResearchProgress
 from app.workflows.opportunity.sources import pool
 from app.repositories.question_memory import QuestionMemory
@@ -56,6 +56,8 @@ def with_question_findings(categories,sources,questions):
             result.findings.append(PublicFinding.model_validate({**finding.model_dump(),'field':field,'found_via':'pip'}))
             ids.add(finding.finding_id);texts.add(text)
             result.missing_fields=[f for f in result.missing_fields if f!=field]
+            if result.outcome in ('information_not_found','no_relevant_sources'):result.outcome='findings_found'
+            result.warnings=[w for w in result.warnings if w!=NOT_FOUND_WARNING]
             known={s.source_id for s in sources}
             sources+=[s for s in question['sources'] if s.source_id in finding.source_ids and s.source_id not in known]
     return categories,sources[:MAX_RESEARCH_SOURCES]

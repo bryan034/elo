@@ -22,7 +22,6 @@ class Gap(Model):
     round_number:int|None=Field(default=None,ge=1,le=10,strict=True)
     round_name:str|None=Field(default=None,max_length=80)
     field:GapField
-    # Predicted questions still wanted for an interview_questions slot.
     needed:int=Field(default=1,ge=1,le=5,strict=True)
 
 
@@ -32,7 +31,6 @@ class Suggestion(Model):
     value:SuggestionText
     prep:SuggestionText|None=None
     basis:Basis|None=None
-    # Resolved by the server from the model's reference, never copied from model text.
     ref_label:RefLabel|None=None
     source_ids:list[str]=Field(default_factory=list,max_length=3)
 

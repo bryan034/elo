@@ -31,7 +31,7 @@ const chapters:Chapter[]=[
  ]},
  {id:'role-pay',title:'What it pays',stats:true,topics:[
   topic('internship_insights','compensation','Pay range','Intern pay'),
-  topic('career_progression','conversion_salary','Full-time pay'),
+  topic('career_progression','conversion_salary','Next-level pay','Full-time pay'),
  ]},
  {id:'role-next',title:'What comes next',stats:true,topics:[
   topic('conversion_outcomes','conversion_rate','Conversion rate'),

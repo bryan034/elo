@@ -68,3 +68,10 @@ def test_question_evidence_returns_the_pip_finding_quotes_and_pages():
     found=question_evidence([Record()],'f'+'0'*15+'1')
     assert found['quotes']==['Analysts earn SGD 5,000.'] and [s['source_id'] for s in found['sources']]==['s1']
     assert question_evidence([Record()],'f'+'0'*16) is None
+
+
+def test_a_not_found_category_filled_by_pip_reports_its_findings():
+    from app.schemas.opportunity import NOT_FOUND_WARNING
+    empty=CategoryResult(status='completed',outcome='information_not_found',missing_fields=['compensation'],warnings=[NOT_FOUND_WARNING])
+    merged,_=with_question_findings(categories(internship_insights=empty),[],[question('compensation',finding(1,'Analysts earn **SGD 5,000–6,500** per month.'))])
+    assert merged['internship_insights'].outcome=='findings_found' and merged['internship_insights'].warnings==[]

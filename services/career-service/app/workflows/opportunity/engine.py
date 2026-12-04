@@ -19,7 +19,7 @@ from app.workflows.model_waits import resume_obsolete_model_waits
 from app.clients.search_sources import SearchBackendError,SourceRateLimit,search_country
 from app.repositories.goals import GoalError,now
 from app.schemas.analysis import ResearchContext,InterviewResearch,Generation
-from app.schemas.opportunity import CATEGORIES,FIELDS,SEARCH_ALLOWANCE_WAIT,SUMMARY_UNAVAILABLE,CategoryResult,OpportunityReport,Summary
+from app.schemas.opportunity import CATEGORIES,FIELDS,NOT_FOUND_WARNING,SEARCH_ALLOWANCE_WAIT,SUMMARY_UNAVAILABLE,CategoryResult,OpportunityReport,Summary
 from .store import OpportunityStore
 from .sources import pool,retain_useful,cited_findings
 from app.domain.review import MAPPING_VERSION
@@ -27,7 +27,6 @@ from .domain import answer_findings,summary_input,dedupe_findings,one_name_per_r
 from pymongo.errors import PyMongoError
 
 logger=logging.getLogger('uvicorn.error.opportunity')
-NOT_FOUND_WARNING='Information pertaining to this category was not found in the retrieved sources.'
 ACTIVITIES={
  'interview_intelligence':'searching_interviews',
  'internship_insights':'searching_internship',

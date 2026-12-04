@@ -7,6 +7,7 @@ from pydantic import BaseModel,ConfigDict,Field,StringConstraints,model_validato
 MAX_BOLD_SPANS = 3
 
 SUMMARY_UNAVAILABLE = 'Overall summary unavailable; validated category findings remain available.'
+NOT_FOUND_WARNING = 'Information pertaining to this category was not found in the retrieved sources.'
 SEARCH_ALLOWANCE_WAIT = 'Your daily research search allowance has been reached. Research will resume automatically.'
 
 class Model(BaseModel):
