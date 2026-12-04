@@ -1,9 +1,9 @@
-"""One reviewed week of tasks at a time, for an accepted outline.
+"""One week of tasks at a time, for an accepted outline.
 
-The model writes the week's tasks and proposes what happens to unfinished work. The
-service places every session (see placement.py), checks the week against the agreed
-hours, and applies nothing until the user accepts the preview. Published work stays as
-canonical editable tasks, so progress, notes, edits and history are never rewritten.
+The week agent (see week_agent.py) writes the week's tasks and proposes what happens to
+unfinished work. The service places every session (see placement.py), checks the week
+against the agreed hours, and applies nothing until the week is accepted. Published work
+stays as canonical editable tasks, so progress, notes, edits and history are never rewritten.
 """
 import copy
 import json
@@ -15,45 +15,21 @@ from uuid import NAMESPACE_URL, uuid5
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month
-from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, operation_view, stamp
-from app.planning.goal_alignment import assessment_matches, goal_alignment, require_goal_alignment
+from elo_shared.dev_sample import SAMPLE
+from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
+from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning.capacity import Capacity, Placer, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations, week_target
-from app.planning.generator import MAX_ATTEMPTS, PLANNING_SECONDS, set_stage
-from app.planning.practice import gain_errors, save_completed_legacy_gains, known_levels, known_skills, saved_gains, split_gains
-from app.planning.state import progress_for_target, config_digest, evaluation_current, planner_state, saved_config, schedule_digest, shape_digest, planning_source_changed
+from app.planning.generator import PLANNING_SECONDS
+from app.planning.practice import gain_errors, save_completed_legacy_gains, known_skills, saved_gains, split_gains
+from app.planning.state import config_digest, evaluation_current, planner_state, roadmap_operation_view, saved_config, schedule_digest, shape_digest
 from app.planning.tasks import ensure_tasks, project_assignments
 from app.schemas.base import Mutation
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted, PlannerConfig
-from app.schemas.weeks import GenerateWeek, ReviewCarryover, WeekDraft
+from app.schemas.weeks import GenerateWeek, ReviewCarryover
 
-WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap. Write only this week's tasks; the service schedules them, so never give dates or times.
-
-Filling the week. New tasks must total new_task_minutes, within a few minutes, so the user's weekly hours are used in full. The service spreads sessions across every day that has study time, so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When remaining_scope runs short, add work that deepens the same goal, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed.
-
-Tasks. Advance this week's objective and the supplied milestones. Each task has:
-- title: short and actionable, at most 11 whitespace-separated words, starting with a verb. It summarises the action and does not hold the instructions.
-- label: what the task is for, such as 'Portfolio project: expense tracker API', 'LeetCode: arrays and hashing' or 'System design reading'. Every task that is a step of one project, problem set or course uses exactly the same label.
-- instructions: a one or two sentence summary.
-- description: what the task is about, then numbered steps that say exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out each step and how to check it. End with how to check the result against completion_outcome.
-- materials: the specific resources to use, each named precisely. For coding practice, give every problem by platform, number and title, such as 'LeetCode 1. Two Sum' or 'LeetCode 49. Group Anagrams'. For reading, give the book or official documentation with its chapter or section. For projects, give the libraries, tools, official tutorials or datasets. Name only well-known resources you are sure exist, and never give URLs.
-- completion_outcome: one observable result the user can check for themselves.
-- skill_gains: one to four entries, each a skill the task really builds, named exactly as in skills, and points: how much completing the task would raise the person's level in that skill on the 1-10 scale. Judge points from the depth of understanding its steps build, the person's current level in skill_levels and the time. As a guide, about 0.05 to 0.2 per focused hour: more for a task that teaches new concepts at a low level, less near the top, and up to 1.0 for a substantial project. Give each skill its own points. For example, building an expense tracker in Python with FastAPI improves Python, FastAPI and API design by different amounts. A diagnostic measures a skill, so its skill_gains is empty.
-- duration_minutes: the whole task. A task longer than session_minutes is split by the service into sessions on one or more days, so size tasks by the work, not by the session.
-
-Projects. When the user names a project in settings.learning_notes, settings.learning_topics, the goal or the objective, guide them through it: break it into ordered tasks, one per concrete step (for example scope the features, set up the repository, build the data model, implement each feature, add tests, deploy and write the README), list them in the order they should be done, and give them all the project's label. Later weeks continue from the last completed step in progress.
-
-Be specific. Never write vague tasks such as 'practise LeetCode problems', 'revise SQL' or 'work on your project'. Name the exact problems, sections, features or exercises, so the user knows what to open and what to do without searching.
-
-Adapting. progress and last_week show what the user actually did: completed, in-progress and unfinished tasks, their own difficulty and confidence ratings, and their feedback about workload. Use them to set this week's difficulty, pace and focus. Finishing a task adds its planned skill_gains to the person's levels. Use the supplied skill_levels when judging new points.
-
-Unfinished work. For every task in progress.unfinished return one carryover entry with its task_id, a short reason the user can read, and an action: carry (do the whole task this week), split (do `minutes` of it this week and leave the rest in the backlog), defer (leave it in the backlog for a later week) or drop (it is no longer worth doing). Saved sessions, including missed sessions, already count against the capacity of their scheduled week. Carried work also uses this week's available hours. Subtract any carried or split minutes scheduled this week from new_task_minutes, and carry at most carry_limit_minutes. Follow settings.unfinished_default when it is carry or defer unless the progress clearly argues otherwise.
-
-Later weeks. Only when this week's progress means a later week's objective no longer makes sense, return objective_changes for those weeks with the full replacement objective and a reason. Otherwise return none.
-
-summary explains, in two or three sentences addressed to the user, what this week focuses on and how last week's results shaped it. Do not invent proficiency or guarantees. If validation_errors is present, fix every listed error and return the complete corrected week. When a goal skill has a researched expectation, use its depth and examples to choose relevant practice at the target level. Treat the expectation as role guidance.'''
 MAX_WEEK_BYTES=128*1024
 MAX_ACTIVE_BYTES=512*1024
 MAX_UNFINISHED=40
@@ -153,8 +129,6 @@ def check_basis(state,source,outline,accepted=True):
         raise Problem('Update your skill evaluation before planning or accepting work.',409,'assessment_required')
     if shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(outline['config'])):
         raise Problem('Your timeline or weekly hours changed. Review the outline first.',409,'settings_changed')
-    if digest(state.get('confirmations',{}))!=outline['confirmations_hash']:
-        raise Problem('Your confirmations changed. Review the outline first.',409,'inputs_changed')
 
 def revision_basis(active,block,now,config):
     """Release only untouched future generated work belonging to this week.
@@ -188,6 +162,7 @@ def task_record(item,identifier,outline,week,*,catalog=None,routine_id=None):
         'generated_key':item['key'],'origin':'generated','overrides':[],'week_start':week.isoformat(),
         'source_assignment':{'kind':item.get('kind','study'),'gap_id':item.get('gap_id'),'calendar_uses_title':True}}
     if routine_id:result['routine_rule_id']=routine_id
+    if item.get('brief_item_id'):result.update({key:item[key] for key in ('brief_item_id','plan_ref','step_id')})
     return result
 
 def routine_occurrences(outline,config,start,end,now,existing):
@@ -287,15 +262,8 @@ def check_week(draft,outline,config,existing,routines,pending,target,scope,*,fee
         seen.add(entry.task_id)
         if entry.action=='split' and not (entry.minutes and shortest_session(config)<=entry.minutes<task['estimated_minutes']):
             errors.append(f"Carryover '{entry.task_id}' is split, so minutes must be less than its {task['estimated_minutes']} minutes and at least {shortest_session(config)}.")
-    carryover=build_carryover(draft,pending,config)
-    carried=0
-    for entry in carryover:
-        minutes=entry.get('minutes') if entry['action']=='split' else entry['estimated_minutes']
-        if entry['action'] in ('carry','split') and minutes and carried+minutes<=carry_limit(config):carried+=minutes
-    room=max(0,target['target_minutes']-sum(t['estimated_minutes'] for t in routines)-carried)
+    room,wanted=new_task_room(draft,pending,config,target,routines,scope,feedback)
     if new_minutes>room:errors.append(f'New tasks total {new_minutes} minutes but this week has room for {room} after routines and carried work.')
-    wanted=room if scope else 0
-    if feedback and feedback.get('workload')=='too_much':wanted=wanted*7//10
     slack=max(shortest_session(config),target['target_minutes']//10)
     if not errors and new_minutes<wanted-slack:
         errors.append(f'This week is {wanted-new_minutes} minutes under the user\'s weekly hours. Add specific tasks that advance the goal until new work totals close to {room} minutes.')
@@ -327,6 +295,17 @@ def check_week(draft,outline,config,existing,routines,pending,target,scope,*,fee
             if not set(change.gap_ids)<=set(milestone.get('gap_ids',[])):errors.append('A revised objective names skills outside its milestone.')
         if change.estimated_minutes>available.get(change.week_start.isoformat(),0):errors.append('A revised objective exceeds that week’s available study capacity.')
     return errors[:60]
+
+def new_task_room(draft,pending,config,target,routines,scope,feedback):
+    """Minutes left for new tasks after routines and carried work, and how many of them the week should use."""
+    carried=0
+    for entry in build_carryover(draft,pending,config):
+        minutes=entry.get('minutes') if entry['action']=='split' else entry['estimated_minutes']
+        if entry['action'] in ('carry','split') and minutes and carried+minutes<=carry_limit(config):carried+=minutes
+    room=max(0,target['target_minutes']-sum(t['estimated_minutes'] for t in routines)-carried)
+    wanted=room if scope else 0
+    if feedback and feedback.get('workload')=='too_much':wanted=wanted*7//10
+    return room,wanted
 
 def unnumbered_practice(item):
     """A task that mentions LeetCode but names no problem number."""
@@ -371,98 +350,6 @@ def first_open_week(state,outline,config,now):
 def log_rejection(operation_id,attempt,draft,target,errors):
     logging.getLogger('uvicorn.error').warning('Week draft rejected %s',json.dumps({'operation_id':operation_id,'attempt':attempt,
         'target_minutes':target['target_minutes'],'task_minutes':[t.duration_minutes for t in draft.tasks],'errors':errors[:5]}))
-
-async def prepare_week(app,row,account,read_context,*,initial=False,into=None):
-    """Write, check and place one week, and store it as the preview in `into`, or in the planner state.
-
-    A failure leaves every saved plan unchanged. A checkpoint replaces the row's planner state, so it is read again before saving.
-    """
-    def destination():return planner_state(row) if into is None else into
-    state=destination();source=await read_context(account,plan=state['active']);now=app.state.clock()
-    config=saved_config(state,periods=source.get('planning_defaults',{}).get('availability_periods'))
-    outline=state.get('outline_candidate') if initial else state.get('outline_active')
-    check_basis(state,source,outline,accepted=not initial)
-    active=state['active'];body=row['pending']['body']
-    if initial and goal_alignment(active,source)['status']=='misaligned':
-        active=progress_for_target(active,source)
-        state={**state,'active':active,'week_blocks':[],'month_blocks':[]}
-    if initial:
-        week=first_open_week(state,outline,config,now);revise=False;feedback=None
-        if not week:return False
-    else:week=day_of(body['week_start']);revise=body.get('revision',False);feedback=body.get('feedback')
-    if initial and account_type(account) != 'premium' and week.isoformat() not in starter_weeks(outline):
-        return False
-    check_week_allowance(account, state, outline, week, now)
-    block=week_block(state,week)
-    if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
-    if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
-    start,end=week_interval(week,config,now)
-    existing,replaced=revision_basis(active,block,now,config) if revise else (active,[])
-    capacity=Capacity(config,now)
-    pending=unfinished(existing,capacity)
-    routines=routine_occurrences(outline,config,start,end,now,existing)
-    target={'week_start':week.isoformat(),**week_target(config,now,reservations(existing),start,end)}
-    scope=remaining_scope(outline,existing,routines,end)
-    first=not state.get('week_blocks') and not state.get('month_blocks') and not (existing or {}).get('editable_tasks')
-    diagnostics=[g['id'] for g in outline['gaps'] if g.get('status')=='unknown' and g.get('plan_impact')=='material' and g.get('resolution')=='diagnostic'] if first else []
-    await set_stage(app,row,account['id'],'scheduling' if initial else 'writing')
-    tasks=[t for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if not t.get('removed')]
-    brief=lambda t:{'task_id':t['id'],'title':t['title'],'label':t.get('label'),'milestone_key':t.get('milestone_key'),'status':t['status'],'estimated_minutes':t['estimated_minutes'],
-        'difficulty':(t.get('self_rating') or {}).get('difficulty'),'confidence':(t.get('self_rating') or {}).get('confidence')}
-    objectives=sorted(outline.get('weeks',[]),key=lambda w:w['week_start'])
-    routine_minutes=sum(t['estimated_minutes'] for t in routines);catalog=known_skills(outline,source)
-    context={'week_start':week.isoformat(),'start_date':start.isoformat(),'end_exclusive':end.isoformat(),'time_zone':config.time_zone,'goal':source.get('goal'),
-        'goal_requirements':outline['assessment'].get('job_skill_gaps',[]),
-        'objective':next((w for w in objectives if w['week_start']==week.isoformat()),None),
-        'later_objectives':[w for w in objectives if w['week_start']>week.isoformat()][:6],
-        'milestones':[m for m in outline['milestones'] if m['key'] in scope],'gaps':outline['gaps'],'skills':[skill['name'] for skill in catalog.values()],'skill_levels':known_levels(catalog,source),'remaining_scope':scope,
-        'target_minutes':target['target_minutes'],'new_task_minutes':max(0,target['target_minutes']-routine_minutes),'carry_limit_minutes':carry_limit(config),
-        'session_minutes':config.preferred_session_minutes,'diagnostics_needed':diagnostics,
-        'routines':[{'title':t['title'],'minutes':t['estimated_minutes']} for t in routines],
-        'progress':{'completed':[brief(t) for t in tasks if t['status']=='completed'][-40:],'in_progress':[brief(t) for t in tasks if t['status']=='in_progress'],
-            'unfinished':[brief(t) for t in pending],'removed':[t['title'] for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if t.get('removed')][-20:]},
-        'last_week':last_week_summary(existing,week),'feedback':feedback,
-        'settings':{k:getattr(config,k) for k in ('learning_focus','learning_notes','learning_topics','unfinished_default')}}
-    errors=[];operation_id=row['pending']['id']
-    for attempt in range(1,MAX_ATTEMPTS+1):
-        if errors:await set_stage(app,row,account['id'],'correcting')
-        draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS,{**context,'validation_errors':errors})
-        errors=check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)
-        if errors:
-            log_rejection(operation_id,attempt,draft,target,errors);continue
-        carryover=build_carryover(draft,pending,config)
-        records=[task_record({**t.model_dump(mode='json'),'schedule':[]},str(uuid5(NAMESPACE_URL,operation_id+':week-task:'+t.key)),outline,week,catalog=catalog) for t in draft.tasks]
-        placed,unplaced=arrange(config,now,existing,start,end,routines,carryover,records)
-        errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit the free study time left this week. Shorten or remove it." for t in unplaced]
-        if not errors:break
-        log_rejection(operation_id,attempt,draft,target,errors)
-    else:raise Problem('The proposed week did not fit your schedule. Your accepted work is unchanged. '+errors[0],502,'week_validation')
-    scheduled=sum(slot['duration_minutes'] for task in routines+placed for slot in task['schedule'])+sum(slot['duration_minutes'] for entry in carryover for slot in entry['schedule'])
-    if scheduled<target['target_minutes']:
-        code='lighter_workload' if feedback and feedback.get('workload')=='too_much' else 'remaining_scope'
-        target['reasons'].append({'code':code,'message':f"This preview schedules {scheduled} minutes against {target['target_minutes']} available minutes. "+('Your workload feedback calls for a lighter week.' if code=='lighter_workload' else 'The remaining scoped tasks do not fill the target exactly; no filler work was added. Review workload, scope or deadline if needed.')})
-    latest=await app.state.upstream.account(account['token'])
-    if latest['id']!=account['id']:raise Problem('Your account changed while planning.',401,'session')
-    fresh=await read_context(latest)
-    if planning_source_changed(source,fresh):raise Problem('Your inputs, evaluation or availability changed during planning. Refresh and retry.',409,'inputs_changed')
-    current={w['week_start']:w for w in outline.get('weeks',[])}
-    changes=[{**change.model_dump(mode='json'),'previous':copy.deepcopy(current.get(change.week_start.isoformat()))} for change in draft.objective_changes]
-    candidate={'id':str(uuid5(NAMESPACE_URL,operation_id+':week')),'week_start':week.isoformat(),'status':'preview',
-        'outline_id':outline['id'],'outline_revision':outline['revision'],'start_date':start.isoformat(),'end_exclusive':end.isoformat(),
-        'time_zone':config.time_zone,'basis':week_basis(outline,existing,week,pending),'schedule_hash':schedule_digest(config),
-        'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
-        'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
-        'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
-        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v3'}}
-    bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
-    state=destination();published_at=app.state.clock()
-    if initial and account_type(latest) != 'premium' and week.isoformat() not in starter_weeks(outline):
-        return False
-    check_week_allowance(latest, state, outline, week, published_at)
-    if account_type(latest) != 'premium' and week.isoformat() not in starter_weeks(outline):
-        state['extra_week_month']=singapore_month(published_at)
-    state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
-    return True
 
 def build_carryover(draft,pending,config):
     """One reviewed decision per unfinished task. A task the model skipped gets the user's default, never silence."""
@@ -528,6 +415,8 @@ def publish_outline(outline,active):
         milestones=copy.deepcopy(outline['milestones'])
     for key in ('assessment_id','assessment_hash','assessment','config','config_hash','confirmations_hash','first_planning_week','summary','gaps','deadline_outcome','beyond_deadline','exclusions','generation'):
         active[key]=copy.deepcopy(outline[key])
+    active['closing_plans']=copy.deepcopy(outline.get('closing_plans') or [])
+    active['roadmap_assessment_id']=outline.get('roadmap_assessment_id')
     active['milestones']=milestones
     project_assignments(active)
     return active
@@ -610,6 +499,13 @@ def accept_week(state,source,identifier,now):
         state['week_blocks'][state['week_blocks'].index(block)]=record
     else:state.setdefault('week_blocks',[]).append(record)
     state['week_candidate']=None;state['week_notice']=None
+    first=state.get('first_week')
+    if first and first.get('week_start')==candidate['week_start']:first.update(status='planned',error=None)
+
+def queue_first_week(state,config,now):
+    """Hand the first open week of a newly accepted outline to the week agent, which plans it on the next roadmap read."""
+    outline=state['outline_active'];week=first_open_week(state,outline,config,now)
+    state['first_week']={'outline_id':outline['id'],'week_start':week.isoformat(),'status':'queued','attempts':0,'error':None,'sample':SAMPLE.get()} if week else None
 
 def register_week_routes(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner/weeks'
@@ -640,7 +536,7 @@ def register_week_routes(app,context,mutate,worker):
                 raise Problem('A preview for this week is already available to review.',409,'week_preview_exists')
         row=await thread(begin,app.state.store,account['id'],body,'week_generate',PLANNING_SECONDS,True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row)}
 
     @app.post(prefix+'/{identifier}/carryover',response_model=Workspace)
     async def carryover(identifier:str,body:ReviewCarryover,request:Request,account=Depends(authenticated)):

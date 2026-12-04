@@ -30,7 +30,7 @@ def test_r2_update_with_all_weeks_scheduled_preserves_tasks_and_activates_outlin
 
 
 @pytest.mark.parametrize('change_after',[1,2])
-def test_r3_availability_changed_after_week_check_prevents_automatic_activation(change_after):
+def test_r3_availability_changed_after_week_check_prevents_first_week_publication(change_after):
     class ChangingAvailability(Sources):
         changed=False
         week_written=False
@@ -52,11 +52,11 @@ def test_r3_availability_changed_after_week_check_prevents_automatic_activation(
     with TestClient(create_app(store,source,MarkWeek([draft()]),clock=lambda:NOW)) as client:
         state,_=create(client,configure(client))
         assert source.changed
+        planner=state['planner']
         assert state['operation']['status']=='failed',state['operation']
-        assert state['operation']['error']['code']=='inputs_changed'
-        assert state['planner']['active'] is None
-        assert state['planner']['outline_candidate'] is None and state['planner']['week_candidate'] is None
-        assert store.results=={}
+        assert planner['first_week']['status']=='failed' and planner['first_week']['attempts']==2
+        assert planner['active']['editable_tasks']==[] and planner['week_blocks']==[] and planner['week_candidate'] is None
+        assert [result['id'] for result in store.results.values()]==[planner['active']['id']]
 
 
 def test_r4_retry_after_capture_and_publication_failure_keeps_one_coherent_attempt():
@@ -69,7 +69,7 @@ def test_r4_retry_after_capture_and_publication_failure_keeps_one_coherent_attem
             return super().cas(owner,version,row)
     source=Sources()
     model=Scripted([draft(summary='First attempt'),draft(summary='Second attempt')],
-        weeks=[week_draft([task('first','Build first endpoint')]),week_draft([task('second','Build second endpoint')])])
+        weeks=[week_draft([task('second','Build second endpoint')])])
     with TestClient(create_app(CaptureThenFail(),source,model,clock=lambda:NOW)) as client:
         state,body=create(client,configure(client))
         assert state['operation']['status']=='failed' and state['planner']['active'] is None
@@ -85,4 +85,4 @@ def test_r4_retry_after_capture_and_publication_failure_keeps_one_coherent_attem
         replay=client.post(PREFIX+'/outlines/generate',headers=H,json=body)
         assert replay.status_code==202
         assert read(client)['planner']['active']==active
-        assert model.schemas==['OutlineDraft','WeekDraft','OutlineDraft','WeekDraft']
+        assert model.schemas==['OutlineDraft','OutlineDraft','WeekDraft']

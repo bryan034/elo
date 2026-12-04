@@ -556,7 +556,7 @@ class RequirementOutcome {
     +String scoring_rubric_version?
     +LinkedProfileSkill[] profile_skills
 }
-skill_gap_analyses *-- RequirementOutcome : assessment-v1 outcomes
+skill_gap_analyses *-- RequirementOutcome : Evaluation outcomes (assessment-v1)
 RequirementOutcome *-- AssessmentComponent
 class SkillProfileEvaluation {
     +String status [evaluated|partial|failed|empty]
@@ -624,6 +624,7 @@ class DailyAllocation {
 class roadmaps {
     +PlanningPreferences preferences
     +PlanTask[] tasks
+    +ClosingPlan[] closing_plans
     +DailyAllocation[] schedule_allocations
 }
 roadmaps *-- PlanningPreferences
@@ -719,7 +720,7 @@ class SkillEstimate {
     +String explanation
     +String[] evidence_refs [private_prose_hidden]
 }
-note for SkillEstimate "Derived CV baseline for each project skill; CvDetail.skill_estimates is a read projection of current CV evidence, not a new collection. A topic is a whole project/experience with its own three-question budget; there is no global three-question/topic cap. Assessment remains separate."
+note for SkillEstimate "Derived CV baseline for each project skill; CvDetail.skill_estimates is a read projection of current CV evidence, not a new collection. A topic is a whole project/experience with its own three-question budget; there is no global three-question/topic cap. Evaluation remains separate."
 
 class PlannerConfig {
     +Date start_date?
@@ -819,6 +820,7 @@ class RoadmapOutline {
     +Integer revision
     +String assessment_hash
     +String config_hash
+    +ClosingPlan[] closing_plans
     +Object[] milestones
     +RoutineRule[] routine_rules
 }
@@ -970,6 +972,55 @@ RoadmapTaskDetails *-- TaskSkillGain
 note for RoadmapCheckpoint "Embedded in roadmap milestones; dates and names are model-generated and validated. Reached timestamps are explicit user reports."
 note for RoadmapTaskDetails "Embedded editable task fields in Roadmap workspaces and accepted snapshots. The session response includes the skill points awarded for completing its task."
 
+class roadmap_assessments["elo_assessment.roadmap_assessments"] {
+    +ClosingPlan[] plans
+}
+class ClosingPlan {
+    +String ref
+    +String kind [job_skill|interview_preparation]
+    +String name
+    +String canonical_skill_id?
+    +Integer priority
+    +PlanLevel baseline
+    +PlanLevel target
+    +ClosingStep[] steps
+    +String input_hash
+}
+class PlanLevel {
+    +Float level?
+    +String summary
+}
+class ClosingStep {
+    +String id
+    +String title
+    +String done_when
+    +Boolean diagnostic
+    +Integer level_after?
+    +String proves_example?
+    +ClosingPlanTask[] tasks
+}
+class ClosingPlanTask["PlanTask (closing plan)"] {
+    +String id
+    +String title
+    +String detail?
+    +Integer est_minutes
+}
+roadmap_assessments *-- ClosingPlan : plans
+roadmaps *-- ClosingPlan : closing_plans
+RoadmapOutline *-- ClosingPlan : closing_plans
+ClosingPlan *-- PlanLevel : baseline and target
+ClosingPlan *-- ClosingStep : steps
+ClosingStep *-- ClosingPlanTask : tasks
+
+class BriefItem {
+    +String id
+    +String title
+    +String plan_ref
+    +String step_id
+    +String[] task_ids
+    +Integer minutes
+    +String done_when
+}
 class RoadmapWeeklyObjective {
     +Date week_start
     +String objective
@@ -977,8 +1028,13 @@ class RoadmapWeeklyObjective {
     +Integer estimated_minutes
     +String milestone_key
     +String[] gap_ids
+    +BriefItem[] items
+    +String planner_notes?
 }
 RoadmapOutline *-- RoadmapWeeklyObjective : weeks
+RoadmapWeeklyObjective *-- BriefItem : items
+BriefItem --> ClosingStep : plan_ref and step_id
+BriefItem --> ClosingPlanTask : task_ids
 
 class PartialOutlineReview {
     +Object[] omitted_items [kind/id/title/reason/requirement_ref]
@@ -993,7 +1049,7 @@ class RoadmapPlannerState {
     +PlannerConfig config?
     +Object candidate?
     +Object active?
-    +Object confirmations
+    +FirstWeek first_week?
     +String[] confirmed_evidence
     +Object outline_candidate?
     +Object outline_active?
@@ -1006,5 +1062,13 @@ class RoadmapPlannerState {
     +Object[] week_history
     +Object[] month_blocks [legacy accepted coverage]
 }
+class FirstWeek {
+    +String week_start?
+    +String status [queued|running|planned|failed]
+    +Integer attempts
+    +String outline_id
+    +Object error?
+}
 roadmap_workspaces *-- RoadmapPlannerState
-note for RoadmapPlannerState "Stored under workspaces.planner. Contains plan configuration, previews, active plan, confirmations and accepted outline/week history; messages, pending operation and mutation receipts remain workspace-root fields."
+RoadmapPlannerState *-- FirstWeek : first_week
+note for RoadmapPlannerState "Stored under workspaces.planner. Contains plan configuration, previews, active plan, first-week operation state and accepted outline/week history; messages, pending operation and mutation receipts remain workspace-root fields."

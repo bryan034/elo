@@ -101,15 +101,25 @@ it('shows a generation progress bar from the click and moves it with the reporte
  fireEvent.click(button);
  const bar = await screen.findByRole('progressbar', { name: 'Starting: saving your settings' });
  expect(bar).toHaveAttribute('aria-valuenow', String(generationProgress().percent));
- expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('Once generation starts, you can leave this page while Pip keeps working.');
- expect(generationProgress('assessing')).toMatchObject({ step: 1, percent: 30, ceiling: 50 });
- expect(generationProgress('writing')).toMatchObject({ step: 2, percent: 50 });
- expect(generationProgress('correcting')).toMatchObject({ step: 4, percent: 88, ceiling: 100 });
- expect(generationProgress('anything-else')).toMatchObject({ step: 0, percent: 8, ceiling: 30 });
+ expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('Pip is saving your settings before starting the plan.');
  await waitFor(() => expect(api).toHaveBeenCalledWith('/planner/outlines/generate', expect.anything(), expect.anything(), undefined, undefined));
  await act(async () => finish({ ...value, version: 1, operation: { id: 'op', status: 'running', stage: 'writing' } }));
- expect(screen.getByRole('progressbar', { name: 'Building your plan' })).toHaveAttribute('aria-valuenow', '50');
- expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('You can leave this page while Pip keeps working. Your roadmap will be here when it’s done.');
+ expect(screen.getByRole('progressbar', { name: 'Planning each week at a high level' })).toHaveAttribute('aria-valuenow', '40');
+ expect(screen.getByRole('list', { name: 'Generation steps' })).toHaveTextContent('Checking your evaluation');
+ expect(screen.getByText('Planning each week at a high level', { selector: 'li' })).toHaveAttribute('aria-current', 'step');
+ expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('Keep this page open so week 1 can start as soon as the weekly briefs are ready.');
+});
+
+it('maps both operations\' stages onto four steps, keeping corrections and week stages inside their step', () => {
+ expect(generationProgress('anything-else')).toMatchObject({ step: 0, percent: 4, ceiling: 10, label: 'Starting' });
+ expect(generationProgress('checking')).toMatchObject({ step: 1, percent: 10, ceiling: 22, label: 'Checking your evaluation' });
+ expect(generationProgress('assessing')).toMatchObject({ step: 2, percent: 22, ceiling: 40, label: 'Assessing how to close each gap' });
+ expect(generationProgress('writing')).toMatchObject({ step: 3, percent: 40, ceiling: 52, label: 'Planning each week at a high level' });
+ expect(generationProgress('correcting')).toMatchObject({ step: 3, percent: 52, ceiling: 60, label: 'Fixing what the plan check found' });
+ expect(generationProgress(undefined, true)).toMatchObject({ step: 4, percent: 60, label: 'Waiting to start week 1' });
+ expect(generationProgress('writing', true)).toMatchObject({ step: 4, percent: 68, ceiling: 80, label: 'Writing week 1’s tasks' });
+ expect(generationProgress('correcting', true)).toMatchObject({ step: 4, percent: 80, label: 'Fixing what the task check found' });
+ expect(generationProgress('scheduling', true)).toMatchObject({ step: 4, percent: 90, ceiling: 100, label: 'Scheduling week 1' });
 });
 
 it('distinguishes an unavailable source check from missing input and retains saved chat', async () => {

@@ -1,16 +1,14 @@
 """Regressions for workarounds removed after a roadmap code review. All data and providers are synthetic."""
 from datetime import date, timedelta
 import pytest
-from planner_fixtures import NOW, assessment, draft, milestone, settings
+from planner_fixtures import NOW, draft, milestone, settings
 from test_planner_flow import Scripted, Sources, client_for, configure, generate, request, task, accepted
-from test_partial_outline import mixed_outline
 from app.planning.capacity import Capacity, Placer
 from app.planning.outlines import check_objectives
-from app.planning.partial_outline import recover_outline
 from app.planning.sessions import calendar, locate, place, skip_session
 from app.planning.state import evaluation_current, planning_source_changed, with_periods
 from app.planning.tasks import project_assignments, slot_id
-from app.schemas.outlines import OutlineDraft
+from app.schemas.roadmap import Outline
 from app.schemas.roadmap import PlannerConfig
 
 
@@ -28,8 +26,8 @@ def test_accepting_an_outline_needs_an_explicitly_current_evaluation():
             if self.drop and path.endswith('/context'):value.pop('evaluation',None)
             return value
     source=NoStatus()
-    with client_for(Scripted([draft()]),source) as client:
-        state=generate(client,configure(client))
+    with client_for(Scripted([draft(),draft()]),source) as client:
+        state=generate(client,accepted(client))
         assert state['planner']['outline_candidate'] is not None
         source.drop=True
         response=request(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
@@ -77,24 +75,11 @@ def bare_outline(value):
     return value
 
 
-def test_partial_recovery_never_rewrites_the_deadline_claim():
-    value=bare_outline(mixed_outline())
-    value['weeks']=[{'week_start':'2030-01-07','objective':'Build endpoints','expected_outcome':'Test passes','estimated_minutes':60,'milestone_key':'m1','gap_ids':['python']}]
-    value['beyond_deadline']=[{'title':'Infrastructure later','gap_ids':['invalid'],'reason':'After the target.','estimated_minutes':60}]
-    assert recover_outline(OutlineDraft.model_validate(value),assessment())==(None,None)
-    value['beyond_deadline'].append({'title':'Python depth later','gap_ids':['python'],'reason':'After the target.','estimated_minutes':60})
-    recovered,review=recover_outline(OutlineDraft.model_validate(value),assessment())
-    assert recovered.deadline_outcome.fits_in_runway is False and [b.title for b in recovered.beyond_deadline]==['Python depth later']
-    omitted=[item['id'] for item in review['omitted_items'] if item['kind']=='beyond_deadline']
-    _,again=recover_outline(OutlineDraft.model_validate(value),assessment())
-    assert omitted and omitted[0].startswith('beyond:') and omitted==[item['id'] for item in again['omitted_items'] if item['kind']=='beyond_deadline']
-
-
 def test_the_outline_model_is_told_which_requirement_refs_it_may_use():
     model=Scripted([draft()])
     with client_for(model) as client:
         generate(client,configure(client))
-    assert model.sent('OutlineDraft')[0]['permitted_requirement_refs']==['job:git','job:python','job:sql']
+    assert model.sent('OutlineDraft')[0]['permitted_requirement_refs']==['job:python']
 
 
 def test_milestones_moved_up_to_the_planning_start_are_recorded():
@@ -102,7 +87,7 @@ def test_milestones_moved_up_to_the_planning_start_are_recorded():
     with client_for(model) as client:
         state=generate(client,configure(client))
         assert state['operation']['status']=='succeeded',state['operation']
-        outline=state['planner']['outline_candidate']
+        outline=state['planner']['outline_active']
         assert outline['milestones'][0]['projected_start']=='2030-01-09'
         assert outline['generation']['clamped_milestones']==['m1']
 
@@ -121,7 +106,7 @@ def test_weekly_objective_errors_quote_the_usable_minutes_being_checked():
     week=capacity.weeks()[0]
     value=bare_outline(draft())
     value['weeks']=[{'week_start':week['week_start'],'objective':'Too much','expected_outcome':'An API','estimated_minutes':week['usable_minutes']+30,'milestone_key':'m1','gap_ids':['python']}]
-    errors=[e for e in check_objectives(OutlineDraft.model_validate(value),capacity) if e['code']=='week_effort_exceeds_hours']
+    errors=[e for e in check_objectives(Outline.model_validate(value),capacity) if e['code']=='week_effort_exceeds_hours']
     assert errors and f"{week['usable_minutes']} usable minutes" in errors[0]['message']
 
 

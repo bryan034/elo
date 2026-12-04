@@ -2,7 +2,7 @@
 
 The current Compose stack runs Next.js behind NGINX with Profile, CV, Career, Assessment, Roadmap, Jobs, Socials and Dashboard. Each service owns a separate MongoDB database except the stateless Dashboard API. Review remains a scaffold.
 
-Profile owns accounts, Premium access, background and manual declarations. CV owns saved evidence, source corrections, resumable extraction and private conversations. Career owns the canonical goal, its explicit CV confirmation stamp and public research. Assessment owns immutable versioned comparisons; Roadmap owns plans, sessions and progress. Jobs searches employer boards live and stores self-reported application snapshots. Synthetic checks establish workflow and contract behavior, not live-model quality.
+Profile owns accounts, Premium access, background and manual declarations. CV owns saved evidence, source corrections, resumable extraction and private conversations. Career owns the canonical goal, its explicit CV confirmation stamp and public research. Assessment service owns Evaluations and roadmap Assessments. Roadmap owns plans, sessions, and progress. Jobs searches employer boards live and stores self-reported application snapshots. Synthetic checks establish workflow and contract behavior, not live-model quality.
 
 ## Architecture diagrams
 
@@ -56,7 +56,7 @@ Review is not part of this deployment. The gateway blocks `/internal/` and unkno
 
 The home dashboard reads Career, CV, Assessment, Roadmap and Jobs through the gateway's domain API routes. It does not use the separate Dashboard aggregation API. Jobs generates search links for Prosple, Huzzle, LinkedIn and Indeed for the browser to open; the server does not fetch those sites or submit applications.
 
-See the [API dependency diagram](diagrams/service-api-dependencies.mmd) and [service boundaries](service-boundaries.md) for HTTP calls. Roadmap currently calls Assessment and Profile, obtaining CV/Career context through Assessment. Jobs additionally calls Career and CV for `sort=recommended`. Compose still injects unused CV/Career URLs into Roadmap and only a Profile URL into Jobs; Jobs uses the shared client's default internal Career/CV hostnames. These diagrams follow the current calls, not unused configuration.
+See the [API dependency diagram](diagrams/service-api-dependencies.mmd) and [service boundaries](service-boundaries.md) for HTTP calls. Roadmap calls Assessment and Profile. Assessment reads Career interview-prep suggestions to build closing plans for Roadmap. Jobs additionally calls Career and CV for `sort=recommended`. Compose still injects unused CV/Career URLs into Roadmap and only a Profile URL into Jobs; Jobs uses the shared client's default internal Career/CV hostnames. These diagrams follow the current calls, not unused configuration.
 
 ## Boundaries
 
@@ -110,4 +110,4 @@ retains paginated history in bounded segments without automatic expiry; a new
 continuation links back to its full segment. See
 [conversation boundaries](service-boundaries.md#conversational-cv-review).
 
-Assessment and Roadmap use separate databases and service-scoped model credentials; the adviser UI and its versioned source comparison share `/roadmap`.
+Evaluation is the saved versioned comparison of CV and Profile evidence against the goal and interview research. Roadmap generation requires a current Evaluation and uses the roadmap Assessment’s closing plans to brief each week. A separate operation plans detailed tasks one week at a time. See the [Roadmap generation flow](service-boundaries.md#timed-roadmap).

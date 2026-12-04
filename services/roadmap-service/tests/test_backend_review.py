@@ -10,7 +10,7 @@ import pytest
 from elo_shared.runtime import Problem
 from planner_fixtures import NOW, OWNER, assignment, draft, extra_time_blackouts, settings
 from test_planner_flow import (Clock, Scripted, Sources, H, accepted, accept_week, client_for,
-    configure, generate, long_draft, plan_week, post, read, request, task, week_draft, SUNDAY)
+    generate, long_draft, plan_week, post, read, request, task, week_draft, SUNDAY)
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
 from app.planning.outlines import validate_outline
@@ -20,7 +20,7 @@ from app.planning.sessions import free_times
 from app.planning.state import planning_source_changed
 from app.planning.weeks import (check_week, first_open_week, remaining_scope, unfinished,
     week_basis, planning, last_week_summary)
-from app.schemas.outlines import OutlineDraft
+from app.schemas.roadmap import Outline
 from app.schemas.roadmap import PlannerConfig
 from app.schemas.weeks import WeekDraft
 
@@ -113,18 +113,17 @@ def test_irregular_minute_targets_are_not_rounded_down_to_five_minutes():
     assert week_target(config,NOW,[],START,END)['target_minutes']==99
 
 def test_outline_routines_can_split_and_combined_break_conflicts_are_rejected():
-    from planner_fixtures import assessment
     value=outline_data();value['weeks']=[]
     rule={'id':'routine','milestone_key':'m1','activity':'Practise endpoints','weekdays':[0], 'duration_minutes':80,'start_date':'2030-01-14','end_date':'2030-01-14'}
     value['routine_rules']=[rule]
     config=CONFIG.model_copy(update={'blackouts':[],'blocks':[type(CONFIG.blocks[0])(day=0,start_time='10:00',duration_minutes=40),type(CONFIG.blocks[0])(day=0,start_time='11:00',duration_minutes=40)]})
-    assert 'routine_conflict' not in {e['code'] for e in validate_outline(OutlineDraft.model_validate(value),Capacity(config,NOW),assessment(),{})}
+    assert 'routine_conflict' not in {e['code'] for e in validate_outline(Outline.model_validate(value),Capacity(config,NOW),[],set())}
     hour={'day':0,'start_time':'10:00','duration_minutes':60}
     tight=PlannerConfig.model_validate({**config.model_dump(mode='json'),'blocks':[hour],'blackouts':extra_time_blackouts([hour])})
     value['routine_rules']=[{**rule,'id':str(i),'duration_minutes':30} for i in range(2)]
-    assert 'routine_conflict' in {e['code'] for e in validate_outline(OutlineDraft.model_validate(value),Capacity(tight,NOW),assessment(),{})}
+    assert 'routine_conflict' in {e['code'] for e in validate_outline(Outline.model_validate(value),Capacity(tight,NOW),[],set())}
     extra=tight.model_copy(update={'blackouts':[]})
-    assert 'routine_conflict' not in {e['code'] for e in validate_outline(OutlineDraft.model_validate(value),Capacity(extra,NOW),assessment(),{})}
+    assert 'routine_conflict' not in {e['code'] for e in validate_outline(Outline.model_validate(value),Capacity(extra,NOW),[],set())}
 
 @pytest.mark.parametrize('field,value', [('title','Changed title'),('completion_outcome','Changed definition'),('milestone_key','m2'),('self_rating',{'difficulty':9}),('notes',{'blocks':[]})])
 def test_preview_basis_detects_edits_to_carried_work(field,value):
@@ -146,11 +145,12 @@ def test_freshness_and_profile_changes_are_fenced_even_when_input_hash_is_unchan
 
 def test_acceptance_rechecks_current_profile_reduced_periods():
     clock=Clock();sources=Sources()
-    with client_for(Scripted([long_draft()]),sources,clock) as client:
-        state=generate(client,configure(client))
+    with client_for(Scripted([long_draft(),long_draft()]),sources,clock) as client:
+        before=accepted(client)['planner']['active']
+        state=generate(client,read(client))
         sources.periods=[{'start_date':'2030-01-09','end_date':'2030-01-27','weekly_hours':0}]
         response=request(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
-        assert response.status_code==409 and read(client)['planner']['active'] is None
+        assert response.status_code==409 and read(client)['planner']['active']==before
 
 def test_week_acceptance_rechecks_current_profile_availability():
     clock=Clock();sources=Sources()
@@ -201,7 +201,7 @@ def test_evidence_identity_survives_unrelated_progress_and_confirmation_retry():
         path='/api/v1/roadmaps/planner/evidence-proposals/'+again['id']+'/confirm'
         assert client.post(path,headers=H,json=body).status_code==200
         assert client.post(path,headers=H,json=body).status_code==200
-        assert len(client.app.state.upstream.writes)==1
+        assert [w for w in client.app.state.upstream.writes if w.startswith('/api/v1/profile')]==['/api/v1/profile/capabilities']
         assert client.get('/api/v1/roadmaps/planner/evidence-proposals',headers=H).json()['items']==[]
 
 def test_splitting_preserves_notes_and_requires_the_remainder_before_dependants():
@@ -303,12 +303,13 @@ def test_availability_change_during_final_acceptance_fence_prevents_publication(
                 if self.calls==2:self.periods=[{'start_date':'2030-01-09','end_date':'2030-01-27','weekly_hours':0}]
             return await super().account(token)
     sources=ChangingSources()
-    with client_for(Scripted([long_draft()]),sources) as client:
-        state=generate(client,configure(client))
+    with client_for(Scripted([long_draft(),long_draft()]),sources) as client:
+        before=accepted(client)['planner']['active']
+        state=generate(client,read(client))
         sources.arm=True
         response=request(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
         assert response.status_code==409 and response.json()['code']=='inputs_changed'
-        assert read(client)['planner']['active'] is None
+        assert read(client)['planner']['active']==before
 
 def test_moving_an_anytime_task_releases_its_old_effort_reservation_once():
     model=Scripted([draft()])

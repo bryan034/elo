@@ -257,6 +257,16 @@ note for cv_conversations "Nullable CV permits manual-only entry. Bounded messag
 note for career_state "Automatic goal saving is distinct from explicit CV confirmation. Stamp binds goal ID/version, selection revision, projection hash and a hash of user-confirmable goal content (no change log or research-written skill fields). Changes invalidate it without another goal record or deleting CV facts."
 note for career_goals "Startup migration keeps each account's selected goal as its one goal and deletes the unselected goals it replaced. The stored-shape upgrade drops the retired (user_id, create_key) index."
 
+class roadmap_assessments["elo_assessment.roadmap_assessments"] {
+    +String owner [Profile UUID]
+    +String id
+    +String evaluation_id
+    +String evaluation_input_hash
+    +String input_hash
+    +String created_at
+    +String status [complete|partial]
+    +ClosingPlan[] plans
+}
 class assessment_workspaces["elo_assessment.workspaces"] {
     <<operational>>
     +String _id [owner UUID]
@@ -294,6 +304,7 @@ class roadmaps {
     +String schema_version? [roadmap-v2]
     +PlannerConfig config? [roadmap-v2]
     +Object[] gaps? [roadmap-v2]
+    +ClosingPlan[] closing_plans
     +Object[] milestones? [roadmap-v2]
     +Object[] assignments? [roadmap-v2]
     +Object[] editable_tasks? [canonical tasks and removals]
@@ -319,8 +330,10 @@ roadmap_workspaces --> assessment_skill_practice : private Assessment API
 assessment_workspaces --> skill_gap_analyses : current immutable result
 users --> roadmap_workspaces : owner API
 roadmap_workspaces --> roadmaps : automatic or reviewed activation and history
-roadmaps --> skill_gap_analyses : Assessment API snapshot
-note for skill_gap_analyses "Assessment-owned database. UUID results use assessment-v1."
+roadmap_assessments --> skill_gap_analyses : source Evaluation
+roadmaps --> roadmap_assessments : closing plans via internal API
+roadmaps --> skill_gap_analyses : Evaluation snapshot via API
+note for skill_gap_analyses "Assessment-owned Evaluation results. UUID results use assessment-v1."
 note for assessment_workspaces "Physical collection: elo_assessment.workspaces; this diagram uses a distinct alias to avoid confusing it with Roadmap workspaces."
 note for roadmap_workspaces "Physical collection: elo_roadmap.workspaces. Outline/week candidates, accepted blocks and histories live under planner, not at the document root. See RoadmapPlannerState in the embedded-object diagram."
 note for roadmaps "Separate Roadmap-owned database with owner-scoped immutable snapshots. Editable tasks retain student changes, status and removals; assignments are a compatibility projection. Earlier records remain readable."

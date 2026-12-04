@@ -297,3 +297,75 @@ class DashboardSource(Contract):
     issues:list[dict]=Field(default_factory=list)
     input_hash:str|None=None
     inputs:InputVersions|None=None
+
+PlanText=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
+PlanKey=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=80,pattern=r'^[a-z0-9][a-z0-9_-]*$')]
+class PlanTask(Contract):
+    """One specific thing to do, such as named problems or a project feature with its deliverable."""
+    id:PlanKey
+    title:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]
+    detail:PlanText|None=None
+    est_minutes:int=Field(strict=True,ge=15,le=600)
+class ClosingStep(Contract):
+    id:PlanKey
+    title:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]
+    done_when:PlanText
+    diagnostic:bool=False
+    level_after:int|None=Field(default=None,strict=True,ge=1,le=10)
+    proves_example:str|None=Field(default=None,max_length=200)
+    tasks:list[PlanTask]=Field(min_length=1,max_length=8)
+class PlanLevel(Contract):
+    level:float|None=Field(default=None,ge=0,le=10)
+    summary:PlanText
+class ClosingPlan(Contract):
+    """How to move from the evaluated baseline to what the goal expects for one gap."""
+    ref:str=Field(min_length=1,max_length=200)
+    kind:Literal['job_skill','interview_preparation']
+    name:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]
+    canonical_skill_id:str|None=None
+    priority:int=Field(strict=True,ge=1,le=100)
+    baseline:PlanLevel
+    target:PlanLevel
+    steps:list[ClosingStep]=Field(min_length=1,max_length=6)
+    input_hash:str
+class RoadmapAssessment(Contract):
+    """The closing plans for every gap of one Evaluation. Reused while its inputs are unchanged."""
+    id:str
+    evaluation_id:str
+    evaluation_input_hash:str
+    input_hash:str
+    created_at:str
+    status:Literal['complete','partial']
+    plans:list[ClosingPlan]
+class RoadmapAssessmentRequest(Contract):
+    evaluation_id:str=Field(min_length=1,max_length=200)
+    evaluation_input_hash:str=Field(min_length=1,max_length=200)
+    sample:bool=Field(default=False,description='Answer from development sample data. Refused unless development reset is enabled.')
+class RoadmapAssessmentState(Contract):
+    status:Literal['missing','running','ready','failed']
+    stage:str|None=None
+    assessment:RoadmapAssessment|None=None
+    error:dict|None=None
+
+class PlanDraft(Contract):
+    """One model-written closing plan. Levels, names and refs are filled and checked by the service."""
+    ref:str
+    baseline_summary:PlanText
+    target_summary:PlanText
+    steps:list[ClosingStep]=Field(min_length=1,max_length=6)
+class PlanBatch(Contract):
+    plans:list[PlanDraft]=Field(min_length=1,max_length=4)
+
+def plan_batch_schema(refs):
+    """Bind the private model response schema to the refs of one batch of gaps."""
+    draft=create_model('ClosingPlanDraft',__base__=PlanDraft,ref=(Literal[tuple(refs)],...))
+    return create_model('ClosingPlanBatch',__base__=PlanBatch,plans=(list[draft],Field(min_length=1,max_length=4)))
+
+class RoadmapAssessmentRun(Contract):
+    """The saved body of one roadmap assessment operation."""
+    evaluation_id:str
+    evaluation_input_hash:str
+    input_hash:str
+    mutation_id:str
+    expected_version:int=Field(strict=True,ge=0)
+    sample:bool=False

@@ -68,8 +68,8 @@ def test_whole_goal_replacement_locks_existing_sessions_but_history_stays_readab
 
 def test_refined_sessions_use_saved_expectations_and_keep_unrelated_sessions():
     source = GoalSources()
-    model = RefreshModel(draft(assignments=[assignment('python', gap_id='python', duration_minutes=30),
-                                          assignment('other', title='Sketch API routes', task='Sketch the routes on paper.', duration_minutes=30)]))
+    model = RefreshModel(draft(assignments=[assignment('python', gap_id='python', duration_minutes=55),
+                                          assignment('other', title='Sketch API routes', task='Sketch the routes on paper.', duration_minutes=25, brief_item_id=None)]))
     with client_for(model, source) as client:
         state = accepted(client)
         original = {task['generated_key']: task for task in state['planner']['active']['editable_tasks']}

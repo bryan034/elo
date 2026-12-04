@@ -6,7 +6,9 @@ import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTit
 import { blockedOutDay, currentMilestone, isDone, listOrder, milestoneProgress, minutesOf, nextCheckpoint, onDay, orderedMilestones, shortLength, studyBlocks, timeRange, toMinutes, weekSummary } from './roadmap-day';
 import { TaskGains } from './skill-gains';
 import { TaskGuide } from './task-form';
-import type { Session } from './types';
+import { originText, levelRange, taskOrigin } from './closing-plans';
+import { BriefGroups, WeekBrief } from './week-brief';
+import type { Session, WeeklyObjective } from './types';
 
 const Chevron = ({ back = false }: { back?: boolean }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={back ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} /></svg>;
 const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
@@ -137,11 +139,12 @@ function TaskDetails({ session, context, onClose }: { session: Session; context:
  const [moving, setMoving] = useState(false); const [message, setMessage] = useState('');
  const milestones = orderedMilestones(plan);
  const index = milestones.findIndex(entry => entry.key === session.milestone_key);
+ const origin = taskOrigin(plan, session.task_id);
  const [label, tone] = isDone(session) ? ['Done', 'sk'] : session.missed ? ['Missed', 'am'] : [session.date === today ? 'Today' : 'Scheduled', 'dk'];
  return <section className="rv-card rv-detail" aria-labelledby="td-h">
   <div className="rv-row-between"><span className={`rv-tag ${tone}`} style={{ fontWeight: 600 }}>{label}</span><button className="rv-ico" type="button" aria-label="Close task details" onClick={onClose}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button></div>
   <h2 id="td-h" style={{ marginTop: 10, fontSize: 19, lineHeight: 1.35 }}>{session.title}</h2>
-  <dl className="rv-dl-list"><dt>When</dt><dd>{dayTitle(session.date)}, {session.start_time ? timeRange(session) : 'any time'}</dd><dt>Length</dt><dd>{shortLength(session.duration_minutes)}</dd>{session.label && <><dt>For</dt><dd>{session.label}</dd></>}<dt>Skills</dt><dd>{session.skills.length ? session.skills.map(skill => skill.name).join(', ') : 'No specific skill'}</dd><dt>Milestone</dt><dd>{index < 0 ? 'None' : `${index + 1} · ${milestones[index].title}`}</dd></dl>
+  <dl className="rv-dl-list"><dt>When</dt><dd>{dayTitle(session.date)}, {session.start_time ? timeRange(session) : 'any time'}</dd><dt>Length</dt><dd>{shortLength(session.duration_minutes)}</dd>{origin && <><dt>From</dt><dd>{originText(origin)}<span className="rv-from-levels">{levelRange(origin.plan)}</span></dd></>}{session.label && <><dt>For</dt><dd>{session.label}</dd></>}<dt>Skills</dt><dd>{session.skills.length ? session.skills.map(skill => skill.name).join(', ') : 'No specific skill'}</dd><dt>Milestone</dt><dd>{index < 0 ? 'None' : `${index + 1} · ${milestones[index].title}`}</dd></dl>
   <h3 style={{ margin: '18px 0 4px', fontSize: 14, fontWeight: 600 }}>Done when</h3>
   <p className="rv-note" style={{ fontSize: 14, color: 'var(--ink)' }}>{session.completion_criterion}</p>
   <div className="rv-guide"><TaskGains gains={session.skill_gains} /><TaskGuide description={session.description} materials={session.materials} /></div>
@@ -158,7 +161,7 @@ function TaskDetails({ session, context, onClose }: { session: Session; context:
 
 const tileState = (session: Session) => isDone(session) ? 'done' : session.missed ? 'missed' : '';
 
-export function WeekView({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
+export function WeekView({ context, day, editor, brief, planWeek }: { context: ViewContext; day: string; editor: TaskEditor; brief?: WeeklyObjective; planWeek?: { label: string; run: () => void } | null }) {
  const { sessions, today, plan, frozen, go } = context;
  const [selected, setSelected] = useState<string | null>(null);
  const details = useRef<HTMLDivElement>(null);
@@ -169,7 +172,7 @@ export function WeekView({ context, day, editor }: { context: ViewContext; day: 
  useEffect(() => { if (selected) details.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [selected]);
  const move = (to: string) => editor.leave(() => { setSelected(null); go('week', to); });
  const add = (date: string) => editor.leave(() => { go('day', date); editor.startNew(date); });
- return <section className="rv-week" aria-labelledby="wk-title">
+ return <><section className="rv-week" aria-labelledby="wk-title">
   <div className="rv-week-head">
    <div className="rv-nav">
     <h2 id="wk-title" className="rv-week-title">Week of {fullDate(dates[0])}</h2>
@@ -193,9 +196,11 @@ export function WeekView({ context, day, editor }: { context: ViewContext; day: 
      {date >= today && <button type="button" className="rv-wadd" disabled={frozen} aria-label={`Add a task to ${date === today ? 'today' : `${weekdayName(date)} ${shortDate(date)}`}`} onClick={() => add(date)}>+ Add</button>}
     </div>; })}
   </div></div>
-  {!items.length && <p className="rv-empty">{dates[6] < today ? 'No sessions were planned for this week.' : 'Sessions for this week aren’t planned yet. Plan the next week from your milestone outline.'}</p>}
+  {!items.length && (brief && dates[6] >= today ? <WeekBrief week={brief} planWeek={planWeek} frozen={frozen} /> : <p className="rv-empty">{dates[6] < today ? 'No sessions were planned for this week.' : 'Sessions for this week aren’t planned yet. Plan the next week from your milestone outline.'}</p>)}
   <div ref={details}>{session && <TaskDetails key={session.id} session={session} context={context} onClose={() => setSelected(null)} />}</div>
- </section>;
+ </section>
+ {items.length > 0 && <BriefGroups plan={plan} week={brief} sessions={items} />}
+ </>;
 }
 
 const Flag = ({ size = 11 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h11l-2 4 2 4H5" fill="currentColor" /></svg>;

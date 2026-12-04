@@ -12,7 +12,7 @@ from app.planning.state import completed_sessions, learning_view, planner_state,
 from app.planning.task_routes import register_task_routes
 from app.planning.tasks import change_status, ensure_tasks, project_assignments, slot_id
 from app.planning.weeks import register_week_routes
-from app.schemas.roadmap import (AssignmentStatus, CheckpointReached, ConfirmEvidence, EvidenceProposals, ExperienceConfirmation, LearningPlan, Runway,
+from app.schemas.roadmap import (AssignmentStatus, CheckpointReached, ConfirmEvidence, EvidenceProposals, LearningPlan, Runway,
     MilestoneOutcome, RunwayRequest, SaveConfig)
 from app.schemas.planner import Workspace
 
@@ -35,12 +35,12 @@ def evidence_proposals(row):
             if proposal['proposal_hash'] not in state.get('confirmed_evidence',[]):proposals.append(proposal)
     return proposals
 
-def register_planner(app,context,mutate,worker):
+def register_planner(app,context,mutate,worker,evaluate):
     prefix='/api/v1/roadmaps/planner'
     register_task_routes(app,context,mutate)
     register_session_routes(app,mutate)
     register_session_refresh(app,context,mutate)
-    register_outline_routes(app,context,mutate,worker)
+    register_outline_routes(app,context,mutate,worker,evaluate)
     register_week_routes(app,context,mutate,worker)
     @app.get('/api/v1/roadmaps/learning',response_model=LearningPlan)
     async def learning(request:Request,account=Depends(authenticated)):
@@ -137,15 +137,3 @@ def register_planner(app,context,mutate,worker):
             if bool(item.get('reached_at'))!=body.reached:item['reached_at']=stamp() if body.reached else None
             return row
         return await mutate(body,account,apply,operation='milestones.checkpoint')
-
-    @app.post(prefix+'/confirmations',response_model=Workspace)
-    async def confirmation(body:ExperienceConfirmation,request:Request,account=Depends(authenticated)):
-        def apply(row,_source):
-            state=planner_state(row)
-            plan=state['outline_candidate'] or state['active']
-            gap=next((g for g in (plan or {}).get('gaps',[]) if g['id']==body.gap_id),None)
-            if not gap:raise Problem('This question was not found in your plan.',404,'not_found')
-            state['confirmations'][body.gap_id]={'name':gap['name'],'question':gap.get('confirmation_question'),'answer':body.answer,
-                'note':(body.note or '').strip() or None,'source':'self_reported','recorded_at':stamp()}
-            return row
-        return await mutate(body,account,apply)

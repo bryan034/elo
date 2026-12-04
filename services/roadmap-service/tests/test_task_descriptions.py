@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from planner_fixtures import assignment, draft
 from app.schemas.tasks import EditableTask
 from app.schemas.weeks import WeekTask
-from test_planner_flow import Scripted, accept_outline, client_for, configure, generate, read, week_draft
+from test_planner_flow import Scripted, client_for, configure, generate, read, week_draft
 from test_editable_tasks import request, save, tasks
 
 DESCRIPTION='1. Create an endpoint using the project conventions.\n2. Add tests for success and invalid input, run them and fix failures.\n3. Save your code once all tests pass.'
@@ -28,13 +28,10 @@ def test_generated_description_is_required_and_bounded(description):
     missing=generated();missing.pop('description')
     with pytest.raises(ValidationError):WeekTask.model_validate(missing)
 
-def test_description_survives_preview_acceptance_reads_and_edits():
+def test_description_survives_publication_reads_and_edits():
     model=Scripted([draft()],weeks=[week_draft(tasks=[generated()])])
     with client_for(model) as client:
         state=generate(client,configure(client))
-        preview=state['planner']['week_candidate']['tasks'][0]
-        assert (preview['description'],preview['label'],preview['materials'])==(DESCRIPTION,LABEL,MATERIALS)
-        state=accept_outline(client,state)
         task=state['planner']['active']['editable_tasks'][0]
         assert (task['description'],task['label'],task['materials'])==(DESCRIPTION,LABEL,MATERIALS)
         session=state['planner']['active_sessions'][0]

@@ -6,7 +6,7 @@ from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.capacity import Capacity, blackout_problem, normalized
-from app.planning.outlines import prepare_outline
+from app.planning.outlines import model_outline, prepare_outline
 from app.planning.planner_questions import READY, REQUIRED, next_field, open_fields, question
 from app.planning.state import completed_sessions, planner_state, saved_config
 from app.schemas.roadmap import ChatTurn, PlannerConfig
@@ -73,7 +73,7 @@ def build_graph():
 
 PLANNER_TURN=build_graph()
 
-async def chat_turn(app,row,account,assess,read_context):
+async def chat_turn(app,row,account,evaluate,read_context):
     """One saved chat message: answer, collect settings, ask the next planner question and, with a plan present, prepare a preview."""
     body=row['pending']['body'];state=planner_state(row)
     source=await read_context(account,plan=state['active'])
@@ -87,7 +87,7 @@ async def chat_turn(app,row,account,assess,read_context):
     reported=body.get('empty_fields') or []
     request={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'planning_defaults':source['planning_defaults'],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods'}),'runway':{k:report[k] for k in ('issues','notices','calendar','study')},
-        'current_plan':outline,'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
+        'current_plan':model_outline(outline),'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
         'history_window':'Latest 12 messages; saved settings preserve earlier choices.','user_message':body['message']}
     turn=await PLANNER_TURN.ainvoke({'model':app.state.model,'request':request,'reported':reported,
         'asked':[field for m in row['messages'] if m.get('role')=='assistant' for field in m.get('asks') or []],
@@ -95,7 +95,7 @@ async def chat_turn(app,row,account,assess,read_context):
         'clock':now,'today':capacity.today,'completed':completed,'allow_past_start':allow_past_start,'goal':source['goal'],'defaults':source['planning_defaults']})
     output,updated,note=turn['output'],turn['config'],turn['note']
     if output.revision_instruction and (outline or state['active']) and not note:
-        await prepare_outline(app,row,account,assess,read_context,config=updated,instruction=output.revision_instruction,user_message=body['message'])
+        await prepare_outline(app,row,account,evaluate,read_context,config=updated,instruction=output.revision_instruction,user_message=body['message'])
         state=planner_state(row)
     else:state['config']=updated.model_dump(mode='json')
     row['messages'].append({'id':row['pending']['id']+':reply','role':'assistant','content':turn['reply'],'created_at':stamp(),'asks':[turn['ask']] if turn['ask'] else []})

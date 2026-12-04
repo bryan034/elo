@@ -1,5 +1,4 @@
 """One saved adviser conversation with proposed and active plans beside it."""
-import asyncio
 import copy
 import logging
 from contextlib import asynccontextmanager
@@ -9,7 +8,7 @@ from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
-from elo_shared.runtime import application,authenticated,Problem,begin,launch,operation_view,stamp,digest
+from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
 from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
@@ -22,11 +21,11 @@ from app.planning.outlines import accept_outline, prepare_outline
 from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals
 from app.planning.routes import register_planner
-from app.planning.state import planner_state,retry_body,with_periods
+from app.planning.state import planner_state,retry_body,roadmap_operation_view,with_periods
 from app.planning.state import plan_review, planning_source_changed
 from app.planning.tasks import ensure_tasks,project_assignments,task_readiness
 from app.planning.views import planner_view
-from app.planning.weeks import prepare_week
+from app.planning.week_agent import plan_week, publish_first_week, resume_first_week
 from app.schemas.roadmap import DashboardSource
 
 ROADMAP_CONTEXT_BYTES=250000
@@ -60,46 +59,29 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         return {**source,'model_available':app.state.model.configured,'planning_defaults':{
             'application_date':profile.get('application_date'),'weekly_hours':profile.get('weekly_hours'),
             'availability_periods':profile.get('availability_periods',[])}}
-    async def assessment(account):
-        token=account['token']
-        current=await app.state.upstream.read('assessment','/api/v1/assessments/current',token)
-        def usable(value):
-            profile=(value.get('result') or {}).get('skill_profile')
-            return (value.get('stale') is False and profile and profile.get('status') in ('evaluated','partial','empty')
-                and value.get('evaluation',{}).get('freshness')=='current')
-        if usable(current):return current['result']
+    async def evaluation(account):
+        """The current Evaluation, or an immediate conflict: a roadmap is never generated from an outdated or running Evaluation."""
+        current=await app.state.upstream.read('assessment','/api/v1/assessments/current',account['token'])
+        profile=(current.get('result') or {}).get('skill_profile')
+        if (current.get('stale') is False and profile and profile.get('status') in ('evaluated','partial','empty')
+                and current.get('evaluation',{}).get('freshness')=='current'):return current['result']
         if not current.get('ready'):raise Problem('Complete your selected CV and Career goal first.',409,'inputs_missing')
-        if not current.get('operation') or current['operation']['status'] not in ('pending','running'):
-            raise Problem('Evaluate your latest skills against your Career goal before generating a roadmap.',409,'assessment_required')
-        for _ in range(60):
-            await asyncio.sleep(2)
-            state=await app.state.upstream.read('assessment','/api/v1/assessments/operation',token)
-            operation=state.get('operation') or {}
-            if operation.get('status')=='failed':
-                error=operation.get('error') or {};raise Problem(error.get('detail','Assessment failed. Retry your saved planning message.'),409,error.get('code','assessment_failed'),operation.get('retry_after'))
-            if state.get('result') and operation.get('status')=='succeeded':
-                current=await app.state.upstream.read('assessment','/api/v1/assessments/current',token)
-                if not usable(current):raise Problem('Your evaluation needs updating before planning. Update your evaluation and retry.',409,'assessment_required')
-                return current['result']
-        raise Problem('Assessment is still processing. Retry this saved planning message to reconnect.',503,'assessment_processing')
+        if (current.get('operation') or {}).get('status') in ('pending','running'):
+            raise Problem('Your evaluation is still running. Generate again when it finishes.',409,'evaluation_running')
+        raise Problem('Evaluate your latest skills against your Career goal before generating a roadmap.',409,'assessment_required')
     async def worker(row,account):
         kind=row['pending']['kind']
         if kind=='outline_generate':
-            if not row['pending']['body'].get('auto_accept',False):
-                await prepare_outline(app,row,account,assessment,context)
-                try:await prepare_week(app,row,account,context,initial=True)
-                except Problem as error:
-                    planner_state(row)['outline_candidate']['first_week_error']=error.detail
+            if planner_state(row)['active'] is not None and not row['pending']['body'].get('auto_accept',False):
+                await prepare_outline(app,row,account,evaluation,context)
                 return row
             state={**planner_state(row)}
-            await prepare_outline(app,row,account,assessment,context,into=state)
-            week_prepared=await prepare_week(app,row,account,context,initial=True,into=state)
+            await prepare_outline(app,row,account,evaluation,context,into=state)
             state=copy.deepcopy(state)
             latest=await app.state.upstream.account(account['token'])
             if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
             source=await context(latest,plan=state['active'])
-            accept_outline(state,source,state['outline_candidate']['id'],app.state.clock(),
-                require_first_week=week_prepared or state['active'] is None)
+            accept_outline(state,source,state['outline_candidate']['id'],app.state.clock())
             latest=await app.state.upstream.account(account['token'])
             if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
             fresh=await context(latest)
@@ -111,8 +93,9 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             state['active']=await thread(app.state.store.save_result,account['id'],active)
             row['planner']=state
         elif kind=='week_generate':
-            await prepare_week(app,row,account,context)
-        elif kind=='message':await chat_turn(app,row,account,assessment,context)
+            if row['pending'].get('first_week'):await publish_first_week(app,row,account,context)
+            else:await plan_week(app,row,account,context,mode='revise' if row['pending']['body'].get('revision') else 'next')
+        elif kind=='message':await chat_turn(app,row,account,evaluation,context)
         else:raise Problem('This kind of request is no longer supported. Start it again from the roadmap page.',409,'operation_retired')
         return row
 
@@ -132,7 +115,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
 
     def visible(row,source,account,time_zone=None):
         return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
-            'assessment':row.get('assessment'),'operation':operation_view(row),'context':{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},
+            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row),'context':{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},
             'stale':bool(row.get('active') and source.get('input_hash') and row['active']['assessment_hash']!=source['input_hash']),
             'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium')}
 
@@ -141,12 +124,14 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         row=await thread(app.state.store.load,account['id'])
         source=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
+        else:row=await resume_first_week(app,account,row,worker)
         return visible(row,await sync_saved_practice(account,row,source),account,time_zone)
     @app.get('/api/v1/roadmaps/progress',response_model=OperationAccepted)
     async def progress(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.progress,account['id'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':operation_view(row)}
+        else:row=await resume_first_week(app,account,await thread(app.state.store.load,account['id']),worker)
+        return {'version':row['version'],'operation':roadmap_operation_view(row)}
 
     @app.get('/api/v1/roadmaps/dashboard-source',response_model=DashboardSource)
     async def dashboard_source(request:Request,account=Depends(authenticated)):
@@ -167,7 +152,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         if not source['ready']:raise Problem('Complete your selected CV and extracted Career goal first.',409,'inputs_missing')
         row=await thread(begin,app.state.store,account['id'],body,'message',PLANNING_SECONDS)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row)}
 
     async def mutate(body,account,action,operation=None,mark_baseline=False,allow_goal_replacement=False):
         row=await thread(app.state.store.load,account['id']);payload=body.model_dump(mode='json');key=payload['mutation_id']
@@ -201,7 +186,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
         return visible(saved,await sync_saved_practice(fresh_account,saved,fresh),fresh_account)
 
-    register_planner(app,context,mutate,worker)
+    register_planner(app,context,mutate,worker,evaluation)
 
     if dev_reset_enabled():
         @app.post('/api/v1/roadmaps/dev/sample',include_in_schema=False)
@@ -215,7 +200,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
                 return current
             configured=await mutate(body,account,apply)
             started=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,OUTLINE_SECONDS,True)
-            return {'version':started['version'],'operation':operation_view(started)}
+            return {'version':started['version'],'operation':roadmap_operation_view(started)}
 
     @app.get('/api/v1/roadmaps/history/{identifier}',response_model=PlannedRoadmap|Plan)
     async def history(identifier:str,request:Request,account=Depends(authenticated)):

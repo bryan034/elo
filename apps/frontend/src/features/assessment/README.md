@@ -1,6 +1,11 @@
-# Shared comparison
+# Shared comparison (Evaluation)
 
-`useComparison` reads the current owner-scoped Assessment and its admissible source
+The **Evaluation** is the comparison of CV and profile evidence with the career goal. It is
+served by the assessment service's public `/api/v1/assessments/*` routes and typed as
+`Evaluation` in the frontend. Roadmap's own **Assessment** step (closing plans per gap) is a
+different thing and appears only on the Roadmap page; see the [roadmap README](../roadmap/README.md).
+
+`useComparison` reads the current owner-scoped Evaluation and its admissible source
 context. Reads never start a comparison. Home, Career Goal and Skills Profile reuse
 this result.
 
@@ -22,7 +27,7 @@ markings. Partial research is labelled before submission and in the saved result
 
 Outcome labels describe evidence, not tested mastery. Supported OR alternatives
 remain distinct from personal support. Home's top gaps use confirmed-shortfall
-components and Assessment priority order, excluding satisfied alternatives.
+components and the Evaluation's priority order, excluding satisfied alternatives.
 
 See the [Assessment specification](../../../../../services/assessment-service/SPEC.md)
 and [published contract](../../../../../contracts/api/assessment.yaml).

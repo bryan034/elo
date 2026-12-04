@@ -252,3 +252,29 @@ checks source fingerprints during processing and before publication.
 Assessment pins the goal ID, target revision and per-skill versions. Within the same target, comparison changes are reported as added, edited or removed requirements. The saved evaluation stays current when the remaining inputs still match. The planning hash stays stable through these refinements. The exact input hash changes on a skill revision, including expectations written by research.
 
 `POST /requirements/refresh` checks the expected workspace version. It compares up to eight added or edited requirements in one batch, removes deleted requirements and retains other outcomes. Broader changes use the full evaluation operation. Each changed outcome retains the researched expectation supplied by Career. Results saved before target revisions were pinned use their original freshness rules.
+
+## Roadmap assessment
+
+The roadmap assessment turns the gaps of the saved Evaluation (the comparison above) into closing plans. Roadmap generation is its only caller, through private routes that the gateway never exposes. People see the plans only on the Roadmap page.
+
+`POST /internal/v1/assessments/roadmap` takes `evaluation_id` and `evaluation_input_hash`. It returns `409 evaluation_changed` when they are not the owner's saved Evaluation, or when that Evaluation is outdated or has unapplied goal changes. When the latest saved assessment has the same input hash, it returns `200` with `status: ready`. Otherwise it starts or joins one background operation (`202`, `status: running`). The operation has its own workspace (`roadmap_assessment_workspaces`), separate from the Evaluation's, and a 300-second work limit. `GET /internal/v1/assessments/roadmap` returns `missing`, `running` with its stage, `ready` with the latest assessment, or `failed` with `error` (`code`, `detail`). A read also resumes a pending operation. A new request with the same inputs retries a failed operation from its checkpoint.
+
+In development (`APP_ENV=development`), Roadmap's sample data sends `sample: true` and the plans come from the sample answers in `app/dev_sample.py` without a provider call. Outside development, `sample: true` returns `403 sample_unavailable`.
+
+Gaps that get a plan:
+
+- Job skills with relevance other than `none` whose demonstrated level is unknown or below the required level, or whose match is not `supported`. They follow the Evaluation's `priorities`, then goal priority.
+- Interview preparation: one plan per interview round, or one for the whole process when no round is known. Each plan uses every `interview_intelligence` finding the Evaluation captured, the Evaluation's interview preparation outcomes, and Career's interview-prep suggestions (`GET /api/v1/career/goals/{goal_id}/interview-prep` with the owner's bearer). All three are untrusted and optional. Without interview data, only job skills are planned.
+
+The model writes plans in concurrent batches of at most four gaps. Each finished batch is checkpointed. For each plan, the service fills the baseline level (the Evaluation's demonstrated level) and the target level (the required level; none for interview preparation). The target summary comes from Career's researched expectation depth when present. Each plan has 1–6 steps, and each step has 1–8 specific tasks.
+
+Code checks every plan:
+
+- Step and task ids are unique.
+- Job-skill levels never decrease, and the last step reaches the target. Interview steps have no level.
+- `proves_example` names one of the skill's expectation examples, and at least one step proves an example when examples exist.
+- An unknown baseline starts with a diagnostic step.
+
+A plan that fails gets one repair call with the validation feedback. A plan that still fails is left out, and the assessment is saved as `partial`.
+
+Each plan carries the hash of its own inputs. The assessment hash covers the Evaluation id and input hash, and every plan's inputs and priority. On a rerun, a plan whose inputs are unchanged is copied from the latest saved assessment without a model call. Assessments are immutable documents in `roadmap_assessments`; reads return the owner's latest.

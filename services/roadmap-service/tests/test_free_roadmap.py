@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from planner_fixtures import NOW, OWNER, draft
 from app.main import create_app
 from app.planning.outlines import draft_from_outline
-from test_planner_flow import H, PREFIX, Scripted, Sources, chat, configure, finish, read, request, task, week_draft
+from test_planner_flow import H, PREFIX, Scripted, Sources, chat, configure, finish, read, request
 
 def start(client,state,**body):
     payload={'expected_version':state['version'],'mutation_id':str(uuid4()),**body}
@@ -29,9 +29,10 @@ def test_a_free_account_generates_one_roadmap_and_keeps_editing_it():
         assert state['planner']['outline_generated'] is True
         replay=client.post(PREFIX+'/outlines/generate',headers=H,json=payload)
         assert replay.status_code==202 and read(client)['version']==state['version']
-        candidate=state['planner']['outline_candidate']
-        edited=draft_from_outline(candidate).model_dump(mode='json');edited['summary']='Edited outline.'
-        response=client.patch(PREFIX+'/outlines/'+candidate['id'],headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4()),'outline':edited})
+        outline=state['planner']['outline_active']
+        assert state['planner']['outline_candidate'] is None and state['planner']['active'] is not None
+        edited=draft_from_outline(outline).model_dump(mode='json');edited['summary']='Edited outline.'
+        response=client.patch(PREFIX+'/outlines/'+outline['id'],headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4()),'outline':edited})
         assert response.status_code==200,response.text
         state=response.json()
         response=request(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/discard',state)
@@ -64,7 +65,7 @@ def test_a_premium_account_generates_again():
         assert state['planner']['outline_candidate'] is not None and model.schemas.count('OutlineDraft')==2
 
 def test_a_free_account_retries_a_failed_first_roadmap():
-    model=Scripted([draft(),draft()],weeks=[Problem('Synthetic unavailable provider.',503,'model_provider'),week_draft([task('new','Write endpoint tests')])])
+    model=Scripted([Problem('Synthetic unavailable provider.',503,'model_provider'),draft()])
     client,_=harness(model)
     with client:
         state,_=generated(client,configure(client),auto_accept=True)

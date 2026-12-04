@@ -1,7 +1,7 @@
 """Read projections and change detection for the timed roadmap. No model calls happen here."""
 import copy
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from elo_shared.runtime import digest
+from elo_shared.runtime import digest, operation_view
 from elo_shared.milestone_review import removal_needs_review
 from elo_shared.skill_groups import skill_groups
 from app.planning.goal_alignment import assessment_matches, goal_alignment
@@ -13,7 +13,7 @@ ASSESSMENT_FIELDS=('id','input_hash','planning_hash','inputs','role','target_typ
 
 def planner_state(row):
     state=row.setdefault('planner',{})
-    for key,value in (('config',None),('active',None),('outline_candidate',None),('outline_active',None),('week_candidate',None)):state.setdefault(key,value)
+    for key,value in (('config',None),('active',None),('outline_candidate',None),('outline_active',None),('week_candidate',None),('first_week',None)):state.setdefault(key,value)
     state.setdefault('confirmations',{})
     state.setdefault('week_blocks',[])
     state.setdefault('month_blocks',[])
@@ -189,10 +189,7 @@ def revision_signals(state,source):
     outline=state['outline_active'];active=state['active'];signals=[]
     add=lambda kind,message:signals.append({'kind':kind,'message':message})
     basis=state['outline_candidate'] or outline or active
-    if not basis:return signals
-    if digest(state['confirmations'])!=basis['confirmations_hash']:
-        add('evidence','You answered experience questions after this roadmap was prepared.')
-    if state['outline_candidate']:return signals
+    if not basis or state['outline_candidate']:return signals
     if settings_differ(basis,state):
         add('settings','Your timeline, weekly hours or learning focus changed since this roadmap was prepared.')
     if source.get('input_hash') and not assessment_matches(basis,source):
@@ -206,6 +203,14 @@ def outline_generated(state):
     return bool(state.get('first_outline_operation') or state['active'] or state['outline_active'] or state['outline_candidate'])
 
 def retry_body(row,kind):
+    """The request of the last failed operation of this kind. A first week is retried by roadmap reads, so its request is never offered."""
     last=row.get('last_operation') or {}
-    if last.get('status')=='failed' and last.get('kind','message')==kind:return last.get('body')
+    if last.get('status')=='failed' and last.get('kind','message')==kind and not last.get('first_week'):return last.get('body')
     return None
+
+def roadmap_operation_view(row):
+    """The shared operation view plus the kind of the pending or failed operation, so pages can tell generation from week planning."""
+    value=operation_view(row)
+    source=row.get('pending') or row.get('last_operation') or {}
+    if value is not None and source.get('kind'):value['kind']=source['kind']
+    return value

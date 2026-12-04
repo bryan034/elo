@@ -153,7 +153,7 @@ class Store:
         if self.rows is None:raise Problem('Service storage is not configured.',503,'storage')
         projection={'version':1}
         for prefix in ('pending','last_operation'):
-            for key in ('id','status','stage','error','retry_after','retry_at'):
+            for key in ('id','kind','status','stage','error','retry_after','retry_at'):
                 projection[prefix+'.'+key]=1
         return self.rows.find_one({'_id':owner},projection) or {'version':0,'pending':None,'last_operation':None}
     def cas(self, owner, version, row):

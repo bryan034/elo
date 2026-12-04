@@ -8,6 +8,7 @@ from app.planning.session_refresh import count_session_changes
 from app.planning.sessions import session_views
 from app.planning.state import completed_sessions, outline_generated, plan_inputs, plan_review, planner_state, retry_body, revision_signals, saved_config
 from app.planning.tasks import ensure_tasks, project_assignments, schedule_warnings
+from app.planning.week_agent import first_week_view
 from app.planning.weeks import free_week_available, day_of, planning, publish_outline, week_is_planned
 
 def week_overview(state,config,now):
@@ -57,7 +58,7 @@ def planner_view(row,source,now,default_zone=None,*,free=False):
         'active':active,'goal_alignment':goal_alignment(active,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
         'outline_candidate':copy.deepcopy(state['outline_candidate']),'outline_active':copy.deepcopy(state['outline_active']),
         'week_candidate':copy.deepcopy(state['week_candidate']),'week_blocks':copy.deepcopy(state['week_blocks']),'month_blocks':copy.deepcopy(state['month_blocks']),
-        'weeks':week_overview(state,config,now),'week_planning':planning(state,now,config,free=free),'free_week_available':free_week_available(state,now),'preview_sessions':preview_sessions(state,now),
+        'weeks':week_overview(state,config,now),'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'preview_sessions':preview_sessions(state,now),
         'task_warnings':schedule_warnings(active,now) if active else [],
         'active_sessions':session_views(active,now) if active else [],'confirmations':state['confirmations'],
         'signals':revision_signals(state,source),'outline_generated':outline_generated(state),

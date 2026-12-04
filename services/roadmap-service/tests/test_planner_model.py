@@ -6,14 +6,19 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Model
-from planner_fixtures import NOW, assessment, assignment, draft, settings
+from planner_fixtures import NOW, assessment, assignment, closing_plan, draft, roadmap_assessment, settings
 from test_planner_flow import objectives, week_draft
 from app.main import create_app
+from app.planning.outlines import ROADMAP_ASSESSMENT
 
 H={'Authorization':'Bearer synthetic'}
 class Sources:
     async def account(self,token):return {'id':'owner','token':token,'profile':{'version':1,'weekly_hours':5,'availability_periods':[]}}
+    async def write(self,service,path,token,body):
+        assert path==ROADMAP_ASSESSMENT
+        return roadmap_assessment([closing_plan()],assessment())
     async def read(self,service,path,token,params=None):
+        if path==ROADMAP_ASSESSMENT:return roadmap_assessment([closing_plan()],assessment())
         if path.endswith('/context'):return {'ready':True,'issues':[],'input_hash':'hash1','research_coverage':'no_findings','goal':{'role':'Developer','target_type':'specific_job'},'cv':{'id':'cv1','name':'synthetic.docx'},'evidence':assessment()['evidence'],'evaluation':{'freshness':'current'}}
         return {'version':0,'ready':True,'result':assessment(),'stale':False,'evaluation':{'freshness':'current'},'operation':None}
 def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
@@ -23,9 +28,9 @@ def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
     def handler(request):
         body=json.loads(request.content);requests.append((request,body))
         sent=json.loads(body['messages'][1]['content'])
-        if 'new_task_minutes' in sent:content=week_draft([assignment()])
+        if 'new_task_minutes' in sent:content=week_draft([{**assignment(),'brief_item_id':sent['brief']['items'][0]['id']}])
         elif 'weekly_capacity' in sent:
-            content=draft();content.pop('assignments');content['weeks']=objectives(content,sent)
+            content=draft();content.pop('assignments');content.pop('gaps');content['weeks']=objectives(content,sent)
         else:content={'reply':'Saved.','settings':{'weekly_minutes':300},'revision_instruction':None}
         return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':json.dumps(content)}}]})
     with TestClient(create_app(MemoryStore(),Sources(),None,clock=lambda:NOW)) as client:
@@ -41,8 +46,8 @@ def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
         state=finish();assert state['operation']['status']=='succeeded',state['operation']
         assert client.post('/api/v1/roadmaps/planner/outlines/generate',headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4())}).status_code==202
         time.sleep(.01);state=finish();assert state['operation']['status']=='succeeded',state['operation']
-        assert state['planner']['outline_candidate']['summary']=='Build Python depth first.'
-        assert state['planner']['week_candidate']['tasks'][0]['schedule']==[{'date':'2030-01-09','start_time':'19:00','duration_minutes':60}]
+        assert state['planner']['outline_active']['summary']=='Build Python depth first.'
+        assert state['planner']['active']['editable_tasks'][0]['schedule']==[{'date':'2030-01-09','start_time':'19:00','duration_minutes':60}]
     return requests
 
 def test_openrouter_requests_use_the_openai_sdk_and_json_output(monkeypatch):

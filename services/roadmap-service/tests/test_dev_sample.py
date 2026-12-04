@@ -25,13 +25,15 @@ def test_sample_route_starts_a_generation_that_activates_a_roadmap_with_a_planne
         operation = response.json()['operation']
         assert operation['status'] in ('pending', 'running')
         state = finish(client)
-        assert state['operation']['id'] == operation['id'] and state['operation']['status'] == 'succeeded'
+        assert state['operation']['status'] == 'succeeded'
         planner = state['planner']
+        assert planner['first_week']['status'] == 'planned' and state['operation']['id'] != operation['id']
         assert planner['active']
         assert planner['outline_active']['status'] == 'accepted'
         assert planner['active_sessions'] and planner['week_blocks'][0]['status'] == 'accepted'
         gaps = {gap['requirement_ref']: gap for gap in planner['outline_active']['gaps']}
         assert gaps['job:python']['status'] == 'confirmed_gap' and 'job:git' not in gaps
+        assert sources.plan_requests and all(body.get('sample') is True for body in sources.plan_requests)
 
 
 def test_sample_route_is_absent_outside_development(monkeypatch):

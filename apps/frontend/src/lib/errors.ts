@@ -11,6 +11,8 @@ const NETWORK = /failed to fetch|networkerror|network request failed|load failed
 const FRIENDLY_CODES: Record<string, string> = {
  assessment_output: 'We couldn’t compare your skills this time. Try again.',
  assessment_failed: 'We couldn’t compare your skills this time. Try again.',
+ evaluation_running: 'Your evaluation is still running. Generate again when it finishes.',
+ evaluation_changed: 'Your evaluation changed while your roadmap was being planned. Generate again to use the latest evaluation.',
  model_output: 'Pip couldn’t finish this step. Try again.',
  model_provider: 'Pip is unavailable right now. Try again in a moment.',
  model_quota: 'Pip is busy right now. Try again in a moment.',

@@ -8,6 +8,7 @@ export type EditableRoadmapTask = {
  estimated_minutes: number; milestone_key: string | null; removed?: boolean;
  status: 'not_started' | 'in_progress' | 'completed';
  schedule: { date: string; start_time: string; duration_minutes: number; id?: string }[];
+ brief_item_id?: string | null; plan_ref?: string | null; step_id?: string | null; label?: string | null;
 };
 type Fields = Pick<EditableRoadmapTask, 'title' | 'instructions' | 'completion_outcome' | 'estimated_minutes' | 'milestone_key'>;
 type Draft = { original: Fields | null; taskId: string | null; fields: Fields };
