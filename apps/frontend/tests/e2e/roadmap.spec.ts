@@ -35,7 +35,7 @@ test('creates an active roadmap without review, keeps progress and settings, and
   }
   return route.fulfill({json:state});
  });
- await page.goto('/roadmap');await expect(page.getByLabel('Break minutes per hour of study')).toHaveValue('10');await expect(page.getByRole('link',{name:'More roadmap settings'})).toHaveCount(0);await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
+ await page.goto('/roadmap');await expect(page.getByRole('radiogroup',{name:'Break minutes each hour'}).getByRole('radio',{name:'10'})).toBeChecked();await expect(page.getByRole('link',{name:'More roadmap settings'})).toHaveCount(0);await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Create roadmap'}).click();await expect(page.getByRole('navigation',{name:'Roadmap views'})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Review your roadmap'})).toHaveCount(0);
  await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);
@@ -66,9 +66,11 @@ test('a date field stays inside its border while editing, and a date problem sho
  const content = page.locator('.road-stop[aria-current="step"] .road-content');
  if (await content.count()) await expect(content).toHaveCSS('box-shadow', 'none');
  await page.screenshot({ path: test.info().outputPath('date-focus.png') });
- await page.getByRole('button', { name: /Skills profile/ }).click();
- await page.keyboard.press('Escape');
- await expect(page.locator('.use-panel')).toHaveCount(0);
+ await expect(page.getByRole('region', { name: 'Roadmap inputs' }).getByRole('link', { name: 'Change active CV' })).toHaveAttribute('href', '/cv');
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.getByRole('radiogroup', { name: 'Preferred session in minutes' }).getByRole('radio', { name: 'Custom' }).check();
+ await expect(page.getByRole('spinbutton', { name: 'Custom session minutes' })).toBeVisible();
+ expect(await noOverflow(page)).toBe(true);
 });
 
 test('opens the mobile Roadmap side chat from Pip and shows his portrait beside his message', async ({ page }) => {

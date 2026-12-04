@@ -12,9 +12,9 @@ const evaluationApi = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof import('@/lib/api/assessment')>(), assessmentApi: evaluationApi }));
 const evaluationStatus = { freshness: 'current', processing: 'idle', completeness: 'complete', evaluated_at: '2030-01-09T00:00:00Z', reasons: [] } as const;
 beforeEach(() => evaluationApi.mockImplementation(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: true, input_hash: 'hash1' } : { version: 0, stale: false, ready: true, result: null, operation: null, issues: [], evaluation: evaluationStatus }));
-const profileSkills = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/api/workspace-summary', async importOriginal => ({ ...await importOriginal<typeof import('@/lib/api/workspace-summary')>(), loadSkills: profileSkills }));
-beforeEach(() => profileSkills.mockResolvedValue({ total: 1, experiences: 1, groups: [{ name: 'Technical coding', count: 1, skills: ['Git'] }] }));
+const device = vi.hoisted(() => ({ zone: 'Asia/Singapore' }));
+vi.mock('@/features/profile/planning-preferences', async importOriginal => ({ ...await importOriginal<typeof import('@/features/profile/planning-preferences')>(), deviceTimeZone: () => device.zone }));
+beforeEach(() => { device.zone = 'Asia/Singapore'; });
 
 function serve(state: Workspace, handlers: Record<string, (body: never) => unknown> = {}) {
  api.mockImplementation((path: string, _token: string, body: never) => {
@@ -36,42 +36,168 @@ it('asks for the device time zone so unsaved settings use local dates', async ()
  expect(api.mock.calls[0][0]).toMatch(/^\/workspace\?time_zone=/);
 });
 
-it('shows the goal and skills that will be used before any generation', async () => {
- serve(workspace()); render(<RoadmapPlanner />);
- const heading = await screen.findByRole('heading', { name: 'What Pip will use' });
- const section = heading.closest('section')!;
- expect(within(section).getByText('Backend developer')).toBeVisible();
- expect(await within(section).findByText(/1 skill, 1 experience/)).toBeVisible();
- expect(within(section).queryByText('Git')).not.toBeInTheDocument();
- fireEvent.click(within(section).getByRole('button', { name: /1 skill, 1 experience/ }));
- expect(within(section).getByText('Git')).toBeVisible();
+it('shows the career goal and active CV as tiles before any generation', async () => {
+ serve(workspace({ planner: planner({ inputs: { ...planner().inputs, goal: { role: 'Backend developer', company: 'Synthetic Labs', target_type: 'specific_job' } } }) })); render(<RoadmapPlanner />);
+ const inputs = await screen.findByRole('region', { name: 'Roadmap inputs' });
+ expect(within(inputs).getByRole('heading', { name: 'Career goal' })).toBeVisible();
+ expect(within(inputs).getByText('Backend developer')).toBeVisible();
+ expect(within(inputs).getByText('Synthetic Labs')).toBeVisible();
+ expect(within(inputs).getByRole('link', { name: 'Change career goal' })).toHaveAttribute('href', '/career');
+ expect(within(inputs).getByRole('heading', { name: 'Active CV' })).toBeVisible();
+ expect(within(inputs).getByText('synthetic.docx')).toBeVisible();
+ expect(await within(inputs).findByText('Reviewed')).toBeVisible();
+ expect(within(inputs).getByText('Used for this roadmap’s skill analysis')).toBeVisible();
+ expect(within(inputs).getByRole('link', { name: 'Change active CV' })).toHaveAttribute('href', '/cv');
  expect(calls('/planner/outlines/generate')).toHaveLength(0);
  expect(calls('/planner/months/generate')).toHaveLength(0);
  expect(calls('/planner/roll-forward')).toHaveLength(0);
 });
 
-it('counts skills the same way as the Skills Profile, not once per evidence source', async () => {
- profileSkills.mockResolvedValue({ total: 34, experiences: 15, groups: [{ name: 'Technical coding', count: 1, skills: ['Python'] }] });
- serve(workspace()); render(<RoadmapPlanner />);
- const section = (await screen.findByRole('heading', { name: 'What Pip will use' })).closest('section')!;
- expect(await within(section).findByRole('button', { name: 'Skills profile · 34 skills, 15 experiences' })).toBeVisible();
+it('shows empty tiles and no review pill when the goal, CV and review state are unknown', async () => {
+ evaluationApi.mockImplementation(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: null } : { version: 0, stale: false, ready: true, result: null, operation: null, issues: [], evaluation: evaluationStatus });
+ serve(workspace({ planner: planner({ inputs: { goal: null, cv: null, skills: [], experience: [], skill_groups: {} } }) })); render(<RoadmapPlanner />);
+ const inputs = await screen.findByRole('region', { name: 'Roadmap inputs' });
+ expect(within(inputs).getByText('No career goal yet')).toBeVisible();
+ expect(within(inputs).getByText('No CV selected')).toBeVisible();
+ await waitFor(() => expect(evaluationApi).toHaveBeenCalled());
+ expect(within(inputs).queryByText('Reviewed')).toBeNull();
+ expect(within(inputs).queryByText('Not reviewed')).toBeNull();
+ expect(screen.queryByRole('region', { name: 'CV review' })).toBeNull();
 });
 
-it('closes a What Pip will use panel with Escape, returning focus, and with a click elsewhere', async () => {
+it('warns only when the active CV has not completed review', async () => {
+ evaluationApi.mockImplementation(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: false, cv: { name: 'Synthetic CV.pdf' } } : { version: 0, stale: false, ready: true, result: null, operation: null, issues: [], evaluation: evaluationStatus });
+ serve(workspace()); const first = render(<RoadmapPlanner />);
+ const banner = await screen.findByRole('region', { name: 'CV review' });
+ expect(banner).toHaveTextContent('Synthetic CV.pdf hasn’t completed review. Complete review for a more accurate analysis.');
+ expect(within(banner).getByText('Synthetic CV.pdf').tagName).toBe('STRONG');
+ expect(within(banner).getByRole('link', { name: 'Complete review' })).toHaveAttribute('href', '/cv');
+ expect(within(screen.getByRole('region', { name: 'Roadmap inputs' })).getByText('Not reviewed')).toBeVisible();
+ first.unmount();
+ evaluationApi.mockImplementation(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: false } : { version: 0, stale: false, ready: true, result: null, operation: null, issues: [], evaluation: evaluationStatus });
+ const second = render(<RoadmapPlanner />);
+ expect(await screen.findByRole('region', { name: 'CV review' })).toHaveTextContent('Your active CV hasn’t completed review.');
+ second.unmount();
+ evaluationApi.mockImplementation(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: true } : { version: 0, stale: false, ready: true, result: null, operation: null, issues: [], evaluation: evaluationStatus });
+ render(<RoadmapPlanner />);
+ expect(await within(await screen.findByRole('region', { name: 'Roadmap inputs' })).findByText('Reviewed')).toBeVisible();
+ expect(screen.queryByRole('region', { name: 'CV review' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Skill evaluation status' })).toBeNull();
+});
+
+it('keeps the page heading to its title when there is no plan yet', async () => {
  serve(workspace()); render(<RoadmapPlanner />);
- const section = (await screen.findByRole('heading', { name: 'What Pip will use' })).closest('section')!;
- const menu = await within(section).findByRole('button', { name: /1 skill, 1 experience/ });
- fireEvent.click(menu);
- expect(menu).toHaveAttribute('aria-expanded', 'true');
- fireEvent.keyDown(document, { key: 'Escape' });
- expect(within(section).queryByText('Git')).not.toBeInTheDocument();
- expect(menu).toHaveFocus();
- fireEvent.click(menu);
- fireEvent.pointerDown(within(section).getByText('Git'));
- expect(within(section).getByText('Git')).toBeVisible();
- fireEvent.pointerDown(document.body);
- expect(within(section).queryByText('Git')).not.toBeInTheDocument();
- expect(menu).toHaveAttribute('aria-expanded', 'false');
+ await screen.findByRole('heading', { name: 'Your runway' });
+ expect(screen.getByRole('heading', { name: 'Roadmap', level: 1 }).closest('header')!.querySelector('p')).toBeNull();
+ expect(screen.getByRole('button', { name: 'Chat with Pip' })).toBeVisible();
+ expect(screen.getByText('Tap any highlighted part to change it.')).toBeVisible();
+});
+
+it('converts daily study hours to the weekly budget and back', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ const hoursInput = await screen.findByRole('textbox', { name: 'Daily study hours' });
+ expect(hoursInput).toHaveValue('0.71');
+ expect(hoursInput).toHaveAttribute('inputmode', 'decimal');
+ fireEvent.change(hoursInput, { target: { value: '1.5' } });
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.weekly_minutes).toBe(630));
+ expect(hoursInput).toHaveValue('1.5');
+ fireEvent.click(screen.getByRole('button', { name: 'Increase daily hours' }));
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.weekly_minutes).toBe(840));
+ expect(hoursInput).toHaveValue('2');
+ fireEvent.click(screen.getByRole('button', { name: 'Decrease daily hours' }));
+ fireEvent.click(screen.getByRole('button', { name: 'Decrease daily hours' }));
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.weekly_minutes).toBe(420));
+ fireEvent.change(hoursInput, { target: { value: '' } });
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.weekly_minutes).toBeNull());
+ expect(await screen.findByRole('button', { name: 'Use saved 0.86 hours a day' })).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Decrease daily hours' })).toBeDisabled();
+});
+
+it('steps from a weekly budget that is not on the half-hour grid', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ await screen.findByRole('textbox', { name: 'Daily study hours' });
+ fireEvent.click(screen.getByRole('button', { name: 'Decrease daily hours' }));
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.weekly_minutes).toBe(210));
+});
+
+it('chooses session and break lengths from presets or a custom value', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ const session = await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' });
+ expect(within(session).getAllByRole('radio').map(radio => radio.closest('label')!.textContent)).toEqual(['30', '45', '60', '90', '120', 'Custom']);
+ expect(within(session).getByRole('radio', { name: '60' })).toBeChecked();
+ fireEvent.click(within(session).getByRole('radio', { name: '90' }));
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.preferred_session_minutes).toBe(90));
+ expect(screen.queryByRole('spinbutton', { name: 'Custom session minutes' })).toBeNull();
+ fireEvent.click(within(session).getByRole('radio', { name: 'Custom' }));
+ const customSession = within(session).getByRole('spinbutton', { name: 'Custom session minutes' });
+ expect(customSession).toHaveAttribute('min', '15'); expect(customSession).toHaveAttribute('max', '480'); expect(customSession).toHaveAttribute('step', '5');
+ fireEvent.change(customSession, { target: { value: '75' } });
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.preferred_session_minutes).toBe(75));
+ expect(within(session).getByRole('radio', { name: 'Custom' })).toBeChecked();
+ const breaks = screen.getByRole('radiogroup', { name: 'Break minutes each hour' });
+ expect(within(breaks).getAllByRole('radio').map(radio => radio.closest('label')!.textContent)).toEqual(['0', '5', '10', '15', 'Custom']);
+ expect(within(breaks).getByRole('radio', { name: '10' })).toBeChecked();
+ expect(screen.getByText('Breaks don’t count towards study hours.')).toBeVisible();
+ fireEvent.click(within(breaks).getByRole('radio', { name: '0' }));
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.break_minutes_per_hour).toBe(0));
+ fireEvent.click(within(breaks).getByRole('radio', { name: 'Custom' }));
+ const customBreak = within(breaks).getByRole('spinbutton', { name: 'Custom break minutes' });
+ expect(customBreak).toHaveAttribute('min', '0'); expect(customBreak).toHaveAttribute('max', '30');
+ fireEvent.change(customBreak, { target: { value: '20' } });
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.break_minutes_per_hour).toBe(20));
+});
+
+it('opens a saved length that is not a preset as Custom', async () => {
+ serve(workspace({ planner: planner({ config: config({ preferred_session_minutes: 50, break_minutes_per_hour: 7 }) }) })); render(<RoadmapPlanner />);
+ const session = await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' });
+ expect(within(session).getByRole('radio', { name: 'Custom' })).toBeChecked();
+ expect(within(session).getByRole('spinbutton', { name: 'Custom session minutes' })).toHaveValue(50);
+ const breaks = screen.getByRole('radiogroup', { name: 'Break minutes each hour' });
+ expect(within(breaks).getByRole('radio', { name: 'Custom' })).toBeChecked();
+ expect(within(breaks).getByRole('spinbutton', { name: 'Custom break minutes' })).toHaveValue(7);
+});
+
+it('highlights the last day of the week for planning until a day is chosen', async () => {
+ serve(workspace({ planner: planner({ config: config({ plan_day: null, week_start_day: 2 }) }) })); render(<RoadmapPlanner />);
+ const daysGroup = await screen.findByRole('group', { name: 'Planning day' });
+ expect(within(daysGroup).getAllByRole('button').map(day => day.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+ expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'true');
+ expect(within(daysGroup).getAllByRole('button', { pressed: true })).toHaveLength(1);
+ expect(screen.getByText(/Pip analyses your week’s progress to tailor and automatically plan your next week on this day\. Replans early once you finish everything\./)).toBeVisible();
+ await new Promise(resolve => setTimeout(resolve, 350));
+ expect(calls('/planner/runway')).toHaveLength(0);
+ fireEvent.click(within(daysGroup).getByRole('button', { name: 'Friday' }));
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.plan_day).toBe(4));
+ expect(within(daysGroup).getByRole('button', { name: 'Friday' })).toHaveAttribute('aria-pressed', 'true');
+ expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+it('never sends the retired extra-time fields, even from an older saved config', async () => {
+ const retired = Object.fromEntries([['allow_', '', true], ['', '_start', '09:00'], ['', '_end', '23:00']].map(([before, after, value]) => [`${before}overflow${after}`, value]));
+ serve(workspace({ planner: planner({ config: { ...config(), ...retired } }) })); render(<RoadmapPlanner />);
+ expect(screen.queryByRole('checkbox', { name: /extra time/ })).toBeNull();
+ expect(await screen.findByText(/Pip plans as closely as possible within these times\. If your plan needs more time, Pip will recommend extra study slots outside them\. Blocked-out times are never used\./)).toBeVisible();
+ fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
+ await waitFor(() => expect(calls('/planner/config')).toHaveLength(1), { timeout: 3000 });
+ for (const [, , body] of [...calls('/planner/runway'), ...calls('/planner/config')]) expect(Object.keys(body.config).filter(key => key.includes('overflow'))).toEqual([]);
+});
+
+it('uses the device time zone automatically, once', async () => {
+ device.zone = 'Europe/London';
+ serve(workspace({ planner: planner({ config: config({ time_zone: 'Asia/Tokyo' }) }) })); render(<RoadmapPlanner />);
+ await waitFor(() => expect(calls('/planner/config')).toHaveLength(1), { timeout: 3000 });
+ expect(calls('/planner/config')[0][2].config.time_zone).toBe('Europe/London');
+ expect(screen.queryByText(/Your device uses/)).toBeNull();
+ expect(screen.queryByRole('button', { name: /^Use / })).toBeNull();
+ await new Promise(resolve => setTimeout(resolve, 800));
+ expect(calls('/planner/config')).toHaveLength(1);
+});
+
+it('leaves a matching device time zone unchanged', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ await screen.findByRole('heading', { name: 'Your runway' });
+ await new Promise(resolve => setTimeout(resolve, 350));
+ expect(calls('/planner/runway')).toHaveLength(0);
 });
 
 it('shows each study block with its start and end, and the end time sets its length', async () => {
@@ -92,16 +218,16 @@ it('saves planner changes without being asked, keeping edits made during the sav
  let finish: (value: unknown) => void = () => {};
  serve(state, { '/planner/config': () => new Promise(resolve => { finish = resolve; }) });
  render(<RoadmapPlanner />);
- const session = await screen.findByLabelText('Preferred session in minutes');
- fireEvent.change(session, { target: { value: '45' } });
+ const session = await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' });
+ fireEvent.click(within(session).getByRole('radio', { name: '45' }));
  await waitFor(() => expect(calls('/planner/config')).toHaveLength(1), { timeout: 3000 });
  expect(calls('/planner/config')[0][2].config.preferred_session_minutes).toBe(45);
- expect(session).toBeEnabled();
- fireEvent.change(session, { target: { value: '50' } });
+ expect(within(session).getByRole('radio', { name: '90' })).toBeEnabled();
+ fireEvent.click(within(session).getByRole('radio', { name: '90' }));
  finish({ ...state, version: state.version + 1, planner: { ...state.planner, config: calls('/planner/config')[0][2].config } });
  await waitFor(() => expect(calls('/planner/config')).toHaveLength(2), { timeout: 3000 });
- expect(session).toHaveValue(50);
- expect(calls('/planner/config')[1][2].config.preferred_session_minutes).toBe(50);
+ expect(within(session).getByRole('radio', { name: '90' })).toBeChecked();
+ expect(calls('/planner/config')[1][2].config.preferred_session_minutes).toBe(90);
  expect(calls('/planner/config')[1][2].expected_version).toBe(state.version + 1);
  finish({ ...state, version: state.version + 2, planner: { ...state.planner, config: calls('/planner/config')[1][2].config } });
  expect(await screen.findByText('All changes saved')).toBeVisible();
@@ -110,15 +236,15 @@ it('saves planner changes without being asked, keeping edits made during the sav
 it('offers Save settings when saving automatically fails, and keeps the change', async () => {
  serve(workspace(), { '/planner/config': () => Promise.reject(new Error('Synthetic failure')) });
  render(<RoadmapPlanner />);
- const session = await screen.findByLabelText('Preferred session in minutes');
- fireEvent.change(session, { target: { value: '45' } });
+ const session = await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' });
+ fireEvent.click(within(session).getByRole('radio', { name: '45' }));
  expect(await screen.findByRole('button', { name: 'Save settings' }, { timeout: 3000 })).toBeVisible();
- expect(session).toHaveValue(45);
+ expect(within(session).getByRole('radio', { name: '45' })).toBeChecked();
 });
 
 it('sends unsaved changes as the page closes', async () => {
  serve(workspace()); render(<RoadmapPlanner />);
- fireEvent.change(await screen.findByLabelText('Preferred session in minutes'), { target: { value: '45' } });
+ fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
  fireEvent(window, new Event('pagehide'));
  const sent = calls('/planner/config').at(-1)!;
  expect(sent[2].config.preferred_session_minutes).toBe(45);
@@ -127,9 +253,24 @@ it('sends unsaved changes as the page closes', async () => {
 
 it('explains why generation is disabled when dates or study time are missing', async () => {
  serve(workspace({ planner: blankPlanner() })); render(<RoadmapPlanner />);
- await screen.findByRole('heading', { name: 'Before you can generate' });
+ const heading = await screen.findByRole('heading', { name: 'Finish your plan to generate' });
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
- for (const reason of ['Choose a target date or a duration.', 'Set a weekly study budget above zero.', 'Add at least one recurring study block.']) expect(screen.getByText(reason)).toBeInTheDocument();
+ expect(within(heading.parentElement!).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Choose a target date.', 'Set how many hours you can study a day.', 'Add at least one study block.']);
+ for (const duplicate of ['Choose a target date or a duration.', 'Set a weekly study budget above zero.', 'Add at least one recurring study block.']) expect(screen.queryByText(duplicate)).toBeNull();
+});
+
+it('hides the blockers box and enables generation once every required stop is filled', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ await screen.findByRole('heading', { name: 'Your runway' });
+ expect(screen.queryByRole('heading', { name: 'Finish your plan to generate' })).toBeNull();
+ expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeEnabled();
+});
+
+it('lists a missing stop and other runway problems in road order', async () => {
+ serve(workspace({ planner: planner({ config: config({ weekly_minutes: null }), runway: runway({ can_generate: false, issues: [{ code: 'no_budget', message: 'Set a weekly study budget above zero.' }, { code: 'target_before_start', message: 'Choose a target date after the start date.' }, { code: 'blackout_invalid', message: 'Blackout 1 must end after it starts.' }] }) }) })); render(<RoadmapPlanner />);
+ const heading = await screen.findByRole('heading', { name: 'Finish your plan to generate' });
+ expect(within(heading.parentElement!).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Choose a target date after the start date.', 'Set how many hours you can study a day.', 'Blackout 1 must end after it starts.']);
+ expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
 });
 
 it('hides generation and links to the missing CV or Career goal', async () => {
@@ -180,7 +321,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 it('lays every planner detail along the road, without calling the model', async () => {
  serve(workspace({ planner: blankPlanner() })); render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
- for (const stop of ['Start', 'Finish', 'Weekly study time', 'Session length', 'Recurring study blocks', 'Breaks and next week', 'Learning focus']) expect(screen.getByRole('group', { name: stop })).toBeVisible();
+ for (const stop of ['Start', 'Finish', 'Daily study time', 'Session length', 'Breaks', 'Next week planning', 'Recurring study blocks', 'Learning focus']) expect(screen.getByRole('group', { name: stop })).toBeVisible();
  expect(screen.getByText(/I’ll start on/)).toBeVisible();
  expect(screen.getByLabelText('Target date')).toBeEnabled();
  expect(calls('/messages')).toHaveLength(0);
@@ -196,13 +337,13 @@ it('moves along the road as each required detail is filled, ending at Generate',
  first.unmount();
  serve(workspace({ planner: missingBudget })); const second = render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
- expect(current()).toHaveAccessibleName('Weekly study time');
+ expect(current()).toHaveAccessibleName('Daily study time');
  expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(2);
  second.unmount();
  serve(workspace()); render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
  expect(current()).toBeNull();
- expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(7);
+ expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(8);
  const road = document.querySelector('.plan-road') as HTMLElement;
  expect(within(road).getByRole('button', { name: 'Create roadmap' }).closest('li')).toHaveClass('road-end', 'passed');
 });
@@ -219,9 +360,9 @@ it('writes settings into the sentence and flags a start date in the past', async
  const start = await screen.findByRole('group', { name: 'Start' });
  expect(within(start).getByText('Wed, 9 Jan 2030')).toBeVisible();
  expect(start.querySelector('.token')).toHaveClass('warn');
- expect(screen.getByRole('spinbutton', { name: 'Weekly budget in hours' })).toHaveValue(5);
+ expect(screen.getByRole('textbox', { name: 'Daily study hours' })).toHaveValue('0.71');
  expect(screen.queryByRole('group', {name: 'Backup blocks'})).toBeNull();
- expect(screen.getByLabelText('Break minutes per hour of study')).toHaveValue(10);
+ expect(within(screen.getByRole('radiogroup', { name: 'Break minutes each hour' })).getByRole('radio', { name: '10' })).toBeChecked();
 });
 
 it('offers the Career goal skills as learning focus, with select all, and adds a study block from the week', async () => {
@@ -399,7 +540,7 @@ it('reports a backend validation problem and blocks generation', async () => {
  serve(workspace(), { '/planner/runway': () => { throw new Error('Check the supplied values and field limits.'); } });
  api.mockImplementation((path: string) => path === '/planner/runway' ? Promise.reject(new Error('Check the supplied values and field limits.')) : Promise.resolve(workspace()));
  render(<RoadmapPlanner />);
- fireEvent.change(await screen.findByLabelText('Preferred session in minutes'), { target: { value: '5' } });
+ fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
  await screen.findAllByText('Check the supplied values and field limits.');
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
 });
@@ -702,7 +843,7 @@ it('labels partial research in the settings helper while allowing a plan change'
  const state = withActive(); state.context.research_coverage = 'unavailable';
  serve(state); render(<RoadmapPlanner />); await openHelper();
  fireEvent.change(screen.getByRole('textbox', { name: 'Ask for a change' }), { target: { value: 'Move it.' } });
- expect(screen.getAllByText(/Using available evidence/).length).toBeGreaterThan(0);
+ expect(screen.queryByText(/Using available evidence/)).toBeNull();
  expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
 });
 
@@ -722,18 +863,9 @@ it('offers a saved zero-hour period as a blackout and notes reduced periods', as
  expect(screen.getByText(/You saved 3 hours a week/)).toBeInTheDocument();
 });
 
-it('offers switching to the device time zone', async () => {
- const state = workspace({ planner: planner({ config: config({ time_zone: 'Asia/Tokyo' }) }) });
- const zone = vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(() => ({ resolvedOptions: () => ({ timeZone: 'Asia/Singapore' }) }) as never);
- serve(state); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Use Asia/Singapore' }));
- zone.mockRestore();
- await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.time_zone).toBe('Asia/Singapore'));
-});
-
 it('a blocked runway disables generation on saved settings too', async () => {
  serve(workspace({ planner: planner({ runway: blockedRunway() }) })); render(<RoadmapPlanner />);
- await screen.findByRole('heading', { name: 'Before you can generate' });
+ await screen.findByRole('heading', { name: 'Finish your plan to generate' });
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
 });
 
@@ -749,14 +881,16 @@ it('requires an explicit evaluation update before generating from outdated skill
  });
  const state = workspace(); state.context.evaluation = outdated;
  serve(state); render(<RoadmapPlanner />);
- expect(await screen.findByText('Skill evaluation: Outdated')).toBeVisible();
- expect(screen.getByText('Your career goal changed.')).toBeVisible();
+ const blockers = (await screen.findByRole('heading', { name: 'Finish your plan to generate' })).parentElement!;
+ expect(within(blockers).getByText('Update your skill evaluation before generating a roadmap.')).toBeVisible();
+ expect(screen.queryByRole('region', { name: 'Skill evaluation status' })).toBeNull();
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
  expect(evaluationApi.mock.calls.every(call => call[2] === undefined)).toBe(true);
- fireEvent.click(screen.getByRole('button', { name: 'Update evaluation' }));
+ fireEvent.click(await within(blockers).findByRole('button', { name: 'Update evaluation' }));
  await waitFor(() => expect(evaluationApi.mock.calls.filter(call => call[0] === '' && call[2])).toHaveLength(1));
  expect(calls('/planner/generate')).toHaveLength(0);
- await waitFor(() => expect(screen.getByText(/Skill evaluation: Outdated/)).toBeVisible());
+ expect(await within(blockers).findByText('Your skill evaluation is updating. You can generate once it finishes.')).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
 });
 
 it('adds an anytime task from Today with the saved workspace version', async () => {

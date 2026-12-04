@@ -61,9 +61,6 @@ class PlannerConfig(Contract):
     time_zone:str='Asia/Singapore'
     weekly_minutes:int|None=Field(default=None,strict=True,ge=0,le=10080)
     blocks:list[StudyBlock]=Field(default_factory=list,max_length=28)
-    allow_overflow:bool=False
-    overflow_start:Clock='09:00'
-    overflow_end:Clock='23:00'
     blackouts:list[BlackoutRule]=Field(default_factory=list,max_length=366)
     preferred_session_minutes:int=Field(default=60,strict=True,ge=15,le=480,description='The longest single session. Longer tasks are split.')
     break_minutes_per_hour:int=Field(default=10,strict=True,ge=0,le=30,description='Rest left after a session for each hour studied.')
@@ -93,7 +90,6 @@ class PlannerConfig(Contract):
         return data
     @model_validator(mode='after')
     def coherent(self):
-        if self.overflow_start>=self.overflow_end:raise ValueError('Extra time must end after it starts on the same day.')
         try:ZoneInfo(self.time_zone)
         except (ZoneInfoNotFoundError,ValueError):raise ValueError('Choose a valid planning time zone.') from None
         if len(set(self.learning_focus))!=len(self.learning_focus):raise ValueError('Choose each learning focus once.')

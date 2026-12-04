@@ -1437,23 +1437,6 @@
           "title": "Blocks",
           "type": "array"
         },
-        "allow_overflow": {
-          "default": false,
-          "title": "Allow Overflow",
-          "type": "boolean"
-        },
-        "overflow_start": {
-          "default": "09:00",
-          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-          "title": "Overflow Start",
-          "type": "string"
-        },
-        "overflow_end": {
-          "default": "23:00",
-          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-          "title": "Overflow End",
-          "type": "string"
-        },
         "blackouts": {
           "items": {
             "$ref": "#/$defs/BlackoutRule"

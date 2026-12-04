@@ -22,7 +22,6 @@ import type { BacklogPlan, Context, FreeTimes, Workspace, MessageRequest, Planne
 import '@/styles/roadmap.css';
 import '@/styles/evaluate.css';
 import { errorText, friendlyOperationError } from '@/lib/errors';
-import { loadSkills, useSection } from '@/lib/api/workspace-summary';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { ProcessingCard } from '@/components/ui/processing-card';
 
@@ -40,7 +39,6 @@ const TASK_STATUS_PATH = '/planner/tasks/status';
 
 function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [workspace, setWorkspace] = useState<Workspace | null>(null);
- const profileSkills = useSection(loadSkills, token);
  const evaluation = useComparison(token);
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const [partial, setPartial] = useState(true);
@@ -263,7 +261,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  return <section className="roadmap-adviser side-chat">
   <div className={`roadmap-workspace${helper ? ' helper-open' : ''}`}><div className="roadmap-main">
   {blocked && <Prerequisites issues={context.issues} />}
-  {!showRoadmap && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1><p>{plan ? 'Plan settings: change your schedule, then update your roadmap.' : 'Make room for the career you want.'}</p></div>
+  {!showRoadmap && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
    <div className="roadmap-heading-side">
     <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked || misaligned} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
     {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
@@ -290,13 +288,17 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {unknown && !error && <div className="roadmap-notice"><p>The previous change is awaiting confirmation.</p><button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button></div>}
   {!activeView&&!misaligned&&planner.active&&<EvidenceProposals token={token} version={workspace.version} onSaved={()=>void load()}/>}
   {!activeView && context.availability === 'unavailable' && <div className="roadmap-notice"><p>We can’t check your latest CV and Career goal right now. Your saved roadmap and conversation are still here; new plans and accepting a preview need this check.</p><button className="btn ghost" onClick={() => void load()}>Retry source check</button></div>}
-  {(!activeView || misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
+  {(!activeView || misaligned || alignment?.status === 'refined') && !blocked && evaluation.context?.cv_reviewed === false && <section className="roadmap-warning" aria-label="CV review">
+   <p><strong>{evaluation.context.cv?.name || 'Your active CV'}</strong> hasn’t completed review. Complete review for a more accurate analysis.</p>
+   <Link className="btn" href="/cv">Complete review</Link>
+  </section>}
+  {activeView && (misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
   <GenerationProgress active={starting || (running && stages.some(([key]) => key === workspace.operation?.stage))} submitted={running} stage={running ? workspace.operation?.stage : undefined} context={context} />
   {(failedOutline || failedWeek) && <div className="roadmap-notice" role="status"><p>{friendlyOperationError(workspace.operation?.error, 'Your roadmap could not be created. Your saved work is unchanged.')}</p><button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={() => retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', (failedOutline || failedWeek)!, workspace.operation?.error?.code === 'inputs_changed')}>Try again</button></div>}
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
    {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={() => setConfiguring(true)} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} taskEditor={<TaskEditor tasks={(planner.active?.editable_tasks || []).filter((task): task is EditableRoadmapTask & typeof task => typeof task.title === 'string' && typeof task.instructions === 'string' && typeof task.completion_outcome === 'string' && typeof task.estimated_minutes === 'number' && Array.isArray(task.schedule) && !!task.status && task.milestone_key !== undefined)} milestones={planner.active!.milestones} frozen={frozen || misaligned} change={(path, data) => change(path, data)} />} />
-   : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel profileSkills={profileSkills.state} workspace={workspace} settings={settings} partial={partial} setPartial={setPartial} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => setConfiguring(false) : null} /></>}
+   : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel workspace={workspace} settings={settings} evaluation={evaluation} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => setConfiguring(false) : null} /></>}
 
   </div>
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}

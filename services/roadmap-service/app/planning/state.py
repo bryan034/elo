@@ -42,8 +42,8 @@ def known_zone(name):
 def saved_config(state,default_zone=None,periods=None):
     """Saved settings, or defaults in the browser's time zone when that hint names a real zone."""
     if state['config'] is not None:config=PlannerConfig.model_validate(state['config'])
-    elif default_zone and known_zone(default_zone):config=PlannerConfig(time_zone=default_zone,allow_overflow=True)
-    else:config=PlannerConfig(allow_overflow=True)
+    elif default_zone and known_zone(default_zone):config=PlannerConfig(time_zone=default_zone)
+    else:config=PlannerConfig()
     return with_periods(config,periods)
 def evaluation_current(source):
     """True only when Assessment explicitly reports the evaluation as current. A missing status is never current."""

@@ -1,7 +1,7 @@
 """Configure, generate, review and plan week by week through the HTTP API, with scripted model output."""
 import copy
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
@@ -486,7 +486,7 @@ def test_runway_is_shown_before_any_model_call_and_generation_is_gated():
     model=Scripted()
     with client_for(model) as client:
         state=read(client)
-        assert state['planner']['config']['allow_overflow'] is True
+        assert 'allow_overflow' not in state['planner']['config']
         assert state['planner']['config_saved'] is False and not state['planner']['runway']['can_generate']
         assert {i['code'] for i in state['planner']['runway']['issues']}>={'missing_target','no_budget'}
         response=client.post('/api/v1/roadmaps/planner/runway',headers=H,json={'config':settings()})
@@ -592,13 +592,15 @@ def test_chat_saves_a_recurring_blackout_and_the_runway_reflects_it():
     rule={'frequency':'weekly','start_date':'2030-01-09','weekdays':[2],'start_time':None,'end_time':None}
     model=Scripted(chats=[{'reply':'Wednesdays are blocked out.','settings':{'blackouts':[rule]}}])
     with client_for(model) as client:
-        state=configure(client,blackouts=[])
+        state=configure(client,blackouts=[],extra_time=True,weekly_minutes=10080)
         before=state['planner']['runway']['study']['usable_minutes']
+        wednesdays=lambda state:[w for w in state['planner']['runway']['windows'] if date.fromisoformat(w['date']).weekday()==2]
+        assert wednesdays(state)
         state=chat(client,state,'I can never study on Wednesdays.')
         assert state['operation']['status']=='succeeded',state['operation']
         saved=state['planner']['config']['blackouts']
         assert [(r['frequency'],r['weekdays'],r['interval']) for r in saved]==[('weekly',[2],1)]
-        assert state['planner']['runway']['study']['usable_minutes']<before
+        assert state['planner']['runway']['study']['usable_minutes']<before and wednesdays(state)==[]
 
 def test_chat_blackout_that_cannot_apply_changes_nothing_and_is_explained():
     rule={'frequency':'weekly','start_date':'2030-01-09','weekdays':[]}
@@ -610,7 +612,8 @@ def test_chat_blackout_that_cannot_apply_changes_nothing_and_is_explained():
         assert state['operation']['status']=='succeeded' and state['planner']['config']==before
         assert 'unchanged' in state['messages'][-1]['content']
 
-@pytest.mark.parametrize('extra',[{'buffer_percent':20},{'checkin_day':4},{'checkin_time':'18:00'},{'blackout_dates':['2030-02-01']},{'unknown_setting':True}])
+@pytest.mark.parametrize('extra',[{'buffer_percent':20},{'checkin_day':4},{'checkin_time':'18:00'},{'blackout_dates':['2030-02-01']},{'unknown_setting':True},
+    {'allow_overflow':True},{'overflow_start':'08:00'},{'overflow_end':'22:00'}])
 def test_new_settings_requests_reject_retired_or_unknown_fields(extra):
     with client_for(Scripted()) as client:
         before=read(client)

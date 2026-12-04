@@ -7,6 +7,7 @@ import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roa
 const api = vi.hoisted(() => vi.fn());
 const profile = vi.hoisted(() => ({account:{id:'owner'} as {id:string;account_type?:'free'|'premium'}, token:'synthetic'}));
 vi.mock('@/features/profile/profile-provider', () => ({useProfile: () => profile}));
+vi.mock('@/features/profile/planning-preferences', async original => ({...await original<typeof import('@/features/profile/planning-preferences')>(),deviceTimeZone:() => 'Asia/Singapore'}));
 vi.mock('@/lib/api/roadmap', () => ({roadmapApi:api, RoadmapError:class extends Error {status=409;}}));
 vi.mock('@/lib/api/assessment', async original => ({...await original<typeof import('@/lib/api/assessment')>(),assessmentApi:vi.fn(async path => path === '/context' ? {ready:true,model_available:true} : {version:0,stale:false,ready:true,result:null,operation:null,evaluation:{freshness:'current',processing:'idle',reasons:[]}})}));
 vi.mock('@/lib/api/workspace-summary', async original => ({...await original<typeof import('@/lib/api/workspace-summary')>(),loadSkills:vi.fn(async () => ({total:0,experiences:0,groups:[]}))}));
