@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode, Ref } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, type FormEvent, type ReactNode, type Ref } from 'react';
 import { PipAvatar, PipThinkingLabel } from './pip-chat';
 import '@/styles/side-chat.css';
 
@@ -19,13 +19,20 @@ export function SideChatThinking() {
  return <article className="adviser-message assistant adviser-thinking" role="status" aria-label="Pip is thinking"><PipAvatar /><div className="adviser-bubble"><PipThinkingLabel /></div></article>;
 }
 
-export function SideChatComposer({ id, label, value, onChange, onSend, canSend, placeholder, hint, disabled, maxLength = 4000, inputRef, before }: {
- id: string; label: string; value: string; onChange: (value: string) => void; onSend: () => void; canSend: boolean; placeholder: string; hint: string;
- disabled?: boolean; maxLength?: number; inputRef?: Ref<HTMLTextAreaElement>; before?: ReactNode;
+export function SideChatComposer({ id, label, value, onChange, onSend, canSend, disabled, maxLength = 4000, inputRef }: {
+ id: string; label: string; value: string; onChange: (value: string) => void; onSend: () => void; canSend: boolean;
+ disabled?: boolean; maxLength?: number; inputRef?: Ref<HTMLTextAreaElement>;
 }) {
+ const input = useRef<HTMLTextAreaElement>(null);
+ useImperativeHandle(inputRef, () => input.current!, []);
+ useLayoutEffect(() => {
+  const box = input.current;
+  if (!box) return;
+  box.style.height = 'auto';
+  box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+ }, [value]);
  return <form className="adviser-composer" onSubmit={(event: FormEvent) => { event.preventDefault(); if (canSend) onSend(); }}>
-  {before}
-  <label htmlFor={id} className="cv-visually-hidden">{label}</label><div className="adviser-compose-box"><div className="adviser-compose-row"><textarea ref={inputRef} id={id} rows={1} maxLength={maxLength} value={value} disabled={disabled} onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={placeholder} /><button type="submit" className="adviser-send" aria-label="Send message" disabled={!canSend}><span aria-hidden="true">↑</span></button></div>
-   <div className="adviser-compose-foot"><span className="small">{hint}</span> <span className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</span></div></div>
+  <label htmlFor={id} className="cv-visually-hidden">{label}</label><div className="adviser-compose-box"><div className="adviser-compose-row"><textarea ref={input} id={id} rows={1} maxLength={maxLength} value={value} disabled={disabled} onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="Ask Pip!" /><button type="submit" className="adviser-send" aria-label="Send message" disabled={!canSend}><span aria-hidden="true">↑</span></button></div>
+   <span className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</span></div>
  </form>;
 }

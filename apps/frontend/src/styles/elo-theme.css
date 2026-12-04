@@ -605,13 +605,10 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 .app .agent-compose-row textarea{ grid-column: 1 / -1; width: 100%; padding: 0; }
 .app .agent-compose-row button{ grid-column: 2; }
 .app .adviser-composer textarea{ padding: 16px 18px; border: 1px solid var(--line); border-radius: 24px; background: var(--white); }
-.app .cv-chat-composer-footer > button[type="submit"], .app .agent-compose-row > button, .app .adviser-composer .adviser-compose-foot > button.btn{ width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; flex: none; font-size: 0; display: inline-grid; place-items: center; }
+.app .cv-chat-composer-footer > button[type="submit"], .app .agent-compose-row > button{ width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; flex: none; font-size: 0; display: inline-grid; place-items: center; }
 .app .cv-chat-composer-footer > button[type="submit"] > span{ font-size: 22px; line-height: 1; }
-.app .agent-compose-row > button, .app .adviser-composer .adviser-compose-foot > button.btn{ font-size: 22px; line-height: 1; }
-.app .adviser-composer .adviser-compose-foot > button.btn::after{ content: "↑"; }
-.app .adviser-composer .adviser-compose-foot > button.btn{ font-size: 0; }
-.app .adviser-composer .adviser-compose-foot > button.btn::after{ font-size: 22px; }
-.app .cv-chat-composer-footer > button[type="submit"]:disabled, .app .agent-compose-row > button:disabled, .app .adviser-composer .adviser-compose-foot > button.btn:disabled{ background: #e5e7eb; border-color: #e5e7eb; color: #6b7280; }
+.app .agent-compose-row > button{ font-size: 22px; line-height: 1; }
+.app .cv-chat-composer-footer > button[type="submit"]:disabled, .app .agent-compose-row > button:disabled{ background: #e5e7eb; border-color: #e5e7eb; color: #6b7280; }
 
 .app .cv-workspace .cv-chat .cv-chat-composer{ max-width: none; margin: 0; padding: 16px 18px 12px; border: 1px solid var(--line); border-radius: 24px; background: var(--white); box-shadow: 0 1px 2px rgba(17, 24, 39, .04); }
 .app .cv-workspace .cv-chat .cv-chat-composer:focus-within{ border-color: rgb(71 85 105 / .5); box-shadow: 0 0 0 3px rgb(71 85 105 / .08); }
@@ -652,8 +649,8 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 @media (max-width: 820px) { .page.on.career-agent-page{ height: calc(100dvh - 76px); } }
 @media (max-width: 640px) { .app .career-agent-page .agent-compose-row{ padding: 4px 10px; } }
 
-.app .agent-compose-row > button, .app .adviser-composer .adviser-compose-foot > button.btn, .app .cv-chat-composer-footer > button[type="submit"], .app .cv-workspace .cv-chat .cv-chat-composer-footer > button.btn[type="submit"] { font-size: 0; line-height: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; padding: 0; }
-.app .agent-compose-row > button::after, .app .adviser-composer .adviser-compose-foot > button.btn::after, .app .cv-chat-composer-footer > button[type="submit"] > span, .app .cv-workspace .cv-chat .cv-chat-composer-footer > button.btn[type="submit"] > span{
+.app .agent-compose-row > button, .app .cv-chat-composer-footer > button[type="submit"], .app .cv-workspace .cv-chat .cv-chat-composer-footer > button.btn[type="submit"]{ font-size: 0; line-height: 0; display: inline-flex; align-items: center; justify-content: center; gap: 0; padding: 0; }
+.app .agent-compose-row > button::after, .app .cv-chat-composer-footer > button[type="submit"] > span, .app .cv-workspace .cv-chat .cv-chat-composer-footer > button.btn[type="submit"] > span{
   content: ""; display: block; flex: none; margin: 0; width: 20px; height: 20px; font-size: 0; background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5 12l7-7 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 19V5M5 12l7-7 7 7'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -668,8 +665,6 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 .app .cv-chat-composer-footer > button, .app .cv-workspace .cv-chat .cv-chat-composer-footer > button{ pointer-events: auto; margin-left: auto; }
 .app .adviser-composer .adviser-compose-box{ position: relative; }
 .app .adviser-composer textarea{ display: block; box-sizing: border-box; width: 100%; padding: 16px 18px 62px; resize: none; }
-.app .adviser-composer .adviser-compose-foot{ position: absolute; left: 18px; right: 10px; bottom: 10px; margin: 0; pointer-events: none; }
-.app .adviser-composer .adviser-compose-foot > button{ pointer-events: auto; }
 
 .app .cv-workspace.cv-review-screen .cv-chat .cv-chat-composer textarea { min-height: clamp(64px, 14dvh, var(--chat-input-min)); max-height: 30dvh; }
 
@@ -719,7 +714,7 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .ws-stop.is-done .ws-stop-node{ border-color: var(--on-fill); }
 :root[data-theme="dark"] :is(.cv-review-rail, .cv-item){ --flag-bg: #3a3118; }
 :root[data-theme="dark"] :is(.results-skill, .results-key, .results-tag){ --o-line: var(--haze-strong); }
-:root[data-theme="dark"] :is(.app .adviser-composer .adviser-compose-foot > button.btn, .cv-chat-composer-footer > button.btn[type="submit"]):disabled{ background: var(--cloud); border-color: var(--cloud); color: var(--slate); }
+:root[data-theme="dark"] :is(.cv-chat-composer-footer > button.btn[type="submit"]):disabled{ background: var(--cloud); border-color: var(--cloud); color: var(--slate); }
 :root[data-theme="dark"] .job-card-actions .btn.pri .small{ color: rgb(11 31 23 / .75); }
 :root[data-theme="dark"] .brand-logo{content:url('/brand/elo-logo-dark.svg')}
 :root[data-theme="dark"] .brand-symbol{content:url('/brand/elo-mark-dark.svg')}

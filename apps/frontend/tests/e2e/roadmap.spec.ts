@@ -159,6 +159,56 @@ test('moves and resizes the full-body Pip launcher and remembers it after reload
  await expect.poll(() => pip.locator('img').evaluate(img => img instanceof HTMLImageElement && new URL(img.currentSrc).hash)).toBe('');
 });
 
+test('moves Pip beside the open side chat and grows the message box up to five lines', async ({ page }) => {
+ await page.setViewportSize({ width: 1440, height: 900 });
+ await signIn(page);
+ const state = workspace();
+ await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/planner/runway') ? state.planner.runway : state }));
+ await page.route('**/api/v1/assessments/**', route => route.fulfill({ json: { version: 0, stale: false, ready: true, model_available: true, result: null, operation: null, issues: [], evaluation: { freshness: 'current', processing: 'idle', completeness: 'complete', evaluated_at: null, reasons: [] } } }));
+ await page.goto('/roadmap');
+ const pip = page.getByRole('button', { name: 'Open Pip' });
+ const chat = page.getByRole('region', { name: 'Chat with Pip' });
+ const close = chat.getByRole('button', { name: 'Close chat with Pip' });
+ await expect(close).toBeVisible();
+ await close.click();
+ const launcher = page.getByRole('button', { name: 'Chat with Pip' });
+ await expect(launcher).toBeVisible();
+ await expect.poll(async () => (await pip.boundingBox())?.x).toBeGreaterThan(1300);
+ const home = await pip.boundingBox();
+ if (!home) throw new Error('Pip launcher is missing');
+ await launcher.click();
+ const box = chat.getByRole('textbox');
+ await expect(box).toHaveAttribute('placeholder', 'Ask Pip!');
+ const edge = await chat.boundingBox();
+ if (!edge) throw new Error('Side chat is missing');
+ await expect.poll(async () => { const at = await pip.boundingBox(); return at ? Math.round(at.x + at.width) : 0; }).toBe(Math.round(edge.x - 12));
+ expect((await pip.boundingBox())?.y).toBeCloseTo(home.y, 0);
+
+ const oneLine = (await box.boundingBox())?.height ?? 0;
+ await box.fill('one\ntwo\nthree');
+ const threeLines = (await box.boundingBox())?.height ?? 0;
+ expect(threeLines).toBeGreaterThan(oneLine);
+ await box.fill('1\n2\n3\n4\n5\n6\n7\n8');
+ const capped = (await box.boundingBox())?.height ?? 0;
+ expect(capped).toBeGreaterThan(threeLines);
+ expect(await box.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+ await box.fill('1\n2\n3\n4\n5\n6\n7\n8\n9\n10');
+ expect((await box.boundingBox())?.height).toBeCloseTo(capped, 0);
+ await box.fill('');
+ expect((await box.boundingBox())?.height).toBeCloseTo(oneLine, 0);
+
+ const start = await pip.boundingBox();
+ if (!start) throw new Error('Pip launcher is missing');
+ await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+ await page.mouse.down();
+ await page.mouse.move(start.x + start.width / 2 + 200, start.y + start.height / 2 - 150, { steps: 8 });
+ await page.mouse.up();
+ await expect.poll(async () => (await pip.boundingBox())?.x ?? 0).toBeGreaterThan(edge.x);
+
+ await close.click();
+ await expect.poll(async () => { const at = await pip.boundingBox(); return at ? [Math.round(at.x), Math.round(at.y)] : []; }).toEqual([Math.round(home.x), Math.round(home.y)]);
+});
+
 test('keeps a roadmap for the previous goal visible and read-only', async ({ page }) => {
  await signIn(page);
  const plan = roadmap();
