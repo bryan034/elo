@@ -86,7 +86,7 @@ export function ExperienceList({ id, title, eyebrow, rows, initialFilter = 'all'
 }) {
  const [filter, setFilter] = useState<ExperienceFilter>(initialFilter);
  const counts = filters.map(option => ({ ...option, count: rows.filter(row => row.kind === option.kind).length })).filter(option => option.count > 0);
- const active = filter === 'all' || counts.some(option => option.kind === filter) ? filter : 'all';
+ const active = filter === 'all' || counts.some(option => option.kind === filter) ? filter : counts[0]?.kind ?? 'all';
  const shown = active === 'all' ? rows : rows.filter(row => row.kind === active);
  return <section className="ws-panel" id={id} aria-labelledby={`${id}-title`}>
   {eyebrow && <p className="ws-section-eyebrow">{eyebrow}</p>}
@@ -123,5 +123,5 @@ export function ExperienceEvidence({ cv, profile, goalSkills, outcomes, note }: 
  ];
  const canonicalOf = (name: string) => cv?.skills.find(skill => skill.name === name)?.canonical_skill_id ?? null;
  const relevant = (name: string) => Boolean(goalSkills?.some(item => linkedProfileSkills(item, item.item_id ? outcomes[item.item_id] : undefined, [{ name, canonicalId: canonicalOf(name) }]).length));
- return <ExperienceList id="your-experience" eyebrow="03 · Evidence" title="Experience behind your skills" rows={rows} tagClass={tag => relevant(tag) ? 'is-goal' : undefined} note={note}/>;
+ return <ExperienceList id="your-experience" initialFilter="work" eyebrow="03 · Evidence" title="Experience behind your skills" rows={rows} tagClass={tag => relevant(tag) ? 'is-goal' : undefined} note={note}/>;
 }

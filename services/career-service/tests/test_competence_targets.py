@@ -209,3 +209,16 @@ def test_an_unchanged_skill_saved_without_a_target_is_rated_on_save():
     unrated = before.model_copy(update={'skills': [before.skills[0].model_copy(update={'competence_target': None})]})
     after = prepare(unrated, unrated, map_skills=False)
     assert after.skills[0].competence_target is not None and after.skills[0].competence_target.level == 8
+
+
+def test_judged_importance_survives_saving_and_weighs_like_required_with_its_own_reason():
+    from app.domain.review import prepare
+    judged = skill('Statistics', origin='generated_guidance', priority_origin='generated_guidance')
+    saved = prepare(goal(skills=[skill(evidence='Python required', priority_evidence='Python required'), judged]), extracted=True, map_skills=False)
+    stated, inferred = saved.skills
+    assert (stated.priority_origin, inferred.priority_origin, inferred.priority) == ('employer', 'generated_guidance', 'required')
+    assert stated.competence_target.level == inferred.competence_target.level == 8
+    assert 'judged important for the role' in inferred.competence_target.explanation
+    assert 'required by the employer' not in inferred.competence_target.explanation
+    resaved = prepare(saved, saved, map_skills=False)
+    assert (resaved.skills[1].priority, resaved.skills[1].priority_origin) == ('required', 'generated_guidance')

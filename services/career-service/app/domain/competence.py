@@ -26,6 +26,7 @@ EXPERIENCE_WEIGHT = ((37, 3), (12, 2), (0, 1))
 ENTRY_BASE = 5
 PRIORITY_WEIGHT = {'required': (3, 'required by the employer'), 'preferred': (2, 'preferred by the employer')}
 ABOVE_ENTRY_PRIORITY_WEIGHT = {'required': (2, 'required by the employer'), 'preferred': (1, 'preferred by the employer')}
+JUDGED_PRIORITY_REASON = 'judged important for the role'
 DEFAULT_TIER = 'supporting'
 CENTRALITY_WEIGHT = {'core': (3, 'core to the role'), 'supporting': (1, 'a supporting skill'), 'peripheral': (0, None)}
 RESEARCH_WEIGHT = (1, 'discussed in public research')
@@ -93,6 +94,7 @@ def weighted_level(skill, goal=None, categories=None, tier=DEFAULT_TIER):
     months=getattr(skill,'required_experience_months',None)
     if months is not None: add(next(w for m,w in EXPERIENCE_WEIGHT if months>=m), f'{months} months’ experience asked')
     priority=(PRIORITY_WEIGHT if base<=ENTRY_BASE else ABOVE_ENTRY_PRIORITY_WEIGHT).get(skill.priority)
+    if priority and getattr(skill,'priority_origin',None)=='generated_guidance': priority=(priority[0],JUDGED_PRIORITY_REASON)
     add(*priority or CENTRALITY_WEIGHT[tier])
     if finding_sources(skill.name, categories): add(*RESEARCH_WEIGHT)
     return max(MIN_LEVEL, min(MAX_LEVEL, level)),reasons

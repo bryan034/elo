@@ -36,7 +36,7 @@ def profile(req):
 def test_invalid_extraction_classification_is_rejected(defect):
     skill={**SKILL}
     if defect=='declaration':skill.update(origin='user_declaration',evidence='Add SQL')
-    if defect=='guidance_priority':skill.update(origin='generated_guidance',priority='required',evidence=None)
+    if defect=='guidance_priority':skill.update(origin='generated_guidance',priority='preferred',evidence=None)
     with pytest.raises(AIError,match='invalid_output'):
         extracted({**CONTEXT,'skills':[skill,skill] if defect=='duplicate' else [skill]})
 
@@ -48,6 +48,32 @@ def test_semantic_extraction_accepts_supporting_summaries_and_optional_evidence(
          'context':'Inferred from the reporting responsibilities; verify the expected depth.','evidence':None}]})
     assert result.skills[0].evidence=='Ability to query relational data with SQL.'
     assert result.skills[2].origin=='generated_guidance'
+
+
+def skill(name,priority='unspecified',origin='employer',**extra):
+    return {'name':name,'category':'Technical','priority':priority,'origin':origin,'evidence':None if origin=='generated_guidance' else f'Uses {name}.',**extra}
+
+
+def test_judged_importance_marks_unstated_skills_important_and_keeps_stated_ones():
+    result=extracted({**CONTEXT,'skills':[SKILL,skill('Python',priority_origin='generated_guidance',priority='required'),
+        skill('Statistics','required','generated_guidance',priority_origin='generated_guidance'),skill('Excel')]})
+    by_name={item.name:item for item in result.skills}
+    assert (by_name['SQL'].priority,by_name['SQL'].priority_origin,by_name['SQL'].priority_evidence)==('required',None,'SQL required')
+    assert [(by_name[n].priority,by_name[n].priority_origin,by_name[n].priority_evidence) for n in ('Python','Statistics')]==[('required','generated_guidance',None)]*2
+    assert (by_name['Excel'].priority,by_name['Excel'].priority_origin)==('unspecified',None)
+
+
+def test_too_few_important_skills_promotes_the_first_unrated_skills_as_judged():
+    result=extracted({**CONTEXT,'skills':[skill('Python'),SKILL,skill('Excel'),skill('Tableau','suggested','generated_guidance'),skill('R')]})
+    assert [(item.name,item.priority,item.priority_origin) for item in result.skills]==[
+        ('Python','required','generated_guidance'),('SQL','required',None),('Excel','required','generated_guidance'),
+        ('Tableau','suggested',None),('R','unspecified',None)]
+
+
+def test_judged_importance_never_downgrades_or_rewrites_stated_importance():
+    stated=[{**SKILL,'name':name,'evidence':f'{name} required'} for name in ('SQL','Python','Excel')]
+    result=extracted({**CONTEXT,'skills':[*stated,skill('R')]})
+    assert [(item.priority,item.priority_origin) for item in result.skills]==[('required',None)]*3+[('unspecified',None)]
 
 
 def test_extraction_retains_job_fields_conditions_and_real_url():

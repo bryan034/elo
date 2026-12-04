@@ -22,6 +22,8 @@ class ExtractedSkill(Contract):
     category: Text
     priority: Priority
     priority_evidence: Evidence | None = None
+    priority_origin: Literal['employer', 'generated_guidance'] | None = Field(default=None,
+        description='generated_guidance when you judged this skill important for the role because the source does not state its importance.')
     origin: Literal['employer', 'generated_guidance', 'user_declaration']
     group_id: Text | None = None
     group_operator: Literal['all', 'any'] = 'all'

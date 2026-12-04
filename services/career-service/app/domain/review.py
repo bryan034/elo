@@ -51,8 +51,8 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
                 if item.get('skill_id'): mapped_ids.add(item['skill_id'])
                 if item['origin'] == 'employer' and item['priority'] == 'suggested':
                     raise GoalError('Label inferred skills as suggested guidance.', 422)
-                if item['origin'] == 'generated_guidance' and (item['priority'] != 'suggested' or item['evidence'] is not None):
-                    raise GoalError('Guidance must be suggested and cannot claim employer evidence.', 422)
+                if item['origin'] == 'generated_guidance' and (item['priority'] not in ('suggested', 'required') or item['evidence'] is not None):
+                    raise GoalError('Guidance must be suggested or judged important and cannot claim employer evidence.', 422)
             elif item['origin'] == 'generated_guidance' and item['priority'] != 'suggested':
                 raise GoalError('Exploration guidance is not an employer condition.', 422)
             if item['origin']=='market_research' and not extracted:
@@ -63,9 +63,10 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
             original = {k: v for k, v in old.get(item[key], {}).items() if k != 'correction'}
             prior = old.get(item[key], {})
             priority_changed = bool(previous) and (not prior or any(item.get(f) != prior.get(f) for f in ('priority','priority_evidence')))
-            item['priority_origin'] = 'user_declaration' if priority_changed else prior.get('priority_origin') if prior else item['origin']
-            if item['priority_origin'] == 'generated_guidance' and item['priority'] != 'suggested':
-                raise GoalError('AI planning importance must stay advisory.', 422)
+            judged = extracted and kind == 'skills' and item.get('priority_origin') == 'generated_guidance'
+            item['priority_origin'] = 'user_declaration' if priority_changed else prior.get('priority_origin') if prior else 'generated_guidance' if judged else item['origin']
+            if item['priority_origin'] == 'generated_guidance' and item['priority'] not in ('suggested', 'required' if kind == 'skills' else 'suggested'):
+                raise GoalError('AI planning importance can only mark a skill as suggested or important.', 422)
             item['correction'] = 'extracted' if extracted else old.get(item[key], {}).get('correction', 'user') if comparable == original else 'user'
     result=JDExtraction.model_validate(data)
     role_same=previous is not None and all(getattr(previous,key)==getattr(result,key) for key in ('role','seniority_level','employment_type'))
