@@ -60,6 +60,13 @@ class SkillJudgement(Contract):
     requirement_refs:list[str]=Field(default_factory=list,max_length=10)
 class SkillBatch(Contract):
     skills:list[SkillJudgement]=Field(min_length=1,max_length=15)
+class SkillLink(Contract):
+    """How one already-judged profile skill relates to the goal. Never changes its level."""
+    skill_key:str
+    relevance:Relevance
+    requirement_refs:list[str]=Field(default_factory=list,max_length=10)
+class SkillRelevanceBatch(Contract):
+    skills:list[SkillLink]=Field(min_length=1,max_length=15)
 class NextStep(Contract):
     """What reaching the next whole level expects the person to understand."""
     level:int

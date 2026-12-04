@@ -14,7 +14,8 @@ import type { CvDetail, CvSummary, Declarations, SkillsProfile } from './types';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
-import { ReviewComplete, ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
+import { awaitingEvaluation, ReviewComplete, ReviewFinishing, SkillsEvaluating, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
+import { friendlyOperationError } from '@/lib/errors';
 
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
 const readable = (value: string) => value.replaceAll('_', ' ');
@@ -81,6 +82,9 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
   <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
+ if (awaitingEvaluation(comparison)) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Pip is checking your skills against {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p></div></header>
+  <SkillsEvaluating stage={comparison.current?.evaluation?.processing === 'evaluating' ? comparison.current.operation?.stage : null} waitingForResearch={!!comparison.context?.research_pending}/></div>;
+ const evaluationFailed = comparison.current?.evaluation?.processing === 'failed';
  const saveDraft = profile?.status === 'draft';
  const goal = goalSection.state.status === 'ready' ? goalSection.state.data.goal : null;
  const goalSkills = goal ? activeGoalSkills(goal.skills) : null;
@@ -99,6 +103,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   </div>
   <PageFlow current="/cv">Your skills are measured against your Career Goal. Anything below its target becomes a task in your Roadmap, and finishing tasks raises your levels here.</PageFlow>
   {error && <div role="alert" className="ws-error"><p>{error}</p><button type="button" className="ws-mini" onClick={retry}>Retry skills profile</button></div>}
+  {evaluationFailed && <div role="alert" className="ws-error"><p>{friendlyOperationError(comparison.current?.operation?.error, 'Pip couldn’t finish evaluating your skills.')}</p><button type="button" className="ws-mini" disabled={comparison.busy || !!comparison.current?.operation?.retry_after} onClick={() => void comparison.compare()}>{comparison.busy ? 'Starting evaluation…' : 'Evaluate again'}</button></div>}
   {skillSection.state.status === 'error' && <div role="alert" className="ws-error"><p>{skillSection.state.message}</p><button type="button" className="ws-mini" onClick={skillSection.retry}>Retry skills</button></div>}
   {!!skillList?.unavailable?.length && <div role="alert" className="ws-error"><p>Some skill sources are temporarily unavailable.</p><button type="button" className="ws-mini" onClick={skillSection.retry}>Retry skills</button></div>}
   {pending && <p role="status" className="ws-sub">Finish or cancel the pending conversation updates before saving your profile. You can review your current saved draft below.</p>}

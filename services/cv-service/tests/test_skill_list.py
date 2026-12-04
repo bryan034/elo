@@ -64,3 +64,13 @@ def test_route_merges_the_active_cv_with_manual_capabilities_and_reports_missing
     assert client.get('/api/v1/cv/skills', params={'cv_id': cv['id']}).status_code == 404
     transport.revoked = True
     assert client.get('/api/v1/cv/skills').status_code == 401
+
+
+def test_declarations_attached_to_another_cv_are_left_out():
+    def declared(identifier, attached):
+        return {'id': identifier, 'name': identifier.title(), 'canonical_skill_id': None, 'description': 'Synthetic.',
+                'contributions': [], 'attached_to': attached and {'cv_id': attached, 'item_id': 'i1', 'cv_version': 1}}
+    manual = {'version': 1, 'declarations': [declared('standalone', None), declared('active', 'cv-a'), declared('older', 'cv-b')]}
+    names = {skill['name'] for skill in skill_list(None, None, manual, [], 'cv-a')['skills']}
+    assert names == {'Standalone', 'Active'}
+    assert {skill['name'] for skill in skill_list(None, None, manual, [])['skills']} == {'Standalone'}

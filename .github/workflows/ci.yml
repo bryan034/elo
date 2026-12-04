@@ -299,7 +299,16 @@ jobs:
             echo "COMPOSE_PROFILES=mailpit" >> "$GITHUB_ENV"
             echo "MAILPIT_BASE_URL=http://127.0.0.1:8026" >> "$GITHUB_ENV"
           fi
-          docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml up --build -d
+          compose=(docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml)
+          if ! "${compose[@]}" up --wait --wait-timeout 120 mongodb; then
+            mongo_id=$("${compose[@]}" ps --all --quiet mongodb)
+            if [[ -z "$mongo_id" || "$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}}' "$mongo_id")" != 'exited 48' ]]; then
+              exit 1
+            fi
+            echo "::warning::MongoDB exited with a bind error during startup. Retrying once."
+            "${compose[@]}" up --wait --wait-timeout 120 mongodb
+          fi
+          "${compose[@]}" up --build -d
       - name: Wait for the gateway and API
         run: curl --fail --silent --show-error --retry 20 --retry-delay 2 --retry-all-errors http://localhost:8081/api/v1/profile/auth-config
       - run: npx playwright test --config playwright.integration.config.ts --shard "$PLAYWRIGHT_SHARD"

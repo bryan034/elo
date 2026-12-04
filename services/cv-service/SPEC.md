@@ -208,7 +208,7 @@ The per-account concurrency setting is `CV_MODEL_CONCURRENT_PER_OWNER` (1, accep
 
 ## Separate Assessment consumer — 30 October 2026
 
-The additive `/{id}/assessment-input` export applies the selected-source/version/declarations guard from capability-input and rejects unfinished interpretation. Assessment separately binds the full Career target and revalidates all sources. This differs from the explicitly confirmed-target analysis-input envelope used by earlier consumers; it does not acknowledge a target for clarification or write any capability facts. Public skills resolve `canonical_skill_id`/`skill_registry_version` through the shared bundled package while retaining their original name-based skill keys and source histories.
+The additive `/{id}/assessment-input` export applies the selected-source/version/declarations guard from capability-input and rejects unfinished interpretation. It returns only standalone declarations and declarations attached to that CV (with their links); declarations attached to another CV are left out. `GET /skills` applies the same rule for the listed CV. Assessment separately binds the full Career target and revalidates all sources. This differs from the explicitly confirmed-target analysis-input envelope used by earlier consumers; it does not acknowledge a target for clarification or write any capability facts. Public skills resolve `canonical_skill_id`/`skill_registry_version` through the shared bundled package while retaining their original name-based skill keys and source histories.
 
 ## Distinct extraction facts
 

@@ -137,19 +137,20 @@ def test_provider_failure_while_judging_resumes_without_repeating_requirement_co
 def test_large_profiles_are_judged_in_bounded_batches_and_checkpointed():
     evidence = {f'declaration:{i}': {'kind': 'user_declaration', 'name': f'Synthetic skill {i}', 'text': 'Used it.', 'attribution': 'personal'} for i in range(20)}
     snapshot = {'evidence': evidence, 'goal': {'role': 'Developer', 'target_type': 'career_exploration'}, 'requirements': []}
-    model = Interpreter();done = [];saves = []
+    model = Interpreter();progress = {};saves = []
 
-    async def save():
-        saves.append(len(done))
+    async def save(stage):
+        saves.append(stage)
 
-    profile = asyncio.run(evaluate_skills(model, snapshot, [], done, save))
-    assert model.skill_calls == 2 and saves == [1, 2] and len(profile['skills']) == 20
+    profile = asyncio.run(evaluate_skills(model, snapshot, [], progress, save))
+    assert model.skill_calls == 2 and saves == ['skills_1', 'skills_2'] and len(profile['skills']) == 20
+    assert len(progress['skill_batches']) == 2 and progress['link_batches'] == []
     assert profile['status'] == 'evaluated'
 
 
 def test_a_profile_without_skills_is_empty_without_a_model_call():
     model = Interpreter()
-    profile = asyncio.run(evaluate_skills(model, {'evidence': {}, 'goal': {}, 'requirements': []}, [], [], None))
+    profile = asyncio.run(evaluate_skills(model, {'evidence': {}, 'goal': {}, 'requirements': []}, [], {}, None))
     assert profile == {'status': 'empty', 'rubric_version': 'evidence-role-v6', 'skills': []} and model.skill_calls == 0
 
 

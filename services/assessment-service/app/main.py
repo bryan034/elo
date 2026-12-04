@@ -9,11 +9,14 @@ from app.schemas import Generate, Result, Context, Current, DashboardSource, Req
 from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence, ASSESSMENT_CONTEXT_BYTES
-from app.skills import evaluate_skills, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
+from app.skills import evaluate_skills, reuse_plan, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.freshness import evaluation_status
 from app.dev_sample import respond as sample_answers
+
+def review_required():
+    return Problem('Finish reviewing your selected CV before evaluating your skills.',409,'cv_review_required')
 
 async def judge_requirements(model,requirements,evidence):
     """Compare one batch of at most eight requirements with the evidence, repairing rejected output once."""
@@ -61,6 +64,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     async def worker(row,account):
         snapshot=await capture(app.state.upstream,account)
         if not snapshot['ready']:raise Problem('Complete the selected CV and Career goal before assessment.',409,'inputs_missing')
+        if snapshot['cv_reviewed'] is False:raise review_required()
         if snapshot['research_coverage'] not in ('available','no_findings') and not row['pending']['body']['allow_partial']:
             raise Problem('Interview research is unavailable, incomplete or stale. Retry research or choose a labelled target-only analysis.',409,'research_partial')
         previous = evaluation_status(row, snapshot)
@@ -86,12 +90,14 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             row['pending']['checkpoint']['outcomes']=outcomes
             row['pending']['stage']='assessed_'+str(len(outcomes))
             await thread(app.state.store.checkpoint,account['id'],row)
-        judged=row['pending']['checkpoint'].setdefault('skill_batches',[])
-        async def save_skills():
-            row['pending']['checkpoint']['skill_batches']=judged
-            row['pending']['stage']='skills_'+str(len(judged))
+        progress=row['pending']['checkpoint']
+        if 'skill_plan' not in progress:
+            progress['skill_plan']=reuse_plan(snapshot,None if progress.get('skill_batches') else row.get('result'))
+        async def save_skills(stage):
+            row['pending']['checkpoint']=progress
+            row['pending']['stage']=stage
             await thread(app.state.store.checkpoint,account['id'],row)
-        skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,judged,save_skills)
+        skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,progress,save_skills)
         link_profile(outcomes,skill_profile)
         group_results,priorities=summarize(outcomes)
         current_account=await app.state.upstream.account(account['token'])
@@ -170,6 +176,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
 
     @app.post('/api/v1/assessments',status_code=202)
     async def generate(body:Generate,account=Depends(authenticated)):
+        if (await capture(app.state.upstream,account)).get('cv_reviewed') is False:raise review_required()
         row=await thread(begin,app.state.store,account['id'],body,'assessment')
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         return {'version':row['version'],'operation':operation_view(row)}

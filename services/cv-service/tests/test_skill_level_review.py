@@ -1,23 +1,14 @@
 """Review-time skill levels: rated by the model per skill, including skipped topics, from conclusive evidence."""
 import asyncio
-import time
 import pytest
 from elo_shared.competence_scale import SCALE_VERSION
 from app.conversation import interview
 from app.domain.service import detail
 from app.domain.skill_levels import apply_skill_level_reviews, coverage, pending_sources, ratable, rating_failure, rating_ready, review_source, validate_level_review
+from tests.conftest import stored_when
 from tests.test_cv_interview import send, start_two_topics
 
 METADATA = {'provider': 'synthetic', 'model': 'fixture', 'prompt_version': 'cv-skill-levels-1', 'schema_version': '1'}
-
-
-def stored_when(app, cv, ready):
-    """Wait for rating and the reviewed mark, which run after the chat reply is saved."""
-    deadline = time.monotonic() + 5
-    while True:
-        stored = app.state.conversations.cv.get('owner-a', cv['id'])
-        if ready(stored) or time.monotonic() > deadline: return stored
-        time.sleep(.01)
 
 
 def item(**changes):

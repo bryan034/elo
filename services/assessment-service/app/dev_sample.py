@@ -2,7 +2,7 @@
 from elo_shared.skill_groups import skill_group
 from elo_shared.skills import normalize
 from app.competence import usable_records
-from app.schemas import SkillBatch
+from app.schemas import SkillBatch, SkillRelevanceBatch
 
 NOT_PERSONAL = ('team', 'observed', 'denied', 'unknown')
 
@@ -43,8 +43,12 @@ def _outcome(requirement, evidence):
             'demonstrated_level': None, 'required_level': target if job_skill else None, 'score_explanation': None}
 
 
+def _linked(skill, requirements):
+    return [r['ref'] for r in requirements if _same_skill({'name': skill['name'], 'canonical_skill_id': skill.get('canonical_skill_id')}, r)]
+
+
 def _skill(skill, requirements):
-    linked = [r['ref'] for r in requirements if _same_skill({'name': skill['name'], 'canonical_skill_id': skill.get('canonical_skill_id')}, r)]
+    linked = _linked(skill, requirements)
     usable = [source['ref'] for source in skill['sources']
               if usable_records([source]) and (':claim:' in source['ref'] or source['ref'].startswith('declaration:'))]
     return {'skill_key': skill['key'], 'category': skill_group(skill['name']), 'relevance': 'high' if linked else 'medium',
@@ -57,4 +61,8 @@ def respond(schema, context):
     if schema is SkillBatch:
         requirements = context['goal']['requirements']
         return {'skills': [_skill(skill, requirements) for skill in context['skills']]}
+    if schema is SkillRelevanceBatch:
+        requirements = context['goal']['requirements']
+        return {'skills': [{'skill_key': skill['key'], 'relevance': 'high' if _linked(skill, requirements) else 'medium',
+                            'requirement_refs': _linked(skill, requirements)} for skill in context['skills']]}
     return {'outcomes': [_outcome(requirement, context['evidence']) for requirement in context['requirements']]}

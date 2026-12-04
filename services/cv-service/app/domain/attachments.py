@@ -9,6 +9,11 @@ def source_fingerprint(item):
     return digest({key: item.get(key) for key in fields})
 
 
+def for_cv(declarations, cv_id):
+    """Standalone declarations and those attached to `cv_id`; declarations attached to another CV are left out."""
+    return [d for d in declarations if not d.get('attached_to') or d['attached_to']['cv_id'] == cv_id]
+
+
 def assess_links(repository, owner, declarations, selected_cv_id):
     documents = {}
     links = []

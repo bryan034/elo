@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem, Upstream, Model, begin
 from elo_shared.skills import resolve
 from app.domain import aggregate, validate_batch
-from app.schemas import Batch, Generate, SkillBatch
+from app.schemas import Batch, Generate, SkillBatch, SkillRelevanceBatch
 from app.main import create_app
 from app.inputs import capture
 
@@ -16,7 +16,7 @@ OWNER='11111111-1111-4111-8111-111111111111'
 H={'Authorization':'Bearer synthetic'}
 class Sources:
     def __init__(self):
-        self.owner=OWNER
+        self.owner=OWNER;self.reviewed=True
         self.goal={'_id':'012345678901234567890123','version':1,'role':'Developer','target_type':'specific_job','job_dates':[],
             'skills':[{'item_id':'req1','name':'Python','category':'Technical','priority':'required','origin':'employer','evidence':'Python required','group_operator':'all'}],'non_skill_requirements':[]}
         evidence=[{'id':'e1','excerpt':'I used Python in my project. I have not used SQL.','location':'answer'}]
@@ -29,18 +29,25 @@ class Sources:
         if path=='/api/v1/cv':return {'selection':{'cv_id':'cv1','version':1}}
         if path=='/api/v1/profile/capabilities':return {'version':0,'declarations':[]}
         if path.endswith('/assessment-input'):return copy.deepcopy(self.source)
-        return {'id':'cv1','version':self.source['cv_version'],'status':'ready','file_name':'synthetic.docx'}
+        return {'id':'cv1','version':self.source['cv_version'],'status':'ready','file_name':'synthetic.docx',
+            'effective_version':self.source['effective_version'],'profile_reviewed_effective_version':self.source['effective_version'] if self.reviewed else None}
 def judge(context):
     """A deterministic per-skill judgement citing each skill's first source."""
     return SkillBatch(skills=[{'skill_key':skill['key'],'category':'Technical coding','subcategory':'Languages','relevance':'high',
         'competence_score':6,'required_score':7,'explanation':'Used independently in a project.','evidence_refs':[skill['sources'][0]['ref']],
         'requirement_refs':[r['ref'] for r in context['goal']['requirements']][:1]} for skill in context['skills']])
+def link(context):
+    """A deterministic goal link tying each kept skill to the first goal requirement."""
+    return SkillRelevanceBatch(skills=[{'skill_key':skill['key'],'relevance':'medium',
+        'requirement_refs':[r['ref'] for r in context['goal']['requirements']][:1]} for skill in context['skills']])
 class Interpreter:
     configured=True
-    def __init__(self,sources=None):self.calls=0;self.skill_calls=0;self.sources=sources
+    def __init__(self,sources=None):self.calls=0;self.skill_calls=0;self.link_calls=0;self.sources=sources
     async def generate(self,schema,instructions,context):
         if schema is SkillBatch:
             self.skill_calls+=1;return judge(context)
+        if schema is SkillRelevanceBatch:
+            self.link_calls+=1;return link(context)
         self.calls+=1
         if self.sources:self.sources.source['cv_version']+=1
         return Batch(outcomes=[{'requirement_ref':r['ref'],'components':[{'dimension':'capability','status':'supported','explanation':'Declared personal project use.','evidence_refs':['cv:item1:claim:0']}],
@@ -368,7 +375,8 @@ def test_manual_only_snapshot_uses_published_declarations_and_tracks_revision():
         revision=2
         async def read(self,service,path,token,params=None):
             if path=='/api/v1/cv':return {'selection':{'cv_id':None,'version':3}}
-            if path=='/api/v1/profile/capabilities':return {'version':self.revision,'declarations':[{'id':'manual1','name':'Python','description':'I used Python myself.','contributions':[]}]}
+            if path=='/api/v1/profile/capabilities':return {'version':self.revision,'declarations':[{'id':'manual1','name':'Python','description':'I used Python myself.','contributions':[]},
+                {'id':'older1','name':'Excel','description':'Added while reviewing an older CV.','contributions':[],'attached_to':{'cv_id':'older-cv','item_id':'i1','cv_version':1}}]}
             if service=='cv':raise AssertionError('Manual-only comparison must not read a CV')
             return await super().read(service,path,token,params)
     source=ManualSources()
@@ -378,6 +386,7 @@ def test_manual_only_snapshot_uses_published_declarations_and_tracks_revision():
     assert snapshot['inputs']['source_mode']=='profile_only'
     assert snapshot['inputs']['cv_id'] is None
     assert snapshot['evidence']['declaration:manual1']['attribution']=='personal'
+    assert 'declaration:older1' not in snapshot['evidence']
     source.revision+=1
     assert asyncio.run(capture(source,account))['input_hash']!=snapshot['input_hash']
 

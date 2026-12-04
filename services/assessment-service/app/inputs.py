@@ -28,7 +28,8 @@ async def capture(upstream,account):
     selection=listing.get('selection') or {}; cv_id=selection.get('cv_id')
     issues=[]
     if not career.get('ready'):issues.append({'source':'career','message':career.get('reason') or 'Extract and review a Career goal first.','href':'/career-goal'})
-    if not cv_id and not manual.get('declarations'): issues.append({'source':'cv','message':'Upload, extract and select a CV before planning.','href':'/cv'})
+    standalone=[d for d in manual.get('declarations') or [] if not d.get('attached_to')]
+    if not cv_id and not standalone: issues.append({'source':'cv','message':'Upload, extract and select a CV before planning.','href':'/cv'})
     if issues:return {'ready':False,'issues':issues,'goal':career.get('goal'),'cv':None}
     if cv_id:
         cv=await upstream.read('cv','/api/v1/cv/'+cv_id,token)
@@ -38,7 +39,7 @@ async def capture(upstream,account):
             'expected_declarations_version':manual['version']})
     else:
         cv=None
-        source={'items':[], 'declarations':manual['declarations'], 'cv_version':None,
+        source={'items':[], 'declarations':standalone, 'cv_version':None,
                 'extraction_version':None,'effective_version':None,'selection_version':selection['version'],
                 'declarations_version':manual['version']}
     goal=career['goal']; research=career.get('research')

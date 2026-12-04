@@ -28,3 +28,5 @@ See the [Assessment specification](../../../../../services/assessment-service/SP
 and [published contract](../../../../../contracts/api/assessment.yaml).
 
 `EvaluationStatusPanel` shows server-derived freshness, processing, completeness, evaluation date and change reasons on Roadmap. Roadmap offers explicit evaluation commands; reads only restore already-pending work. A source-check failure hides current skill markings and displays Unable to verify.
+
+Skills Profile shows skill levels only when the active CV's evaluation is current. While `processing` is `evaluating`, or while an evaluation is due and can start, it shows a Pip loading page instead (see [cv-ingestion](../cv-ingestion/README.md)).

@@ -14,7 +14,7 @@ from app.clarification.service import answer, prepare, envelope, context_identit
 from app.domain import reconciliation
 from app.schemas.reconciliation import ReconcileMutation, ReconciliationView, CompareSourceMutation
 from app.schemas.handoff import AnalysisInput, SourceSnapshot, DeclarationLinks
-from app.domain.attachments import assess_links
+from app.domain.attachments import assess_links, for_cv
 from app.domain.skill_list import skill_list
 from app.schemas.skill_list import SkillList
 from app.conversation.intake import read_profile
@@ -93,7 +93,7 @@ async def skills(request: Request, cv_id: str | None = Query(default=None, max_l
         if exc.status_code == 401: raise
         manual = None
         unavailable.append('declarations')
-    return skill_list(cv, profile, manual, unavailable)
+    return skill_list(cv, profile, manual, unavailable, cv_id)
 
 
 @router.post('/uploads', status_code=202, response_model=CvDetail,
@@ -303,4 +303,6 @@ async def assessment_source(cv_id:str,request:Request,expected_version:int=Query
     if any(q.get('interpretation_status') in {'pending','failed'} and not q.get('reconciliation_required') for q in document['clarifications']):
         raise Conflict('A saved explanation still needs interpretation. Retry it before assessment.')
     if document['version']!=expected_version: raise Conflict('The selected CV changed during assembly. Refresh and retry.')
-    return snapshot
+    kept={d['id'] for d in for_cv(snapshot['declarations'],cv_id)}
+    return {**snapshot,'declarations':[d for d in snapshot['declarations'] if d['id'] in kept],
+        'declaration_links':[link for link in snapshot['declaration_links'] if link['declaration_id'] in kept]}
