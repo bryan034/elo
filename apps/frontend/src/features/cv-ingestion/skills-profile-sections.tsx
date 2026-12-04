@@ -69,37 +69,28 @@ const filters = [
  { kind: 'project', label: 'Projects' },
  { kind: 'education', label: 'Education' },
 ] as const;
-type Filter = typeof filters[number]['kind'] | 'all';
-type Kind = Filter | 'interest';
+export type ExperienceFilter = typeof filters[number]['kind'] | 'all';
+type Kind = ExperienceFilter | 'interest';
 const kindLabel: Record<string, string> = { experience: 'Work', work: 'Work', project: 'Project', education: 'Education', interest: 'Interest' };
-type Row = { id: string; kind: Exclude<Kind, 'all'>; when: string | null; title: string; description: string; tags: string[]; warning?: string };
+export type ExperienceRow = { id: string; kind: Exclude<Kind, 'all'>; when: string | null; title: string; description: string; tags: string[]; warning?: string; status?: { label: string; tone: string } };
 
-const entryRow = (entry: ProfileEntry): Row => ({
+const entryRow = (entry: ProfileEntry): ExperienceRow => ({
  id: `entry:${entry.id}`, kind: entry.kind, when: null, title: entry.title,
  description: Object.values(entry.fields).map(field => field.value).filter(Boolean).join(' · '),
  tags: entry.skills.map(skill => skill.name),
 });
+export const rowKind = (kind: CvDetail['items'][number]['kind']) => (kind === 'experience' ? 'work' : kind) as ExperienceRow['kind'];
 
-export function ExperienceEvidence({ cv, profile, goalSkills, outcomes, note }: {
- cv: CvDetail | null; profile: SkillsProfile | null; goalSkills: ReviewSkill[] | null; outcomes: Outcomes; note: string;
+export function ExperienceList({ id, title, eyebrow, rows, initialFilter = 'all', tagClass, note }: {
+ id: string; title: string; eyebrow?: string; rows: ExperienceRow[]; initialFilter?: ExperienceFilter; tagClass?: (tag: string) => string | undefined; note?: string;
 }) {
- const [filter, setFilter] = useState<Filter>('all');
- const rows: Row[] = [
-  ...experienceItems(cv).map((item): Row => ({
-   id: item.id, kind: item.kind === 'experience' ? 'work' : item.kind as Row['kind'], when: dateSpan(item.start_date, item.end_date, item.ongoing), title: item.title, description: item.description,
-   tags: skillsUsed(cv!, item),
-   warning: cv!.clarifications.some(q => q.item_id === item.id && q.interpretation_status === 'failed' && !q.reconciliation_required) ? 'An answer could not be summarised into skills yet. Retry it from Refine CV.' : item.validation_issue?.message,
-  })),
-  ...(profile?.entries ?? []).map(entryRow),
- ];
+ const [filter, setFilter] = useState<ExperienceFilter>(initialFilter);
  const counts = filters.map(option => ({ ...option, count: rows.filter(row => row.kind === option.kind).length })).filter(option => option.count > 0);
  const active = filter === 'all' || counts.some(option => option.kind === filter) ? filter : 'all';
  const shown = active === 'all' ? rows : rows.filter(row => row.kind === active);
- const canonicalOf = (name: string) => cv?.skills.find(skill => skill.name === name)?.canonical_skill_id ?? null;
- const relevant = (name: string) => Boolean(goalSkills?.some(item => linkedProfileSkills(item, item.item_id ? outcomes[item.item_id] : undefined, [{ name, canonicalId: canonicalOf(name) }]).length));
- return <section className="ws-panel" id="your-experience" aria-labelledby="your-experience-title">
-  <p className="ws-section-eyebrow">03 · Evidence</p>
-  <h2 id="your-experience-title">Experience behind your skills</h2>
+ return <section className="ws-panel" id={id} aria-labelledby={`${id}-title`}>
+  {eyebrow && <p className="ws-section-eyebrow">{eyebrow}</p>}
+  <h2 id={`${id}-title`}>{title}</h2>
   {rows.length > 0 && <div className="ws-expfilters" role="group" aria-label="Filter experience">
    {[{ kind: 'all' as const, label: 'All', count: rows.length }, ...counts].map(option => <button type="button" key={option.kind} aria-pressed={active === option.kind} onClick={() => setFilter(option.kind)}>{option.label} <span>{option.count}</span></button>)}
   </div>}
@@ -108,13 +99,29 @@ export function ExperienceEvidence({ cv, profile, goalSkills, outcomes, note }: 
     <p className="ws-expwhen">{row.when}</p>
     <div>
      <p className="ws-expkind">{kindLabel[row.kind] ?? readable(row.kind)}</p>
-     <h3>{row.title}</h3>
+     <div className="ws-exphead"><h3>{row.title}</h3>{row.status && <span className={`ws-expstatus is-${row.status.tone}`}>{row.status.label}</span>}</div>
      {row.description && <p className="ws-expdesc">{row.description}</p>}
-     {row.tags.length > 0 && <ul className="ws-exptags" aria-label="Skills used">{row.tags.map(tag => <li key={tag} className={relevant(tag) ? 'is-goal' : undefined}>{tag}</li>)}</ul>}
+     {row.tags.length > 0 && <ul className="ws-exptags" aria-label="Skills used">{row.tags.map(tag => <li key={tag} className={tagClass?.(tag)}>{tag}</li>)}</ul>}
      {row.warning && <p className="ws-expwarn">{row.warning}</p>}
     </div>
    </li>)}
   </ul>}
   {note && <p className="ws-sub ws-expnote">{note}</p>}
  </section>;
+}
+
+export function ExperienceEvidence({ cv, profile, goalSkills, outcomes, note }: {
+ cv: CvDetail | null; profile: SkillsProfile | null; goalSkills: ReviewSkill[] | null; outcomes: Outcomes; note: string;
+}) {
+ const rows: ExperienceRow[] = [
+  ...experienceItems(cv).map((item): ExperienceRow => ({
+   id: item.id, kind: rowKind(item.kind), when: dateSpan(item.start_date, item.end_date, item.ongoing), title: item.title, description: item.description,
+   tags: skillsUsed(cv!, item),
+   warning: cv!.clarifications.some(q => q.item_id === item.id && q.interpretation_status === 'failed' && !q.reconciliation_required) ? 'An answer could not be summarised into skills yet. Retry it from Refine CV.' : item.validation_issue?.message,
+  })),
+  ...(profile?.entries ?? []).map(entryRow),
+ ];
+ const canonicalOf = (name: string) => cv?.skills.find(skill => skill.name === name)?.canonical_skill_id ?? null;
+ const relevant = (name: string) => Boolean(goalSkills?.some(item => linkedProfileSkills(item, item.item_id ? outcomes[item.item_id] : undefined, [{ name, canonicalId: canonicalOf(name) }]).length));
+ return <ExperienceList id="your-experience" eyebrow="03 · Evidence" title="Experience behind your skills" rows={rows} tagClass={tag => relevant(tag) ? 'is-goal' : undefined} note={note}/>;
 }

@@ -3,48 +3,38 @@ import { useMemo, useState } from 'react';
 import { Icon } from '@/components/ui/icon';
 import { InfoTip } from '@/components/ui/workspace-ui';
 import type { SkillLevel } from '@/lib/api/assessment';
-import { skillLevelOf } from '@/features/assessment/levels';
+import { formatLevel, skillLevelOf } from '@/features/assessment/levels';
+import { groupSkills } from '@/lib/skill-groups';
+import { dateSpan } from './dates';
+import { ExperienceList, rowKind, skillsUsed, type ExperienceRow } from './skills-profile-sections';
 import { SkillLevelNote } from './skill-level-note';
 import type { CvDetail, CvItem, SkillLevelInfo } from './types';
 import '@/styles/skills.css';
+import '@/styles/workspace-pages.css';
 
 type Origin = 'cv' | 'add' | 'rem' | 'skip';
-type ResultSkill = { id: string; name: string; origin: Origin; itemIds: string[]; category: string; subgroup: string; note?: string; canonicalId?: string | null; level?: SkillLevelInfo | null };
-type Sort = 'category' | 'origin';
+type ResultSkill = { id: string; name: string; origin: Origin; itemIds: string[]; note?: string; canonicalId?: string | null; level?: SkillLevelInfo | null };
 
 const ORIGIN: Record<Origin, { label: string; fallback: string }> = {
- cv: { label: 'In your CV', fallback: 'Confirmed in your review.' },
+ cv: { label: 'In your CV', fallback: 'Taken from your CV.' },
  add: { label: 'Added in review', fallback: 'Added from your answers.' },
  rem: { label: 'Removed in review', fallback: 'Removed after your answers.' },
  skip: { label: 'From a skipped topic', fallback: 'Not reviewed. You skipped this topic, so Pip uses your CV as written.' },
 };
-const ORIGIN_ORDER: Origin[] = ['cv', 'add', 'rem', 'skip'];
-const ORIGIN_HINT: Record<Origin, string> = {
- cv: 'Confirmed in your review', add: 'Not in your CV, from your answers', rem: 'Taken out after your answers', skip: 'Your CV as written',
-};
-const KIND_ORDER: CvItem['kind'][] = ['experience', 'project', 'education'];
-const KIND_LABEL: Record<string, string> = { experience: 'Work and experience', project: 'Projects', education: 'Education' };
+const REMOVED_GROUP = 'Removed in review';
 
-function shortDate(value?: string | null) {
- if (!value) return '';
- const [year, month] = value.split('-');
- const name = month ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(month) - 1] : '';
- return name ? `${name} ${year}` : year;
-}
-function when(item: CvItem) {
- const start = shortDate(item.start_date), end = item.ongoing ? 'now' : shortDate(item.end_date);
- if (start && end) return `${start} to ${end}`;
- return start || end || 'Dates not stated';
-}
+const year = (item: CvItem) => (item.ongoing ? null : item.end_date)?.slice(0, 4) ?? item.start_date?.slice(0, 4) ?? (item.ongoing ? 'Now' : '');
 const longDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const firstSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/)[0] ?? '';
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function useResults(cv: CvDetail) {
  return useMemo(() => {
   const skipped = new Set<string>(), answered = new Set<string>();
   cv.clarifications.forEach(c => (c.status === 'skipped' ? skipped : c.status === 'answered' ? answered : new Set<string>()).add(c.item_id));
   const topicSkipped = (itemId: string) => skipped.has(itemId) && !answered.has(itemId);
+  const reviewed = (item: CvItem) => answered.has(item.id) || Boolean(item.review_evidence?.length) || item.provenance === 'user_clarified' || item.provenance === 'user_corrected';
   const review = cv.review_summary;
-  const groups = cv.skill_groups ?? {}, subgroups = cv.skill_subgroups ?? {};
   const seen = new Set<string>();
   const skills: ResultSkill[] = cv.skills.map(skill => {
    seen.add(skill.name.toLowerCase());
@@ -54,88 +44,76 @@ function useResults(cv: CvDetail) {
    const everySourceSkipped = sourceItems.length > 0 && sourceItems.every(topicSkipped);
    return {
     id: skill.skill_id, name: skill.name, itemIds: sourceItems, note: review?.skill_notes[skill.skill_id],
-    origin: added ? 'add' : everySourceSkipped ? 'skip' : 'cv',
-    canonicalId: skill.canonical_skill_id, category: groups[skill.name] ?? skill.category ?? 'Other', subgroup: subgroups[skill.name] ?? '', level: skill.skill_level,
+    origin: added ? 'add' : everySourceSkipped ? 'skip' : 'cv', canonicalId: skill.canonical_skill_id, level: skill.skill_level,
    };
   });
   cv.items.filter(item => item.kind === 'skill' && item.removed && !seen.has(item.title.toLowerCase())).forEach(item => skills.push({
-   id: item.id, name: item.title, itemIds: [item.id], origin: 'rem', category: 'Removed', subgroup: '', note: review?.skill_notes[item.id],
+   id: item.id, name: item.title, itemIds: [item.id], origin: 'rem', note: review?.skill_notes[item.id],
   }));
   const experiences = cv.items.filter(item => item.kind !== 'skill');
-  return { skills, experiences, topicSkipped, answered: review?.answered_questions ?? answered.size, skippedCount: skipped.size };
+  const status = (item: CvItem) => item.removed ? { label: 'Removed', tone: 'removed' }
+   : reviewed(item) ? { label: 'Reviewed', tone: 'reviewed' }
+   : topicSkipped(item.id) ? { label: 'Skipped review', tone: 'skipped' }
+   : { label: 'Not reviewed', tone: 'unreviewed' };
+  return { skills, experiences, status, answered: review?.answered_questions ?? answered.size, skippedCount: skipped.size };
  }, [cv]);
 }
 
 export function ExtractedResults({ cv, skillLevels, onBack, children }: { cv: CvDetail; skillLevels?: SkillLevel[] | null; onBack: () => void; children?: React.ReactNode }) {
- const { skills, experiences, topicSkipped, answered, skippedCount } = useResults(cv);
- const [sort, setSort] = useState<Sort>('category');
+ const { skills, experiences, status, answered, skippedCount } = useResults(cv);
  const [pickedId, setPickedId] = useState<string>(skills[0]?.id ?? '');
  const picked = skills.find(skill => skill.id === pickedId) ?? skills[0];
  const added = skills.filter(skill => skill.origin === 'add').length, removed = skills.filter(skill => skill.origin === 'rem').length;
  const fromCv = skills.length - added - removed;
  const items = new Map(cv.items.map(item => [item.id, item]));
- const rows = sort === 'category' ? categoryRows(skills) : ORIGIN_ORDER.map(origin => ({ key: origin, title: ORIGIN[origin].label, sub: ORIGIN_HINT[origin], skills: skills.filter(skill => skill.origin === origin) }));
+ const levelOf = (skill: ResultSkill) => {
+  const live = skillLevelOf(skillLevels, skill);
+  return live?.level != null && (live.practice_points ?? 0) > 0 ? { level: live.level, estimated: false } : skill.level?.level != null ? { level: skill.level.level, estimated: skill.level.status === 'assumed' } : null;
+ };
+ const strongest = (a: ResultSkill, b: ResultSkill) => (levelOf(b)?.level ?? -1) - (levelOf(a)?.level ?? -1) || a.name.localeCompare(b.name);
+ const kept = skills.filter(skill => skill.origin !== 'rem').sort(strongest);
+ const groups = [...groupSkills(kept, skill => skill.name, cv.skill_groups ?? {}), ...(removed ? [{ name: REMOVED_GROUP, items: skills.filter(skill => skill.origin === 'rem') }] : [])];
+ const rows: ExperienceRow[] = experiences.map(item => ({
+  id: item.id, kind: rowKind(item.kind), when: dateSpan(item.start_date, item.end_date, item.ongoing), title: item.title,
+  description: firstSentence(item.description), tags: item.removed ? [] : skillsUsed(cv, item), status: status(item),
+ }));
+ const sources = picked ? picked.itemIds.map(id => items.get(id)).filter((item): item is CvItem => Boolean(item) && item!.kind !== 'skill') : [];
  const title = cv.display_name ?? cv.file_name;
- return <div className="results">
+ const chip = (skill: ResultSkill) => {
+  const shown = levelOf(skill);
+  return <li key={skill.id}><button type="button" className={`ws-sc results-sc is-${skill.origin}`} aria-pressed={picked?.id === skill.id}
+   aria-label={`${skill.name}, ${skill.origin === 'rem' ? ORIGIN.rem.label.toLowerCase() : shown ? `${shown.estimated ? 'estimated level' : 'level'} ${formatLevel(shown.level)} out of 10` : 'not rated'}${skill.origin === 'add' ? ', added in review' : ''}`} onClick={() => setPickedId(skill.id)}>
+   {skill.origin === 'add' ? `+ ${skill.name}` : skill.name}
+   {skill.origin !== 'rem' && <span className={`lv${shown ? '' : ' unrated'}`}>{shown ? formatLevel(shown.level) : '?'}{shown?.estimated && <small> est.</small>}</span>}
+  </button></li>;
+ };
+ return <div className="results ws-page">
   <header className="results-head">
    <button type="button" className="results-back" onClick={onBack}><Icon name="chevronLeft"/>Skills Profile</button>
    <div className="ptitle-heading"><h1 tabIndex={-1}>Extracted results</h1><InfoTip label="About Extracted results">What Pip read from your CV, shown next to what changed in your review. Read only.</InfoTip></div>
-   <p className="results-lead"><strong>{title}</strong>, uploaded {longDate(cv.created_at)}. Pip read <strong>{fromCv} skills</strong> from <strong>{experiences.length} experiences</strong>.{(added || removed) ? <> Your review added {added} and removed {removed}.</> : null}</p>
+   <p className="results-lead"><strong>{title}</strong>, uploaded {longDate(cv.created_at)}. Pip read <strong>{fromCv} skills</strong> from <strong>{experiences.length} experiences</strong>.{(added || removed) ? <> Your review added {added} and removed {removed}.</> : null}{answered || skippedCount ? ` You answered ${plural(answered, 'question')}${skippedCount ? ` and skipped ${skippedCount}` : ''}.` : null}</p>
   </header>
   {children}
-  <section className="card results-strip" aria-label="Review status">
-   <Icon name="doc"/><h2>What Pip read from your CV</h2><span className="results-readonly">Read only</span>
-   <span className="results-strip-meta">{answered} {answered === 1 ? 'question' : 'questions'} answered, {skippedCount} skipped</span>
-  </section>
   <div className="results-body">
-   <section className="card results-skills" aria-labelledby="results-skills-h">
-    <div className="results-skills-head">
-     <h2 id="results-skills-h">{sort === 'category' ? 'Skills by category' : 'Skills by where they came from'}</h2>
-     <div role="group" aria-label="Sort skills by" className="results-sort"><span>Sort by</span>
-      <div>{(['category', 'origin'] as Sort[]).map(option => <button key={option} type="button" aria-pressed={sort === option} onClick={() => setSort(option)}>{option === 'category' ? 'Category' : 'Where it came from'}</button>)}</div>
-     </div>
-    </div>
-    <p className="results-legend"><span>Where it came from:</span>{ORIGIN_ORDER.map(origin => <span key={origin}><i className={`results-key is-${origin}`}/>{origin === 'skip' ? 'Skipped topic, CV as written' : ORIGIN[origin].label}</span>)}</p>
-    {skills.length ? rows.filter(row => row.skills.length).map(row => <div className="results-row" key={row.key}>
-     <div><p>{row.title}</p>{row.sub && <p>{row.sub}</p>}</div>
-     <div className="results-chips">{row.skills.map(skill => <button key={skill.id} type="button" className={`results-skill is-${skill.origin}`} aria-pressed={picked?.id === skill.id} onClick={() => setPickedId(skill.id)}>{skill.origin === 'add' ? '+ ' : ''}{skill.name}</button>)}</div>
-    </div>) : <p className="results-empty">No skills were found in this CV.</p>}
+   <section className="ws-panel results-skills" aria-labelledby="results-skills-h">
+    <h2 id="results-skills-h">Your skills</h2>
+    {skills.length ? groups.map(group => <section key={group.name} aria-label={group.name}>
+     <h3 className="ws-group-t">{group.name}</h3>
+     <ul className="ws-sc-list">{group.items.map(chip)}</ul>
+    </section>) : <p className="ws-sub">No skills were found in this CV.</p>}
    </section>
-   {picked && <aside className="card results-detail" aria-labelledby="results-detail-h">
-    <h2 id="results-detail-h">{picked.name}</h2>
-    <span className={`results-skill is-${picked.origin} is-label`}>{ORIGIN[picked.origin].label}</span>
-    <div>
+   {picked && <aside className="ws-panel results-detail" aria-label={picked.name}>
+    <div className="results-detail-head"><h2>{picked.name}</h2>{levelOf(picked) && <p className="results-score">{formatLevel(levelOf(picked)!.level)}<small> / 10</small></p>}</div>
+    <span className={`results-origin is-${picked.origin}`}>{ORIGIN[picked.origin].label}</span>
+    {sources.length > 0 && <div>
      <p className="results-label">{picked.origin === 'add' ? 'From your answers about' : 'Where it appears in your CV'}</p>
-     <ul>{picked.itemIds.map(id => items.get(id)).filter((item): item is CvItem => Boolean(item) && item!.kind !== 'skill').map(item => <li key={item.id}><strong>{item.title}</strong><span>{picked.origin === 'add' ? 'You described this in your review answers.' : item.description}</span></li>)}</ul>
-    </div>
+     <ul className="results-where">{sources.map(item => <li key={item.id}><strong>{item.title}</strong>{year(item) && <span>{year(item)}</span>}</li>)}</ul>
+    </div>}
     <div className="results-note"><p className="results-label">In your review</p><p>{picked.note ?? ORIGIN[picked.origin].fallback}</p></div>
     {picked.level?.level != null && <div><p className="results-label">Level</p><SkillLevelNote level={picked.level} live={skillLevelOf(skillLevels, picked)}/></div>}
    </aside>}
   </div>
-  <section className="card results-experiences" aria-labelledby="results-exp-h">
-   <h2 id="results-exp-h">Experiences found in your CV</h2>
-   {experiences.length ? <div className="results-cols">{KIND_ORDER.map(kind => {
-    const list = experiences.filter(item => item.kind === kind);
-    return list.length ? <section key={kind}><header><h3>{KIND_LABEL[kind]}</h3><span>{list.length}</span></header>
-     {list.map(item => {
-      const found = skills.filter(skill => skill.itemIds.includes(item.id) && skill.origin !== 'rem');
-      const state = item.removed ? 'Removed' : topicSkipped(item.id) ? 'Skipped' : 'Reviewed';
-      return <details key={item.id}><summary>{item.title}<span className={`results-tag is-${state.toLowerCase()}`}>{state}</span></summary>
-       <dl><dt>When</dt><dd>{when(item)}</dd><dt>What your CV says</dt><dd>{item.description}</dd><dt>Skills found</dt><dd>{found.length ? found.map(skill => skill.name + (skill.origin === 'add' ? ' (added in review)' : '')).join(', ') : 'None found'}</dd></dl>
-      </details>;
-     })}
-    </section> : null;
-   })}</div> : <p className="results-empty">No experiences were found in this CV.</p>}
-  </section>
+  {experiences.length ? <ExperienceList id="cv-experience" title="Experiences found in your CV" rows={rows} initialFilter="work"/>
+   : <section className="ws-panel" aria-label="Experiences found in your CV"><h2>Experiences found in your CV</h2><p className="ws-sub">No experiences were found in this CV.</p></section>}
  </div>;
-}
-
-function categoryRows(skills: ResultSkill[]) {
- const order: string[] = [];
- skills.forEach(skill => { if (!order.includes(skill.category)) order.push(skill.category); });
- return order.flatMap(category => {
-  const inCategory = skills.filter(skill => skill.category === category);
-  const subs = [...new Set(inCategory.map(skill => skill.subgroup))];
-  return subs.map((sub, index) => ({ key: `${category}:${sub}`, title: index === 0 ? category : '', sub, skills: inCategory.filter(skill => skill.subgroup === sub) }));
- });
 }
