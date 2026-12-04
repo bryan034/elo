@@ -14,7 +14,7 @@ import type { CvDetail, CvSummary, Declarations, SkillsProfile } from './types';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
-import { ReviewComplete, ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
+import { ReviewComplete, ReviewFinishing, SkillsEvaluating, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
 
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
 const readable = (value: string) => value.replaceAll('_', ' ');
@@ -81,6 +81,8 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
   <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
+ if (comparison.current?.evaluation?.processing === 'evaluating') return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Pip is checking your skills against {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p></div></header>
+  <SkillsEvaluating stage={comparison.current.operation?.stage}/></div>;
  const saveDraft = profile?.status === 'draft';
  const goal = goalSection.state.status === 'ready' ? goalSection.state.data.goal : null;
  const goalSkills = goal ? activeGoalSkills(goal.skills) : null;
