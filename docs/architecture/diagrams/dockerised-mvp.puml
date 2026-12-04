@@ -27,7 +27,7 @@ node "Docker Compose — elo-profile" {
     node "Profile\n/api/v1/profile\nAccounts, Premium access, background and declarations" as Profile
     node "CV\n/api/v1/cv\nEvidence, extraction, review and conversations" as CV
     node "Career\n/api/v1/career\nCanonical goal, discovery and public research" as Career
-    node "Assessment\n/api/v1/assessments\nImmutable versioned comparisons" as Assessment
+    node "Assessment\n/api/v1/assessments\nEvaluations and roadmap closing plans" as Assessment
     node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress" as Roadmap
     node "Jobs\n/api/v1/jobs\nLive search and self-reported applications" as Jobs
     node "Socials\n/api/v1/socials\nExpert chats and pilot credits" as Socials
@@ -67,7 +67,8 @@ CV --> CVDB
 Career --> CareerDB
 Assessment --> AssessmentDB
 Roadmap --> RoadmapDB
-Roadmap --> Assessment : Goal target and skill versions, assessed expectations, completed task skill points
+Assessment --> Career : Goal expectations, interview research and interview-prep suggestions
+Roadmap --> Assessment : Evaluation freshness, internal closing plans and completed task skill points
 Jobs --> JobsDB
 Socials --> SocialsDB
 Init --> Mongo : Bootstrap service users / databases

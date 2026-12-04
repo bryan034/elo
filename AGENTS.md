@@ -19,7 +19,7 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 | `profile-service` | `/api/v1/profile` | `elo_profile` | Live | Accounts, email/OTP, sessions, Stripe Premium access, onboarding, background, planning defaults, manual skill declarations |
 | `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs/uploads (volume `cv_uploads`), extraction, clarification, private CV conversations, CV selection |
 | `career-service` | `/api/v1/career` | `elo_career` | Live | Canonical goal + chat, JD extraction, public research, discovery, Opportunity Intelligence, CV confirmation stamp |
-| `assessment-service` | `/api/v1/assessments` | `elo_assessment` | Live | Immutable versioned skill-gap comparisons |
+| `assessment-service` | `/api/v1/assessments` | `elo_assessment` | Live | Evaluation (immutable versioned skill-gap comparisons) and roadmap Assessment (closing plans) |
 | `roadmap-service` | `/api/v1/roadmaps` | `elo_roadmap` | Live | Study settings, adviser chat, LLM roadmaps, timed sessions, progress |
 | `jobs-service` | `/api/v1/jobs` | `elo_jobs` | Live | Live Singapore employer-board search, self-reported application tracking |
 | `socials-service` | `/api/v1/socials` | `elo_socials` | Pilot | Expert profiles, availability, coffee-chat bookings, credits, follow-up and reports |
@@ -30,7 +30,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 
 - Profile → CV (validate matched source evidence); CV → Profile (session, declarations, confirmed additions), CV → Career (confirmed goal for clarification)
 - Career → Profile (session/onboarding), Career → CV (saved CV evidence)
-- Assessment → Profile/CV/Career; Roadmap → Assessment/Profile (including confirmed practice evidence writes); Dashboard → Profile/Roadmap/Assessment
+- Assessment → Profile/CV/Career (including interview-prep reads); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes); Dashboard → Profile/Roadmap/Assessment
 - Jobs → Profile (session and declarations); recommended ranking also reads Career (current goal) and CV (selected skills)
 - Socials → Profile (session and onboarding), Career (current goal for expert recommendations)
 - Full table and rationale: [service boundaries](docs/architecture/service-boundaries.md). Private `/internal/v1` routes are never exposed by the gateway.
@@ -149,7 +149,9 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 - **Career goal**: the one autosaved canonical goal and chat per account (Career). **Confirmation stamp**: the user's explicit confirmation of an exact goal and selection revision, required before CV clarification uses the goal.
 - **Skills Profile** (`/cv`): summary of CV and manual skill evidence. **Manual declarations**: Profile-owned skills the user states without a CV.
 - **Opportunity Intelligence**: Career's cited five-category research on a role. **Discovery**: conversational flow that researches a career direction and updates the goal.
-- **Assessment**: immutable, versioned comparison of CV/profile evidence against goal and interview research. **Roadmap**: user-reviewed, LLM-generated study plan with timed sessions and an adviser chat.
+- **Evaluation**. Immutable, versioned comparison of CV and Profile evidence against the career goal and interview research.
+- **Assessment**. Roadmap-only closing plans for job skill and interview preparation gaps.
+- **Roadmap**: user-reviewed, LLM-generated study plan with timed sessions and an adviser chat.
 - **CAS**: compare-and-swap version checks used to reject stale writes.
 
 ## Documentation
