@@ -216,7 +216,6 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
     ? <Link key={reply.label} className={reply.solid ? 'solid' : undefined} href={reply.href}>{reply.label}</Link>
     : <button key={reply.label} type="button" className={reply.solid ? 'solid' : undefined} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</div>}
   </div>
-  <SideChatComposer id={`skill-chat-${skill.key}`} label="Your message" value={draft} onChange={setDraft} onSend={send} canSend={!!draft.trim() && !busy} disabled={busy} maxLength={1800} inputRef={input}
-   placeholder="Message Pip…" hint="Everything you add stays yours to change."/>
+  <SideChatComposer id={`skill-chat-${skill.key}`} label="Your message" value={draft} onChange={setDraft} onSend={send} canSend={!!draft.trim() && !busy} disabled={busy} maxLength={1800} inputRef={input} />
  </>;
 }

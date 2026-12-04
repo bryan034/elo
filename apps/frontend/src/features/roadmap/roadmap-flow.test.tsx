@@ -692,7 +692,7 @@ it('opens the chat helper through Plan settings to request edits', async () => {
  expect(screen.queryByRole('tab', { name: 'Chat' })).not.toBeInTheDocument();
  expect(screen.getByRole('heading', { name: 'Roadmap' })).toBeVisible();
  const box = screen.getByRole('textbox', { name: 'Ask for a change' });
- expect(box).toBeVisible(); expect(screen.getByText('Changes appear as a preview first.')).toBeVisible();
+ expect(box).toBeVisible(); expect(box).toHaveAttribute('placeholder', 'Ask Pip!'); expect(screen.queryByText('Changes appear as a preview first.')).not.toBeInTheDocument();
  fireEvent.change(box, { target: { value: 'Move Wednesday to Thursday.' } });
  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
  await waitFor(() => expect(calls('/messages')[0][2]).toMatchObject({ message: 'Move Wednesday to Thursday.' }));
