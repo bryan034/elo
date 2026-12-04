@@ -157,10 +157,19 @@ describe('saved CV conversation', () => {
   vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({purpose:'skills_profile',interview:{status:'reviewed',reviewed_items:1,total_items:1,estimates:[]},messages:[message('m1','Your review is complete.')]}));
   render(<CvConversationPanel {...props()} purpose="skills_profile" autoReview/>);
   expect(await screen.findByRole('button',{name:'View Skills Profile'})).toBeEnabled();
+  expect(screen.getByRole('link',{name:'Generate roadmap'})).toHaveAttribute('href','/roadmap');
+  expect(screen.queryByRole('button',{name:'Review again'})).not.toBeInTheDocument();
   expect(cvApi.sendMessage).not.toHaveBeenCalled();
-  vi.mocked(cvApi.sendMessage).mockResolvedValue(conversation({purpose:'skills_profile',revision:2,messages:[message('m2','Your review is complete.')]}));
-  fireEvent.click(screen.getByRole('button',{name:'Review again'}));
-  await waitFor(()=>expect(cvApi.sendMessage).toHaveBeenCalledWith('chat-one',expect.objectContaining({command:'review'}),'synthetic-session',expect.any(AbortSignal)));
+ });
+ it('lets the user leave a review completed with gaps even when an action is unfinished', async () => {
+  const options=props();
+  const failed=action({id:'route-failed',kind:'route',status:'failed',title:'Try understanding again',summary:'Your message is saved.',changes:[],error:'Provider unavailable.'});
+  vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({purpose:'skills_profile',interview:{status:'reviewed_with_gaps',reviewed_items:1,total_items:1,estimates:[]},messages:[message('m1','Your review is complete.',[failed])]}));
+  render(<CvConversationPanel {...options} purpose="skills_profile" autoReview/>);
+  const button=await screen.findByRole('button',{name:'View Skills Profile'});
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  expect(options.onOpenSummary).toHaveBeenCalledOnce();
  });
  it('shows one line and one action when an answer could not be processed', async () => {
   const failed=action({kind:'clarify',status:'failed'});
@@ -254,7 +263,7 @@ describe('saved CV conversation', () => {
   expect(input).toBeEnabled();
   expect(cvApi.sendMessage).toHaveBeenCalledTimes(2);
  });
- it('offers shortcut replies under the question and no why-this-question button', async () => {
+ it('sends a shortcut reply at once and hides the shortcuts while Pip processes it', async () => {
   const question = {id:'question',item_id:'project-one',title:'ShopTrack',question:'What did you build yourself?'};
   vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({purpose:'skills_profile',active_question:question,messages:[message('m1',question.question)]}));
   render(<CvConversationPanel {...props()} purpose="skills_profile" autoReview/>);
@@ -262,9 +271,16 @@ describe('saved CV conversation', () => {
   const input = screen.getByRole('textbox',{name:'Message Pip'});
   fireEvent.change(input,{target:{value:'My draft answer'}});
   expect(screen.queryByRole('button',{name:'Why this question?'})).not.toBeInTheDocument();
+  let finishSend!: (value: CvConversation) => void;
+  vi.mocked(cvApi.sendMessage).mockImplementationOnce(() => new Promise(resolve => {finishSend = resolve;}));
   fireEvent.click(screen.getByRole('button',{name:'Not sure'}));
-  expect(input).toHaveValue('Not sure');
-  expect(cvApi.sendMessage).not.toHaveBeenCalled();
+  await waitFor(() => expect(cvApi.sendMessage).toHaveBeenCalledWith('chat-one',expect.objectContaining({text:'Not sure'}),'synthetic-session',expect.any(AbortSignal)));
+  expect(vi.mocked(cvApi.sendMessage).mock.calls[0][1]).not.toHaveProperty('command');
+  expect(input).toHaveValue('My draft answer');
+  for (const name of ['Skip this question',"I didn't do this",'Not sure','Skip this topic']) expect(screen.queryByRole('button',{name})).not.toBeInTheDocument();
+  const next = {...question,id:'next-question',question:'How did you test it?'};
+  await act(async () => finishSend(conversation({purpose:'skills_profile',revision:2,active_question:next,messages:[message('m1',question.question),message('m2','Not sure',[],'user'),message('m3',next.question)]})));
+  expect(await screen.findByRole('button',{name:'Not sure'})).toBeEnabled();
  });
  it('retains an interrupted draft and retries the same message identity', async () => {
   vi.mocked(cvApi.sendMessage).mockRejectedValue(new Error('Connection interrupted.'));

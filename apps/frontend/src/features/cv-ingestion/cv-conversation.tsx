@@ -375,9 +375,9 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
    <div className="cv-chat-inline-actions">
    {conversation?.interview&&conversation.interview.status!=='reviewing'&&conversation.interview.status!=='reviewed'&&<p className="small" role="status">{conversation.interview.status==='paused'?'Review paused. Continue whenever you’re ready.':conversation.interview.status==='reviewed_with_gaps'?'Review complete with some details still uncertain.':'Experience review complete.'}</p>}
    {uploadedReview && question && !historical && !busy && !pending && !lastAssistant?.status_only && lastAssistant?.question_id !== question.id && <section aria-label="Current question" className="cv-chat-message cv-chat-message-assistant is-question"><span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span><div className="cv-chat-speaker">Pip</div><div className="cv-chat-bubble"><QuestionLabel question={question}/><p>{humaniseText(question.question)}</p><AnswerHints hints={question.hints}/></div></section>}
-   {question && !historical && <div className="cv-chat-quick-actions">
-    <button type="button" disabled={blocked || (uploadedReview && pending)} onClick={() => void send('Skip this question.', 'skip')}>Skip this question</button>
-    {["I didn't do this",'Not sure'].map(reply=><button type="button" key={reply} disabled={blocked} onClick={()=>setDraft(reply)}>{reply}</button>)}
+   {question && !historical && !working && !thinking && <div className="cv-chat-quick-actions">
+    <button type="button" disabled={blocked} onClick={() => void send('Skip this question.', 'skip')}>Skip this question</button>
+    {["I didn't do this",'Not sure'].map(reply=><button type="button" key={reply} disabled={blocked} onClick={()=>void send(reply)}>{reply}</button>)}
     {uploadedReview&&<button type="button" disabled={!canSkip} aria-expanded={skipping?.scope==='chat'} onClick={()=>setSkipping(skipping?.scope==='chat'?null:{scope:'chat'})}>Skip this topic</button>}
    </div>}
    {skipping?.scope === 'chat' && question && uploadedReview && !historical && <div className="cv-chat-message cv-chat-message-assistant cv-skip-chat"><span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span><div className="cv-chat-speaker">Pip</div><div className="cv-chat-bubble is-confirm">{confirmSkip(`Skip ${question.title}?`, 'I’ll use what your CV says about it, as written, and won’t ask you questions about it. You can come back and review it later.', 'Skip topic', () => skipTopic(question.item_id))}</div></div>}
@@ -387,7 +387,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
    {purpose&&reviewComplete&&!historical&&<section className="cv-chat-done" aria-labelledby="cv-done-title">
     <div className="cv-chat-done-head"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10"/></svg></span><div><h3 id="cv-done-title">Your CV review is complete</h3><p>{detail?.review_summary ? `You answered ${detail.review_summary.answered_questions} questions.` : 'Your review is saved.'}</p></div></div>
     {changes.some(([, items]) => items.length) && <div className="cv-chat-done-changes">{changes.filter(([, items]) => items.length).map(([label, items, out]) => <div key={label}><p>{label} ({items.length})</p><p>{items.map((item, index) => <span key={`${item}:${index}`} className={`cv-chat-pill${out ? ' is-out' : ''}`}>{item}</span>)}</p></div>)}</div>}
-    <div className="cv-chat-done-actions"><button className="btn pri" type="button" disabled={blocked||unfinished} onClick={onOpenSummary}>View Skills Profile</button>{cvId && <button className="btn" type="button" disabled={blocked||unfinished} onClick={()=>void send('Review my CV again.', 'review')}>Review again</button>}<Link className="btn" href="/roadmap">Generate roadmap</Link></div>
+    <div className="cv-chat-done-actions"><button className="btn pri" type="button" disabled={exitBlocked} onClick={onOpenSummary}>View Skills Profile</button><Link className="btn" href="/roadmap">Generate roadmap</Link></div>
    </section>}
 
    </div>
