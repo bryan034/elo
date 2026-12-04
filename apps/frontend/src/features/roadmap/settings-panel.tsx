@@ -1,29 +1,31 @@
 "use client";
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
-import { groupSkills } from '@/lib/skill-groups';
+import type { Comparison } from '@/features/assessment/comparison';
 import { roadmapApi } from '@/lib/api/roadmap';
 import { BlockedTimeEditor, blockedHours, blockedOn, blockedRepeat, dailyBlackout, describeBlackout, newBlockedTime } from './blackout-rules';
 import { fullDate, monthName, monthsBetween } from './roadmap-calendar';
 import type { BlackoutRule, Duration, LearningFocus, PlannerConfig, Runway, StudyBlock, Workspace } from './types';
-import { errorText } from '@/lib/errors';
+import { errorText, friendlyOperationError } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
-import type { Section, SkillsSummary } from '@/lib/api/workspace-summary';
 import { formatDate, formatDuration, formatRunwaySpan } from '@/lib/format';
 
 export const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const hours = formatDuration;
 export const longDate = (value: string) => formatDate(value);
-const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
 const focuses: [LearningFocus, string][] = [['interview_practice', 'Interview practice'], ['portfolio_work', 'Portfolio work'], ['hands_on_projects', 'Hands-on projects'], ['courses_and_reading', 'Courses and reading'], ['certification', 'Certification'], ['networking', 'Networking']];
+
+const retiredKey = /^(allow_)?overflow(_start|_end)?$/;
+const withoutRetired = (config: PlannerConfig) => Object.keys(config).some(key => retiredKey.test(key)) ? Object.fromEntries(Object.entries(config).filter(([key]) => !retiredKey.test(key))) as PlannerConfig : config;
 
 export function useSettingsDraft(workspace: Workspace | null, token: string) {
  const planner = workspace?.planner;
  const [draft, setDraft] = useState<PlannerConfig | null>(null);
  const [preview, setPreview] = useState<{ source: PlannerConfig; runway: Runway } | null>(null);
  const [previewError, setPreviewError] = useState('');
- const config = draft || planner?.config || null;
+ const saved = useMemo(() => planner?.config ? withoutRetired(planner.config) : null, [planner?.config]);
+ const config = draft || saved;
  useEffect(() => {
   if (!draft) { setPreview(null); setPreviewError(''); return; }
   const controller = new AbortController();
@@ -52,15 +54,49 @@ function DateToken({ name, value, shown, warn, required, onChange }: { name: str
  </label>;
 }
 
-function FittedInput({ value, ...input }: React.InputHTMLAttributes<HTMLInputElement> & { value: number | '' }) {
- return <span className="token-fit"><span className="token-ghost" aria-hidden="true">{value === '' ? '0' : value}</span><input type="number" placeholder="0" value={value} {...input} /></span>;
+const WEEK_MINUTES_PER_DAILY_HOUR = 7 * 60;
+const shownHours = (minutes: number | null) => minutes == null ? '' : String(Number((minutes / WEEK_MINUTES_PER_DAILY_HOUR).toFixed(2)));
+const weeklyMinutesOf = (text: string) => {
+ if (!text.trim()) return null;
+ const value = Number(text);
+ return Number.isFinite(value) && value >= 0 && value <= 24 ? Math.round(value * WEEK_MINUTES_PER_DAILY_HOUR) : undefined;
+};
+
+function DailyHours({ minutes, onChange }: { minutes: number | null; onChange: (minutes: number | null) => void }) {
+ const [typed, setTyped] = useState(shownHours(minutes));
+ useEffect(() => setTyped(text => weeklyMinutesOf(text) === minutes ? text : shownHours(minutes)), [minutes]);
+ const daily = minutes == null ? 0 : minutes / WEEK_MINUTES_PER_DAILY_HOUR;
+ const step = (next: number) => { const value = Math.min(24, Math.max(0, next)); setTyped(String(value)); onChange(Math.round(value * WEEK_MINUTES_PER_DAILY_HOUR)); };
+ return <span className="stepper">
+  <button type="button" aria-label="Decrease daily hours" disabled={!minutes} onClick={() => step(Math.ceil(daily * 2 - 1e-9) / 2 - 0.5)}>−</button>
+  <input type="text" inputMode="decimal" aria-label="Daily study hours" placeholder="0" aria-invalid={weeklyMinutesOf(typed) === undefined} value={typed} onChange={event => { const text = event.target.value; setTyped(text); const next = weeklyMinutesOf(text); if (next !== undefined) onChange(next); }} onBlur={() => setTyped(shownHours(minutes))} />
+  <button type="button" aria-label="Increase daily hours" disabled={daily >= 24} onClick={() => step(Math.floor(daily * 2 + 1e-9) / 2 + 0.5)}>+</button>
+ </span>;
 }
 
-function NumberToken({ name, value, suffix, attached, onChange, ...limits }: { name: string; value: number | ''; suffix: string; attached?: boolean; onChange: (value: string) => void; min: number; max: number; step: number | 'any' }) {
- return <label className={`token${value === '' ? ' empty' : ''}`}>
-  <FittedInput aria-label={name} value={value} onChange={event => onChange(event.target.value)} {...limits} />
-  <span className={attached ? undefined : 'token-unit'}>{suffix}</span>
- </label>;
+function Segmented({ name, customName, presets, value, min, max, step, onChange }: { name: string; customName: string; presets: number[]; value: number; min: number; max: number; step: number; onChange: (value: number) => void }) {
+ const [customOpen, setCustomOpen] = useState(false);
+ const custom = customOpen || !presets.includes(value);
+ const [typed, setTyped] = useState(String(value));
+ useEffect(() => setTyped(text => text.trim() && Number(text) === value ? text : String(value)), [value]);
+ const group = useId();
+ return <span className="segmented" role="radiogroup" aria-label={name}>
+  {presets.map(preset => <label key={preset} className={!custom && value === preset ? 'on' : undefined}><input type="radio" name={group} checked={!custom && value === preset} onChange={() => { setCustomOpen(false); onChange(preset); }} />{preset}</label>)}
+  <label className={custom ? 'on' : undefined}><input type="radio" name={group} checked={custom} onChange={() => setCustomOpen(true)} />Custom</label>
+  {custom && <input className="segmented-custom" type="number" aria-label={customName} min={min} max={max} step={step} value={typed} onChange={event => { const text = event.target.value; setTyped(text); if (text.trim() && Number.isFinite(Number(text))) onChange(Math.round(Number(text))); }} />}
+ </span>;
+}
+
+function Weekdays({ selected, onChange }: { selected: number; onChange: (day: number) => void }) {
+ return <span className="weekdays" role="group" aria-label="Planning day">{days.map((day, index) => <button type="button" key={day} className="weekday" aria-label={day} aria-pressed={index === selected} onClick={() => onChange(index)}>{day[0]}</button>)}</span>;
+}
+
+function InputTile({ label, title, empty, href, changeLabel, children }: { label: string; title?: string | null; empty: string; href: string; changeLabel: string; children?: ReactNode }) {
+ return <div className="use-tile">
+  <div className="use-tile-head"><h3>{label}</h3><Link href={href} aria-label={changeLabel}>Change</Link></div>
+  <strong>{title || empty}</strong>
+  {children}
+ </div>;
 }
 
 const clockMinutes = (clock: string) => { const [hour, minute] = clock.split(':').map(Number); return hour * 60 + minute; };
@@ -127,22 +163,6 @@ function StudyWeek({ blocks, blackouts, startDate, setBlocks, setBlackouts }: { 
  </>;
 }
 
-function UseMenu({ label, children }: { label: string; children: ReactNode }) {
- const [open, setOpen] = useState(false);
- const root = useRef<HTMLDivElement>(null); const button = useRef<HTMLButtonElement>(null); const id = useId();
- useEffect(() => {
-  if (!open) return;
-  const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
-  const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); button.current?.focus(); } };
-  document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape);
-  return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
- }, [open]);
- return <div className="use-chip-menu" ref={root}>
-  <button ref={button} type="button" className={`use-chip use-chip-button${open ? ' open' : ''}`} aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>{label}</button>
-  {open && <div className="use-panel" id={id}>{children}</div>}
- </div>;
-}
-
 function RunwayLine({ start, target }: { start: string; target: string }) {
  const months = monthsBetween(start, target);
  if (target <= start || months.length > 14) return null;
@@ -163,35 +183,33 @@ function Road({ index, travelled }: { index: number; travelled: boolean }) {
  </svg>;
 }
 
-type StopSpec = { name: string; filled: boolean; required: boolean; content: ReactNode };
+type StopSpec = { name: string; filled: boolean; required: boolean; content: ReactNode; todo?: string; codes?: string[] };
+const restatedCodes = new Set(['missing_target', 'no_budget', 'no_blocks']);
+const sessionPresets = [30, 45, 60, 90, 120], breakPresets = [0, 5, 10, 15];
+type Blocker = { text: string; action?: ReactNode };
 
 export type AutosaveState = 'idle' | 'saving' | 'saved' | 'failed';
-export function SettingsPanel({ workspace, settings, partial, setPartial, frozen, generate, save, autosave, returnToReview, profileSkills }: {
- workspace: Workspace; settings: ReturnType<typeof useSettingsDraft>; partial: boolean; setPartial: (value: boolean) => void; frozen: boolean;
- generate: () => void; save: () => void; autosave: AutosaveState; returnToReview: (() => void) | null; profileSkills?: Section<SkillsSummary>;
+export function SettingsPanel({ workspace, settings, evaluation, frozen, generate, save, autosave, returnToReview }: {
+ workspace: Workspace; settings: ReturnType<typeof useSettingsDraft>; evaluation: Comparison; frozen: boolean;
+ generate: () => void; save: () => void; autosave: AutosaveState; returnToReview: (() => void) | null;
 }) {
  const { context, planner } = workspace;
  const { config, runway, update } = settings;
- const device = useRef<string | null>(null);
+ const zoneChecked = useRef(false);
  const [choosingFocus, setChoosingFocus] = useState(false);
- if (device.current === null) { try { device.current = deviceTimeZone(); } catch { device.current = ''; } }
+ useEffect(() => {
+  if (zoneChecked.current || !config) return;
+  zoneChecked.current = true;
+  let zone = '';
+  try { zone = deviceTimeZone(); } catch {}
+  if (zone && zone !== config.time_zone) update({ time_zone: zone });
+ }, [config, update]);
  if (!config || !runway) return null;
- const zone = device.current;
  const target = config.duration ? runway.resolved.target_date : config.target_date;
  const duration: Duration | null = config.duration || runway.resolved.matched_duration;
  const start = config.start_date || runway.resolved.start_date;
  const issues = new Set(runway.issues.map(issue => issue.code));
  const targetProblem = issues.has('target_before_start') || issues.has('target_elapsed') || issues.has('runway_too_long');
- const validResearch = ['available', 'no_findings'].includes(context.research_coverage || '');
- const reasons = [
-  ...(context.evaluation && context.evaluation.freshness !== 'current' ? ['Update your skill evaluation before generating a roadmap.'] : []),
-  ...(context.ready ? [] : [context.availability === 'unavailable' ? 'Your CV and Career goal can’t be checked right now.' : 'Finish the CV and Career goal steps shown above.']),
-  ...runway.issues.map(issue => issue.message),
-  ...(settings.previewError ? [settings.previewError] : []),
-  ...(context.model_available ? [] : ['Your adviser is unavailable right now.']),
- ];
- const blocked = reasons.length > 0 || settings.calculating;
- const groups = groupSkills(planner.inputs.skills, skill => skill.name ?? '', planner.inputs.skill_groups);
  const defaults = context.planning_defaults;
  const blackoutPeriods = defaults.availability_periods.filter(period => period.weekly_hours === 0);
  const reduced = defaults.availability_periods.filter(period => period.weekly_hours > 0);
@@ -202,24 +220,33 @@ export function SettingsPanel({ workspace, settings, partial, setPartial, frozen
  const chosenFocus = [...(config.learning_topics ?? []), ...focuses.filter(([value]) => config.learning_focus.includes(value)).map(([, label]) => label)];
  const showFocus = choosingFocus || !!config.learning_notes.trim();
 
+ const cvReviewed = evaluation.context?.cv_reviewed;
+ const lastDay = ((config.week_start_day ?? 0) + 6) % 7;
  const stops: StopSpec[] = [
-  { name: 'Start', required: true, filled: !issues.has('start_in_past'), content: <p className="road-clause">I’ll start on <DateToken name="Start date" required value={start} shown={fullDate(start)} warn={issues.has('start_in_past')} onChange={value => { if (value) update({ start_date: value }); }} /></p> },
-  { name: 'Finish', required: true, filled: !!target && !targetProblem, content: <>
+  { name: 'Start', required: true, filled: !issues.has('start_in_past'), todo: 'Choose a start date of today or later.', codes: ['start_in_past'], content: <p className="road-clause">I’ll start on <DateToken name="Start date" required value={start} shown={fullDate(start)} warn={issues.has('start_in_past')} onChange={value => { if (value) update({ start_date: value }); }} /></p> },
+  { name: 'Finish', required: true, filled: !!target && !targetProblem, todo: 'Choose a target date.', codes: ['missing_target', 'target_before_start', 'target_elapsed', 'runway_too_long'], content: <>
    <p className="road-clause">and finish by <DateToken name="Target date" value={target || ''} shown={target ? longDate(target) : 'choose a date'} warn={targetProblem} onChange={value => update({ target_date: value || null, duration: null })} />, that’s{' '}
     <span className="road-derived" aria-label="Duration">{runway.calendar ? formatRunwaySpan(runway.calendar.weeks, runway.calendar.extra_days) : 'set by your finish date'}</span>.
    </p>
    {(defaults.application_date || jobDates.length > 0) && <div className="settings-suggestions">{defaults.application_date && <button type="button" className="chip sm" onClick={() => update({ target_date: defaults.application_date, duration: null })}>Use saved application date ({defaults.application_date})</button>}{jobDates.map(date => <button type="button" className="chip sm" key={`${date.kind}${date.date}`} onClick={() => update({ target_date: date.date, duration: null })}>Use {date.kind.replaceAll('_', ' ')} ({date.date})</button>)}</div>}
   </> },
-  { name: 'Weekly study time', required: true, filled: !!config.weekly_minutes, content: <>
-   <p className="road-clause">I can study <NumberToken name="Weekly budget in hours" min={0} max={168} step="any" value={config.weekly_minutes == null ? '' : config.weekly_minutes / 60} suffix="hours" onChange={value => update({ weekly_minutes: value === '' ? null : Math.round(Number(value) * 60) })} /> a week</p>
-   {config.weekly_minutes == null && defaults.weekly_hours != null && <div className="settings-suggestions"><button type="button" className="chip sm" onClick={() => update({ weekly_minutes: Math.round(defaults.weekly_hours! * 60) })}>Use saved {defaults.weekly_hours} hours a week</button></div>}
+  { name: 'Daily study time', required: true, filled: !!config.weekly_minutes, todo: 'Set how many hours you can study a day.', codes: ['no_budget'], content: <>
+   <p className="road-clause">I can study <DailyHours minutes={config.weekly_minutes} onChange={weekly_minutes => update({ weekly_minutes })} /> hours a day</p>
+   {config.weekly_minutes == null && defaults.weekly_hours != null && <div className="settings-suggestions"><button type="button" className="chip sm" onClick={() => update({ weekly_minutes: Math.round(defaults.weekly_hours! * 60) })}>Use saved {shownHours(Math.round(defaults.weekly_hours * 60))} hours a day</button></div>}
   </> },
-  { name: 'Session length', required: true, filled: config.preferred_session_minutes > 0, content: <p className="road-clause">in <NumberToken name="Preferred session in minutes" min={15} max={480} step={5} value={config.preferred_session_minutes} suffix="-minute" attached onChange={value => update({ preferred_session_minutes: Math.round(Number(value)) })} /> sessions,</p> },
-  { name: 'Breaks and next week', required: false, filled: true, content: <><label>Break minutes per hour of study <input type="number" min={0} max={30} value={config.break_minutes_per_hour ?? 10} onChange={e => update({break_minutes_per_hour: Number(e.target.value)})}/></label><p className="small">Rest follows each session in proportion to its length. Breaks do not count towards study hours. Longer tasks are split at your session limit.</p><label>Plan next week on <select value={config.plan_day ?? ''} onChange={e => update({plan_day: e.target.value === '' ? null : Number(e.target.value)})}><option value="">Last day of my week</option>{days.map((day, i) => <option key={day} value={i}>{day}</option>)}</select></label><p className="small">This week's completion, workload and difficulty ratings help curate next week's plan. Planning also opens early when all tasks are complete. You can catch up if you miss this day.</p>{featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}</> },
-  { name: 'Recurring study blocks', required: true, filled: config.blocks.length > 0, content: <>
+  { name: 'Session length', required: true, filled: config.preferred_session_minutes > 0, todo: 'Choose a session length.', content: <p className="road-clause">in <Segmented name="Preferred session in minutes" customName="Custom session minutes" presets={sessionPresets} min={15} max={480} step={5} value={config.preferred_session_minutes} onChange={preferred_session_minutes => update({ preferred_session_minutes })} /> minute sessions,</p> },
+  { name: 'Breaks', required: false, filled: true, content: <>
+   <p className="road-clause">resting <Segmented name="Break minutes each hour" customName="Custom break minutes" presets={breakPresets} min={0} max={30} step={1} value={config.break_minutes_per_hour ?? 10} onChange={break_minutes_per_hour => update({ break_minutes_per_hour })} /> minutes each hour of study,</p>
+   <p className="small road-hint">Breaks don’t count towards study hours.</p>
+  </> },
+  { name: 'Next week planning', required: false, filled: true, content: <>
+   <p className="road-clause">and plan the next week on <Weekdays selected={config.plan_day ?? lastDay} onChange={plan_day => update({ plan_day })} /></p>
+   <p className="small road-hint">Pip analyses your week’s progress to tailor and automatically plan your next week on this day. Replans early once you finish everything.</p>
+   {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
+  </> },
+  { name: 'Recurring study blocks', required: true, filled: config.blocks.length > 0, todo: 'Add at least one study block.', codes: ['no_blocks'], content: <>
    <p className="road-clause">mostly at these times each week:</p>
-   <p className="small road-hint">These are your preferred study times. Pip fills them first, then uses the overflow window if enabled. Blocked-out times are never used.</p>
-   <div className="settings-field"><label><input type="checkbox" checked={!!config.allow_overflow} onChange={e=>update({allow_overflow:e.target.checked,overflow_start:config.overflow_start||'09:00',overflow_end:config.overflow_end||'23:00'})}/> Use extra time outside my preferred blocks</label>{config.allow_overflow&&<div className="row"><label>Overflow starts<input type="time" value={config.overflow_start||'09:00'} onChange={e=>update({overflow_start:e.target.value})}/></label><label>Overflow ends<input type="time" value={config.overflow_end||'23:00'} onChange={e=>update({overflow_end:e.target.value})}/></label></div>}</div>
+   <p className="small road-hint">Pip plans as closely as possible within these times. If your plan needs more time, Pip will recommend extra study slots outside them. Blocked-out times are never used.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}
@@ -235,30 +262,33 @@ export function SettingsPanel({ workspace, settings, partial, setPartial, frozen
  ];
  const firstMissing = stops.findIndex(stop => stop.required && !stop.filled);
  const reached = firstMissing < 0 ? stops.length : firstMissing;
+ const missing = stops.filter(stop => stop.required && !stop.filled);
+ const claimed = new Set(missing.flatMap(stop => stop.codes ?? []));
+ const status = evaluation.current?.evaluation;
+ const canEvaluate = evaluation.context?.ready && evaluation.context.cv_reviewed !== false && evaluation.context.model_available;
+ const evaluationLine = status?.processing === 'evaluating' ? 'Your skill evaluation is updating. You can generate once it finishes.'
+  : status?.processing === 'failed' ? friendlyOperationError(evaluation.current?.operation?.error, 'Your skill evaluation did not finish. Update it before generating a roadmap.')
+  : evaluation.error || 'Update your skill evaluation before generating a roadmap.';
+ const blockers: Blocker[] = [
+  ...missing.map(stop => ({ text: runway.issues.find(issue => stop.codes?.includes(issue.code) && !restatedCodes.has(issue.code))?.message ?? stop.todo! })),
+  ...(context.evaluation && context.evaluation.freshness !== 'current' ? [{ text: evaluationLine, action: status?.processing !== 'evaluating' && <button type="button" className="btn ghost" disabled={frozen || evaluation.busy || !canEvaluate || !!evaluation.current?.operation?.retry_after} onClick={() => void evaluation.compare()}>{evaluation.busy ? 'Starting evaluation…' : 'Update evaluation'}</button> }] : []),
+  ...(context.ready ? [] : [{ text: context.availability === 'unavailable' ? 'Your CV and Career goal can’t be checked right now.' : 'Finish the CV and Career goal steps shown above.' }]),
+  ...(context.model_available ? [] : [{ text: 'Your adviser is unavailable right now.' }]),
+  ...runway.issues.filter(issue => !claimed.has(issue.code)).map(issue => ({ text: issue.message })),
+  ...(settings.previewError ? [{ text: settings.previewError }] : []),
+ ];
+ const blocked = blockers.length > 0 || settings.calculating;
 
  return <div className="roadmap-settings">
-  <section className="planner-uses" aria-labelledby="sent-title">
-   <h2 id="sent-title">What Pip will use</h2>
-   <div className="use-chips">
-    <span className="use-chip goal">{planner.inputs.goal?.role || 'No career goal yet'}</span>
-    {planner.inputs.goal?.company && <span className="use-chip">{planner.inputs.goal.company}</span>}
-    {!!planner.inputs.goal?.skills?.length && <UseMenu label={`${count(planner.inputs.goal.skills.length, 'skill')} in this goal`}><ul className="use-tags">{planner.inputs.goal.skills.map(skill => <li key={skill.name}>{skill.name}</li>)}</ul></UseMenu>}
-    {planner.inputs.cv?.name && <span className="use-chip">{planner.inputs.cv.name}</span>}
-    <UseMenu label={profileSkills?.status === 'ready' ? `Skills profile · ${count(profileSkills.data.total, 'skill')}, ${count(profileSkills.data.experiences, 'experience')}` : 'Skills profile'}>
-     {profileSkills?.status === 'ready' ? <>
-      {!profileSkills.data.total && <p className="small">No skills are saved in your Skills Profile yet.</p>}
-      {profileSkills.data.groups.map(group => <div className="use-group" key={group.name}><h3>{group.name}</h3><ul className="use-tags">{group.skills.map(name => <li key={name}>{name}</li>)}</ul></div>)}
-     </> : <>
-      {!planner.inputs.skills.length && !planner.inputs.experience.length && <p className="small">No skills evidence is available yet.</p>}
-      {groups.map(group => <div className="use-group" key={group.name}><h3>{group.name}</h3><ul className="use-tags">{group.items.map(skill => <li key={skill.ref} title={skill.text || undefined}>{skill.name}</li>)}</ul></div>)}
-     </>}
-     {!!planner.inputs.experience.length && <div className="use-group"><h3>Experience</h3><ul className="use-tags">{planner.inputs.experience.map(item => <li key={item.ref}>{item.name}</li>)}</ul></div>}
-     <Link className="use-panel-link" href="/cv">Update your Skills Profile</Link>
-    </UseMenu>
-   </div>
+  <section className="planner-uses" aria-label="Roadmap inputs">
+   <InputTile label="Career goal" title={planner.inputs.goal?.role} empty="No career goal yet" href="/career" changeLabel="Change career goal">{planner.inputs.goal?.company && <p className="small">{planner.inputs.goal.company}</p>}</InputTile>
+   <InputTile label="Active CV" title={planner.inputs.cv?.name} empty="No CV selected" href="/cv" changeLabel="Change active CV">
+    {cvReviewed != null && <span className={`use-pill${cvReviewed ? ' reviewed' : ''}`}>{cvReviewed ? 'Reviewed' : 'Not reviewed'}</span>}
+    <p className="small">Used for this roadmap’s skill analysis</p>
+   </InputTile>
   </section>
 
-  <div className="road-intro"><h2>Your plan</h2><p className="small">Tap any highlighted part to change it. The road fills in as you go.</p></div>
+  <div className="road-intro"><h2>Your plan</h2><p className="small">Tap any highlighted part to change it.</p></div>
   <ol className="plan-road">
    {stops.map((stop, index) => {
     const state = index === reached ? 'current' : index < reached ? 'passed' : 'ahead';
@@ -286,12 +316,9 @@ export function SettingsPanel({ workspace, settings, partial, setPartial, frozen
        {runway.calendar.partial_first_week && <p className="small">Your first week is partial, so it only counts time from {longDate(start)}.</p>}
       </div>}
      </div>
-     <p className="small">Times are in {config.time_zone}.{zone && zone !== config.time_zone && <> Your device uses {zone}. <button type="button" className="settings-link" onClick={() => update({ time_zone: zone })}>Use {zone}</button></>}</p>
-
-     {runway.weeks.filter(week => !week.partial && week.usable_minutes < week.weekly_cap).map(week => <p key={week.week_start} className="small">Week of {longDate(week.week_start)}: {hours(week.usable_minutes)} fits your available time, below your {hours(week.weekly_cap)} target. Add study time, enable extra time or lower the workload before generation.</p>)}
+     {runway.weeks.filter(week => !week.partial && week.usable_minutes < week.weekly_cap).map(week => <p key={week.week_start} className="small">Week of {longDate(week.week_start)}: {hours(week.usable_minutes)} fits your available time, below your {hours(week.weekly_cap)} target. Add study time or lower the workload before generation.</p>)}
      {settings.calculating && <p role="status" className="small">Recalculating…</p>}
-     {reasons.length > 0 && <div className="settings-blockers"><h3>Before you can generate</h3><ul>{reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul></div>}
-     {context.ready && !validResearch && <p className="small">Using available evidence. Interview research is {context.research_coverage || 'unavailable'}; the comparison will be labelled partial.</p>}
+     {blockers.length > 0 && <div className="settings-blockers"><h3>Finish your plan to generate</h3><ul>{blockers.map((blocker, i) => <li key={i}>{blocker.text}{blocker.action}</li>)}</ul></div>}
      <div className="plan-actions">
       <button type="button" className="btn primary" disabled={blocked || frozen} onClick={generate}>{planner.active ? 'Update roadmap' : 'Create roadmap'}</button>
       {settings.dirty && autosave === 'failed' && <button type="button" className="btn ghost" disabled={frozen || !!settings.previewError} onClick={save}>Save settings</button>}
