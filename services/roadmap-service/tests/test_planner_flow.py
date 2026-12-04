@@ -106,8 +106,8 @@ def accept_outline(client,state):
     return post(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
 def accept_week(client,state):
     return post(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
-def chat(client,state,message):
-    body={'expected_version':state['version'],'mutation_id':str(uuid4()),'message':message,'allow_partial_assessment':False}
+def chat(client,state,message,**extra):
+    body={'expected_version':state['version'],'mutation_id':str(uuid4()),'message':message,'allow_partial_assessment':False,**extra}
     response=client.post('/api/v1/roadmaps/messages',headers=H,json=body);assert response.status_code==202,response.text
     return finish(client)
 def accepted(client,**changes):
@@ -568,16 +568,48 @@ def test_changed_evidence_prompts_a_revision():
         assert 'evidence' in {s['kind'] for s in read(client)['planner']['signals']}
 
 def test_chat_collects_settings_without_generating_a_plan():
-    patch={'target_date':'2030-01-27','weekly_minutes':300,'blocks':settings()['blocks'],'blackouts':[{'frequency':'once','start_date':'2030-01-12'}]}
-    model=Scripted(chats=[{'reply':'Saved those. Please review the panel.','settings':patch}])
+    patch={'target_date':'2030-01-27','weekly_minutes':300,'blocks':settings()['blocks'],'blackouts':[{'frequency':'once','start_date':'2030-01-12'}],'learning_focus':['portfolio_work']}
+    model=Scripted(chats=[{'reply':'Saved those.','settings':patch}])
     with client_for(model) as client:
         state=chat(client,read(client),'Study until 27 Jan, five hours a week.')
         assert state['operation']['status']=='succeeded',state['operation']
         planner=state['planner']
         assert planner['config']['weekly_minutes']==300 and planner['config']['start_date']=='2030-01-09'
         assert planner['runway']['can_generate'] and planner['outline_candidate'] is None
-        assert state['messages'][-1]['content']=='Saved those. Please review the panel.'
+        assert state['messages'][-1]['content']=='Saved those.\n\nThat’s everything the planner needs. Review it, then press Generate.'
         assert len(model.contexts)==1 and model.contexts[0]['settings']['weekly_minutes'] is None
+        assert model.contexts[0]['planner_gaps']==['target_date','weekly_minutes','blocks','learning_focus']
+
+def test_pip_asks_about_the_first_empty_form_field_the_saved_settings_still_lack():
+    model=Scripted(chats=[{'reply':'Saved your target.','settings':{'target_date':'2030-01-27'}},{'reply':'Noted.','settings':{}}])
+    with client_for(model) as client:
+        state=chat(client,read(client),'I want to be ready by 27 Jan.',empty_fields=['target_date','weekly_minutes','blocks','learning_focus'])
+        assert state['operation']['status']=='succeeded',state['operation']
+        assert state['messages'][-1]['content']=='Saved your target.\n\nHow many hours a day can you study? A rough number is fine. You previously saved 6 hours a week, which we can start from.'
+        assert state['messages'][-1]['asks']==['weekly_minutes']
+        state=chat(client,state,'Not sure yet.',empty_fields=['weekly_minutes','blocks','learning_focus'])
+        assert state['messages'][-1]['asks']==['weekly_minutes'],'a required field is asked again until it is filled'
+
+def test_pip_offers_an_empty_optional_field_once_and_ignores_fields_the_settings_already_fill():
+    model=Scripted(chats=[{'reply':'Saved.','settings':{}},{'reply':'No problem.','settings':{}}])
+    with client_for(model) as client:
+        state=configure(client,blackouts=[],extra_time=True)
+        state=chat(client,state,'Anything else?',empty_fields=['weekly_minutes','blackouts'])
+        assert state['messages'][-1]['asks']==['blackouts'] and 'can’t study' in state['messages'][-1]['content']
+        assert model.contexts[0]['planner_gaps']==['blackouts']
+        state=chat(client,state,'None.',empty_fields=['blackouts'])
+        assert state['messages'][-1]['asks']==[] and state['messages'][-1]['content']=='No problem.'
+
+def test_pip_suggests_goal_skills_when_asking_for_learning_focus_and_saves_chosen_topics():
+    model=Scripted(chats=[{'reply':'Saved.','settings':{}},{'reply':'Python it is.','settings':{'learning_topics':['Python']}}])
+    sources=Sources()
+    with client_for(model,sources) as client:
+        state=configure(client,learning_focus=[])
+        state=chat(client,state,'What next?',empty_fields=['learning_focus'])
+        assert state['messages'][-1]['asks']==['learning_focus'] and state['messages'][-1]['content'].startswith('Saved.\n\nWhat would you like to focus on?')
+        state=chat(client,state,'Python please.',empty_fields=['learning_focus'])
+        assert state['planner']['config']['learning_topics']==['Python'] and state['messages'][-1]['asks']==[]
+        assert state['messages'][-1]['content']=='Python it is.\n\nThat’s everything the planner needs. Review it, then press Generate.'
 
 def test_invalid_chat_settings_change_nothing_and_are_explained():
     model=Scripted(chats=[{'reply':'Added your late block.','settings':{'blocks':[{'day':0,'start_time':'23:30','duration_minutes':60}]}}])

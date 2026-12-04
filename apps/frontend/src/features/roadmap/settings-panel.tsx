@@ -7,6 +7,7 @@ import { roadmapApi } from '@/lib/api/roadmap';
 import { BlockedTimeEditor, blockedHours, blockedOn, blockedRepeat, dailyBlackout, describeBlackout, newBlockedTime } from './blackout-rules';
 import { fullDate, monthName, monthsBetween } from './roadmap-calendar';
 import type { BlackoutRule, Duration, LearningFocus, PlannerConfig, Runway, StudyBlock, Workspace } from './types';
+import { emptyPlanFields } from './plan-fields';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
 import { formatDate, formatDuration, formatRunwaySpan } from '@/lib/format';
@@ -211,6 +212,7 @@ export function SettingsPanel({ workspace, settings, evaluation, frozen, generat
  const duration: Duration | null = config.duration || runway.resolved.matched_duration;
  const start = config.start_date || runway.resolved.start_date;
  const issues = new Set(runway.issues.map(issue => issue.code));
+ const empty = new Set(emptyPlanFields(config, runway));
  const targetProblem = issues.has('target_before_start') || issues.has('target_elapsed') || issues.has('runway_too_long');
  const defaults = context.planning_defaults;
  const blackoutPeriods = defaults.availability_periods.filter(period => period.weekly_hours === 0);
@@ -225,14 +227,14 @@ export function SettingsPanel({ workspace, settings, evaluation, frozen, generat
  const cvReviewed = evaluation.context?.cv_reviewed;
  const lastDay = ((config.week_start_day ?? 0) + 6) % 7;
  const stops: StopSpec[] = [
-  { name: 'Start', required: true, filled: !issues.has('start_in_past'), todo: 'Choose a start date of today or later.', codes: ['start_in_past'], content: <p className="road-clause">I’ll start on <DateToken name="Start date" required value={start} shown={fullDate(start)} warn={issues.has('start_in_past')} onChange={value => { if (value) update({ start_date: value }); }} /></p> },
-  { name: 'Finish', required: true, filled: !!target && !targetProblem, todo: 'Choose a target date.', codes: ['missing_target', 'target_before_start', 'target_elapsed', 'runway_too_long'], content: <>
+  { name: 'Start', required: true, filled: !empty.has('start_date'), todo: 'Choose a start date of today or later.', codes: ['start_in_past'], content: <p className="road-clause">I’ll start on <DateToken name="Start date" required value={start} shown={fullDate(start)} warn={issues.has('start_in_past')} onChange={value => { if (value) update({ start_date: value }); }} /></p> },
+  { name: 'Finish', required: true, filled: !empty.has('target_date'), todo: 'Choose a target date.', codes: ['missing_target', 'target_before_start', 'target_elapsed', 'runway_too_long'], content: <>
    <p className="road-clause">and finish by <DateToken name="Target date" value={target || ''} shown={target ? longDate(target) : 'choose a date'} warn={targetProblem} onChange={value => update({ target_date: value || null, duration: null })} />, that’s{' '}
     <span className="road-derived" aria-label="Duration">{runway.calendar ? formatRunwaySpan(runway.calendar.weeks, runway.calendar.extra_days) : 'set by your finish date'}</span>.
    </p>
    {(defaults.application_date || jobDates.length > 0) && <div className="settings-suggestions">{defaults.application_date && <button type="button" className="chip sm" onClick={() => update({ target_date: defaults.application_date, duration: null })}>Use saved application date ({defaults.application_date})</button>}{jobDates.map(date => <button type="button" className="chip sm" key={`${date.kind}${date.date}`} onClick={() => update({ target_date: date.date, duration: null })}>Use {date.kind.replaceAll('_', ' ')} ({date.date})</button>)}</div>}
   </> },
-  { name: 'Daily study time', required: true, filled: !!config.weekly_minutes, todo: 'Set how many hours you can study a day.', codes: ['no_budget'], content: <>
+  { name: 'Daily study time', required: true, filled: !empty.has('weekly_minutes'), todo: 'Set how many hours you can study a day.', codes: ['no_budget'], content: <>
    <p className="road-clause">I can study <DailyHours minutes={config.weekly_minutes} onChange={weekly_minutes => update({ weekly_minutes })} /> hours a day</p>
    {config.weekly_minutes == null && defaults.weekly_hours != null && <div className="settings-suggestions"><button type="button" className="chip sm" onClick={() => update({ weekly_minutes: Math.round(defaults.weekly_hours! * 60) })}>Use saved {shownHours(Math.round(defaults.weekly_hours * 60))} hours a day</button></div>}
   </> },
@@ -246,15 +248,15 @@ export function SettingsPanel({ workspace, settings, evaluation, frozen, generat
    <p className="small road-hint">Pip analyses your week’s progress to tailor and automatically plan your next week on this day. Replans early once you finish everything.</p>
    {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
-  { name: 'Recurring study blocks', required: true, filled: config.blocks.length > 0, todo: 'Add at least one study block.', codes: ['no_blocks'], content: <>
+  { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], content: <>
    <p className="road-clause">mostly at these times each week:</p>
    <p className="small road-hint">Pip plans as closely as possible within these times. If your plan needs more time, Pip will recommend extra study slots outside them. Blocked-out times are never used.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}
   </> },
-  { name: 'Learning focus', required: false, filled: chosenFocus.length > 0 || !!config.learning_notes.trim(), content: <>
-   <p className="road-clause">I’d like to focus on <button type="button" className={`token token-button${chosenFocus.length ? '' : ' empty'}`} aria-expanded={showFocus} aria-label="Choose learning focus" onClick={() => setChoosingFocus(!showFocus)}>{chosenFocus.length ? chosenFocus.join(', ') : <><span aria-hidden="true">+ </span>choose focus</>}</button> <span className="small">Optional</span></p>
+  { name: 'Learning focus', required: true, filled: !empty.has('learning_focus'), todo: 'Choose what you’d like to focus on.', content: <>
+   <p className="road-clause">I’d like to focus on <button type="button" className={`token token-button${chosenFocus.length ? '' : ' empty'}`} aria-expanded={showFocus} aria-label="Choose learning focus" onClick={() => setChoosingFocus(!showFocus)}>{chosenFocus.length ? chosenFocus.join(', ') : <><span aria-hidden="true">+ </span>choose focus</>}</button></p>
    {showFocus && <div className="focus-panel">
     {themes.length > 0 && <div className="focus-toolbar"><span className="small" aria-live="polite">{topics.filter(value => themes.includes(value)).length} of {themes.length} selected</span><label className={`focus-all${allChosen ? ' on' : ''}`}><input type="checkbox" checked={allChosen} onChange={e => update({ learning_topics: e.target.checked ? [...topics.filter(value => !themes.includes(value)), ...themes].slice(-12) : topics.filter(value => !themes.includes(value)) })} /><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M3 8.5l3.2 3L13 4.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>Select all</label></div>}
     <div className="focus-chips">{themes.map(theme => { const on = topics.includes(theme); return <label key={theme} className={`focus-chip${on ? ' on' : ''}`}><input type="checkbox" checked={on} onChange={e => update({ learning_topics: e.target.checked ? [...topics, theme] : topics.filter(value => value !== theme) })} />{theme}</label>; })}{themes.length === 0 && <p>Your Career goal has no skills listed yet, so there’s nothing to choose from.</p>}</div>

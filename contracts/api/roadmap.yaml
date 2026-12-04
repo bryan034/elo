@@ -6902,6 +6902,23 @@
             "minLength": 1,
             "title": "Message"
           },
+          "empty_fields": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "start_date",
+                "target_date",
+                "weekly_minutes",
+                "blocks",
+                "learning_focus",
+                "blackouts"
+              ]
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Empty Fields",
+            "description": "Planner form fields the user sees empty when sending. Checked against the saved settings before Pip asks about them."
+          },
           "allow_partial_assessment": {
             "type": "boolean",
             "title": "Allow Partial Assessment",
