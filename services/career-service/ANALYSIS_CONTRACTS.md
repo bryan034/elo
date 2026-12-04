@@ -176,7 +176,13 @@ Evidence is at most 600 characters per item; do not disguise a full JD as split 
 Employer interpretations, generated suggestions and user declarations stay distinct.
 `priority_evidence` and `priority_origin` retain importance wording and provenance.
 Required/preferred/unspecified/conflicting/suggested are supported; essential normalizes
-to required. AND/OR scope, negation, ranges and conditions remain explicit. Conflicting
+to required. A JD extraction always has at least three important skills when it has
+skills to rate: where the JD does not state importance, the model marks the skills it judges
+most important as required with `priority_origin=generated_guidance` and no
+`priority_evidence`, and may add the role's missing important skills as generated guidance.
+If it returns fewer, the first unspecified or suggested skills in its order are promoted the
+same way. Stated employer importance is never rewritten. AND/OR scope, negation, ranges and
+conditions remain explicit. Conflicting
 importance, unknown mappings or unfinished context keep analysis readiness pending.
 Valid pending-context edits still become the current goal; a review acknowledgement
 is about requirement readiness, not a separate goal-confirmation step. Invalid empty

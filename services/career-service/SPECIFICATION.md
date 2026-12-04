@@ -193,7 +193,7 @@ Career weighs every level in `app/domain/competence.py` (whose tables hold every
 
 - Baseline from the role band, matched on seniority level then title: internship, entry, junior or graduate 5; mid 6; senior, lead/staff/manager and principal/director 7; otherwise 5 for every employment type.
 - Experience the skill asks for: under 12 months +1, 12–36 months +2, 37+ months +3; none stated adds nothing.
-- Priority: required +3, preferred +2 for entry-level roles (baseline 5); required +2, preferred +1 above entry level. When priority does not flag the skill (unspecified, conflicting or suggested), its tier counts instead: core +3, supporting +1, peripheral +0. The two never add together. A skill without a fresh rating counts as supporting.
+- Priority: required +3, preferred +2 for entry-level roles (baseline 5); required +2, preferred +1 above entry level. Importance the model judged (`priority_origin=generated_guidance`) weighs the same and is explained as judged important for the role. When priority does not flag the skill (unspecified, conflicting or suggested), its tier counts instead: core +3, supporting +1, peripheral +0. The two never add together. A skill without a fresh rating counts as supporting.
 - Research: +1 when any fresh finding mentions the skill, matched on its whole name as a phrase.
 
 Employer-stated wording bounds the weighed level: expert 9, advanced/proficient 7 and intermediate 5 are floors; beginner/basic is a ceiling of 3. Other origins state no bound. Ratings saved before tiers drop their model-picked level and count as supporting until the next full research run.

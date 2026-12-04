@@ -354,11 +354,12 @@ it('colours a rating by its distance from the target',()=>{
  expect([targetGap(9,8),targetGap(8,8),targetGap(7.99,8),targetGap(6,8),targetGap(5.95,8),targetGap(5,8),targetGap(2,9),targetGap(4,null)]).toEqual(['met','met','near','near','far','far','far',null]);
 });
 
-it('labels assumed CV ratings as estimates on the skill chip', () => {
+it('shows only the number for assumed CV ratings on the skill chip', () => {
  const python = {...skill('Python'), skill_level:{level:2, status:'assumed' as const, rationale:'Limited evidence.', source:'review' as const, evidence:[]}};
  view(cv([python]));
  expect(chip('Python')).toHaveAccessibleName('Python, Estimated level 2 out of 10. Chat with Pip');
- expect(chip('Python')).toHaveTextContent('est.');
+ expect(chip('Python')).not.toHaveTextContent('est.');
+ expect(chip('Python')).toHaveTextContent(/^Python\s*2$/);
  fireEvent.click(chip('Python'));
  expect(within(dialog('Python')).getByRole('heading', {name:'Why is Python estimated at 2 out of 10?'})).toBeVisible();
 });
