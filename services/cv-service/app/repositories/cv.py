@@ -13,6 +13,7 @@ SUMMARY_FIELDS = {'_id': 1, 'file_name': 1, 'display_name': 1, 'file_type': 1, '
     'created_at': 1, 'updated_at': 1, 'original_available': 1}
 CAPACITY_FIELDS = {'_id': 1, 'user_id': 1, 'original_available': 1, 'storage_generation': 1, 'deletion': 1}
 VISIBLE = {'deletion': {'$exists': False}}
+ACTIVE_STATUSES = ('queued', 'processing')
 
 
 class CvRepository:
@@ -50,6 +51,11 @@ class CvRepository:
 
     def by_operation(self, owner, identifier):
         return self.collection.find_one({'user_id': owner, 'operation.id': identifier, **VISIBLE})
+
+    def has_processing(self, owner, exclude_id=None):
+        query = {'user_id': owner, 'operation.status': {'$in': list(ACTIVE_STATUSES)}, **VISIBLE}
+        if exclude_id: query['_id'] = {'$ne': exclude_id}
+        return self.collection.find_one(query, {'_id': 1}) is not None
 
     def list(self, owner):
         return list(self.collection.find({'user_id': owner, **VISIBLE}).sort('created_at', -1))

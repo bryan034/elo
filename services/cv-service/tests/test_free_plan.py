@@ -15,6 +15,7 @@ def test_cv_upload_limits_preserve_first_upload_and_replays(harness, plan):
     assert first.status_code == 202, first.text
     cv = first.json()
     assert upload(client, mutation_id=key).json()['id'] == cv['id']
+    app.state.worker.run_once()
     second = upload(client, name='second.docx')
     if plan == 'premium':
         assert second.status_code == 202 and second.json()['id'] != cv['id']
@@ -86,7 +87,7 @@ def test_a_cv_deleted_before_the_limit_still_counts(harness, repository):
 def test_free_upload_renews_at_midnight_in_singapore(harness, monkeypatch):
     from datetime import datetime, timezone
 
-    client, _, _, _, profile = harness
+    client, app, _, _, profile = harness
     profile.account_type = 'free'
     before = datetime(2030, 1, 31, 15, 59, 59, tzinfo=timezone.utc).timestamp()
     clock = [before]
@@ -98,6 +99,7 @@ def test_free_upload_renews_at_midnight_in_singapore(harness, monkeypatch):
     assert upload(client).status_code == 429
     clock[0] += 1
     assert upload(client).status_code == 202
+    app.state.worker.run_once()
     assert upload(client).status_code == 429
 
 

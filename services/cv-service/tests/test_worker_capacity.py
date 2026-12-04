@@ -4,7 +4,7 @@ from bson import BSON
 import pytest
 from app.domain.errors import CvError
 from app.domain.service import HISTORY_LIMIT_BYTES, OPERATIONAL_ALLOWANCE_BYTES, bump, now
-from tests.conftest import ready, upload
+from tests.conftest import allow_parallel_analysis, ready, upload
 from tests.test_storage_capacity import expire, limits, send, SimulatedCrash
 
 
@@ -84,6 +84,7 @@ def test_cleanup_crash_after_unlink_keeps_quota_until_recovery(harness, monkeypa
 
 def test_cleanup_advances_past_a_full_page_of_poison_records(harness, monkeypatch):
     _, app, *_ = harness
+    allow_parallel_analysis(app, monkeypatch)
     limits(app, max_saved_cvs_per_owner=200)
     records = [send(app.state.service) for _ in range(101)]
     for record in records: expire(app.state.repository, 'owner-a', record['_id'])
@@ -104,6 +105,7 @@ def test_cleanup_advances_past_a_full_page_of_poison_records(harness, monkeypatc
 
 def test_ingestion_advances_past_a_full_page_of_poison_records(harness, monkeypatch):
     _, app, *_ = harness
+    allow_parallel_analysis(app, monkeypatch)
     limits(app, max_saved_cvs_per_owner=20)
     records = [send(app.state.service) for _ in range(11)]
     ordered = sorted(record['_id'] for record in records)

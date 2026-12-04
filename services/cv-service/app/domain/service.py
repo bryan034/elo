@@ -194,6 +194,7 @@ class CvService:
                 raise Conflict('This file differs from the saved source. Upload it as a new CV; previous corrections remain with the original.')
             if previous['operation']['status'] in {'queued', 'processing'}:
                 raise Conflict('This source is already processing. Check its saved status.')
+            self.reject_while_another_processes(owner, cv_id)
             generation = self.capacity.reserve(owner, cv_id, len(data), mutation_id, fingerprint, existing=True)
             document = deepcopy(previous)
             document.update(original_available=True, original_expires_at=now() + self.settings.original_retention_hours * 3600,
@@ -211,6 +212,7 @@ class CvService:
                 raise Conflict('This upload was deleted. Start a new upload with a new request identity.')
             if previous['upload_fingerprint'] != fingerprint: raise Conflict('This upload key was already used for a different file.')
             return previous
+        self.reject_while_another_processes(owner, identifier)
         timestamp = now()
         generation = self.capacity.reserve(owner, identifier, len(data), mutation_id, fingerprint, plan=plan, admitted_at=timestamp)
         document = {'_id': identifier, 'user_id': owner, 'file_name': name, 'file_type': file_type,
@@ -229,6 +231,11 @@ class CvService:
             return saved
         self.capacity.commit(identifier, generation)
         return saved
+
+    def reject_while_another_processes(self, owner, identifier,
+                                       message='Another CV is still being analysed. Upload a new CV once it reaches review.'):
+        if self.repository.has_processing(owner, exclude_id=identifier):
+            raise Conflict(message)
 
     def upload_allowance(self, owner, plan):
         return self.capacity.upload_allowance(owner, plan, now())
@@ -319,6 +326,7 @@ class CvService:
         if previous.get('candidate'): raise Conflict('Review the saved comparison instead of retrying extraction.')
         if previous['operation']['status'] != 'failed': raise Conflict('Check saved status; only failed operations need retry.')
         if previous.get('cleanup_token'): raise Conflict('Original-file cleanup is running; retry shortly.')
+        self.reject_while_another_processes(owner, previous['_id'], 'Another CV is still being analysed. Retry this CV once it reaches review.')
         if not previous['original_available'] or not self.files.exists(previous['_id']):
             raise CvError('The private original has expired. Reupload the same file to this CV to preserve its corrections.', 409)
         document = deepcopy(previous)

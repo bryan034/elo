@@ -7,7 +7,7 @@ from pydantic_core import PydanticCustomError
 from app.domain.service import detail, now
 from app.domain.errors import Conflict
 from app.workers.ingestion import _log_invalid_extraction
-from tests.conftest import ready, upload, mutation, docx, select
+from tests.conftest import allow_parallel_analysis, ready, upload, mutation, docx, select
 
 
 def test_saved_sparse_upload_reload_and_idempotency(harness):
@@ -110,8 +110,9 @@ def test_activation_recovers_after_an_interruption_without_overriding_a_later_ch
     assert 'auto_selection_revision' not in repository.get('owner-a', third['id'])
 
 
-def test_an_older_upload_finishing_later_does_not_take_the_selection(harness):
+def test_an_older_upload_finishing_later_does_not_take_the_selection(harness, monkeypatch):
     client, app, *_ = harness
+    allow_parallel_analysis(app, monkeypatch)
     older = upload(client).json()
     newer = upload(client, data=docx(['A different synthetic CV'])).json()
     worker = app.state.worker

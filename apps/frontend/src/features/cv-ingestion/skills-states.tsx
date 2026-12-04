@@ -124,7 +124,7 @@ export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}
  </section>;
 }
 
-export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingCv, pending, upload}: {cv: CvDetail; topics: InterviewTopic[] | null; goalRole?: string; review: () => void; saveCv: () => void; savingCv: boolean; pending: boolean; upload: () => void}) {
+export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingCv, pending, upload, uploadLocked = false}: {cv: CvDetail; topics: InterviewTopic[] | null; goalRole?: string; review: () => void; saveCv: () => void; savingCv: boolean; pending: boolean; upload: () => void; uploadLocked?: boolean}) {
  const covered = coveredTopic;
  const list = topics ?? [];
  const done = list.filter(topic => covered(topic.status)).length;
@@ -157,7 +157,7 @@ export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingC
     })}</ol>
    </div>}
    <div className="skills-unfinished-foot">
-    <button type="button" className="btn ghost sm" onClick={upload}>Upload new CV</button>
+    <button type="button" className="btn ghost sm" disabled={uploadLocked} onClick={upload}>Upload new CV</button>
     <button type="button" className="btn ghost sm" disabled={savingCv || pending} onClick={saveCv}>{savingCv ? 'Saving…' : 'Use my CV as written'}</button>
    </div>
   </section>

@@ -121,6 +121,9 @@
 .skills-drop-choose{position:relative;cursor:pointer}
 .skills-drop-choose input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .skills-drop-choose:focus-within{outline:2px solid var(--ink);outline-offset:3px}
+.skills-drop-choose:has(input:disabled){opacity:.45;cursor:not-allowed}
+.skills-drop-choose input:disabled{cursor:not-allowed}
+.cv-upload-panel .skills-dropzone[aria-disabled=true]{cursor:not-allowed}
 .cv-upload-panel form>.small, .cv-upload-panel form>.btn, .cv-upload-panel form>.cv-warning{margin:0}
 .cv-upload-panel form>.small{color:var(--slate);font-size:12px;line-height:1.45}
 .cv-upload-panel form>.btn{align-self:center}
