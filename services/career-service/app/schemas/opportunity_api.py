@@ -2,7 +2,7 @@
 import re
 from datetime import datetime
 from pydantic import Field,ConfigDict,computed_field
-from app.schemas.opportunity import Model,Category,CategoryResult,Summary,Finding,MAX_RESEARCH_SOURCES
+from app.schemas.opportunity import Model,Category,CategoryResult,Summary,Finding,MAX_RESEARCH_SOURCES,plain_text
 from app.schemas.analysis import DomainId,ResearchSource
 from app.schemas.round_titles import RoundKey,ShortTitle
 from typing import Literal
@@ -49,6 +49,12 @@ WEAK=('low','insufficient_evidence')
 KEY_TERM=re.compile(r'\*\*([^*\n]+)\*\*')
 SUMMARY_TERMS=2
 SUMMARY_CHARACTERS=60
+OVERVIEW_FIELDS=('recruitment_stages','application_timeline','difficulty','round_format')
+OVERVIEW_TERMS=3
+OVERVIEW_CHARACTERS=90
+MODES={'online':'Online','virtual':'Video','video':'Video','phone':'Phone','telephone':'Phone','on-site':'On-site','onsite':'On-site','in-person':'In person','take-home':'Take-home'}
+MODE=re.compile(r'\b(?:online|virtual|video|phone|telephone|on-?site|in[- ]person|take[- ]home)\b',re.I)
+DURATION=re.compile(r'\b\d{1,3}(?:\s*(?:-|–|to)\s*\d{1,3})?\s*(?:minutes?|mins?|hours?|hrs?)\b',re.I)
 
 class StoryBeats(Model):
     happens:list[str]=Field(default_factory=list)
@@ -59,8 +65,11 @@ class StoryRound(StoryBeats):
     number:int=Field(ge=1,le=10)
     title:str
     summary:str|None=None
+    tags:list[str]=Field(default_factory=list,max_length=2)
 
 class InterviewStory(Model):
+    overview:str|None=None
+    overview_ids:list[str]=Field(default_factory=list)
     rounds:list[StoryRound]=Field(default_factory=list)
     general:StoryBeats=Field(default_factory=StoryBeats)
     experience:list[str]=Field(default_factory=list)
@@ -73,19 +82,41 @@ def beats(findings):
     return {beat:[finding.finding_id for finding in strongest_first([f for f in findings if f.field in topics],topics)]
             for beat,topics in STORY_FIELDS.items()}
 
-def round_summary(findings):
-    """Up to two cited key terms from the round's strongest format or stage findings, never new wording."""
+def key_terms(findings,fields,limit,characters):
+    """Distinct cited key terms from the strongest findings of the given fields, joined within the display limit; never new wording."""
     terms=[]
-    for finding in strongest_first([f for f in findings if f.field in ('round_format','recruitment_stages')],('round_format','recruitment_stages')):
+    for finding in strongest_first([f for f in findings if f.field in fields],fields):
         for term in KEY_TERM.findall(finding.value):
             term=' '.join(term.split())
             if term and term.casefold() not in {t.casefold() for t in terms}:terms.append(term)
     summary=''
-    for term in terms[:SUMMARY_TERMS]:
+    for term in terms[:limit]:
         joined=f'{summary} · {term}' if summary else term
-        if len(joined)>SUMMARY_CHARACTERS:break
+        if len(joined)>characters:break
         summary=joined
     return summary[:1].upper()+summary[1:] or None
+
+def round_summary(findings):
+    return key_terms(findings,('round_format','recruitment_stages'),SUMMARY_TERMS,SUMMARY_CHARACTERS)
+
+def round_tags(findings):
+    """How and how long a round runs, copied from its format and stage findings: at most one mode and one duration."""
+    text=' '.join(plain_text(f.value) for f in strongest_first([f for f in findings if f.field in ('round_format','recruitment_stages')],('round_format','recruitment_stages')))
+    tags=[]
+    mode=MODE.search(text)
+    if mode:tags.append(MODES[mode[0].casefold().replace(' ','-')])
+    duration=DURATION.search(text)
+    if duration:tags.append(' '.join(duration[0].split()))
+    return tags
+
+def interview_overview(findings):
+    general=[f for f in findings if f.round_number is None]
+    text=key_terms(general,OVERVIEW_FIELDS,OVERVIEW_TERMS,OVERVIEW_CHARACTERS)
+    if not text:return None,[]
+    shown={t.casefold() for t in text.split(' · ')}
+    cited=[f.finding_id for f in strongest_first([f for f in general if f.field in OVERVIEW_FIELDS],OVERVIEW_FIELDS)
+           if any(' '.join(t.split()).casefold() in shown for t in KEY_TERM.findall(f.value))]
+    return text,cited
 
 class OpportunityView(Model):
     available:bool
@@ -116,7 +147,8 @@ class OpportunityView(Model):
         for number in sorted({finding.round_number for finding in findings if finding.round_number is not None}):
             values=[finding for finding in findings if finding.round_number==number]
             rounds.append(StoryRound(number=number,title=self.round_titles.get(str(number)) or f'Round {number}',
-                summary=round_summary(values),**beats(values)))
+                summary=round_summary(values),tags=round_tags(values),**beats(values)))
         general=[finding for finding in findings if finding.round_number is None]
         experience=[finding.finding_id for finding in strongest_first([f for f in findings if f.field=='candidate_experience'],('candidate_experience',))]
-        return InterviewStory(rounds=rounds,general=StoryBeats(**beats(general)),experience=experience)
+        overview,overview_ids=interview_overview(findings)
+        return InterviewStory(overview=overview,overview_ids=overview_ids,rounds=rounds,general=StoryBeats(**beats(general)),experience=experience)

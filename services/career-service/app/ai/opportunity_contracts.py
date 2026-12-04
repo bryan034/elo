@@ -12,8 +12,8 @@ MAX_HINTS=4
 EXAMPLE_FACT=re.compile(r'\s*\[F?(\d{1,3})\]\s*$')
 
 FIELD_GUIDANCE={
- 'recruitment_stages':'every screen, test and interview in order',
- 'round_format':'what one round consists of',
+ 'recruitment_stages':'one screen, test or interview per line, in hiring order',
+ 'round_format':'what one round consists of, with its mode (online, phone, video, on-site) and length when stated',
  'interview_questions':'an actual reported question or task',
  'difficulty':'reported difficulty, level first',
  'application_timeline':'application window or process duration',
@@ -55,10 +55,10 @@ F number: F1, F2, F3 and so on.
 scope: exact for this employer, role and location, otherwise related_role, related_location, related_employment (employee or graduate facts, other programmes) or general.
 origin: official, candidate_reported or third_party.
 confidence: high, medium or low.
-round: for an interview fact about one stated round, its number and a name of one to three words, such as 1 Online assessment. Otherwise -.
+round: for an interview fact about one round, its number in hiring order and a name of one to three words, such as 1 Online assessment. Number every stage the pages describe. Otherwise -.
 conflict: the same short label on facts that contradict each other, otherwise -.
 fact: one finding in at most 25 words, answer first, with **one to three key terms** in bold. Copy figures exactly and keep their currency, period, year and cohort. Turn yearly pay into monthly and show both. Keep conflicting figures on separate lines and never average them. Never turn "most" or "many" into a number.
-End every fact line with the citation of its one supporting page. Give up to 3 lines per field, best evidence first. Skip a field the pages do not answer.'''
+End every fact line with the citation of its one supporting page. Give up to 3 lines per field, best evidence first, except one recruitment_stages line per round. Skip a field the pages do not answer.'''
 
 SKILL_INSTRUCTIONS='''
 

@@ -71,7 +71,7 @@ const source=shape({source_id:nonempty,platform:nonempty,url:httpUrl,title:nulla
 const researchProgress=shape({status:text,finished:boolean,result_version:nullable(text),categories:value=>record(value)&&
  Object.values(value).every(shape({status:text,error_code:nullable(text)}))});
 const beats={happens:array(nonempty,20),asks:array(nonempty,20),prepare:array(nonempty,20)};
-const story=shape({rounds:array(shape({...beats,number:value=>positive(value)&&Number(value)<=10,title:nonempty,summary:nullable(nonempty)}),10),
+const story=shape({overview:optional(nullable(nonempty)),overview_ids:optional(array(nonempty,20)),rounds:array(shape({...beats,number:value=>positive(value)&&Number(value)<=10,title:nonempty,summary:nullable(nonempty),tags:optional(array(nonempty,2))}),10),
  general:shape(beats),experience:array(nonempty,20)});
 const evidence=shape({finding_id:nonempty,quotes:strings,sources:array(source,30)});
 const research=shape({available:boolean,job_id:nullable(text),career_target_id:nonempty,status:oneOf('pending','running','partial','completed','failed'),

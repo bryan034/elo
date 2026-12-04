@@ -114,4 +114,9 @@ it('accepts the interview story grouping and rejects malformed rounds',()=>{
  story.rounds[0].number=1;
  story.rounds[0].title='';
  expect(validCareerResponse(path,value)).toBe(false);
+ story.rounds[0].title='Online assessment';
+ const summed={...value,interview_story:{...story,overview:'Four stages · 3-5 weeks',overview_ids:['f2'],rounds:[{...story.rounds[0],tags:['Online','60 min']}]}};
+ expect(validCareerResponse(path,summed)).toBe(true);
+ expect(validCareerResponse(path,{...summed,interview_story:{...summed.interview_story,rounds:[{...story.rounds[0],tags:['Online','60 min','Video']}]}})).toBe(false);
+ expect(validCareerResponse(path,{...summed,interview_story:{...summed.interview_story,overview:''}})).toBe(false);
 });
