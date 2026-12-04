@@ -1,7 +1,7 @@
 "use client";
 import {Fragment} from 'react';
 import type {BriefSource,IntelligenceFinding,ResearchSource} from '@/lib/api/career';
-import {CitationChips,ConflictTag,EstimatedTag,PipTag} from './research-brief';
+import {CitationChips,ConflictTag,PipTag} from './research-brief';
 
 const scopes:Record<string,string>={related_role:'Related role',related_location:'Related location',related_employment:'Related employment',general:'General role context'};
 export type FindingSource=BriefSource&{source_id:string};
@@ -29,6 +29,6 @@ export function FindingCard({finding,numbers,showRound=true,className="brief-car
   {showRound&&finding.round_number!=null&&<span className="brief-card-label">Round {finding.round_number}{finding.round_name&&` · ${finding.round_name}`}</span>}
   <p><FindingText value={finding.value}/><CitationChips citations={findingCitations(finding,numbers)}/></p>
   {qualifier&&<span className="brief-card-label">{qualifier}</span>}
-  {(finding.conflict_group||finding.evidence_type==='inferred'||finding.found_via==='pip')&&<p className="brief-tags">{finding.conflict_group&&<ConflictTag/>}{finding.evidence_type==='inferred'&&<EstimatedTag/>}{finding.found_via==='pip'&&<PipTag/>}</p>}
+  {(finding.conflict_group||finding.found_via==='pip')&&<p className="brief-tags">{finding.conflict_group&&<ConflictTag/>}{finding.found_via==='pip'&&<PipTag/>}</p>}
  </li>;
 }

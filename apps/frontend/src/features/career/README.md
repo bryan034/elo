@@ -111,7 +111,7 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   source, the competence bar and the "What you need" learning items. Job-description quotes
   are not shown in skill cards. Long lists start with ten skills.
 - Interview preparation and About the role (`opportunity-intelligence.tsx`, components in
-  `research-brief.tsx`) share numbered citations, the Estimated and Conflicting reports tags and one
+  `research-brief.tsx`) share numbered citations, the Conflicting reports tag and one
   disclaimer ("Pip can get details wrong, so check the sources").
   Both tabs render saved category findings from `/goals/{id}/opportunity-research` directly,
   including available findings while research runs. Neither requests a separate brief or summary
@@ -133,11 +133,12 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
 - Interview preparation (`interview-research.tsx`): **What to expect** opens with the number of
   reported rounds and the API's cited one-line `overview` of findings without a round. The rounds
   follow as linked boxes, each with its number, title, the API's format `tags` as chips and its
-  cited-key-term `summary` (or the first saved "What happens" finding when there is none) and its
-  length (the story's `duration`, else a predicted `round_duration`). Between boxes, the wait until
-  the next round shows the round's `wait` findings with citations, else a predicted `round_gap`.
-  Clicking a box scrolls smoothly to its section (instantly with reduced motion) and keeps that box
-  selected until another is clicked. Each round section repeats its length and wait under its title.
+  cited-key-term `summary` (or the first saved "What happens" finding when there is none), then
+  timing flags showing only the time: **Duration** (the story's `duration`, else a predicted
+  `round_duration`) and, except for the last round, **Next round** (the round's first `wait`
+  finding, else a predicted `round_gap`). Clicking a box scrolls smoothly to its section (instantly
+  with reduced motion) and keeps that box selected until another is clicked. Each round section
+  repeats the same timings under its title, with citations for reported waits.
   Below, the API's `interview_story` is told as numbered sections along a pole: one per round,
   then **How it felt** (candidate experience) and **Sources**, numbered in sequence. Each round
   shows **What happens**, **What they ask** and **How to prepare** as numbered, labelled rows with
@@ -155,10 +156,9 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   `researching` result is re-read after research settles. Failures show nothing extra. Predicted
   questions appear under **Likely questions** with **Prepare:** and **Why:** lines (JD skill, JD duty
   or similar interview, with citations for similar interviews' known sources); predicted topics
-  follow **How to prepare**; headline predictions sit under **What to expect**. Every predicted item
-  carries the **Estimated** tag and replaces a round's empty text.
-- Inferred findings carry an amber **Estimated** tag; findings where sources disagree carry
-  **Conflicting reports**. A settled section with no data is hidden.
+  follow **How to prepare**; headline predictions sit under **What to expect**. Predicted items carry
+  no tag; predicted questions use dashed cards, and they replace a round's empty text.
+- Findings where sources disagree carry **Conflicting reports**. A settled section with no data is hidden.
 - Sources are listed 1..N in first-cited reading order, three at first ("Show all N sources").
   Citation numbers are assigned from each tab's saved source IDs without changing findings.
   `research-findings.tsx` shares the safe bold-text rendering, provenance labels and citation mapping.

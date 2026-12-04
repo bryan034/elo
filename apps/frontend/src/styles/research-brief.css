@@ -22,7 +22,6 @@
 .brief-pill.is-mixed{background:var(--growing-bg);color:var(--growing-ink)}
 .brief-pill.is-negative{background:var(--build-bg);color:var(--build-ink)}
 .brief-tag{display:inline-flex;align-items:center;margin-left:6px;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;vertical-align:1px}
-.brief-tag.is-estimated{background:var(--growing-bg);color:var(--growing-ink)}
 .brief-tag.is-conflict{background:var(--haze);color:var(--ink)}
 .brief-tag.is-pip{background:var(--mint-mist);color:var(--forest-ink)}
 

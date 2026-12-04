@@ -3,7 +3,6 @@ import {useEffect,useRef,useState} from 'react';
 import {useProfile} from '@/features/profile/profile-provider';
 import {careerApi,type OpportunityView,type OpportunityAvailabilityIssue,type IntelligenceCategory,type InterviewPrepView,type InterviewSuggestions} from '@/lib/api/career';
 import {formatDayMonthYear} from '@/lib/format';
-import {EstimatedTag} from './research-brief';
 import {InterviewResearch,interviewSources} from './interview-research';
 import {RoleResearch,roleCategories,roleSources,type GoalBasics} from './role-research';
 import '@/styles/research-brief.css';
@@ -62,14 +61,12 @@ export function OpportunityIntelligence({goalId,section='interview',goal,goalVer
  const pending=states.some(v=>['pending','running'].includes(v.status));
  const interview=data?.categories.interview_intelligence;
  const suggestions=useInterviewPrep(token,goalId,section==='interview'&&!!interview,!!interview&&!['pending','running'].includes(interview.status),goalVersion);
- const predicted=!!suggestions?.items.length;
  const sources=section==='interview'?interviewSources(interview,data?.sources||[],data?.interview_story):roleSources(data?.categories||{},data?.sources||[]);
  const notices:string[]=[];
  if(states.some(v=>v.status==='not_applicable'))notices.push('No company is specified, so employer-specific research was skipped.');
  const title=section==='interview'?'Interview preparation':'About the role';
  const sourceCount=sources.length;
  const researchedAt=states.flatMap(state=>state.researched_at?[state.researched_at]:[]).sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
- const estimated=predicted||states.some(state=>state.findings.some(finding=>finding.evidence_type==='inferred'));
  return <section className="brief" id={section==='interview'?'interview-preparation':'about-role'} aria-labelledby={`${section}-research-heading`}>
   <h2 id={`${section}-research-heading`} className="brief-sr">{title}</h2>
   <header className="brief-head">
@@ -80,7 +77,6 @@ export function OpportunityIntelligence({goalId,section='interview',goal,goalVer
     </p>:<p className="brief-meta" role="note">
      {researchedAt?`Researched ${formatDayMonthYear(researchedAt)} from ${sourceCount} public source${sourceCount===1?'':'s'}. `:'No completed research yet. '}
      Pip can get details wrong, so check the sources before relying on them.
-     {estimated&&<> Items tagged <EstimatedTag/> are AI suggestions, not from a source.</>}
     </p>}
    </div>
   </header>

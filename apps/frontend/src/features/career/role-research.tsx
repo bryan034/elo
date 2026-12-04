@@ -1,7 +1,7 @@
 "use client";
 import {Fragment,useState} from 'react';
 import type {EmploymentType,IntelligenceFinding,OpportunityView,ResearchSource} from '@/lib/api/career';
-import {CitationChips,CitationProvider,ConflictTag,EstimatedTag,PipTag,SourceList,Toggle} from './research-brief';
+import {CitationChips,CitationProvider,ConflictTag,PipTag,SourceList,Toggle} from './research-brief';
 import {FindingText,findingCitations,findingQualifier,findingSources,type FindingSource} from './research-findings';
 import {useActiveSection} from './interview-research';
 import '@/styles/role-story.css';
@@ -84,7 +84,6 @@ function Finding({finding,numbers,inConflict=false}:{finding:IntelligenceFinding
   <FindingText value={finding.value}/><CitationChips citations={findingCitations(finding,numbers)}/>
   {qualifier&&<span className="role-qual">{qualifier}</span>}
   {!inConflict&&finding.conflict_group&&<ConflictTag/>}
-  {finding.evidence_type==='inferred'&&<EstimatedTag/>}
   {finding.found_via==='pip'&&<PipTag/>}
  </>;
 }

@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState,type MouseEvent} from 'react';
 import type {GapField,IntelligenceFinding,IntelligenceResult,InterviewStory,InterviewSuggestion,InterviewSuggestions,ResearchSource,StoryBeats,StoryRound} from '@/lib/api/career';
-import {CitationChips,CitationProvider,EstimatedTag,SourceList} from './research-brief';
+import {CitationChips,CitationProvider,SourceList} from './research-brief';
 import {FindingCard,FindingText,findingCitations,findingSources,type FindingSource} from './research-findings';
 import {StoryVine} from './story-vine';
 import '@/styles/interview-story.css';
@@ -10,6 +10,8 @@ const beatFields={happens:['round_format','recruitment_stages','difficulty','app
 const empty:StoryBeats={happens:[],asks:[],prepare:[]};
 const headlineFields:GapField[]=['recruitment_stages','application_timeline','difficulty'];
 const basisLabels={jd_skill:'JD skill',jd_duty:'JD duty',similar_interview:'Similar interview'};
+const timeUnit=/\b(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?)\b/i;
+const timeSpan=/\d+(?:\s*[–-]\s*\d+)?\s*(?:minutes?|mins?|hours?|hrs?|business days?|days?|weeks?|months?)\b/i;
 const reducedMotion=()=>typeof window!=='undefined'&&!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 function fallbackStory(findings:IntelligenceFinding[]):InterviewStory{
@@ -18,7 +20,14 @@ function fallbackStory(findings:IntelligenceFinding[]):InterviewStory{
 }
 
 type Section={id:string;number:number;title:string;kind:'round'|'process'|'experience'|'sources';beats?:StoryBeats;round?:StoryRound;summary?:string|null;tags?:string[]};
-type Timing={key:string;value:string;citations:number[];estimated:boolean};
+type Timing={key:string;value:string;citations:number[]};
+
+function timeOf(value:string){
+ const bold=value.match(/\*\*([^*\n]+)\*\*/)?.[1]?.trim();
+ if(bold&&(/\d/.test(bold)||timeUnit.test(bold)))return bold;
+ const plain=value.replace(/\*/g,'').trim();
+ return plain.match(timeSpan)?.[0]??plain;
+}
 
 function storySections(story:InterviewStory,hasSources:boolean,hasPredictions:boolean):Section[]{
  const general=story.general||empty;
@@ -62,14 +71,14 @@ export function useActiveSection(ids:string[]){
 }
 
 function TimingText({timing}:{timing:Timing}){
- return <><FindingText value={timing.value}/><CitationChips citations={timing.citations}/>{timing.estimated&&<EstimatedTag/>}</>;
+ return <>{timing.value}<CitationChips citations={timing.citations}/></>;
 }
 
 function Prediction({item,numbers,className}:{item:InterviewSuggestion;numbers:Map<string,number>;className:string}){
  const citations=item.basis==='similar_interview'?item.source_ids.flatMap(id=>numbers.has(id)?[numbers.get(id)!]:[]):[];
  const basis=item.basis&&basisLabels[item.basis];
  return <li className={`${className} is-predicted`}>
-  <p><FindingText value={item.value}/><EstimatedTag/></p>
+  <p><FindingText value={item.value}/></p>
   {item.prep&&<p className="story-predict-line"><span>Prepare:</span> <FindingText value={item.prep}/></p>}
   {basis&&<p className="story-predict-line"><span>Why:</span> {item.ref_label?`${basis} · ${item.ref_label}`:basis}<CitationChips citations={citations}/></p>}
  </li>;
@@ -107,12 +116,15 @@ export function InterviewResearch({result,sources,story,suggestions}:{result:Int
  const waiting=(text:string)=>running?'Research is still in progress.':text;
  const overviewCitations=[...new Set(pick(resolved.overview_ids||[]).flatMap(finding=>findingCitations(finding,numbers)))].sort((x,y)=>x-y);
  const headline=items.filter(item=>item.round_number===null&&headlineFields.includes(item.field));
- const estimate=(item:InterviewSuggestion):Timing=>({key:`${item.field}-${item.value}`,value:item.value,citations:[],estimated:true});
- const durationOf=(round:StoryRound):Timing[]=>round.duration?[{key:'duration',value:round.duration,citations:[],estimated:false}]:predicted('round_duration',round.number).slice(0,1).map(estimate);
+ const predictedTime=(item:InterviewSuggestion):Timing=>({key:`${item.field}-${item.value}`,value:timeOf(item.value),citations:[]});
+ const durationOf=(round:StoryRound):Timing[]=>{
+  const reported=round.duration||round.tags?.find(tag=>timeSpan.test(tag));
+  return reported?[{key:'duration',value:reported,citations:[]}]:predicted('round_duration',round.number).slice(0,1).map(predictedTime);
+ };
  const waitOf=(round:StoryRound):Timing[]=>{
   const found=pick(round.wait||[]);
-  return found.length?found.map(finding=>({key:finding.finding_id,value:finding.value,citations:findingCitations(finding,numbers),estimated:finding.evidence_type==='inferred'}))
-   :predicted('round_gap',round.number).slice(0,1).map(estimate);
+  return found.length?found.slice(0,1).map(finding=>({key:finding.finding_id,value:timeOf(finding.value),citations:findingCitations(finding,numbers)}))
+   :predicted('round_gap',round.number).slice(0,1).map(predictedTime);
  };
  function goTo(event:MouseEvent<HTMLAnchorElement>,id:string){
   const target=document.getElementById(id);
@@ -126,7 +138,7 @@ export function InterviewResearch({result,sources,story,suggestions}:{result:Int
    <h3>What to expect</h3>
    <p><strong>{rounds.length?`${rounds.length} reported interview round${rounds.length===1?'':'s'}`:running?'Researching interview rounds…':'Number of interview rounds not reported'}</strong>
     {resolved.overview&&<> · {resolved.overview}<CitationChips citations={overviewCitations}/></>}</p>
-   {headline.length>0&&<ul className="story-expect-predicted">{headline.map((item,index)=><li key={`${index}-${item.value}`}><FindingText value={item.value}/><EstimatedTag/></li>)}</ul>}
+   {headline.length>0&&<ul className="story-expect-predicted">{headline.map((item,index)=><li key={`${index}-${item.value}`}><FindingText value={item.value}/></li>)}</ul>}
   </div>
   {rounds.length>0&&<nav aria-label="Interview rounds"><ol className="story-rounds">{rounds.map((section,index)=>{
    const round=section.round!;
@@ -134,15 +146,18 @@ export function InterviewResearch({result,sources,story,suggestions}:{result:Int
    const duration=durationOf(round);
    const wait=index<rounds.length-1?waitOf(round):[];
    const isSelected=selected===section.id;
+   const modes=(section.tags||[]).filter(tag=>!timeSpan.test(tag));
    return <li key={section.id}>
     <a href={`#${section.id}`} className={isSelected?'is-selected':undefined} aria-current={isSelected?'true':undefined} onClick={event=>goTo(event,section.id)}>
      <span className="story-round-number" aria-hidden="true">{section.number}</span>
      <strong className="story-round-title">{section.title}</strong>
-     {section.tags&&section.tags.length>0&&<span className="story-round-tags">{section.tags.map(tag=><span key={tag}>{tag}</span>)}</span>}
      <span className="story-round-summary">{section.summary||(lead?<FindingText value={lead.value}/>:waiting('No description reported.'))}</span>
-     {duration.map(timing=><span key={timing.key} className="story-round-duration"><span className="story-timing-label">Length</span> <TimingText timing={timing}/></span>)}
+     {(modes.length>0||duration.length>0||wait.length>0)&&<span className="story-round-tags">
+      {modes.map(tag=><span key={tag}>{tag}</span>)}
+      {duration.map(timing=><span key={timing.key} className="is-timing"><span className="story-flag-label">Duration</span> {timing.value}</span>)}
+      {wait.map(timing=><span key={timing.key} className="is-timing"><span className="story-flag-label">Next round</span> {timing.value}</span>)}
+     </span>}
     </a>
-    {wait.length>0&&<p className="story-round-wait"><span className="story-timing-label">Wait for round {rounds[index+1].number}</span> {wait.map(timing=><span key={timing.key}><TimingText timing={timing}/></span>)}</p>}
    </li>;
   })}</ol></nav>}
   {sections.length>0&&<div className="story-layout">
@@ -150,13 +165,13 @@ export function InterviewResearch({result,sources,story,suggestions}:{result:Int
     <StoryVine container={path}/>
     {sections.map(section=>{
      const duration=section.round?durationOf(section.round):[];
-     const wait=section.round?waitOf(section.round):[];
+     const wait=section.round&&section.round!==rounds[rounds.length-1]?.round?waitOf(section.round):[];
      return <section key={section.id} id={section.id} className={`story-section${active===section.id?' is-active':''}`} aria-label={`${section.number}. ${section.title}`}>
       <span className="story-node" aria-hidden="true">{section.number}</span>
       <h3>{section.title}</h3>
       {(duration.length>0||wait.length>0)&&<dl className="story-timing">
-       {duration.length>0&&<div><dt>Length</dt>{duration.map(timing=><dd key={timing.key}><TimingText timing={timing}/></dd>)}</div>}
-       {wait.length>0&&<div><dt>Wait for the next round</dt>{wait.map(timing=><dd key={timing.key}><TimingText timing={timing}/></dd>)}</div>}
+       {duration.length>0&&<div><dt>Duration</dt>{duration.map(timing=><dd key={timing.key}><TimingText timing={timing}/></dd>)}</div>}
+       {wait.length>0&&<div><dt>Next round</dt>{wait.map(timing=><dd key={timing.key}><TimingText timing={timing}/></dd>)}</div>}
       </dl>}
       {section.beats&&<div className="story-beats">
        <Beat title="What happens" findings={pick(section.beats.happens)} numbers={numbers} emptyText={waiting('Not reported for this round.')}/>
