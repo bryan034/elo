@@ -366,6 +366,13 @@ Ordinary answer updates retain completed-topic navigation; explicit source edits
 removal or a new extraction invalidate affected coverage. Skill estimates still
 invalidate on effective evidence changes.
 
+Before validating the model's interpretation, the interview normalizes explicit
+denial statuses and can bind a clarification to the matching unanswered active
+question. It drops facts with missing descriptions or invalid quotes and omits
+incomplete skill levels. Remaining proposals pass source and schema validation.
+A relevant reply can proceed to planning without factual updates. Validation
+failures that remain receive one automatic retry with bounded feedback.
+
 ### Planner rejection recovery and diagnostics
 
 The planner context includes source-scoped `question_options` from the authoritative
