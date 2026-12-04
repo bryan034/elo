@@ -1,7 +1,7 @@
-import {fireEvent,render,screen,waitFor,within} from '@testing-library/react';
-import {beforeEach,expect,it,vi} from 'vitest';
+import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {OpportunityIntelligence} from './opportunity-intelligence';
-import {careerApi,type OpportunityView} from '@/lib/api/career';
+import {careerApi,type InterviewPrepView,type InterviewSuggestion,type OpportunityView} from '@/lib/api/career';
 import {roleGoal,roleResearch,roleResearchSources} from '../../../tests/fixtures/role-research';
 import {interviewResearch,interviewResearchSources,interviewStory} from '../../../tests/fixtures/interview-research';
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-token'})}));
@@ -10,16 +10,29 @@ vi.mock('./story-vine',()=>({StoryVine:()=><svg aria-hidden="true" data-testid="
 
 const base={status:'completed' as const,findings:[],missing_fields:[],warnings:[],error_code:null,researched_at:'2026-11-21T08:00:00Z',expires_at:null,searches:1,model_calls:1,latency_ms:100,estimated_cost_usd:null};
 let research:OpportunityView;
+let prep:InterviewPrepView;
+let progress:{result_version:string;finished:boolean};
 const scrolled=vi.fn();
-function mockApi(overrides:{fail?:boolean}={}){
+function mockApi(overrides:{fail?:boolean;prepFail?:boolean;onPost?:()=>InterviewPrepView}={}){
  vi.mocked(careerApi).mockImplementation(async(path:string,_token,init)=>{
-  if(path.endsWith('/progress'))return {result_version:'v1',finished:true} as never;
-  if(path.includes('/v2/')||path.endsWith('/role-summary')||path.endsWith('/interview-prep'))throw new Error('No summary should be requested.');
+  if(path.endsWith('/progress'))return progress as never;
+  if(path.includes('/v2/')||path.endsWith('/role-summary'))throw new Error('No summary should be requested.');
+  if(path.endsWith('/interview-prep')){
+   if(overrides.prepFail)throw new Error('unavailable');
+   if(init?.method==='POST'&&overrides.onPost)return overrides.onPost() as never;
+   return prep as never;
+  }
   if(overrides.fail)throw new Error('unavailable');
   return research as never;
  });
 }
+const suggestion=(item:Partial<InterviewSuggestion>&Pick<InterviewSuggestion,'field'|'value'>):InterviewSuggestion=>({round_number:null,prep:null,basis:null,ref_label:null,source_ids:[],...item});
+const suggestions=(items:InterviewSuggestion[])=>({goal_id:'goal',goal_version:7,research_id:'research',generated_at:'2026-11-22T08:00:00Z',gaps:[],items});
+const prepCalls=()=>vi.mocked(careerApi).mock.calls.filter(call=>call[0].endsWith('/interview-prep'));
+afterEach(()=>{vi.unstubAllGlobals();});
 beforeEach(()=>{
+ prep={status:'ready',suggestions:null};
+ progress={result_version:'v1',finished:true};
  vi.resetAllMocks();
  Element.prototype.scrollIntoView=scrolled;
  research={available:true,status:'completed',finished:true,job_id:'job',career_target_id:'goal',research_id:'research',error_code:null,
@@ -27,7 +40,7 @@ beforeEach(()=>{
  mockApi();
 });
 const renderRole=()=>render(<OpportunityIntelligence section="role" goalId="goal" goal={roleGoal}/>);
-const renderInterview=()=>render(<OpportunityIntelligence section="interview" goalId="goal"/>);
+const renderInterview=()=>render(<OpportunityIntelligence section="interview" goalId="goal" goalVersion={7}/>);
 const panel=(name:string)=>screen.getByRole('region',{name});
 const section=(name:string)=>within(panel(name));
 const found=async(name:string)=>within(await screen.findByRole('region',{name}));
@@ -84,6 +97,7 @@ it('sets conflicting reports side by side and keeps bold terms, estimates and qu
 });
 
 it('shows a bolded figure as a large number above its full finding',async()=>{
+ research.employment_type='internship';
  renderRole();
  const pay=within(await screen.findByRole('region',{name:'What it pays'}));
  const value=pay.getByText('S$1,799/mo',{selector:'.role-stat-value'});
@@ -150,18 +164,37 @@ it('reveals hidden role sources, scrolls to them and moves keyboard focus',async
  expect(within(row).getByRole('link')).toHaveFocus();
 });
 
-it('hides missing role findings and names each absent topic without inventing values',async()=>{
+it('labels the pay topic Pay range unless the role is an internship',async()=>{
+ for(const type of ['full_time','unknown',undefined] as const){
+  research.employment_type=type;
+  const view=renderRole();
+  const pay=within(await screen.findByRole('region',{name:'What it pays'}));
+  expect(pay.getByText('S$1,799/mo',{selector:'.role-stat-value'}).parentElement).toHaveTextContent('Pay range');
+  expect(pay.queryByText('Intern pay')).toBeNull();
+  view.unmount();
+ }
+});
+
+it('tags role findings that were found when the user asked Pip',async()=>{
+ const findings=research.categories.internship_insights!.findings;
+ findings[2]={...findings[2],found_via:'pip'};
+ renderRole();
+ const people=within(await screen.findByRole('region',{name:'The people around you'}));
+ expect(people.getAllByText('Found when you asked Pip')).toHaveLength(1);
+ expect(people.getByText('Found when you asked Pip')).toHaveClass('brief-tag');
+});
+
+it('hides missing role findings without a Not found yet list or invented values',async()=>{
  for(const key of ['career_progression','conversion_outcomes'] as const)research.categories[key]!.findings=[];
  research.categories.internship_insights!.findings=research.categories.internship_insights!.findings.filter(finding=>!['benefits','compensation'].includes(finding.field));
  renderRole();
  await screen.findByRole('region',{name:'The people around you'});
  expect(screen.queryByRole('region',{name:'What it pays'})).toBeNull();
  expect(screen.queryByRole('region',{name:'What comes next'})).toBeNull();
- const gaps=within(panel('Not found yet'));
- expect(gaps.getByText('Benefits')).toBeVisible();
- expect(gaps.getByText('Intern pay')).toBeVisible();
- expect(gaps.getByText('Conversion rate')).toBeVisible();
+ expect(screen.queryByText('Not found yet')).toBeNull();
+ expect(screen.getByRole('region',{name:'Sources'})).toBeVisible();
  expect(screen.queryByText('S$1,799/mo')).toBeNull();
+ expect(prepCalls()).toHaveLength(0);
 });
 
 it('shows available role findings while other categories run and marks gaps only for settled categories',async()=>{
@@ -228,8 +261,11 @@ it('displays saved interview research verbatim without requesting a summary',asy
  expect(screen.getByRole('note')).toHaveTextContent('Researched 21 Nov 2026 from 6 public sources.');
  expect(screen.getByRole('note')).toHaveTextContent('Pip can get details wrong, so check the sources before relying on them.');
  expect(screen.queryByRole('alert')).toBeNull();
- expect(vi.mocked(careerApi).mock.calls.some(call=>call[0].includes('/v2/')||call[0].endsWith('/interview-prep'))).toBe(false);
+ expect(vi.mocked(careerApi).mock.calls.some(call=>call[0].includes('/v2/'))).toBe(false);
  expect(vi.mocked(careerApi).mock.calls.every(call=>call[2]?.method!=='POST')).toBe(true);
+ await waitFor(()=>expect(prepCalls()).toHaveLength(1));
+ expect(screen.queryByText('Likely questions')).toBeNull();
+ expect(screen.queryByText('Not found yet')).toBeNull();
 });
 
 it('shows every round as a linked box at the top with its backend summary or first reported description',async()=>{
@@ -303,7 +339,7 @@ it('shows related context, limited evidence, conflicts and estimates without rew
  expect(asks.getByText(interviewResearch.findings[4].value)).toBeVisible();
 });
 
-it('shows empty interview topics as gaps and preserves available partial research',async()=>{
+it('keeps empty interview topics out of a Not found yet list and preserves available partial research',async()=>{
  const result=research.categories.interview_intelligence!;
  result.status='partial';result.error_code='unavailable';result.findings=result.findings.filter(finding=>finding.field==='interview_questions');
  research.interview_story={rounds:[{number:2,title:'Technical interview',summary:null,happens:[],asks:[result.findings[0].finding_id],prepare:[]}],general:{happens:[],asks:[],prepare:[]},experience:[]};
@@ -311,7 +347,8 @@ it('shows empty interview topics as gaps and preserves available partial researc
  expect(await screen.findByText(interviewResearch.findings[4].value)).toBeVisible();
  expect(screen.queryByRole('region',{name:/How it felt/})).toBeNull();
  expect(screen.getByRole('region',{name:'2. Sources'})).toBeVisible();
- expect(within(screen.getByText('Not found yet').parentElement!).getByText('How to prepare')).toBeVisible();
+ expect(screen.queryByText('Not found yet')).toBeNull();
+ expect(beat(section('1. Technical interview'),'How to prepare').getByText('Nothing specific reported for this round.')).toBeVisible();
  expect(screen.getByRole('note')).toHaveTextContent('1 public source.');
 });
 
@@ -352,4 +389,155 @@ it('uses the backend round titles without rewriting the saved round names',async
  expect(await screen.findByRole('region',{name:'2. Technical interview'})).toBeVisible();
  expect(screen.queryByText(original)).toBeNull();
  expect(research.categories.interview_intelligence!.findings.find(finding=>finding.round_number===2)!.round_name).toBe(original);
+});
+
+it('keeps a clicked round box selected after scrolling moves the active section',async()=>{
+ let report:(id:string)=>void=()=>{};
+ vi.stubGlobal('IntersectionObserver',class{
+  constructor(callback:(entries:{isIntersecting:boolean;target:Element}[])=>void){report=id=>callback([{isIntersecting:true,target:document.getElementById(id)!}]);}
+  observe(){}disconnect(){}
+ });
+ renderInterview();
+ const rounds=within(await screen.findByRole('navigation',{name:'Interview rounds'}));
+ const [first,second,third]=rounds.getAllByRole('link');
+ fireEvent.click(second);
+ expect(scrolled).toHaveBeenCalledWith({behavior:'smooth',block:'start'});
+ expect(second).toHaveClass('is-selected');
+ expect(second).toHaveAttribute('aria-current','true');
+ act(()=>report('interview-round-1'));
+ const toc=within(screen.getByRole('navigation',{name:'Sections'}));
+ expect(toc.getByRole('link',{name:'HR call'})).toHaveClass('is-active');
+ expect(second).toHaveClass('is-selected');
+ expect(second).toHaveAttribute('aria-current','true');
+ expect(first).not.toHaveClass('is-selected');
+ expect(first).not.toHaveAttribute('aria-current');
+ fireEvent.click(third);
+ expect(third).toHaveClass('is-selected');
+ expect(second).not.toHaveClass('is-selected');
+});
+
+it('scrolls to a clicked round without smooth motion when reduced motion is preferred',async()=>{
+ vi.stubGlobal('matchMedia',(query:string)=>({matches:query.includes('reduce'),media:query,addEventListener(){},removeEventListener(){}}));
+ renderInterview();
+ const rounds=within(await screen.findByRole('navigation',{name:'Interview rounds'}));
+ fireEvent.click(rounds.getAllByRole('link')[0]);
+ expect(scrolled).toHaveBeenCalledWith({behavior:'auto',block:'start'});
+});
+
+it('shows each round\'s reported length and the reported wait until the next round',async()=>{
+ const result=research.categories.interview_intelligence!;
+ result.findings.push({...result.findings[1],finding_id:'f0000000000000011',field:'round_gap',value:'Candidates heard back within **one week**.',source_ids:['interview-source-3'],round_number:1,round_name:'HR call'});
+ research.interview_story!.rounds[0]={...research.interview_story!.rounds[0],duration:'45 minutes',wait:['f0000000000000011']};
+ research.interview_story!.rounds[2]={...research.interview_story!.rounds[2],duration:'1 hour'};
+ renderInterview();
+ const nav=await screen.findByRole('navigation',{name:'Interview rounds'});
+ const items=within(nav).getAllByRole('listitem');
+ expect(within(items[0]).getByRole('link',{name:/HR call/})).toHaveTextContent('Length 45 minutes');
+ const wait=items[0].querySelector('.story-round-wait')!;
+ expect(wait).toHaveTextContent('Wait for round 2 Candidates heard back within one week.');
+ expect(within(wait as HTMLElement).getByRole('link',{name:'Source 3: Interview report 3'})).toBeVisible();
+ expect(within(wait as HTMLElement).queryByText('Estimated')).toBeNull();
+ expect(items[2].querySelector('.story-round-wait')).toBeNull();
+ expect(items[2]).toHaveTextContent('Length 1 hour');
+ const hr=section('1. HR call');
+ expect(hr.getByText('Length').parentElement).toHaveTextContent('45 minutes');
+ expect(hr.getByText('Wait for the next round').parentElement).toHaveTextContent('Candidates heard back within one week.');
+ expect(hr.queryByText('Estimated')).toBeNull();
+});
+
+it('falls back to tagged predictions for round length and wait, never after the last round',async()=>{
+ prep={status:'ready',suggestions:suggestions([
+  suggestion({round_number:1,field:'round_duration',value:'Likely **30 min**'}),
+  suggestion({round_number:1,field:'round_gap',value:'Typically **1–2 weeks** until the next round'}),
+  suggestion({round_number:3,field:'round_gap',value:'Should not show'}),
+ ])};
+ renderInterview();
+ const nav=await screen.findByRole('navigation',{name:'Interview rounds'});
+ await waitFor(()=>expect(nav).toHaveTextContent('Likely 30 min'));
+ const items=within(nav).getAllByRole('listitem');
+ expect(within(items[0]).getByRole('link',{name:/HR call/})).toHaveTextContent('Length Likely 30 minEstimated');
+ expect(items[0].querySelector('.story-round-wait')).toHaveTextContent('Wait for round 2 Typically 1–2 weeks until the next roundEstimated');
+ expect(items[1].querySelector('.story-round-wait')).toBeNull();
+ expect(nav).not.toHaveTextContent('Should not show');
+ const hr=section('1. HR call');
+ expect(hr.getByText('Length').parentElement).toHaveTextContent('Likely 30 minEstimated');
+ expect(hr.getByText('Wait for the next round').parentElement).toHaveTextContent('Typically 1–2 weeks until the next roundEstimated');
+ expect(screen.getByRole('note')).toHaveTextContent('Items tagged Estimated are AI suggestions, not from a source.');
+});
+
+it('shows predicted questions with prep and reasons, predicted topics and headline estimates, all tagged',async()=>{
+ prep={status:'ready',suggestions:suggestions([
+  suggestion({round_number:1,field:'interview_questions',value:'Why do you want **this role**?',prep:'Link your motivation to the team\'s work.',basis:'jd_duty',ref_label:'Support monthly reporting'}),
+  suggestion({round_number:3,field:'interview_questions',value:'Walk us through a past project.',basis:'similar_interview',ref_label:'Analyst intern at a bank',source_ids:['interview-source-5','unknown-source']}),
+  suggestion({round_number:3,field:'preparation_topics',value:'Review **stakeholder** stories.',basis:'jd_skill',ref_label:'Communication'}),
+  suggestion({round_number:null,field:'difficulty',value:'Likely **moderate** difficulty'}),
+ ])};
+ renderInterview();
+ const hr=await found('1. HR call');
+ const asks=await waitFor(()=>{const scope=beat(hr,'What they ask');expect(scope.getByText('Likely questions')).toBeVisible();return scope;});
+ expect(asks.queryByText('No questions reported for this round.')).toBeNull();
+ const question=asks.getByText('this role').closest('li')!;
+ expect(question).toHaveClass('is-predicted');
+ expect(question).toHaveTextContent('Why do you want this role?Estimated');
+ expect(question).toHaveTextContent("Prepare: Link your motivation to the team's work.");
+ expect(question).toHaveTextContent('Why: JD duty · Support monthly reporting');
+ const final=section('3. Final interview');
+ const similar=beat(final,'What they ask').getByText('Walk us through a past project.').closest('li')!;
+ expect(similar).toHaveTextContent('Why: Similar interview · Analyst intern at a bank');
+ expect(within(similar).getAllByRole('link').map(link=>link.getAttribute('aria-label'))).toEqual(['Source 4: Interview report 5']);
+ const prepare=beat(final,'How to prepare');
+ expect(prepare.queryByText('Nothing specific reported for this round.')).toBeNull();
+ expect(prepare.getByText('stakeholder').closest('li')).toHaveTextContent('Review stakeholder stories.EstimatedWhy: JD skill · Communication');
+ expect(beat(section('2. Technical interview'),'What they ask').queryByText('Likely questions')).toBeNull();
+ const expectLine=screen.getByRole('heading',{name:'What to expect'}).parentElement!;
+ expect(within(expectLine).getByText('moderate').closest('li')).toHaveTextContent('Likely moderate difficultyEstimated');
+ expect(screen.getByRole('note')).toHaveTextContent('Items tagged Estimated are AI suggestions');
+});
+
+it('puts predictions in the whole-process section when no rounds were reported',async()=>{
+ research.categories.interview_intelligence!.findings=research.categories.interview_intelligence!.findings.filter(finding=>finding.field==='candidate_experience');
+ research.interview_story={rounds:[],general:{happens:[],asks:[],prepare:[]},experience:[research.categories.interview_intelligence!.findings[0].finding_id]};
+ prep={status:'ready',suggestions:suggestions([suggestion({field:'interview_questions',value:'What draws you to analytics?',prep:'Prepare one example.'})])};
+ renderInterview();
+ const process=await found('1. Interview process');
+ expect(beat(process,'What they ask').getByText('What draws you to analytics?')).toBeVisible();
+ expect(beat(process,'What they ask').getByText('What draws you to analytics?').closest('li')).not.toHaveTextContent('Why:');
+});
+
+it('requests interview predictions once when they are missing and research has finished',async()=>{
+ prep={status:'missing',suggestions:null};
+ const posted={status:'ready',suggestions:suggestions([suggestion({round_number:1,field:'interview_questions',value:'What do you know about the team?'})])} as InterviewPrepView;
+ mockApi({onPost:()=>{prep=posted;return posted;}});
+ renderInterview();
+ expect(await screen.findByText('What do you know about the team?')).toBeVisible();
+ const posts=prepCalls().filter(call=>call[2]?.method==='POST');
+ expect(posts).toHaveLength(1);
+ expect(JSON.parse(String(posts[0][2]!.body))).toEqual({expected_version:7});
+});
+
+it('waits for running research to finish before requesting interview predictions',async()=>{
+ prep={status:'missing',suggestions:null};
+ progress={result_version:'v1',finished:false};
+ research={...research,status:'running',finished:false};
+ research.categories.interview_intelligence!.status='running';
+ const posted={status:'ready',suggestions:suggestions([suggestion({round_number:2,field:'interview_questions',value:'How would you clean this dataset?'})])} as InterviewPrepView;
+ mockApi({onPost:()=>posted});
+ renderInterview();
+ await screen.findByText(interviewResearch.findings[4].value);
+ await waitFor(()=>expect(prepCalls()).toHaveLength(1));
+ expect(prepCalls().some(call=>call[2]?.method==='POST')).toBe(false);
+ research={...research,status:'completed',finished:true,categories:{...research.categories,interview_intelligence:{...research.categories.interview_intelligence!,status:'completed'}}};
+ progress={result_version:'v2',finished:true};
+ expect(await screen.findByText('How would you clean this dataset?',{},{timeout:4000})).toBeVisible();
+ expect(prepCalls().filter(call=>call[2]?.method==='POST')).toHaveLength(1);
+});
+
+it('skips predictions quietly when the prediction request fails',async()=>{
+ prep={status:'missing',suggestions:null};
+ mockApi({prepFail:true});
+ renderInterview();
+ expect(await screen.findByRole('region',{name:'2. Technical interview'})).toBeVisible();
+ await waitFor(()=>expect(prepCalls()).toHaveLength(1));
+ expect(screen.queryByRole('alert')).toBeNull();
+ expect(screen.queryByText('Likely questions')).toBeNull();
 });

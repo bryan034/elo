@@ -90,16 +90,22 @@ export type CareerWorkspace={activities?:string[];session_id:string|null;revisio
 export type AssessmentStatus={status:'no_cv'|'not_evaluated'|'evaluated'|'unavailable';cv_uploaded:boolean|null;skills_evaluated:boolean|null};
 
 export type IntelligenceCategory='interview_intelligence'|'internship_insights'|'career_progression'|'conversion_outcomes'|'company_intelligence';
-export type IntelligenceFinding={finding_id:string;field:string;value:string;confidence:'high'|'medium'|'low'|'insufficient_evidence';evidence_type:'official'|'candidate_reported'|'third_party'|'inferred';source_ids:string[];quotes?:string[];scope:string;conflict_group:string|null;last_verified_at:string;round_number?:number|null;round_name?:string|null};
+export type IntelligenceFinding={finding_id:string;field:string;value:string;confidence:'high'|'medium'|'low'|'insufficient_evidence';evidence_type:'official'|'candidate_reported'|'third_party'|'inferred';source_ids:string[];quotes?:string[];scope:string;conflict_group:string|null;last_verified_at:string;round_number?:number|null;round_name?:string|null;found_via?:'research'|'pip'};
 export type ResearchOutcome='findings_found'|'no_relevant_sources'|'information_not_found'|'validation_failed'|'provider_failed';
 export type IntelligenceResult={source_ids?:string[];outcome?:ResearchOutcome|null;status:'pending'|'running'|'completed'|'partial'|'failed'|'not_applicable';findings:IntelligenceFinding[];missing_fields:string[];warnings:string[];error_code:string|null;researched_at:string|null;expires_at:string|null;searches:number;model_calls:number;latency_ms:number;estimated_cost_usd:number|null};
 export type IntelligenceSummary={overview_refs:string[];key_takeaway_refs:string[];consideration_refs:string[]};
 export type OpportunityAvailabilityIssue='research_disabled'|'reasoning_disabled'|'model_not_configured'|'search_not_configured';
 export type SavedQuestionResearch={research_id:string;research_version:number;focus:string;findings:IntelligenceFinding[];sources:ResearchSource[];updated_at:string};
 export type StoryBeats={happens:string[];asks:string[];prepare:string[]};
-export type StoryRound=StoryBeats&{number:number;title:string;summary:string|null;tags?:string[]};
+export type StoryRound=StoryBeats&{number:number;title:string;summary:string|null;tags?:string[];duration?:string|null;wait?:string[]};
 export type InterviewStory={overview?:string|null;overview_ids?:string[];rounds:StoryRound[];general:StoryBeats;experience:string[]};
-export type OpportunityView={available:boolean;availability_issues?:OpportunityAvailabilityIssue[];job_id:string|null;career_target_id:string;status:'pending'|'running'|'partial'|'completed'|'failed';finished?:boolean;historical?:boolean;question_research?:SavedQuestionResearch[];categories:Partial<Record<IntelligenceCategory,IntelligenceResult>>;sources?:ResearchSource[];round_titles?:Record<string,string>;interview_story?:InterviewStory;summary?:IntelligenceSummary;research_id?:string|null;research_version?:number|null;updated_at?:string|null;error_code:string|null;retry_after?:number|null};
+export type EmploymentType='internship'|'full_time'|'part_time'|'contract'|'unknown';
+export type OpportunityView={employment_type?:EmploymentType;available:boolean;availability_issues?:OpportunityAvailabilityIssue[];job_id:string|null;career_target_id:string;status:'pending'|'running'|'partial'|'completed'|'failed';finished?:boolean;historical?:boolean;question_research?:SavedQuestionResearch[];categories:Partial<Record<IntelligenceCategory,IntelligenceResult>>;sources?:ResearchSource[];round_titles?:Record<string,string>;interview_story?:InterviewStory;summary?:IntelligenceSummary;research_id?:string|null;research_version?:number|null;updated_at?:string|null;error_code:string|null;retry_after?:number|null};
+export type GapField='interview_questions'|'preparation_topics'|'recruitment_stages'|'application_timeline'|'difficulty'|'round_duration'|'round_gap';
+export type InterviewGap={round_number:number|null;round_name:string|null;field:GapField;needed:number};
+export type InterviewSuggestion={round_number:number|null;field:GapField;value:string;prep:string|null;basis:'jd_skill'|'jd_duty'|'similar_interview'|null;ref_label:string|null;source_ids:string[]};
+export type InterviewSuggestions={goal_id:string;goal_version:number;research_id:string|null;generated_at:string;gaps:InterviewGap[];items:InterviewSuggestion[]};
+export type InterviewPrepView={status:'ready'|'researching'|'missing';suggestions:InterviewSuggestions|null};
 
 /** Version 2 research briefs (`/goals/{id}/v2/role-research`, `/v2/interview-research`): short structured data; citations are source indexes 1..N. */
 export type Citations=number[];
