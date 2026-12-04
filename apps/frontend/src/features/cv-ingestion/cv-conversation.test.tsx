@@ -337,7 +337,21 @@ describe('saved CV conversation', () => {
   fireEvent.change(input,{target:{value:'My new explanation'}}); fireEvent.click(screen.getByRole('button',{name:'Send message'}));
   expect(await screen.findByText('A newer saved response.')).toBeVisible(); expect(input).toHaveValue('My new explanation'); expect(cvApi.sendMessage).toHaveBeenCalledTimes(1);
  });
- it('requires an explicit save or cancel for a proposed correction',async()=>{
+ it('shows an automatically saved correction as a note and continues the review',async()=>{
+  const saved=action({status:'saved',summary:'Saved the React duration correction.'});
+  const next={id:'question-two',item_id:'project-one',title:'ShopTrack',question:'How did you test it?'};
+  vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({purpose:'skills_profile'}));
+  vi.mocked(cvApi.sendMessage).mockResolvedValue(conversation({purpose:'skills_profile',revision:2,active_question:next,messages:[message('m2',next.question,[saved])]}));
+  render(<CvConversationPanel {...props()} purpose="skills_profile"/>);
+  const input=await screen.findByRole('textbox',{name:'Message Pip'}); await waitFor(()=>expect(input).toBeEnabled());
+  fireEvent.change(input,{target:{value:'Actually, I used React for three months.'}});
+  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
+  expect(await screen.findByText(saved.summary,{selector:'.cv-chat-receipt > span'})).toBeVisible();
+  expect(screen.getByText(next.question)).toBeVisible();
+  expect(screen.queryByRole('article',{name:saved.title})).not.toBeInTheDocument();
+  expect(cvApi.conversationAction).not.toHaveBeenCalled();
+ });
+ it('can still cancel a correction from stored history that awaits confirmation',async()=>{
   const proposal=action(); vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({messages:[message('m1','Review this correction.',[proposal])]}));
   vi.mocked(cvApi.conversationAction).mockResolvedValue(conversation({revision:2,messages:[message('m1','Review this correction.',[{...proposal,status:'cancelled'}])]}));
   render(<CvConversationPanel {...props()}/>); await screen.findByRole('button',{name:'Save change'}); expect(cvApi.conversationAction).not.toHaveBeenCalled();

@@ -6,6 +6,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from app.conversation.service import MAX_MESSAGES, key, now
+from app.schemas.cv import ItemMutation
 from tests.conftest import ready, mutation
 from tests.test_clarification import prepare_context
 from tests.test_interpretation import mixed_output, PERSONAL
@@ -87,7 +88,7 @@ def test_question_interruption_resume_and_skip_retain_unknown(harness):
     assert not chat['active_question'] or chat['active_question']['id'] != question['id']
 
 
-def test_appended_context_and_confirmed_correction_preserve_earlier_facts_over_4000_chars(harness):
+def test_appended_context_and_automatic_correction_preserve_earlier_facts_over_4000_chars(harness):
     client, app, *_ = harness
     cv, question, chat = source_chat(harness)
     first = (PERSONAL + ' ' + ('Context. ' * 200)).rstrip()
@@ -114,10 +115,6 @@ def test_appended_context_and_confirmed_correction_preserve_earlier_facts_over_4
         'attribution': 'unknown', 'experience_months': 3, 'changed_fields': ['experience_months'], 'evidence_excerpt': correction}],
         'resolved_uncertainties': ['claim'], 'remaining_uncertainties': []}
     chat = send(client, chat, correction)
-    proposal = actions(chat, 'correct')[-1]
-    assert proposal['status'] == 'awaiting_confirmation'
-    assert client.get('/api/v1/cv/' + cv['id']).json()['version'] == before['version']
-    chat = decide(client, chat, proposal)
     assert actions(chat, 'correct')[-1]['status'] == 'saved'
     result = client.get('/api/v1/cv/' + cv['id']).json()
     python = next(s for s in result['skills'] if s['name'] == 'Python')
@@ -152,20 +149,23 @@ def test_routing_excerpt_cannot_strip_negation_from_interpreter_input(harness):
     assert question['item_id'] not in next(s for s in result['skills'] if s['name'] == 'SQL')['item_ids']
 
 
-def test_cancelled_correction_and_stale_action_do_not_change_evidence(harness):
+def test_automatic_correction_cannot_overwrite_concurrent_edit(harness, monkeypatch):
     client, app, *_ = harness
     cv, question, chat = source_chat(harness)
     text = 'Rename the project to Shopping App.'
     app.state.conversations.provider = Router([{'kind': 'correct', 'item_id': question['item_id'],
         'excerpt': text, 'fields': {'title': 'Shopping App'}}])
+    service = app.state.conversations
+    check_snapshot = service.check_snapshot
+    async def edit_after_check(*args, **kwargs):
+        result = await check_snapshot(*args, **kwargs)
+        current = service.get('owner-a', chat['id'])
+        if any(a['kind'] == 'correct' for a in current['messages'][-1]['actions']):
+            service.cv.edit('owner-a', cv['id'], question['item_id'],
+                ItemMutation.model_validate(mutation(cv['version'], action='update', title='A newer edit')))
+        return result
+    monkeypatch.setattr(service, 'check_snapshot', edit_after_check)
     chat = send(client, chat, text)
-    before = client.get('/api/v1/cv/' + cv['id']).json()
-    chat = decide(client, chat, actions(chat, 'correct')[-1], 'cancel')
-    assert client.get('/api/v1/cv/' + cv['id']).json()['version'] == before['version']
-    chat = send(client, chat, text)
-    client.patch('/api/v1/cv/' + cv['id'] + '/items/' + question['item_id'],
-        json=mutation(before['version'], action='update', title='A newer edit'))
-    chat = decide(client, chat, actions(chat, 'correct')[-1])
     assert actions(chat, 'correct')[-1]['status'] == 'stale'
     assert next(i for i in client.get('/api/v1/cv/' + cv['id']).json()['items'] if i['id'] == question['item_id'])['title'] == 'A newer edit'
 
@@ -182,6 +182,27 @@ def test_ambiguous_source_requires_choice_before_applying(harness):
     assert client.get('/api/v1/cv/' + cv['id']).json()['version'] == cv['version']
     chat = decide(client, chat, proposal, item_id=question['item_id'])
     assert actions(chat, 'clarify')[-1]['status'] == 'saved'
+
+
+@pytest.mark.parametrize('kind', ['correct', 'remove'])
+def test_choosing_a_source_applies_an_ambiguous_change(harness, kind):
+    client, app, *_ = harness
+    cv, question, chat = source_chat(harness)
+    text = 'Rename it to Shopping App.' if kind == 'correct' else 'Remove that item.'
+    fields = {'title': 'Shopping App'} if kind == 'correct' else {}
+    app.state.conversations.provider = Router([{'kind': kind, 'excerpt': text, 'fields': fields,
+        'candidate_item_ids': [item['id'] for item in cv['items']]}])
+    chat = send(client, chat, text)
+    assert actions(chat, kind)[-1]['status'] == 'needs_source'
+    assert client.get('/api/v1/cv/' + cv['id']).json()['version'] == cv['version']
+    chat = decide(client, chat, actions(chat, kind)[-1], item_id=question['item_id'])
+    assert actions(chat, kind)[-1]['status'] == 'saved'
+    saved = client.get('/api/v1/cv/' + cv['id']).json()
+    item = next(item for item in saved['items'] if item['id'] == question['item_id'])
+    if kind == 'correct':
+        assert item['title'] == 'Shopping App'
+    else:
+        assert item['removed']
 
 
 def test_failed_router_and_expired_lease_retry_original_message(harness):
@@ -354,7 +375,6 @@ def test_recovers_crash_after_question_creation_before_answer(harness, monkeypat
     cv, question, chat = source_chat(harness)
     app.state.conversations.provider = Router([{'kind': 'correct', 'item_id': question['item_id'], 'excerpt': PERSONAL}])
     app.state.interpreter.payload = mixed_output
-    chat = send(client, chat, PERSONAL)
     original = app.state.service.mutate
     interrupted = False
     def mutation_then_crash(owner, identifier, mutation, operation, transform):
@@ -365,7 +385,7 @@ def test_recovers_crash_after_question_creation_before_answer(harness, monkeypat
             raise RuntimeError('Synthetic process interruption after durable question creation')
         return result
     monkeypatch.setattr(app.state.service, 'mutate', mutation_then_crash)
-    chat = decide(client, chat, actions(chat, 'correct')[-1])
+    chat = send(client, chat, PERSONAL)
     assert actions(chat, 'correct')[-1]['status'] == 'failed'
     before = client.get('/api/v1/cv/' + cv['id']).json()
     created = [q for q in before['clarifications'] if q['followup_of'] == question['id']]
@@ -444,15 +464,13 @@ def test_manual_only_save_duplicate_choice_and_lost_response_recovery(harness):
         text = 'I use Figma to make posters for my student society.'
         app.state.conversations.provider = Router([{'kind': 'add_capability', 'name': 'Figma', 'excerpt': text}])
         chat = send(client, chat, text)
-        assert not declarations
-        chat = decide(client, chat, actions(chat, 'add_capability')[-1])
         assert actions(chat, 'add_capability')[-1]['status'] == 'failed'
+        assert declarations[0]['name'] == 'Figma'
         chat = decide(client, chat, actions(chat, 'add_capability')[-1], 'retry')
         assert actions(chat, 'add_capability')[-1]['status'] == 'saved'
         assert state['writes'] == 1
         assert app.state.repository.list('owner-a') == []
         chat = send(client, chat, text)
-        chat = decide(client, chat, actions(chat, 'add_capability')[-1])
         match = actions(chat, 'add_capability')[-1]
         assert match['status'] == 'awaiting_confirmation' and match['choices'][0]['kind'] == 'declaration'
         chat = decide(client, chat, match, mode='distinct')
@@ -487,7 +505,6 @@ def test_lost_remove_receipt_recovers_after_item_is_already_removed(harness, mon
     cv, question, chat = source_chat(harness)
     text = 'Remove Project A.'
     app.state.conversations.provider = Router([{'kind': 'remove', 'item_id': question['item_id'], 'excerpt': text}])
-    chat = send(client, chat, text)
     real_edit = app.state.service.edit
     interrupted = False
     def remove_then_crash(*args, **kwargs):
@@ -498,7 +515,7 @@ def test_lost_remove_receipt_recovers_after_item_is_already_removed(harness, mon
             raise RuntimeError('Synthetic interruption after durable removal')
         return result
     monkeypatch.setattr(app.state.service, 'edit', remove_then_crash)
-    chat = decide(client, chat, actions(chat, 'remove')[-1])
+    chat = send(client, chat, text)
     assert actions(chat, 'remove')[-1]['status'] == 'failed'
     before = client.get('/api/v1/cv/' + cv['id']).json()
     assert next(i for i in before['items'] if i['id'] == question['item_id'])['removed']
