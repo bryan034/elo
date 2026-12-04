@@ -7,13 +7,17 @@ afterEach(() => vi.useRealTimers());
 const card = (percent: number, ceiling: number, paused = false) => <ProcessingCard title="Working" progressLabel="Step" percent={percent} ceiling={ceiling} paused={paused} footer={null} />;
 
 describe('ProcessingCard progress', () => {
- it('adds 2% each second and stops one below the next stage threshold', () => {
+ it('adds one percentage point every 1500 ms and stops one below the next stage threshold', () => {
   vi.useFakeTimers();
   render(card(30, 50));
   const bar = screen.getByRole('progressbar', { name: 'Step' });
   expect(bar).toHaveAttribute('aria-valuenow', '30');
-  act(() => vi.advanceTimersByTime(3000));
-  expect(bar).toHaveAttribute('aria-valuenow', '36');
+  act(() => vi.advanceTimersByTime(1499));
+  expect(bar).toHaveAttribute('aria-valuenow', '30');
+  act(() => vi.advanceTimersByTime(1));
+  expect(bar).toHaveAttribute('aria-valuenow', '31');
+  act(() => vi.advanceTimersByTime(1500));
+  expect(bar).toHaveAttribute('aria-valuenow', '32');
   act(() => vi.advanceTimersByTime(60000));
   expect(bar).toHaveAttribute('aria-valuenow', '49');
  });
@@ -25,8 +29,8 @@ describe('ProcessingCard progress', () => {
   view.rerender(card(50, 75));
   const bar = screen.getByRole('progressbar');
   expect(bar).toHaveAttribute('aria-valuenow', '50');
-  act(() => vi.advanceTimersByTime(1000));
-  expect(bar).toHaveAttribute('aria-valuenow', '52');
+  act(() => vi.advanceTimersByTime(1500));
+  expect(bar).toHaveAttribute('aria-valuenow', '51');
  });
 
  it('holds while paused', () => {
