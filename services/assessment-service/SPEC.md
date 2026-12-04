@@ -85,7 +85,7 @@ Historical results remain immutable and retain their earlier rubric identifier.
 ## Per-skill profile evaluation
 
 After every requirement batch is checkpointed, the worker asks the model to judge
-each distinct profile skill. Skills are merged by registry identity, else by name,
+each distinct profile skill that has no reusable saved judgement (see below). Skills are merged by registry identity, else by name,
 across reviewed CV skill claims and Profile declarations. The model reads each
 skill's scoped sources: attribution, assistance, application level, review answers
 and the experience they came from. It also reads the goal's job-skill requirements
@@ -111,8 +111,33 @@ fixed feedback. If it still fails, that batch is left out and `status` becomes
 `partial`, or `failed` when no batch passed. The requirement comparison is
 still published either way. A profile with no skills is `empty` and makes no
 model call. Provider and quota failures end the operation, and a retry resumes
-from the checkpointed requirement and skill batches. Results saved before this
+from the checkpointed requirement, skill and link batches. Results saved before this
 step have no `skill_profile`. These are planning estimates, not tested mastery.
+
+### Reusing saved skill levels
+
+A skill's level is judged once and kept until its own evidence changes. Each skill's
+sources are fingerprinted by content (the record and the CV item it came from), not by
+ref, because CV claim refs are positional and shift when a CV is refined. The saved side
+is fingerprinted from the saved result's own `evidence`, so results saved before this
+rule reuse too. A saved judgement is kept, with no model call, when the fingerprints and
+`RUBRIC_VERSION` match and the saved profile is `evaluated` or `partial`. Its
+`evidence_refs` are moved to the current refs of the same content; a cited source that
+no longer exists sends the skill back to the model. New skills, changed skills and every
+skill of a `failed` profile or an older rubric are judged in `SkillBatch` batches
+(stage `skills_N`).
+
+When the goal's job skills (refs, names, priorities, categories, targets, expectations,
+stated proficiency or duration), role or target type differ from the saved result, or the
+saved profile was `partial`, kept skills get a links-only pass in batches of at most 15
+(stage `links_N`). It returns `relevance` and `requirement_refs` per skill, validated like
+a full judgement and corrected once; `required_score` is derived from the linked
+requirements as for a full judgement. It never changes a level. A batch that still fails
+keeps its saved links that still exist and marks the profile `partial`. With an unchanged
+goal, kept skills keep their saved links. The plan of kept judgements is checkpointed with
+the operation, so a retry resumes the same plan. `POST /skills/reevaluate` saves the
+current evidence with the new judgement, so the next evaluation keeps that judgement
+until the skill's evidence changes again.
 
 ### Skills Helper chat
 
@@ -158,8 +183,9 @@ the one setup step still open:
 
 `cv_reviewed` and `research_pending` are null until both sources exist. The client
 offers evaluation only when the inputs are ready, the review is finished and research
-has settled. The command itself does not require a finished review, because Roadmap
-also starts comparisons through it. Each result is saved immutably in
+has settled. Skill levels are judged only from a reviewed CV: the command and its worker
+refuse a selected CV whose review is unfinished with `409 cv_review_required`. Profile-only
+evaluations without a CV count as reviewed. Each result is saved immutably in
 `skill_gap_analyses`. Roadmap reads it through `GET /current` and plans from its
 `job_skill_gaps`.
 
