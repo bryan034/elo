@@ -10,7 +10,7 @@ import { importCareer, type CareerPreview, type CareerWorkspace } from '@/lib/ap
 import { careerOperation } from '@/lib/api/career-operation';
 import { PENDING_EXTRACTION, forgetExtraction } from './pending-extraction';
 import { errorText } from '@/lib/errors';
-import { ProcessingCard, stepPercent } from '@/components/ui/processing-card';
+import { ProcessingCard, stepProgress } from '@/components/ui/processing-card';
 import { DISCOVERY_ROUTE } from './goal-chooser';
 import '@/styles/goal.css';
 import '@/styles/career-routes.css';
@@ -121,7 +121,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
     <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>Working out your career goal</h1></div>
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>changeMethod(method)}>← Career Goal</button></div>
    </section>
-   <ProcessingCard title="Skills needed" progressLabel="Reading the job description" percent={stepPercent(['now','next','next','next'])} paused={Boolean(extractWait)}
+   <ProcessingCard title="Skills needed" progressLabel="Reading the job description" {...stepProgress(['now','next','next','next'],['done','now','next','next'])} paused={Boolean(extractWait)}
     footer={<p>{extractWait?`${extractWait} You can leave this page in the meantime.`:'You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.'}</p>}/>
   </section>;
  }

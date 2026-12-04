@@ -101,10 +101,10 @@ it('shows a generation progress bar from the click and moves it with the reporte
  const bar = await screen.findByRole('progressbar', { name: 'Starting: saving your settings' });
  expect(bar).toHaveAttribute('aria-valuenow', String(generationProgress().percent));
  expect(screen.getByRole('region', {name: 'Generating your roadmap'})).toHaveTextContent('Once generation starts, you can leave this page while Pip keeps working.');
- expect(generationProgress('assessing')).toMatchObject({ step: 1, percent: 30 });
+ expect(generationProgress('assessing')).toMatchObject({ step: 1, percent: 30, ceiling: 50 });
  expect(generationProgress('writing')).toMatchObject({ step: 2, percent: 50 });
- expect(generationProgress('correcting')).toMatchObject({ step: 4, percent: 88 });
- expect(generationProgress('anything-else')).toMatchObject({ step: 0, percent: 8 });
+ expect(generationProgress('correcting')).toMatchObject({ step: 4, percent: 88, ceiling: 100 });
+ expect(generationProgress('anything-else')).toMatchObject({ step: 0, percent: 8, ceiling: 30 });
  await waitFor(() => expect(api).toHaveBeenCalledWith('/planner/outlines/generate', expect.anything(), expect.anything(), undefined, undefined));
  await act(async () => finish({ ...value, version: 1, operation: { id: 'op', status: 'running', stage: 'writing' } }));
  expect(screen.getByRole('progressbar', { name: 'Building your plan' })).toHaveAttribute('aria-valuenow', '50');

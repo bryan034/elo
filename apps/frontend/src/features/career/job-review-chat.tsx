@@ -13,7 +13,7 @@ import {careerApi,refreshWorkspace,type OpportunityView,type CareerWorkspace} fr
 import { errorText } from '@/lib/errors';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
-import { ProcessingCard, stepPercent } from '@/components/ui/processing-card';
+import { ProcessingCard, stepProgress } from '@/components/ui/processing-card';
 import '@/styles/goal.css';
 
 type QueuedMessage={id:string;input:string;key:string;body?:string;session?:string|null};
@@ -156,14 +156,14 @@ export function JobReviewChat(){
  const processing=!ready&&!error&&!refining.current&&workspace?.phase!=='empty'&&(!workspace||researchPending(workspace)||loadingResearch||(researchReady&&!ready));
  if(processing){
   const waiting=activeOperation?.status==='waiting_quota'||workspace?.phase==='waiting_quota';
-  const percent=stepPercent([goal?'done':'now',goal?'done':'next',researchReady?'done':goal?'now':'next',researchReady?'now':'next']);
+  const progress=researchReady?stepProgress(['done','done','done','now']):goal?stepProgress(['done','done','now','next'],['done','done','done','now']):stepProgress(['now','next','next','next'],['done','done','now','next']);
   const progressLabel=researchReady?'Preparing your summary':goal?'Researching the role':'Reading the job description';
   return <section className="page on goal-overview career-briefing" aria-busy="true">
    <section className="briefing-target goal-header" aria-label="Your target role">
     <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>{goal?.role||'Working out your career goal'}</h1></div>
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>router.push('/career-goal')}>← Career Goal</button></div>
    </section>
-   <ProcessingCard title="Skills needed" progressLabel={progressLabel} percent={percent} paused={waiting}
+   <ProcessingCard title="Skills needed" progressLabel={progressLabel} {...progress} paused={waiting}
     footer={<>
      {waiting?<p>{secondsLeft>0?`${waitLabel}. Resuming in ${secondsLeft} seconds.`:`${waitLabel}.`} You can leave this page in the meantime.</p>:<>
       {connectionIssue&&<p>Connection interrupted. Reconnecting to task updates…</p>}
