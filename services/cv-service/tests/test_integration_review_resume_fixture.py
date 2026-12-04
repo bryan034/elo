@@ -6,7 +6,7 @@ from uuid import uuid4
 from app.clients.conversation import interview_model_context
 from tests.conftest import TEXT, ready
 from tests.test_conversation_security import PREFIX, send
-from tests.test_conversation import actions, decide
+from tests.test_conversation import actions
 
 spec = importlib.util.spec_from_file_location('cv_model_resume_fixture',
     Path(__file__).resolve().parents[3] / 'infrastructure/testing/cv-model.py')
@@ -86,13 +86,7 @@ def test_complete_chat_fixture_journey_preserves_evidence_and_question_budget(ha
     assert any(question['answer'] == fixture.CHAT_MIXED_ANSWER for question in detail()['clarifications'])
     chat = send(client, chat, fixture.CHAT_CORRECTION)
     action = actions(chat, 'correct')[-1]
-    assert action['status'] == 'awaiting_confirmation' and months('python') == 6
-    chat = decide(client, chat, action, decision='cancel')
-    assert months('python') == 6
-    chat = send(client, chat, fixture.CHAT_CORRECTION)
-    action = actions(chat, 'correct')[-1]
-    assert action['status'] == 'awaiting_confirmation'
-    chat = decide(client, chat, action, decision='save')
+    assert action['status'] == 'saved'
     assert months('python') == 3 and months('power bi') == 2
     before = chat
     resumed = client.post(PREFIX, json={'cv_id': cv['id'], 'purpose': 'skills_profile', 'mutation_id': str(uuid4())})

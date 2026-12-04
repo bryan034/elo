@@ -73,6 +73,25 @@ def test_resume_memory_and_accept_rich_answer_without_another_interpretation_cal
     assert len(provider.calls) == 3
 
 
+def test_correction_saves_evidence_and_asks_the_next_question_in_the_same_turn(harness):
+    client, _, *_ = harness
+    cv, chat, provider = start(harness)
+    active = chat['active_question']
+    def correction(context):
+        result = evaluate(context)
+        result.update(intent='change', actions=[{**result['actions'][0], 'kind': 'correct'}])
+        return result
+    provider.evaluation = correction
+    text = 'Actually, I built the Python API with guidance.'
+    chat = send(client, chat, text)
+    reply = chat['messages'][-1]
+    assert next(action for action in reply['actions'] if action['kind'] == 'correct')['status'] == 'saved'
+    assert chat['active_question']['id'] != active['id']
+    assert reply['text'] == 'What was the scope of your task?'
+    detail = client.get('/api/v1/cv/' + cv['id']).json()
+    assert any(question['answer'] == text for question in detail['clarifications'])
+
+
 def test_side_question_preserves_active_question_and_user_stop_pauses_without_claiming_completion(harness):
     client, app, *_ = harness
     cv, chat, provider = start(harness)

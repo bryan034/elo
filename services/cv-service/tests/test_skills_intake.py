@@ -195,14 +195,15 @@ def test_legacy_pending_actions_keep_their_execution_mode_until_finished(harness
     from tests.test_conversation_security import open_chat
     client, app, *_ = harness
     chat = open_chat(client)
-    app.state.conversations.provider = Router([{'kind':'add_capability','name':'Python','excerpt':'I use Python.'}])
-    chat = send(client, chat, 'I use Python.')
+    app.state.conversations.provider = Router([{'kind':'add_capability','name':'Pandas','excerpt':'I use Pandas.'}])
+    chat = send(client, chat, 'I use Pandas.')
     before = deepcopy(chat['messages'])
     request = {'mutation_id':str(uuid4()),'purpose':'skills_profile'}
     legacy = client.post(PREFIX,json=request).json()
     assert legacy['purpose'] is None
     assert legacy['messages'] == before
     proposed = next(a for m in legacy['messages'] for a in m['actions'] if a['kind']=='add_capability')
+    assert proposed['status'] == 'awaiting_confirmation'
     response = client.post(PREFIX+'/'+chat['id']+'/actions/'+proposed['id'],json={
         'mutation_id':str(uuid4()),'expected_revision':legacy['revision'],'decision':'cancel'})
     assert response.status_code == 200, response.text

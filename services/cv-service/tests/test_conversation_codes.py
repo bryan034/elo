@@ -1,5 +1,6 @@
 import asyncio
 from uuid import uuid4
+import pytest
 from app.conversation.actions import apply_requested_purpose
 from app.conversation.presentation import review_reply
 from app.conversation.service import public_action, view
@@ -51,11 +52,12 @@ def test_assistant_prose_and_question_titles_hide_internal_source_ids():
     assert ID not in result['active_question']['title'] and ID not in result['active_question']['question']
 
 
-def test_a_purpose_requested_while_actions_are_outstanding_applies_once_they_settle(harness):
+@pytest.mark.parametrize('status', ['pending', 'awaiting_confirmation'])
+def test_a_purpose_requested_while_actions_are_outstanding_applies_once_they_settle(harness, status):
     client, app, *_ = harness
     chat = client.post('/api/v1/cv/conversations', json={'cv_id': None, 'mutation_id': str(uuid4())}).json()
     service = app.state.conversations
-    service.update('owner-a', chat['id'], lambda d: d['messages'][0]['actions'].append(action(kind='correct', status='awaiting_confirmation')))
+    service.update('owner-a', chat['id'], lambda d: d['messages'][0]['actions'].append(action(kind='correct', status=status)))
     response = client.post('/api/v1/cv/conversations', json={'cv_id': None, 'mutation_id': str(uuid4()), 'purpose': 'skills_profile'})
     assert response.status_code == 200, response.text
     opened = response.json()

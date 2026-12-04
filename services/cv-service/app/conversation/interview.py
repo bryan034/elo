@@ -333,7 +333,12 @@ class InterviewHarness:
                     action_in(current, route['id'])['_interview_waiting'] = True
                 await run_in_threadpool(service.update, owner, identifier, waiting)
                 failed = any(a['status'] in {'failed', 'stale'} for a in remaining)
-                reply = 'Your answer is saved. We couldn’t finish processing it yet.' if failed else 'Your answer is saved and is still being processed.'
+                if failed:
+                    reply = 'Your answer is saved. We couldn’t finish processing it yet.'
+                elif any(a['status'] in {'needs_source', 'awaiting_confirmation'} for a in remaining):
+                    reply = 'Choose how to apply the remaining details so we can continue.'
+                else:
+                    reply = 'Your answer is saved and is still being processed.'
                 return await self.publish(account, identifier, route['id'], token, memory,
                     reply, latest.get('active_question'), latest.get('interview_targets', []), status_only=failed)
             conversation = latest
