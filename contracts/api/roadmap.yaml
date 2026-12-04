@@ -4256,129 +4256,6 @@
         ]
       }
     },
-    "/api/v1/roadmaps/planner/confirmations": {
-      "post": {
-        "summary": "Confirmation",
-        "operationId": "confirmation_api_v1_roadmaps_planner_confirmations_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExperienceConfirmation"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Workspace"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "Content Too Large",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Too Many Requests",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "Bad Gateway",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorView"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
     "/api/v1/roadmaps/history/{identifier}": {
       "get": {
         "summary": "History",
@@ -4851,6 +4728,68 @@
         "title": "BlackoutRule",
         "description": "A whole day or a time slot, once or repeating. Weekly uses weekdays; monthly uses start_date's day.\n\nOrdering problems are reported as runway issues so the planner form can explain them."
       },
+      "BriefItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "plan_ref": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Plan Ref"
+          },
+          "step_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Step Id"
+          },
+          "task_ids": {
+            "items": {
+              "type": "string",
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Task Ids"
+          },
+          "minutes": {
+            "type": "integer",
+            "maximum": 10080.0,
+            "minimum": 0.0,
+            "title": "Minutes"
+          },
+          "done_when": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Done When"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "plan_ref",
+          "step_id",
+          "minutes",
+          "done_when"
+        ],
+        "title": "BriefItem",
+        "description": "One piece of a week's brief: part of a closing-plan step, sized to the week."
+      },
       "CarryChoice": {
         "properties": {
           "task_id": {
@@ -5236,6 +5175,150 @@
           "text"
         ],
         "title": "ChoiceOption"
+      },
+      "ClosingPlan": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Ref"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "job_skill",
+              "interview_preparation"
+            ],
+            "title": "Kind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "priority": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Priority"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/PlanLevel"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PlanLevel"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingStep"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Steps"
+          },
+          "input_hash": {
+            "type": "string",
+            "title": "Input Hash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ref",
+          "kind",
+          "name",
+          "priority",
+          "baseline",
+          "target",
+          "steps",
+          "input_hash"
+        ],
+        "title": "ClosingPlan",
+        "description": "Assessment's plan for closing one gap, copied into the roadmap when it is generated."
+      },
+      "ClosingStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "done_when": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Done When"
+          },
+          "diagnostic": {
+            "type": "boolean",
+            "title": "Diagnostic",
+            "default": false
+          },
+          "level_after": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level After"
+          },
+          "proves_example": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proves Example"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/PlanTask"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Tasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "done_when",
+          "tasks"
+        ],
+        "title": "ClosingStep"
       },
       "ConfirmEvidence": {
         "properties": {
@@ -5775,7 +5858,7 @@
             "title": "Mutation Id"
           },
           "outline": {
-            "$ref": "#/components/schemas/OutlineDraft"
+            "$ref": "#/components/schemas/Outline"
           }
         },
         "additionalProperties": false,
@@ -6140,6 +6223,42 @@
             "title": "Week Start",
             "description": "The planned week this generated task was written for."
           },
+          "brief_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief Item Id",
+            "description": "The weekly brief item this generated task carries out."
+          },
+          "plan_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Ref",
+            "description": "The closing plan this task works on."
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Id",
+            "description": "The closing-plan step this task works on."
+          },
           "deferred_week": {
             "anyOf": [
               {
@@ -6272,56 +6391,59 @@
         ],
         "title": "EvidenceProposals"
       },
-      "ExperienceConfirmation": {
+      "FirstWeek": {
         "properties": {
-          "expected_version": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Expected Version"
-          },
-          "mutation_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Mutation Id"
-          },
-          "gap_id": {
-            "type": "string",
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Gap Id"
-          },
-          "answer": {
-            "type": "string",
-            "enum": [
-              "have_experience",
-              "some_experience",
-              "no_experience",
-              "not_sure"
-            ],
-            "title": "Answer"
-          },
-          "note": {
+          "week_start": {
             "anyOf": [
               {
-                "type": "string",
-                "maxLength": 1000
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Note"
+            "title": "Week Start"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "planned",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Attempts",
+            "default": 0
+          },
+          "outline_id": {
+            "type": "string",
+            "title": "Outline Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationError"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "expected_version",
-          "mutation_id",
-          "gap_id",
-          "answer"
+          "week_start",
+          "status",
+          "outline_id"
         ],
-        "title": "ExperienceConfirmation"
+        "title": "FirstWeek",
+        "description": "The week agent's progress on a new roadmap's first week. `failed` after two failed attempts."
       },
       "FreeDay": {
         "properties": {
@@ -6438,7 +6560,7 @@
           "auto_accept": {
             "type": "boolean",
             "title": "Auto Accept",
-            "description": "Activate the roadmap and first week in the generation operation, without a separate review.",
+            "description": "Activate a regenerated roadmap in the generation operation, without a separate review. A first roadmap is always activated.",
             "default": false
           }
         },
@@ -7265,6 +7387,27 @@
             "maxItems": 8,
             "title": "Gap Ids"
           },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefItem"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Items"
+          },
+          "planner_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 600,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Notes"
+          },
           "revised_reason": {
             "anyOf": [
               {
@@ -7445,23 +7588,15 @@
           "stage"
         ],
         "title": "OperationView",
-        "description": "Stages run preparing, assessing, writing, correcting, then complete or failed."
+        "description": "Generation stages run preparing, checking, assessing, writing, correcting, then complete or failed. Week stages run preparing, writing, correcting, scheduling, then complete or failed."
       },
-      "OutlineDraft": {
+      "Outline": {
         "properties": {
           "summary": {
             "type": "string",
             "maxLength": 4000,
             "minLength": 1,
             "title": "Summary"
-          },
-          "gaps": {
-            "items": {
-              "$ref": "#/components/schemas/DraftGap"
-            },
-            "type": "array",
-            "maxItems": 40,
-            "title": "Gaps"
           },
           "milestones": {
             "items": {
@@ -7505,6 +7640,14 @@
             "type": "array",
             "maxItems": 20,
             "title": "Exclusions"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/DraftGap"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Gaps"
           }
         },
         "additionalProperties": false,
@@ -7513,7 +7656,8 @@
           "summary",
           "deadline_outcome"
         ],
-        "title": "OutlineDraft"
+        "title": "Outline",
+        "description": "An outline with its gaps, as saved and edited."
       },
       "PartialOutlineReview": {
         "properties": {
@@ -8077,6 +8221,35 @@
         "title": "PlanInputs",
         "description": "goal and cv belong to the Assessment service's context, so they stay open objects here."
       },
+      "PlanLevel": {
+        "properties": {
+          "level": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Summary"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "summary"
+        ],
+        "title": "PlanLevel"
+      },
       "PlanMilestone": {
         "properties": {
           "key": {
@@ -8203,6 +8376,49 @@
         ],
         "title": "PlanReview"
       },
+      "PlanTask": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "est_minutes": {
+            "type": "integer",
+            "maximum": 600.0,
+            "minimum": 15.0,
+            "title": "Est Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "est_minutes"
+        ],
+        "title": "PlanTask"
+      },
       "PlannedRoadmap": {
         "properties": {
           "schema_version": {
@@ -8305,6 +8521,24 @@
             },
             "type": "array",
             "title": "Gaps"
+          },
+          "closing_plans": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingPlan"
+            },
+            "type": "array",
+            "title": "Closing Plans"
+          },
+          "roadmap_assessment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roadmap Assessment Id"
           },
           "milestones": {
             "items": {
@@ -8991,6 +9225,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/WeekPlanning"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "first_week": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FirstWeek"
               },
               {
                 "type": "null"
@@ -9998,6 +10242,24 @@
             "type": "array",
             "title": "Gaps"
           },
+          "closing_plans": {
+            "items": {
+              "$ref": "#/components/schemas/ClosingPlan"
+            },
+            "type": "array",
+            "title": "Closing Plans"
+          },
+          "roadmap_assessment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roadmap Assessment Id"
+          },
           "milestones": {
             "items": {
               "$ref": "#/components/schemas/PlanMilestone"
@@ -10338,6 +10600,27 @@
             "type": "array",
             "maxItems": 8,
             "title": "Gap Ids"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefItem"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Items"
+          },
+          "planner_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 600,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Notes"
           },
           "revised_reason": {
             "anyOf": [
@@ -12390,6 +12673,42 @@
             "title": "Week Start",
             "description": "The planned week this generated task was written for."
           },
+          "brief_item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Brief Item Id",
+            "description": "The weekly brief item this generated task carries out."
+          },
+          "plan_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Ref",
+            "description": "The closing plan this task works on."
+          },
+          "step_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Id",
+            "description": "The closing-plan step this task works on."
+          },
           "deferred_week": {
             "anyOf": [
               {
@@ -12594,6 +12913,27 @@
             "type": "array",
             "maxItems": 8,
             "title": "Gap Ids"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefItem"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Items"
+          },
+          "planner_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 600,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Notes"
           }
         },
         "additionalProperties": false,
@@ -12648,6 +12988,27 @@
             "type": "array",
             "maxItems": 8,
             "title": "Gap Ids"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BriefItem"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Items"
+          },
+          "planner_notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 600,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planner Notes"
           },
           "revised_reason": {
             "anyOf": [

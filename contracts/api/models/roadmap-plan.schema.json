@@ -245,6 +245,153 @@
       "title": "ChoiceOption",
       "type": "object"
     },
+    "ClosingPlan": {
+      "additionalProperties": false,
+      "description": "Assessment's plan for closing one gap, copied into the roadmap when it is generated.",
+      "properties": {
+        "ref": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Ref",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "job_skill",
+            "interview_preparation"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "canonical_skill_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canonical Skill Id"
+        },
+        "priority": {
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "baseline": {
+          "$ref": "#/$defs/PlanLevel"
+        },
+        "target": {
+          "$ref": "#/$defs/PlanLevel"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/ClosingStep"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "input_hash": {
+          "title": "Input Hash",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref",
+        "kind",
+        "name",
+        "priority",
+        "baseline",
+        "target",
+        "steps",
+        "input_hash"
+      ],
+      "title": "ClosingPlan",
+      "type": "object"
+    },
+    "ClosingStep": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "done_when": {
+          "maxLength": 400,
+          "minLength": 1,
+          "title": "Done When",
+          "type": "string"
+        },
+        "diagnostic": {
+          "default": false,
+          "title": "Diagnostic",
+          "type": "boolean"
+        },
+        "level_after": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Level After"
+        },
+        "proves_example": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proves Example"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/PlanTask"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Tasks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "done_when",
+        "tasks"
+      ],
+      "title": "ClosingStep",
+      "type": "object"
+    },
     "DeadlineOutcome": {
       "additionalProperties": false,
       "properties": {
@@ -713,6 +860,45 @@
           "default": null,
           "description": "The planned week this generated task was written for.",
           "title": "Week Start"
+        },
+        "brief_item_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The weekly brief item this generated task carries out.",
+          "title": "Brief Item Id"
+        },
+        "plan_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The closing plan this task works on.",
+          "title": "Plan Ref"
+        },
+        "step_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The closing-plan step this task works on.",
+          "title": "Step Id"
         },
         "deferred_week": {
           "anyOf": [
@@ -1284,6 +1470,36 @@
       "title": "PlanGeneration",
       "type": "object"
     },
+    "PlanLevel": {
+      "additionalProperties": false,
+      "properties": {
+        "level": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Level"
+        },
+        "summary": {
+          "maxLength": 400,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "PlanLevel",
+      "type": "object"
+    },
     "PlanMilestone": {
       "additionalProperties": false,
       "properties": {
@@ -1367,6 +1583,50 @@
         "outcome"
       ],
       "title": "PlanMilestone",
+      "type": "object"
+    },
+    "PlanTask": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "maxLength": 400,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "est_minutes": {
+          "maximum": 600,
+          "minimum": 15,
+          "title": "Est Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "est_minutes"
+      ],
+      "title": "PlanTask",
       "type": "object"
     },
     "PlannerConfig": {
@@ -2590,6 +2850,25 @@
       },
       "title": "Gaps",
       "type": "array"
+    },
+    "closing_plans": {
+      "items": {
+        "$ref": "#/$defs/ClosingPlan"
+      },
+      "title": "Closing Plans",
+      "type": "array"
+    },
+    "roadmap_assessment_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Roadmap Assessment Id"
     },
     "milestones": {
       "items": {

@@ -1,33 +1,51 @@
 """Outline-only generation, validation and owner-scoped revision lifecycle."""
+import asyncio
 import copy
 import json
 import logging
 import re
+import time
 from datetime import date, timedelta
 from uuid import NAMESPACE_URL, uuid5
 from fastapi import Depends, Request
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, operation_view, stamp
 from app.planning.capacity import Capacity
-from app.planning.generator import planning_assessment, set_stage
+from app.planning.briefs import check_briefs, derived_gaps
+from app.planning.generator import PLANNING_SECONDS, set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
-from app.planning.partial_outline import recover_outline
 from app.planning.placement import reservations
 from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.state import (progress_for_target, ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
     shape_digest, schedule_digest, with_periods, planning_source_changed)
 from app.planning.tasks import ensure_tasks
 from app.planning.validator import check_gaps, check_milestones, issue
-from app.planning.weeks import accept_week, publish_outline, routine_occurrences
+from app.planning.weeks import publish_outline, queue_first_week, routine_occurrences
 from app.schemas.base import Mutation
-from app.schemas.outlines import OutlineDraft, EditOutline
-from app.schemas.roadmap import GeneratePlan, OperationAccepted, PlannerConfig
+from app.schemas.outlines import EditOutline
+from app.schemas.roadmap import ClosingPlan, GeneratePlan, OperationAccepted, Outline, OutlineDraft, PlannerConfig
 from app.schemas.planner import Workspace
 
-OUTLINE_SECONDS=420
+OUTLINE_SECONDS=600
 OUTLINE_MODEL_ATTEMPTS=2
-OUTLINE_INSTRUCTIONS='''Create a milestone outline for the user's career goal from the supplied assessment and capacity. Return milestones, prerequisite order, demonstrable outcomes, dates, effort and any beyond-deadline work. List in beyond_deadline only required work that cannot fit before the target date; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Do not create tasks. Also return weeks: one objective for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week with estimated_minutes close to its usable_minutes; never add rest or contingency weeks, because the user chooses rest through their study times. Size milestone estimated_minutes so the weeks inside each milestone can be filled. Each objective names the main thing to achieve that week, an expected_outcome the user could observe, estimated_minutes within that week's usable_minutes, the milestone_key it advances (weeks with positive effort must fall inside that milestone's dates; use zero effort for unavailable or post-scope weeks and explain that no additional work is planned) and the gap_ids it works on. A week's objectives for one milestone must not total more than the milestone's estimated_minutes. Later weeks are projections that are refined as the user progresses. Every requirement_ref, on a gap or an exclusion, must be one of permitted_requirement_refs; a gap without one is inferred and has no requirement_ref. Material unknowns must have a diagnostic intent or a confirmation question; do not invent a skill gap. Include routine rules only where the user requested recurring practice; show weekdays, duration, topic progression and difficulty. Keep each combined activity, difficulty and topic title under 12 whitespace-separated words (at most 11), summarising the action. Routine effort is included in its milestone estimate, not additional effort. Keep work within the runway and capacity. Preserve completed work and milestone keys. Exclusions require an exact quote from the user's instruction. Correct all validation errors when supplied. When a goal skill has a researched expectation, use its depth and examples to choose relevant practice at the target level. Treat the expectation as role guidance.'''
+ROADMAP_ASSESSMENT='/internal/v1/assessments/roadmap'
+ASSESSMENT_POLL_SECONDS=2
+OUTLINE_INSTRUCTIONS='''Create a milestone outline and weekly briefs for the user's career goal from the supplied closing plans and capacity.
+
+Closing plans. closing_plans holds Assessment's plan for each gap: the baseline level, the target level, and ordered steps, each with a done_when check and specific tasks. gaps lists the gap id elo derived for each plan, matched by requirement_ref; use only these gap ids. Do not invent, merge or relabel gaps.
+
+Milestones. Return milestones with prerequisite order, demonstrable outcomes, dates, effort and gap_ids. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Size milestone estimated_minutes so the weeks inside each milestone can be filled.
+
+Weekly briefs. Return weeks: one brief for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week; never add rest or contingency weeks, because the user chooses rest through their study times. Each brief has objective (the week's focus), an expected_outcome the user could observe, estimated_minutes (the total of its items, within that week's usable_minutes), the milestone_key it advances (weeks with positive effort fall inside that milestone's dates), gap_ids (every gap its items work on, all within that milestone's gap_ids), planner_notes and items. A week's briefs for one milestone must not total more than the milestone's estimated_minutes.
+- items: the work of the week, each part of one closing-plan step: id (unique within the week), title, plan_ref (the plan's ref), step_id (a step of that plan), task_ids (tasks of that step done this week; a task may continue over several weeks), minutes and done_when (what finishing this item shows). The items of a week total its usable_minutes within 10%. A week without usable_minutes has no items.
+- Cover every task of every closing plan in at least one item, unless the plan's gap is in beyond_deadline or excluded.
+- Begin each plan's steps in order: a step may start in the same week as the step before it or later, never earlier. Put diagnostic steps first.
+- planner_notes tell the planner who writes the week's tasks what it must know: dependencies, what should already be done, and what to stress.
+Do not write tasks, dates or times inside a week; the week's tasks are written when the week is planned. Later weeks are projections that are refined as the user progresses.
+
+Other rules. Include routine rules only where the user requested recurring practice; show weekdays, duration, topic progression and difficulty. Keep each combined activity, difficulty and topic title under 12 whitespace-separated words (at most 11), summarising the action. Routine effort is included in its milestone estimate, not additional effort. Keep work within the runway and capacity. Preserve completed work and milestone keys. An exclusion's requirement_ref must be one of permitted_requirement_refs, and an exclusion requires an exact quote from the user's instruction. Correct all validation errors when supplied.'''
 
 def outline_generation_locked(account,state,operation_id):
     """A free account generates one outline; only the operation that generated it may run again."""
@@ -76,7 +94,13 @@ def check_objectives(draft,capacity,omitted_weeks=()):
             errors.append(issue('week_effort_exceeds_milestone',f"Weekly objectives for '{key}' total {minutes} minutes, above its {lookup[key].estimated_minutes}-minute estimate."))
     return errors
 
-def validate_outline(draft, capacity, assessment, confirmations, completed=(), instruction=None, existing=None, authorized_exclusions=(), require_weeks=False, partial_review=None):
+def permitted_refs(outline,plans):
+    """Requirements an exclusion may name: the closing plans' refs, or the assessed requirements of an outline saved before closing plans."""
+    if plans:return {plan['ref'] for plan in plans}
+    return {r['ref'] for section in ('job_skill_gaps','interview_prep_gaps') for r in (outline.get('assessment') or {}).get(section,[])}
+
+def validate_outline(draft, capacity, plans, permitted, completed=(), instruction=None, existing=None, authorized_exclusions=(), require_weeks=False, partial_review=None, brief_minutes=False):
+    """Every problem with an outline. Brief minutes are checked against capacity only when the outline is written, since usable time shrinks as the week passes."""
     plan=draft.model_copy(deep=True)
     tasks=ensure_tasks(copy.deepcopy(existing)) if existing else []
     allocated={};saved_effort={}
@@ -95,10 +119,11 @@ def validate_outline(draft, capacity, assessment, confirmations, completed=(), i
         if saved_effort.get(milestone.key,0)>milestone.estimated_minutes:
             errors.append(issue('milestone_effort_below_saved_work',f"Milestone '{milestone.key}' estimates less effort than its saved tasks."))
     partial_review=partial_review or {}
-    errors.extend(check_gaps(plan,assessment,confirmations,instruction,authorized_exclusions,partial_review.get('uncovered_requirements',[])))
+    errors.extend(check_gaps(plan,permitted,instruction,authorized_exclusions,partial_review.get('uncovered_requirements',[]),place_all=bool(plans)))
     if draft.gaps and not draft.milestones and not draft.beyond_deadline:
         errors.append(issue('no_milestones','Define milestones for the gaps you identified.'))
-    if require_weeks or draft.weeks:errors.extend(check_objectives(draft,capacity,{item['id'] for item in partial_review.get('omitted_items',[]) if item['kind']=='week'}))
+    if require_weeks or draft.weeks:errors.extend(check_objectives(draft,Capacity(capacity.config,capacity.now),{item['id'] for item in partial_review.get('omitted_items',[]) if item['kind']=='week'}))
+    errors.extend(check_briefs(draft,plans,capacity.weeks(),{e.requirement_ref for e in draft.exclusions},brief_minutes))
     lookup={m.key:m for m in draft.milestones}
     for old in (existing or {}).get('milestones',[]):
         current=lookup.get(old['key'])
@@ -164,9 +189,9 @@ def draft_from_outline(outline):
     for m in data['milestones']:
         m.pop('id',None);m.pop('outcome',None)
         for checkpoint in m.get('checkpoints',[]):checkpoint.pop('reached_at',None)
-    return OutlineDraft.model_validate(data)
+    return Outline.model_validate(data)
 
-def build_outline(draft,result,config,first_week,operation_id,attempts,active,confirmations,progress_plan=None,clamped=()):
+def build_outline(draft,result,config,first_week,operation_id,attempts,active,progress_plan=None,clamped=(),*,plans=(),roadmap_assessment_id=None):
     data=draft.model_dump(mode='json')
     previous={m['key']:m for m in (active or {}).get('milestones',[])}
     previous.update({m['key']:m for m in (progress_plan or {}).get('milestones',[])})
@@ -192,12 +217,36 @@ def build_outline(draft,result,config,first_week,operation_id,attempts,active,co
     return {**data,'id':str(uuid5(NAMESPACE_URL,operation_id+':outline')),'revision':(active or {}).get('revision',0)+1,
         'status':'preview','assessment_id':result['id'],'assessment_hash':result['input_hash'],
         'assessment':{k:result.get(k) for k in ASSESSMENT_FIELDS},'config':config.model_dump(mode='json'),
-        'config_hash':config_digest(config),'confirmations_hash':digest(confirmations),'base_active_id':(active or {}).get('id'),
-        'base_progress_hash':digest(progress_plan),
-        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v2','attempts':attempts,
+        'config_hash':config_digest(config),'confirmations_hash':digest({}),'base_active_id':(active or {}).get('id'),
+        'base_progress_hash':digest(progress_plan),'closing_plans':copy.deepcopy(list(plans)),'roadmap_assessment_id':roadmap_assessment_id,
+        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v3','attempts':attempts,
             **({'clamped_milestones':list(clamped)} if clamped else {})}}
 
-async def prepare_outline(app,row,account,assess,read_context,*,config=None,instruction=None,user_message=None,into=None):
+async def closing_plans(app,row,account,result):
+    """Assessment's closing plans for this Evaluation. Waits while Assessment writes them, for at most half of the operation's time."""
+    token=account['token'];request={'evaluation_id':result['id'],'evaluation_input_hash':result['input_hash']}
+    deadline=time.monotonic()+row['pending'].get('work_seconds',PLANNING_SECONDS)/2
+    reply=await app.state.upstream.write('assessment',ROADMAP_ASSESSMENT,token,request)
+    while True:
+        value=reply.get('assessment') or {}
+        if reply.get('status')=='failed':
+            error=reply.get('error') or {}
+            raise Problem(error.get('detail') or 'Your skill assessment could not be prepared. Generate your roadmap again.',502,error.get('code') or 'assessment_failed')
+        if reply.get('status')=='ready' and value.get('evaluation_id')==result['id'] and value.get('evaluation_input_hash')==result['input_hash']:break
+        if time.monotonic()>=deadline:raise Problem('Your skill assessment is still being prepared. Generate your roadmap again in a few minutes.',503,'assessment_processing')
+        await asyncio.sleep(ASSESSMENT_POLL_SECONDS)
+        reply=await app.state.upstream.read('assessment',ROADMAP_ASSESSMENT,token)
+        if reply.get('status')=='missing':reply=await app.state.upstream.write('assessment',ROADMAP_ASSESSMENT,token,request)
+    try:plans=[ClosingPlan.model_validate(plan).model_dump(mode='json') for plan in value.get('plans') or []]
+    except ValidationError:raise Problem('Your skill assessment returned plans elo could not use. Generate your roadmap again.',502,'assessment_invalid') from None
+    if not isinstance(value.get('id'),str) or len({plan['ref'] for plan in plans})!=len(plans):
+        raise Problem('Your skill assessment returned plans elo could not use. Generate your roadmap again.',502,'assessment_invalid')
+    return value['id'],plans
+
+def model_outline(outline):
+    return {k:v for k,v in outline.items() if k not in ('assessment','closing_plans')} if outline else None
+
+async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,instruction=None,user_message=None,into=None):
     """Write and validate an outline preview into `into`, or into the planner state.
 
     A checkpoint replaces the row's planner state, so it is read again after each stage.
@@ -207,40 +256,39 @@ async def prepare_outline(app,row,account,assess,read_context,*,config=None,inst
     if outline_generation_locked(account,state,operation_id):raise premium_outline()
     periods=account['profile'].get('availability_periods',[])
     config=with_periods(config or saved_config(state),periods)
-    await set_stage(app,row,owner,'assessing')
-    result=await assess(account)
+    await set_stage(app,row,owner,'checking')
+    result=await evaluate(account)
     source=await read_context(account,plan=destination()['active'])
     if not source['ready'] or not assessment_matches({'assessment_hash':result['input_hash']},source):raise Problem('Your selected inputs changed. Refresh before planning.',409,'inputs_changed')
     if not result.get('planning_hash') and source.get('planning_hash'):
         result={**result,'input_hash':source['input_hash'],'planning_hash':source['planning_hash'],'inputs':source['inputs']}
+    await set_stage(app,row,owner,'assessing')
+    roadmap_assessment_id,plans=await closing_plans(app,row,account,result)
+    gaps=derived_gaps(plans)
     await set_stage(app,row,owner,'writing')
-    state=destination();saved_plan=state['active'];active=progress_for_target(saved_plan,source);accepted=state['outline_active'];confirmations=state['confirmations'];now=app.state.clock()
+    state=destination();saved_plan=state['active'];active=progress_for_target(saved_plan,source);accepted=state['outline_active'];now=app.state.clock()
     completed=completed_sessions(active);capacity=Capacity(config,now,outline_reservations(active))
     report=capacity.report(allow_past_start=bool(active or accepted))
     if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
-    context={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],
-        'assessment':planning_assessment(result),'settings':config.model_dump(mode='json',exclude={'reduced_periods','time_format','goal_unit'}),
+    permitted=sorted(permitted_refs({'assessment':result},plans));exclusions=authorized_exclusions(state['outline_candidate'] or accepted)
+    context={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'role':result.get('role'),
+        'closing_plans':plans,'gaps':[{k:gap[k] for k in ('id','name','requirement_ref','status','priority')} for gap in gaps],
+        'settings':config.model_dump(mode='json',exclude={'reduced_periods','time_format','goal_unit'}),
         'planning_start':capacity.start.isoformat(),'runway':{k:report[k] for k in ('calendar','study')},'weekly_capacity':report['weeks'],
-        'completed_work':completed,'confirmations':confirmations,'current_outline':state['outline_candidate'] or accepted,
-        'instruction':instruction,'user_message':user_message,
-        'permitted_requirement_refs':sorted({r['ref'] for section in ('job_skill_gaps','interview_prep_gaps') for r in result.get(section,[])})}
-    errors=[];previous=None;partial_review=None;clamped=[]
+        'completed_work':completed,'current_outline':model_outline(state['outline_candidate'] or accepted),
+        'instruction':instruction,'user_message':user_message,'permitted_requirement_refs':permitted}
+    errors=[];previous=None;clamped=[]
     for attempt in range(1,OUTLINE_MODEL_ATTEMPTS+1):
         request={**context,'attempt':attempt}
         if errors:
             await set_stage(app,row,owner,'correcting');request.update(validation_errors=errors,previous_output=previous)
-        draft,clamped=clamp_to_start(await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS,request),capacity,completed)
-        errors=validate_outline(draft,capacity,result,confirmations,completed,user_message,active,authorized_exclusions(state['outline_candidate'] or accepted),require_weeks=True)
+        written=await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS,request)
+        draft,clamped=clamp_to_start(Outline.model_validate({**written.model_dump(mode='json'),'gaps':gaps}),capacity,completed)
+        errors=validate_outline(draft,capacity,plans,set(permitted),completed,user_message,active,exclusions,require_weeks=True,brief_minutes=True)
         if not errors:break
         logging.getLogger('uvicorn.error').warning('Outline draft rejected %s',json.dumps({'operation_id':operation_id,'attempt':attempt,'codes':sorted({e['code'] for e in errors})}))
-        previous=draft.model_dump(mode='json')
-    else:
-        recovered,partial_review=recover_outline(draft,result,active)
-        if recovered:
-            remaining=validate_outline(recovered,capacity,result,confirmations,completed,user_message,active,authorized_exclusions(state['outline_candidate'] or accepted),require_weeks=True,partial_review=partial_review)
-            if not remaining:draft=recovered;errors=[]
-            else:errors=remaining
-        if errors:raise Problem(('Could not produce a valid outline after two attempts. '+' '.join(e['message'] for e in errors[:3]))[:1500],502,'outline_validation')
+        previous=written.model_dump(mode='json')
+    else:raise Problem(('Could not produce a valid outline after two attempts. '+' '.join(e['message'] for e in errors[:3]))[:1500],502,'outline_validation')
     latest=await app.state.upstream.account(account['token']);fresh=await read_context(latest)
     if latest['id']!=owner:raise Problem('Your account changed while preparing this outline.',401,'session')
     if planning_source_changed(source,fresh):raise Problem('Your evidence, goal, evaluation or availability changed. Retry with the latest inputs.',409,'inputs_changed')
@@ -251,19 +299,18 @@ async def prepare_outline(app,row,account,assess,read_context,*,config=None,inst
     state['first_outline_operation']=state.get('first_outline_operation') or operation_id
     state['config']=config.model_dump(mode='json')
     retained={m.key for m in draft.milestones}
-    state['outline_candidate']=build_outline(draft,result,config,report['first_planning_week'],operation_id,attempt,accepted,confirmations,active,
-        [key for key in clamped if key in retained])
+    state['outline_candidate']=build_outline(draft,result,config,report['first_planning_week'],operation_id,attempt,accepted,active,
+        [key for key in clamped if key in retained],plans=plans,roadmap_assessment_id=roadmap_assessment_id)
     state['outline_candidate']['base_progress_hash']=digest(saved_plan)
-    if partial_review:state['outline_candidate']['partial_review']=partial_review
     state['week_candidate']=None
     row['assessment']={k:result.get(k) for k in ASSESSMENT_FIELDS}
 
-def accept_outline(state,source,identifier,now,*,require_first_week=False):
-    """Publish the outline, and with it the first week when its preview is still valid."""
+def accept_outline(state,source,identifier,now):
+    """Publish the outline and queue its first week for the week agent."""
     candidate=state['outline_candidate'];active=state['outline_active']
     if not candidate or candidate['id']!=identifier:raise Problem('This outline preview was not found.',404,'not_found')
     if not source.get('ready') or source.get('input_hash')!=candidate['assessment_hash'] or shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(candidate['config'])) \
-            or digest(state['confirmations'])!=candidate['confirmations_hash'] or (active or {}).get('id')!=candidate['base_active_id']:
+            or (active or {}).get('id')!=candidate['base_active_id']:
         raise Problem('The outline inputs changed. Generate a fresh preview.',409,'inputs_changed')
     if not evaluation_current(source):
         raise Problem('Update your skill evaluation before accepting this roadmap.',409,'assessment_required')
@@ -273,7 +320,8 @@ def accept_outline(state,source,identifier,now,*,require_first_week=False):
     if schedule_digest(current_config)!=schedule_digest(PlannerConfig.model_validate(candidate['config'])):raise Problem('Your scheduling settings or availability changed. Generate a fresh outline preview.',409,'inputs_changed')
     progress=progress_for_target(state['active'],source)
     capacity=Capacity(current_config,now,outline_reservations(progress))
-    errors=validate_outline(draft_from_outline(candidate),capacity,candidate['assessment'],state['confirmations'],completed_sessions(progress),existing=progress,authorized_exclusions=authorized_exclusions(candidate),require_weeks=bool(candidate.get('weeks')),partial_review=candidate.get('partial_review'))
+    plans=candidate.get('closing_plans') or []
+    errors=validate_outline(draft_from_outline(candidate),capacity,plans,permitted_refs(candidate,plans),completed_sessions(progress),existing=progress,authorized_exclusions=authorized_exclusions(candidate),require_weeks=bool(candidate.get('weeks')),partial_review=candidate.get('partial_review'))
     if errors:raise Problem(' '.join(e['message'] for e in errors[:3]),409,errors[0]['code'])
     if active:
         history=state.setdefault('outline_history',[])
@@ -295,23 +343,14 @@ def accept_outline(state,source,identifier,now,*,require_first_week=False):
         for block in state.get('week_blocks',[]):
             if block.get('end_exclusive','')>today and any(first and last and str(first)<block.get('end_exclusive','') and str(last)>=block.get('start_date','') for first,last in changed):
                 block['needs_review']=True
-    candidate['status']='accepted';candidate['accepted_at']=stamp();candidate.pop('first_week_error',None)
-    state['outline_active']=candidate;state['outline_candidate']=None
+    candidate['status']='accepted';candidate['accepted_at']=stamp()
+    state['outline_active']=candidate;state['outline_candidate']=None;state['week_candidate']=None
     previous=state['active']
     if goal_alignment(previous,source)['status']=='misaligned':
         state['week_blocks']=[];state['month_blocks']=[]
     state['active']=publish_outline(candidate,progress)
     mark_plan_membership_changes(progress,state['active'])
-    week=state.get('week_candidate')
-    if require_first_week and (not week or week['outline_id']!=candidate['id']):
-        raise Problem('The first week could not be prepared. Retry creating your roadmap.',409,'first_week_required')
-    if week and week['outline_id']==candidate['id']:
-        try:accept_week(state,source,week['id'],now)
-        except Problem as error:
-            if require_first_week:raise
-            state['week_candidate']=None
-            state['week_notice']='Your roadmap is saved, but the first week needs planning again: '+error.detail
-    elif week:state['week_candidate']=None
+    queue_first_week(state,current_config,now)
 
 def register_outline_routes(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner/outlines'
@@ -338,15 +377,18 @@ def register_outline_routes(app,context,mutate,worker):
             if not original:raise Problem('This outline was not found.',404,'not_found')
             if source.get('input_hash')!=original['assessment_hash'] or shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(original['config'])):
                 raise Problem('Planning inputs changed. Generate a fresh outline.',409,'inputs_changed')
+            plans=original.get('closing_plans') or []
+            outline=Outline.model_validate({**body.outline.model_dump(mode='json'),'gaps':derived_gaps(plans) if plans else original['gaps']})
             capacity=Capacity(PlannerConfig.model_validate(original['config']),app.state.clock(),outline_reservations(state['active']))
             partial_review=copy.deepcopy(original.get('partial_review'))
             if partial_review:
-                placed={key for m in [*body.outline.milestones,*body.outline.beyond_deadline] for key in m.gap_ids}
-                covered={g.requirement_ref for g in body.outline.gaps if g.id in placed}|{e.requirement_ref for e in body.outline.exclusions}
+                placed={key for m in [*outline.milestones,*outline.beyond_deadline] for key in m.gap_ids}
+                covered={g.requirement_ref for g in outline.gaps if g.id in placed}|{e.requirement_ref for e in outline.exclusions}
                 partial_review['uncovered_requirements']=[ref for ref in partial_review['uncovered_requirements'] if ref not in covered]
-            errors=validate_outline(body.outline,capacity,original['assessment'],state['confirmations'],completed_sessions(state['active']),existing=state['active'],authorized_exclusions=authorized_exclusions(original),require_weeks=bool(original.get('weeks')),partial_review=partial_review)
+            errors=validate_outline(outline,capacity,plans,permitted_refs(original,plans),completed_sessions(state['active']),existing=state['active'],authorized_exclusions=authorized_exclusions(original),require_weeks=bool(original.get('weeks')),partial_review=partial_review)
             if errors:raise Problem(' '.join(e['message'] for e in errors[:3]),422,errors[0]['code'])
-            state['outline_candidate']=build_outline(body.outline,original['assessment'],PlannerConfig.model_validate(original['config']),original['first_planning_week'],str(body.mutation_id),0,active,state['confirmations'],state['active'])
+            state['outline_candidate']=build_outline(outline,original['assessment'],PlannerConfig.model_validate(original['config']),original['first_planning_week'],str(body.mutation_id),0,active,state['active'],
+                plans=plans,roadmap_assessment_id=original.get('roadmap_assessment_id'))
             if partial_review:state['outline_candidate']['partial_review']=partial_review
             state['week_candidate']=None
             return row

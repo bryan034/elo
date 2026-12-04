@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from elo_shared.runtime import MemoryStore, Problem, digest
 from elo_shared.skills import normalize, resolve
-from planner_fixtures import NOW, OWNER, assessment, assignment, draft, gap, milestone
+from planner_fixtures import NOW, OWNER, assessment, assignment, closing_plan, draft
 from test_backend_review import saved_task, week_errors
 from test_planner_flow import (H, PREFIX, SUNDAY, Clock, Scripted, Sources, accept_outline, accept_week, accepted, configure, finish, generate,
     learning_plan, long_draft, plan_week, post, read, request, task, week_draft)
@@ -62,14 +62,11 @@ def saved(state,title=None):
 def tick(client,state,item=None,status='completed'):
     return post(client,'/tasks/status',state,task_id=(item or saved(state))['id'],status=status)
 
-def test_a_generated_task_carries_its_gains_through_the_preview_acceptance_and_session_rows():
+def test_a_generated_task_carries_its_gains_through_publication_and_session_rows():
     sources=Assessment();model,client=harness(sources,draft(assignments=[gained()]))
     expected=[('Python',PYTHON,0.2),('Git',GIT,0.05)]
     with client:
         state=generate(client,configure(client));assert state['operation']['status']=='succeeded',state['operation']
-        assert gains_of(state['planner']['week_candidate']['tasks'][0])==expected
-        assert gains_of(state['planner']['preview_sessions'][0])==expected
-        state=accept_outline(client,state)
         assert gains_of(saved(state))==expected
         row=state['planner']['active_sessions'][0]
         assert gains_of(row)==expected and [(s['name'],s['gap_id']) for s in row['skills']]==[('Python','python'),('Git',None)]
@@ -235,8 +232,7 @@ def test_a_users_own_task_adds_default_points_to_its_chosen_skills(minutes,point
         assert sources.practice==[total('Git',points)]
 
 def test_a_task_without_planned_gains_uses_its_linked_skill_and_keeps_it_when_anytime_removed_or_replanned():
-    sources=Assessment();store=MemoryStore();_,client=harness(sources,long_draft(assignments=[gained()]),draft(gaps=[gap('sql',name='SQL',requirement_ref='job:sql',status='unknown',resolution='diagnostic'),gap()],
-        milestones=[milestone(gap_ids=['python','sql'])],assignments=[]),store=store)
+    sources=Assessment();store=MemoryStore();_,client=harness(sources,long_draft(assignments=[gained()]),draft(assignments=[]),store=store)
     with client:
         state=accepted(client)
         item=store.data[OWNER]['planner']['active']['editable_tasks'][0]
@@ -266,7 +262,9 @@ def test_only_confirmed_completions_count():
     assert practice_totals(None)==[]
 
 def test_editing_skills_keeps_planned_points_and_gives_new_skills_the_default():
-    sources=Assessment();_,client=harness(sources,draft(gaps=[gap(),gap('sql',name='SQL',requirement_ref='job:sql',status='unknown',plan_impact='minor',priority=2)],assignments=[gained()]))
+    sources=Assessment();sources.plans=[closing_plan(),closing_plan('job:sql','SQL',priority=2)]
+    later={'title':'SQL joins','gap_ids':['sql'],'reason':'After the target.','estimated_minutes':60}
+    _,client=harness(sources,draft(beyond_deadline=[later],assignments=[gained()]))
     with client:
         state=accepted(client);row=state['planner']['active_sessions'][0]
         state=post(client,'/sessions/save',state,session_id=row['id'],changes={'skills':['Python','SQL']})
@@ -345,7 +343,7 @@ def test_a_rejected_week_is_sent_back_with_the_skill_errors_until_they_are_fixed
     with client:
         state=generate(client,configure(client));assert state['operation']['status']=='succeeded',state['operation']
         assert 'needs skill_gains' in model.sent('WeekDraft')[1]['validation_errors'][0]
-        assert len(state['planner']['week_candidate']['tasks'][0]['skill_gains'])==2
+        assert len(saved(state)['skill_gains'])==2
 
 @pytest.mark.parametrize('gains',[[{'skill':'Python','points':0}],[{'skill':'Python','points':1.01}],[{'skill':'Python','points':'0.1'}],[{'skill':'Python','points':True}],
     [{'skill':name,'points':0.1} for name in 'abcde']])

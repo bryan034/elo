@@ -6,8 +6,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem
-from planner_fixtures import NOW, OWNER, CleanableStore, assessment, assignment, draft, gap, milestone, settings
+from planner_fixtures import NOW, OWNER, CleanableStore, assessment, assignment, closing_plan, draft, gap, milestone, roadmap_assessment, settings
 from app.main import create_app
+from app.planning.outlines import ROADMAP_ASSESSMENT
 from app.planning.state import learning_view
 from app.schemas.roadmap import ChatTurn, LearningPlan, OutlineDraft, PlannedRoadmap
 from app.schemas.weeks import WeekDraft
@@ -17,21 +18,41 @@ PREFIX='/api/v1/roadmaps/planner'
 class Sources:
     def __init__(self,account_type='premium'):
         self.owner=OWNER;self.hash='hash1';self.ready=True;self.result=assessment();self.writes=[];self.reads=[];self.periods=[];self.account_type=account_type
+        self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[]
+    def closing(self):
+        """The next scripted reply about the closing plans, else the current plans ready for the current Evaluation."""
+        return self.plan_replies.pop(0) if self.plan_replies else roadmap_assessment(self.plans,self.result)
     async def account(self,token):
         account={'id':self.owner,'token':token,'profile':{'version':1,'weekly_hours':6,'application_date':None,'availability_periods':self.periods}}
         if self.account_type is not None:account['account_type']=self.account_type
         return account
     async def read(self,service,path,token,params=None):
         self.reads.append(path)
+        if path==ROADMAP_ASSESSMENT:return self.closing()
         if path.endswith('/context'):
             return {'ready':self.ready,'issues':[] if self.ready else [{'source':'cv','message':'Select a CV.','href':'/cv'}],'input_hash':self.hash,'research_coverage':'no_findings','goal':{'role':'Developer','target_type':'specific_job','job_dates':[]},'cv':{'id':'cv1','name':'synthetic.docx'},'evidence':assessment()['evidence'],'evaluation':{'freshness':'current'}}
         if path.endswith('/operation'):return {'operation':{'status':'succeeded'},'result':self.result,'retry_request':None}
         return {'version':0,'ready':self.ready,'result':self.result,'stale':False,'evaluation':{'freshness':'current'},'operation':None}
     async def write(self,service,path,token,body):
-        self.writes.append(path);self.result=assessment(self.hash);return {'version':1}
+        self.writes.append(path)
+        if path==ROADMAP_ASSESSMENT:
+            self.plan_requests.append(body);return self.closing()
+        self.result=assessment(self.hash);return {'version':1}
+def brief_items(found,row,context,started):
+    """Items filling one week: every step of a plan the first week it appears, then that plan's last step continued."""
+    plans=[p for p in context['closing_plans'] if any(g['requirement_ref']==p['ref'] and g['id'] in found['gap_ids'] for g in context['gaps'])]
+    if not row['usable_minutes'] or not plans:return []
+    chosen=[]
+    for plan in plans:
+        if plan['ref'] in started:chosen.append((plan,plan['steps'][-1],[]))
+        else:chosen.extend((plan,step,[t['id'] for t in step['tasks']]) for step in plan['steps'])
+        started.add(plan['ref'])
+    total=row['usable_minutes']
+    return [{'id':f'i{n+1}','title':step['title'],'plan_ref':plan['ref'],'step_id':step['id'],'task_ids':tasks,
+        'minutes':total//len(chosen)+(n<total%len(chosen)),'done_when':step['done_when']} for n,(plan,step,tasks) in enumerate(chosen)]
 def objectives(item,context):
-    """A weekly objective for each week a milestone covers, sharing out its estimate."""
-    left={m['key']:m['estimated_minutes'] for m in item['milestones']};weeks=[]
+    """A weekly brief for each week a milestone covers, sharing out its estimate, with items filling the week's usable time."""
+    left={m['key']:m['estimated_minutes'] for m in item['milestones']};weeks=[];started=set()
     for row in context['weekly_capacity']:
         first=row['week_start'];last=(datetime.fromisoformat(first)+timedelta(days=6)).date().isoformat()
         found=next((m for m in item['milestones'] if m['projected_start']<=last and m['projected_end']>=first),None)
@@ -40,17 +61,21 @@ def objectives(item,context):
         covered=found['projected_start']<=last and found['projected_end']>=first
         minutes=min(row['usable_minutes'],left[found['key']]) if covered else 0;left[found['key']]-=minutes
         weeks.append({'week_start':first,'objective':'Advance '+found['title'],'expected_outcome':found['demonstrable_outcome'][:400],
-            'estimated_minutes':minutes,'milestone_key':found['key'],'gap_ids':found['gap_ids'][:8]})
+            'estimated_minutes':minutes,'milestone_key':found['key'],'gap_ids':found['gap_ids'][:8],'items':brief_items(found,row,context,started)})
     return weeks
 def week_draft(tasks=(),**changes):
-    """A week written by the model: tasks without times. Fixture assignments are accepted and their dates ignored."""
+    """A week written by the model: tasks without times. Fixture assignments are accepted and their dates ignored.
+
+    A task without a brief_item_id is given one of the week's brief items by `Scripted`; set it to None to leave the task outside the brief.
+    """
     return {'summary':'This week builds on what you finished.','tasks':[{'key':t['key'],'milestone_key':t['milestone_key'],'title':t['title'],'label':t.get('label') or 'Synthetic project',
         'description':t.get('description') or '1. Implement the endpoint using the project conventions.\n2. Run its tests and fix failures.\n3. Save the passing result.',
         'instructions':t.get('task') or t['instructions'],'completion_outcome':t.get('completion_criterion') or t['completion_outcome'],
         'duration_minutes':t['duration_minutes'],'kind':t.get('kind','study'),'gap_id':t.get('gap_id'),'materials':t.get('materials',[]),
-        'skill_gains':t.get('skill_gains',[] if t.get('kind')=='diagnostic' else [{'skill':'Python','points':0.1}])} for t in tasks],'carryover':[],'objective_changes':[],**changes}
+        'skill_gains':t.get('skill_gains',[] if t.get('kind')=='diagnostic' else [{'skill':'Python','points':0.1}]),
+        **({'brief_item_id':t['brief_item_id']} if 'brief_item_id' in t else {})} for t in tasks],'carryover':[],'objective_changes':[],**changes}
 class Scripted:
-    """Returns each supplied outline once. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
+    """Returns each supplied outline once; a callable outline is called with the model context. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
     configured=True
     def __init__(self,plans=(),chats=(),weeks=()):
         self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.schemas=[];self.first_week=[]
@@ -60,13 +85,17 @@ class Scripted:
         if schema is OutlineDraft:
             item=self.plans.pop(0)
             if isinstance(item,Exception):raise item
-            item=copy.deepcopy(item);self.first_week=item.pop('assignments',[])
+            item=copy.deepcopy(item(context) if callable(item) else item);self.first_week=item.pop('assignments',[]);item.pop('gaps',None)
             item.setdefault('weeks',objectives(item,context))
             return OutlineDraft.model_validate(item)
         assert schema is WeekDraft
         item=self.weeks.pop(0) if self.weeks else week_draft(self.first_week)
         if isinstance(item,Exception):raise item
-        return WeekDraft.model_validate(item(context) if callable(item) else item)
+        item=copy.deepcopy(item(context) if callable(item) else item)
+        items=(context['brief'] or {}).get('items') or []
+        for number,task in enumerate(t for t in item.get('tasks',[]) if 'brief_item_id' not in t):
+            if items:task['brief_item_id']=items[number%len(items)]['id']
+        return WeekDraft.model_validate(item)
     def sent(self,schema):
         return [context for name,context in zip(self.schemas,self.contexts) if name==schema]
 class Clock:
@@ -92,7 +121,7 @@ def post(client,path,state,**body):
 def configure(client,state=None,**changes):
     return post(client,'/config',state or read(client),config=settings(**{'break_minutes_per_hour':10,**changes}))
 def generate(client,state,allow_partial=False):
-    """Outline and first week in one operation."""
+    """Generate an outline. A first roadmap is accepted with it and its first week is planned by the next reads."""
     response=request(client,'/outlines/generate',state,allow_partial_assessment=allow_partial)
     assert response.status_code==202,response.text
     time.sleep(.01)
@@ -103,7 +132,10 @@ def plan_week(client,state,week_start,**body):
     time.sleep(.01)
     return finish(client)
 def accept_outline(client,state):
-    return post(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
+    """Accept the outline preview and wait for its first week. A first roadmap is accepted by its generation, so its state is returned as it is."""
+    if state['planner']['outline_candidate'] is None and state['planner']['active'] is not None:return state
+    post(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
+    return finish(client)
 def accept_week(client,state):
     return post(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
 def chat(client,state,message,**extra):
@@ -126,52 +158,47 @@ def schedule_of(state,key):
 def carry_all(action='carry',**extra):
     return lambda context:[{'task_id':t['task_id'],'action':action,'reason':'Still the next step.',**extra} for t in context['progress']['unfinished']]
 
-def test_one_generation_previews_the_whole_outline_and_the_first_week_and_one_acceptance_publishes_both():
+def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_its_first_week():
     model=Scripted([long_draft()])
     with client_for(model) as client:
         state=generate(client,configure(client))
         assert state['operation']['status']=='succeeded',state['operation']
-        planner=state['planner']
-        assert model.schemas==['OutlineDraft','WeekDraft'] and planner['active'] is None and 'candidate' not in planner
-        assert [(w['week_start'],w['status'],w['tasks_total']) for w in planner['weeks']]==[('2030-01-07','open',0),('2030-01-14','projected',0),('2030-01-21','projected',0)]
-        assert all(w['objective'] and w['expected_outcome'] and w['milestone_key']=='m1' for w in planner['weeks'])
-        preview=planner['week_candidate']
-        assert preview['outline_id']==planner['outline_candidate']['id'] and preview['week_start']=='2030-01-07'
-        assert [(t['title'],t['schedule']) for t in preview['tasks']]==[('Write one tested endpoint',[{'date':'2030-01-09','start_time':'19:00','duration_minutes':60}])]
-        assert (preview['target']['weekly_minutes'],preview['target']['target_minutes'])==(300,80)
-        assert [r['code'] for r in preview['target']['reasons']]==['partial_week','remaining_scope']
-        row=planner['preview_sessions'][0]
-        assert (row['title'],row['date'],row['start_time'],row['duration_minutes'])==('Write one tested endpoint','2030-01-09','19:00',60)
-        body={'expected_version':state['version'],'mutation_id':str(uuid4())}
-        path=PREFIX+'/outlines/'+planner['outline_candidate']['id']+'/accept'
-        response=client.post(path,headers=H,json=body);assert response.status_code==200,response.text
-        state=response.json();planner=state['planner'];active=planner['active']
-        assert planner['outline_candidate'] is None and planner['week_candidate'] is None and planner['outline_active']['status']=='accepted'
+        planner=state['planner'];active=planner['active']
+        assert model.schemas==['OutlineDraft','WeekDraft'] and planner['outline_candidate'] is None and planner['week_candidate'] is None
+        assert planner['outline_active']['status']=='accepted' and planner['first_week']['status']=='planned'
+        assert active['closing_plans']==[closing_plan()] and active['roadmap_assessment_id']=='roadmap-assessment-1' and active['gaps']==[gap()]
+        assert [(w['week_start'],w['status'],w['tasks_total'],w['planned_minutes']) for w in planner['weeks']]==[('2030-01-07','planned',1,60),('2030-01-14','projected',0,0),('2030-01-21','projected',0,0)]
+        assert all(w['objective'] and w['expected_outcome'] and w['milestone_key']=='m1' and w['items'] for w in planner['weeks'])
+        week=planner['week_blocks'][0]
+        assert (week['week_start'],week['target']['weekly_minutes'],week['target']['target_minutes'])==('2030-01-07',300,80)
+        assert [r['code'] for r in week['target']['reasons']]==['partial_week','remaining_scope']
+        task=active['editable_tasks'][0]
+        assert (task['title'],task['schedule'])==('Write one tested endpoint',[{'date':'2030-01-09','start_time':'19:00','duration_minutes':60}])
+        assert (task['brief_item_id'],task['plan_ref'],task['step_id'],task['source_assignment']['gap_id'],task['requirement_refs'])==('i1','job:python','s1','python',['job:python'])
         assert [a['title'] for a in active['assignments']]==['Write one tested endpoint'] and active['pace_baseline_id']==active['id']
         assert active.keys()<={field.alias or name for name,field in PlannedRoadmap.model_fields.items()}|{'editable_tasks'}
-        assert [b['week_start'] for b in planner['week_blocks']]==['2030-01-07']
-        assert [(w['status'],w['tasks_total'],w['planned_minutes']) for w in planner['weeks']]==[('planned',1,60),('projected',0,0),('projected',0,0)]
         assert (planner['week_planning']['action'],planner['week_planning']['available'],planner['week_planning']['reason'])==('plan_next',False,'waiting')
-        retry=client.post(path,headers=H,json=body)
-        assert retry.status_code==200 and retry.json()['planner']['active']['id']==active['id'] and len(model.contexts)==2
 
-def test_an_outline_is_still_reviewable_when_its_first_week_cannot_be_prepared():
-    model=Scripted([long_draft()],weeks=[Problem('Provider unavailable.',503,'model_provider'),week_draft([assignment()])])
+def test_a_failed_first_week_can_be_planned_by_hand_and_is_then_marked_planned():
+    failure=Problem('Provider unavailable.',503,'model_provider')
+    model=Scripted([long_draft()],weeks=[failure,failure,week_draft([assignment()])])
     with client_for(model) as client:
-        state=generate(client,configure(client))
-        assert state['operation']['status']=='succeeded' and state['planner']['week_candidate'] is None
-        assert state['planner']['outline_candidate']['first_week_error']=='Provider unavailable.'
-        state=accept_outline(client,state);planner=state['planner']
-        assert planner['active']['editable_tasks']==[] and planner['outline_active']['first_week_error'] is None
+        state=generate(client,configure(client));planner=state['planner']
+        assert planner['first_week']['status']=='failed' and planner['active']['editable_tasks']==[]
         assert (planner['week_planning']['action'],planner['week_planning']['week_start'],planner['week_planning']['available'])==('plan_this','2030-01-07',True)
-        state=accept_week(client,plan_week(client,state,'2030-01-07'))
+        state=plan_week(client,state,'2030-01-07')
+        assert state['planner']['week_candidate'] is not None and state['planner']['first_week']['status']=='failed'
+        state=accept_week(client,state)
         assert schedule_of(state,'a1')==[('2030-01-09','19:00',60)]
+        assert state['planner']['first_week']['status']=='planned' and state['planner']['first_week']['error'] is None
 
-def test_a_discarded_outline_preview_takes_its_first_week_with_it():
-    with client_for(Scripted([draft()])) as client:
-        state=generate(client,configure(client))
+def test_a_discarded_regeneration_preview_leaves_the_active_roadmap_unchanged():
+    with client_for(Scripted([draft(),draft()])) as client:
+        before=accepted(client)['planner']['active']
+        state=generate(client,read(client))
+        assert state['planner']['outline_candidate'] is not None
         state=post(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/discard',state)
-        assert state['planner']['outline_candidate'] is None and state['planner']['week_candidate'] is None and state['planner']['active'] is None
+        assert state['planner']['outline_candidate'] is None and state['planner']['active']==before
 
 def test_a_week_under_or_over_the_agreed_hours_is_sent_back_with_the_reason():
     light=week_draft([task('a1','Read one page',30)]);heavy=week_draft([task('a1','Write endpoints',90)])
@@ -181,9 +208,9 @@ def test_a_week_under_or_over_the_agreed_hours_is_sent_back_with_the_reason():
         assert state['operation']['status']=='succeeded',state['operation']
         first,second,third=model.sent('WeekDraft')
         assert (first['target_minutes'],first['new_task_minutes'],first['session_minutes'])==(80,80,60) and first['validation_errors']==[]
-        assert "under the user's weekly hours" in second['validation_errors'][0]
-        assert 'New tasks total 90 minutes but this week has room for 80' in third['validation_errors'][0]
-        assert state['planner']['week_candidate']['generation']['attempts']==3
+        assert "under the user's weekly hours" in second['validation_errors'][0] and second['previous_output']['tasks'][0]['title']=='Read one page'
+        assert third['validation_errors']==[],'each attempt of the first week makes at most two model calls'
+        assert state['planner']['first_week']['attempts']==2 and state['planner']['week_blocks'][0]['generation']['attempts']==1
 
 def test_three_rejected_weeks_fail_without_touching_saved_work():
     bad=week_draft([task('a1','Write far too much',200)])
@@ -234,7 +261,7 @@ def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_r
         sent=model.sent('WeekDraft')[-1]
         assert [t['task_id'] for t in sent['progress']['unfinished']]==[first['id']] and sent['feedback']['workload']=='too_light'
         assert sent['last_week']=={'tasks_planned':1,'tasks_completed':0,'minutes_planned':60,'minutes_completed':0,'average_difficulty':None,'average_confidence':None}
-        assert sent['objective']['week_start']=='2030-01-14' and 'date' not in str(sent['progress'])
+        assert sent['brief']['week_start']=='2030-01-14' and 'date' not in str(sent['progress'])
         planner=state['planner'];preview=planner['week_candidate']
         assert planner['active']['editable_tasks']==[first] or planner['active']['editable_tasks'][0]['schedule']==first['schedule']
         entry=preview['carryover'][0]
@@ -512,7 +539,7 @@ def test_missing_goal_or_cv_blocks_generation():
         response=client.post('/api/v1/roadmaps/planner/outlines/generate',headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4())})
         assert response.status_code==409 and response.json()['code']=='inputs_missing' and model.contexts==[]
 
-def test_the_panel_shows_the_goal_and_skills_passed_to_the_model():
+def test_the_panel_shows_the_goal_and_skills_and_the_outline_model_gets_closing_plans():
     model=Scripted([draft()])
     with client_for(model) as client:
         state=read(client);inputs=state['planner']['inputs']
@@ -520,7 +547,8 @@ def test_the_panel_shows_the_goal_and_skills_passed_to_the_model():
         assert inputs['skill_groups']['Git'] and 'evidence' not in state['context']
         generate(client,configure(client))
         sent=model.contexts[0]
-        assert sent['goal']['role']=='Developer' and set(sent['assessment']['evidence'])=={i['ref'] for i in [*inputs['skills'],*inputs['experience']]}
+        assert sent['goal']['role']=='Developer' and sent['closing_plans']==[closing_plan()] and 'assessment' not in sent
+        assert sent['gaps']==[{'id':'python','name':'Python','requirement_ref':'job:python','status':'confirmed_gap','priority':1}]
 
 def test_missing_assessment_requires_explicit_evaluation_before_planning():
     sources=Sources();sources.result=None;model=Scripted([draft()])
@@ -543,23 +571,16 @@ def test_session_completion_and_recorded_outcomes_stay_separate_from_proficiency
         outcome=state['planner']['active']['milestones'][0]['outcome']
         assert outcome['demonstrated'] and outcome['source']=='self_reported'
         assert state['assessment']['job_skill_gaps'][0]['match_status']=='confirmed_shortfall'
-        assert sources.writes==[]
+        assert sources.writes==[ROADMAP_ASSESSMENT]
         state=post(client,'/assignments/status',state,assignment_id=session['id'],status='scheduled')
         reopened=state['planner']['active']['assignments'][0]
         assert reopened['status']=='scheduled' and reopened['completed_at'] is None and reopened['history'][0]['to']=='completed'
 
-def test_confirmation_answers_are_self_reported_and_prompt_a_revision():
-    question=gap('sql',name='SQL',requirement_ref='job:sql',status='unknown',resolution='confirm_experience',confirmation_question='Have you written SQL joins?')
-    model=Scripted([draft(gaps=[gap(),question]),draft(gaps=[gap(),{**question,'plan_impact':'minor'}])])
-    with client_for(model) as client:
-        state=generate(client,configure(client))
-        state=post(client,'/confirmations',state,gap_id='sql',answer='some_experience',note='Basic joins only.')
-        assert state['planner']['confirmations']['sql']['source']=='self_reported'
-        assert 'evidence' in {s['kind'] for s in state['planner']['signals']}
-        state=generate(client,state)
-        assert model.sent('OutlineDraft')[-1]['confirmations']['sql']['answer']=='some_experience'
-        assert state['operation']['status']=='succeeded',state['operation']
-        assert not state['planner']['signals']
+def test_experience_confirmations_are_no_longer_accepted():
+    with client_for(Scripted([draft()])) as client:
+        state=accepted(client)
+        response=request(client,'/confirmations',state,gap_id='python',answer='some_experience')
+        assert response.status_code in (404,405) and state['planner']['confirmations']=={}
 
 def test_changed_evidence_prompts_a_revision():
     sources=Sources();model=Scripted([draft()])
@@ -723,48 +744,27 @@ def test_a_passed_session_is_missed_rather_than_next():
     step=learning_view(learning_plan(),NOW+timedelta(days=30))['steps'][1]
     assert (step['name'],step['sessions_missed'],step['next_session'],step['state'])==('SQL',1,None,'in_progress')
 
-@pytest.mark.parametrize('complete_after', [3, None])
-def test_assessment_polling_uses_two_second_intervals_and_stops_at_sixty(monkeypatch, complete_after):
-    import asyncio
-    sleeps=[]
-    original_sleep=asyncio.sleep
-    async def sleep(seconds):
-        sleeps.append(seconds)
-        await original_sleep(0)
-    monkeypatch.setattr('app.main.asyncio.sleep',sleep)
-    class Processing(Sources):
-        polls=0
+@pytest.mark.parametrize('status',['pending','running'])
+def test_a_running_evaluation_stops_generation_at_once(status):
+    class Running(Sources):
         async def read(self,service,path,token,params=None):
-            if path.endswith('/current') and not (complete_after and self.polls>=complete_after):
-                return {'version':0,'ready':True,'result':None,'operation':{'status':'running'}}
-            if path.endswith('/operation'):
-                self.polls+=1
-                if not (complete_after and self.polls>=complete_after):
-                    return {'operation':{'status':'running'},'result':None}
+            if path.endswith('/current'):return {'version':0,'ready':True,'result':None,'operation':{'status':status}}
             return await super().read(service,path,token,params)
-    sources=Processing();model=Scripted([draft()])
+    sources=Running();model=Scripted([draft()])
     with client_for(model,sources) as client:
         state=generate(client,configure(client))
-    assert sources.polls==(complete_after or 60)
-    assert sleeps==[2]*(complete_after or 60)
-    assert sources.writes==[]
-    if complete_after:
-        assert state['operation']['status']=='succeeded'
-    else:
-        assert state['operation']['error']['code']=='assessment_processing'
-        assert model.contexts==[]
+    assert state['operation']['error']=={'detail':'Your evaluation is still running. Generate again when it finishes.','code':'evaluation_running'}
+    assert sources.writes==[] and model.contexts==[] and not any(path.endswith('/operation') for path in sources.reads)
 
-def test_current_evaluation_is_reused_with_skill_judgements_and_reference_metadata_only():
-    sources=Sources();sources.result['skill_profile']['skills']=[{'name':'Python','competence_score':3,'required_score':5}]
+def test_the_current_evaluation_is_sent_to_assessment_for_its_closing_plans():
+    sources=Sources()
     model=Scripted([draft()])
     with client_for(model,sources) as client:
         state=generate(client,configure(client))
         assert state['operation']['status']=='succeeded'
-    assert sources.writes==[] and not any(path.endswith('/operation') for path in sources.reads)
-    sent=model.contexts[0]['assessment']
-    assert sent['skill_profile']==sources.result['skill_profile']
-    assert set(sent['evidence'])==set(sources.result['evidence'])
-    assert all('text' not in record for record in sent['evidence'].values())
+    assert sources.plan_requests==[{'evaluation_id':'assessment1','evaluation_input_hash':'hash1'}]
+    assert not any(path.endswith('/operation') for path in sources.reads)
+    assert state['planner']['outline_active']['assessment']['skill_profile']==sources.result['skill_profile']
 
 @pytest.mark.parametrize('kind',['outdated','legacy','unavailable'])
 def test_unusable_saved_evaluation_never_starts_assessment_or_plan_model(kind):
@@ -789,14 +789,15 @@ def test_preview_cannot_be_accepted_when_saved_evaluation_needs_an_update():
             if path.endswith('/context'):value['evaluation']={'freshness':self.freshness}
             return value
     sources=EvaluationSource()
-    with client_for(Scripted([draft()]),sources) as client:
-        state=generate(client,configure(client))
+    with client_for(Scripted([draft(),draft()]),sources) as client:
+        before=accepted(client)['planner']['active']
+        state=generate(client,read(client))
         assert state['planner']['outline_candidate']
         sources.freshness='outdated'
         response=request(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
         assert response.status_code==409 and response.json()['code']=='assessment_required'
         state=read(client)
-        assert state['planner']['outline_candidate'] and state['planner']['week_candidate'] and state['planner']['active'] is None
+        assert state['planner']['outline_candidate'] and state['planner']['active']==before
 
 def test_a_restart_turns_old_blackout_dates_into_rules_without_a_settings_change():
     store=CleanableStore();model=Scripted([draft()])

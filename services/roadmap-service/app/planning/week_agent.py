@@ -1,0 +1,253 @@
+"""The week agent: writes one week's tasks from its brief, checks them and places them.
+
+The same agent plans a new roadmap's first week, the next week and a revision. A new
+roadmap's first week is queued when its outline is accepted and runs on the next roadmap
+read, so it publishes without a separate review.
+"""
+import copy
+from datetime import date, timedelta
+from uuid import NAMESPACE_URL, uuid5
+from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.dev_sample import SAMPLE
+from elo_shared.plans import account_type, singapore_month
+from elo_shared.runtime import Problem, digest, launch, stamp
+from app.planning.briefs import gap_ids, item_errors
+from app.planning.capacity import Capacity
+from app.planning.generator import PLANNING_SECONDS, set_stage
+from app.planning.placement import reservations, week_target
+from app.planning.practice import known_levels, known_skills
+from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
+from app.planning.tasks import ensure_tasks
+from app.planning.weeks import (MAX_WEEK_BYTES, accept_week, arrange, bounded_size, build_carryover, carry_limit, check_basis, check_week,
+    check_week_allowance, day_of, last_week_summary, log_rejection, new_task_room, remaining_scope, revision_basis, routine_occurrences,
+    starter_weeks, task_record, unfinished, week_basis, week_block, week_interval)
+from app.schemas.weeks import WeekDraft, WeekHandoff
+
+WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. Write only this week's tasks; the service schedules them, so never give dates or times.
+
+The brief. brief says what this week is for: its objective, expected_outcome, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly. Give every item at least one task, and size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item down by the same share. Follow planner_notes. next_briefs shows the next two weeks, so leave their work to them.
+
+Filling the week. New tasks must total new_task_minutes, within a few minutes, so the user's weekly hours are used in full. The service spreads sessions across every day that has study time (see availability), so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
+
+Tasks. Each task has:
+- title: short and actionable, at most 11 whitespace-separated words, starting with a verb. It summarises the action and does not hold the instructions.
+- label: what the task is for, such as 'Portfolio project: expense tracker API', 'LeetCode: arrays and hashing' or 'System design reading'. Every task that is a step of one project, problem set or course uses exactly the same label.
+- instructions: a one or two sentence summary.
+- description: what the task is about, then numbered steps that say exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out each step and how to check it. End with how to check the result against completion_outcome.
+- materials: the specific resources to use, each named precisely. For coding practice, give every problem by platform, number and title, such as 'LeetCode 1. Two Sum' or 'LeetCode 49. Group Anagrams'. For reading, give the book or official documentation with its chapter or section. For projects, give the libraries, tools, official tutorials or datasets. Name only well-known resources you are sure exist, and never give URLs.
+- completion_outcome: one observable result the user can check for themselves.
+- skill_gains: one to four entries, each a skill the task really builds, named exactly as in skills, and points: how much completing the task would raise the person's level in that skill on the 1-10 scale. Judge points from the depth of understanding its steps build, the person's current level in skill_levels and the time. As a guide, about 0.05 to 0.2 per focused hour: more for a task that teaches new concepts at a low level, less near the top, and up to 1.0 for a substantial project. Give each skill its own points. For example, building an expense tracker in Python with FastAPI improves Python, FastAPI and API design by different amounts. A diagnostic measures a skill, so its skill_gains is empty.
+- duration_minutes: the whole task. A task longer than session_minutes is split by the service into sessions on one or more days, so size tasks by the work, not by the session.
+- milestone_key: the milestone the task advances, normally the brief's milestone_key. elo sets each task's gap from its brief item.
+
+Projects. When the brief, settings.learning_notes, settings.learning_topics or the goal names a project, guide the user through it: break it into ordered tasks, one per concrete step (for example scope the features, set up the repository, build the data model, implement each feature, add tests, deploy and write the README), list them in the order they should be done, and give them all the project's label. Later weeks continue from the last completed step in progress.
+
+Be specific. Never write vague tasks such as 'practise LeetCode problems', 'revise SQL' or 'work on your project'. Name the exact problems, sections, features or exercises, so the user knows what to open and what to do without searching.
+
+Adapting. progress and last_week show what the user actually did: completed, in-progress and unfinished tasks, their own difficulty and confidence ratings, and their feedback about workload. Use them to set this week's difficulty, pace and focus. Finishing a task adds its planned skill_gains to the person's levels. Use the supplied skill_levels when judging new points.
+
+Unfinished work. For every task in progress.unfinished return one carryover entry with its task_id, a short reason the user can read, and an action: carry (do the whole task this week), split (do `minutes` of it this week and leave the rest in the backlog), defer (leave it in the backlog for a later week) or drop (it is no longer worth doing). Saved sessions, including missed sessions, already count against the capacity of their scheduled week. Carried work also uses this week's available hours. Subtract any carried or split minutes scheduled this week from new_task_minutes, and carry at most carry_limit_minutes. Follow settings.unfinished_default when it is carry or defer unless the progress clearly argues otherwise. A carried task that belongs to one of this week's brief items counts as work on that item.
+
+Later weeks. Only when this week's progress means a later brief no longer makes sense, return objective_changes for those weeks with the full replacement brief, including its items and planner_notes, and a reason. When this week cannot hold a brief item, move it into a later week's items in objective_changes with a reason instead of writing a task for it. Otherwise return none.
+
+summary explains, in two or three sentences addressed to the user, what this week focuses on and how last week's results shaped it. Do not invent proficiency or guarantees. If validation_errors is present, fix every listed error and return the complete corrected week.'''
+WEEK_MODEL_ATTEMPTS=2
+FIRST_WEEK_ATTEMPTS=2
+ITEM_TOLERANCE=0.25
+
+def handoff_plans(plans,items):
+    """Only the closing plans the brief items name, each with only the steps they name, in plan order."""
+    wanted={}
+    for item in items:wanted.setdefault(item['plan_ref'],set()).add(item['step_id'])
+    return [{**{k:plan[k] for k in ('ref','kind','name','baseline','target')},'steps':[step for step in plan['steps'] if step['id'] in wanted[plan['ref']]]}
+        for plan in plans if plan['ref'] in wanted]
+
+def availability(config,now,reserved,start,end):
+    capacity=Capacity(config,now,reserved);days=[];day=start
+    while day<end:
+        free=sum(high-low for low,high,_ in capacity.eligible(day) or []) if day in capacity.days else 0
+        if free:days.append({'date':day.isoformat(),'free_minutes':free})
+        day+=timedelta(days=1)
+    return days
+
+def brief_errors(draft,brief,outline,pending,room):
+    """Every task names an item of this week's brief, every item is done, carried or moved to a later week, and each item's tasks fit its share of the time left for new work."""
+    plans={plan['ref']:plan for plan in outline.get('closing_plans') or []};gap_of=gap_ids(list(plans.values()))
+    milestones={m['key']:m for m in outline['milestones']};errors=[]
+    items={item['id']:item for item in (brief or {}).get('items',[])}
+    for task in draft.tasks:
+        if task.brief_item_id and task.brief_item_id not in items:errors.append(f"Task '{task.key}' names brief item '{task.brief_item_id}', which is not in this week's brief. Copy an item id from brief.items.")
+    for change in draft.objective_changes:
+        label=f'Objective change for {change.week_start}';milestone=milestones.get(change.milestone_key)
+        ids=[item.id for item in change.items]
+        if len(ids)!=len(set(ids)):errors.append(f'{label} repeats an item id.')
+        for item in change.items:errors.extend(found['message'] for found in item_errors(label,item,plans,gap_of,set(change.gap_ids),set(milestone['gap_ids']) if milestone else None))
+    if not items:return errors
+    worked={}
+    for task in draft.tasks:
+        if task.brief_item_id in items:worked[task.brief_item_id]=worked.get(task.brief_item_id,0)+task.duration_minutes
+    decisions={entry.task_id:entry.action for entry in draft.carryover}
+    carried={task.get('brief_item_id') for task in pending if decisions.get(task['id']) in ('carry','split')}
+    moved={item.id for change in draft.objective_changes for item in change.items}
+    for identifier in items:
+        if identifier not in worked and identifier not in carried and identifier not in moved:
+            errors.append(f"Brief item '{identifier}' has no task. Write at least one task for it, or move it to a later week's items in objective_changes with a reason.")
+    total=sum(items[identifier]['minutes'] for identifier in worked)
+    outside=sum(task.duration_minutes for task in draft.tasks if task.brief_item_id not in items)
+    share=min(1,max(0,room-outside)/total) if total else 1
+    for identifier,minutes in worked.items():
+        expected=items[identifier]['minutes']*share
+        if abs(minutes-expected)>max(10,expected*ITEM_TOLERANCE):
+            errors.append(f"Tasks for brief item '{identifier}' total {minutes} minutes; size them close to {round(expected)} minutes, its share of this week.")
+    return errors
+
+def link_items(draft,brief,outline):
+    """Give each task the gap of its brief item, so a task can never claim a gap its item does not work on."""
+    items={item['id']:item for item in (brief or {}).get('items',[])}
+    gap_of=gap_ids(outline.get('closing_plans') or [])
+    for task in draft.tasks:
+        item=items.get(task.brief_item_id)
+        if item and item['plan_ref'] in gap_of:task.gap_id=gap_of[item['plan_ref']]
+
+async def plan_week(app,row,account,read_context,*,mode):
+    """Write, check and place one week, and store it as the week preview. `mode` is 'first', 'next' or 'revise'.
+
+    A failure leaves every saved plan unchanged. A checkpoint replaces the row's planner state, so it is read again before saving.
+    """
+    state=planner_state(row);source=await read_context(account,plan=state['active']);now=app.state.clock()
+    config=saved_config(state,periods=source.get('planning_defaults',{}).get('availability_periods'))
+    outline=state.get('outline_active')
+    check_basis(state,source,outline)
+    active=state['active'];body=row['pending']['body']
+    week=day_of(body['week_start']);revise=mode=='revise';feedback=body.get('feedback')
+    check_week_allowance(account,state,outline,week,now)
+    block=week_block(state,week)
+    if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
+    if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
+    start,end=week_interval(week,config,now)
+    existing,replaced=revision_basis(active,block,now,config) if revise else (active,[])
+    pending=unfinished(existing,Capacity(config,now))
+    routines=routine_occurrences(outline,config,start,end,now,existing)
+    reserved=reservations(existing)
+    target={'week_start':week.isoformat(),**week_target(config,now,reserved,start,end)}
+    scope=remaining_scope(outline,existing,routines,end)
+    plans=outline.get('closing_plans') or []
+    first=not state.get('week_blocks') and not state.get('month_blocks') and not (existing or {}).get('editable_tasks')
+    diagnostics=[g['id'] for g in outline['gaps'] if g.get('status')=='unknown' and g.get('plan_impact')=='material' and g.get('resolution')=='diagnostic'] if first and not plans else []
+    await set_stage(app,row,account['id'],'writing')
+    tasks=[t for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if not t.get('removed')]
+    summary=lambda t:{'task_id':t['id'],'title':t['title'],'label':t.get('label'),'milestone_key':t.get('milestone_key'),'brief_item_id':t.get('brief_item_id'),'status':t['status'],'estimated_minutes':t['estimated_minutes'],
+        'difficulty':(t.get('self_rating') or {}).get('difficulty'),'confidence':(t.get('self_rating') or {}).get('confidence')}
+    briefs=sorted(outline.get('weeks',[]),key=lambda w:w['week_start'])
+    brief=next((w for w in briefs if w['week_start']==week.isoformat()),None)
+    routine_minutes=sum(t['estimated_minutes'] for t in routines);catalog=known_skills(outline,source)
+    context=WeekHandoff(week_start=week.isoformat(),start_date=start.isoformat(),end_exclusive=end.isoformat(),time_zone=config.time_zone,goal=source.get('goal'),
+        brief=brief,next_briefs=[w for w in briefs if w['week_start']>week.isoformat()][:2],closing_plans=handoff_plans(plans,(brief or {}).get('items',[])),
+        milestones=[m for m in outline['milestones'] if m['key'] in scope],gaps=[{k:g.get(k) for k in ('id','name','requirement_ref','status')} for g in outline['gaps']],
+        remaining_scope=scope,target_minutes=target['target_minutes'],new_task_minutes=max(0,target['target_minutes']-routine_minutes),
+        carry_limit_minutes=carry_limit(config),session_minutes=config.preferred_session_minutes,availability=availability(config,now,reserved,start,end),
+        routines=[{'title':t['title'],'minutes':t['estimated_minutes']} for t in routines],diagnostics_needed=diagnostics,
+        skills=[skill['name'] for skill in catalog.values()],skill_levels=known_levels(catalog,source),
+        progress={'completed':[summary(t) for t in tasks if t['status']=='completed'][-40:],'in_progress':[summary(t) for t in tasks if t['status']=='in_progress'],
+            'unfinished':[summary(t) for t in pending],'removed':[t['title'] for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if t.get('removed')][-20:]},
+        last_week=last_week_summary(existing,week),feedback=feedback,
+        settings={k:getattr(config,k) for k in ('learning_focus','learning_notes','learning_topics','unfinished_default')}).model_dump(mode='json')
+    errors=[];previous=None;operation_id=row['pending']['id']
+    for attempt in range(1,WEEK_MODEL_ATTEMPTS+1):
+        request={**context,'validation_errors':errors}
+        if errors:
+            await set_stage(app,row,account['id'],'correcting');request['previous_output']=previous
+        draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS,request)
+        previous=draft.model_dump(mode='json')
+        link_items(draft,brief,outline)
+        room,wanted=new_task_room(draft,pending,config,target,routines,scope,feedback)
+        errors=check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)+brief_errors(draft,brief,outline,pending,wanted)
+        if errors:
+            log_rejection(operation_id,attempt,draft,target,errors);continue
+        await set_stage(app,row,account['id'],'scheduling')
+        items={item['id']:item for item in (brief or {}).get('items',[])}
+        carryover=build_carryover(draft,pending,config)
+        records=[]
+        for t in draft.tasks:
+            item=items.get(t.brief_item_id)
+            fields={**t.model_dump(mode='json'),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
+            records.append(task_record(fields,str(uuid5(NAMESPACE_URL,operation_id+':week-task:'+t.key)),outline,week,catalog=catalog))
+        placed,unplaced=arrange(config,now,existing,start,end,routines,carryover,records)
+        errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit the free study time left this week. Shorten or remove it." for t in unplaced]
+        if not errors:break
+        log_rejection(operation_id,attempt,draft,target,errors)
+    else:raise Problem('The proposed week did not fit your schedule. Your accepted work is unchanged. '+errors[0],502,'week_validation')
+    scheduled=sum(slot['duration_minutes'] for task in routines+placed for slot in task['schedule'])+sum(slot['duration_minutes'] for entry in carryover for slot in entry['schedule'])
+    if scheduled<target['target_minutes']:
+        code='lighter_workload' if feedback and feedback.get('workload')=='too_much' else 'remaining_scope'
+        target['reasons'].append({'code':code,'message':f"This preview schedules {scheduled} minutes against {target['target_minutes']} available minutes. "+('Your workload feedback calls for a lighter week.' if code=='lighter_workload' else 'The remaining scoped tasks do not fill the target exactly; no filler work was added. Review workload, scope or deadline if needed.')})
+    latest=await app.state.upstream.account(account['token'])
+    if latest['id']!=account['id']:raise Problem('Your account changed while planning.',401,'session')
+    fresh=await read_context(latest)
+    if planning_source_changed(source,fresh):raise Problem('Your inputs, evaluation or availability changed during planning. Refresh and retry.',409,'inputs_changed')
+    current={w['week_start']:w for w in outline.get('weeks',[])}
+    changes=[{**change.model_dump(mode='json'),'previous':copy.deepcopy(current.get(change.week_start.isoformat()))} for change in draft.objective_changes]
+    candidate={'id':str(uuid5(NAMESPACE_URL,operation_id+':week')),'week_start':week.isoformat(),'status':'preview',
+        'outline_id':outline['id'],'outline_revision':outline['revision'],'start_date':start.isoformat(),'end_exclusive':end.isoformat(),
+        'time_zone':config.time_zone,'basis':week_basis(outline,existing,week,pending),'schedule_hash':schedule_digest(config),
+        'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
+        'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
+        'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
+        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v4'}}
+    bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
+    state=planner_state(row);published_at=app.state.clock()
+    check_week_allowance(latest,state,outline,week,published_at)
+    if account_type(latest)!='premium' and week.isoformat() not in starter_weeks(outline):
+        state['extra_week_month']=singapore_month(published_at)
+    state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
+    return candidate
+
+async def publish_first_week(app,row,account,read_context):
+    """Plan a new roadmap's queued first week and publish it straight away; the first week has no separate review."""
+    candidate=await plan_week(app,row,account,read_context,mode='first')
+    state=planner_state(row)
+    source=await read_context(account,plan=state['active'])
+    accept_week(state,source,candidate['id'],app.state.clock())
+    latest=await app.state.upstream.account(account['token'])
+    if latest['id']!=account['id']:raise Problem('Your account changed while planning.',401,'session')
+    if planning_source_changed(source,await read_context(latest)):raise Problem('Your inputs, evaluation or availability changed during planning. Refresh and retry.',409,'inputs_changed')
+    pending=row['pending'];active=state['active']
+    active['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+pending['id']+':'+pending['token']))
+    active.update(pace_baseline_id=active['id'],updated_at=stamp(),request_hash=pending['hash'])
+    state['active']=await thread(app.state.store.save_result,account['id'],active)
+
+def first_week_view(state):
+    entry=state.get('first_week')
+    return {k:entry.get(k) for k in ('week_start','status','attempts','outline_id','error')} if entry else None
+
+async def resume_first_week(app,account,row,worker):
+    """On a roadmap read with no operation running: start the queued first week, or settle an attempt that ended without publishing.
+
+    A failed attempt is retried once; after that the first week is marked failed with the last error. Returns the row as saved.
+    """
+    if row.get('pending'):return row
+    entry=planner_state(row).get('first_week')
+    if not entry or entry['status'] not in ('queued','running'):return row
+    updated=copy.deepcopy(row);state=planner_state(updated);entry=state['first_week']
+    if entry['status']=='running':
+        last=updated.get('last_operation') or {}
+        entry['error']=(last.get('error') if last.get('id')==entry.get('operation_id') else None) or {'code':'first_week_interrupted','detail':'Planning your first week stopped before it finished.'}
+        entry['status']='queued' if entry['attempts']<FIRST_WEEK_ATTEMPTS else 'failed'
+    if entry['status']=='queued':
+        outline=state.get('outline_active') or {}
+        if outline.get('id')!=entry['outline_id']:state['first_week']=None
+        elif week_block(state,date.fromisoformat(entry['week_start'])):entry.update(status='planned',error=None)
+        else:
+            attempt=entry['attempts']+1
+            body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,entry['outline_id']+':first-week:'+str(attempt))),
+                'week_start':entry['week_start'],'revision':False,'feedback':None}
+            updated['pending']={'id':body['mutation_id'],'body':body,'kind':'week_generate','hash':digest({'kind':'week_generate','payload':body}),
+                'status':'pending','stage':'preparing','lease':0,'work_seconds':PLANNING_SECONDS,'first_week':True}
+            entry.update(status='running',attempts=attempt,operation_id=body['mutation_id'])
+    try:saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
+    except Problem:return await thread(app.state.store.load,account['id'])
+    if saved.get('pending'):
+        marker=SAMPLE.set(bool(entry.get('sample')))
+        try:launch(app,account['id'],account['token'],worker)
+        finally:SAMPLE.reset(marker)
+    return saved

@@ -5,7 +5,7 @@ Provider configuration: the service now reads its own `*_LLM_BASE_URL`,
 explicit development HTTP mode for synthetic fixture providers. Providers receive
 JSON Output plus the schema in the prompt; all responses still undergo the existing
 Pydantic and domain checks. Model calls use a 55-second HTTP timeout; operations use
-240-second weekly budgets; combined outline-plus-first-week generation has a 420-second budget. Checkpoints preserve each operation’s full lease with a 30-second margin.
+240-second weekly budgets; outline generation has a 600-second budget. Checkpoints preserve each operation’s full lease with a 30-second margin.
 
 
 ## Product direction — 4 November 2026
@@ -25,49 +25,53 @@ next one (`app/planning/planner_questions.py`). Required fields (start, target,
 daily study time, study blocks, learning focus) are asked until filled; an empty
 optional field (blackouts) is offered once. With a plan present, it asks nothing.
 Initial
-roadmap creation generates the weekly outline and one detailed week, then automatically
-activates both. The UI displays scheduled tasks without the projected objective timeline. The old plan/month generation and roll-forward
+roadmap creation generates the weekly outline and activates it; the week agent then plans and
+publishes its first week. The UI displays scheduled tasks without the projected objective timeline. The old plan/month generation and roll-forward
 routes are retired. Existing accepted plans and month blocks remain readable.
 
 ## Weekly planning
 
-Outline generation makes at most two domain-generation attempts. Each request lists the
-assessment's `permitted_requirement_refs`. The second receives
-validation errors and the previous output. If invalid assessment requirement IDs
-remain, the backend performs recovery on that second draft without a third outline
-model call: it removes invalid gap/exclusion rows and affected dependent milestones,
-weeks, routines and beyond-deadline rows. Shared valid work remains linked to valid
-gaps. Assessment data is never changed and IDs are never guessed.
+Outline generation (`app/planning/outlines.py`) runs in stages: `checking` reads the
+current Evaluation and stops at once with `assessment_required` when it is missing or not
+current, or `evaluation_running` while an evaluation runs. `assessing` posts the Evaluation's
+id and input hash to Assessment's `/internal/v1/assessments/roadmap` and polls it every two
+seconds, for at most half the operation's time, until its closing plans are ready; a failed
+Assessment step fails generation with Assessment's own code. `writing` makes one outline
+model call with the closing plans (not the raw Evaluation) and `correcting` one repair.
 
-A recovered outline must pass all remaining scheduling, structure, evidence and
-progress-preservation checks. No usable remainder, ambiguous duplicate identities,
-or removal of milestones with saved work means recovery fails safely. Explicit
-`partial_review` metadata records omissions and uncovered assessment priorities;
-only those recorded omissions permit partial weekly/priority coverage. The UI shows
-them before acceptance and retains the notice on the accepted roadmap. Recovery
-replaces whole-plan outcome claims with a partial-coverage explanation but never turns a
-plan with beyond-deadline work into one that fits; if it would remove every beyond-deadline row, recovery fails.
-Omitted beyond-deadline rows have content-derived IDs. Editing and
-accepting a partial outline still use the ordinary authenticated validation and CAS
-paths. Provider transport/JSON-format repair handling remains unchanged.
+The service derives the outline's gaps from the closing plans, one per plan (`app/planning/briefs.py`):
+the id is a slug of the plan ref, the status is `unknown` with a diagnostic when the plan has no
+baseline level and `confirmed_gap` otherwise. The model writes milestones, the deadline outcome,
+beyond-deadline work, requested routines and one brief per capacity week: an objective, expected
+outcome, milestone, gaps, `planner_notes` and `items`, each part of one closing-plan step with its
+task ids, minutes and done-when check. Validation adds to the milestone and week checks: items
+total each week's usable minutes within 10% (checked when the outline is written), every
+reference resolves, every plan task is in an item or the plan's gap is beyond the deadline or
+excluded, each plan starts its steps in order, and each item's gap is in its week's and
+milestone's gaps. Outlines saved before closing plans keep their own gaps and are checked
+without briefs. Earlier `partial_review` outlines stay readable; generation no longer recovers
+partial outlines.
 
+A first roadmap is activated by the generation operation. A regenerated outline stays a preview
+until `POST /planner/outlines/{id}/accept`; `auto_accept: true` activates it in the operation.
+Activation records a history snapshot and pace baseline, and queues `planner.first_week` for the
+first open week. Automatic activation writes to an in-memory working copy, so checkpoints never
+save a preview and a failure leaves any existing preview unchanged.
 
-`POST /planner/outlines/generate` generates a projected weekly journey and the first
-week's detailed tasks in one leased operation. The UI sends `auto_accept: true` for
-Create roadmap, updates and regeneration: the operation validates and activates the
-outline and first week together, records a history snapshot and pace baseline, and
-returns the active tasks without a review step. Updates whose weeks are already
-scheduled activate the revised outline while keeping those tasks; they do not require
-a redundant first-week preview. Each worker lease captures its own snapshot so a
-publication retry cannot mix a prior capture with newly generated outline/week data.
-Automatic creation writes its previews to an in-memory working copy, so checkpoints never
-save them and a failure leaves any existing preview unchanged.
-First-week or activation failure
-preserves the saved roadmap, clears failed candidates and retains the exact retry
-request. Source freshness, bearer revalidation, workspace CAS and receipts still apply.
-Clients omitting `auto_accept` retain the preview and explicit
-`POST /planner/outlines/{id}/accept` flow for compatibility. Outline editing invalidates
-that first-week preview. `/discard` removes only the preview.
+The week agent (`app/planning/week_agent.py`) plans every week: the queued first week, the next
+week and revisions. Its handoff holds the week's brief, the next two briefs, only the closing-plan
+steps the brief names, the week's capacity, availability and session length, last week's results,
+skill levels, the goal and learning notes. Each task returns the `brief_item_id` it carries out;
+the service copies the item's plan ref and step and the derived gap onto the saved task. Every
+brief item needs a task unless its work is carried over or moved to a later brief in
+`objective_changes`, and an item's tasks come within 25% of its share of the time left for new
+work. Two model attempts are made before the week fails.
+
+On `GET /progress` or `GET /workspace` with no operation running, a `queued` first week starts
+as a `week_generate` operation (stages `writing`, `correcting`, `scheduling`) and is published
+without a separate review. An attempt that ends without publishing returns it to `queued`; after
+two attempts it is `failed` with the last error. Accepting a hand-planned preview of that week
+marks it `planned`.
 
 `POST /planner/weeks/generate` takes `week_start`, optional `feedback` (workload,
 difficulty and note), and `revision` for an already accepted week. The configured
@@ -131,15 +135,13 @@ Current Profile reduced periods lower the weekly target when enabled; zero-hour 
 
 ## Model ownership and validation
 
-The model owns gaps, priorities, prerequisite order, effort, milestones, task content and the deadline outcome. Milestone estimates include already saved work; completed effort is subtracted once when calculating remaining scope. The backend owns session placement. It receives the goal, Assessment outcomes and evidence, completed work, self-reported confirmations, settings, exact windows for the first planning week and per-week capacity for the rest. The first planning week is the first configured planning week with usable capacity. Unfinished milestones, checkpoints and routines dated before the planning start are moved up to it before validation, and the moved milestone keys are saved in `generation.clamped_milestones`.
+Assessment owns the gaps and their closing plans. The model owns milestone order, effort, weekly briefs, task content and the deadline outcome. Milestone estimates include already saved work; completed effort is subtracted once when calculating remaining scope. The backend owns gap derivation and session placement. The first planning week is the first configured planning week with usable capacity. Unfinished milestones, checkpoints and routines dated before the planning start are moved up to it before validation, and the moved milestone keys are saved in `generation.clamped_milestones`.
 
-`app/planning/validator.py` returns every error, and the errors plus the rejected output go back to the model, for at most three attempts in total. A failure leaves the active plan, any earlier candidate and settings unchanged. Checks:
+`app/planning/validator.py`, `app/planning/briefs.py` and `check_objectives` return every error, and the errors plus the rejected output go back to the model once. A failure leaves the active plan, any earlier candidate and settings unchanged. Checks:
 
-- **Assignments:** first-week dates, inside one eligible window, no overlap, not overlapping a blackout, not past and not after the target, within the week's remaining budget, and a known milestone. Extra time requires permission; preferred study blocks are filled first.
-- **Milestones:** unique keys, valid windows inside the runway, known acyclic prerequisites finishing first, assignment minutes within effort, and retained if they have completed sessions. For every date range, the remaining effort of milestones wholly inside it must fit usable capacity.
-- **Gaps:** `confirmed_gap` needs an Assessment `confirmed_shortfall` or a self-reported "no experience". `uncertain` and `partial` are `unknown`. Supported requirements, satisfied alternatives and non-learning constraints are not study gaps. Inferred requirements are labelled, explained and `unknown` unless the user says otherwise. A material unknown needs a diagnostic of at most 30 minutes or a confirmation question.
-- **Competence:** job-skill outcomes may carry Assessment's planning estimate (`competence_score`, where 10 means the evidence meets the goal's level), `demonstrated_score`/`required_score` and linked `profile_skills`. The model uses them to size effort and order work only; they never change a gap's status.
-- **Coverage:** every Assessment priority is in a milestone, in `beyond_deadline`, or excluded with an exact quote from the current user message. The backend derives `fits_in_runway`: it is false exactly when `beyond_deadline` lists work, and any value in a draft is replaced.
+- **Milestones:** unique keys, valid windows inside the runway, known acyclic prerequisites finishing first, and retained if they have completed sessions. For every date range, the remaining effort of milestones wholly inside it must fit usable capacity.
+- **Gaps:** only derived gaps may be named, and every gap is in a milestone or `beyond_deadline`, or its requirement is excluded with an exact quote from the current user message.
+- **Briefs:** see Weekly planning. The backend derives `fits_in_runway`: it is false exactly when `beyond_deadline` lists work, and any value in a draft is replaced.
 
 ## Proposals, progress and evidence
 
@@ -172,7 +174,7 @@ Revisions retain student-created, edited, started, completed and removed tasks a
 
 ## Reading a legacy generated roadmap
 
-`POST /planner/outlines/generate` and `/planner/weeks/generate` return `{version, operation}`. Poll `GET /progress`, then read `GET /workspace` for `planner.outline_candidate` and `planner.week_candidate`. The API contracts publish saved roadmap shapes.
+`POST /planner/outlines/generate` and `/planner/weeks/generate` return `{version, operation}`. Poll `GET /progress`, then read `GET /workspace` for `planner.outline_candidate`, `planner.week_candidate` and `planner.first_week`. The API contracts publish saved roadmap shapes.
 
 Each `assignments` item is one to-do: `date`, `start_time`, `duration_minutes`, `task`, `completion_criterion` and `status`, changed with `POST /planner/assignments/status`. `skill_gap_ids` contains a single unambiguous current skill ID or an empty list when an explicit link is absent, stale or ambiguous; older responses without this field can use an unambiguous legacy gap or milestone association. Student changes take precedence over generated source links. Only `first_planning_week` has dated sessions. Later work exists only as milestones with `projected_start` and `projected_end`, until the user plans the next week.
 
@@ -194,7 +196,7 @@ Workspace `active` and `draft` remain as older untimed plans, shown read-only un
 
 ## Configuration and limits
 
-See setup for required service-scoped credentials. All model calls go through the OpenAI Python SDK with the service's own base URL, key and model. Weekly planning operations have a total 240-second budget; combined outline-plus-first-week operations have 420 seconds, including Assessment polling and model calls. Assessment is polled at most 60 times at two-second intervals (120 seconds of waiting plus request time), stopping early on completion or failure. The provider controls output token limits. Outlines use two domain-generation attempts followed by deterministic invalid-ID recovery; weeks retain up to three attempts, subject to the overall operation deadline. Other limits are unchanged: 55-second cloud HTTP calls (local limits above), three worker slots, one operation per owner, 64 KiB requests, 1 MiB upstream responses and 250,000-byte model contexts. Overflow is explicit, not silent truncation.
+See setup for required service-scoped credentials. All model calls go through the OpenAI Python SDK with the service's own base URL, key and model. Weekly planning operations have a total 240-second budget; outline operations have 600 seconds, including waiting for closing plans and model calls. Closing plans are polled every two seconds for at most half the operation's budget. The provider controls output token limits. Outlines and weeks use two domain-generation attempts each, subject to the overall operation deadline. Other limits are unchanged: 55-second cloud HTTP calls (local limits above), three worker slots, one operation per owner, 64 KiB requests, 1 MiB upstream responses and 250,000-byte model contexts. Overflow is explicit, not silent truncation.
 
 ## Remaining scope
 
@@ -203,19 +205,13 @@ No external calendar or course integrations, automatic revision without a user r
 
 ## Saved evaluation handoff
 
-Roadmap reads Assessment through its owner-scoped API. A saved result must have explicitly
-current freshness, a compatible skill profile and `stale=false`. A current result causes no
-Assessment command or evaluation model calls. The plan prompt includes saved per-skill
-judgements, requirement gaps and evidence-reference metadata; raw evidence text remains in
-the immutable Assessment and is not duplicated into the planning prompt. This does not
-truncate the authoritative saved evidence.
-
-Roadmap never starts a missing/outdated Assessment automatically. The UI offers Evaluate
-skills or Update evaluation, with independent freshness, progress and completeness indicators.
-If an explicit evaluation is already pending/running, Roadmap can reconnect with at most 60
-polls at two-second intervals. The operation budgets are 240 seconds for a week and 420 seconds for a combined
-outline and first week; Assessment's timeouts are unchanged. Publication rechecks the exact source
-fingerprint, and accepting a preview requires a current evaluation and unchanged inputs.
+Roadmap reads the Evaluation through Assessment's owner-scoped API. A saved result must have
+explicitly current freshness, a compatible skill profile and `stale=false`. Roadmap never starts
+or waits for an Evaluation: a missing or outdated one returns `assessment_required` and a running
+one `evaluation_running`, both before any model call. The outline prompt receives the closing
+plans Assessment writes from that Evaluation, not the raw Evaluation; the saved outline keeps the
+Evaluation snapshot, the closing plans and `roadmap_assessment_id`. Publication rechecks the exact
+source fingerprint, and accepting a preview requires a current evaluation and unchanged inputs.
 
 ### Roadmap views and session planning
 

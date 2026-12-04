@@ -2,4 +2,4 @@
 from .base import Mutation
 from .planner import Message, DayBudget, Preferences, TaskDefinition, Task, Schedule, Plan, Workspace
 from .roadmap import (PlannerConfig, SettingsPatch, ChatTurn, RunwayRequest, SaveConfig, GeneratePlan,
-    AssignmentStatus, MilestoneOutcome, ExperienceConfirmation, OperationAccepted, OperationView, PlannedRoadmap, PlannerView, Runway)
+    AssignmentStatus, MilestoneOutcome, OperationAccepted, OperationView, PlannedRoadmap, PlannerView, Runway)

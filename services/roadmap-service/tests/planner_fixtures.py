@@ -2,7 +2,7 @@
 
 BLOCKS keeps the retired `kind` field: the Sunday backup block is dropped on read. Breaks are off here.
 `settings()` blacks out the 09:00–23:00 extra time around its blocks, so the scenario plans in study blocks only;
-pass `extra_time=True` to leave that time open.
+pass `extra_time=True` to leave that time open. `closing_plan()` is the Assessment plan whose derived gap is `gap()`.
 """
 import copy
 from datetime import datetime, timezone
@@ -42,6 +42,15 @@ def assessment(input_hash='hash1'):
 def gap(id='python',**changes):
     return {'id':id,'name':'Python','requirement_ref':'job:python','source':'stated','inference_reason':None,'status':'confirmed_gap','priority':1,
         'plan_impact':'material','resolution':None,'confirmation_question':None,'rationale':'Required by the role and stated as a limitation.',**changes}
+def closing_plan(ref='job:python',name='Python',**changes):
+    """Assessment's plan for one gap. Its derived gap equals `gap()` for the default Python plan."""
+    return {'ref':ref,'kind':'job_skill','name':name,'canonical_skill_id':None,'priority':1,
+        'baseline':{'level':3.0,'summary':'Writes small scripts.'},'target':{'level':6.0,'summary':'Required by the role and stated as a limitation.'},
+        'steps':[{'id':'s1','title':'Build a tested API endpoint','done_when':'One endpoint has a passing test.','diagnostic':False,'level_after':None,'proves_example':None,
+            'tasks':[{'id':'t1','title':'Write one tested endpoint','detail':None,'est_minutes':60}]}],'input_hash':'hash1',**changes}
+def roadmap_assessment(plans,result):
+    return {'status':'ready','stage':None,'error':None,'assessment':{'id':'roadmap-assessment-1','evaluation_id':result['id'],'evaluation_input_hash':result['input_hash'],
+        'input_hash':'plans1','created_at':'2030-01-09T00:00:00+00:00','status':'complete','plans':copy.deepcopy(plans)}}
 def milestone(key='m1',**changes):
     return {'key':key,'title':'Build a Python API','gap_ids':['python'],'prerequisite_keys':[],'estimated_minutes':240,'projected_start':'2030-01-09',
         'projected_end':'2030-01-20','demonstrable_outcome':'A small API running locally that you can walk through.',**changes}
