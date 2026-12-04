@@ -86,13 +86,13 @@ it('keeps the saved eligibility and duties verbatim, numbering duties from 1',as
  expect(day.getByRole('button',{name:'Show fewer duties'})).toHaveAttribute('aria-expanded','true');
 });
 
-it('sets conflicting reports side by side and keeps bold terms, estimates and qualifiers inline',async()=>{
+it('sets conflicting reports side by side and keeps bold terms and qualifiers inline without estimate tags',async()=>{
  renderRole();
  const people=within(await screen.findByRole('region',{name:'The people around you'}));
  expect(people.getAllByText('Conflicting reports')).toHaveLength(1);
  expect(people.getByText('One report').parentElement).toHaveTextContent(roleResearch.internship_insights!.findings[2].value);
  expect(people.getByText('Another report').parentElement).toHaveTextContent(roleResearch.internship_insights!.findings[3].value);
- expect(people.getByText('Estimated')).toBeVisible();
+ expect(people.queryByText('Estimated')).toBeNull();
  expect(within(panel('The pace')).getByText('paid leave').tagName).toBe('STRONG');
 });
 
@@ -291,7 +291,7 @@ it('sums up the whole interview under What to expect and shows each round\'s for
  const line=screen.getByRole('heading',{name:'What to expect'}).nextElementSibling as HTMLElement;
  expect(line).toHaveTextContent('3 reported interview rounds · HR call · Moderate');
  expect(within(line).getAllByRole('link').map(link=>link.getAttribute('aria-label'))).toEqual(['Source 1: Interview report 1','Source 2: Interview report 4']);
- expect(rounds.getAllByRole('link')[1]).toHaveTextContent('2Technical interviewVideo45 min');
+ expect(rounds.getAllByRole('link')[1]).toHaveTextContent('2Technical interviewAn online call with the hiring manager.VideoDuration 45 min');
  expect(rounds.getAllByRole('link')[0].querySelector('.story-round-tags')).toBeNull();
  expect(screen.queryByText(/Across all rounds/)).toBeNull();
 });
@@ -328,14 +328,14 @@ it('keeps interview citations in story order and reveals hidden sources',async()
  expect(section('5. Sources').getAllByRole('listitem').map(li=>li.textContent)).toEqual([0,1,2,4,5,6].map((source,index)=>`${index+1}${interviewResearchSources[source].title} (opens in a new tab)example.test`));
 });
 
-it('shows related context, limited evidence, conflicts and estimates without rewriting findings',async()=>{
+it('shows related context, limited evidence and conflicts without estimate tags or rewriting findings',async()=>{
  const result=research.categories.interview_intelligence!;
  result.findings[4]={...result.findings[4],scope:'related_role',confidence:'low',conflict_group:'question-reports',evidence_type:'inferred'};
  renderInterview();
  const asks=beat(await found('2. Technical interview'),'What they ask');
  expect(asks.getByText('Related role · Limited evidence')).toBeVisible();
  expect(asks.getByText('Conflicting reports')).toBeVisible();
- expect(asks.getByText('Estimated')).toBeVisible();
+ expect(asks.queryByText('Estimated')).toBeNull();
  expect(asks.getByText(interviewResearch.findings[4].value)).toBeVisible();
 });
 
@@ -424,7 +424,7 @@ it('scrolls to a clicked round without smooth motion when reduced motion is pref
  expect(scrolled).toHaveBeenCalledWith({behavior:'auto',block:'start'});
 });
 
-it('shows each round\'s reported length and the reported wait until the next round',async()=>{
+it('shows each round\'s reported duration and the wait until the next round as timing flags in its box',async()=>{
  const result=research.categories.interview_intelligence!;
  result.findings.push({...result.findings[1],finding_id:'f0000000000000011',field:'round_gap',value:'Candidates heard back within **one week**.',source_ids:['interview-source-3'],round_number:1,round_name:'HR call'});
  research.interview_story!.rounds[0]={...research.interview_story!.rounds[0],duration:'45 minutes',wait:['f0000000000000011']};
@@ -432,20 +432,21 @@ it('shows each round\'s reported length and the reported wait until the next rou
  renderInterview();
  const nav=await screen.findByRole('navigation',{name:'Interview rounds'});
  const items=within(nav).getAllByRole('listitem');
- expect(within(items[0]).getByRole('link',{name:/HR call/})).toHaveTextContent('Length 45 minutes');
- const wait=items[0].querySelector('.story-round-wait')!;
- expect(wait).toHaveTextContent('Wait for round 2 Candidates heard back within one week.');
- expect(within(wait as HTMLElement).getByRole('link',{name:'Source 3: Interview report 3'})).toBeVisible();
- expect(within(wait as HTMLElement).queryByText('Estimated')).toBeNull();
- expect(items[2].querySelector('.story-round-wait')).toBeNull();
- expect(items[2]).toHaveTextContent('Length 1 hour');
+ const hrBox=within(items[0]).getByRole('link',{name:/HR call/});
+ expect([...hrBox.querySelectorAll('.story-round-tags .is-timing')].map(flag=>flag.textContent)).toEqual(['Duration 45 minutes','Next round one week']);
+ expect(within(hrBox).queryAllByRole('link')).toHaveLength(0);
+ expect(within(items[2]).getByRole('link')).toHaveTextContent('Duration 1 hour');
+ expect(items[2]).not.toHaveTextContent('Next round');
  const hr=section('1. HR call');
- expect(hr.getByText('Length').parentElement).toHaveTextContent('45 minutes');
- expect(hr.getByText('Wait for the next round').parentElement).toHaveTextContent('Candidates heard back within one week.');
- expect(hr.queryByText('Estimated')).toBeNull();
+ expect(hr.getByText('Duration').parentElement).toHaveTextContent('45 minutes');
+ const next=hr.getByText('Next round').parentElement!;
+ expect(next).toHaveTextContent('one week');
+ expect(next).not.toHaveTextContent('Candidates heard back');
+ expect(within(next).getByRole('link',{name:'Source 3: Interview report 3'})).toBeVisible();
+ expect(screen.queryByText('Estimated')).toBeNull();
 });
 
-it('falls back to tagged predictions for round length and wait, never after the last round',async()=>{
+it('falls back to predicted duration and wait as plain timings, never after the last round',async()=>{
  prep={status:'ready',suggestions:suggestions([
   suggestion({round_number:1,field:'round_duration',value:'Likely **30 min**'}),
   suggestion({round_number:1,field:'round_gap',value:'Typically **1–2 weeks** until the next round'}),
@@ -453,19 +454,20 @@ it('falls back to tagged predictions for round length and wait, never after the 
  ])};
  renderInterview();
  const nav=await screen.findByRole('navigation',{name:'Interview rounds'});
- await waitFor(()=>expect(nav).toHaveTextContent('Likely 30 min'));
+ await waitFor(()=>expect(nav).toHaveTextContent('Duration 30 min'));
  const items=within(nav).getAllByRole('listitem');
- expect(within(items[0]).getByRole('link',{name:/HR call/})).toHaveTextContent('Length Likely 30 minEstimated');
- expect(items[0].querySelector('.story-round-wait')).toHaveTextContent('Wait for round 2 Typically 1–2 weeks until the next roundEstimated');
- expect(items[1].querySelector('.story-round-wait')).toBeNull();
+ expect([...items[0].querySelectorAll('.story-round-tags .is-timing')].map(flag=>flag.textContent)).toEqual(['Duration 30 min','Next round 1–2 weeks']);
+ expect(nav).not.toHaveTextContent('Likely');
  expect(nav).not.toHaveTextContent('Should not show');
+ expect(items[2]).not.toHaveTextContent('Next round');
  const hr=section('1. HR call');
- expect(hr.getByText('Length').parentElement).toHaveTextContent('Likely 30 minEstimated');
- expect(hr.getByText('Wait for the next round').parentElement).toHaveTextContent('Typically 1–2 weeks until the next roundEstimated');
- expect(screen.getByRole('note')).toHaveTextContent('Items tagged Estimated are AI suggestions, not from a source.');
+ expect(hr.getByText('Duration').parentElement).toHaveTextContent(/^Duration30 min$/);
+ expect(hr.getByText('Next round').parentElement).toHaveTextContent(/^Next round1–2 weeks$/);
+ expect(screen.queryByText('Estimated')).toBeNull();
+ expect(screen.getByRole('note')).not.toHaveTextContent('AI suggestions');
 });
 
-it('shows predicted questions with prep and reasons, predicted topics and headline estimates, all tagged',async()=>{
+it('shows predicted questions with prep and reasons, predicted topics and headline predictions without estimate tags',async()=>{
  prep={status:'ready',suggestions:suggestions([
   suggestion({round_number:1,field:'interview_questions',value:'Why do you want **this role**?',prep:'Link your motivation to the team\'s work.',basis:'jd_duty',ref_label:'Support monthly reporting'}),
   suggestion({round_number:3,field:'interview_questions',value:'Walk us through a past project.',basis:'similar_interview',ref_label:'Analyst intern at a bank',source_ids:['interview-source-5','unknown-source']}),
@@ -478,7 +480,7 @@ it('shows predicted questions with prep and reasons, predicted topics and headli
  expect(asks.queryByText('No questions reported for this round.')).toBeNull();
  const question=asks.getByText('this role').closest('li')!;
  expect(question).toHaveClass('is-predicted');
- expect(question).toHaveTextContent('Why do you want this role?Estimated');
+ expect(question).toHaveTextContent('Why do you want this role?Prepare');
  expect(question).toHaveTextContent("Prepare: Link your motivation to the team's work.");
  expect(question).toHaveTextContent('Why: JD duty · Support monthly reporting');
  const final=section('3. Final interview');
@@ -487,11 +489,11 @@ it('shows predicted questions with prep and reasons, predicted topics and headli
  expect(within(similar).getAllByRole('link').map(link=>link.getAttribute('aria-label'))).toEqual(['Source 4: Interview report 5']);
  const prepare=beat(final,'How to prepare');
  expect(prepare.queryByText('Nothing specific reported for this round.')).toBeNull();
- expect(prepare.getByText('stakeholder').closest('li')).toHaveTextContent('Review stakeholder stories.EstimatedWhy: JD skill · Communication');
+ expect(prepare.getByText('stakeholder').closest('li')).toHaveTextContent('Review stakeholder stories.Why: JD skill · Communication');
  expect(beat(section('2. Technical interview'),'What they ask').queryByText('Likely questions')).toBeNull();
  const expectLine=screen.getByRole('heading',{name:'What to expect'}).parentElement!;
- expect(within(expectLine).getByText('moderate').closest('li')).toHaveTextContent('Likely moderate difficultyEstimated');
- expect(screen.getByRole('note')).toHaveTextContent('Items tagged Estimated are AI suggestions');
+ expect(within(expectLine).getByText('moderate').closest('li')).toHaveTextContent(/^Likely moderate difficulty$/);
+ expect(screen.queryByText('Estimated')).toBeNull();
 });
 
 it('puts predictions in the whole-process section when no rounds were reported',async()=>{

@@ -122,7 +122,7 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect(predicted).toContainText('How would you evaluate a GenAI delivery pilot?');
  await expect(predicted).toContainText('Outline one pilot with its success metrics');
  await expect(predicted).toContainText('Coordinate GenAI projects');
- await expect(predicted.getByText('Estimated')).toBeVisible();
+ await expect(page.getByText('Estimated',{exact:true})).toHaveCount(0);
  await expect(page.getByRole('region',{name:'1. HR call'})).toContainText(interviewResearch.findings[8].value);
  await expect(page.getByRole('region',{name:'3. Final interview'})).toContainText('Nothing specific reported for this round.');
  await expect(page.getByRole('region',{name:'4. How it felt'})).toContainText(interviewResearch.findings[6].value);
@@ -132,9 +132,9 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  const rounds=page.getByRole('navigation',{name:'Interview rounds'}).getByRole('link');
  await expect(rounds).toHaveCount(3);
  await expect(rounds.nth(1)).toContainText('Online call · hiring manager');
- await expect(rounds.nth(1).locator('.story-round-tags > span')).toHaveText(['Video','45 min']);
- await expect(page.locator('.story-round-wait').first()).toContainText('Wait for round 2');
- await expect(page.locator('.story-round-wait').first()).toContainText('1–2 weeks');
+ await expect(rounds.nth(1).locator('.story-round-tags > span')).toHaveText(['Video','Duration 45 min']);
+ await expect(rounds.nth(0).locator('.story-round-tags > .is-timing')).toHaveText(['Next round 1–2 weeks']);
+ await expect(rounds.nth(2)).not.toContainText('Next round');
  await expect(page.getByRole('heading',{name:'What to expect'}).locator('xpath=following-sibling::p[1]')).toContainText('3 reported interview rounds · HR call · Moderate');
  expect(await technical.locator('.story-beat h4').evaluateAll(items=>items.map(item=>getComputedStyle(item,'::before').content))).toEqual(['counter(beat)','counter(beat)','counter(beat)']);
  await expect(rounds.nth(0)).toContainText(interviewResearch.findings[7].value);
