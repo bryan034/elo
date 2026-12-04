@@ -7,20 +7,20 @@ const extracting = () => ({...savedCv(), status: 'processing' as const, processi
 afterEach(() => {vi.useRealTimers(); vi.unstubAllGlobals();});
 
 describe('CV preparation progress', () => {
- it('moves smoothly while the same extraction stage is pending, without restarting on polling', () => {
+ it('adds 2% each second while a stage is pending, stops below the next stage, and does not restart on polling', () => {
   vi.useFakeTimers();
   const cv = extracting();
   const view = render(<CvProcessingProgress cv={cv}/>);
   const bar = screen.getByRole('progressbar', {name: 'CV preparation progress'});
   expect(bar).toHaveAttribute('aria-valuenow', '45');
-  act(() => vi.advanceTimersByTime(20000));
-  const intermediate = Number(bar.getAttribute('aria-valuenow'));
-  expect(intermediate).toBeGreaterThan(45);
-  expect(intermediate).toBeLessThan(75);
+  act(() => vi.advanceTimersByTime(5000));
+  expect(bar).toHaveAttribute('aria-valuenow', '55');
   view.rerender(<CvProcessingProgress cv={{...cv, processing_progress: {...cv.processing_progress}}}/>);
-  expect(Number(bar.getAttribute('aria-valuenow'))).toBe(intermediate);
-  act(() => vi.advanceTimersByTime(20000));
-  expect(Number(bar.getAttribute('aria-valuenow'))).toBeGreaterThan(intermediate);
+  expect(bar).toHaveAttribute('aria-valuenow', '55');
+  act(() => vi.advanceTimersByTime(5000));
+  expect(bar).toHaveAttribute('aria-valuenow', '65');
+  act(() => vi.advanceTimersByTime(60000));
+  expect(bar).toHaveAttribute('aria-valuenow', '74');
   expect(screen.getByText(/Estimated progress/)).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent(cv.processing_progress.message);
   expect(document.querySelector('.pip-working')).toBeInTheDocument();
