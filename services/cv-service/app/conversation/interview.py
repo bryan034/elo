@@ -56,6 +56,13 @@ def is_side_question(text):
         r"^(?:why|what|how|when|where|who|can|could|would|is|are|do|does|please explain)\b", text, re.I))
 
 
+def fallback_acknowledgement(command, just_completed):
+    """Reply to the person's last answer or skip when the planner gave no acknowledgement before its next question."""
+    if command not in {None, 'skip'}: return None
+    if just_completed: return f"Thanks, that’s everything I need about {' and '.join(just_completed)}."
+    return 'No problem, we’ll leave that one.' if command == 'skip' else 'Thanks, I’ve noted that.'
+
+
 class InterviewHarness:
     def __init__(self, service):
         self.service = service
@@ -469,15 +476,15 @@ class InterviewHarness:
         return await self.plan(app, account, conversation, document, route, token, memory)
 
     def close_finished_topics(self, memory, items):
-        """End a discussed topic as soon as nothing material is left to ask, before its three-question limit."""
+        """End a discussed topic once both its questions are used, or earlier only when nothing material is left to ask."""
         closed = []
         for item in items:
             if item['id'] not in memory.get('topic_ids', []) or item['id'] in memory['coverage']: continue
             if not topic_discussed(memory, item['id']): continue
             used_budget = topic_question_count(memory, item['id']) >= MAX_TOPIC_QUESTIONS
             settled = not any(option['open_fields'] for option in question_options(item, memory))
-            if settled or used_budget or enough_context(item):
-                status = 'reviewed' if not used_budget and ownership_established(item) else 'reviewed_with_gaps'
+            if settled or used_budget:
+                status = 'reviewed' if ownership_established(item) and (not used_budget or enough_context(item)) else 'reviewed_with_gaps'
                 memory['coverage'][item['id']] = {'item_id': item['id'], 'status': status, 'evidence_refs': []}
                 closed.append(item['title'])
         return closed
@@ -507,6 +514,8 @@ class InterviewHarness:
             focus_id = next((item['id'] for item in eligible
                              if any(option['open_fields'] for option in question_options(item, memory))), None)
         if self.requested_topic: focus_id = self.requested_topic
+        unfinished = None if self.requested_topic or not current_focus or not topic_discussed(memory, current_focus['id']) \
+            or not any(option['open_fields'] for option in question_options(current_focus, memory)) else current_focus
         decision = None
         diagnostics = []
 
@@ -524,6 +533,7 @@ class InterviewHarness:
         for _ in range(MAX_PLAN_CALLS + MAX_CONTEXT_CALLS):
             context = build_context(conversation, document, memory, focus_id=focus_id, recall_ids=recall_ids)
             if just_completed: context['just_completed_topics'] = just_completed
+            if unfinished: context['unfinished_topic'] = {'id': unfinished['id'], 'title': unfinished['title']}
             try:
                 result, _ = await self.call(app, account, conversation['_id'], route['id'], token,
                     {'task': 'cv_interview_plan', 'validation_feedback': feedback, **context})
@@ -565,6 +575,12 @@ class InterviewHarness:
                 invalid_calls += 1
                 if invalid_calls >= MAX_PLAN_CALLS: break
                 continue
+            if unfinished and (raw.get('action') == 'finish' or raw.get('action') == 'ask' and source_id != unfinished['id']):
+                await record('question_unfinished_topic', raw.get('action'))
+                feedback = ['unfinished_topic still has a question left. Ask its next question now; move on only after both its questions are answered.']
+                invalid_calls += 1
+                if invalid_calls >= MAX_PLAN_CALLS: break
+                continue
             if (raw.get('action') == 'ask' and isinstance(source_id, str) and source_id in available_topics
                     and (context.get('focused_source') or {}).get('id') != source_id):
                 await record('hydrate_source', 'ask')
@@ -583,11 +599,11 @@ class InterviewHarness:
                 if invalid_calls >= MAX_PLAN_CALLS: break
         if decision is None:
             skipped_topic = memory.get('focus_item_id')
-            if route.get('_command') == 'skip' and skipped_topic:
+            reason = diagnostics[-1]['reason'] if diagnostics else ''
+            if skipped_topic and (route.get('_command') == 'skip' or reason == 'question_unfinished_topic'):
                 memory['coverage'][skipped_topic] = {'item_id': skipped_topic, 'status': 'reviewed_with_gaps', 'evidence_refs': []}
                 memory['focus_item_id'] = None
                 return await self.plan(app, account, conversation, document, route, token, memory)
-            reason = diagnostics[-1]['reason'] if diagnostics else ''
             explanations = {
                 'question_no_ambiguity': 'It tried to ask about an experience whose CV details are already clear.',
                 'question_topic_limit': 'It tried to ask more than two questions in the same review group.',
@@ -612,6 +628,8 @@ class InterviewHarness:
         if latest['version'] != document['version']: raise Conflict('Your CV changed while planning. Your answers are saved; retry with the latest evidence.')
         decision.reply = review_reply(decision.reply)
         acknowledgement = review_reply(decision.acknowledgement) if decision.action == 'ask' and decision.acknowledgement else None
+        if decision.action == 'ask' and not acknowledgement and not self.lead:
+            acknowledgement = fallback_acknowledgement(route.get('_command'), just_completed)
         for estimate in decision.estimates:
             estimate.explanation = review_reply(estimate.explanation)
         memory['coverage'] = coverage
