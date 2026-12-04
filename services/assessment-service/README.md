@@ -1,6 +1,6 @@
 # Assessment service
 
-Compares the owner's effective CV/declarations and Career goal with relevant interview evidence. Owns private immutable `skill_gap_analyses` in its own database; other services are read through authenticated APIs.
+Compares the owner's effective CV/declarations and Career goal with relevant interview evidence. Owns private immutable Evaluations (`skill_gap_analyses`) and roadmap assessments (`roadmap_assessments`) in its own database; other services are read through authenticated APIs.
 
 ## API by Jira story
 
@@ -12,6 +12,8 @@ Compares the owner's effective CV/declarations and Career goal with relevant int
 | Skills Profile | `GET /skill-ratings` lists the levels (1–10) the person set for skills elo could not rate; `POST /skill-ratings` sets or clears one (`expected_version`, `name`, optional `canonical_skill_id`, `score` or null). Self-ratings are shown as such and never change a model score or the evaluation inputs. Refused while an evaluation is running. |
 | Skills Profile | `POST /skills/reevaluate` (`name`, optional `canonical_skill_id`) re-judges one skill after the person added evidence for it, sending only that skill's evidence, the goal's requirements and CV experience summaries to the model, and replaces only that skill in the saved evaluation. Needs a finished evaluation and no other changed input (`409 full_evaluation_required` otherwise). `POST /skills/chat` (`name`, optional `canonical_skill_id`, `message`) answers the person about one skill from the saved judgement, its sources, linked goal requirements and the saved conversation, saves the message and reply, and returns `reply` plus `evidence`: a first-person account of new experience or a concept the person explained, or null. It never changes the evaluation. `GET /skills/chat?name=&canonical_skill_id=` returns that skill's saved conversation (newest 40 turns, including level checks from `/skills/reevaluate`). |
 | D01–D06 / SCRUM-63–68 | `GET /dashboard-source` passively reads the saved comparison and source freshness without resuming a pending operation. |
+
+`POST /internal/v1/assessments/roadmap` (`evaluation_id`, `evaluation_input_hash`) turns the gaps of the owner's current Evaluation (the saved comparison) into closing plans for roadmap generation: `200` with the saved assessment when its inputs are unchanged, otherwise `202` while a background operation prepares it, or `409 evaluation_changed`. `GET /internal/v1/assessments/roadmap` reports `missing`, `running`, `ready` or `failed` and resumes a pending operation. See [Roadmap assessment](SPEC.md#roadmap-assessment).
 
 `POST /internal/v1/assessments/skill-practice` accepts the owner's full set of points from completed roadmap tasks. It compares `expected_digest` with the stored digest before replacing the set. Sending the current set again succeeds. A stale digest on a different set returns `409 practice_changed`. Only internal services can reach this endpoint.
 
