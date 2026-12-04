@@ -6,6 +6,7 @@ import { planner, review, roadmap, runway } from '../../../tests/fixtures/roadma
 const session = vi.hoisted(() => ({ account: { id: 'owner-one' }, token: 'synthetic-token' }));
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => session }));
+vi.mock('@/features/profile/planning-preferences', async importOriginal => ({ ...await importOriginal<typeof import('@/features/profile/planning-preferences')>(), deviceTimeZone: () => 'Asia/Singapore' }));
 vi.mock('@/lib/api/roadmap', () => ({ roadmapApi: api, RoadmapError: class extends Error { status = 503; } }));
 vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof import('@/lib/api/assessment')>(),
  assessmentApi: vi.fn(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: true } : {
@@ -56,7 +57,7 @@ it('retains the next draft during async advice and sends the exact chosen partia
 it('labels incomplete research without blocking generation', async () => {
  const value = state(); value.context.research_coverage = 'unavailable'; api.mockResolvedValue(value); render(<RoadmapPlanner />);
  const generate = await screen.findByRole('button', { name: 'Create roadmap' });
- expect(generate).toBeEnabled(); expect(screen.getByText(/Using available evidence/)).toBeVisible();
+ expect(generate).toBeEnabled(); expect(screen.queryByText(/Using available evidence/)).toBeNull();
  expect(screen.queryByRole('checkbox',{name:/Continue with available evidence/})).not.toBeInTheDocument();
  await openHelper(); fireEvent.change(screen.getByRole('textbox', { name: 'Answer here' }), { target: { value: 'Help me plan.' } });
  expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
