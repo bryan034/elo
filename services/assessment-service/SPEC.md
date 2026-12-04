@@ -70,7 +70,9 @@ G05 factual corrections use the existing CV/Profile review entry points; adviser
 
 Comparison can run independently of Roadmap using the existing versioned command.
 When no CV is selected, saved Profile capability declarations (including published
-manual intake) are sufficient. Draft intake is excluded. A selected pending/failed
+manual intake) are sufficient. Draft intake is excluded. Only declarations that belong to
+the selected CV count: standalone ones, plus (through CV's export) those attached to that CV;
+declarations attached to another CV are left out. A selected pending/failed
 CV still blocks admission; it never silently falls back to manual evidence.
 `inputs.source_mode` distinguishes `cv_and_profile` from `profile_only`. CV identity,
 extraction and effective versions are nullable in the latter; selection, declarations,

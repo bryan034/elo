@@ -375,7 +375,8 @@ def test_manual_only_snapshot_uses_published_declarations_and_tracks_revision():
         revision=2
         async def read(self,service,path,token,params=None):
             if path=='/api/v1/cv':return {'selection':{'cv_id':None,'version':3}}
-            if path=='/api/v1/profile/capabilities':return {'version':self.revision,'declarations':[{'id':'manual1','name':'Python','description':'I used Python myself.','contributions':[]}]}
+            if path=='/api/v1/profile/capabilities':return {'version':self.revision,'declarations':[{'id':'manual1','name':'Python','description':'I used Python myself.','contributions':[]},
+                {'id':'older1','name':'Excel','description':'Added while reviewing an older CV.','contributions':[],'attached_to':{'cv_id':'older-cv','item_id':'i1','cv_version':1}}]}
             if service=='cv':raise AssertionError('Manual-only comparison must not read a CV')
             return await super().read(service,path,token,params)
     source=ManualSources()
@@ -385,6 +386,7 @@ def test_manual_only_snapshot_uses_published_declarations_and_tracks_revision():
     assert snapshot['inputs']['source_mode']=='profile_only'
     assert snapshot['inputs']['cv_id'] is None
     assert snapshot['evidence']['declaration:manual1']['attribution']=='personal'
+    assert 'declaration:older1' not in snapshot['evidence']
     source.revision+=1
     assert asyncio.run(capture(source,account))['input_hash']!=snapshot['input_hash']
 
