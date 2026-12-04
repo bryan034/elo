@@ -345,3 +345,25 @@ class RoadmapAssessmentState(Contract):
     stage:str|None=None
     assessment:RoadmapAssessment|None=None
     error:dict|None=None
+
+class PlanDraft(Contract):
+    """One model-written closing plan. Levels, names and refs are filled and checked by the service."""
+    ref:str
+    baseline_summary:PlanText
+    target_summary:PlanText
+    steps:list[ClosingStep]=Field(min_length=1,max_length=6)
+class PlanBatch(Contract):
+    plans:list[PlanDraft]=Field(min_length=1,max_length=4)
+
+def plan_batch_schema(refs):
+    """Bind the private model response schema to the refs of one batch of gaps."""
+    draft=create_model('ClosingPlanDraft',__base__=PlanDraft,ref=(Literal[tuple(refs)],...))
+    return create_model('ClosingPlanBatch',__base__=PlanBatch,plans=(list[draft],Field(min_length=1,max_length=4)))
+
+class RoadmapAssessmentRun(Contract):
+    """The saved body of one roadmap assessment operation."""
+    evaluation_id:str
+    evaluation_input_hash:str
+    input_hash:str
+    mutation_id:str
+    expected_version:int=Field(strict=True,ge=0)

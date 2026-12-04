@@ -2,7 +2,7 @@
 from elo_shared.skill_groups import skill_group
 from elo_shared.skills import normalize
 from app.competence import usable_records
-from app.schemas import SkillBatch, SkillRelevanceBatch
+from app.schemas import PlanBatch, SkillBatch, SkillRelevanceBatch
 
 NOT_PERSONAL = ('team', 'observed', 'denied', 'unknown')
 
@@ -57,7 +57,30 @@ def _skill(skill, requirements):
             'next_step': 'Build one more small project that uses it.', 'evidence_refs': usable, 'requirement_refs': linked}
 
 
+def _task(step, name, title):
+    return {'id': step + '-1', 'title': title, 'detail': 'Sample task for ' + name + '.', 'est_minutes': 60}
+
+
+def _plan(gap):
+    name = gap['name']
+    job = gap['kind'] == 'job_skill'
+    examples = (gap.get('expectation') or {}).get('examples') or [] if job else []
+    steps = []
+    if not job or gap.get('baseline_level') is None:
+        steps.append({'id': 'check', 'title': 'Check where you are', 'done_when': 'You have a scored first attempt.', 'diagnostic': True,
+                      'tasks': [_task('check', name, 'Timed first attempt at a sample ' + name + ' exercise, scored against its rubric')]})
+    if job:
+        level = gap.get('final_level') or min(10, int(gap.get('baseline_level') or 0) + 1)
+    steps.append({'id': 'build', 'title': 'Build evidence for ' + name, 'done_when': 'The deliverable is finished and written up.',
+                  'level_after': level if job else None, 'proves_example': examples[0] if examples else None,
+                  'tasks': [_task('build', name, 'Ship one sample project feature using ' + name + ' with a short write-up')]})
+    return {'ref': gap['ref'], 'baseline_summary': 'Sample summary of where you are with ' + name + '.',
+            'target_summary': 'Sample summary of what the goal expects for ' + name + '.', 'steps': steps}
+
+
 def respond(schema, context):
+    if issubclass(schema, PlanBatch):
+        return {'plans': [_plan(gap) for gap in context['gaps']]}
     if schema is SkillBatch:
         requirements = context['goal']['requirements']
         return {'skills': [_skill(skill, requirements) for skill in context['skills']]}

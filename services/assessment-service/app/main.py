@@ -1,11 +1,14 @@
-from uuid import uuid5, NAMESPACE_URL
+import asyncio
+from types import SimpleNamespace
+from uuid import uuid4, uuid5, NAMESPACE_URL
 from typing import Annotated
 from fastapi import Depends, Query
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample, sample_mutation
-from elo_shared.runtime import application, authenticated, Problem, begin, launch, operation_view, stamp, digest
-from app.schemas import Generate, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, batch_schema
+from elo_shared.runtime import application, authenticated, Problem, begin, launch, operation_view, run_operation, stamp, digest
+from app.schemas import Generate, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence, ASSESSMENT_CONTEXT_BYTES
@@ -14,6 +17,8 @@ from app.practice import earned, practice_store, practised_result, practised_ski
 from app.competence import RUBRIC_VERSION
 from app.freshness import evaluation_status
 from app.dev_sample import respond as sample_answers
+from app.closing import assessment_hash, career_prep, close_gaps, plan_gaps
+from app.closing_store import closing_store
 
 def review_required():
     return Problem('Finish reviewing your selected CV before evaluating your skills.',409,'cv_review_required')
@@ -50,15 +55,21 @@ def summarize(outcomes):
         if o['kind']!='constraint' and o['ref'] not in satisfied_or and any(c['status']=='confirmed_shortfall' for c in o['components'])]
     return group_results,priorities
 
+def evaluation_changed():
+    return Problem('The evaluation changed or is out of date. Evaluate your skills again before planning.',409,'evaluation_changed')
+
 def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model,max_context_bytes=ASSESSMENT_CONTEXT_BYTES)
-    app.state.chats=chats;app.state.practice=practice
+    app.state.chats=chats;app.state.practice=practice;app.state.closing=None
     def saved_chats():
         if app.state.chats is None:app.state.chats=SkillChats(getattr(app.state.store,'database',None))
         return app.state.chats
     def saved_practice():
         if app.state.practice is None:app.state.practice=practice_store(app.state.store)
         return app.state.practice
+    def saved_closing():
+        if app.state.closing is None:app.state.closing=closing_store(app.state.store)
+        return app.state.closing
     async def practice_points(owner):
         return earned(await thread(saved_practice().read,owner))
     async def worker(row,account):
@@ -330,6 +341,87 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         """Replace the owner's points from completed roadmap tasks. Never routed by the gateway, and never part of the evaluation inputs."""
         saved=body.model_dump(mode='json')
         return {'digest':await thread(saved_practice().replace,account['id'],saved['expected_digest'],saved['skills'])}
+
+    async def current_evaluation(account,evaluation_id,evaluation_input_hash):
+        """The owner's saved Evaluation when it is the requested one and still current for the live inputs."""
+        row=await thread(app.state.store.load,account['id']);result=row.get('result')
+        if not result or result['id']!=evaluation_id or result['input_hash']!=evaluation_input_hash:raise evaluation_changed()
+        status=evaluation_status(row,await capture(app.state.upstream,account))
+        if status['freshness']!='current' or status['goal_changes']:raise evaluation_changed()
+        return result
+
+    async def gaps_to_plan(account,evaluation):
+        gaps=plan_gaps(evaluation,await career_prep(app.state.upstream,account['token'],evaluation['inputs'].get('goal_id')))
+        return gaps,assessment_hash(evaluation,gaps)
+
+    async def closing_worker(row,account):
+        body=row['pending']['body']
+        evaluation=await current_evaluation(account,body['evaluation_id'],body['evaluation_input_hash'])
+        gaps,input_hash=await gaps_to_plan(account,evaluation)
+        if input_hash!=body['input_hash']:raise Problem('The gaps to plan changed. Request the roadmap assessment again.',409,'inputs_changed')
+        progress=row['pending'].setdefault('checkpoint',{})
+        async def save(stage):
+            row['pending']['checkpoint']=progress;row['pending']['stage']=stage
+            await thread(saved_closing().checkpoint,account['id'],row)
+        plans,status=await close_gaps(app.state.model,gaps,await thread(saved_closing().latest,account['id']),progress,save)
+        await current_evaluation(account,body['evaluation_id'],body['evaluation_input_hash'])
+        await thread(saved_closing().save_result,account['id'],{
+            'id':str(uuid5(NAMESPACE_URL,'roadmap-assessment:'+account['id']+':'+row['pending']['id'])),'request_hash':row['pending']['hash'],
+            'evaluation_id':evaluation['id'],'evaluation_input_hash':evaluation['input_hash'],'input_hash':input_hash,
+            'created_at':stamp(),'status':status,'plans':plans})
+        return row
+
+    def launch_closing(owner,token):
+        """Run the owner's pending roadmap assessment in the background, beside any Evaluation operation."""
+        key='roadmap-assessment:'+owner;existing=app.state.tasks.get(key)
+        if (existing is not None and not existing.done()) or len(app.state.tasks)>=12:return
+        runtime=SimpleNamespace(state=SimpleNamespace(store=saved_closing(),upstream=app.state.upstream,slots=app.state.slots))
+        task=asyncio.create_task(run_operation(runtime,owner,token,closing_worker));app.state.tasks[key]=task
+        def completed(done):
+            if app.state.tasks.get(key) is done:app.state.tasks.pop(key,None)
+            if not done.cancelled():done.exception()
+        task.add_done_callback(completed)
+
+    @app.post('/internal/v1/assessments/roadmap',response_model=RoadmapAssessmentState,
+              responses={202:{'model':RoadmapAssessmentState,'description':'The assessment is being prepared'}})
+    async def roadmap_assessment(body:RoadmapAssessmentRequest,account=Depends(authenticated)):
+        """Closing plans for the gaps of the owner's current Evaluation, for roadmap generation only. Returns the saved
+        assessment when its inputs are unchanged, otherwise starts or joins the operation that prepares it.
+        Never routed by the gateway."""
+        owner=account['id']
+        evaluation=await current_evaluation(account,body.evaluation_id,body.evaluation_input_hash)
+        gaps,input_hash=await gaps_to_plan(account,evaluation)
+        latest=await thread(saved_closing().latest,owner)
+        if latest and latest['input_hash']==input_hash:return {'status':'ready','assessment':latest}
+        workspace=await thread(saved_closing().load,owner)
+        pending=workspace.get('pending')
+        if pending and pending['body']['input_hash']!=input_hash:
+            raise Problem('Another roadmap assessment is running. Retry when it finishes.',409,'operation_pending')
+        if not pending:
+            failed=workspace.get('last_operation') or {}
+            retry=failed.get('status')=='failed' and failed.get('failed_at_version')==workspace['version'] and (failed.get('body') or {}).get('input_hash')==input_hash
+            run=RoadmapAssessmentRun(**failed['body']) if retry else RoadmapAssessmentRun(evaluation_id=evaluation['id'],
+                evaluation_input_hash=evaluation['input_hash'],input_hash=input_hash,mutation_id=str(uuid4()),expected_version=workspace['version'])
+            try:pending=(await thread(begin,saved_closing(),owner,run,'roadmap_assessment',300))['pending']
+            except Problem as error:
+                pending=(await thread(saved_closing().load,owner)).get('pending')
+                if error.code!='conflict' or not pending or pending['body']['input_hash']!=input_hash:raise
+        launch_closing(owner,account['token'])
+        return JSONResponse(RoadmapAssessmentState(status='running',stage=pending['stage']).model_dump(mode='json'),202)
+
+    @app.get('/internal/v1/assessments/roadmap',response_model=RoadmapAssessmentState)
+    async def roadmap_assessment_state(account=Depends(authenticated)):
+        """The owner's latest roadmap assessment or the state of its operation, resuming a pending one. Never routed by the gateway."""
+        owner=account['id']
+        workspace=await thread(saved_closing().load,owner)
+        if pending:=workspace.get('pending'):
+            launch_closing(owner,account['token'])
+            return {'status':'running','stage':pending.get('stage')}
+        latest=await thread(saved_closing().latest,owner)
+        failed=workspace.get('last_operation') or {}
+        if failed.get('status')=='failed' and (latest or {}).get('input_hash')!=(failed.get('body') or {}).get('input_hash'):
+            return {'status':'failed','error':failed.get('error'),'assessment':latest}
+        return {'status':'ready','assessment':latest} if latest else {'status':'missing'}
 
     if dev_reset_enabled():
         @app.post('/api/v1/assessments/dev/sample',include_in_schema=False)
