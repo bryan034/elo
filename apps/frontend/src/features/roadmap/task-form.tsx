@@ -3,6 +3,7 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { NotesEditor } from './notes-editor';
 import { clashWith, nextFree, shortLength, timeRange, toClock, toMinutes } from './roadmap-day';
 import { TaskGains } from './skill-gains';
+import { levelRange, originText, type TaskOrigin } from './closing-plans';
 import type { NewSession, NotesDocument, PlannerConfig, Session, SessionChanges } from './types';
 
 export type TaskDraft = { title: string; doneWhen: string; skills: string[]; time: string | null; minutes: number; notes: NotesDocument; confidence: number | null; difficulty: number | null };
@@ -88,8 +89,8 @@ function Scale({ label, value, low, high, onChange }: { label: string; value: nu
  </div>;
 }
 
-export function TaskForm({ mode, draft, base, session, date, where, others, config, nowMinute, catalog, disabled, problem, onChange, onSubmit, onCancel, onEscape }: {
- mode: 'edit' | 'new'; draft: TaskDraft; base: TaskDraft; session?: Session; date: string; where: string; others: Session[]; config: PlannerConfig; nowMinute: number | null;
+export function TaskForm({ mode, draft, base, session, origin = null, date, where, others, config, nowMinute, catalog, disabled, problem, onChange, onSubmit, onCancel, onEscape }: {
+ mode: 'edit' | 'new'; draft: TaskDraft; base: TaskDraft; session?: Session; origin?: TaskOrigin | null; date: string; where: string; others: Session[]; config: PlannerConfig; nowMinute: number | null;
  catalog: SkillOption[]; disabled: boolean; problem?: string; onChange: (patch: Partial<TaskDraft>) => void; onSubmit: (allowOverlap: boolean) => void; onCancel: () => void; onEscape: () => void;
 }) {
  const id = useId();
@@ -111,6 +112,7 @@ export function TaskForm({ mode, draft, base, session, date, where, others, conf
  const submit = () => { if (ready) onSubmit(!!clash); };
  return <div className={`rv-det${mode === 'new' ? ' new' : ''}`} role="group" aria-label={mode === 'new' ? 'New task' : 'Edit task'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onEscape(); } }}>
   {mode === 'new' && <h3>New task <span className="rv-soft" style={{ fontWeight: 400, fontSize: 13, color: 'var(--slate)' }}>for {where.replace(/^on /, '')}</span></h3>}
+  {mode === 'edit' && origin && <div><span className="rv-flab">From</span><p className="rv-from">{originText(origin)}<span className="rv-from-levels">{levelRange(origin.plan)}</span></p></div>}
   <div><label htmlFor={`${id}-title`} className="rv-flab">Task</label><input id={`${id}-title`} type="text" className="rv-input" maxLength={160} aria-describedby={`${id}-title-count`} autoFocus={mode === 'new'} placeholder="What will you do?" value={draft.title} onChange={event => onChange({ title: event.target.value })} onKeyDown={event => { if (event.key === 'Enter' && mode === 'new') { event.preventDefault(); submit(); } }} /><p id={`${id}-title-count`} className="rv-note">{words} of 11 words{!titleChanged && words > 11 ? ' · saved title; shorten it only if you change it' : ''}</p></div>
   <div><label htmlFor={`${id}-done`} className="rv-flab">Done when</label><textarea id={`${id}-done`} className="rv-input" maxLength={4000} placeholder="How you’ll know it’s finished, e.g. the tests pass" value={draft.doneWhen} onChange={event => onChange({ doneWhen: event.target.value })} />
    {reworded && <p className="rv-note" style={{ marginTop: 4, fontSize: 12 }}>You’ve changed Pip’s wording for this task. <button type="button" className="rv-link" style={{ fontSize: 12 }} onClick={() => onChange({ title: original!.title, doneWhen: original!.completion_criterion })}>Restore Pip’s version</button></p>}</div>

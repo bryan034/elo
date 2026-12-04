@@ -3,8 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { shortDate, weekdayName } from './roadmap-calendar';
 import { busyRanges, hourWidths, isDone, listOrder, nextFree, onDay, shortLength, studyBlocks, timeRange, timelineLanes, toClock } from './roadmap-day';
 import { SkillTags } from './skill-gains';
+import { taskOrigin } from './closing-plans';
 import { TaskForm, UnsavedDialog, blankDraft, changedParts, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
-import type { BacklogPlan, FreeTimes, NewSession, PlanGap, PlanMilestone, PlanReview, PlannedRoadmap, Session, SessionChanges, Confirmation } from './types';
+import type { BacklogPlan, FreeTimes, NewSession, PlanMilestone, PlanReview, PlannedRoadmap, Session, SessionChanges } from './types';
 
 export type RoadmapActions = {
  setDone: (session: Session, done: boolean) => Promise<boolean>;
@@ -16,7 +17,6 @@ export type RoadmapActions = {
  backlogPlan: (sessionIds?: string[]) => Promise<BacklogPlan | null>;
  recordOutcome: (milestone: PlanMilestone, demonstrated: boolean, note: string) => void;
  reachCheckpoint: (milestone: PlanMilestone, key: string, reached: boolean) => void;
- confirm: (gap: PlanGap, answer: Confirmation['answer']) => void;
 };
 export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress' | 'backlog';
 export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; actions: RoadmapActions; go: (view: ViewName, date?: string) => void };
@@ -116,7 +116,7 @@ export function TaskList({ day, items, context, editor, nextId = null, canAdd = 
    </li>,
    open && editor && <li key={`${session.id}-veil`} aria-hidden="true" style={{ listStyle: 'none' }}><button type="button" tabIndex={-1} className="rv-backdrop" onClick={() => editor.leave(editor.close)} /></li>,
    open && editor && <li key={`${session.id}-details`} className="rv-det-wrap">
-    <TaskForm mode="edit" draft={editor.editing!.draft} base={editor.editing!.base} session={session} date={day} where={where} others={onDay(sessions, day).filter(item => item.id !== session.id)} config={plan.config} nowMinute={null}
+    <TaskForm mode="edit" draft={editor.editing!.draft} base={editor.editing!.base} session={session} origin={taskOrigin(plan, session.task_id)} date={day} where={where} others={onDay(sessions, day).filter(item => item.id !== session.id)} config={plan.config} nowMinute={null}
      catalog={catalog} disabled={frozen || editor.busy} problem={editor.problem} onChange={editor.change} onSubmit={allow => void editor.save(allow)} onCancel={editor.close} onEscape={() => editor.leave(editor.close)} />
    </li>];
   })}

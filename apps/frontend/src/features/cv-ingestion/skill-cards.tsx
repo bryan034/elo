@@ -1,5 +1,5 @@
 "use client";
-import type { Assessment, EvaluatedSkill } from '@/features/roadmap/types';
+import type { Evaluation, EvaluatedSkill } from '@/features/roadmap/types';
 import { formatLevel } from '@/features/assessment/levels';
 import type { NextStep } from '@/lib/api/assessment';
 import type {ReactNode} from 'react';
@@ -53,11 +53,11 @@ export const compareStrength = (a: Skill, b: Skill) =>
 
 export type Relevance='high'|'medium'|'low'|'none';
 export type Status={relevance:Relevance|null;state:'score'|'not_needed'|'not_recorded'|'unknown'|'not_compared';score?:number;need?:number|null;explanation?:string|null;nextStep?:NextStep|null;practicePoints?:number};
-export function evaluatedSkill(skill:Pick<Skill,'canonicalId'|'name'>,comparison?:Assessment|null):EvaluatedSkill|undefined{
+export function evaluatedSkill(skill:Pick<Skill,'canonicalId'|'name'>,comparison?:Evaluation|null):EvaluatedSkill|undefined{
  const skills=comparison?.skill_profile?.skills??[];
  return skills.find(item=>skill.canonicalId&&item.canonical_skill_id===skill.canonicalId)??skills.find(item=>(!skill.canonicalId || !item.canonical_skill_id) && sameSkillName(item.name,skill.name));
 }
-export function skillStatus(skill:Skill,comparison?:Assessment|null):Status{
+export function skillStatus(skill:Skill,comparison?:Evaluation|null):Status{
  if(!comparison)return {relevance:null,state:'not_compared'};
  const judged=evaluatedSkill(skill,comparison);
  if(judged){

@@ -33,7 +33,7 @@ export function GoalChooser({replacing=false}:{replacing?:boolean}){
   {replacing&&<div className="goal-return"><Link href="/career-goal">← Back to saved goal</Link><p className="small">Your current goal stays saved until a new one replaces it.</p></div>}
   <header className="goal-chooser-head">
    <h1 id="goal-chooser-title">Where are you headed?</h1>
-   <p>Your goal shapes your assessment, roadmap and job matches. Start from a real opening or work it out with Pip.</p>
+   <p>Your goal shapes your evaluation, roadmap and job matches. Start from a real opening or work it out with Pip.</p>
   </header>
   <div className="route-cards">
    <RouteCard href={replacing?`${JD_ROUTE}?new=1`:JD_ROUTE} title="I have a job opening in mind" text="Bring one job description. Pip extracts the role and its requirements so we can measure your gap against it." preview={jdPreview} limited={limited}/>

@@ -4,21 +4,11 @@ import { Tick, type ViewContext } from './day-list';
 import { addDays, dayOfMonth, fullDate, shortDate, weekDates, weekStart, weekdayName } from './roadmap-calendar';
 import { currentMilestone, daysBetween, inDays, isDone, milestoneProgress, minutesOf, onDay, progressBars, recentPace, shortLength, skillCounts, studyStreak, weekSummary } from './roadmap-day';
 import { weekRange } from './calendar-views';
-import type { Confirmation, PlanGap, PlanMilestone, Planner, PlannedRoadmap, Requirement, Session } from './types';
+import { ClosingPlans } from './closing-plans';
+import type { SkillLevel } from '@/lib/api/assessment';
+import type { PlanGap, PlanMilestone, Planner, PlannedRoadmap, Requirement, Session } from './types';
 
 const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
-const answers: [Confirmation['answer'], string][] = [['have_experience', 'Yes'], ['some_experience', 'Somewhat'], ['no_experience', 'No'], ['not_sure', 'Not sure']];
-
-export function GapQuestions({ gaps, confirmations, frozen, confirm }: { gaps: PlanGap[]; confirmations: Planner['confirmations']; frozen: boolean; confirm: (gap: PlanGap, answer: Confirmation['answer']) => void }) {
- const asked = gaps.filter(gap => gap.resolution === 'confirm_experience' && gap.confirmation_question);
- if (!asked.length) return null;
- return <section className="rv-card" aria-labelledby="ask-h">
-  <h2 id="ask-h" className="rv-lab">Questions from Pip</h2>
-  {asked.map(gap => <fieldset className="rv-question" key={gap.id} disabled={frozen}><legend>{gap.confirmation_question}</legend>
-   <div className="rv-chips">{answers.map(([value, label]) => <label key={value} className={`rv-opt${confirmations[gap.id]?.answer === value ? ' on' : ''}`}><input type="radio" className="rv-vh" name={`confirm-${gap.id}`} checked={confirmations[gap.id]?.answer === value} onChange={() => confirm(gap, value)} />{label}</label>)}</div></fieldset>)}
-  <p className="rv-note" style={{ marginTop: 12, fontSize: 12 }}>Your answers only affect this plan. To change your saved evidence, update your Skills Profile.</p>
- </section>;
-}
 
 function OutcomeForm({ milestone, frozen, record }: { milestone: PlanMilestone; frozen: boolean; record: (demonstrated: boolean, note: string) => void }) {
  const [open, setOpen] = useState(false); const [note, setNote] = useState('');
@@ -42,7 +32,7 @@ function Checkpoints({ milestone, context, readOnly }: { milestone: PlanMileston
  </li>)}</ol>;
 }
 
-export function MilestonesView({ context, planner }: { context: ViewContext; planner: Planner }) {
+export function MilestonesView({ context, planner, levels }: { context: ViewContext; planner: Planner; levels?: SkillLevel[] | null }) {
  const { plan, sessions, today, actions, frozen } = context;
  const { list, current, allReached } = currentMilestone(plan);
  const target = plan.config.target_date;
@@ -66,13 +56,14 @@ export function MilestonesView({ context, planner }: { context: ViewContext; pla
     {!list.length && <p className="rv-empty">No milestones are needed for this plan.</p>}
     {list.map((milestone, index) => {
      const progress = milestoneProgress(milestone, sessions, today); const marksHere = milestone.checkpoints || [];
-     const names = plan.gaps.filter(gap => milestone.gap_ids.includes(gap.id)).map(gap => gap.name);
+     const gaps = plan.gaps.filter(gap => milestone.gap_ids.includes(gap.id)); const names = gaps.map(gap => gap.name);
      if (milestone !== current || allReached) return <details className="rv-card rv-ms" key={milestone.id}>
       <summary><span className={`rv-stop sm ${milestone.outcome.demonstrated ? 'reached' : 'plain'}`}>{milestone.outcome.demonstrated ? <Tick size={12} /> : index + 1}</span><strong>{milestone.title}</strong>
        {milestone.outcome.demonstrated && <span className="rv-tag sk">Reached</span>}
        <span>{milestone.outcome.demonstrated ? `${progress.done} of ${count(progress.total, 'session')}` : `${shortDate(milestone.projected_start)} – ${shortDate(milestone.projected_end)}${marksHere.length ? ` · ${count(marksHere.length, 'checkpoint')}` : ''}`}</span></summary>
       <div className="rv-ms-body" style={{ marginTop: 12 }}>
        <p className="rv-note" style={{ fontSize: 14 }}>Show this: {milestone.demonstrable_outcome}</p>
+       <ClosingPlans roadmap={plan} gaps={gaps} levels={levels} />
        <p className="rv-lab" style={{ marginTop: 14 }}>Checkpoints</p><Checkpoints milestone={milestone} context={context} readOnly={false} />
        <div className="rv-show"><OutcomeForm milestone={milestone} frozen={frozen} record={(demonstrated, note) => actions.recordOutcome(milestone, demonstrated, note)} /></div>
       </div>
@@ -86,6 +77,7 @@ export function MilestonesView({ context, planner }: { context: ViewContext; pla
         <div><p>Tasks</p><p className="fig">{progress.done} <span>of {progress.total}</span></p>{progress.expected > progress.done && <p className="late">{progress.expected} expected by today</p>}</div>
         <div><p>Time</p><p className="fig">{shortLength(progress.doneMinutes)} <span>of {shortLength(progress.totalMinutes)}</span></p></div>
        </div>
+       <ClosingPlans roadmap={plan} gaps={gaps} levels={levels} />
        <p className="rv-lab" style={{ marginTop: 20 }}>Checkpoints</p><Checkpoints milestone={milestone} context={context} readOnly={false} />
        <div className="rv-show"><p className="rv-lab">Show this to reach the milestone</p><p>{milestone.demonstrable_outcome}</p><OutcomeForm milestone={milestone} frozen={frozen} record={(demonstrated, note) => actions.recordOutcome(milestone, demonstrated, note)} /></div>
       </div>
@@ -101,7 +93,6 @@ export function MilestonesView({ context, planner }: { context: ViewContext; pla
      <p className="rv-note" style={{ marginTop: 12, fontSize: 12 }}>A projection, not a guarantee of readiness.</p>
      {plan.beyond_deadline.length > 0 && <><p className="rv-lab" style={{ marginTop: 16 }}>Doesn’t fit before your date</p><ul className="rv-bullets">{plan.beyond_deadline.map((item, index) => <li key={index}>{item.title}, about {shortLength(item.estimated_minutes)}</li>)}</ul></>}
     </section>
-    <GapQuestions gaps={plan.gaps} confirmations={planner.confirmations} frozen={frozen} confirm={actions.confirm} />
    </aside>
   </div>
   <RequiredSkills skills={requiredSkills(plan, planner, sessions, list)} />

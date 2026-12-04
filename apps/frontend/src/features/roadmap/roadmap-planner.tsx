@@ -93,6 +93,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (previous !== null && previous !== key && !saving.current) void load();
  }, [evaluation.current?.evaluation?.freshness, evaluation.current?.evaluation?.processing]);
  const running = workspace?.operation?.status === 'pending' || workspace?.operation?.status === 'running';
+ const buildingWeek = ['queued', 'running'].includes(workspace?.planner.first_week?.status ?? '');
+ const [poll, setPoll] = useState({ failures: 0, tick: 0 });
  const settled = !busy && !running && !error && !unknown && !pending && !workspace?.operation?.retry_after;
  idle.current = settled;
  function persist(draft: PlannerConfig) {
@@ -125,19 +127,21 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   return () => { window.removeEventListener('pagehide', flush); flush(); };
  }, [token]);
  useEffect(() => {
-  if (!running && !(workspace?.operation?.retry_after && workspace.operation.retry_after > 0)) return;
+  if (!running && !buildingWeek && !(workspace?.operation?.retry_after && workspace.operation.retry_after > 0)) return;
   const timer = setTimeout(async () => {
-   const order = ++sequence.current;
+   const order = ++sequence.current; let failed = false;
    try {
     const progress = await roadmapApi<Pick<Workspace, 'version' | 'operation'>>('/progress', token);
     if (!mounted.current || order !== sequence.current || !latest.current) return;
     const current = latest.current;
-    if (!['pending', 'running'].includes(progress.operation?.status || '') && (progress.version !== current.version || progress.operation?.status !== current.operation?.status)) await load();
+    const settledNow = !['pending', 'running'].includes(progress.operation?.status || '');
+    if (settledNow && (buildingWeek || progress.version !== current.version || progress.operation?.status !== current.operation?.status || progress.operation?.id !== current.operation?.id)) await load();
     else receive({ ...current, version: progress.version, operation: progress.operation });
-   } catch (failure) { if (mounted.current && order === sequence.current) setError(explanation(failure)); }
-  }, 1500);
+   } catch { failed = true; }
+   finally { if (mounted.current) setPoll(previous => ({ failures: failed ? previous.failures + 1 : 0, tick: previous.tick + 1 })); }
+  }, Math.min(1500 * 2 ** poll.failures, 15000));
   return () => clearTimeout(timer);
- }, [workspace, running]);
+ }, [workspace, running, buildingWeek, poll]);
  const failedMessageId = workspace?.operation?.status === 'failed' && workspace.retry_request ? workspace.operation.id : null;
  useEffect(() => { if (failedMessageId) setHelperOpen(true); }, [failedMessageId]);
  useEffect(() => {
@@ -250,11 +254,10 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   backlogPlan: sessionIds => roadmapApi<BacklogPlan>('/planner/sessions/backlog-plan', token, sessionIds ? { session_ids: sessionIds } : {}).catch(() => null),
   recordOutcome: (milestone, demonstrated, note) => void change('/planner/milestones/outcome', { milestone_id: milestone.id, demonstrated, note: note || null }),
   reachCheckpoint: (milestone, key, reached) => void change('/planner/milestones/checkpoint', { milestone_id: milestone.id, checkpoint_key: key, reached }),
-  confirm: (gap, answer) => void change('/planner/confirmations', { gap_id: gap.id, answer }),
  };
 
  const failedOutline = workspace.operation?.status === 'failed' ? planner.retry_outline : null;
- const failedWeek = workspace.operation?.status === 'failed' ? planner.retry_week : null;
+ const failedWeek = workspace.operation?.status === 'failed' && planner.first_week?.status !== 'failed' ? planner.retry_week : null;
  const formConfig = settings.draft || settings.config;
  const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_candidate || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={() => void send()}
 
@@ -264,7 +267,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  return <section className="roadmap-adviser side-chat">
   <div className={`roadmap-workspace${helper ? ' helper-open' : ''}`}><div className="roadmap-main">
   {blocked && <Prerequisites issues={context.issues} />}
-  {!showRoadmap && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
+  {(!showRoadmap || buildingWeek) && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && !buildingWeek && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
    <div className="roadmap-heading-side">
     <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked || misaligned} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
     {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
@@ -296,35 +299,45 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    <Link className="btn" href="/cv">Complete review</Link>
   </section>}
   {activeView && (misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
-  <GenerationProgress active={starting || (running && stages.some(([key]) => key === workspace.operation?.stage))} submitted={running} stage={running ? workspace.operation?.stage : undefined} context={context} />
+  <GenerationProgress active={starting || buildingWeek || (running && outlineStages.some(([key]) => key === workspace.operation?.stage))} submitted={running || buildingWeek} stage={running ? workspace.operation?.stage : undefined} firstWeek={buildingWeek} reconnecting={poll.failures > 1} context={context} />
   {(failedOutline || failedWeek) && <div className="roadmap-notice" role="status"><p>{friendlyOperationError(workspace.operation?.error, 'Your roadmap could not be created. Your saved work is unchanged.')}</p><button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={() => retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', (failedOutline || failedWeek)!, workspace.operation?.error?.code === 'inputs_changed')}>Try again</button></div>}
-  <div id="plan-panel">
+  {!buildingWeek && <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
-   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={() => setConfiguring(true)} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} taskEditor={<TaskEditor tasks={(planner.active?.editable_tasks || []).filter((task): task is EditableRoadmapTask & typeof task => typeof task.title === 'string' && typeof task.instructions === 'string' && typeof task.completion_outcome === 'string' && typeof task.estimated_minutes === 'number' && Array.isArray(task.schedule) && !!task.status && task.milestone_key !== undefined)} milestones={planner.active!.milestones} frozen={frozen || misaligned} change={(path, data) => change(path, data)} />} />
+   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={() => setConfiguring(true)} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} taskEditor={<TaskEditor tasks={(planner.active?.editable_tasks || []).filter((task): task is EditableRoadmapTask & typeof task => typeof task.title === 'string' && typeof task.instructions === 'string' && typeof task.completion_outcome === 'string' && typeof task.estimated_minutes === 'number' && Array.isArray(task.schedule) && !!task.status && task.milestone_key !== undefined)} milestones={planner.active!.milestones} frozen={frozen || misaligned} change={(path, data) => change(path, data)} />} />
    : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel workspace={workspace} settings={settings} evaluation={evaluation} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => setConfiguring(false) : null} /></>}
 
-  </div>
+  </div>}
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}
   </div>{helper}</div>
  </section>;
 }
 
-const stages = [['assessing', 'Comparing your skills with your goal', 30], ['writing', 'Writing your weekly objectives', 50], ['scheduling', 'Scheduling your first week', 75], ['correcting', 'Fixing what the schedule check found', 88]] as const;
-export function generationProgress(stage?: string) {
- const index = stages.findIndex(([key]) => key === stage);
- if (index < 0) return { percent: 8, ceiling: stages[0][2], label: 'Starting', step: 0 };
- return { percent: stages[index][2], ceiling: stages[index + 1]?.[2] ?? 100, label: stages[index][1], step: index + 1 };
+export const outlineStages = [['checking', 'Checking your evaluation', 10], ['assessing', 'Assessing how to close each gap', 22], ['writing', 'Planning each week at a high level', 40], ['correcting', 'Fixing what the plan check found', 52]] as const;
+const weekStages = [['queued', 'Waiting to start week 1', 60], ['writing', 'Writing week 1’s tasks', 68], ['correcting', 'Fixing what the task check found', 80], ['scheduling', 'Scheduling week 1', 90]] as const;
+const steps = ['Checking your evaluation', 'Assessing how to close each gap', 'Planning each week at a high level', 'Building your first week’s tasks'] as const;
+/** Where generation is across both backend operations: the outline (steps 1–3, `correcting` stays on step 3) and the week agent's first week (step 4). */
+export function generationProgress(stage?: string, firstWeek = false) {
+ if (firstWeek) {
+  const index = Math.max(weekStages.findIndex(([key]) => key === stage), 0);
+  return { percent: weekStages[index][2], ceiling: weekStages[index + 1]?.[2] ?? 100, label: weekStages[index][1], step: 4 };
+ }
+ const index = outlineStages.findIndex(([key]) => key === stage);
+ if (index < 0) return { percent: 4, ceiling: outlineStages[0][2], label: 'Starting', step: 0 };
+ return { percent: outlineStages[index][2], ceiling: outlineStages[index + 1]?.[2] ?? weekStages[0][2], label: outlineStages[index][1], step: Math.min(index + 1, 3) };
 }
-function GenerationProgress({ active, submitted, stage, context }: { active: boolean; submitted: boolean; stage?: string; context?: Context }) {
+function GenerationProgress({ active, submitted, stage, firstWeek, reconnecting, context }: { active: boolean; submitted: boolean; stage?: string; firstWeek: boolean; reconnecting: boolean; context?: Context }) {
  const box = useRef<HTMLDivElement>(null);
  useEffect(() => { if (active) box.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [active]);
  if (!active) return null;
- const { percent, ceiling, step } = generationProgress(stage);
+ const { percent, ceiling, step, label } = generationProgress(stage, firstWeek);
  return <div ref={box}>{(context?.goal || context?.cv) && <section className="processing-using" aria-labelledby="using-h"><h2 id="using-h">What Pip is using</h2>
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}
   {context.cv?.name && <div className="processing-using-row"><h3>CV</h3><span className="processing-chip">{context.cv.name}</span></div>}
-  <p className="small">Your plan is locked during generation.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? 'Building your plan' : 'Starting: saving your settings'} percent={percent} ceiling={ceiling}
-  footer={<p>{submitted ? 'You can leave this page while Pip keeps working. Your roadmap will be here when it’s done.' : 'Once generation starts, you can leave this page while Pip keeps working.'}</p>}/></div>;
+  <p className="small">Your plan is locked during generation.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? label : 'Starting: saving your settings'} percent={percent} ceiling={ceiling}
+  footer={<>{reconnecting && <p>Reconnecting to check progress…</p>}<p>{submitted ? 'You can leave this page while Pip keeps working. Your roadmap will be here when it’s done.' : 'Once generation starts, you can leave this page while Pip keeps working.'}</p></>}>
+  <ol className="processing-steps" aria-label="Generation steps">{steps.map((name, index) => { const state = index + 1 < step ? 'done' : index + 1 === step ? 'now' : 'next';
+   return <li key={name} className={state} aria-current={state === 'now' ? 'step' : undefined}>{name}{state === 'now' && label !== name && <small>{label}</small>}<span className="visually-hidden">{state === 'done' ? ', done' : state === 'now' ? ', in progress' : ''}</span></li>; })}</ol>
+ </ProcessingCard></div>;
 }
 
 const requirements = [
