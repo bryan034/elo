@@ -307,18 +307,18 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
 const stages = [['assessing', 'Comparing your skills with your goal', 30], ['writing', 'Writing your weekly objectives', 50], ['scheduling', 'Scheduling your first week', 75], ['correcting', 'Fixing what the schedule check found', 88]] as const;
 export function generationProgress(stage?: string) {
  const index = stages.findIndex(([key]) => key === stage);
- if (index < 0) return { percent: 8, label: 'Starting', step: 0 };
- return { percent: stages[index][2], label: stages[index][1], step: index + 1 };
+ if (index < 0) return { percent: 8, ceiling: stages[0][2], label: 'Starting', step: 0 };
+ return { percent: stages[index][2], ceiling: stages[index + 1]?.[2] ?? 100, label: stages[index][1], step: index + 1 };
 }
 function GenerationProgress({ active, submitted, stage, context }: { active: boolean; submitted: boolean; stage?: string; context?: Context }) {
  const box = useRef<HTMLDivElement>(null);
  useEffect(() => { if (active) box.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [active]);
  if (!active) return null;
- const { percent, step } = generationProgress(stage);
+ const { percent, ceiling, step } = generationProgress(stage);
  return <div ref={box}>{(context?.goal || context?.cv) && <section className="processing-using" aria-labelledby="using-h"><h2 id="using-h">What Pip is using</h2>
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}
   {context.cv?.name && <div className="processing-using-row"><h3>CV</h3><span className="processing-chip">{context.cv.name}</span></div>}
-  <p className="small">Your plan is locked during generation.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? 'Building your plan' : 'Starting: saving your settings'} percent={percent}
+  <p className="small">Your plan is locked during generation.</p></section>}<ProcessingCard dark title="Generating your roadmap" progressLabel={step ? 'Building your plan' : 'Starting: saving your settings'} percent={percent} ceiling={ceiling}
   footer={<p>{submitted ? 'You can leave this page while Pip keeps working. Your roadmap will be here when it’s done.' : 'Once generation starts, you can leave this page while Pip keeps working.'}</p>}/></div>;
 }
 
