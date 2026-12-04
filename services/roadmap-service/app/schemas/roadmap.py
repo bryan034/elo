@@ -200,6 +200,43 @@ class RoutineRule(Contract):
         if len(set(self.weekdays))!=len(self.weekdays):raise ValueError('Choose each weekday once.')
         return self
 
+PlanText=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
+class PlanTask(Contract):
+    id:Key
+    title:Title
+    detail:PlanText|None=None
+    est_minutes:int=Field(strict=True,ge=15,le=600)
+class ClosingStep(Contract):
+    id:Key
+    title:Title
+    done_when:PlanText
+    diagnostic:bool=False
+    level_after:int|None=Field(default=None,strict=True,ge=1,le=10)
+    proves_example:str|None=Field(default=None,max_length=200)
+    tasks:list[PlanTask]=Field(min_length=1,max_length=8)
+class PlanLevel(Contract):
+    level:float|None=Field(default=None,ge=0,le=10)
+    summary:PlanText
+class ClosingPlan(Contract):
+    """Assessment's plan for closing one gap, copied into the roadmap when it is generated."""
+    ref:str=Field(min_length=1,max_length=200)
+    kind:Literal['job_skill','interview_preparation']
+    name:Title
+    canonical_skill_id:str|None=None
+    priority:int=Field(strict=True,ge=1,le=100)
+    baseline:PlanLevel
+    target:PlanLevel
+    steps:list[ClosingStep]=Field(min_length=1,max_length=6)
+    input_hash:str
+class BriefItem(Contract):
+    """One piece of a week's brief: part of a closing-plan step, sized to the week."""
+    id:Key
+    title:Title
+    plan_ref:str=Field(min_length=1,max_length=200)
+    step_id:Key
+    task_ids:list[Key]=Field(default_factory=list,max_length=8)
+    minutes:int=Field(strict=True,ge=0,le=10080)
+    done_when:PlanText
 class WeekObjective(Contract):
     """What one week of the roadmap is for. A projection until that week's tasks are generated and accepted."""
     week_start:date
@@ -208,6 +245,8 @@ class WeekObjective(Contract):
     estimated_minutes:int=Field(strict=True,ge=0,le=10080)
     milestone_key:Key
     gap_ids:list[Key]=Field(default_factory=list,max_length=8)
+    items:list[BriefItem]=Field(default_factory=list,max_length=10)
+    planner_notes:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None
 
 class OutlineDraft(Contract):
     summary:Text
@@ -428,6 +467,8 @@ class PlannedRoadmap(Contract):
     first_planning_week:str
     summary:str
     gaps:list[PlanGap]
+    closing_plans:list[ClosingPlan]=Field(default_factory=list)
+    roadmap_assessment_id:str|None=None
     milestones:list[PlanMilestone]
     assignments:list[PlanAssignment]
     editable_tasks:list[EditableTask]|None=None
@@ -535,6 +576,8 @@ class SavedOutline(SavedRecord):
     first_planning_week:str
     summary:str
     gaps:list[DraftGap]
+    closing_plans:list[ClosingPlan]=Field(default_factory=list)
+    roadmap_assessment_id:str|None=None
     milestones:list[PlanMilestone]
     weeks:list[SavedWeekObjective]=Field(default_factory=list)
     routine_rules:list[RoutineRule]
@@ -628,6 +671,14 @@ class WeekOverview(SavedWeekObjective):
     tasks_completed:int=0
     planned_minutes:int=0
 
+class FirstWeek(Contract):
+    """The week agent's progress on a new roadmap's first week. `failed` after two failed attempts."""
+    week_start:str|None
+    status:Literal['queued','running','planned','failed']
+    attempts:int=Field(default=0,ge=0)
+    outline_id:str
+    error:OperationError|None=None
+
 class PlannerView(Contract):
     goal_alignment:GoalAlignment
     refreshable_sessions:int=0
@@ -647,6 +698,7 @@ class PlannerView(Contract):
     month_blocks:list[SavedMonth]=Field(default_factory=list)
     weeks:list[WeekOverview]=Field(default_factory=list)
     week_planning:WeekPlanning|None=None
+    first_week:FirstWeek|None=None
     retry_outline:GeneratePlan|None=None
     retry_week:RetryWeek|None=None
     confirmations:dict[str,ConfirmationRecord]

@@ -3,7 +3,7 @@ from datetime import date
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints
 from .base import Contract, Mutation, Text
-from .roadmap import Key, WeekFeedback
+from .roadmap import BriefItem, Key, WeekFeedback
 from .tasks import Material, TaskTitle, Title
 
 class GenerateWeek(Mutation):
@@ -35,6 +35,7 @@ class WeekTask(Contract):
     duration_minutes:int=Field(strict=True,ge=5,le=1200)
     kind:Literal['study','diagnostic']='study'
     gap_id:Key|None=None
+    brief_item_id:Key|None=Field(default=None,description='The id of the brief item this task carries out, copied exactly.')
     skill_gains:list[SkillGain]=Field(default_factory=list,max_length=4,description='The skills a study task improves and by how much. Empty for a diagnostic.')
 
 class CarryDecision(Contract):
@@ -50,6 +51,8 @@ class ObjectiveChange(Contract):
     estimated_minutes:int=Field(strict=True,ge=0,le=10080)
     milestone_key:Key
     gap_ids:list[Key]=Field(default_factory=list,max_length=8)
+    items:list[BriefItem]=Field(default_factory=list,max_length=10)
+    planner_notes:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None
     reason:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
 
 class WeekDraft(Contract):

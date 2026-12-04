@@ -190,6 +190,9 @@ class EditableTask(Contract):
     self_rating:SelfRating|None=None
     backlog_moved_at:str|None=None
     week_start:str|None=Field(default=None,description='The planned week this generated task was written for.')
+    brief_item_id:str|None=Field(default=None,description='The weekly brief item this generated task carries out.')
+    plan_ref:str|None=Field(default=None,description='The closing plan this task works on.')
+    step_id:str|None=Field(default=None,description='The closing-plan step this task works on.')
     deferred_week:str|None=Field(default=None,description='Set when a week review left this unfinished task in the backlog; it is offered again next week.')
     label:str|None=Field(default=None,description='What the task is for: the project, problem set or topic it belongs to. Steps of one project share a label.')
     materials:list[str]=Field(default_factory=list,description='Named resources to use, such as a LeetCode problem number and title or a documentation section.')
