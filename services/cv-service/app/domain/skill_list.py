@@ -1,5 +1,6 @@
 """Merge CV skills, chat-built Skills Profile skills and manual capabilities into one list per skill identity."""
 from elo_shared.skill_groups import skill_groups, skill_subgroups
+from app.domain.attachments import for_cv
 from app.domain.names import normalized_name
 
 APPLICATION_ORDER = ['guided_application', 'independent_application', 'complex_application']
@@ -55,10 +56,10 @@ def chat_entries(profile):
             for entry in profile['entries'] for skill in entry['skills']]
 
 
-def declaration_entries(declarations):
+def declaration_entries(declarations, cv_id):
     if not declarations: return []
     result = []
-    for declaration in declarations['declarations']:
+    for declaration in for_cv(declarations['declarations'], cv_id):
         extra = [c['description'] for c in declaration.get('contributions') or [] if c['description'] != declaration['description']]
         result.append({'canonical_skill_id': declaration.get('canonical_skill_id'), 'name': declaration['name'], 'category': None,
             'level': None, 'application': None, 'proficiency': None, 'basis': 'declared', 'added_in_review': False, 'note': None,
@@ -95,8 +96,8 @@ def merge(entries):
     return list(merged.values())
 
 
-def skill_list(cv, profile, declarations, unavailable):
-    skills = merge([*cv_entries(cv), *chat_entries(profile), *declaration_entries(declarations)])
+def skill_list(cv, profile, declarations, unavailable, cv_id=None):
+    skills = merge([*cv_entries(cv), *chat_entries(profile), *declaration_entries(declarations, cv_id)])
     pairs = [(skill['name'], skill['category']) for skill in skills]
     for skill in skills: skill.pop('category')
     return {'cv_id': cv['id'] if cv else None, 'cv_version': cv['version'] if cv else None,
