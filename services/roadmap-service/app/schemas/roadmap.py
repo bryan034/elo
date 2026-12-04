@@ -123,6 +123,7 @@ class SettingsPatch(Contract):
     break_minutes_per_hour:int|None=None
     plan_day:int|None=None
     learning_focus:list[str]|None=None
+    learning_topics:list[str]|None=None
     learning_notes:str|None=None
 class ChatTurn(Contract):
     reply:Text

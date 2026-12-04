@@ -1,6 +1,7 @@
 import type { EvaluationStatus, GoalRequirementChange, NextStep, SkillLevel } from '@/lib/api/assessment';
 import type { EditableRoadmapTask } from './task-editor';
 import type { SkillExpectation } from '@/lib/api/career';
+import type { PlanField } from './plan-fields';
 type Practised = { assessed_score?: number | null; practice_points?: number; next_step?: NextStep | null };
 export type Operation = { id: string; status: 'pending' | 'running' | 'succeeded' | 'failed'; stage: string; error?: { detail: string; code: string } | null; retry_after?: number | null };
 export type OperationAccepted = { version: number; operation: Operation | null };
@@ -12,7 +13,7 @@ export type TaskDefinition = { id: string; title: string; instructions: string; 
 export type Task = TaskDefinition & { status: 'not_started' | 'in_progress' | 'completed'; removed?: boolean; definition_review_required?: boolean; completed_at?: string; provenance?: string };
 export type Plan = { id: string; assessment_id: string; assessment_hash: string; assessment: Assessment; preferences: Preferences; tasks: Task[]; exclusions: { requirement_ref: string; reason: string }[]; unaddressed_requirements?: string[]; schedule: { status: string; issues: string[]; allocations: { task_id: string; date: string; minutes: number; order: number }[]; remainders: Record<string, number>; milestones: { name: string; task_ids: string[]; status: string; target_date: string | null }[]; remaining_minutes?: number; allocated_minutes?: number; available_minutes?: number; cutoff_date?: string } };
 export type Context = { skill_levels?: SkillLevel[] | null; evaluation?: EvaluationStatus; availability?: 'available' | 'unavailable'; ready: boolean; issues: { source: string; message: string; href: string }[]; input_hash?: string; legacy_input_hash?: string | null; planning_hash?: string | null; research_coverage?: string; goal?: { role: string; company?: string; target_type: string; job_dates?: { kind: string; text: string; evidence: string; date: string | null }[] } | null; cv?: { name?: string; id: string } | null; model_available: boolean; planning_defaults: { application_date: string | null; weekly_hours: number | null; availability_periods: Preferences['reduced_periods'] } };
-export type MessageRequest = { expected_version: number; mutation_id: string; message: string; allow_partial_assessment: boolean };
+export type MessageRequest = { expected_version: number; mutation_id: string; message: string; allow_partial_assessment: boolean; empty_fields?: PlanField[] };
 export type Duration = { value: number; unit: 'weeks' | 'months' };
 export type StudyBlock = { day: number; start_time: string; duration_minutes: number; kind?: 'preferred' | 'backup' };
 export type LearningFocus = 'interview_practice' | 'portfolio_work' | 'hands_on_projects' | 'courses_and_reading' | 'certification' | 'networking';
