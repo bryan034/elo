@@ -11,7 +11,8 @@ STRICT_KEYWORDS = frozenset({'$ref', 'additionalProperties', 'anyOf', 'descripti
     'maxLength', 'maximum', 'minItems', 'minLength', 'minimum', 'pattern', 'required', 'type'})
 CONTEXTS = {
     'goal_summary': {'goal': {'reference': 'g1'}, 'categories': {'skills': {'reference': 'c1', 'findings': [{'reference': 'f1'}]}}},
-    'interview_prep': {'gaps': [{'round_number': 1, 'field': 'interview_questions'}]},
+    'interview_prep': {'gaps': [{'round_number': 1, 'field': 'interview_questions', 'needed': 3}], 'skills': [{'name': 'SQL'}],
+                       'responsibilities': [{'ref': 'd1', 'text': 'Build dashboards'}], 'similar_interviews': [{'id': 'f0000000000000001'}]},
     'role_summary': {'cards': [{'card_id': 'card-1', 'items': [{'ref': 'r1'}]}], 'missing': [{'card_id': 'card-2'}]},
     'role_brief': {'sources': [{'key': 'S1', 'title': 'Intern reviews', 'site': 'Glassdoor'}]},
     'interview_brief': {'sources': [{'key': 'S1', 'title': 'Interview questions', 'site': 'Glassdoor'}]},

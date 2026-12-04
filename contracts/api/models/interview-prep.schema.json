@@ -36,10 +36,19 @@
             "preparation_topics",
             "recruitment_stages",
             "application_timeline",
-            "difficulty"
+            "difficulty",
+            "round_duration",
+            "round_gap"
           ],
           "title": "Field",
           "type": "string"
+        },
+        "needed": {
+          "default": 1,
+          "maximum": 5,
+          "minimum": 1,
+          "title": "Needed",
+          "type": "integer"
         }
       },
       "required": [
@@ -71,7 +80,9 @@
             "preparation_topics",
             "recruitment_stages",
             "application_timeline",
-            "difficulty"
+            "difficulty",
+            "round_duration",
+            "round_gap"
           ],
           "title": "Field",
           "type": "string"
@@ -81,6 +92,59 @@
           "minLength": 3,
           "title": "Value",
           "type": "string"
+        },
+        "prep": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 3,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prep"
+        },
+        "basis": {
+          "anyOf": [
+            {
+              "enum": [
+                "jd_skill",
+                "jd_duty",
+                "similar_interview"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Basis"
+        },
+        "ref_label": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref Label"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Source Ids",
+          "type": "array"
         }
       },
       "required": [
@@ -122,7 +186,7 @@
       "items": {
         "$ref": "#/$defs/Gap"
       },
-      "maxItems": 24,
+      "maxItems": 48,
       "title": "Gaps",
       "type": "array"
     },
@@ -130,7 +194,7 @@
       "items": {
         "$ref": "#/$defs/Suggestion"
       },
-      "maxItems": 120,
+      "maxItems": 160,
       "title": "Items",
       "type": "array"
     }
