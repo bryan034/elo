@@ -249,8 +249,8 @@ class WeekObjective(Contract):
     planner_notes:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None
 
 class OutlineDraft(Contract):
+    """What the outline model writes. Gaps come from the closing plans, so the service adds them."""
     summary:Text
-    gaps:list[DraftGap]=Field(default_factory=list,max_length=40)
     milestones:list[DraftMilestone]=Field(default_factory=list,max_length=16)
     weeks:list[WeekObjective]=Field(default_factory=list,max_length=54)
     routine_rules:list[RoutineRule]=Field(default_factory=list,max_length=20)
@@ -263,9 +263,12 @@ class OutlineDraft(Contract):
         return self
     @model_validator(mode='after')
     def bounded_payload(self):
-        if len(json.dumps(self.model_dump(mode='json'),ensure_ascii=True,separators=(',',':')).encode())>48*1024:
+        if len(json.dumps(self.model_dump(mode='json'),ensure_ascii=True,separators=(',',':')).encode())>128*1024:
             raise ValueError('The outline is too large; shorten its details before saving.')
         return self
+class Outline(OutlineDraft):
+    """An outline with its gaps, as saved and edited."""
+    gaps:list[DraftGap]=Field(default_factory=list,max_length=40)
 
 class RunwayRequest(Contract):
     config:PlannerConfig
@@ -273,7 +276,7 @@ class SaveConfig(Mutation):
     config:PlannerConfig
 class GeneratePlan(Mutation):
     allow_partial_assessment:bool=Field(default=False,deprecated=True,description='Ignored. Saved evaluations are reused only when current; kept so saved retry requests stay readable.')
-    auto_accept:bool=Field(default=False,description='Activate the roadmap and first week in the generation operation, without a separate review.')
+    auto_accept:bool=Field(default=False,description='Activate a regenerated roadmap in the generation operation, without a separate review. A first roadmap is always activated.')
 class ConfirmEvidence(Mutation):
     expected_declarations_version:int=Field(ge=0)
     proposal_hash:str=Field(min_length=64,max_length=64)
@@ -300,10 +303,6 @@ class MilestoneOutcome(Mutation):
     milestone_id:str=Field(min_length=1,max_length=80)
     demonstrated:bool
     note:str|None=Field(default=None,max_length=2000)
-class ExperienceConfirmation(Mutation):
-    gap_id:str=Field(min_length=1,max_length=80)
-    answer:Literal['have_experience','some_experience','no_experience','not_sure']
-    note:str|None=Field(default=None,max_length=1000)
 
 class RunwayIssue(Contract):
     code:str
@@ -353,7 +352,7 @@ class OperationError(Contract):
     detail:str
     code:str
 class OperationView(Contract):
-    """Stages run preparing, assessing, writing, correcting, then complete or failed."""
+    """Generation stages run preparing, checking, assessing, writing, correcting, then complete or failed. Week stages run preparing, writing, correcting, scheduling, then complete or failed."""
     id:str
     status:Literal['pending','running','succeeded','failed']
     stage:str

@@ -25,8 +25,9 @@ def test_sample_route_starts_a_generation_that_activates_a_roadmap_with_a_planne
         operation = response.json()['operation']
         assert operation['status'] in ('pending', 'running')
         state = finish(client)
-        assert state['operation']['id'] == operation['id'] and state['operation']['status'] == 'succeeded'
+        assert state['operation']['status'] == 'succeeded'
         planner = state['planner']
+        assert planner['first_week']['status'] == 'planned' and state['operation']['id'] != operation['id']
         assert planner['active']
         assert planner['outline_active']['status'] == 'accepted'
         assert planner['active_sessions'] and planner['week_blocks'][0]['status'] == 'accepted'

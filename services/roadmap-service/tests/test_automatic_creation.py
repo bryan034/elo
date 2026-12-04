@@ -20,6 +20,7 @@ def test_create_publishes_first_week_and_history_without_accept_request_and_repl
         planner=state['planner'];active=planner['active']
         assert planner['outline_candidate'] is None and planner['week_candidate'] is None
         assert planner['outline_active']['status']=='accepted'
+        assert planner['first_week']=={'week_start':'2030-01-07','status':'planned','attempts':1,'outline_id':planner['outline_active']['id'],'error':None}
         assert len(active['editable_tasks'])==1 and len(planner['active_sessions'])==1
         assert len(planner['week_blocks'])==1 and planner['week_blocks'][0]['status']=='accepted'
         assert active['pace_baseline_id']==active['id']
@@ -31,20 +32,29 @@ def test_create_publishes_first_week_and_history_without_accept_request_and_repl
         assert reloaded['version']==state['version'] and reloaded['planner']['active']==active
         assert model.schemas==['OutlineDraft','WeekDraft']
 
-def test_failed_first_week_does_not_publish_empty_roadmap_and_can_retry():
-    model=Scripted([draft(),draft()],weeks=[Problem('Synthetic unavailable provider.',503,'model_provider'),week_draft([task('new','Write endpoint tests')])])
+def test_a_failed_first_week_is_retried_once_by_the_next_read():
+    model=Scripted([draft()],weeks=[Problem('Synthetic unavailable provider.',503,'model_provider'),week_draft([task('new','Write endpoint tests')])])
     with client_for(model) as client:
         state,_=create(client,configure(client))
-        assert state['operation']['status']=='failed'
-        assert state['planner']['active'] is None and state['planner']['outline_active'] is None
-        assert state['planner']['outline_candidate'] is None and state['planner']['week_candidate'] is None
-        assert state['planner']['retry_outline']['auto_accept'] is True
-        state,_=create(client,state)
         assert state['operation']['status']=='succeeded',state['operation']
+        assert state['planner']['first_week']['status']=='planned' and state['planner']['first_week']['attempts']==2
         assert state['planner']['active_sessions'][0]['title']=='Write endpoint tests'
 
+def test_two_failed_first_weeks_leave_the_roadmap_active_and_the_week_failed():
+    model=Scripted([draft()],weeks=[Problem('Synthetic unavailable provider.',503,'model_provider')]*2)
+    with client_for(model) as client:
+        state,_=create(client,configure(client))
+        assert state['operation']['status']=='failed' and state['operation']['error']['code']=='model_provider'
+        planner=state['planner']
+        assert planner['outline_active']['status']=='accepted' and planner['active']['editable_tasks']==[]
+        assert planner['first_week']['status']=='failed' and planner['first_week']['attempts']==2
+        assert planner['first_week']['error']=={'detail':'Synthetic unavailable provider.','code':'model_provider'}
+        assert read(client)['planner']['first_week']['status']=='failed' and model.schemas.count('WeekDraft')==2
+        assert planner['retry_week'] is None
+        assert (planner['week_planning']['action'],planner['week_planning']['week_start'])==('plan_this','2030-01-07')
+
 def test_failed_automatic_regeneration_preserves_saved_roadmap():
-    model=Scripted([draft(),draft()],weeks=[week_draft([task('old','Write original endpoint')]),Problem('Synthetic unavailable provider.',503,'model_provider')])
+    model=Scripted([draft(),Problem('Synthetic unavailable provider.',503,'model_provider')])
     with client_for(model) as client:
         state=accepted(client)
         before=copy.deepcopy(state['planner']['active'])
@@ -76,12 +86,11 @@ def test_checkpoints_never_save_an_automatic_creation_preview():
 
 def test_failed_automatic_creation_keeps_an_existing_outline_preview():
     from test_planner_flow import generate
-    model=Scripted([draft(),Problem('Synthetic unavailable provider.',503,'model_provider')])
+    model=Scripted([draft(),draft(),Problem('Synthetic unavailable provider.',503,'model_provider')])
     with client_for(model) as client:
-        state=generate(client,configure(client))
-        preview=state['planner']['outline_candidate'];week=state['planner']['week_candidate']
-        assert preview is not None and week is not None
+        state=generate(client,accepted(client))
+        preview=state['planner']['outline_candidate']
+        assert preview is not None
         state,_=create(client,state)
         assert state['operation']['status']=='failed'
         assert state['planner']['outline_candidate']==preview
-        assert state['planner']['week_candidate']==week

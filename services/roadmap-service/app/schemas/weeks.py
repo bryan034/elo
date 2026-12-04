@@ -3,7 +3,7 @@ from datetime import date
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints
 from .base import Contract, Mutation, Text
-from .roadmap import BriefItem, Key, WeekFeedback
+from .roadmap import BriefItem, ClosingStep, Key, PlanLevel, SavedWeekObjective, WeekFeedback
 from .tasks import Material, TaskTitle, Title
 
 class GenerateWeek(Mutation):
@@ -60,3 +60,41 @@ class WeekDraft(Contract):
     tasks:list[WeekTask]=Field(default_factory=list,max_length=40)
     carryover:list[CarryDecision]=Field(default_factory=list,max_length=60)
     objective_changes:list[ObjectiveChange]=Field(default_factory=list,max_length=52)
+
+class HandoffPlan(Contract):
+    """A closing plan cut down to the steps this week's brief works on."""
+    ref:str
+    kind:str
+    name:str
+    baseline:PlanLevel
+    target:PlanLevel
+    steps:list[ClosingStep]
+class StudyDay(Contract):
+    date:str
+    free_minutes:int
+class WeekHandoff(Contract):
+    """Everything the week agent sees: the brief, the plans it draws on, the time available and how last week went."""
+    week_start:str
+    start_date:str
+    end_exclusive:str
+    time_zone:str
+    goal:dict|None
+    brief:SavedWeekObjective|None
+    next_briefs:list[SavedWeekObjective]
+    closing_plans:list[HandoffPlan]
+    milestones:list[dict]
+    gaps:list[dict]
+    remaining_scope:dict[str,int]
+    target_minutes:int
+    new_task_minutes:int
+    carry_limit_minutes:int
+    session_minutes:int
+    availability:list[StudyDay]
+    routines:list[dict]
+    diagnostics_needed:list[str]
+    skills:list[str]
+    skill_levels:list[dict]
+    progress:dict
+    last_week:dict|None
+    feedback:dict|None
+    settings:dict

@@ -1,17 +1,7 @@
-"""Deterministic checks on an outline's milestones and gaps. Every problem found is returned for a bounded retry.
-
-A material unknown marked for a diagnostic is satisfied here by that intent; the first planned week must contain the diagnostic task.
-"""
+"""Deterministic checks on an outline's milestones and gaps. Every problem found is returned for a bounded retry."""
 
 def issue(code,message):
     return {'code':code,'message':message}
-
-def assessment_lookup(assessment):
-    outcomes={o['ref']:o for name in ('job_skill_gaps','interview_prep_gaps') for o in assessment[name]}
-    conditions={o['ref'] for o in assessment.get('constraints',[])}
-    satisfied={ref for group in assessment.get('groups',[]) if group.get('operator')=='any' and group.get('match_status')=='supported'
-        for ref in group.get('requirement_refs',[])}
-    return outcomes,conditions,satisfied
 
 def check_milestones(draft,capacity,completed,retained):
     errors=[];keys=[m.key for m in draft.milestones];lookup={m.key:m for m in draft.milestones}
@@ -56,41 +46,18 @@ def check_milestones(draft,capacity,completed,retained):
         errors.append(issue('milestone_capacity_exceeded',f'{names} need {effort} minutes between {first} and {last}, but only {available} usable minutes exist. Reduce scope or move work to beyond_deadline.'))
     return errors
 
-def check_gaps(draft,assessment,confirmations,instruction,authorized_exclusions=(),uncovered_requirements=()):
-    errors=[];outcomes,conditions,satisfied=assessment_lookup(assessment)
-    ids=[g.id for g in draft.gaps];known=set(ids)
+def check_gaps(draft,permitted,instruction,authorized_exclusions=(),uncovered_requirements=(),*,place_all=True):
+    """Gaps come from closing plans. The outline may name only those gaps and must place each one, unless the user excluded it."""
+    errors=[];ids=[g.id for g in draft.gaps];known=set(ids)
     for key in sorted({k for k in ids if ids.count(k)>1}):errors.append(issue('duplicate_gap',f"Gap id '{key}' is used more than once."))
     placed={g for m in draft.milestones for g in m.gap_ids}|{g for b in draft.beyond_deadline for g in b.gap_ids}
     for gap_id in sorted(placed-known):errors.append(issue('unknown_gap',f"Plan references unknown gap '{gap_id}'."))
     excluded=set()
     for exclusion in draft.exclusions:
-        if exclusion.requirement_ref not in outcomes:errors.append(issue('unknown_requirement',f"Exclusion references unknown requirement '{exclusion.requirement_ref}'."))
+        if exclusion.requirement_ref not in permitted:errors.append(issue('unknown_requirement',f"Exclusion references unknown requirement '{exclusion.requirement_ref}'."))
         elif (exclusion.requirement_ref,exclusion.quote) not in authorized_exclusions and (not instruction or exclusion.quote not in instruction):errors.append(issue('exclusion_without_quote',f"Excluding '{exclusion.requirement_ref}' needs an exact quote from the user's current message."))
         else:excluded.add(exclusion.requirement_ref)
     for gap in draft.gaps:
-        label=f"Gap '{gap.id}'";answer=(confirmations.get(gap.id) or {}).get('answer')
-        if gap.source=='stated':
-            if not gap.requirement_ref:errors.append(issue('requirement_label_mismatch',f'{label} is labelled stated but has no requirement reference.'))
-            elif gap.requirement_ref in conditions:errors.append(issue('constraint_as_gap',f'{label} is a non-learning condition, which study cannot resolve.'))
-            elif gap.requirement_ref not in outcomes:errors.append(issue('unknown_requirement',f"{label} references unknown requirement '{gap.requirement_ref}'."))
-            else:
-                outcome=outcomes[gap.requirement_ref]
-                shortfall=any(c.get('status')=='confirmed_shortfall' for c in outcome.get('components',[]))
-                if gap.requirement_ref in satisfied:errors.append(issue('supported_as_gap',f'{label} is covered by a supported alternative, so it is not a gap.'))
-                elif outcome.get('match_status')=='supported' and answer!='no_experience':errors.append(issue('supported_as_gap',f'{label} is already supported by evidence, so it is not a gap.'))
-                elif gap.status=='confirmed_gap' and not shortfall and answer!='no_experience':errors.append(issue('unknown_labelled_confirmed',f'{label} has no confirmed shortfall, so label it unknown.'))
-                elif gap.status=='unknown' and shortfall and answer not in ('have_experience','some_experience'):errors.append(issue('shortfall_labelled_unknown',f'{label} has a confirmed shortfall, so label it confirmed_gap.'))
-        else:
-            if gap.requirement_ref:errors.append(issue('requirement_label_mismatch',f'{label} is labelled inferred but cites a stated requirement.'))
-            if not (gap.inference_reason or '').strip():errors.append(issue('inference_unexplained',f'{label} is inferred and needs an inference_reason.'))
-            if gap.status=='confirmed_gap' and answer!='no_experience':errors.append(issue('unknown_labelled_confirmed',f'{label} is an inferred requirement, so label it unknown.'))
-        if gap.status=='confirmed_gap' and gap.id not in placed and gap.requirement_ref not in excluded:errors.append(issue('gap_not_placed',f'{label} is confirmed but is in no milestone or beyond_deadline entry.'))
-        if gap.status=='unknown' and gap.plan_impact=='material' and not answer:
-            if gap.resolution=='confirm_experience' and not (gap.confirmation_question or '').strip():errors.append(issue('unresolved_material_unknown',f'{label} needs a confirmation_question.'))
-            elif not gap.resolution:errors.append(issue('unresolved_material_unknown',f'{label} could change the plan, so it needs a diagnostic or a confirmation question.'))
-    by_ref={g.requirement_ref:g for g in draft.gaps if g.requirement_ref}
-    for ref in assessment.get('priorities',[]):
-        if ref in uncovered_requirements:continue
-        gap=by_ref.get(ref)
-        if ref not in excluded and (not gap or gap.id not in placed):errors.append(issue('priority_not_covered',f"Priority requirement '{ref}' must appear in a milestone or in beyond_deadline."))
+        if gap.id in placed or gap.requirement_ref in excluded or gap.requirement_ref in uncovered_requirements:continue
+        if place_all or gap.status=='confirmed_gap':errors.append(issue('gap_not_placed',f"Gap '{gap.id}' is in no milestone or beyond_deadline entry."))
     return errors

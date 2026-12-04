@@ -1,16 +1,17 @@
 """Outline checks: milestones, gaps and weekly objectives. Tasks are checked when a week is planned."""
 from datetime import date
-from planner_fixtures import NOW, assessment, draft, gap, milestone, settings
+from planner_fixtures import NOW, assessment, closing_plan, draft, gap, milestone, settings
 from app.planning.capacity import Capacity
-from app.planning.outlines import validate_outline
-from app.schemas.roadmap import OutlineDraft, PlannerConfig
+from app.planning.outlines import permitted_refs, validate_outline
+from app.schemas.roadmap import Outline, PlannerConfig
 
 def outline(**changes):
     value=draft(**changes);value.pop('assignments')
     return value
-def codes(output,*,config=None,completed=(),confirmations=None,instruction=None,source=None,require_weeks=False):
+def codes(output,*,config=None,completed=(),instruction=None,plans=(),require_weeks=False):
+    """Validation codes. Without plans the outline is checked as one saved before closing plans existed."""
     capacity=Capacity(PlannerConfig.model_validate(config or settings()),NOW,completed)
-    errors=validate_outline(OutlineDraft.model_validate(output),capacity,source or assessment(),confirmations or {},completed,instruction,require_weeks=require_weeks)
+    errors=validate_outline(Outline.model_validate(output),capacity,list(plans),permitted_refs({'assessment':assessment()},list(plans)),completed,instruction,require_weeks=require_weeks)
     return {e['code'] for e in errors}
 def objective(week='2030-01-07',**changes):
     return {'week_start':week,'objective':'Write and test one endpoint.','expected_outcome':'A passing endpoint test.','estimated_minutes':60,'milestone_key':'m1','gap_ids':['python'],**changes}
@@ -52,45 +53,35 @@ def test_milestone_effort_must_fit_capacity_through_its_window_alone_and_togethe
     assert 'milestone_capacity_exceeded' in codes(outline(milestones=shared))
     assert 'milestone_capacity_exceeded' in codes(outline(milestones=[milestone(projected_end='2030-01-13',estimated_minutes=90)]),config=settings(break_minutes_per_hour=10))
 
-def test_gap_labels_follow_the_assessment():
-    assert 'unknown_labelled_confirmed' in codes(outline(gaps=[gap(),gap('sql',name='SQL',requirement_ref='job:sql',status='confirmed_gap',plan_impact='minor')]))
-    assert 'shortfall_labelled_unknown' in codes(outline(gaps=[gap(status='unknown',plan_impact='minor')]))
-    assert 'supported_as_gap' in codes(outline(gaps=[gap(),gap('git',name='Git',requirement_ref='job:git',status='unknown',plan_impact='minor')]))
-    assert 'constraint_as_gap' in codes(outline(gaps=[gap(),gap('visa',name='Visa',requirement_ref='condition:visa',status='unknown',plan_impact='minor')]))
-    assert 'unknown_requirement' in codes(outline(gaps=[gap(),gap('x',requirement_ref='job:missing',status='unknown',plan_impact='minor')]))
+def test_an_outline_names_only_its_own_gaps_once():
+    assert 'unknown_gap' in codes(outline(milestones=[milestone(gap_ids=['python','sql'])]))
+    assert 'duplicate_gap' in codes(outline(gaps=[gap(),gap()]))
 
-def test_inferred_requirements_are_labelled_and_stay_unknown():
-    inferred=dict(name='Docker',requirement_ref=None,source='inferred',status='unknown',plan_impact='minor',inference_reason='Common for this role.')
-    assert codes(outline(gaps=[gap(),gap('docker',**inferred)]))==set()
-    assert 'inference_unexplained' in codes(outline(gaps=[gap(),gap('docker',**{**inferred,'inference_reason':None})]))
-    assert 'unknown_labelled_confirmed' in codes(outline(gaps=[gap(),gap('docker',**{**inferred,'status':'confirmed_gap'})]))
-    assert 'requirement_label_mismatch' in codes(outline(gaps=[gap(),gap('docker',**{**inferred,'requirement_ref':'job:python'})]))
+def test_every_planned_gap_is_placed_or_explicitly_excluded():
+    plans=[closing_plan()]
+    later={'title':'Python depth later','gap_ids':['python'],'reason':'After the target.','estimated_minutes':60}
+    assert 'gap_not_placed' in codes(outline(milestones=[milestone(gap_ids=[])]),plans=plans)
+    assert 'gap_not_placed' not in codes(outline(milestones=[milestone(gap_ids=[])],beyond_deadline=[later]),plans=plans)
+    excluded=outline(milestones=[milestone(gap_ids=[])],exclusions=[{'requirement_ref':'job:python','reason':'User choice.','quote':'Skip Python for now.'}])
+    assert 'exclusion_without_quote' in codes(excluded,plans=plans)
+    assert codes(excluded,plans=plans,instruction='Please skip it. Skip Python for now.')==set()
+    unknown=outline(exclusions=[{'requirement_ref':'job:sql','reason':'User choice.','quote':'Skip SQL.'}])
+    assert 'unknown_requirement' in codes(unknown,plans=plans,instruction='Skip SQL.')
 
-def test_material_unknown_needs_a_diagnostic_intent_or_a_confirmation_question():
-    unknown=dict(name='SQL',requirement_ref='job:sql',status='unknown',plan_impact='material')
-    assert 'unresolved_material_unknown' in codes(outline(gaps=[gap(),gap('sql',**unknown)]))
-    assert 'unresolved_material_unknown' in codes(outline(gaps=[gap(),gap('sql',**unknown,resolution='confirm_experience')]))
-    asked=gap('sql',**unknown,resolution='confirm_experience',confirmation_question='Have you written SQL joins for a project?')
-    assert codes(outline(gaps=[gap(),asked]))==set()
-    assert codes(outline(gaps=[gap(),gap('sql',**unknown,resolution='diagnostic')]))==set()
-    assert codes(outline(gaps=[gap(),gap('sql',**unknown)]),confirmations={'sql':{'answer':'not_sure'}})==set()
-
-def test_priorities_must_be_placed_or_explicitly_excluded():
-    assert 'priority_not_covered' in codes(outline(milestones=[milestone(gap_ids=[])]))
-    assert 'priority_not_covered' in codes(outline(gaps=[]))
-    excluded=outline(gaps=[],milestones=[milestone(gap_ids=[])],exclusions=[{'requirement_ref':'job:python','reason':'User choice.','quote':'Skip Python for now.'}])
-    assert 'exclusion_without_quote' in codes(excluded)
-    assert codes(excluded,instruction='Please skip it. Skip Python for now.')==set()
+def test_an_outline_saved_before_closing_plans_still_requires_only_confirmed_gaps_to_be_placed():
+    unknown=gap('sql',name='SQL',requirement_ref='job:sql',status='unknown',resolution='diagnostic')
+    assert codes(outline(gaps=[gap(),unknown]))==set()
+    assert 'gap_not_placed' in codes(outline(milestones=[milestone(gap_ids=[])]))
 
 def test_the_backend_derives_whether_the_outline_fits_the_runway():
     later={'title':'Advanced Python','gap_ids':['python'],'reason':'Exceeds the runway.','estimated_minutes':600}
-    claimed_fit=OutlineDraft.model_validate(outline(beyond_deadline=[later]))
+    claimed_fit=Outline.model_validate(outline(beyond_deadline=[later]))
     assert claimed_fit.deadline_outcome.fits_in_runway is False
     assert codes(outline(beyond_deadline=[later]))==set()
-    claimed_overflow=OutlineDraft.model_validate(outline(deadline_outcome={'summary':'All fits.','achievable_by_target':[],'fits_in_runway':False}))
+    claimed_overflow=Outline.model_validate(outline(deadline_outcome={'summary':'All fits.','achievable_by_target':[],'fits_in_runway':False}))
     assert claimed_overflow.deadline_outcome.fits_in_runway is True
     omitted=outline(deadline_outcome={'summary':'All fits.','achievable_by_target':[]})
-    assert OutlineDraft.model_validate(omitted).deadline_outcome.fits_in_runway is True
+    assert Outline.model_validate(omitted).deadline_outcome.fits_in_runway is True
 
 def test_a_milestone_with_completed_sessions_must_stay():
     session={'id':'done','milestone_key':'earlier','date':'2030-01-09','start_time':'19:00','duration_minutes':60,'status':'completed'}
