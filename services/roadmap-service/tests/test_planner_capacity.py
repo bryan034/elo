@@ -3,16 +3,10 @@ import pytest
 from pydantic import ValidationError
 from app.planning.capacity import Capacity, add_duration, matched_duration
 from app.schemas.roadmap import Duration, PlannerConfig
+from planner_fixtures import BLOCKS, NOW, settings
 
-NOW=datetime(2030,1,9,0,0,tzinfo=timezone.utc)
-BLOCKS=[{'day':0,'start_time':'19:00','duration_minutes':120,'kind':'preferred'},
-    {'day':2,'start_time':'19:00','duration_minutes':90,'kind':'preferred'},
-    {'day':5,'start_time':'10:00','duration_minutes':120,'kind':'preferred'},
-    {'day':5,'start_time':'11:00','duration_minutes':120,'kind':'preferred'},
-    {'day':6,'start_time':'09:00','duration_minutes':120,'kind':'backup'}]
 def config(**changes):
-    return PlannerConfig.model_validate({'start_date':'2030-01-09','target_date':'2030-01-27','time_zone':'Asia/Singapore','weekly_minutes':300,
-        'blocks':BLOCKS,'blackouts':[{'frequency':'once','start_date':'2030-01-12'}],'break_minutes_per_hour':0,**changes})
+    return PlannerConfig.model_validate(settings(**changes))
 
 def test_partial_week_blackout_overlap_and_cap_are_calculated_from_real_dates():
     report=Capacity(config(),NOW).report()
@@ -29,12 +23,13 @@ def test_retired_backup_blocks_are_dropped_unless_they_were_switched_on():
     assert Capacity(kept,NOW).report()['study']=={'preferred_minutes':810,'overflow_minutes':0,'usable_minutes':810}
 
 def test_extra_time_fills_only_what_study_blocks_cannot_and_respects_blackouts():
-    report=Capacity(config(),NOW).report()
+    report=Capacity(config(extra_time=True),NOW).report()
     assert [(w['preferred_minutes'],w['overflow_minutes'],w['usable_minutes']) for w in report['weeks']]==[(90,210,300),(300,0,300),(300,0,300)]
-    capacity=Capacity(config(),NOW)
+    capacity=Capacity(config(extra_time=True),NOW)
     assert capacity.days[date(2030,1,12)]=={'preferred':[],'overflow':[]}
     assert capacity.days[date(2030,1,10)]['overflow']==[(540,1380)]
-    timed=Capacity(config(blackouts=[{'frequency':'once','start_date':'2030-01-10','start_time':'12:00','end_time':'14:00'}]),NOW)
+    assert capacity.days[date(2030,1,14)]=={'preferred':[(1140,1260)],'overflow':[(540,1140),(1260,1380)]}
+    timed=Capacity(config(extra_time=True,blackouts=[{'frequency':'once','start_date':'2030-01-10','start_time':'12:00','end_time':'14:00'}]),NOW)
     assert timed.days[date(2030,1,10)]['overflow']==[(540,720),(840,1380)]
 
 def test_breaks_session_length_daily_limit_and_rest_days_reduce_what_a_week_can_hold():
@@ -83,8 +78,9 @@ def test_invalid_inputs_are_reported_as_generation_blockers():
     assert codes(start_date='2030-01-02')==['start_in_past']
     assert codes(target_date='2031-02-01')==['runway_too_long']
     assert codes(weekly_minutes=0)==['no_budget']
-    assert codes(blocks=[])==['no_blocks']
-    assert codes(blocks=[BLOCKS[-1]])==['no_blocks']
+    assert codes(blocks=[],extra_time=True)==['no_blocks']
+    assert codes(blocks=[BLOCKS[-1]],extra_time=True)==['no_blocks']
+    assert codes(blocks=[])==['no_blocks','no_usable_time']
     assert codes(blocks=[BLOCKS[2]],target_date='2030-01-13')==['no_usable_time']
 
 def test_start_defaults_to_today_and_duration_resolves_and_matches_the_target():
@@ -126,7 +122,7 @@ def test_monthly_blackout_repeats_on_the_day_and_clamps_to_short_months():
     assert usable({'frequency':'monthly','start_date':'2030-01-15'})==[0,120,120,120,120,120]
     assert usable({'frequency':'monthly','start_date':'2029-12-12'})==[120,120,120,120,0,120]
     assert usable({'frequency':'monthly','interval':3,'start_date':'2029-12-12'})==[120]*6
-    capacity=Capacity(config(start_date='2030-01-14',target_date='2030-03-05',blocks=[{**EVENING,'day':3}],blackouts=[{'frequency':'monthly','start_date':'2030-01-31'}]),NOW)
+    capacity=Capacity(config(extra_time=True,start_date='2030-01-14',target_date='2030-03-05',blocks=[{**EVENING,'day':3}],blackouts=[{'frequency':'monthly','start_date':'2030-01-31'}]),NOW)
     assert capacity.blackout_windows(date(2030,2,28))==[(0,1440)] and capacity.blackout_windows(date(2030,2,27))==[]
 
 def test_a_time_slot_removes_only_its_overlap_and_a_whole_day_removes_everything():
@@ -157,6 +153,7 @@ def test_blackout_rule_fields_are_range_checked():
     for bad in ({'frequency':'hourly'},{'interval':0},{'weekdays':[7]},{'start_time':'25:00','end_time':'26:00'}):
         with pytest.raises(ValidationError):config(blackouts=[{'frequency':'once','start_date':'2030-01-15',**bad}])
 
-@pytest.mark.parametrize('old',[{'buffer_percent':20},{'checkin_day':4},{'checkin_time':'18:00'},{'blackout_dates':['2030-01-12']}])
+@pytest.mark.parametrize('old',[{'buffer_percent':20},{'checkin_day':4},{'checkin_time':'18:00'},{'blackout_dates':['2030-01-12']},
+    {'allow_overflow':False},{'overflow_start':'09:00'},{'overflow_end':'23:00'}])
 def test_settings_cannot_hold_removed_fields(old):
     with pytest.raises(ValidationError):PlannerConfig.model_validate({'time_zone':'Asia/Singapore',**old})

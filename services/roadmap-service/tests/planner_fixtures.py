@@ -1,10 +1,13 @@
 """Synthetic scenario shared by the validator and flow tests. Wednesday 2030-01-09, 08:00 Singapore.
 
 BLOCKS keeps the retired `kind` field: the Sunday backup block is dropped on read. Breaks are off here.
+`settings()` blacks out the 09:00–23:00 extra time around its blocks, so the scenario plans in study blocks only;
+pass `extra_time=True` to leave that time open.
 """
 import copy
 from datetime import datetime, timezone
 from elo_shared.runtime import MemoryStore
+from app.planning.capacity import EXTRA_TIME, merge, subtract, to_clock, to_minute
 
 NOW=datetime(2030,1,9,0,0,tzinfo=timezone.utc)
 OWNER='11111111-1111-4111-8111-111111111111'
@@ -13,9 +16,20 @@ BLOCKS=[{'day':0,'start_time':'19:00','duration_minutes':120,'kind':'preferred'}
     {'day':5,'start_time':'10:00','duration_minutes':120,'kind':'preferred'},
     {'day':5,'start_time':'11:00','duration_minutes':120,'kind':'preferred'},
     {'day':6,'start_time':'09:00','duration_minutes':120,'kind':'backup'}]
-def settings(**changes):
-    return {'start_date':'2030-01-09','target_date':'2030-01-27','time_zone':'Asia/Singapore','weekly_minutes':300,'blocks':BLOCKS,
+def extra_time_blackouts(blocks,use_backup=False):
+    """Weekly blackouts covering the extra-time window outside these study blocks. Retired backup blocks leave no gap unless switched on."""
+    gaps={}
+    for day in range(7):
+        spans=merge([(to_minute(b['start_time']),to_minute(b['start_time'])+b['duration_minutes']) for b in blocks
+            if b['day']==day and (use_backup or b.get('kind','preferred')!='backup')])
+        for low,high in subtract([EXTRA_TIME],spans):gaps.setdefault((low,high),[]).append(day)
+    return [{'frequency':'weekly','start_date':'2029-01-01','weekdays':days,'start_time':to_clock(low),'end_time':to_clock(high)}
+        for (low,high),days in sorted(gaps.items())]
+def settings(extra_time=False,**changes):
+    config={'start_date':'2030-01-09','target_date':'2030-01-27','time_zone':'Asia/Singapore','weekly_minutes':300,'blocks':BLOCKS,
         'blackouts':[{'frequency':'once','start_date':'2030-01-12'}],'preferred_session_minutes':60,'break_minutes_per_hour':0,'learning_focus':['portfolio_work'],**changes}
+    if not extra_time:config['blackouts']=[*config['blackouts'],*extra_time_blackouts(config['blocks'],config.get('use_backup',False))]
+    return config
 def outcome(ref,status,shortfall=False):
     component={'dimension':'capability','status':'confirmed_shortfall' if shortfall else 'uncertain' if status!='supported' else 'supported','explanation':'Synthetic.','evidence_refs':[]}
     return {'ref':ref,'kind':'job_skill','name':ref.split(':')[1].title(),'match_status':status,'components':[component],'recommendation':None,'mapping_method':'canonical','mapping_reason':'Synthetic.'}
