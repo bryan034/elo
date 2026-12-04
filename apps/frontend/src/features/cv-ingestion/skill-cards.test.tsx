@@ -7,7 +7,7 @@ import {rateSkill, reevaluateSkill, skillChat, skillChatHistory, skillRatings, t
 
 vi.mock('@/lib/api/assessment', async original => ({...await original<typeof import('@/lib/api/assessment')>(), skillRatings: vi.fn(), rateSkill: vi.fn(), reevaluateSkill: vi.fn(), skillChat: vi.fn(), skillChatHistory: vi.fn()}));
 import type {CvDetail, CvSkill, ListedSkill, SkillEstimate, SkillList} from './types';
-import type {Assessment} from '@/features/roadmap/types';
+import type {Evaluation} from '@/features/roadmap/types';
 
 const skill = (name: string, category = 'unspecified', item = 'project-one'): CvSkill => ({skill_id: name.toLowerCase(), name, category, proficiency: null, experience_months: null, context: null, evidence: [], evidence_type: 'explicit', explicit: true, item_ids: [item],
  sources: [{item_id: item, evidence_type: 'explicit', explicit: true, support_uncertain: false, attribution: 'personal', assistance: 'assisted', proficiency: null, experience_months: null, evidence: [{id: 'evidence-one', excerpt: `Used ${name} on a synthetic project.`, location: 'Page 1'}]}]});
@@ -16,10 +16,10 @@ const groups = {Python: 'Technical coding', FastAPI: 'Technical coding', SQL: 'D
 const cv = (skills: CvSkill[], skill_estimates: SkillEstimate[] = []) => ({skills, skill_estimates, skill_groups: groups, items: [{id: 'project-one', kind: 'project', title: 'Reporting API'}]}) as unknown as CvDetail;
 
 import {cvApi} from '@/lib/api/cv';
-const outcome = (changes: Partial<Assessment['job_skill_gaps'][number]>) => ({ref: 'job:x', name: 'X', match_status: 'partial' as const, components: [], ...changes});
-const comparison = (job_skill_gaps: Assessment['job_skill_gaps']) => ({job_skill_gaps, evidence: {}} as unknown as Assessment);
-const judged = (skills: Partial<NonNullable<Assessment['skill_profile']>['skills'][number]>[]) => ({job_skill_gaps: [], evidence: {}, skill_profile: {status: 'evaluated', rubric_version: 'skill-profile-llm-v1',
- skills: skills.map(item => ({name: 'Python', canonical_skill_id: null, category: 'Technical coding', subcategory: null, relevance: 'high', competence_score: null, required_score: null, explanation: 'Synthetic explanation.', evidence_refs: [], requirement_refs: [], ...item}))}} as unknown as Assessment);
+const outcome = (changes: Partial<Evaluation['job_skill_gaps'][number]>) => ({ref: 'job:x', name: 'X', match_status: 'partial' as const, components: [], ...changes});
+const comparison = (job_skill_gaps: Evaluation['job_skill_gaps']) => ({job_skill_gaps, evidence: {}} as unknown as Evaluation);
+const judged = (skills: Partial<NonNullable<Evaluation['skill_profile']>['skills'][number]>[]) => ({job_skill_gaps: [], evidence: {}, skill_profile: {status: 'evaluated', rubric_version: 'skill-profile-llm-v1',
+ skills: skills.map(item => ({name: 'Python', canonical_skill_id: null, category: 'Technical coding', subcategory: null, relevance: 'high', competence_score: null, required_score: null, explanation: 'Synthetic explanation.', evidence_refs: [], requirement_refs: [], ...item}))}} as unknown as Evaluation);
 
 beforeEach(()=>{vi.mocked(skillRatings).mockResolvedValue({version:0,ratings:[]});vi.mocked(rateSkill).mockReset();vi.mocked(skillChatHistory).mockReset().mockResolvedValue({turns:[]});});
 const noComparison={current:null,context:null,result:null,matches:null,outcomes:null,error:'',busy:false,compare:vi.fn(),retry:vi.fn()} as unknown as Comparison;
@@ -37,7 +37,7 @@ const fromCv = (detail: CvDetail | null) => response((detail?.skills ?? []).map(
  return listed(skill.name, {canonical_skill_id: skill.canonical_skill_id, level: skill.skill_level, application,
   basis: skill.skill_level ? 'level' : application ? 'application' : 'none', note: detail?.review_summary?.skill_notes?.[skill.skill_id]});
 }), {...Object.fromEntries((detail?.skills ?? []).filter(skill => skill.category !== 'unspecified').map(skill => [skill.name, skill.category])), ...groups});
-const view=(detail:CvDetail|null,_profile:null=null,_declarations:null=null,assessment:Assessment|null=null,goal=ready(),skillLevels?:SkillLevel[])=>{
+const view=(detail:CvDetail|null,_profile:null=null,_declarations:null=null,assessment:Evaluation|null=null,goal=ready(),skillLevels?:SkillLevel[])=>{
  const data = fromCv(detail);
  return render(<SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} assessment={assessment} comparison={noComparison} skillLevels={skillLevels} goal={goal} goalRole="Product Manager"/>);
 };
@@ -211,7 +211,7 @@ it('keeps the evidence saved and says so when the skill cannot be re-judged yet'
 
 it('counts skills the evaluation linked to a goal skill or that are part of one, and shows missing smaller skills dotted',()=>{
  const goal=ready({skills:[{item_id:'py',name:'Python',priority:'required',learning_items:[{name:'pytest',reason:'Tests show reliable code.'},{name:'Type hints',reason:'Readable interfaces.'}]}]});
- const assessment={...comparison([outcome({ref:'job:py',name:'Python',profile_skills:[{name:'Pandas',competence_score:6,required_score:8}]})]),inputs:{goal_id:'g',goal_version:1,cv_id:null}} as Assessment;
+ const assessment={...comparison([outcome({ref:'job:py',name:'Python',profile_skills:[{name:'Pandas',competence_score:6,required_score:8}]})]),inputs:{goal_id:'g',goal_version:1,cv_id:null}} as Evaluation;
  view(cv([skill('Python'),skill('Pandas'),skill('pytest'),skill('Docker')]),null,null,assessment,goal);
  for(const name of ['Python','Pandas','pytest'])expect(chip(name)).toHaveClass('important');
  expect(screen.queryByRole('button',{name:/^Docker,/})).not.toBeInTheDocument();
@@ -276,7 +276,7 @@ it.each([
 
 it('uses the comparison’s per-skill judgement, falling back to requirement outcomes for skills it does not cover',()=>{
  const [python,sql]=skillCards(fromCv(cv([{...skill('Python'),canonical_skill_id:'python'},skill('SQL')])));
- const value={...judged([{name:'SQL',relevance:'medium',competence_score:5,required_score:7}]),job_skill_gaps:[outcome({canonical_skill_id:'python',relevance:'low',competence_score:4,required_score:6,score_status:'estimated'})]} as Assessment;
+ const value={...judged([{name:'SQL',relevance:'medium',competence_score:5,required_score:7}]),job_skill_gaps:[outcome({canonical_skill_id:'python',relevance:'low',competence_score:4,required_score:6,score_status:'estimated'})]} as Evaluation;
  expect(evaluatedSkill(sql,value)?.name).toBe('SQL');
  expect(skillStatus(sql,value)).toMatchObject({relevance:'medium',state:'score',score:5,need:7});
  expect(skillStatus(python,value)).toMatchObject({relevance:'low',state:'score',score:4,need:6});

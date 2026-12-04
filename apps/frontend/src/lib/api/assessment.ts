@@ -1,5 +1,5 @@
 import { browserRequest } from './browser-request';
-import type { Assessment, EvaluatedSkill } from '@/features/roadmap/types';
+import type { Evaluation, EvaluatedSkill } from '@/features/roadmap/types';
 const base = '/api/v1';
 const statuses = ['supported', 'partial', 'uncertain', 'confirmed_shortfall'] as const;
 export type SkillMatch = typeof statuses[number] | 'covered';
@@ -36,10 +36,10 @@ export async function assessmentApi<T>(path: string, token: string, body?: unkno
  }
  return value as T;
 }
-export function skillOutcomes(result: Assessment): Record<string, Assessment['job_skill_gaps'][number]> {
+export function skillOutcomes(result: Evaluation): Record<string, Evaluation['job_skill_gaps'][number]> {
  return Object.fromEntries(result.job_skill_gaps.map(item => [item.ref.slice(4), item]));
 }
-export function skillMatches(result: Assessment): Record<string, SkillMatch> {
+export function skillMatches(result: Evaluation): Record<string, SkillMatch> {
  const covered = new Set((result.groups ?? []).filter(group => group.operator === 'any' && group.match_status === 'supported').flatMap(group => group.requirement_refs));
  return Object.fromEntries(result.job_skill_gaps.map(item => [item.ref.slice(4), item.match_status !== 'supported' && covered.has(item.ref) ? 'covered' : item.match_status]));
 }

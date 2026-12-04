@@ -40,8 +40,8 @@ export function useCreepingPercent(floor: number, ceiling: number, running = tru
  return Math.round(Math.min(Math.max(shown, floor), cap));
 }
 
-export function ProcessingCard({ title, progressLabel, percent: floor, ceiling, dark = false, paused = false, footer }: {
- title: string; progressLabel: string; percent: number; ceiling: number; dark?: boolean; paused?: boolean; footer: ReactNode;
+export function ProcessingCard({ title, progressLabel, percent: floor, ceiling, dark = false, paused = false, footer, children }: {
+ title: string; progressLabel: string; percent: number; ceiling: number; dark?: boolean; paused?: boolean; footer: ReactNode; children?: ReactNode;
 }) {
  const percent = useCreepingPercent(floor, ceiling, !paused);
  const labelId = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-progress`;
@@ -51,6 +51,7 @@ export function ProcessingCard({ title, progressLabel, percent: floor, ceiling, 
    <div className="processing-progress-head"><p id={labelId}>{progressLabel}</p><p className="processing-percent">{percent}%<span> complete</span></p></div>
    <div className="processing-bar" role="progressbar" aria-labelledby={labelId} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={`${percent}% complete`}><i style={{ width: `${percent}%` }} /></div>
   </div>
+  {children}
   <PipWorking paused={paused} />
   <div className="processing-footer" role="status">{footer}</div>
  </section>;

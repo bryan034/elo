@@ -8,7 +8,7 @@ import { loadSample, resetWorkspace, switchAccountType, type AccountType, type R
 const PLAN_LABEL: Record<AccountType, string> = { free: 'Free', premium: 'Premium' };
 type PageReset = { name: string; prefixes: ResetPrefix[]; deletes: string; forget?: 'jobs' | 'career' };
 const PAGE_RESETS: { match: (path: string) => boolean; reset: PageReset }[] = [
-  { match: path => path === '/cv' || path.startsWith('/cv/'), reset: { name: 'Skills Profile', prefixes: ['cv', 'profile', 'assessments'], deletes: 'your CVs and uploaded files, manual skills, skill ratings and assessments' } },
+  { match: path => path === '/cv' || path.startsWith('/cv/'), reset: { name: 'Skills Profile', prefixes: ['cv', 'profile', 'assessments'], deletes: 'your CVs and uploaded files, manual skills, skill ratings and evaluations' } },
   { match: path => path === '/career-goal' || path.startsWith('/career-goal/'), reset: { name: 'Career goal', prefixes: ['career'], deletes: 'your career goal, its chats and research, and this browser’s pending goal extraction', forget: 'career' } },
   { match: path => path === '/roadmap' || path.startsWith('/roadmap/') || path === '/settings/roadmap', reset: { name: 'Roadmap', prefixes: ['roadmaps'], deletes: 'your roadmaps, study plan, progress and adviser chat' } },
   { match: path => path === '/jobs' || path.startsWith('/jobs/'), reset: { name: 'Jobs', prefixes: ['jobs'], deletes: 'your tracked applications and this browser’s remembered apply visits', forget: 'jobs' } },
@@ -67,7 +67,7 @@ export function DevTools() {
       {SAMPLES.map(item => <button key={item.stage} type="button" className="btn sm" disabled={step === 'loading'} onClick={() => void startSample(item)}>{step === 'loading' && sample === item.stage ? 'Loading…' : `Sample ${item.name}`}</button>)}
       <button type="button" className="btn ghost sm" disabled={step === 'loading'} onClick={() => { setStep('idle'); setError(''); }}>Cancel</button></>}
     {(step === 'confirm' || step === 'working') && <><span className="small">
-      <strong>Everything</strong> deletes your career goal, CVs, assessments, roadmaps, applications, manual skills and this browser’s pending drafts.
+      <strong>Everything</strong> deletes your career goal, CVs, evaluations, roadmaps, applications, manual skills and this browser’s pending drafts.
       {page && <> <strong>{page.name} only</strong> deletes {page.deletes}.</>} Your account, plan and profile stay.</span>
       <button type="button" className="btn sm" disabled={step === 'working'} onClick={() => run(null)}>{step === 'working' && target === 'all' ? 'Resetting…' : 'Yes, delete everything'}</button>
       {page && <button type="button" className="btn sm" disabled={step === 'working'} onClick={() => run(page)}>{step === 'working' && target === 'page' ? 'Resetting…' : `Reset ${page.name} only`}</button>}

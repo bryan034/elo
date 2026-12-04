@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { formatLevel, namesSkill, skillLevelOf } from '@/features/assessment/levels';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
 import type { Comparison } from '@/features/assessment/comparison';
-import type { Assessment, Requirement } from '@/features/roadmap/types';
+import type { Evaluation, Requirement } from '@/features/roadmap/types';
 import { linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { skillOutcomes, skillRatings, ratingKey, type NextStep, type SkillLevel, type SkillRatings } from '@/lib/api/assessment';
 import type { CurrentGoal, ReviewSkill } from '@/lib/api/career';
@@ -21,7 +21,7 @@ export const missingGoalSkills = (active: ReviewSkill[], outcomeOf: (item: Revie
   .filter((item, index, list) => list.findIndex(other => namesSkill([other], { name: item.name, canonicalId: item.canonical_skill_id })) === index);
 
 export function SkillsOverview({ token, skills, categories, assessment, comparison, skillLevels, goal, goalRole, onChanged }: {
- token?: string; skills: Skill[]; categories: Record<string, string>; assessment?: Assessment | null; comparison: Comparison; skillLevels?: SkillLevel[] | null;
+ token?: string; skills: Skill[]; categories: Record<string, string>; assessment?: Evaluation | null; comparison: Comparison; skillLevels?: SkillLevel[] | null;
  goal: Section<CurrentGoal>; goalRole?: string; onChanged?: () => void;
 }) {
  const [ratings, setRatings] = useState<SkillRatings | null>(null), [showAll, setShowAll] = useState(false), [talking, setTalking] = useState<string | null>(null);
