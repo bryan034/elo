@@ -147,6 +147,23 @@ it('chooses session and break lengths from presets or a custom value', async () 
  await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.break_minutes_per_hour).toBe(20));
 });
 
+it('clamps negative custom lengths to zero', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ const breaks = await screen.findByRole('radiogroup', { name: 'Break minutes each hour' });
+ fireEvent.click(within(breaks).getByRole('radio', { name: 'Custom' }));
+ const customBreak = within(breaks).getByRole('spinbutton', { name: 'Custom break minutes' });
+ fireEvent.change(customBreak, { target: { value: '-5' } });
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.break_minutes_per_hour).toBe(0));
+ expect(customBreak).toHaveValue(0);
+ expect(fireEvent.keyDown(customBreak, { key: '-' })).toBe(false);
+ const session = screen.getByRole('radiogroup', { name: 'Preferred session in minutes' });
+ fireEvent.click(within(session).getByRole('radio', { name: 'Custom' }));
+ const customSession = within(session).getByRole('spinbutton', { name: 'Custom session minutes' });
+ fireEvent.change(customSession, { target: { value: '-30' } });
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.preferred_session_minutes).toBe(0));
+ expect(customSession).toHaveValue(0);
+});
+
 it('opens a saved length that is not a preset as Custom', async () => {
  serve(workspace({ planner: planner({ config: config({ preferred_session_minutes: 50, break_minutes_per_hour: 7 }) }) })); render(<RoadmapPlanner />);
  const session = await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' });
