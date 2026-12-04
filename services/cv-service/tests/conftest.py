@@ -166,6 +166,10 @@ def ready(harness):
     return result
 
 
+def allow_parallel_analysis(app, monkeypatch):
+    monkeypatch.setattr(app.state.repository, 'has_processing', lambda *_args, **_kwargs: False)
+
+
 def mutation(version, **fields): return {'expected_version': version, 'mutation_id': str(uuid4()), **fields}
 
 

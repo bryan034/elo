@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from tests.conftest import docx, mutation, upload
+from tests.conftest import allow_parallel_analysis, docx, mutation, upload
 
 
 @pytest.mark.parametrize('plan', ['free', None, 'premium'])
@@ -15,6 +15,7 @@ def test_cv_upload_limits_preserve_first_upload_and_replays(harness, plan):
     assert first.status_code == 202, first.text
     cv = first.json()
     assert upload(client, mutation_id=key).json()['id'] == cv['id']
+    app.state.worker.run_once()
     second = upload(client, name='second.docx')
     if plan == 'premium':
         assert second.status_code == 202 and second.json()['id'] != cv['id']
@@ -47,9 +48,10 @@ def test_free_account_can_retry_failed_extraction_on_its_first_cv(harness):
     assert client.get('/api/v1/cv/' + cv_id).json()['status'] == 'ready'
 
 
-def test_concurrent_first_uploads_get_one_free_slot(harness):
-    client, _, _, _, profile = harness
+def test_concurrent_first_uploads_get_one_free_slot(harness, monkeypatch):
+    client, app, _, _, profile = harness
     profile.account_type = 'free'
+    allow_parallel_analysis(app, monkeypatch)
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(lambda _: upload(client), range(2)))
     assert sorted(response.status_code for response in responses) == [202, 429]
@@ -86,7 +88,7 @@ def test_a_cv_deleted_before_the_limit_still_counts(harness, repository):
 def test_free_upload_renews_at_midnight_in_singapore(harness, monkeypatch):
     from datetime import datetime, timezone
 
-    client, _, _, _, profile = harness
+    client, app, _, _, profile = harness
     profile.account_type = 'free'
     before = datetime(2030, 1, 31, 15, 59, 59, tzinfo=timezone.utc).timestamp()
     clock = [before]
@@ -98,6 +100,7 @@ def test_free_upload_renews_at_midnight_in_singapore(harness, monkeypatch):
     assert upload(client).status_code == 429
     clock[0] += 1
     assert upload(client).status_code == 202
+    app.state.worker.run_once()
     assert upload(client).status_code == 429
 
 

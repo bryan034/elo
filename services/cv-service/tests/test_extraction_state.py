@@ -458,10 +458,12 @@ def test_deleting_a_cv_erases_its_saved_state(harness):
 
 def test_recovery_scrubs_legacy_orphans_and_preserves_live_checkpoints(harness):
     client, app, *_ = harness
-    retained, removed = upload(client).json(), upload(client).json()
+    retained = upload(client).json()
+    app.state.worker.run_once()
+    removed = upload(client).json()
+    app.state.worker.run_once()
     repository = app.state.repository
     states = repository.extraction_states
-    app.state.worker.run_once()
     live = states.get(retained['id'])
     stale = states.get(removed['id'])
     assert live and stale

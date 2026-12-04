@@ -12,7 +12,7 @@ from app.domain.errors import Conflict
 from app.domain.service import CvService, now
 from app.domain.storage import CapacityError, CapacityUnavailable, UploadCapacity
 from app.repositories.files import FileStore
-from tests.conftest import docx, mutation, ready, upload, select
+from tests.conftest import allow_parallel_analysis, docx, mutation, ready, upload, select
 
 
 def limits(app, **values):
@@ -39,8 +39,9 @@ def reset_ledger(repository):
     else: ledger.document = None
 
 
-def test_parallel_storage_admission_is_bounded_per_owner(harness):
+def test_parallel_storage_admission_is_bounded_per_owner(harness, monkeypatch):
     _, app, *_ = harness
+    allow_parallel_analysis(app, monkeypatch)
     limits(app, max_saved_cvs_per_owner=3)
     other = CvService(app.state.repository, FileStore(app.state.settings.storage_path), app.state.settings)
     def attempt(index):
@@ -74,12 +75,14 @@ def test_expiry_releases_bytes_but_preserves_saved_record_limit(harness):
     limits(app, max_saved_cvs_per_owner=2, max_original_bytes_per_owner=len(docx()))
     first = upload(client)
     assert first.status_code == 202
+    app.state.worker.run_once()
     denied = upload(client)
     assert denied.status_code == 409 and denied.json()['code'] == 'cv_capacity_exceeded'
     expire(app.state.repository, 'owner-a', first.json()['id'])
     app.state.worker.cleanup()
     second = upload(client)
     assert second.status_code == 202
+    app.state.worker.run_once()
     expire(app.state.repository, 'owner-a', second.json()['id'])
     app.state.worker.cleanup()
     denied = upload(client)

@@ -287,3 +287,45 @@ it.each([false,true])('keeps the answer draft and any retry identity during repr
   expect(vi.mocked(cvApi.sendMessage).mock.calls[1][1]).toEqual(vi.mocked(cvApi.sendMessage).mock.calls[0][1]);
  }
 });
+
+describe('upload lock while a CV is analysed',()=>{
+ const active=()=>named('active-cv','Active.pdf');
+ const analysing=()=>({...named('analysing-cv','Analysing.pdf'),display_name:'Analysing CV',status:'processing' as const,created_at:'2000-01-01T00:00:00Z'});
+ it('disables every upload control and explains why while another CV is processing',async()=>{
+  vi.mocked(cvApi.list).mockResolvedValue({cvs:[active(),analysing()],selection:{cv_id:'active-cv',version:1}});
+  vi.mocked(cvApi.get).mockImplementation(async id=>id==='analysing-cv'?analysing():active());
+  renderWorkspace();
+  expect(await screen.findByText('Pip is analysing Analysing CV. You can upload another CV once it reaches review.')).toBeVisible();
+  expect(screen.getByLabelText('CV document')).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Analyse CV'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Upload new CV'})).toBeDisabled();
+  fireEvent.drop(document.querySelector('.skills-dropzone')!,{dataTransfer:{files:[new File(['synthetic'],'resume.pdf')]}});
+  expect(screen.queryByRole('heading',{name:'CV selected'})).toBeNull();
+  expect(cvApi.upload).not.toHaveBeenCalled();
+ });
+ it('re-enables upload once the analysed CV reaches review',async()=>{
+  let done=false;
+  vi.mocked(cvApi.list).mockImplementation(async()=>({cvs:[active(),{...analysing(),status:done?'ready' as const:'processing' as const}],selection:{cv_id:'active-cv',version:1}}));
+  vi.mocked(cvApi.get).mockImplementation(async id=>id==='analysing-cv'?{...analysing(),status:done?'ready' as const:'processing' as const}:active());
+  renderWorkspace();
+  await waitFor(()=>expect(screen.getByLabelText('CV document')).toBeDisabled());
+  done=true;
+  await waitFor(()=>expect(screen.getByLabelText('CV document')).toBeEnabled(),{timeout:6000});
+  expect(screen.queryByText(/Pip is analysing/)).toBeNull();
+  expect(screen.getByRole('button',{name:'Upload new CV'})).toBeEnabled();
+  fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});
+  expect(screen.getByRole('button',{name:'Analyse CV'})).toBeEnabled();
+ });
+ it('shows the server reason and refreshes saved CVs when an upload is rejected as conflicting',async()=>{
+  vi.mocked(cvApi.list).mockResolvedValue({cvs:[active()],selection:{cv_id:'active-cv',version:1}});
+  vi.mocked(cvApi.get).mockResolvedValue(active());
+  vi.mocked(cvApi.upload).mockRejectedValue(new CvApiError('Another CV is still being analysed. Upload again once it reaches review.',409));
+  renderWorkspace();
+  fireEvent.change(await screen.findByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});
+  const calls=vi.mocked(cvApi.list).mock.calls.length;
+  fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/^Another CV is still being analysed\. Upload again once it reaches review\.$/);
+  await waitFor(()=>expect(vi.mocked(cvApi.list).mock.calls.length).toBeGreaterThan(calls));
+  expect(screen.queryByRole('button',{name:'Retry upload'})).toBeNull();
+ });
+});

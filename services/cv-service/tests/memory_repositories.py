@@ -150,6 +150,12 @@ class MemoryCvRepository:
     def by_operation(self, owner, identifier):
         return next((doc for doc in self.list(owner) if doc['operation']['id'] == identifier), None)
 
+    def has_processing(self, owner, exclude_id=None):
+        with self.lock:
+            return any(doc['user_id'] == owner and not doc.get('deletion') and doc['_id'] != exclude_id
+                       and doc.get('operation', {}).get('status') in {'queued', 'processing'}
+                       for doc in self.documents.values())
+
     def list(self, owner):
         with self.lock:
             return sorted([deepcopy(doc) for doc in self.documents.values() if doc['user_id'] == owner and not doc.get('deletion')],
