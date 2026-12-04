@@ -67,13 +67,15 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
             item['priority_origin'] = 'user_declaration' if priority_changed else prior.get('priority_origin') if prior else 'generated_guidance' if judged else item['origin']
             if item['priority_origin'] == 'generated_guidance' and item['priority'] not in ('suggested', 'required' if kind == 'skills' else 'suggested'):
                 raise GoalError('AI planning importance can only mark a skill as suggested or important.', 422)
+            if kind == 'skills' and item['origin'] == 'generated_guidance' and item['priority'] == 'required' and item['priority_origin'] != 'generated_guidance':
+                raise GoalError('Guidance must be suggested and cannot claim employer evidence.', 422)
             item['correction'] = 'extracted' if extracted else old.get(item[key], {}).get('correction', 'user') if comparable == original else 'user'
     result=JDExtraction.model_validate(data)
     role_same=previous is not None and all(getattr(previous,key)==getattr(result,key) for key in ('role','seniority_level','employment_type'))
     for skill in result.skills:
         prior=old.get(skill.item_id)
         unchanged=role_same and prior and all(getattr(skill,key)==prior.get(key) for key in
-            ('name','evidence','context','origin','priority','required_proficiency','required_experience_months'))
+            ('name','evidence','context','origin','priority','priority_origin','required_proficiency','required_experience_months'))
         kept=prior.get('competence_target') if unchanged and not extracted else None
         skill.competence_target=kept or target_for(skill,goal=result)
     result=JDExtraction.model_validate(result.model_dump(mode='json'))

@@ -22,7 +22,7 @@ def validate_extraction(output, source_url):
     validate_skills(output.skills, extraction=True)
     output.job_url = source_url
     for skill in output.skills:
-        judged = skill.priority_origin == 'generated_guidance' or skill.origin == 'generated_guidance' and skill.priority == 'required'
+        judged = not skill.priority_evidence and (skill.priority_origin == 'generated_guidance' or skill.origin == 'generated_guidance' and skill.priority == 'required')
         skill.priority_origin = 'generated_guidance' if judged and skill.priority in ('required', 'preferred') else None
         if skill.priority_origin:
             skill.priority, skill.priority_evidence = 'required', None

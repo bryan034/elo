@@ -70,6 +70,12 @@ def test_too_few_important_skills_promotes_the_first_unrated_skills_as_judged():
         ('Tableau','suggested',None),('R','unspecified',None)]
 
 
+def test_judged_provenance_cannot_replace_stated_importance():
+    stated=skill('SQL','preferred',priority_evidence='SQL is preferred',priority_origin='generated_guidance')
+    result=extracted({**CONTEXT,'skills':[stated,*[{**SKILL,'name':n,'evidence':f'{n} required'} for n in ('Python','Excel','R')]]})
+    assert (result.skills[0].priority,result.skills[0].priority_evidence,result.skills[0].priority_origin)==('preferred','SQL is preferred',None)
+
+
 def test_judged_importance_never_downgrades_or_rewrites_stated_importance():
     stated=[{**SKILL,'name':name,'evidence':f'{name} required'} for name in ('SQL','Python','Excel')]
     result=extracted({**CONTEXT,'skills':[*stated,skill('R')]})

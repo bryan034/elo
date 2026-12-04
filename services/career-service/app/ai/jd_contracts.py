@@ -79,6 +79,8 @@ def apply_edits(edits: SkillEdits, existing: list[ReviewSkill]):
     lookup = {str(index): skill for index, skill in enumerate(existing)}
     if len(set(edits.keep)) != len(edits.keep) or any(key not in lookup for key in edits.keep):
         raise ValueError('Invalid retained skill reference.')
+    if any(skill.priority_origin or skill.origin == 'generated_guidance' and skill.priority != 'suggested' for skill in edits.add):
+        raise ValueError('Chat guidance can only suggest skills.')
     if any(skill.origin == 'employer' for skill in edits.add):
         raise ValueError('New chat skills cannot become employer facts.')
     return [*(lookup[key].model_copy(deep=True) for key in edits.keep),

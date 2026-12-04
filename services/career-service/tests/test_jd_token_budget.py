@@ -212,3 +212,11 @@ def test_json_fence_does_not_accept_duplicate_keys_or_trailing_prose():
     for content in ['```json\n{"role":"A","role":"B"}\n```','```json\n{}\n```\nUntrusted extra prose']:
         raw=json.dumps({'choices':[{'finish_reason':'stop','message':{'content':content}}]}).encode()
         with pytest.raises(AIError,match='invalid_output'):adapter._content(raw)
+
+
+@pytest.mark.parametrize('added',[{'priority':'required'},{'priority':'suggested','priority_origin':'generated_guidance'}])
+def test_chat_skill_proposals_cannot_mark_guidance_important(added):
+    from app.ai.jd_contracts import SkillEdits, apply_edits
+    edit=SkillEdits(keep=[],add=[{'name':'Python','category':'Technical','priority':'suggested','origin':'generated_guidance',**added}])
+    with pytest.raises(ValueError,match='only suggest'):
+        apply_edits(edit,[])
