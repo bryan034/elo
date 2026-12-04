@@ -29,12 +29,12 @@ def test_retired_backup_blocks_are_dropped_unless_they_were_switched_on():
     assert Capacity(kept,NOW).report()['study']=={'preferred_minutes':810,'overflow_minutes':0,'usable_minutes':810}
 
 def test_extra_time_fills_only_what_study_blocks_cannot_and_respects_blackouts():
-    report=Capacity(config(allow_overflow=True),NOW).report()
+    report=Capacity(config(),NOW).report()
     assert [(w['preferred_minutes'],w['overflow_minutes'],w['usable_minutes']) for w in report['weeks']]==[(90,210,300),(300,0,300),(300,0,300)]
-    capacity=Capacity(config(allow_overflow=True),NOW)
+    capacity=Capacity(config(),NOW)
     assert capacity.days[date(2030,1,12)]=={'preferred':[],'overflow':[]}
     assert capacity.days[date(2030,1,10)]['overflow']==[(540,1380)]
-    timed=Capacity(config(allow_overflow=True,blackouts=[{'frequency':'once','start_date':'2030-01-10','start_time':'12:00','end_time':'14:00'}]),NOW)
+    timed=Capacity(config(blackouts=[{'frequency':'once','start_date':'2030-01-10','start_time':'12:00','end_time':'14:00'}]),NOW)
     assert timed.days[date(2030,1,10)]['overflow']==[(540,720),(840,1380)]
 
 def test_breaks_session_length_daily_limit_and_rest_days_reduce_what_a_week_can_hold():

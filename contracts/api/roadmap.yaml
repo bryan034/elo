@@ -8442,23 +8442,6 @@
             "maxItems": 28,
             "title": "Blocks"
           },
-          "allow_overflow": {
-            "type": "boolean",
-            "title": "Allow Overflow",
-            "default": false
-          },
-          "overflow_start": {
-            "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-            "title": "Overflow Start",
-            "default": "09:00"
-          },
-          "overflow_end": {
-            "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-            "title": "Overflow End",
-            "default": "23:00"
-          },
           "blackouts": {
             "items": {
               "$ref": "#/components/schemas/BlackoutRule"
@@ -8695,23 +8678,6 @@
             "type": "array",
             "maxItems": 28,
             "title": "Blocks"
-          },
-          "allow_overflow": {
-            "type": "boolean",
-            "title": "Allow Overflow",
-            "default": false
-          },
-          "overflow_start": {
-            "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-            "title": "Overflow Start",
-            "default": "09:00"
-          },
-          "overflow_end": {
-            "type": "string",
-            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
-            "title": "Overflow End",
-            "default": "23:00"
           },
           "blackouts": {
             "items": {

@@ -486,7 +486,7 @@ def test_runway_is_shown_before_any_model_call_and_generation_is_gated():
     model=Scripted()
     with client_for(model) as client:
         state=read(client)
-        assert state['planner']['config']['allow_overflow'] is True
+        assert 'allow_overflow' not in state['planner']['config']
         assert state['planner']['config_saved'] is False and not state['planner']['runway']['can_generate']
         assert {i['code'] for i in state['planner']['runway']['issues']}>={'missing_target','no_budget'}
         response=client.post('/api/v1/roadmaps/planner/runway',headers=H,json={'config':settings()})

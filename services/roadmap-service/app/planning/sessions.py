@@ -141,7 +141,7 @@ def day_options(plan,capacity,day,minutes,skip=None):
             for begin in range(-(-low//STEP)*STEP,high-minutes+1,STEP) if placer.accepts(day,begin,minutes)]
     preferred=starts('preferred')
     if preferred:return {'rest_day':False,'kind':'study','starts':preferred}
-    around=starts('overflow') if capacity.config.allow_overflow else []
+    around=starts('overflow')
     if not study:return {'rest_day':True,'kind':'rest_day' if around else 'none','starts':around}
     later=[start for start in around if start>=study[-1][1]]
     return {'rest_day':False,'kind':'after_block' if around else 'none','starts':later or around}

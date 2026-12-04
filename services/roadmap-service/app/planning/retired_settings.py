@@ -1,5 +1,5 @@
 """Removes retired planner settings from saved records when the service starts. Safe to rerun."""
-RETIRED=('buffer_percent','checkin_day','checkin_time')
+RETIRED=('buffer_percent','checkin_day','checkin_time','allow_overflow','overflow_start','overflow_end')
 OLD_BLACKOUTS='blackout_dates'
 WORKSPACE_CONFIGS=('planner.config','planner.candidate.config','planner.active.config','planner.outline_candidate.config','planner.outline_active.config')
 PLAN_CONFIGS=('config',)

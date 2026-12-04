@@ -73,7 +73,7 @@ The model writes actionable titles under 12 whitespace-separated words (at most 
 Each generated task also has a required `label` naming what it is for (a project, problem set, course or topic; every step of one project shares the label) and up to eight `materials`: named resources such as LeetCode problems by number and title, book chapters or documentation sections, never URLs. A project named in the learning notes, topics, goal or objective is broken into ordered step tasks. Week validation rejects a task that mentions LeetCode without a problem number. Label and materials are stored on editable tasks and returned in previews, task reads and session views; older and user-created tasks have a null label and no materials.
 
 A week's new tasks must come within one short session or 10% of the week's target minutes, whichever is larger, after routines and carried work, or less after `too_much` workload feedback. Milestone estimates guide the content but do not cap a week: when a milestone's estimate runs out, the model adds work that deepens the same goal instead of leaving hours unused. The outline plans every week with usable time as a full study week, with no rest or contingency weeks. The backend
-places sessions within study blocks, then optional extra time (09:00–23:00 by default), giving each study day about an even share of the week's work in date order, so work is not packed into the first days of the week,
+places sessions within study blocks first and uses extra time (09:00–23:00, always available, never inside a blackout) only when the blocks cannot hold the week's target, giving each study day about an even share of the week's work in date order, so work is not packed into the first days of the week,
 respecting blackouts, timezone/DST, existing work, session limits, proportional breaks,
 daily limits, rest days, lead time and Profile reduced availability. Weekly hours are
 a target; previews explain partial-week, saved-work and capacity shortfalls. Breaks do
@@ -106,7 +106,7 @@ This module is the only source of runway numbers; the frontend displays its resu
 
 - The range is start date through target date, both inclusive. The target is the last study day. It must follow the start date, within one year.
 - Weeks use the configured start day (Monday by default) in the user's IANA time zone. Partial weeks use remaining schedulable time and explain any reduction from the weekly target.
-- A date is available only inside its blocks. Overlaps merge per date, so they count once, and preferred time takes precedence over extra time. Blackouts, time already passed today, local minutes skipped by daylight saving and completed sessions are removed. Repeated local hours count once.
+- A date is available inside its blocks and, after them, in the 09:00–23:00 extra-time window. Overlaps merge per date, so they count once, and preferred time takes precedence over extra time. Blackouts, time already passed today, local minutes skipped by daylight saving and completed sessions are removed. Repeated local hours count once.
 - A week's usable time is `min(cap - completed minutes, merged minutes)`. Preferred time, extra-time capacity and usable time are reported separately.
 - A duration resolves to a target date, with months clamped to the month's end. The target is authoritative for planning; a matching duration is reported so both controls stay synchronised.
 

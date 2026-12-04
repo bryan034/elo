@@ -64,7 +64,7 @@ def test_completed_work_is_subtracted_from_total_milestone_scope_and_never_repea
     assert any('repeats' in e for e in errors)
 
 def test_first_week_can_be_later_than_the_next_two_weeks():
-    config=CONFIG.model_copy(update={'blackouts':[], 'blocks':[], 'allow_overflow':True,
+    config=CONFIG.model_copy(update={'blackouts':[], 'blocks':[],
         'reduced_periods':[], 'start_date':date(2030,1,9)})
     config=PlannerConfig.model_validate({**config.model_dump(mode='json'),'blackouts':[{'frequency':'daily','start_date':'2030-01-09','end_date':'2030-01-20'}]})
     assert first_open_week({'active':None,'week_blocks':[]},outline_data(),config,NOW)==date(2030,1,21)
@@ -85,7 +85,7 @@ def test_anytime_work_participates_in_week_completion_and_unfinished_analytics()
     assert last_week_summary(plan,date(2030,1,14))['tasks_completed']==1
 
 def test_fixed_day_routines_cannot_bypass_lead_time_or_date_bounds():
-    config=CONFIG.model_copy(update={'allow_overflow':True,'lead_minutes':1440})
+    config=CONFIG.model_copy(update={'lead_minutes':1440})
     placer=Placer(config,NOW,[],date(2030,1,9),date(2030,1,11))
     assert placer.place(30,only=date(2030,1,9)) is None
     assert placer.place(30,only=date(2030,1,12)) is None
@@ -99,7 +99,7 @@ def test_work_splits_into_shorter_windows_instead_of_failing_placement():
 
 def test_runway_and_week_target_share_breaks_around_saved_commitments_and_rest_days():
     reserved=[{'date':'2030-01-14','start_time':'19:00','duration_minutes':60}]
-    config=CONFIG.model_copy(update={'allow_overflow':True,'rest_days_per_week':6,'weekly_minutes':120})
+    config=CONFIG.model_copy(update={'rest_days_per_week':6,'weekly_minutes':120})
     capacity=Capacity(config,NOW,reserved)
     row=next(w for w in capacity.weeks() if w['week_start']=='2030-01-14')
     target=week_target(config,NOW,reserved,START,END)
@@ -108,7 +108,7 @@ def test_runway_and_week_target_share_breaks_around_saved_commitments_and_rest_d
     assert placer.place(60)[0]['date']=='2030-01-14'
 
 def test_irregular_minute_targets_are_not_rounded_down_to_five_minutes():
-    config=CONFIG.model_copy(update={'allow_overflow':True,'weekly_minutes':99})
+    config=CONFIG.model_copy(update={'weekly_minutes':99})
     assert week_target(config,NOW,[],START,END)['target_minutes']==99
 
 def test_outline_routines_can_split_and_combined_break_conflicts_are_rejected():
@@ -116,9 +116,9 @@ def test_outline_routines_can_split_and_combined_break_conflicts_are_rejected():
     value=outline_data();value['weeks']=[]
     rule={'id':'routine','milestone_key':'m1','activity':'Practise endpoints','weekdays':[0], 'duration_minutes':80,'start_date':'2030-01-14','end_date':'2030-01-14'}
     value['routine_rules']=[rule]
-    config=CONFIG.model_copy(update={'blackouts':[],'blocks':[type(CONFIG.blocks[0])(day=0,start_time='10:00',duration_minutes=40),type(CONFIG.blocks[0])(day=0,start_time='11:00',duration_minutes=40)],'allow_overflow':True})
+    config=CONFIG.model_copy(update={'blackouts':[],'blocks':[type(CONFIG.blocks[0])(day=0,start_time='10:00',duration_minutes=40),type(CONFIG.blocks[0])(day=0,start_time='11:00',duration_minutes=40)]})
     assert 'routine_conflict' not in {e['code'] for e in validate_outline(OutlineDraft.model_validate(value),Capacity(config,NOW),assessment(),{})}
-    tight=config.model_copy(update={'allow_overflow':False,'blocks':[type(CONFIG.blocks[0])(day=0,start_time='10:00',duration_minutes=60)]})
+    tight=config.model_copy(update={'blocks':[type(CONFIG.blocks[0])(day=0,start_time='10:00',duration_minutes=60)]})
     value['routine_rules']=[{**rule,'id':str(i),'duration_minutes':30} for i in range(2)]
     assert 'routine_conflict' in {e['code'] for e in validate_outline(OutlineDraft.model_validate(value),Capacity(tight,NOW),assessment(),{})}
 
@@ -231,13 +231,13 @@ def test_splitting_preserves_notes_and_requires_the_remainder_before_dependants(
 
 def test_anytime_commitments_use_budget_without_fabricating_time_slots():
     from app.planning.placement import reservations
-    config=CONFIG.model_copy(update={'allow_overflow':True,'weekly_minutes':120})
+    config=CONFIG.model_copy(update={'weekly_minutes':120})
     saved={'editable_tasks':[saved_task(schedule=[],anytime_date='2030-01-14',estimated_minutes=90)]}
     target=week_target(config,NOW,reservations(saved),START,END)
     assert target['target_minutes']==30 and target['reasons'][0]['code']=='saved_work'
 
 def test_split_sessions_obey_the_configured_minimum_as_well_as_maximum():
-    config=CONFIG.model_copy(update={'preferred_session_minutes':30,'min_session_minutes':25,'allow_overflow':True})
+    config=CONFIG.model_copy(update={'preferred_session_minutes':30,'min_session_minutes':25})
     assert Placer(config,NOW,[],START,END).place(40) is None
     slots=Placer(config,NOW,[],START,END).place(55)
     assert sum(s['duration_minutes'] for s in slots)==55 and all(25<=s['duration_minutes']<=30 for s in slots)

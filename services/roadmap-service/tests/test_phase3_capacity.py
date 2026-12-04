@@ -4,8 +4,7 @@ from app.planning.capacity import Capacity,week_of
 
 def test_overflow_fills_capacity_and_never_uses_blackouts():
     config=PlannerConfig(start_date='2030-01-07',target_date='2030-01-13',weekly_minutes=600,
-        time_zone='UTC',allow_overflow=True,overflow_start='08:00',overflow_end='22:00',
-        blocks=[{'day':0,'start_time':'19:00','duration_minutes':60}],
+        time_zone='UTC',blocks=[{'day':0,'start_time':'19:00','duration_minutes':60}],
         blackouts=[{'frequency':'daily','start_date':'2030-01-07','start_time':'20:00','end_time':'21:00'}, {'frequency':'once','start_date':'2030-01-08'}])
     capacity=Capacity(config,datetime(2030,1,7,7,tzinfo=timezone.utc))
     report=capacity.report()

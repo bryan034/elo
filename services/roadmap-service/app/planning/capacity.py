@@ -10,6 +10,7 @@ from app.schemas.roadmap import Duration
 
 MAX_RUNWAY_DAYS=366
 STEP=5
+EXTRA_TIME=(9*60,23*60)
 
 def to_minute(text):
     hours,minutes=text.split(':')
@@ -95,7 +96,7 @@ class Capacity:
     """Eligible study time for one configuration, from now until the target date.
 
     Every path that places or checks a session reads its windows from here: study blocks
-    first, then the extra-time window when it is enabled. Blackouts, elapsed time, saved
+    first, then the 09:00–23:00 extra-time window around them. Blackouts, elapsed time, saved
     work and zero-hour reduced periods are already removed.
     """
     def __init__(self,config,now,completed=()):
@@ -150,7 +151,7 @@ class Capacity:
         if day==self.today:holes.append((0,self.now_minute))
         if self.closed(day):holes.append((0,1440))
         preferred=merge([span(b) for b in blocks])
-        overflow=subtract([(to_minute(self.config.overflow_start),to_minute(self.config.overflow_end))],preferred) if self.config.allow_overflow else []
+        overflow=subtract([EXTRA_TIME],preferred)
         return {'preferred':subtract(preferred,holes),'overflow':subtract(overflow,holes)}
     def eligible(self,day,overflow=True):
         """Free windows on one day as (start, end, kind), study blocks before extra time."""
@@ -211,7 +212,7 @@ class Capacity:
         elif self.start_date<self.today and not allow_past_start:add('start_in_past','Choose a start date of today or later.')
         else:dates_valid=True
         if not config.weekly_minutes:add('no_budget','Set a weekly study budget above zero.')
-        if not config.blocks and not config.allow_overflow:add('no_blocks','Add at least one recurring study block.')
+        if not config.blocks:add('no_blocks','Add at least one recurring study block.')
         for number,rule in enumerate(config.blackouts,1):
             problem=blackout_problem(rule)
             if problem:add('blackout_invalid',f'Blackout {number} {problem}.')
@@ -219,12 +220,12 @@ class Capacity:
         study={'preferred_minutes':sum(w['preferred_minutes'] for w in weeks),
             'overflow_minutes':sum(w['overflow_minutes'] for w in weeks),
             'usable_minutes':sum(w['usable_minutes'] for w in weeks)}
-        if dates_valid and config.weekly_minutes and (config.blocks or config.allow_overflow) and not study['usable_minutes']:
+        if dates_valid and config.weekly_minutes and not study['usable_minutes']:
             add('no_usable_time','No usable study time remains between these dates.')
         short=[w for w in weeks if not w['partial'] and w['usable_minutes']<w['weekly_cap']-w['completed_minutes']]
         if short and study['usable_minutes']:
             least=min(w['usable_minutes'] for w in short)
-            notices.append({'code':'windows_below_target','message':f"{len(short)} of your weeks can hold less than your weekly hours (as little as {least//60}h {least%60:02d}m) once session length, breaks and blocked-out times are counted. Add study time, allow extra time or lower your weekly hours."})
+            notices.append({'code':'windows_below_target','message':f"{len(short)} of your weeks can hold less than your weekly hours (as little as {least//60}h {least%60:02d}m) once session length, breaks and blocked-out times are counted. Add study time or lower your weekly hours."})
         if any(w['reduced'] for w in weeks):
             notices.append({'code':'reduced_periods','message':'Weeks that overlap a reduced-availability period in your Profile use its lower weekly hours.'})
         calendar=None

@@ -26,5 +26,5 @@ def week_target(config,now,reserved,start,end):
     if room<left:
         partial=start>week or end<week+timedelta(days=7)
         if partial:add('partial_week',f'Part of this week has passed or falls outside your roadmap, so {hours(room)} fits.')
-        else:add('limited_time',f'Your study times, session length, breaks and blocked-out times leave room for {hours(room)}. Add study time or allow extra time to reach {hours(left)}.')
+        else:add('limited_time',f'Your study times, session length, breaks and blocked-out times leave room for {hours(room)}. Add study time to reach {hours(left)}.')
     return {'weekly_minutes':agreed,'target_minutes':room,'shortfall_minutes':max(0,left-room),'reasons':reasons}
