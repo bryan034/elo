@@ -140,9 +140,9 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   beats as bullet points; a beat with no findings is labelled rather than filled. Findings without
   a round appear as sections only when no rounds are reported, as one **Interview process**
   section. A sticky **Sections** list mirrors the numbering. `story-vine.tsx` draws a decorative
-  (aria-hidden) vine whose tip follows the vertical position of the pointer as the reader moves
-  it or scrolls. With touch input or before any pointer movement, the tip follows the bottom of
-  the viewport.
+  (aria-hidden) vine that grows with scroll progress through the story, its tip staying near the
+  middle of the viewport, and reaches the end of the pole when the story's end scrolls into view
+  or the page reaches its bottom. It retracts when the reader scrolls up.
   With reduced motion, leaves appear at full size as the tip passes them. Display titles come from the API
   (`round_titles`, 1–3 words); missing topics appear under **Not found yet** once research settles.
 - Inferred findings carry an amber **Estimated** tag; findings where sources disagree carry

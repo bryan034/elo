@@ -8,6 +8,7 @@ const period = 108;
 const amplitude = 12;
 const taperLength = 26;
 const leafGrowthLength = 15;
+const readingLine = 0.55;
 
 const backRibbons = [
   {name: 'bark', left: -0.5, right: 0.5},
@@ -117,15 +118,21 @@ export function StoryVine({container}: {container: RefObject<HTMLElement | null>
     if (!element) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let frame: number | null = null;
-    let pointerY: number | null = null;
 
     const scheduleUpdate = () => {
       if (frame !== null) return;
       frame = window.requestAnimationFrame(() => {
         frame = null;
         const {top, height} = element.getBoundingClientRect();
-        const depth = Math.min(pointerY ?? window.innerHeight, window.innerHeight);
-        const length = Math.max(0, Math.min(height, depth - top));
+        const viewport = window.innerHeight;
+        const page = document.scrollingElement ?? document.documentElement;
+        const scrolled = page.scrollTop;
+        const remaining = Math.max(0, page.scrollHeight - scrolled - page.clientHeight);
+        // Grows from the reading line to the story's end over the scroll range that brings that end into view or reaches the page bottom.
+        const startTop = Math.min(viewport * readingLine, top + scrolled);
+        const endTop = Math.max(viewport - height, top - remaining);
+        const progress = endTop >= startTop ? 1 : Math.max(0, Math.min(1, (startTop - top) / (startTop - endTop)));
+        const length = height * progress;
         const reducedMotion = motion.matches;
         setDrawing(current => current.height === height && current.length === length && current.reducedMotion === reducedMotion
           ? current
@@ -133,16 +140,10 @@ export function StoryVine({container}: {container: RefObject<HTMLElement | null>
       });
     };
 
-    const followPointer = (event: PointerEvent) => {
-      pointerY = event.pointerType === 'touch' ? null : event.clientY;
-      scheduleUpdate();
-    };
-
     const observer = new ResizeObserver(scheduleUpdate);
     observer.observe(element);
     window.addEventListener('scroll', scheduleUpdate, {capture: true, passive: true});
     window.addEventListener('resize', scheduleUpdate);
-    window.addEventListener('pointermove', followPointer, {passive: true});
     motion.addEventListener('change', scheduleUpdate);
     scheduleUpdate();
 
@@ -150,7 +151,6 @@ export function StoryVine({container}: {container: RefObject<HTMLElement | null>
       observer.disconnect();
       window.removeEventListener('scroll', scheduleUpdate, true);
       window.removeEventListener('resize', scheduleUpdate);
-      window.removeEventListener('pointermove', followPointer);
       motion.removeEventListener('change', scheduleUpdate);
       if (frame !== null) window.cancelAnimationFrame(frame);
     };
