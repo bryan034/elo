@@ -6,7 +6,7 @@ import pytest
 from app.conversation.interview import build_context, reconcile_memory, validate_decision
 from app.domain.capabilities import effective_items, validate_extraction, evidence_requiring_semantic_check
 from app.schemas.interview import InterviewTurn
-from tests.conftest import ready, mutation
+from tests.conftest import ready, mutation, stored_when
 from tests.test_conversation_security import PREFIX, send, settled
 from tests.interview_fixture import InterviewProvider
 
@@ -1709,8 +1709,8 @@ def test_skip_remaining_topics_completes_the_review_with_gaps(harness):
     assert chat['interview']['reviewed_items'] == chat['interview']['total_items'] == 2
     assert chat['active_question'] is None
     assert chat['messages'][-1]['text'].startswith('Skipped the remaining topics.')
-    document = app.state.conversations.cv.get('owner-a', cv['id'])
-    assert document['profile_reviewed_effective_version'] == document['effective_version']
+    document = stored_when(app, cv, lambda d: d.get('profile_reviewed_effective_version') == d['effective_version'])
+    assert document.get('profile_reviewed_effective_version') == document['effective_version']
 
 
 def test_a_skipped_topic_can_be_reviewed_again(harness):

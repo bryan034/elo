@@ -1,6 +1,7 @@
 from copy import deepcopy
 from io import BytesIO
 import os
+import time
 from uuid import uuid4
 from xml.sax.saxutils import escape
 from zipfile import ZipFile, ZipInfo
@@ -17,6 +18,15 @@ from tests.memory_repositories import MemoryCvRepository
 TEXT = ['Education: Example University, Computing',
         'Project A: Team built a Python and SQL application.',
         'Independent SQL queries for a personal dataset.']
+
+
+def stored_when(app, cv, ready):
+    deadline = time.monotonic() + 5
+    while True:
+        stored = app.state.conversations.cv.get('owner-a', cv['id'])
+        if ready(stored) or time.monotonic() > deadline:
+            return stored
+        time.sleep(.01)
 
 
 def docx(paragraphs=TEXT):
