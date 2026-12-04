@@ -26,6 +26,7 @@ from app.conversation.interview_memory import (build_context, reconcile_memory, 
     topic_question_count, topic_discussed, topic_ids, enough_context, ownership_established, question_options, durable_review_questions, migrate_snapshot, MAX_TOPIC_QUESTIONS, MAX_TARGET_ATTEMPTS)
 from app.conversation.presentation import review_reply, safe_side_answer, unverified_notice
 from app.conversation.interview_policy import validate_decision, DecisionRejected
+from app.conversation.interview_salvage import normalize_interview_turn
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +251,7 @@ class InterviewHarness:
                         result, metadata = await self.call(app, account, identifier, route['id'], token,
                             {'task': 'cv_interview_interpret', 'message': route['_text'], 'message_id': route.get('_message_id'),
                              'schema_retry': bool(attempt), 'validation_feedback': feedback, **context})
-                        result = InterviewTurn.model_validate(result)
+                        result = InterviewTurn.model_validate(normalize_interview_turn(result, conversation, route, questions))
                     except ValidationError as exc:
                         rejection = schema_rejection(exc)
                     else:
