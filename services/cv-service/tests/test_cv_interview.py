@@ -92,6 +92,24 @@ def test_correction_saves_evidence_and_asks_the_next_question_in_the_same_turn(h
     assert any(question['answer'] == text for question in detail['clarifications'])
 
 
+def test_clarification_and_field_correction_in_one_answer_both_save(harness):
+    client, _, *_ = harness
+    cv, chat, provider = start(harness)
+    active = chat['active_question']
+    def clarify_and_correct(context):
+        result = evaluate(context)
+        result.update(intent='change', actions=[*result['actions'], {'kind': 'correct', 'item_id': active['item_id'],
+            'excerpt': context['message'], 'fields': {'start_date': '2023-01'}}])
+        return result
+    provider.evaluation = clarify_and_correct
+    chat = send(client, chat, 'I built the Python API with guidance, starting in January 2023.')
+    actions = chat['messages'][-1]['actions']
+    assert {a['kind']: a['status'] for a in actions if a['kind'] in {'clarify', 'correct'}} == {'clarify': 'saved', 'correct': 'saved'}, actions
+    assert chat['active_question']['id'] != active['id']
+    item = next(i for i in client.get('/api/v1/cv/' + cv['id']).json()['items'] if i['id'] == active['item_id'])
+    assert item['start_date'] == '2023-01'
+
+
 def test_side_question_preserves_active_question_and_user_stop_pauses_without_claiming_completion(harness):
     client, app, *_ = harness
     cv, chat, provider = start(harness)
