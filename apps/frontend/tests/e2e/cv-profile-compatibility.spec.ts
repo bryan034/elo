@@ -1,4 +1,4 @@
-import { openCvReviewTools, mockEmptyConversation } from '../fixtures/cv-ui';
+import { openCvUploadPanel, mockEmptyConversation } from '../fixtures/cv-ui';
 import { test, expect, type Page } from '@playwright/test';
 import { policy, savedCv, emptyDeclarations, clarificationState, confirmedTarget } from '../fixtures/cv';
 
@@ -61,26 +61,16 @@ async function visibility(page: Page, state: 'visible' | 'hidden') {
 }
 
 async function enterDrafts(page: Page) {
-  await page.goto('/cv');await openCvReviewTools(page);
+  await page.goto('/cv');await openCvUploadPanel(page);
   await page.locator('.cv-pick').getByRole('button',{name:'Review CV',exact:true}).click();
   await page.getByRole('textbox', { name: 'Message Pip', exact: true }).fill('Unsaved chat: I also cleaned the reporting data.');
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button',{name:'Save and review later',exact:true}).click();
-  await expect(page.getByRole('textbox', { name: 'Your explanation' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Edit or remove Team dashboard' }).click();
-  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('Unsaved correction: I prepared the data.');
-  await page.getByRole('textbox', { name: 'Your explanation' }).fill('Unsaved explanation: I wrote the Python cleanup script.');
-  await page.getByLabel('Capability name', { exact: true }).fill('Public speaking');
-  await page.getByLabel('Capability description', { exact: true }).fill('Unsaved capability: I presented our results.');
   await page.getByLabel('CV document', { exact: true }).setInputFiles({ name: 'draft-cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from('Synthetic unsent upload; boundary APIs are mocked.') });
 }
 
 async function expectDrafts(page: Page) {
-  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('Unsaved correction: I prepared the data.');
-  await expect(page.getByRole('textbox', { name: 'Your explanation' })).toHaveValue('Unsaved explanation: I wrote the Python cleanup script.');
   await expect(page.locator('textarea[id^="cv-chat-input-"]')).toHaveValue('Unsaved chat: I also cleaned the reporting data.');
-  await expect(page.getByLabel('Capability name', { exact: true })).toHaveValue('Public speaking');
-  await expect(page.getByLabel('Capability description', { exact: true })).toHaveValue('Unsaved capability: I presented our results.');
   expect(await page.getByLabel('CV document', { exact: true }).evaluate((input: HTMLInputElement) => input.files?.[0]?.name)).toBe('draft-cv.pdf');
   await expect(page.getByRole('button', { name: 'Analyse CV', exact: true })).toBeEnabled();
 }
@@ -89,7 +79,7 @@ test('C-series drafts survive tab changes and connection recovery with no idle t
   const session = await workspace(page);
   await page.clock.install();
   await enterDrafts(page);
-  await page.getByRole('textbox', { name: 'Your explanation' }).focus();
+  await page.getByRole('button', { name: 'Analyse CV', exact: true }).focus();
   const originalChecks = session.checks();
   await visibility(page, 'hidden');
   await page.clock.fastForward(6 * 60_000);
@@ -101,7 +91,7 @@ test('C-series drafts survive tab changes and connection recovery with no idle t
   await visibility(page, 'visible');
   await expect(page.getByRole('heading', { name: 'Checking your session' })).toBeVisible();
   await expect(page.locator('.cv-workspace')).toHaveCount(1);
-  await expect(page.getByRole('textbox', { name: 'Your explanation' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Analyse CV', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Career Goal', exact: true })).toHaveCount(0);
   expect(await page.locator('.cv-workspace').evaluate(element => Boolean(element.closest('[inert]')))).toBe(true);
   expect(session.writes).toEqual([]);
@@ -112,7 +102,7 @@ test('C-series drafts survive tab changes and connection recovery with no idle t
   session.status(200);
   await page.getByRole('button', { name: 'Retry session', exact: true }).click();
   await expectDrafts(page);
-  await expect(page.getByRole('textbox', { name: 'Your explanation' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Analyse CV', exact: true })).toBeFocused();
   await page.clock.fastForward(6 * 60_000);
   await expectDrafts(page);
   await expect(page.getByRole('heading', { name: 'Connection interrupted' })).toHaveCount(0);

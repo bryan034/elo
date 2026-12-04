@@ -83,14 +83,11 @@ Confirmed-target checks cover structured draft review, explicit confirmation and
 selection, reloaded targets, source excerpt validation, request identity and stale
 responses. CV tests distinguish absent context from dependency failure and an empty
 prepared question set, preserve drafts, and keep target-irrelevant pending prompts
-hidden while retaining answers/skips. `integration/clarification-flow.spec.ts` uses
-real Career/CV/Profile/Mongo/gateway services plus the labelled synthetic CV model
-fixture. It exercises project/work explanations, unknown skill answers, skips,
-voluntary return, reload, target switching and owner isolation.
+hidden while retaining answers/skips.
 
 Profile compatibility checks exercise delayed editor initialization and shared
-session recovery. The C-series browser fixture keeps an unsaved correction,
-clarification answer, chat message, manual capability and selected file through hide/show,
+session recovery. The C-series browser fixture keeps an unsaved chat message and
+selected file through hide/show,
 temporary validation failure/retry and simulated back/forward-cache restoration.
 It verifies masking, keyboard focus, expiry/account-change cleanup and more than
 five minutes without an inactivity lock. These fixtures simulate lifecycle events;
@@ -98,27 +95,20 @@ they do not establish browser-specific native cache eligibility.
 
 The full-stack compatibility journey covers Student, National Service, Employed
 and both Unemployed branches. It creates verified synthetic accounts, uploads a CV,
-adds a manual capability, then edits Profile and reloads to check saved selection
-and declarations. Backend checks use the existing Profile completion and version
+then edits Profile and reloads to check saved selection and declarations. Backend checks use the existing Profile completion and version
 contracts with real disposable MongoDB; model responses remain synthetic.
 
 Interpretation-completion checks distinguish raw answer saves, validated claims,
 partial/unanswerable resolution and recoverable provider failure. They cover
-explicit new personal skills, partial dates, qualification conditions, manual-link
-repair and replacement reconciliation. The shared
-`integration/completion-workflow.ts` journey is used by
-`integration/c-series-completion.spec.ts` and the local workflow recording. It
-asserts the target-bound input contract through the real services without creating
-an assessment or claiming live model accuracy. The synthetic fixture accepts only
-its labelled test model and fixed fixture answers.
+explicit new personal skills, partial dates and qualification conditions. The
+synthetic fixture accepts only its labelled test model and fixed fixture answers.
 
 Conversational CV checks reuse these saved-record behaviors through the new
 `CV files` and `Your CV summary` disclosures. Boundary session tests also preserve
 an unsent chat message through connection recovery and clear it on account change.
 The additive `integration/cv-chat.spec.ts` suite exercises saved chat history,
 read-only side questions and hypotheticals, additional source facts, selective
-correction with Save/Cancel, reload/resume, unknown skips, manual-only declarations,
-ambiguous source choices, stale proposals, duplicate message identities, invalid
+correction with Save/Cancel, reload/resume, unknown skips, ambiguous source choices, stale proposals, duplicate message identities, invalid
 model source references, and partial failure followed by action-specific retry.
 
 `integration/chat-workflow.ts` is shared by the main chat journey and its local

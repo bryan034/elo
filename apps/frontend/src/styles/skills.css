@@ -132,8 +132,6 @@
 .cv-quota-upgrade{padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .cv-quota-upgrade:disabled{cursor:progress;opacity:.7}
 .cv-quota .cv-error{margin:8px 0 0}
-.skills-first-chat{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding:16px 0 0}
-.skills-first-chat p{margin:0;max-width:46ch;color:var(--slate)}
 .skills-first-side{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px}
 .skills-first-side h2{margin:0 0 16px;font-size:18px;font-weight:600}
 .skills-next-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:18px}

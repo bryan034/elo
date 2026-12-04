@@ -1,4 +1,4 @@
-import {openCvReviewTools} from '../fixtures/cv-ui';
+import {openCvUploadPanel} from '../fixtures/cv-ui';
 import {expect, type Locator, type Page} from '@playwright/test';
 import {readFileSync} from 'node:fs';
 import path from 'node:path';
@@ -123,10 +123,8 @@ export async function chatWorkflow(page: Page, scenario: Awaited<ReturnType<type
   await chapter('10. Add an omitted capability', 'A manual Figma statement is saved only after Save capability. Profile owns the declaration; it is not presented as text extracted from the CV.', chat);
 
   await chat.getByRole('button', {name: 'Save and review later', exact: true}).click();
-  await openCvReviewTools(page);
-  await expect(page.getByRole('region', {name: 'Potential skills', exact: true})).toContainText('3 months');
-  await expect(page.getByRole('heading', {name: 'Figma', exact: true})).toBeVisible();
-  await chapter('11. Inspect the evidence whenever you need it', 'The summary retains the saved contributions, sources, original evidence and detailed review tools. It does not calculate readiness or create an assessment.', page.getByRole('region', {name: 'Potential skills', exact: true}));
+  await openCvUploadPanel(page);
+  await chapter('11. Inspect the evidence whenever you need it', 'The summary retains the saved contributions and sources. It does not calculate readiness or create an assessment.', page.getByRole('heading', {name: 'Skills Profile', exact: true}));
   const storage = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
   expect(storage).not.toContain(chatAnswer); expect(storage).not.toContain(manualMessage);
   await page.getByRole('button', {name: /^(Continue review|Start review|Refine)$/}).first().click();

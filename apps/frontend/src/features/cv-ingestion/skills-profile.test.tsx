@@ -22,30 +22,17 @@ beforeEach(()=>{window.history.replaceState(null,'','/cv');
  vi.mocked(cvApi.sendMessage).mockResolvedValue({...chat,revision:2,active_question:{id:'work',item_id:'work',title:'Work and internships',question:'Tell me about a work or internship experience.'}});
 });
 
-it('starts with an upload-first screen and a chat alternative without opening chat',async()=>{
+it('starts with an upload-first screen without a chat alternative',async()=>{
  render(<ResumePreview/>);
  expect(await screen.findByRole('heading',{name:'Upload your CV'})).toBeVisible();
  expect(screen.getByLabelText('CV document')).toBeEnabled();
- expect(screen.getByRole('button',{name:'Add skills by chat'})).toBeEnabled();
+ expect(screen.queryByRole('button',{name:'Add skills by chat'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Review details and corrections'})).not.toBeInTheDocument();
  expect(screen.getByRole('heading',{name:'What happens next'})).toBeVisible();
  expect(screen.getByText(/Until you add a CV, Pip can’t generate a roadmap/)).toBeVisible();
  expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
  expect(cvApi.openConversation).not.toHaveBeenCalled();
  expect(cvApi.sendMessage).not.toHaveBeenCalled();
-});
-
-it('opens manual intake explicitly and preserves the unsent draft when returning to the summary',async()=>{
- render(<ResumePreview/>);fireEvent.click(await screen.findByRole('button',{name:'Add skills by chat'}));
- const input=await screen.findByRole('textbox',{name:'Message Pip'});
- await waitFor(()=>expect(input).toBeEnabled());
- expect(cvApi.openConversation).toHaveBeenCalledWith(expect.objectContaining({cv_id:null,purpose:'skills_profile'}),'synthetic-token',expect.any(AbortSignal));
- await waitFor(()=>expect(cvApi.sendMessage).toHaveBeenCalledWith('chat',expect.objectContaining({command:'review'}),'synthetic-token',expect.any(AbortSignal)));
- fireEvent.change(input,{target:{value:'A contribution I have not sent yet.'}});
- fireEvent.click(screen.getByRole('button',{name:'Back to Skills Profile'}));
- expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole('button',{name:'Add skills by chat'}));
- expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('A contribution I have not sent yet.');
- expect(cvApi.openConversation).toHaveBeenCalledTimes(1);
 });
 
 it('accepts a dropped CV and starts guided review automatically',async()=>{
@@ -87,19 +74,6 @@ it('saves a reviewed manual draft from the summary and retains retry identity on
  await screen.findByText('Saved profile');
  expect(vi.mocked(cvApi.saveSkillsProfile).mock.calls[0][0]).toEqual(vi.mocked(cvApi.saveSkillsProfile).mock.calls[1][0]);
  expect(cvApi.openConversation).not.toHaveBeenCalled();
-});
-
-it('withholds final saving while a conversation update needs attention',async()=>{
- vi.mocked(cvApi.skillsProfile).mockResolvedValue({...empty,version:1,status:'draft'});
- const failed={id:'failed-turn',kind:'route' as const,status:'failed' as const,title:'Check answer',summary:'Retry this saved answer.',changes:[],choices:[]};
- vi.mocked(cvApi.openConversation).mockResolvedValue({...chat,purpose:'skills_profile',messages:[{id:'message',sequence:1,role:'assistant',text:'Your answer needs attention.',created_at:'2026-11-02T00:00:00Z',actions:[failed]}]});
- render(<ResumePreview/>);
- fireEvent.click(await screen.findByRole('button',{name:/Continue building your profile/}));
- await screen.findByRole('button',{name:'Try again'});
- fireEvent.click(screen.getByRole('button',{name:'Back to Skills Profile'}));
- expect(screen.getByRole('button',{name:'Save profile'})).toBeDisabled();
- expect(screen.getByText(/Finish or cancel the pending conversation updates/)).toBeVisible();
- expect(cvApi.saveSkillsProfile).not.toHaveBeenCalled();
 });
 
 

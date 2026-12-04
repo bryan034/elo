@@ -1,4 +1,4 @@
-import { expectActiveCv, openCvReviewTools } from '../fixtures/cv-ui';
+import { expectActiveCv, openCvUploadPanel } from '../fixtures/cv-ui';
 import { test, expect } from '@playwright/test';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,7 +14,7 @@ const cases = [
 ];
 
 for (const scenario of cases) {
-  test(`C-series upload and declarations work with ${scenario.name} Profile data`, async ({ page }) => {
+  test(`C-series upload works with ${scenario.name} Profile data`, async ({ page }) => {
     test.setTimeout(120_000);
     const account = await createLocalAccount(page, `Synthetic ${scenario.name} CV owner`);
     const initial = await (await account.get('/api/v1/profile')).json();
@@ -23,11 +23,7 @@ for (const scenario of cases) {
     const background = await (await account.get('/api/v1/profile')).json();
     expect(background.onboarding_complete).toBe(true);
 
-    await page.goto('/cv');await openCvReviewTools(page);
-    await page.getByLabel('Capability name', { exact: true }).fill('Public speaking');
-    await page.getByLabel('Capability description', { exact: true }).fill('I presented a synthetic group project.');
-    await page.getByRole('button', { name: 'Add capability', exact: true }).click();
-    await expect(page.getByRole('region', {name: 'Manual capabilities', exact: true}).getByText('I presented a synthetic group project.', { exact: true })).toBeVisible();
+    await page.goto('/cv');await openCvUploadPanel(page);
     expect(await (await account.get('/api/v1/profile')).json()).toEqual(background);
 
     await delay(30_100);
@@ -41,11 +37,10 @@ for (const scenario of cases) {
       cvId = result.cvs[0]?.id ?? '';
       return result.cvs[0]?.status;
     }, { timeout: 30_000 }).toBe('ready');
-    await openCvReviewTools(page);
+    await openCvUploadPanel(page);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expectActiveCv(page, cvId);
     await expect(page.getByLabel('Selected CV', { exact: true })).toHaveText('Active CV: synthetic-cv.docx');
-    await expect(page.getByText(`Source Profile version ${background.version}`, { exact: false })).toBeVisible();
     const saved = await (await account.get(`/api/v1/cv/${cvId}`)).json();
     const declarations = await (await account.get('/api/v1/profile/capabilities')).json();
     expect(saved.profile_version).toBe(background.version);
@@ -55,10 +50,9 @@ for (const scenario of cases) {
     const current = await edited.json();
     expect(current.version).toBeGreaterThan(background.version);
     expect(current.onboarding_complete).toBe(true);
-    await page.reload();await openCvReviewTools(page);
+    await page.reload();await openCvUploadPanel(page);
     await expectActiveCv(page, cvId);
     await expect(page.getByLabel('Selected CV', { exact: true })).toHaveText('Active CV: synthetic-cv.docx');
-    await expect(page.getByRole('region', {name: 'Manual capabilities', exact: true}).getByText('I presented a synthetic group project.', { exact: true })).toBeVisible();
     expect(await (await account.get('/api/v1/profile/capabilities')).json()).toEqual(declarations);
   });
 }

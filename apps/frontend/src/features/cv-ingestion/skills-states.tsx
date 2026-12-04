@@ -124,7 +124,7 @@ export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}
  </section>;
 }
 
-export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingCv, pending, upload, chat}: {cv: CvDetail; topics: InterviewTopic[] | null; goalRole?: string; review: () => void; saveCv: () => void; savingCv: boolean; pending: boolean; upload: () => void; chat: () => void}) {
+export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingCv, pending, upload}: {cv: CvDetail; topics: InterviewTopic[] | null; goalRole?: string; review: () => void; saveCv: () => void; savingCv: boolean; pending: boolean; upload: () => void}) {
  const covered = coveredTopic;
  const list = topics ?? [];
  const done = list.filter(topic => covered(topic.status)).length;
@@ -158,7 +158,6 @@ export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingC
    </div>}
    <div className="skills-unfinished-foot">
     <button type="button" className="btn ghost sm" onClick={upload}>Upload new CV</button>
-    <button type="button" className="btn ghost sm" onClick={chat}>Add skills by chat</button>
     <button type="button" className="btn ghost sm" disabled={savingCv || pending} onClick={saveCv}>{savingCv ? 'Saving…' : 'Use my CV as written'}</button>
    </div>
   </section>
