@@ -14,7 +14,7 @@ export function stepProgress(steps: StepState[], next?: StepState[]) {
  return { percent: stepPercent(steps), ceiling: next ? stepPercent(next) : 100 };
 }
 
-/** Shows a stage's percent, then adds 2% each second while running, stopping just below the next stage's threshold. */
+/** Shows a stage's percent, then adds one percentage point every 1500 ms while running, stopping just below the next stage's threshold. */
 export function useCreepingPercent(floor: number, ceiling: number, running = true) {
  const [shown, setShown] = useState(floor);
  const [reducedMotion, setReducedMotion] = useState(false);
@@ -34,7 +34,7 @@ export function useCreepingPercent(floor: number, ceiling: number, running = tru
  }, [floor]);
  useEffect(() => {
   if (!running || reducedMotion) return;
-  const timer = window.setInterval(() => setShown(previous => Math.min(Math.max(previous, floor) + 2, cap)), 1000);
+  const timer = window.setInterval(() => setShown(previous => Math.min(Math.max(previous, floor) + 1, cap)), 1500);
   return () => window.clearInterval(timer);
  }, [floor, cap, running, reducedMotion]);
  return Math.round(Math.min(Math.max(shown, floor), cap));
