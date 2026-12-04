@@ -119,7 +119,7 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 
 ## Conventions
 
-- Backend: FastAPI + Pydantic schemas; repositories wrap Mongo access; clients wrap calls to other services; long work runs in workers/workflows (LangGraph in CV and Career). Follow the layout of the neighbouring service.
+- Backend: FastAPI + Pydantic schemas; repositories wrap Mongo access; clients wrap calls to other services; long work runs in workers/workflows (LangGraph in CV, Career and the Roadmap chat). Follow the layout of the neighbouring service.
 - Frontend: feature-folder structure; use the elo theme tokens (no ad-hoc colours); no runtime font requests; unimplemented actions show empty states and make no API calls.
 - Frontend env: `GOOGLE_CLIENT_ID` is public and used in the build; no secret may reach a browser bundle.
 - Product decisions already made (see memory/design docs): commercial product, Singapore first, users apply on employers' sites (Jobs never submits applications), no Adzuna.

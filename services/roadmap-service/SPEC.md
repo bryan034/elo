@@ -17,7 +17,14 @@ Jira references: G01/SCRUM-34, R01/SCRUM-41, R02–R09/SCRUM-42–49, E01–E07/
 ## Configure and create
 
 The fixed planner and optional settings chat collect the confirmed schedule. Chat
-patches are validated and an invalid patch leaves settings unchanged. Initial
+patches are validated and an invalid patch leaves settings unchanged. Each chat
+message runs a LangGraph turn (`app/planning/chat.py`): the model answers and
+proposes settings, the patch is applied, then the graph checks the empty fields
+the form reported against the saved settings and appends one question about the
+next one (`app/planning/planner_questions.py`). Required fields (start, target,
+daily study time, study blocks, learning focus) are asked until filled; an empty
+optional field (blackouts) is offered once. With a plan present, it asks nothing.
+Initial
 roadmap creation generates the weekly outline and one detailed week, then automatically
 activates both. The UI displays scheduled tasks without the projected objective timeline. The old plan/month generation and roll-forward
 routes are retired. Existing accepted plans and month blocks remain readable.

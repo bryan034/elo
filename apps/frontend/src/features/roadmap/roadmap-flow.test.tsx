@@ -272,7 +272,7 @@ it('explains why generation is disabled when dates or study time are missing', a
  serve(workspace({ planner: blankPlanner() })); render(<RoadmapPlanner />);
  const heading = await screen.findByRole('heading', { name: 'Finish your plan to generate' });
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
- expect(within(heading.parentElement!).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Choose a target date.', 'Set how many hours you can study a day.', 'Add at least one study block.']);
+ expect(within(heading.parentElement!).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Choose a target date.', 'Set how many hours you can study a day.', 'Add at least one study block.', 'Choose what you’d like to focus on.']);
  for (const duplicate of ['Choose a target date or a duration.', 'Set a weekly study budget above zero.', 'Add at least one recurring study block.']) expect(screen.queryByText(duplicate)).toBeNull();
 });
 
@@ -438,7 +438,7 @@ it('the chat helper starts on the first missing detail and lists what is still r
  await openHelper();
  const helper = await screen.findByRole('region', { name: 'Chat with Pip' });
  expect(within(helper).getByRole('heading', { name: 'When would you like to be ready?' })).toBeVisible();
- expect(within(helper).getByText('target date or duration, weekly study budget, recurring study blocks')).toBeVisible();
+ expect(within(helper).getByText('target date or duration, daily study time, recurring study blocks, learning focus')).toBeVisible();
  expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveFocus();
  fireEvent.click(within(helper).getByRole('button', { name: 'I want to be ready in 8 weeks.' }));
  expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveValue('I want to be ready in 8 weeks.');
@@ -448,7 +448,7 @@ it('the chat helper starts on the first missing detail and lists what is still r
 it('the helper moves to the next question and says when the required details are done', async () => {
  const partly = blankPlanner(); partly.runway = { ...partly.runway, issues: partly.runway.issues.filter(issue => issue.code !== 'missing_target') };
  serve(workspace({ planner: partly })); const first = render(<RoadmapPlanner />);
- await openHelper(); expect(await screen.findByRole('heading', { name: 'How many hours can you study each week?' })).toBeVisible();
+ await openHelper(); expect(await screen.findByRole('heading', { name: 'How many hours a day can you study?' })).toBeVisible();
  first.unmount();
  serve(workspace()); render(<RoadmapPlanner />); await openHelper();
  expect(await screen.findByText(/All required details are filled in/)).toBeVisible();
@@ -551,6 +551,17 @@ it('saves unsaved settings before a chat message so the adviser uses the local t
  await waitFor(() => expect(calls('/messages')).toHaveLength(1));
  expect(calls('/planner/config')).toHaveLength(1);
  expect(calls('/messages')[0][2].expected_version).toBe(1);
+});
+
+it('sends the planner fields still empty with a chat message so Pip asks about them', async () => {
+ const state = workspace({ planner: planner({ config: config({ learning_focus: [], learning_notes: '', blackouts: [] }) }) });
+ serve(state, { '/messages': () => ({ version: 2, operation: null }) });
+ render(<RoadmapPlanner />); await openHelper();
+ expect(await screen.findByRole('heading', { name: 'What would you like to focus on?' })).toBeVisible();
+ fireEvent.change(screen.getByRole('textbox', { name: 'Answer here' }), { target: { value: 'What else do you need?' } });
+ fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+ await waitFor(() => expect(calls('/messages')).toHaveLength(1));
+ expect(calls('/messages')[0][2].empty_fields).toEqual(['learning_focus', 'blackouts']);
 });
 
 it('reports a backend validation problem and blocks generation', async () => {

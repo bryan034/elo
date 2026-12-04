@@ -24,6 +24,7 @@ import '@/styles/evaluate.css';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { ProcessingCard } from '@/components/ui/processing-card';
+import { emptyPlanFields } from './plan-fields';
 
 const explanation = (error: unknown) => errorText(error, 'Your saved work could not be confirmed. Retry to recover it.');
 
@@ -201,8 +202,9 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  async function send(request?: MessageRequest) {
   if (busy || running) return;
   if (!request && !text.trim()) return;
+  const shown = draftRef.current || settings.config; const empty_fields = shown ? emptyPlanFields(shown, settings.runway) : [];
   if (!request && !await saveSettings()) return;
-  const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message: text.trim(), allow_partial_assessment: partial };
+  const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message: text.trim(), allow_partial_assessment: partial, empty_fields };
   setBusy(true); setError(''); setPending(value); pendingRef.current = value; if (!request) setText(''); sequence.current++;
   try { await roadmapApi('/messages', token, value); if (mounted.current) { setPending(null); pendingRef.current = null; await load(); } }
   catch (failure) { if (mounted.current) { setError(explanation(failure)); if (!request && failure instanceof RoadmapError && failure.status < 500) { setText(current => current || value.message); setPending(null); pendingRef.current = null; } } }
@@ -253,7 +255,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
 
  const failedOutline = workspace.operation?.status === 'failed' ? planner.retry_outline : null;
  const failedWeek = workspace.operation?.status === 'failed' ? planner.retry_week : null;
- const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} runway={settings.runway} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_candidate || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={() => void send()}
+ const formConfig = settings.draft || settings.config;
+ const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_candidate || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={() => void send()}
 
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;
