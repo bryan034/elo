@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/icon';
 import { PipWorking } from '@/components/ui/pip-chat';
 import { ProcessingCard } from '@/components/ui/processing-card';
 import { formatDate } from '@/lib/format';
-import { useComparison } from '@/features/assessment/comparison';
+import { useComparison, type Comparison } from '@/features/assessment/comparison';
 import { useProcessingPercent } from './cv-processing-progress';
 import type { CvDetail, CvSummary } from './types';
 
@@ -183,8 +183,18 @@ export function evaluationProgress(stage?: string | null) {
  return { label: known.label, percent: Math.min(known.start + known.step * Number(count), known.end), ceiling: known.ceiling };
 }
 
-export function SkillsEvaluating({stage}: {stage?: string | null}) {
- const {label, percent, ceiling} = evaluationProgress(stage);
+export function awaitingEvaluation({current, context, error}: Pick<Comparison, 'current' | 'context' | 'error'>) {
+ const status = current?.evaluation;
+ if (!status || error) return false;
+ if (status.processing === 'evaluating') return true;
+ return status.processing === 'idle' && (status.freshness === 'missing' || status.freshness === 'outdated')
+  && !!context?.ready && context.cv_reviewed !== false && context.model_available && !current?.operation?.retry_after;
+}
+
+export function SkillsEvaluating({stage, waitingForResearch = false}: {stage?: string | null; waitingForResearch?: boolean}) {
+ const progress = evaluationProgress(stage);
+ const {percent, ceiling} = progress;
+ const label = waitingForResearch && !stage ? 'Waiting for your Career Goal research' : progress.label;
  return <ProcessingCard title="Pip is evaluating your skills" progressLabel={label} percent={percent} ceiling={ceiling}
   footer={<p>You can leave this page and come back. Your skill levels will be here when Pip is done.</p>}/>;
 }

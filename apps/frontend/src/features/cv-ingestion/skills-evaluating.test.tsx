@@ -48,3 +48,36 @@ it('maps evaluation stages to a rising floor',()=>{
  expect(floors).toEqual([5,15,50,55,75,80,88]);
  expect(floors).toEqual([...floors].sort((a,b)=>a-b));
 });
+
+const settled=(freshness:'current'|'outdated'|'missing',processing:'idle'|'failed',context:Record<string,unknown>={})=>({
+ current:{evaluation:{freshness,processing,reasons:[]},version:2,operation:processing==='failed'?{id:'op',status:'failed',error:{code:'model_unavailable'}}:null,result:null,stale:freshness!=='current',ready:true,issues:[]},
+ context:{ready:true,model_available:true,cv_reviewed:true,goal:{role:'Data analyst'},...context},result:null,matches:null,outcomes:null,error:'',busy:false,
+ compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
+}) as unknown as Comparison;
+
+it('shows the Pip loading page while the active CV is not yet compared with the goal',async()=>{
+ page(settled('outdated','idle'));
+ expect(screen.getByRole('region',{name:'Pip is evaluating your skills'})).toBeInTheDocument();
+ expect(screen.getByText('Getting your evidence ready')).toBeInTheDocument();
+ await waitFor(()=>expect(cvApi.skills).toHaveBeenCalled());
+ expect(screen.queryByText('SQL')).not.toBeInTheDocument();
+});
+
+it('says it is waiting for goal research before the evaluation can start',()=>{
+ page(settled('missing','idle',{research_pending:true}));
+ expect(screen.getByText('Waiting for your Career Goal research')).toBeInTheDocument();
+});
+
+it('shows skills without the loading page when no comparison can run yet',async()=>{
+ page(settled('outdated','idle',{ready:false}));
+ expect(await screen.findAllByText('SQL')).not.toHaveLength(0);
+ expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
+});
+
+it('offers to evaluate again when the evaluation failed',async()=>{
+ const value=settled('outdated','failed');
+ page(value);
+ expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
+ screen.getByRole('button',{name:'Evaluate again'}).click();
+ expect(value.compare).toHaveBeenCalled();
+});
