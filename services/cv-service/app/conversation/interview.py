@@ -26,6 +26,7 @@ from app.conversation.interview_memory import (build_context, reconcile_memory, 
     topic_question_count, topic_discussed, topic_ids, enough_context, ownership_established, question_options, durable_review_questions, migrate_snapshot, MAX_TOPIC_QUESTIONS, MAX_TARGET_ATTEMPTS)
 from app.conversation.presentation import review_reply, safe_side_answer, unverified_notice
 from app.conversation.interview_policy import validate_decision, DecisionRejected
+from app.conversation.interview_salvage import normalize_interview_turn
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +251,7 @@ class InterviewHarness:
                         result, metadata = await self.call(app, account, identifier, route['id'], token,
                             {'task': 'cv_interview_interpret', 'message': route['_text'], 'message_id': route.get('_message_id'),
                              'schema_retry': bool(attempt), 'validation_feedback': feedback, **context})
-                        result = InterviewTurn.model_validate(result)
+                        result = InterviewTurn.model_validate(normalize_interview_turn(result, conversation, route, questions))
                     except ValidationError as exc:
                         rejection = schema_rejection(exc)
                     else:
@@ -333,7 +334,12 @@ class InterviewHarness:
                     action_in(current, route['id'])['_interview_waiting'] = True
                 await run_in_threadpool(service.update, owner, identifier, waiting)
                 failed = any(a['status'] in {'failed', 'stale'} for a in remaining)
-                reply = 'Your answer is saved. We couldn’t finish processing it yet.' if failed else 'Your answer is saved and is still being processed.'
+                if failed:
+                    reply = 'Your answer is saved. We couldn’t finish processing it yet.'
+                elif any(a['status'] in {'needs_source', 'awaiting_confirmation'} for a in remaining):
+                    reply = 'Choose how to apply the remaining details so we can continue.'
+                else:
+                    reply = 'Your answer is saved and is still being processed.'
                 return await self.publish(account, identifier, route['id'], token, memory,
                     reply, latest.get('active_question'), latest.get('interview_targets', []), status_only=failed)
             conversation = latest

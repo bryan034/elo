@@ -10,7 +10,7 @@ test('saved chat interprets context, separates questions and corrections, resume
   });
 });
 
-test('ambiguous and stale proposals cannot edit the wrong source; duplicate sends retain one turn', async ({page}) => {
+test('ambiguous messages require a source, duplicate sends retain one turn, and clear corrections save', async ({page}) => {
   test.setTimeout(120_000);
   const {account, cvId} = await setupChatScenario(page);
   const cv = async () => (await account.get(`/api/v1/cv/${cvId}`)).json();
@@ -46,28 +46,11 @@ test('ambiguous and stale proposals cannot edit the wrong source; duplicate send
   expect(rejected.messages.at(-1)?.text).toContain('I could not connect that answer to the current question.');
 
   await sendChat(page, 'The Team dashboard project started in February 2023 and ended in 2024.');
-  const correction = page.getByRole('article', {name: 'Review this correction', exact: true});
-  await expect(correction.getByRole('button', {name: 'Save change', exact: true})).toBeEnabled();
-  const project = before.items.find((item: {kind: string}) => item.kind === 'project');
-  const edited = await page.request.patch(`/api/v1/cv/${cvId}/items/${project.id}`, {headers: account.headers,
-    data: {mutation_id: crypto.randomUUID(), expected_version: before.version, action: 'update', title: 'Newer project title'}});
-  expect(edited.ok()).toBeTruthy(); const newer = await cv();
-  const saveChange = correction.getByRole('button', {name: 'Save change', exact: true});
-  const decision = page.waitForResponse(response => response.request().method() === 'POST' &&
-    new URL(response.url()).pathname.startsWith(`/api/v1/cv/conversations/${conversation.id}/actions/`));
-  await saveChange.click();
-  const response = await decision;
-  if (response.status() === 409) {
-    const detail = 'The conversation changed. Refresh and review this action again.';
-    expect(await response.json()).toEqual({detail});
-    await expect(page.getByRole('alert').filter({hasText: detail})).toBeVisible();
-    expect(await cv()).toEqual(newer);
-    await saveChange.click();
-  } else {
-    expect(response.ok()).toBeTruthy();
-  }
-  await expect(correction).toContainText('Source changed');
-  expect(await cv()).toEqual(newer);
+  await expect(page.locator('.cv-chat-receipt').filter({hasText: 'Saved the correction.'})).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Save change', exact: true})).toHaveCount(0);
+  expect((await cv()).items).toEqual(expect.arrayContaining([
+    expect.objectContaining({title: 'Team dashboard', start_date: '2023-02', end_date: '2024'}),
+  ]));
 });
 
 test('a legacy multi-source message reports partial failure and retries only the unfinished action', async ({page}) => {

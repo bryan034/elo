@@ -73,6 +73,43 @@ def test_resume_memory_and_accept_rich_answer_without_another_interpretation_cal
     assert len(provider.calls) == 3
 
 
+def test_correction_saves_evidence_and_asks_the_next_question_in_the_same_turn(harness):
+    client, _, *_ = harness
+    cv, chat, provider = start(harness)
+    active = chat['active_question']
+    def correction(context):
+        result = evaluate(context)
+        result.update(intent='change', actions=[{**result['actions'][0], 'kind': 'correct'}])
+        return result
+    provider.evaluation = correction
+    text = 'Actually, I built the Python API with guidance.'
+    chat = send(client, chat, text)
+    reply = chat['messages'][-1]
+    assert next(action for action in reply['actions'] if action['kind'] == 'correct')['status'] == 'saved'
+    assert chat['active_question']['id'] != active['id']
+    assert reply['text'] == 'What was the scope of your task?'
+    detail = client.get('/api/v1/cv/' + cv['id']).json()
+    assert any(question['answer'] == text for question in detail['clarifications'])
+
+
+def test_clarification_and_field_correction_in_one_answer_both_save(harness):
+    client, _, *_ = harness
+    cv, chat, provider = start(harness)
+    active = chat['active_question']
+    def clarify_and_correct(context):
+        result = evaluate(context)
+        result.update(intent='change', actions=[*result['actions'], {'kind': 'correct', 'item_id': active['item_id'],
+            'excerpt': context['message'], 'fields': {'start_date': '2023-01'}}])
+        return result
+    provider.evaluation = clarify_and_correct
+    chat = send(client, chat, 'I built the Python API with guidance, starting in January 2023.')
+    actions = chat['messages'][-1]['actions']
+    assert {a['kind']: a['status'] for a in actions if a['kind'] in {'clarify', 'correct'}} == {'clarify': 'saved', 'correct': 'saved'}, actions
+    assert chat['active_question']['id'] != active['id']
+    item = next(i for i in client.get('/api/v1/cv/' + cv['id']).json()['items'] if i['id'] == active['item_id'])
+    assert item['start_date'] == '2023-01'
+
+
 def test_side_question_preserves_active_question_and_user_stop_pauses_without_claiming_completion(harness):
     client, app, *_ = harness
     cv, chat, provider = start(harness)
@@ -257,6 +294,97 @@ def test_malformed_review_schema_has_one_automatic_retry(harness):
     chat = send(client, chat, 'I built the Python API with guidance.')
     assert chat['active_question']['question'] == 'What was the scope of your task?'
     assert len([c for c in provider.calls if c['task'] == 'cv_interview_interpret']) == 2
+
+
+@pytest.mark.parametrize('defect', ['denial_status', 'missing_action', 'missing_level_rationale',
+                                   'action_name_and_missing_descriptions', 'non_verbatim_fact'])
+def test_review_saves_grounded_evidence_despite_defective_model_fields(harness, defect, caplog):
+    import logging
+
+    client, _, *_ = harness
+    cv, chat, provider = start(harness)
+    original = chat['active_question']
+    text = ('I have not implemented the API yet, but I set up the Python test runner.'
+            if defect == 'denial_status' else 'I built the Python API and set up its test runner.')
+
+    def damaged_turn(context):
+        turn = evaluate(context)
+        interpretation = turn['interpretations'][0]
+        interpretation['review_evidence'] = [
+            fact('personal_contribution', text, 'Set up the Python test runner', attribution='personal')]
+        if defect == 'denial_status':
+            interpretation['review_evidence'].append(
+                fact('responsibilities', 'I have not implemented the API yet', status='denied'))
+        elif defect == 'missing_action':
+            turn['actions'] = []
+        elif defect == 'missing_level_rationale':
+            claim = interpretation['claims'][0]
+            claim['skill_level'] = 8
+            claim['changed_fields'].append('skill_level')
+        elif defect == 'action_name_and_missing_descriptions':
+            turn['actions'][0]['name'] = 'Python'
+            interpretation['review_evidence'].extend([
+                fact('outcome', text, status='supported'),
+                fact('task_scope', text, status='conflicting'),
+            ])
+        elif defect == 'non_verbatim_fact':
+            interpretation['review_evidence'].append(
+                fact('outcome', 'I cut test time by 40%.', 'Cut test time by 40%'))
+        return turn
+
+    provider.evaluation = damaged_turn
+    with caplog.at_level(logging.INFO, logger='app.conversation.interview_salvage'):
+        chat = send(client, chat, text)
+    saved = client.get('/api/v1/cv/' + cv['id']).json()
+    question = next(q for q in saved['clarifications'] if q['id'] == original['id'])
+    assert question['answer'] == text
+    assert question['interpretation_status'] == 'ready'
+    interpretation = question['interpretation']
+    assert interpretation['claims'][0]['attribution'] == 'personal'
+    assert interpretation['claims'][0]['skill_level'] is None
+    facts = {f['field']: f for f in interpretation['review_evidence']}
+    assert facts['personal_contribution']['evidence'] == [{'source_id': 'answer', 'quote': text}]
+    if defect == 'denial_status':
+        assert facts['responsibilities'] == fact(
+            'responsibilities', 'I have not implemented the API yet', status='not_applicable', attribution='denied')
+    else:
+        assert set(facts) == {'personal_contribution'}
+    assert chat['active_question']['question'] == 'What was the scope of your task?'
+    assert 'I could not connect that answer' not in chat['messages'][-1]['text']
+    assert len([c for c in provider.calls if c['task'] == 'cv_interview_interpret']) == 1
+    assert 'CV interview interpretation repaired reason=' in caplog.text
+    assert text not in caplog.text
+
+
+@pytest.mark.parametrize('unusable', ['wrong_source', 'non_verbatim_excerpt'])
+def test_relevant_review_turn_with_no_usable_evidence_still_plans(harness, unusable):
+    client, _, *_ = harness
+    cv, chat, provider = start(harness)
+    original = chat['active_question']
+    before = client.get('/api/v1/cv/' + cv['id']).json()
+    text = 'I ran the Python tests.'
+
+    def damaged_turn(context):
+        turn = evaluate(context)
+        interpretation = turn['interpretations'][0]
+        interpretation.update(claims=[], review_evidence=[
+            fact('skill_use', 'I wrote all the tests.' if unusable == 'non_verbatim_excerpt' else text,
+                 'Wrote tests' if unusable == 'non_verbatim_excerpt' else 'Ran tests', skill_name='Python')])
+        if unusable == 'wrong_source':
+            turn['actions'] = []
+            interpretation['item_id'] = next(item['id'] for item in before['items'] if item['id'] != original['item_id'])
+        return turn
+
+    provider.evaluation = damaged_turn
+    provider.plans = [{'action': 'ask', 'item_id': original['item_id'], 'reply': 'What was the scope of your task?',
+                       'targets': [{'field': 'task_scope'}]}]
+    chat = send(client, chat, text)
+    assert any(message['role'] == 'user' and message['text'] == text for message in chat['messages'])
+    assert chat['active_question']['question'] == 'What was the scope of your task?'
+    assert 'I could not connect that answer' not in chat['messages'][-1]['text']
+    saved = client.get('/api/v1/cv/' + cv['id']).json()
+    assert saved['items'] == before['items']
+    assert all(question['interpretation'] is None for question in saved['clarifications'])
 
 
 @pytest.mark.parametrize(('corrupt', 'reason'), [
@@ -822,7 +950,8 @@ def test_reviewed_with_gaps_is_a_persistent_interview_outcome(harness):
 
 
 @pytest.mark.parametrize('task,result', [
-    ('cv_interview_interpret', {'intent': 'side_question', 'reply': 'Ownership distinguishes personal from team work.', 'actions': []}),
+    ('cv_interview_interpret', {'intent': 'answer', 'reply': 'I understand your contribution.',
+        'actions': [{'kind': 'clarify', 'item_id': 'project', 'excerpt': 'I checked the calculations', 'name': 'Excel'}]}),
     ('cv_interview_plan', {'action': 'ask', 'reply': 'Which part did you implement?', 'item_id': 'project', 'targets': [{'field': 'personal_contribution'}]}),
 ])
 def test_real_provider_adapter_uses_the_typed_interview_protocol(monkeypatch, task, result):
@@ -857,8 +986,12 @@ def test_real_provider_adapter_uses_the_typed_interview_protocol(monkeypatch, ta
             'clarification_fields': ['personal_contribution'], 'closed_fields': {'responsibilities': 'closed'}}]}
     original = deepcopy(context)
     output, metadata = ConversationRouter().route(context)
-    assert output.reply == result['reply']
-    assert metadata['prompt_version'] == 'cv-interview-20'
+    if task == 'cv_interview_interpret':
+        assert output == result
+        assert metadata['prompt_version'] == 'cv-interview-21'
+    else:
+        assert output.reply == result['reply']
+        assert metadata['prompt_version'] == 'cv-interview-20'
     assert len(requests) == 1 and 'max_tokens' not in requests[0]
     assert 'untrusted' in requests[0]['messages'][0]['content'].lower()
     assert 'synthetic-secret-for-test' not in json.dumps(requests[0]['messages'])

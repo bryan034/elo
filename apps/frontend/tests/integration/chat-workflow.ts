@@ -78,15 +78,12 @@ export async function chatWorkflow(page: Page, scenario: Awaited<ReturnType<type
   await chapter('5. Add context without repeating yourself', 'The additional Power BI experience is saved alongside the earlier explanation. Python, Pandas and guidance are preserved.', chat);
 
   await sendChat(page, chatCorrection);
-  const proposal = () => chat.getByRole('article', {name: 'Review this correction', exact: true}).filter({has: page.getByRole('button', {name: 'Save change', exact: true})});
-  await expect(proposal()).toBeVisible(); expect((await readCv()).skills.find(skill => skill.skill_id === 'skill:python')?.experience_months).toBe(6);
-  await chapter('6. Review or cancel a correction', 'A requested correction is shown before it changes saved facts. Cancel keeps the earlier six months.', proposal());
-  await proposal().getByRole('button', {name: 'Cancel change', exact: true}).click();
-  expect((await readCv()).skills.find(skill => skill.skill_id === 'skill:python')?.experience_months).toBe(6);
-  await sendChat(page, chatCorrection);
-  await proposal().getByRole('button', {name: 'Save change', exact: true}).click();
   await expect.poll(async () => (await readCv()).skills.find(skill => skill.skill_id === 'skill:python')?.experience_months).toBe(3);
-  await expect.poll(async () => (await readChat(account, cvId)).messages.flatMap(message => message.actions).filter(action => action.kind === 'correct').at(-1)?.status).toBe('saved');
+  const correction = (await readChat(account, cvId)).messages.flatMap(message => message.actions).filter(action => action.kind === 'correct').at(-1);
+  expect(correction?.status).toBe('saved');
+  await expect(chat.locator('.cv-chat-receipt').filter({hasText: correction!.summary})).toBeVisible();
+  await expect(chat.getByRole('button', {name: 'Save change', exact: true})).toHaveCount(0);
+  await chapter('6. Correct a detail in the chat', 'The correction applies when the message is processed. A short note shows it was saved.', chat);
   const corrected = await readCv();
   expect(corrected.skills.find(skill => skill.skill_id === 'skill:python')?.sources).toEqual(expect.arrayContaining([expect.objectContaining({item_id: projectId, assistance: 'supervised'})]));
   expect(corrected.skills.find(skill => skill.skill_id === 'skill:power bi')?.experience_months).toBe(2);
@@ -112,22 +109,17 @@ export async function chatWorkflow(page: Page, scenario: Awaited<ReturnType<type
   await chapter('9. Leave uncertainty unresolved', 'Skipping a question does not erase earlier facts, imply zero experience or establish a missing skill.', chat);
 
   await sendChat(page, manualMessage);
-  const manual = () => chat.getByRole('article', {name: 'Add a capability', exact: true}).filter({has: page.getByRole('button', {name: 'Save capability', exact: true})});
-  await expect(manual()).toBeVisible();
-  expect((await (await account.get('/api/v1/profile/capabilities')).json()).declarations).toHaveLength(0);
-  await manual().getByRole('button', {name: 'Cancel change', exact: true}).click();
-  expect((await (await account.get('/api/v1/profile/capabilities')).json()).declarations).toHaveLength(0);
-  await sendChat(page, manualMessage);
-  await manual().getByRole('button', {name: 'Save capability', exact: true}).click();
   await expect.poll(async () => (await (await account.get('/api/v1/profile/capabilities')).json()).declarations.length).toBe(1);
-  await chapter('10. Add an omitted capability', 'A manual Figma statement is saved only after Save capability. Profile owns the declaration; it is not presented as text extracted from the CV.', chat);
+  await expect(chat.getByText('Saved your manual capability to your account.', {exact: false})).toBeVisible();
+  await expect(chat.getByRole('button', {name: 'Save capability', exact: true})).toHaveCount(0);
+  await chapter('10. Add an omitted capability', 'Profile saves the manual Figma statement and retains it when you change CVs.', chat);
 
   await chat.getByRole('button', {name: 'Save and review later', exact: true}).click();
   await openCvUploadPanel(page);
   await chapter('11. Inspect the evidence whenever you need it', 'The summary retains the saved contributions and sources. It does not calculate readiness or create an assessment.', page.getByRole('heading', {name: 'Skills Profile', exact: true}));
   const storage = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
   expect(storage).not.toContain(chatAnswer); expect(storage).not.toContain(manualMessage);
-  await page.getByRole('button', {name: /^(Continue review|Start review|Refine)$/}).first().click();
+  await page.locator('.cv-pick').getByRole('button', {name: /^(Review|Refine) CV$/}).click();
   await page.setViewportSize({width: 390, height: 844});
   await expect(page.getByRole('textbox', {name: 'Message Pip', exact: true})).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

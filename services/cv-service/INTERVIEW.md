@@ -31,8 +31,10 @@ after statement actions succeed. One automatic schema retry is allowed; repeated
 malformed output keeps the existing question visible without issuing it again.
 Bounded no-progress recovery can defer it with gaps. The original user messages
 remain saved; malformed interpretations add no facts.
-Corrections, removals and manual additions retain explicit confirmation. Confirmation
-or action-specific recovery resumes the original interview planner once siblings finish.
+Corrections, removals, and new manual capabilities apply in the same turn.
+If the source is ambiguous, the user selects it to apply the change. If a manual
+capability matches existing evidence, the user chooses whether to attach it or
+save it separately. Planning resumes once the actions settle.
 
 The planner can choose any source. When the current topic has no remaining
 question options, the first planning request includes the next eligible source

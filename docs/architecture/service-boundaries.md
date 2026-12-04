@@ -18,7 +18,7 @@
 
 ## API dependencies
 
-- CV -> Profile: validate account/session, read account declarations with their revision, and submit explicitly confirmed conversational capability additions through the existing declaration API.
+- CV -> Profile: validate account/session, read account declarations with their revision, and submit conversational capability additions, saved automatically from chat, through the existing declaration API.
 - Profile -> CV: validate ownership, version and supporting skill evidence for an explicitly chosen matching CV item before a manual attachment; no CV is needed for a plain declaration.
 - CV -> Career: authenticate and validate the owner’s selected confirmed target, skill IDs and exact target/selection versions for relevant clarification.
 - Career -> Profile: validate the account/session and completed onboarding.

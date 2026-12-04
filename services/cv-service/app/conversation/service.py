@@ -495,12 +495,12 @@ class ConversationService:
         if proposed.kind == 'add_capability': item_id = None
         item = items.get(item_id)
         kind = proposed.kind
-        status = 'pending' if kind in {'clarify', 'skip'} else 'awaiting_confirmation'
+        status = 'pending'
         candidates = proposed.candidate_item_ids or list(items)
         if kind != 'add_capability' and item is None:
             if not candidates: raise ValueError('Choose a CV source before clarifying this detail. Your message is saved.')
             status = 'needs_source'
-        labels = {'clarify': 'Save your explanation', 'correct': 'Review this correction',
+        labels = {'clarify': 'Save your explanation', 'correct': 'Correct this detail',
             'remove': 'Remove this item', 'add_capability': 'Add a capability', 'skip': 'Skip this question'}
         changes = [{'field': field.replace('_', ' '), 'before': self.display(item.get(field)) if item else None,
                     'after': self.display(value)} for field, value in proposed.fields.items()]
@@ -607,9 +607,13 @@ class ConversationService:
 
     async def _execute(self, app, account, identifier, action_id, decision=None):
         owner, token = account['id'], str(uuid4())
-        conversation = self.get(owner, identifier)
+        def claim(current):
+            candidate = action_in(current, action_id)
+            if candidate['status'] == 'pending' and candidate.get('_lease_until', 0) <= now():
+                candidate.update(_token=token, _lease_until=now() + LEASE_SECONDS)
+        conversation = await run_in_threadpool(self.update, owner, identifier, claim)
         original = deepcopy(action_in(conversation, action_id))
-        if original['status'] in {'saved', 'cancelled'}: return conversation
+        if original.get('_token') != token: return conversation
         try:
             await self.authenticate(app, account)
             expected = deepcopy(original['_snapshot'])
@@ -623,26 +627,21 @@ class ConversationService:
                     original['_saved_question_id'] = question_id
             await self.check_snapshot(app, account, conversation, expected)
             if original['kind'] == 'add_capability':
-                await self.manual(app, account, conversation, original, decision, token)
+                await self.manual(app, account, conversation, original, decision, token, cv_document)
                 return await self.resume_interview(app, account, identifier, action_id)
             document, item = self.source(owner, conversation, original['item_id'],
                 allow_removed=applied and original['kind'] == 'remove')
+            if document['version'] != expected['cv_version']:
+                raise Conflict('The CV changed. Your message is retained; review the current source before trying again.')
             action = deepcopy(original)
             action['_snapshot']['cv_version'] = document['version']
-            def claim(current):
-                current_action = action_in(current, action_id)
-                if current_action['status'] in {'saved', 'cancelled'}: return
-                if current_action.get('_lease_until', 0) > now(): raise Conflict('This action is still saving. Wait briefly before retrying.')
-                current_action.update(status='pending', _token=token, _lease_until=now() + LEASE_SECONDS)
-            claimed = await run_in_threadpool(self.update, owner, identifier, claim)
-            if action_in(claimed, action_id).get('_token') != token: return claimed
             payload = action['_payload']
             if action['kind'] == 'remove' or (action['kind'] == 'correct' and payload['fields']):
                 body = action.get('_cv_mutation') or {'expected_version': document['version'],
                     'mutation_id': key(action_id + ':apply'), 'action': 'remove' if action['kind'] == 'remove' else 'update',
                     **(payload['fields'] if action['kind'] == 'correct' else {})}
                 mutation = ItemMutation.model_validate(body)
-                await run_in_threadpool(self.remember_mutation, owner, identifier, action_id, body)
+                await run_in_threadpool(self.remember_mutation, owner, identifier, action_id, body, token)
                 saved = await run_in_threadpool(self.cv.edit, owner, conversation['cv_id'], item['id'], mutation)
                 summary = 'Removed this item from current CV evidence.' if action['kind'] == 'remove' else 'Saved the correction. Original details remain in history.'
             else:
@@ -674,12 +673,10 @@ class ConversationService:
                                       _token=None, _lease_until=now() + LEASE_SECONDS)
             await run_in_threadpool(self.update, owner, identifier, completed)
         except Conflict as exc:
-            latest_token = action_in(self.get(owner, identifier), action_id).get('_token')
-            await self.fail(owner, identifier, action_id, token if latest_token == token else original.get('_token'), exc.detail, 'stale')
+            await self.fail(owner, identifier, action_id, token, exc.detail, 'stale')
         except Exception as exc:
             message = exc.detail if isinstance(exc, CvError) else 'This action could not finish. Your message is saved; retry.'
-            latest_token = action_in(self.get(owner, identifier), action_id).get('_token')
-            await self.fail(owner, identifier, action_id, token if latest_token == token else original.get('_token'), message)
+            await self.fail(owner, identifier, action_id, token, message)
         return await self.resume_interview(app, account, identifier, action_id)
 
     async def resume_interview(self, app, account, identifier, action_id):
@@ -703,8 +700,11 @@ class ConversationService:
                 result = self.get(owner, identifier)
         return result
 
-    def remember_mutation(self, owner, identifier, action_id, body):
-        def transform(document): action_in(document, action_id)['_cv_mutation'] = body
+    def remember_mutation(self, owner, identifier, action_id, body, token):
+        def transform(document):
+            candidate = action_in(document, action_id)
+            self.check_lease(candidate, token)
+            candidate['_cv_mutation'] = body
         return self.update(owner, identifier, transform)
 
     async def clarify(self, app, account, conversation, action, document, item):
@@ -815,7 +815,7 @@ class ConversationService:
             return 'Saved: ' + question['interpretation']['summary']
         return 'Your explanation is saved. Its interpretation still needs attention; retry to finish.'
 
-    async def manual(self, app, account, conversation, action, decision, token):
+    async def manual(self, app, account, conversation, action, decision, token, cv_document):
         headers = {'Authorization': account['authorization']}
         response = await app.state.profile_client.get('/api/v1/profile/capabilities', headers=headers)
         if response.status_code != 200: raise CvError('Manual capabilities are unavailable. Your proposed addition is saved; retry.', 503)
@@ -827,18 +827,18 @@ class ConversationService:
         if len(description) > 2000: raise CvError('A manual capability explanation can contain up to 2000 characters. Send a shorter description; your original message remains saved.')
         matches = [d for d in current['declarations'] if normalized_name(d['name']) == normalized_name(name)]
         cv_matches = []
-        if conversation['cv_id']:
-            doc = self.cv.get(account['id'], conversation['cv_id'])
-            cv_matches = [i for i in effective_items(doc) if not i['removed'] and normalized_name(name) in
+        if cv_document:
+            cv_matches = [i for i in effective_items(cv_document) if not i['removed'] and normalized_name(name) in
                 {normalized_name(n) for n in i.get('skill_names', [])}]
         choices = [{'id': d['id'], 'label': d['name'], 'description': d['description'][:500], 'kind': 'declaration'} for d in matches]
         choices += [{'id': i['id'], 'label': i['title'], 'description': i['description'][:500], 'kind': 'item'} for i in cv_matches]
         if choices and (decision is None or decision.mode is None) and not action.get('_manual_body'):
             def matching(document):
                 candidate = action_in(document, action['id'])
+                self.check_lease(candidate, token)
                 candidate.update(status='awaiting_confirmation', choices=choices,
                     summary='Matching evidence exists. Choose attach to existing evidence or keep a distinct capability.',
-                    _declarations_version=current['version'])
+                    _declarations_version=current['version'], _token=None, _lease_until=0)
             return await run_in_threadpool(self.update, account['id'], conversation['_id'], matching)
         mode = decision.mode if decision and decision.mode else 'new'
         body = {'expected_version': current['version'], 'mutation_id': key(action['id'] + ':manual'),
@@ -847,19 +847,17 @@ class ConversationService:
             if decision.attach_to_id and decision.attach_to_id in {d['id'] for d in matches}:
                 body['attach_to_id'] = decision.attach_to_id
             elif decision.item_id and decision.item_id in {i['id'] for i in cv_matches}:
-                body['cv_match'] = {'cv_id': conversation['cv_id'], 'item_id': decision.item_id, 'cv_version': doc['version']}
+                body['cv_match'] = {'cv_id': conversation['cv_id'], 'item_id': decision.item_id, 'cv_version': cv_document['version']}
             else: raise CvError('Choose one of the matching sources before attaching this capability.')
         if action.get('_manual_body'):
             body = action['_manual_body']
-        def claim(document):
+        def remember(document):
             candidate = action_in(document, action['id'])
-            if candidate['status'] in {'saved', 'cancelled'}: return
-            if candidate.get('_lease_until', 0) > now(): raise Conflict('This capability is still saving. Wait before retrying.')
+            self.check_lease(candidate, token)
             if candidate.get('_declarations_version') is not None and candidate['_declarations_version'] != current['version'] and not candidate.get('_manual_body'):
                 raise Conflict('Manual capabilities changed. Review matching evidence again before saving.')
-            candidate.update(status='pending', _manual_body=body, _token=token, _lease_until=now() + LEASE_SECONDS)
-        claimed = await run_in_threadpool(self.update, account['id'], conversation['_id'], claim)
-        if action_in(claimed, action['id']).get('_token') != token: return claimed
+            candidate['_manual_body'] = body
+        await run_in_threadpool(self.update, account['id'], conversation['_id'], remember)
         result = await app.state.profile_client.post('/api/v1/profile/capabilities', headers=headers, json=body)
         if result.status_code == 409:
             raise Conflict('Manual capability evidence changed. Refresh and review the saved matching choices before retrying.')
@@ -904,13 +902,12 @@ class ConversationService:
                     action['item_id'], action['item_title'] = item['id'], item['title']
                     action['_payload']['item_id'] = item['id']
                     action['choices'] = []
-                    action['status'] = 'awaiting_confirmation' if action['kind'] in {'correct', 'remove'} else 'pending'
                 if action['kind'] == 'route':
                     action.update(status='pending', _token=token, _lease_until=now() + LEASE_SECONDS, error=None)
                     if not (action.get('_guided_skip') or action.get('_guided_prepare')):
                         action['_snapshot'] = self.snapshot(owner, document, context)
                     document['context'] = context
-                elif not (candidate['status'] == 'needs_source' and action['kind'] in {'correct', 'remove'}):
+                else:
                     action.update(status='pending', _queued_at=now(), error=None)
             document['receipts'][receipt_id] = {'fingerprint': fingerprint, 'action_id': action_id}
         saved = await run_in_threadpool(self.update, owner, identifier, choose)
@@ -918,8 +915,6 @@ class ConversationService:
         if mutation.decision == 'cancel': return saved
         if action['kind'] == 'route':
             await self.dispatch(self.process(app, account, identifier, action_id, token), owner, identifier, action_id, token)
-        elif candidate['status'] == 'needs_source' and action['kind'] in {'correct', 'remove'}:
-            return saved
         else:
             await self.dispatch(self.execute(app, account, identifier, action_id, mutation), owner, identifier, action_id)
         return self.get(owner, identifier)
