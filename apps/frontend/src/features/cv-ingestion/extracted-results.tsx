@@ -84,7 +84,7 @@ export function ExtractedResults({ cv, skillLevels, onBack, children }: { cv: Cv
   return <li key={skill.id}><button type="button" className={`ws-sc results-sc is-${skill.origin}`} aria-pressed={picked?.id === skill.id}
    aria-label={`${skill.name}, ${skill.origin === 'rem' ? ORIGIN.rem.label.toLowerCase() : shown ? `${shown.estimated ? 'estimated level' : 'level'} ${formatLevel(shown.level)} out of 10` : 'not rated'}${skill.origin === 'add' ? ', added in review' : ''}`} onClick={() => setPickedId(skill.id)}>
    {skill.origin === 'add' ? `+ ${skill.name}` : skill.name}
-   {skill.origin !== 'rem' && <span className={`lv${shown ? '' : ' unrated'}`}>{shown ? formatLevel(shown.level) : '?'}{shown?.estimated && <small> est.</small>}</span>}
+   {skill.origin !== 'rem' && <span className={`lv${shown ? '' : ' unrated'}`}>{shown ? formatLevel(shown.level) : '?'}</span>}
   </button></li>;
  };
  return <div className="results ws-page">

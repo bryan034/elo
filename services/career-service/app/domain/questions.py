@@ -40,7 +40,7 @@ def facts_for(route,goal,research,include_evidence=False):
         add('job_details',{k:goal[k] for k in keys if goal.get(k)})
     if topic in ('skills','preparation','overview'):
         items,cut=select_items(goal.get('skills',[]),route.terms,4 if include_evidence else 12);truncated|=cut
-        for v in items:add('jd_skill',{k:v[k] for k in ('name','category','priority','origin','group_id','group_operator','required_proficiency','required_experience_months','context',*(['evidence','priority_evidence'] if include_evidence else [])) if v.get(k) is not None})
+        for v in items:add('jd_skill',{k:v[k] for k in ('name','category','priority','priority_origin','origin','group_id','group_operator','required_proficiency','required_experience_months','context',*(['evidence','priority_evidence'] if include_evidence else [])) if v.get(k) is not None})
     if topic in ('requirements','overview'):
         items,cut=select_items(goal.get('non_skill_requirements',[]),route.terms);truncated|=cut
         for v in items:add('jd_requirement',{k:v[k] for k in ('category','description','priority','group_id','group_operator','minimum_months','maximum_months','completion_status') if v.get(k) is not None})

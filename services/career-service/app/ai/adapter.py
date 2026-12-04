@@ -78,15 +78,22 @@ Read and understand the whole JD, including duties and qualifications. Extract s
 role details, summary, responsibilities, skills and non-skill conditions. Unknown facts
 stay null/empty. Do not invent company, seniority, experience or canonical skill identities.
 Use required/preferred only for explicit JD wording, with priority_evidence retaining
-the heading/clause and alternatives. Map essential to required. Missing importance is
-unspecified; contradictory requirements stay conflicting. Repetition is not importance.
+the heading/clause and alternatives. Map essential to required. Contradictory requirements
+stay conflicting. Repetition is not importance. Every role needs a range of important and
+nice-to-have skills with at least three important skills. When the JD does not state
+importance, judge which skills matter most for this role and mark them important with
+priority=required, priority_origin=generated_guidance and priority_evidence=null; leave the
+rest unspecified as nice to have. If the JD names fewer than three skills that matter, add
+the role's most important missing skills with origin=generated_guidance, priority=required,
+priority_origin=generated_guidance and null evidence. Never mark a skill important by
+judgement when the JD states its importance. List skills most important first.
 Employer requirements use origin=employer; AI planning suggestions stay advisory. Preserve
 negation, scope, exceptions, equivalences and AND/OR alternatives with shared group_id
 labels and group_operator across skills and conditions. Never turn 'not required' into
 required. Convert explicit tenure years to months; do not assign general experience to
 every tool or add overlapping periods. Retain completion and eligibility wording.
 Evidence can be a concise faithful summary; verbatim wording is NOT required.
-Duty-based inferences use generated_guidance, suggested priority and null evidence;
+Other duty-based inferences use generated_guidance, suggested priority and null evidence;
 explain uncertainty in context. No user_declaration during extraction. Use each skill
 once. An empty skills array is valid. Use compact JSON without formatting. Keep each
 evidence/context to one short sentence; do not repeat evidence in context. Preserve

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { PipAvatar } from '@/components/ui/pip-chat';
@@ -27,6 +27,35 @@ function subscribeToMotionPreference(notify: () => void) {
 const prefersReducedMotion = () => window.matchMedia(motionQuery).matches;
 const serverReducedMotion = () => true;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
+const dockGap = 12;
+const openChat = '.side-chat .helper-open .adviser-conversation, .side-chat.helper-open .adviser-conversation';
+type Dock = { x: number } | 'no-room' | null;
+
+function useChatDock(area: RefObject<HTMLDivElement | null>, toggle: RefObject<HTMLButtonElement | null>): Dock {
+ const [dock, setDock] = useState<Dock>(null);
+ useEffect(() => {
+  const measure = () => {
+   const chat = document.querySelector(openChat);
+   const box = area.current, pip = toggle.current;
+   let next: Dock = null;
+   if (chat && box && pip) {
+    const bounds = box.getBoundingClientRect();
+    const left = chat.getBoundingClientRect().left - dockGap - pip.offsetWidth - bounds.left;
+    next = left < 0 ? 'no-room' : { x: clamp(left / Math.max(1, bounds.width - pip.offsetWidth)) };
+   }
+   setDock(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+  };
+  measure();
+  const mutations = new MutationObserver(measure);
+  mutations.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  const sizes = new ResizeObserver(measure);
+  if (area.current) sizes.observe(area.current);
+  if (toggle.current) sizes.observe(toggle.current);
+  window.addEventListener('resize', measure);
+  return () => { mutations.disconnect(); sizes.disconnect(); window.removeEventListener('resize', measure); };
+ }, [area, toggle]);
+ return dock;
+}
 
 function readPreferences(): Preferences {
  try {
@@ -46,22 +75,39 @@ function readPreferences(): Preferences {
 export function WorkspacePip() {
  const panel = useRef<HTMLElement>(null);
  const area = useRef<HTMLDivElement>(null);
+ const toggle = useRef<HTMLButtonElement>(null);
  const drag = useRef<{ id: number; start: Position; position: Position; moved: boolean } | null>(null);
  const suppressClick = useRef(false);
  const [preferences, setPreferences] = useState(defaults);
  const [dragging, setDragging] = useState(false);
  const [hovering, setHovering] = useState(false);
+ const dock = useChatDock(area, toggle);
+ const dockX = dock && dock !== 'no-room' ? dock.x : null;
+ const docked = dockX !== null;
+ const [dockedPosition, setDockedPosition] = useState<Position | null>(null);
+ const position = docked ? dockedPosition ?? { x: dockX, y: preferences.position.y } : preferences.position;
  const reducedMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion, serverReducedMotion);
  const pose = hovering && !dragging ? 'wave' : 'idle';
  const imageSource = reducedMotion ? '/brand/pip-the-sprout.svg' : `/brand/pip-the-sprout.svg?pose=${pose}#${pose}`;
  const panelId = useId();
  const titleId = useId();
 
- useEffect(() => { setPreferences(readPreferences()); }, []);
+ const [settled, setSettled] = useState(false);
+ useEffect(() => {
+  setPreferences(readPreferences());
+  const frame = requestAnimationFrame(() => setSettled(true));
+  return () => cancelAnimationFrame(frame);
+ }, []);
+ useEffect(() => { if (!docked) setDockedPosition(null); }, [docked]);
 
  function save(value: Preferences) {
   setPreferences(value);
   try { localStorage.setItem(storageKey, JSON.stringify(value)); } catch {}
+ }
+
+ function place(value: Position) {
+  if (docked) setDockedPosition(value);
+  else save({ ...preferences, position: value });
  }
 
  function offset(origin: Position, dx: number, dy: number, button: HTMLButtonElement): Position {
@@ -74,7 +120,7 @@ export function WorkspacePip() {
  function startDrag(event: PointerEvent<HTMLButtonElement>) {
   if (!event.isPrimary || event.button !== 0) return;
   suppressClick.current = false;
-  drag.current = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, position: preferences.position, moved: false };
+  drag.current = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, position, moved: false };
   event.currentTarget.setPointerCapture(event.pointerId);
  }
 
@@ -85,8 +131,9 @@ export function WorkspacePip() {
   if (!active.moved && Math.hypot(dx, dy) < 6) return;
   active.moved = true;
   setDragging(true);
-  const position = offset(active.position, dx, dy, event.currentTarget);
-  setPreferences(current => ({ ...current, position }));
+  const next = offset(active.position, dx, dy, event.currentTarget);
+  if (docked) setDockedPosition(next);
+  else setPreferences(current => ({ ...current, position: next }));
  }
 
  function endDrag(event: PointerEvent<HTMLButtonElement>) {
@@ -96,8 +143,7 @@ export function WorkspacePip() {
   if (!active.moved) return;
   suppressClick.current = true;
   setDragging(false);
-  const position = offset(active.position, event.clientX - active.start.x, event.clientY - active.start.y, event.currentTarget);
-  save({ ...preferences, position });
+  place(offset(active.position, event.clientX - active.start.x, event.clientY - active.start.y, event.currentTarget));
  }
 
  function cancelDrag(event: PointerEvent<HTMLButtonElement>) {
@@ -105,7 +151,8 @@ export function WorkspacePip() {
   if (!active || active.id !== event.pointerId) return;
   drag.current = null;
   setDragging(false);
-  setPreferences(current => ({ ...current, position: active.position }));
+  if (docked) setDockedPosition(active.position);
+  else setPreferences(current => ({ ...current, position: active.position }));
  }
 
  function moveWithKeys(event: KeyboardEvent<HTMLButtonElement>) {
@@ -113,20 +160,20 @@ export function WorkspacePip() {
   const dy = event.key === 'ArrowUp' ? -24 : event.key === 'ArrowDown' ? 24 : 0;
   if (!dx && !dy) return;
   event.preventDefault();
-  save({ ...preferences, position: offset(preferences.position, dx, dy, event.currentTarget) });
+  place(offset(position, dx, dy, event.currentTarget));
  }
 
  const style: CSSProperties & Record<'--pip-x' | '--pip-y', number> = {
-  '--pip-x': preferences.position.x,
-  '--pip-y': preferences.position.y,
+  '--pip-x': position.x,
+  '--pip-y': position.y,
  };
 
- return <div className="workspace-pip" ref={area} data-size={preferences.size} style={style}>
-  <button type="button" className="workspace-pip-toggle" aria-label="Open Pip"
+ return <div className="workspace-pip" ref={area} data-size={preferences.size} data-docked={dock === 'no-room' ? 'no-room' : docked ? 'beside' : undefined} style={style}>
+  <button ref={toggle} type="button" className="workspace-pip-toggle" aria-label="Open Pip"
    aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" popoverTarget={panelId}
    onPointerEnter={event => { if (event.pointerType !== 'touch') setHovering(true); }}
    onPointerLeave={() => setHovering(false)}
-   data-dragging={dragging} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
+   data-dragging={dragging} data-settled={settled} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
    onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} onKeyDown={moveWithKeys}
    onClick={event => { if (event.detail && suppressClick.current) event.preventDefault(); }}
   >

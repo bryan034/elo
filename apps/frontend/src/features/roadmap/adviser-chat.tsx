@@ -22,11 +22,9 @@ export function AdviserChat({ workspace, runway, text, setText, partial, setPart
  const input = useRef<HTMLTextAreaElement>(null);
  useEffect(() => { if (takeFocus) input.current?.focus(); }, []);
  const { context } = workspace;
- const validResearch = ['available', 'no_findings'].includes(context.research_coverage || '');
  const failed = workspace.operation?.status === 'failed';
  const missing = required.filter(item => runway?.issues.some(issue => issue.code === item.code));
  const next = missing[0];
- const blocker = !context.ready ? (context.issues[0]?.message || 'Select an extracted CV and a Career goal before sending messages.') : !context.model_available ? 'Pip is unavailable right now, so messages can’t be sent.' : frozen ? 'Please wait for the current request to finish before sending.' : '';
  return <section className="adviser-conversation" aria-label="Chat with Pip" onKeyDown={event => { if (event.key === 'Escape') close(); }}>
   <SideChatHeader context={editing ? 'Roadmap changes' : 'Planning'} note={editing ? 'Add or change tasks. You review every change first.' : 'I’ll guide you through the planner and fill it in as we talk.'} onClose={close} />
   {!editing && <SideChatStatus>{missing.length ? <>Still needed: <strong>{missing.map(item => item.label).join(', ')}</strong></> : 'All required details are filled in. Review the planner, then generate your roadmap.'}</SideChatStatus>}
@@ -37,12 +35,6 @@ export function AdviserChat({ workspace, runway, text, setText, partial, setPart
    {failed && workspace.retry_request && <div className="roadmap-notice"><p>{friendlyOperationError(workspace.operation?.error, 'This response could not finish. Your message is saved.')}</p>{!!workspace.operation?.retry_after && <p role="status">Provider capacity: retry in {workspace.operation.retry_after} seconds.</p>}<button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={retry}>{workspace.operation?.error?.code === 'inputs_changed' ? 'Retry with current inputs' : 'Retry saved message'}</button></div>}
   </div>
   <ChatScrollControl visible={showJump} onClick={jumpToLatest} />
-  <SideChatComposer id="adviser-message" label={editing ? 'Ask for a change' : 'Answer here'} value={text} onChange={setText} onSend={() => { resumeFollow(); send(); }} canSend={!!text.trim() && !frozen} inputRef={input}
-   placeholder={editing ? 'Move Thursday’s session to Saturday morning…' : 'I can do six hours a week, mostly on Saturdays…'} hint={editing ? 'Changes appear as a preview first.' : 'Everything I fill in stays yours to change.'}
-   before={<>
-    {!validResearch && context.ready && <p className="small">Using available evidence. Interview research is {context.research_coverage || 'unavailable'}; the comparison will be labelled partial.</p>}
-    {!context.model_available && <p className="small">Pip is unavailable. Your saved plan remains available, and you can still fill in the planner yourself.</p>}
-    {!!blocker && !!text.trim() && <p className="small" role="status">{blocker}</p>}
-   </>} />
+  <SideChatComposer id="adviser-message" label={editing ? 'Ask for a change' : 'Answer here'} value={text} onChange={setText} onSend={() => { resumeFollow(); send(); }} canSend={!!text.trim() && !frozen} inputRef={input} />
  </section>;
 }

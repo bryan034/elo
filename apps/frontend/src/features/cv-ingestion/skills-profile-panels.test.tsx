@@ -99,10 +99,12 @@ it('filters the flat evidence list by kind and hides empty filters',async()=>{
  const evidence=await screen.findByRole('region',{name:'Experience behind your skills'});
  const filters=within(evidence).getByRole('group',{name:'Filter experience'});
  expect(within(filters).getAllByRole('button').map(button=>button.textContent)).toEqual(['All 3','Work and internships 1','Projects 1','Education 1']);
- expect(within(filters).getByRole('button',{name:'All 3'})).toHaveAttribute('aria-pressed','true');
+ expect(within(filters).getByRole('button',{name:'Work and internships 1'})).toHaveAttribute('aria-pressed','true');
  const rows=()=>within(evidence).getAllByRole('heading',{level:3}).map(heading=>heading.textContent);
- expect(rows()).toEqual(['Analyst intern','Price tracker','BSc Analytics']);
+ expect(rows()).toEqual(['Analyst intern']);
  expect(within(evidence).getByText('May – Aug 2025 · 4 months')).toBeVisible();
+ fireEvent.click(within(filters).getByRole('button',{name:'All 3'}));
+ expect(rows()).toEqual(['Analyst intern','Price tracker','BSc Analytics']);
  expect(within(evidence).getByText('An answer could not be summarised into skills yet. Retry it from Refine CV.')).toBeVisible();
  expect(within(evidence).queryByRole('link')).toBeNull();
  expect(evidence.querySelector('details,summary')).toBeNull();
