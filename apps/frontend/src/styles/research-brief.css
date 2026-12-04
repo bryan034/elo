@@ -24,6 +24,7 @@
 .brief-tag{display:inline-flex;align-items:center;margin-left:6px;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;vertical-align:1px}
 .brief-tag.is-estimated{background:var(--growing-bg);color:var(--growing-ink)}
 .brief-tag.is-conflict{background:var(--haze);color:var(--ink)}
+.brief-tag.is-pip{background:var(--mint-mist);color:var(--forest-ink)}
 
 .brief-cite{position:relative;display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:20px;margin-left:5px;padding:0 6px;border-radius:999px;background:var(--mint-mist);color:var(--forest-ink);font-size:12px;font-weight:600;line-height:1;text-decoration:none;vertical-align:1px;box-sizing:border-box}
 .brief-cite::after{content:'';position:absolute;left:50%;top:50%;width:max(100%,44px);height:44px;transform:translate(-50%,-50%)}
@@ -41,9 +42,6 @@
 .brief-pay-label{font-size:13px;color:var(--slate)}
 .brief-pay-value{font-size:28px;font-weight:600;line-height:1.2;letter-spacing:-.02em}
 .brief-pay-caveat{font-size:14px;line-height:1.5;color:var(--slate)}
-
-.brief .brief-gaps{display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;list-style:none}
-.brief .brief-gaps li{padding:9px 16px;border:1px dashed var(--haze-strong);border-radius:999px;font-size:14px}
 
 .brief-difficulty{display:flex;flex-wrap:wrap;align-items:center;gap:14px 20px;padding:24px 40px;background:var(--white);border:1px solid var(--haze);border-radius:20px}
 .brief-difficulty-label{font-size:14px;color:var(--slate)}

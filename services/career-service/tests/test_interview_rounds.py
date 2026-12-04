@@ -113,7 +113,7 @@ def test_research_prompt_asks_for_one_numbered_stage_per_round():
     prompt = research_prompt(['interview_intelligence'], [])
     assert 'recruitment_stages: one screen, test or interview per line, in hiring order' in prompt
     assert 'Number every stage the pages describe.' in prompt
-    assert 'except one recruitment_stages line per round' in prompt
+    assert 'except one recruitment_stages line and one round_gap line per round' in prompt
 
 
 def test_interview_story_without_round_metadata_keeps_findings_general():
@@ -128,3 +128,22 @@ def test_interview_story_contract_matches_full_application():
     from app.main import create_app
     saved = json.loads((Path(__file__).resolve().parents[3] / 'contracts/api/career.yaml').read_text())
     assert saved == create_app().openapi()
+
+
+def test_round_gap_is_a_per_round_interview_field():
+    findings = resolve({'field': 'round_gap', 'round': '2 Technical interview', 'value': '**1–2 weeks** before the final interview.'})
+    assert 'round_gap' in FIELDS['interview_intelligence']
+    assert (findings[0].field, findings[0].round_number, findings[0].round_name) == ('round_gap', 2, 'Technical interview')
+
+
+def test_story_rounds_give_their_duration_and_the_wait_after_them():
+    findings = resolve(
+        {'round': '1 Screen', 'value': 'A **45 minutes** phone call.'},
+        {'field': 'round_gap', 'round': '1 Screen', 'scope': 'general', 'value': '**2 weeks** before the next round.'},
+        {'field': 'round_gap', 'round': '1 Screen', 'value': '**1 week** before the technical round.'},
+        {'field': 'recruitment_stages', 'round': '2 Final', 'value': 'A final **panel**.'})
+    first, second = view_of(findings).interview_story.rounds
+    assert first.duration == '45 minutes' and first.tags == ['Phone', '45 minutes']
+    assert first.wait == [findings[2].finding_id, findings[1].finding_id]
+    assert first.happens == [findings[0].finding_id]
+    assert second.duration is None and second.wait == []

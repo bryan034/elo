@@ -263,7 +263,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   const shown=goalSkillLevel(skill,skill.item_id?outcomes?.[skill.item_id]:undefined,profileLevels,skillLevels);
   return {key:`${talking!.key}:${talking!.mode}`,name:skill.name,canonicalId:skill.canonical_skill_id,...shown,meaning:skill.competence_target?.explanation,tasks:(skill.learning_items??[]).map(item=>({name:item.name,reason:item.reason}))};
  },[talking,goal.skills,outcomes,profileLevels,skillLevels]);
- const research=(section:'interview'|'role')=><OpportunityIntelligence key={`${goal._id}:${section}`} section={section} goalId={goal._id} goal={section==='role'?{requirements:goal.non_skill_requirements.map(item=>item.description),duties:goal.responsibilities}:undefined}/>;
+ const research=(section:'interview'|'role')=><OpportunityIntelligence key={`${goal._id}:${section}`} section={section} goalId={goal._id} goalVersion={goal.version} goal={section==='role'?{requirements:goal.non_skill_requirements.map(item=>item.description),duties:goal.responsibilities}:undefined}/>;
  async function removeGoal(){
   const warning=account?.account_type==='premium'?'':' If you already set a goal this calendar month, you’ll need to wait until next month to set another.';
   if(!token||deleting||!window.confirm(`Delete your current career goal and its chat?${warning}`))return;

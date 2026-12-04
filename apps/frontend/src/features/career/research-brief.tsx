@@ -41,6 +41,7 @@ export function CitationChip({n}:{n:number}){
 export const CitationChips=({citations}:{citations:Citations})=><>{citations.map(n=><CitationChip key={n} n={n}/>)}</>;
 
 export const EstimatedTag=()=><span className="brief-tag is-estimated" title="An AI estimate, not from a source">Estimated</span>;
+export const PipTag=()=><span className="brief-tag is-pip">Found when you asked Pip</span>;
 export const ConflictTag=()=><span className="brief-tag is-conflict">Conflicting reports</span>;
 
 export function Toggle({expanded,controls,onClick,children}:{expanded:boolean;controls:string;onClick:()=>void;children:ReactNode}){

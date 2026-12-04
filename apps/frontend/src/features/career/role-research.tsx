@@ -1,7 +1,7 @@
 "use client";
 import {Fragment,useState} from 'react';
-import type {IntelligenceFinding,OpportunityView,ResearchSource} from '@/lib/api/career';
-import {CitationChips,CitationProvider,ConflictTag,EstimatedTag,SourceList,Toggle} from './research-brief';
+import type {EmploymentType,IntelligenceFinding,OpportunityView,ResearchSource} from '@/lib/api/career';
+import {CitationChips,CitationProvider,ConflictTag,EstimatedTag,PipTag,SourceList,Toggle} from './research-brief';
 import {FindingText,findingCitations,findingQualifier,findingSources,type FindingSource} from './research-findings';
 import {useActiveSection} from './interview-research';
 import '@/styles/role-story.css';
@@ -10,11 +10,11 @@ type Categories=OpportunityView['categories'];
 export const roleCategories=['internship_insights','career_progression','conversion_outcomes','company_intelligence'] as const;
 type Category=typeof roleCategories[number];
 export type GoalBasics={requirements:string[];duties:string[]};
-type Topic={category:Category;field:string;title:string};
+type Topic={category:Category;field:string;title:string;internTitle?:string};
 type Chapter={id:string;title:string;goal?:keyof GoalBasics;stats?:boolean;topics:Topic[]};
 type Block={kind:'stat';topic:Topic;finding:IntelligenceFinding;figure:string}|{kind:'conflict'|'row';topic:Topic;findings:IntelligenceFinding[]};
 
-const topic=(category:Category,field:string,title:string):Topic=>({category,field,title});
+const topic=(category:Category,field:string,title:string,internTitle?:string):Topic=>({category,field,title,internTitle});
 const chapters:Chapter[]=[
  {id:'role-getting-in',title:'Getting in',goal:'requirements',topics:[]},
  {id:'role-day-to-day',title:'Your day-to-day',goal:'duties',topics:[topic('internship_insights','projects','Projects')]},
@@ -30,8 +30,8 @@ const chapters:Chapter[]=[
   topic('internship_insights','benefits','Benefits'),
  ]},
  {id:'role-pay',title:'What it pays',stats:true,topics:[
-  topic('internship_insights','compensation','Intern pay'),
-  topic('career_progression','conversion_salary','Full-time pay'),
+  topic('internship_insights','compensation','Pay range','Intern pay'),
+  topic('career_progression','conversion_salary','Next-level pay','Full-time pay'),
  ]},
  {id:'role-next',title:'What comes next',stats:true,topics:[
   topic('conversion_outcomes','conversion_rate','Conversion rate'),
@@ -52,9 +52,10 @@ function topicFindings(categories:Categories,item:Topic){
  return categories[item.category]?.findings.filter(finding=>finding.field===item.field)||[];
 }
 
-function chapterBlocks(chapter:Chapter,categories:Categories):Block[]{
+function chapterBlocks(chapter:Chapter,categories:Categories,internship=false):Block[]{
  const stats:Block[]=[],rest:Block[]=[];
- for(const item of chapter.topics){
+ for(const listed of chapter.topics){
+  const item=internship&&listed.internTitle?{...listed,title:listed.internTitle}:listed;
   const findings=topicFindings(categories,item);
   const groups=new Map<string,IntelligenceFinding[]>();
   findings.forEach(finding=>{if(finding.conflict_group)groups.set(finding.conflict_group,[...groups.get(finding.conflict_group)||[],finding]);});
@@ -84,6 +85,7 @@ function Finding({finding,numbers,inConflict=false}:{finding:IntelligenceFinding
   {qualifier&&<span className="role-qual">{qualifier}</span>}
   {!inConflict&&finding.conflict_group&&<ConflictTag/>}
   {finding.evidence_type==='inferred'&&<EstimatedTag/>}
+  {finding.found_via==='pip'&&<PipTag/>}
  </>;
 }
 
@@ -121,13 +123,11 @@ function Blocks({blocks,numbers}:{blocks:Block[];numbers:Map<string,number>}){
  </>;
 }
 
-export function RoleResearch({categories,sources,goal}:{categories:Categories;sources:FindingSource[];goal?:GoalBasics}){
+export function RoleResearch({categories,sources,goal,employmentType='unknown'}:{categories:Categories;sources:FindingSource[];goal?:GoalBasics;employmentType?:EmploymentType}){
  const numbers=new Map(sources.map(source=>[source.source_id,source.index]));
- const content=chapters.map(chapter=>({...chapter,blocks:chapterBlocks(chapter,categories),basics:chapter.goal?goal?.[chapter.goal]||[]:[]}))
+ const content=chapters.map(chapter=>({...chapter,blocks:chapterBlocks(chapter,categories,employmentType==='internship'),basics:chapter.goal?goal?.[chapter.goal]||[]:[]}))
   .filter(chapter=>chapter.blocks.length>0||chapter.basics.length>0);
  const active=useActiveSection(content.map(chapter=>chapter.id));
- const settled=(category:Category)=>!!categories[category]&&!['pending','running','not_applicable'].includes(categories[category]!.status);
- const missing=chapters.flatMap(chapter=>chapter.topics.filter(item=>settled(item.category)&&!topicFindings(categories,item).length).map(item=>item.title));
  return <CitationProvider prefix="role" sources={sources}>
   {content.length>0&&<div className="role-layout">
    <div className="role-story">
@@ -145,9 +145,6 @@ export function RoleResearch({categories,sources,goal}:{categories:Categories;so
     <ol>{content.map(chapter=><li key={chapter.id}><a href={`#${chapter.id}`} className={active===chapter.id?'is-active':undefined} aria-current={active===chapter.id?'location':undefined}>{chapter.title}</a></li>)}</ol>
    </nav>
   </div>}
-  {(missing.length>0||sources.length>0)&&<div className="role-end">
-   {missing.length>0&&<section className="role-box is-dashed" aria-labelledby="role-gaps-title"><h3 id="role-gaps-title">Not found yet</h3><ul className="brief-gaps">{missing.map(title=><li key={title}>{title}</li>)}</ul></section>}
-   {sources.length>0&&<section className="role-box" aria-labelledby="role-sources-title"><h3 id="role-sources-title">Sources</h3><SourceList sources={sources}/></section>}
-  </div>}
+  {sources.length>0&&<section className="role-box" aria-labelledby="role-sources-title"><h3 id="role-sources-title">Sources</h3><SourceList sources={sources}/></section>}
  </CitationProvider>;
 }

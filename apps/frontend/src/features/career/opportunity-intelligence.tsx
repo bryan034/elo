@@ -1,7 +1,7 @@
 "use client";
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {useProfile} from '@/features/profile/profile-provider';
-import {careerApi,type OpportunityView,type OpportunityAvailabilityIssue,type IntelligenceCategory} from '@/lib/api/career';
+import {careerApi,type OpportunityView,type OpportunityAvailabilityIssue,type IntelligenceCategory,type InterviewPrepView,type InterviewSuggestions} from '@/lib/api/career';
 import {formatDayMonthYear} from '@/lib/format';
 import {EstimatedTag} from './research-brief';
 import {InterviewResearch,interviewSources} from './interview-research';
@@ -15,7 +15,33 @@ const availabilityMessages:Record<OpportunityAvailabilityIssue,string>={
  model_not_configured:'The configured model is not connected to the Career service.',
  search_not_configured:'The configured search provider is not connected to the Career service.',
 };
-export function OpportunityIntelligence({goalId,section='interview',goal}:{goalId:string;section?:Section;goal?:GoalBasics}){
+const PREP_POLL_MS=3000,PREP_POLLS=40;
+
+function useInterviewPrep(token:string|null|undefined,goalId:string,enabled:boolean,finished:boolean,goalVersion:number|undefined){
+ const [suggestions,setSuggestions]=useState<InterviewSuggestions|null>(null);
+ const requested=useRef<string|null>(null);
+ useEffect(()=>{
+  if(!token||!enabled)return;
+  const abort=new AbortController();let timer:ReturnType<typeof setTimeout>;let polls=0;
+  const path=`/goals/${goalId}/interview-prep`,attempt=`${goalId}:${goalVersion}`;
+  async function read(init:RequestInit={}){try{
+   const view=await careerApi<InterviewPrepView>(path,token!,{...init,signal:abort.signal});
+   if(abort.signal.aborted)return;
+   if(view.status==='ready'){setSuggestions(view.suggestions);return;}
+   if(!finished)return;
+   if(view.status==='missing'&&goalVersion!=null&&requested.current!==attempt){
+    requested.current=attempt;
+    return read({method:'POST',body:JSON.stringify({expected_version:goalVersion})});
+   }
+   if(view.status==='researching'&&polls++<PREP_POLLS)timer=setTimeout(()=>void read(),PREP_POLL_MS);
+  }catch{}}
+  void read();
+  return()=>{abort.abort();clearTimeout(timer);};
+ },[token,goalId,enabled,finished,goalVersion]);
+ return enabled?suggestions:null;
+}
+
+export function OpportunityIntelligence({goalId,section='interview',goal,goalVersion}:{goalId:string;section?:Section;goal?:GoalBasics;goalVersion?:number}){
  const {token}=useProfile();const [data,setData]=useState<OpportunityView>(),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
  const path=`/goals/${goalId}/opportunity-research`;
  useEffect(()=>{
@@ -35,13 +61,15 @@ export function OpportunityIntelligence({goalId,section='interview',goal}:{goalI
  const states=keys.map(key=>data?.categories?.[key]).filter((v):v is NonNullable<typeof v>=>!!v);
  const pending=states.some(v=>['pending','running'].includes(v.status));
  const interview=data?.categories.interview_intelligence;
+ const suggestions=useInterviewPrep(token,goalId,section==='interview'&&!!interview,!!interview&&!['pending','running'].includes(interview.status),goalVersion);
+ const predicted=!!suggestions?.items.length;
  const sources=section==='interview'?interviewSources(interview,data?.sources||[],data?.interview_story):roleSources(data?.categories||{},data?.sources||[]);
  const notices:string[]=[];
  if(states.some(v=>v.status==='not_applicable'))notices.push('No company is specified, so employer-specific research was skipped.');
  const title=section==='interview'?'Interview preparation':'About the role';
  const sourceCount=sources.length;
  const researchedAt=states.flatMap(state=>state.researched_at?[state.researched_at]:[]).sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
- const estimated=states.some(state=>state.findings.some(finding=>finding.evidence_type==='inferred'));
+ const estimated=predicted||states.some(state=>state.findings.some(finding=>finding.evidence_type==='inferred'));
  return <section className="brief" id={section==='interview'?'interview-preparation':'about-role'} aria-labelledby={`${section}-research-heading`}>
   <h2 id={`${section}-research-heading`} className="brief-sr">{title}</h2>
   <header className="brief-head">
@@ -61,7 +89,7 @@ export function OpportunityIntelligence({goalId,section='interview',goal}:{goalI
   {error&&<div role="alert" className="notice"><p>{error}</p><button className="btn ghost sm" onClick={()=>setAttempt(v=>v+1)}>Retry loading research</button></div>}
   {pending&&<p role="status" className="notice">{states.some(v=>['rate_limited','source_rate_limited'].includes(v.error_code||''))?`Waiting for the AI allowance${data?.retry_after?`; resuming in about ${data.retry_after} seconds`:''}.`:'Researching…'} Available findings stay visible.</p>}
   {notices.map(notice=><p key={notice} className="notice">{notice}</p>)}
-  {section==='interview'&&interview&&<InterviewResearch result={interview} sources={sources} story={data?.interview_story}/>}
-  {section==='role'&&<RoleResearch categories={data?.categories||{}} sources={sources} goal={goal}/>}
+  {section==='interview'&&interview&&<InterviewResearch result={interview} sources={sources} story={data?.interview_story} suggestions={suggestions}/>}
+  {section==='role'&&<RoleResearch categories={data?.categories||{}} sources={sources} goal={goal} employmentType={data?.employment_type}/>}
  </section>;
 }

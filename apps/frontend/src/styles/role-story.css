@@ -48,11 +48,8 @@
 .role-toc a:hover{color:var(--ink)}
 .role-toc a.is-active{border-left-color:var(--forest);color:var(--forest);font-weight:500}
 
-.role-end{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px;align-items:start}
 .role-box{min-width:0;padding:22px 24px;background:var(--white);border:1px solid var(--haze);border-radius:18px}
-.role-box.is-dashed{background:none;border-style:dashed;border-color:var(--haze-strong)}
 .role-box h3{margin:0 0 12px;font-size:16px;font-weight:600}
-.role-box .brief-gaps li{padding:6px 12px;font-size:13.5px}
 
 @media (max-width:960px){
  .role-layout{grid-template-columns:minmax(0,1fr)}
@@ -63,6 +60,5 @@
  .role-chapter h3{font-size:28px}
  .role-row{grid-template-columns:minmax(0,1fr)}
  .role-row dt,.role-row dd{grid-column:1}
- .role-end{grid-template-columns:minmax(0,1fr)}
  .role-box{padding:20px}
 }

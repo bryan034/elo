@@ -5,7 +5,12 @@ import {interviewResearch,interviewResearchSources,interviewStory} from '../fixt
 
 const goal={_id:'0'.repeat(24),version:1,target_type:'specific_job',role:'GenAI Delivery Intern',field:'Health technology',company:'Example Health',location:'Singapore',employment_type:'internship',seniority_level:null,job_url:null,skills:[],non_skill_requirements:roleGoal.requirements.map((description,index)=>({requirement_id:`r${index}`,category:'qualification',description,priority:'required',evidence:description,group_id:null,group_operator:'all',origin:'employer'})),responsibilities:roleGoal.duties,summary:'Coordinate GenAI projects with delivery teams.'};
 
-async function mockCareer(page:Page,requests:{researchWrites?:number;summaryCalls?:number}){
+const interviewPrep={status:'ready',suggestions:{goal_id:goal._id,goal_version:1,research_id:'research',generated_at:'2026-11-21T08:05:00Z',gaps:[],items:[
+ {round_number:2,field:'interview_questions',value:'How would you **evaluate** a GenAI delivery pilot?',prep:'Outline one pilot with its success metrics',basis:'jd_duty',ref_label:'Coordinate GenAI projects',source_ids:[]},
+ {round_number:1,field:'round_gap',value:'Typically **1–2 weeks** until the next round',prep:null,basis:null,ref_label:null,source_ids:[]},
+]}};
+
+async function mockCareer(page:Page,requests:{researchWrites?:number;summaryCalls?:number;prepWrites?:number}){
  const interview=structuredClone(interviewResearch);
  for(const finding of interview.findings)if(finding.round_number===2)finding.round_name='Technical interview with the hiring manager';
  await page.addInitScript(()=>{localStorage.setItem('elo.access-epoch','1');sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic-session',epoch:'1'}));});
@@ -17,7 +22,11 @@ async function mockCareer(page:Page,requests:{researchWrites?:number;summaryCall
  });
  await page.route('**/api/v1/career/**',route=>{
   const path=new URL(route.request().url()).pathname;
-  if(path.includes('/v2/')||path.endsWith('/interview-prep')||path.endsWith('/role-summary')){requests.summaryCalls=(requests.summaryCalls||0)+1;return route.fulfill({status:503,json:{detail:'No research summary should be requested.'}});}
+  if(path.endsWith('/interview-prep')){
+   if(route.request().method()==='POST')requests.prepWrites=(requests.prepWrites||0)+1;
+   return route.fulfill({json:interviewPrep});
+  }
+  if(path.includes('/v2/')||path.endsWith('/role-summary')){requests.summaryCalls=(requests.summaryCalls||0)+1;return route.fulfill({status:503,json:{detail:'No research summary should be requested.'}});}
   if(path.endsWith('/context/assessment'))return route.fulfill({json:careerFixture(route.request().url(),{status:'evaluated',cv_uploaded:true,skills_evaluated:true})});
   if(path.endsWith('/opportunity-research/progress'))return route.fulfill({json:{status:'completed',finished:true,result_version:'v1',categories:{}}});
   if(path.endsWith('/opportunity-research')){
@@ -64,7 +73,7 @@ async function capture(page:Page,name:string){
 }
 
 test('About the role displays saved findings, goal details and citations without a summary on desktop and phone',async({page})=>{
- const requests:{researchWrites?:number;summaryCalls?:number}={};
+ const requests:{researchWrites?:number;summaryCalls?:number;prepWrites?:number}={};
  await mockCareer(page,requests);
  await page.setViewportSize({width:1280,height:900});
  await page.goto('/career-goal/role');
@@ -97,10 +106,11 @@ test('About the role displays saved findings, goal details and citations without
  await expect(page.getByRole('region',{name:'The people around you'})).toContainText(roleResearch.internship_insights!.findings[2].value);
  expect(requests.summaryCalls||0).toBe(0);
  expect(requests.researchWrites||0).toBe(0);
+ expect(requests.prepWrites||0).toBe(0);
 });
 
 test('Interview preparation tells the rounds as a numbered story with a growing vine on desktop and phone',async({page})=>{
- const requests:{researchWrites?:number;summaryCalls?:number}={};
+ const requests:{researchWrites?:number;summaryCalls?:number;prepWrites?:number}={};
  await mockCareer(page,requests);
  await page.setViewportSize({width:1280,height:900});
  await page.goto('/career-goal/interview');
@@ -108,6 +118,11 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect(technical).toContainText(interviewResearch.findings[4].value);
  await expect(technical.getByRole('heading',{level:4})).toHaveText(['What happens','What they ask','How to prepare']);
  await expect(technical).toContainText('SQL joins');
+ const predicted=technical.locator('.story-ask.is-predicted');
+ await expect(predicted).toContainText('How would you evaluate a GenAI delivery pilot?');
+ await expect(predicted).toContainText('Outline one pilot with its success metrics');
+ await expect(predicted).toContainText('Coordinate GenAI projects');
+ await expect(predicted.getByText('Estimated')).toBeVisible();
  await expect(page.getByRole('region',{name:'1. HR call'})).toContainText(interviewResearch.findings[8].value);
  await expect(page.getByRole('region',{name:'3. Final interview'})).toContainText('Nothing specific reported for this round.');
  await expect(page.getByRole('region',{name:'4. How it felt'})).toContainText(interviewResearch.findings[6].value);
@@ -118,6 +133,8 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  await expect(rounds).toHaveCount(3);
  await expect(rounds.nth(1)).toContainText('Online call · hiring manager');
  await expect(rounds.nth(1).locator('.story-round-tags > span')).toHaveText(['Video','45 min']);
+ await expect(page.locator('.story-round-wait').first()).toContainText('Wait for round 2');
+ await expect(page.locator('.story-round-wait').first()).toContainText('1–2 weeks');
  await expect(page.getByRole('heading',{name:'What to expect'}).locator('xpath=following-sibling::p[1]')).toContainText('3 reported interview rounds · HR call · Moderate');
  expect(await technical.locator('.story-beat h4').evaluateAll(items=>items.map(item=>getComputedStyle(item,'::before').content))).toEqual(['counter(beat)','counter(beat)','counter(beat)']);
  await expect(rounds.nth(0)).toContainText(interviewResearch.findings[7].value);
@@ -163,10 +180,15 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  const grown=await vineTip();
  await page.mouse.move(640,40);
  await expect.poll(async()=>(await vineTip()).length).toBe(grown.length);
+ await page.evaluate(()=>scrollTo(0,0));
+ await expect(rounds.nth(2)).toHaveClass(/is-selected/);
+ await expect(rounds.nth(2)).toHaveAttribute('aria-current','true');
+ await expect(rounds.nth(0)).not.toHaveClass(/is-selected/);
 
  await expect(page.getByRole('button',{name:/Refresh research|Research opportunity/})).toHaveCount(0);
  await page.reload();
  await expect(page.getByRole('region',{name:'2. Technical interview'})).toContainText(interviewResearch.findings[4].value);
  expect(requests.summaryCalls||0).toBe(0);
  expect(requests.researchWrites||0).toBe(0);
+ expect(requests.prepWrites||0).toBe(0);
 });

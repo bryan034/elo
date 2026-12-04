@@ -130,6 +130,9 @@ def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow)
     flow=opportunity_flow;assert ingest(flow).status_code==202
     workspace,result,path=research(flow)
     assert result['available'] and result['availability_issues']==[]
+    assert result['employment_type']=='internship'
+    pinned=flow[0].get(path+f"?research_id={workspace['research_id']}",headers=headers()).json()
+    assert pinned['historical'] and pinned['employment_type']=='internship'
     assert result['status']=='completed' and workspace['phase']=='ready' and workspace['research_id'],result
     assert set(result['categories'])==set(CATEGORIES)
     for category,value in result['categories'].items():
@@ -141,13 +144,14 @@ def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow)
     assert body['model']==MODEL and 0 < body['max_output_tokens'] < 20_000 and body['max_tool_calls']==1
     assert body['tools']==[{'type':'web_search'}]
     assert 'response_format' not in body and asked_fields(body)==list(FIELD_GUIDANCE)
+    assert 'intern pay range per month' in body['instructions'] and 'MyCareersFuture' in body['instructions']
     metrics=job_row(flow)['metrics']
     assert set(metrics)=={'research_search'}
     assert {k:v for k,v in metrics['research_search'].items() if k!='latency_ms'}=={'prompt_tokens':13500,'completion_tokens':1400,
         'total_tokens':14900,'cached_tokens':0,'reasoning_tokens':0,'model_calls':1,'searches':1}
     assert {'searching_interviews','searching_company','preparing_summary','research_complete'}<=set(workspace['activities'])
     record=saved_research(flow,workspace)
-    assert (record['generation']['provider'],record['generation']['model'],record['generation']['prompt_version'])==('openai',MODEL,'opportunity-single-call-v2')
+    assert (record['generation']['provider'],record['generation']['model'],record['generation']['prompt_version'])==('openai',MODEL,'opportunity-single-call-v3')
     assert 'process' not in record and 'skills' not in record
     overview=flow[0].post(BASE+'/summary',headers=headers(),json={'session_id':workspace['session_id'],
         'expected_version':workspace['current']['goal']['version'],'research_id':workspace['research_id']})
