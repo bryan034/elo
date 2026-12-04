@@ -5096,6 +5096,24 @@
       },
       "InterviewStory": {
         "properties": {
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
+          },
+          "overview_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Overview Ids"
+          },
           "rounds": {
             "items": {
               "$ref": "#/components/schemas/StoryRound"
@@ -7837,6 +7855,14 @@
               }
             ],
             "title": "Summary"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 2,
+            "title": "Tags"
           }
         },
         "additionalProperties": false,

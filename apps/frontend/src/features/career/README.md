@@ -128,14 +128,17 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   "Another report". In the pay and next chapters, a finding whose text already bolds a figure also
   shows that figure large above the full finding; nothing is parsed or invented. Chapters without
   content are hidden; settled missing topics appear under **Not found yet**, beside **Sources**.
-- Interview preparation (`interview-research.tsx`): the reported rounds appear first as linked
-  boxes, each with its number, title and the API's cited-key-term `summary` (or the first saved
-  "What happens" finding when there is none); the box for the section in view is highlighted.
+- Interview preparation (`interview-research.tsx`): **What to expect** opens with the number of
+  reported rounds and the API's cited one-line `overview` of findings without a round. The rounds
+  follow as linked boxes, each with its number, title, the API's format `tags` as chips and its
+  cited-key-term `summary` (or the first saved "What happens" finding when there is none); the box
+  for the section in view is highlighted.
   Below, the API's `interview_story` is told as numbered sections along a pole: one per round,
   then **How it felt** (candidate experience) and **Sources**, numbered in sequence. Each round
-  shows **What happens**, **What they ask** and **How to prepare** with the saved findings
-  verbatim, their citations and qualifiers; a beat with no findings is labelled rather than filled.
-  Findings without a round appear only when no rounds are reported, as one **Interview process**
+  shows **What happens**, **What they ask** and **How to prepare** as numbered, labelled rows with
+  the saved findings verbatim, their citations and qualifiers: questions as quote cards, the other
+  beats as bullet points; a beat with no findings is labelled rather than filled. Findings without
+  a round appear as sections only when no rounds are reported, as one **Interview process**
   section. A sticky **Sections** list mirrors the numbering. `story-vine.tsx` draws a decorative
   (aria-hidden) vine whose tip follows the vertical position of the pointer as the reader moves
   it or scrolls. With touch input or before any pointer movement, the tip follows the bottom of
