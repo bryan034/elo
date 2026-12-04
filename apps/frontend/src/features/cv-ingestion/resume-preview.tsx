@@ -6,15 +6,12 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { cvApi, CvApiError } from '@/lib/api/cv';
 import { CvDrafts, type DraftState } from './draft-state';
 import { ExtractedResults } from './extracted-results';
-import { SourceReconciliation } from './source-reconciliation';
-import { CvReview } from './cv-review';
-import { CapabilityDeclarations } from './capability-declarations';
 import { CvConversationPanel } from './cv-conversation';
 import { CvProcessingProgress } from './cv-processing-progress';
 import { CvPicker } from './cv-picker';
 import { SkillsProfileSummary } from './skills-profile-summary';
 import { FirstUploadNextSteps, SkillsProcessing } from './skills-states';
-import type { CvDetail, CvList, CvPolicy, CvSummary, Declarations, Questions, SkillsProfile } from './types';
+import type { CvDetail, CvList, CvPolicy, CvSummary, Declarations, SkillsProfile } from './types';
 import { errorText } from '@/lib/errors';
 import { isPremiumRequired, openPremium } from '@/lib/api/premium';
 import { billingRedirect } from '@/lib/api/billing';
@@ -30,9 +27,8 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const [drafts] = useState(() => new Map<symbol, DraftState>());
  const hasDraft = useCallback(() => Array.from(drafts.values()).some(draft => draft.dirty), [drafts]);
  const [initialized,setInitialized]=useState(false);
- const [reviewToolsOpen,setReviewToolsOpen]=useState(false);
  const [uploadOpen,setUploadOpen]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('upload')==='1');
- const [policy,setPolicy]=useState<CvPolicy|null>(null),[list,setList]=useState<CvList|null>(null),[detail,setDetail]=useState<CvDetail|null>(null),[selectedCv,setSelectedCv]=useState<CvDetail|null>(null),[questions,setQuestions]=useState<Questions|null>(null),[declarations,setDeclarations]=useState<Declarations|null>(null);
+ const [policy,setPolicy]=useState<CvPolicy|null>(null),[list,setList]=useState<CvList|null>(null),[detail,setDetail]=useState<CvDetail|null>(null),[selectedCv,setSelectedCv]=useState<CvDetail|null>(null),[declarations,setDeclarations]=useState<Declarations|null>(null);
  const [policyError,setPolicyError]=useState(''),[listError,setListError]=useState(''),[detailError,setDetailError]=useState(''),[declarationError,setDeclarationError]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [viewId,setViewId]=useState<string|null>(null),[loading,setLoading]=useState(true),[detailLoading,setDetailLoading]=useState(false),[busy,setBusy]=useState(''),[file,setFile]=useState<File|null>(null),[reuploadTarget,setReuploadTarget]=useState<CvDetail|null>(null);
  const [skillsProfile,setSkillsProfile]=useState<SkillsProfile|null>(null),[skillsError,setSkillsError]=useState('');
@@ -51,8 +47,6 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const [listRefreshing,setListRefreshing]=useState(false),[moreLoading,setMoreLoading]=useState(false),[moreError,setMoreError]=useState('');
  const loadedPages=useRef(1);
  const resultsPanel=useRef<HTMLElement>(null);
- const [preparing,setPreparing]=useState<string|null>(null),[prepareError,setPrepareError]=useState('');
- const prepareMutation=useRef<{body:string;id:string}|null>(null);
  const viewedCv=useRef(viewId);viewedCv.current=viewId;
  const lifetime=useRef(new AbortController()),listSequence=useRef(0),detailSequence=useRef(0),detailController=useRef<AbortController|null>(null),fileInput=useRef<HTMLInputElement>(null),uploadKey=useRef(crypto.randomUUID()),mutation=useRef<{body:string;id:string}|null>(null),pendingUpload=useRef(false),selectionRef=useRef<string|null>(null);
  const getKey=(body:unknown)=>{const value=JSON.stringify(body);if(mutation.current?.body!==value)mutation.current={body:value,id:crypto.randomUUID()};return mutation.current!.id;};
@@ -82,13 +76,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  }
  const getDetail=useCallback(async(id:string)=>{
   const seq=++detailSequence.current;detailController.current?.abort();const controller=new AbortController();detailController.current=controller;setDetailLoading(true);
-  try{let value=await cvApi.get(id,token,controller.signal);if(lifetime.current.signal.aborted||seq!==detailSequence.current||viewedCv.current!==id)return;setDetail(value);setDetailError('');
-   try{const clarification=await cvApi.questions(id,token,controller.signal);
-    if(clarification.cv_version!==value.version)value=await cvApi.get(id,token,controller.signal);
-    if(lifetime.current.signal.aborted||seq!==detailSequence.current||viewedCv.current!==id)return;
-    if(clarification.cv_version!==value.version)throw new Error('This CV changed while its questions were loading. Try again in a moment.');
-    setDetail(value);setQuestions(clarification);
-   }catch{if(!lifetime.current.signal.aborted&&seq===detailSequence.current&&viewedCv.current===id)setQuestions(null);}
+  try{const value=await cvApi.get(id,token,controller.signal);if(lifetime.current.signal.aborted||seq!==detailSequence.current||viewedCv.current!==id)return;setDetail(value);setDetailError('');
   }catch(cause){if(!lifetime.current.signal.aborted&&!controller.signal.aborted&&seq===detailSequence.current)setDetailError(errorText(cause, 'Could not load this CV.'));}finally{if(!lifetime.current.signal.aborted&&seq===detailSequence.current)setDetailLoading(false);}
  },[token]);
  useEffect(()=>{if(lifetime.current.signal.aborted)lifetime.current=new AbortController();const signal=lifetime.current.signal;listSequence.current++;detailSequence.current++;void Promise.allSettled([getPolicy(),getList(),getDeclarations(),getSkillsProfile()]).then(()=>{if(!signal.aborted)setInitialized(true);});return()=>{lifetime.current.abort();detailController.current?.abort();};},[getPolicy,getList,getDeclarations,getSkillsProfile]);
@@ -113,34 +101,22 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const foregroundRefresh=useRef(false);
  useEffect(()=>{
   async function revalidate(){
-   if(document.visibilityState==='hidden'||foregroundRefresh.current||busy||preparing||Array.from(drafts.values()).some(draft => draft.busy))return;
+   if(document.visibilityState==='hidden'||foregroundRefresh.current||busy||Array.from(drafts.values()).some(draft => draft.busy))return;
    foregroundRefresh.current=true;
    try{await Promise.allSettled([getList(),getDeclarations(),getSkillsProfile(),...(viewedCv.current?[getDetail(viewedCv.current)]:[])]);}
    finally{foregroundRefresh.current=false;}
   }
   window.addEventListener('focus',revalidate);window.addEventListener('online',revalidate);document.addEventListener('visibilitychange',revalidate);
   return()=>{window.removeEventListener('focus',revalidate);window.removeEventListener('online',revalidate);document.removeEventListener('visibilitychange',revalidate);};
- },[busy,preparing,drafts,getList,getDeclarations,getSkillsProfile,getDetail]);
+ },[busy,drafts,getList,getDeclarations,getSkillsProfile,getDetail]);
  async function refresh(){await Promise.allSettled([getList(),getDeclarations(),getSkillsProfile(),...(viewId?[getDetail(viewId)]:[])]);}
- async function saved(value:CvDetail){const current=viewedCv.current===value.id;if(current){setDetail(value);setQuestions(p=>p?{...p,cv_version:value.version,questions:p.questions.flatMap(q=>{const updated=value.clarifications.find(item=>item.id===q.id);return updated?[updated]:[];})}:p);}setList(p=>p?{...p,cvs:p.cvs.map(c=>c.id===value.id?value:c)}:p);if(selectionRef.current===value.id)setSelectedCv(value);setNotice('Changes saved. Dependent results may need review; no analysis was regenerated.');if(current)await getDetail(value.id);}
- async function prepareQuestions(){
-  if(!detail||!questions?.context||detailLoading||preparing||questions.cv_version!==detail.version)return;
-  const id=detail.id,seq=detailSequence.current,context=questions.context;
-  const body={expected_version:detail.version,career_target_id:context.id,career_target_version:context.version,career_target_selection_version:context.selection_version};
-  const signature=JSON.stringify({cv_id:id,...body});if(prepareMutation.current?.body!==signature)prepareMutation.current={body:signature,id:crypto.randomUUID()};
-  setPreparing(id);setPrepareError('');
-  try{await cvApi.prepare(id,{...body,mutation_id:prepareMutation.current.id},token,lifetime.current.signal);
-   if(lifetime.current.signal.aborted||viewedCv.current!==id||seq!==detailSequence.current)return;
-   await getDetail(id);
-  }catch(cause){if(!lifetime.current.signal.aborted&&viewedCv.current===id&&seq===detailSequence.current){setPrepareError(errorText(cause, 'Could not prepare relevant questions.'));if(cause instanceof CvApiError&&cause.status===409)await getDetail(id);}}
-  finally{if(!lifetime.current.signal.aborted)setPreparing(current=>current===id?null:current);}
- }
+ async function saved(value:CvDetail){const current=viewedCv.current===value.id;if(current)setDetail(value);setList(p=>p?{...p,cvs:p.cvs.map(c=>c.id===value.id?value:c)}:p);if(selectionRef.current===value.id)setSelectedCv(value);setNotice('Changes saved. Dependent results may need review; no analysis was regenerated.');if(current)await getDetail(value.id);}
  async function upload(event?:FormEvent,chosen?:File){
   event?.preventDefault();const picked=chosen??file;if(busy||!picked||!policy)return;setError('');setNotice('');
   const extension=picked.name.split('.').pop()?.toLowerCase();if(!picked.size||picked.size>policy.max_file_bytes||!policy.formats.includes(extension as 'pdf'|'docx')){setError(`Choose a non-empty ${policy.formats.map(f=>f.toUpperCase()).join(' or ')} file up to ${policy.max_file_bytes/(1024*1024)} MiB.`);return;}
   if(hasDraft()&&!window.confirm('Upload this CV and discard unsaved CV or capability drafts?'))return;
   const form=new FormData();form.set('file',picked);form.set('mutation_id',uploadKey.current);if(reuploadTarget){form.set('cv_id',reuploadTarget.id);form.set('expected_version',String(reuploadTarget.version));}setBusy('upload');pendingUpload.current=true;
-  try{const value=await cvApi.upload(form,token,lifetime.current.signal);if(lifetime.current.signal.aborted)return;viewedCv.current=value.id;detailSequence.current++;detailController.current?.abort();setViewId(value.id);setDetail(value);setQuestions(null);setDetailError('');setChatDraft('');setChatCvId(value.id);setChatOpen(true);reviewUrl(value.id);setFile(null);setReuploadTarget(null);if(fileInput.current)fileInput.current.value='';uploadKey.current=crypto.randomUUID();pendingUpload.current=false;setNotice('Upload saved. Your CV review will start when processing finishes. New CVs become active once processed.');await getList();}
+  try{const value=await cvApi.upload(form,token,lifetime.current.signal);if(lifetime.current.signal.aborted)return;viewedCv.current=value.id;detailSequence.current++;detailController.current?.abort();setViewId(value.id);setDetail(value);setDetailError('');setChatDraft('');setChatCvId(value.id);setChatOpen(true);reviewUrl(value.id);setFile(null);setReuploadTarget(null);if(fileInput.current)fileInput.current.value='';uploadKey.current=crypto.randomUUID();pendingUpload.current=false;setNotice('Upload saved. Your CV review will start when processing finishes. New CVs become active once processed.');await getList();}
   catch(cause){
    if(lifetime.current.signal.aborted)return;
    if(isPremiumRequired(cause)||cause instanceof CvApiError&&cause.code==='cv_monthly_allowance'){
@@ -163,7 +139,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  async function activate(id:string){
   await select(id);
   if(lifetime.current.signal.aborted||selectionRef.current!==id||chatOpen||hasDraft()||viewedCv.current===id)return;
-  viewedCv.current=id;detailSequence.current++;detailController.current?.abort();setDetail(null);setQuestions(null);setViewId(id);
+  viewedCv.current=id;detailSequence.current++;detailController.current?.abort();setDetail(null);setViewId(id);
  }
  function renamed(value:CvDetail){setList(previous=>previous?{...previous,cvs:previous.cvs.map(item=>item.id===value.id?value:item)}:previous);if(viewedCv.current===value.id)setDetail(value);if(selectionRef.current===value.id)setSelectedCv(value);setPreviewCv(previous=>previous?.id===value.id?value:previous);}
  async function upgrade(){
@@ -187,14 +163,14 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
    setList(previous=>previous?{...previous,cvs:previous.cvs.filter(item=>item.id!==cv.id),selection:result.selection}:previous);
    setSelectedCv(previous=>previous?.id===cv.id?null:previous);
    setPreviewId(previous=>previous===cv.id?null:previous);
-   if(viewedCv.current===cv.id){setSummaryOpen(false);viewedCv.current=null;detailSequence.current++;detailController.current?.abort();setViewId(null);setDetail(null);if(chatCvId===cv.id){setChatOpen(false);setChatDraft('');setChatCvId(undefined);}setQuestions(null);setDetailLoading(false);setDetailError('');setPrepareError('');setPreparing(null);prepareMutation.current=null;}
+   if(viewedCv.current===cv.id){setSummaryOpen(false);viewedCv.current=null;detailSequence.current++;detailController.current?.abort();setViewId(null);setDetail(null);if(chatCvId===cv.id){setChatOpen(false);setChatDraft('');setChatCvId(undefined);}setDetailLoading(false);setDetailError('');}
    if(reuploadTarget?.id===cv.id){setReuploadTarget(null);setFile(null);if(fileInput.current)fileInput.current.value='';uploadKey.current=crypto.randomUUID();pendingUpload.current=false;}
    setNotice('CV deleted. Manual capabilities and existing analysis/roadmap snapshots remain. No replacement CV was selected.');
    await getList();
   }catch(cause){if(!lifetime.current.signal.aborted){setError(errorText(cause, 'Could not delete this CV. Retry with the same request identity.'));if(cause instanceof CvApiError&&cause.status===409)await getList();}}
   finally{if(!lifetime.current.signal.aborted)setBusy('');}
  }
- function reviewUrl(id:string|null){const url=new URL(window.location.href);url.searchParams.set('review',id??'manual');url.searchParams.delete('cv');url.searchParams.delete('uploaded');if(url.href!==window.location.href)window.history.pushState(null,'',url);}
+ function reviewUrl(id:string){const url=new URL(window.location.href);url.searchParams.set('review',id);url.searchParams.delete('cv');url.searchParams.delete('uploaded');if(url.href!==window.location.href)window.history.pushState(null,'',url);}
  function closeReview(){setChatOpen(false);const url=new URL(window.location.href);url.searchParams.delete('review');url.searchParams.delete('uploaded');window.history.replaceState(null,'',url);requestAnimationFrame(()=>{const heading=document.querySelector<HTMLElement>('.cv-workspace h1');heading?.setAttribute('tabindex','-1');heading?.focus();});}
  function reviewLater(unconfirmed=false){
   if(unconfirmed&&!window.confirm('We couldn’t confirm whether your message was saved. Reopen this CV here to retry the original send. Leave the review now?'))return;
@@ -207,8 +183,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  restoreRoute.current=()=>{
   const params=new URL(window.location.href).searchParams;
   const reviewId=params.get('review'),resultsId=params.get('cv');
-  if(reviewId==='manual')openManual(false);
-  else if(reviewId)review(reviewId,false);
+  if(reviewId&&reviewId!=='manual')review(reviewId,false);
   else if(resultsId)openResults(resultsId,false);
   else{setChatOpen(false);setSummaryOpen(false);}
  };
@@ -218,14 +193,14 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   const frame=requestAnimationFrame(()=>document.querySelector<HTMLElement>('.cv-review-screen .cv-chat h2')?.focus());
   return()=>cancelAnimationFrame(frame);
  },[chatOpen,chatCvId]);
- function review(id:string,updateUrl=true){if(busy)return;if(chatCvId===id&&viewId===id){setChatOpen(true);if(updateUrl)reviewUrl(id);requestAnimationFrame(()=>{if(list?.cvs.find(cv=>cv.id===id)?.status!=='ready'){window.scrollTo?.({top:0});return;}document.querySelector('.cv-chat')?.scrollIntoView?.({block:'start'});});return;}if(hasDraft()&&!window.confirm('Leave this CV and discard its unsaved draft?'))return;setSummaryOpen(false);viewedCv.current=id;detailSequence.current++;detailController.current?.abort();setViewId(id);setDetail(null);setQuestions(null);setDetailError('');setPrepareError('');setPreparing(null);if(chatCvId!==id)setChatDraft('');setChatCvId(id);setChatOpen(true);if(updateUrl)reviewUrl(id);if(id===viewId)void getDetail(id);requestAnimationFrame(()=>{if(list?.cvs.find(cv=>cv.id===id)?.status!=='ready'){window.scrollTo?.({top:0});return;}document.querySelector('.cv-chat')?.scrollIntoView?.({block:'start'});});}
+ function review(id:string,updateUrl=true){if(busy)return;if(chatCvId===id&&viewId===id){setChatOpen(true);if(updateUrl)reviewUrl(id);requestAnimationFrame(()=>{if(list?.cvs.find(cv=>cv.id===id)?.status!=='ready'){window.scrollTo?.({top:0});return;}document.querySelector('.cv-chat')?.scrollIntoView?.({block:'start'});});return;}if(hasDraft()&&!window.confirm('Leave this CV and discard its unsaved draft?'))return;setSummaryOpen(false);viewedCv.current=id;detailSequence.current++;detailController.current?.abort();setViewId(id);setDetail(null);setDetailError('');if(chatCvId!==id)setChatDraft('');setChatCvId(id);setChatOpen(true);if(updateUrl)reviewUrl(id);if(id===viewId)void getDetail(id);requestAnimationFrame(()=>{if(list?.cvs.find(cv=>cv.id===id)?.status!=='ready'){window.scrollTo?.({top:0});return;}document.querySelector('.cv-chat')?.scrollIntoView?.({block:'start'});});}
  function inspectCv(id:string){
   if(busy)return false;
   const switchingReview=typeof chatCvId==='string'&&chatCvId!==id;
   if((viewedCv.current!==id||switchingReview)&&hasDraft()&&!window.confirm('Leave this CV and discard its unsaved draft?'))return false;
   if(switchingReview){setChatCvId(undefined);setChatDraft('');}
   if(viewedCv.current!==id||detail?.id!==id){
-   viewedCv.current=id;detailSequence.current++;detailController.current?.abort();setViewId(id);setDetail(null);setQuestions(null);
+   viewedCv.current=id;detailSequence.current++;detailController.current?.abort();setViewId(id);setDetail(null);
    if(id===viewId)void getDetail(id);
   }
   setSummaryOpen(true);
@@ -250,7 +225,6 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   });
  }
  function reupload(value:CvDetail){if(!premium){openPremium('cv');return;}if(hasDraft()&&!window.confirm('Reprocess this source and discard its unsaved draft?'))return;setReuploadTarget(value);setFile(null);if(fileInput.current){fileInput.current.value='';fileInput.current.focus();}uploadKey.current=crypto.randomUUID();setError('');}
- function openManual(updateUrl=true){if(hasDraft()&&chatCvId!==null&&!window.confirm('Switch to manual entry and discard the unsent conversation draft?'))return;if(chatCvId!==null)setChatDraft('');setChatCvId(null);setChatOpen(true);if(updateUrl)reviewUrl(null);}
  async function saveCvProfile(){const source=detail??selectedCv;if(!source||busy||chatWorking)return;const body={expected_version:source.version};setBusy('cv-profile');setSkillsError('');try{const value=await cvApi.saveCvProfile(source.id,{...body,mutation_id:getKey({operation:'cv-profile',id:source.id,...body})},token,lifetime.current.signal);if(!lifetime.current.signal.aborted){if(viewedCv.current===source.id)setDetail(value);if(selectionRef.current===source.id)setSelectedCv(value);await getList();}}catch(cause){if(!lifetime.current.signal.aborted){setSkillsError(errorText(cause, 'Could not save this CV review. Retry without changing sources.'));if(cause instanceof CvApiError&&cause.status===409){mutation.current=null;await refresh();}}}finally{if(!lifetime.current.signal.aborted)setBusy('');}}
  async function saveProfile(){if(!skillsProfile||busy||chatWorking)return;const body={expected_version:skillsProfile.version,status:'saved' as const,areas:skillsProfile.areas,entries:skillsProfile.entries};setBusy('profile');setSkillsError('');try{const value=await cvApi.saveSkillsProfile({...body,mutation_id:getKey({operation:'skills-profile',...body})},token,lifetime.current.signal);if(!lifetime.current.signal.aborted){setSkillsProfile(value);await getDeclarations();}}catch(cause){if(!lifetime.current.signal.aborted){setSkillsError(errorText(cause, 'Could not save your skills profile. Retry your saved draft.'));if(cause instanceof CvApiError&&cause.status===409){mutation.current=null;await getSkillsProfile();}}}finally{if(!lifetime.current.signal.aborted)setBusy('');}}
  function selectDroppedFile(value:File){if(busy||!policy)return;if(value.size>policy.max_file_bytes){setError(`This file exceeds the ${policy.max_file_bytes/(1024*1024)} MiB limit. Choose a smaller file.`);return;}setFile(value);uploadKey.current=crypto.randomUUID();pendingUpload.current=false;setError('');}
@@ -307,20 +281,17 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   {atCapacity&&<p className="cv-warning" role="status">You’ve saved {policy.max_saved_cvs} of {policy.max_saved_cvs} CVs. Delete a saved CV before uploading another.</p>}
   {!policy.extraction_configured&&<p className="cv-warning">CV extraction is not configured on this server. Your existing saved CVs and manual capabilities remain available. New files cannot be processed until it is configured.</p>}
   {(file||!allowanceUsed)&&<button className="btn pri" disabled={!file||Boolean(busy)||!policy.extraction_configured||atCapacity||allowanceUsed}><Icon name="up"/>{busy==='upload'?'Uploading…':pendingUpload.current?'Retry upload':reuploadTarget?'Re-upload same source':'Analyse CV'}</button>}
- </form></>:<p className="small">{policyError||'Loading supported formats and upload limit…'}</p>}{policyError&&<button className="btn ghost sm" onClick={()=>void getPolicy()}>Retry upload settings</button>}{firstUpload&&<div className="skills-first-chat"><p>Don’t have a CV yet? You can tell Pip about your skills and experience in a chat instead.</p><button type="button" className="btn" disabled={Boolean(busy)} onClick={()=>openManual()}>Add skills by chat</button></div>}</section>;
+ </form></>:<p className="small">{policyError||'Loading supported formats and upload limit…'}</p>}{policyError&&<button className="btn ghost sm" onClick={()=>void getPolicy()}>Retry upload settings</button>}</section>;
  const uploadPanel=uploadContent;
  return <CvDrafts.Provider value={drafts}><section aria-busy={!initialized} className={`page on cv-workspace${chatOpen&&!waitingProcessing?' cv-review-screen':''}`}><div hidden={(chatOpen&&!waitingProcessing)||summaryOpen}>
-  {(!chatOpen||waitingProcessing)&&(shownCv&&!firstUpload?<SkillsProcessing token={token} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} cv={shownCv} busy={Boolean(busy)} cancel={()=>{const item=list?.cvs.find(cv=>cv.id===shownCv.id);if(item)void deleteCv(item);}} review={waitingProcessing?undefined:()=>review(shownCv.id)} later={waitingProcessing?()=>reviewLater():undefined}/>:<SkillsProfileSummary firstUpload={firstUpload} token={token} comparison={comparison} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} profile={skillsProfile} cv={detail??selectedCv} recentReview={recentReview} declarations={declarations} error={skillsError} activeCvId={list?.selection.cv_id??null} cvPicker={savedCvs} shownCv={panelCv} uploadPanel={uploadPanel} onSkillsChanged={()=>void refresh()} upload={()=>{setUploadOpen(true);requestAnimationFrame(()=>{document.getElementById('your-cvs')?.scrollIntoView?.({block:'start',behavior:'smooth'});fileInput.current?.focus({preventScroll:true});});}} build={()=>openManual()} review={review} retry={()=>void getSkillsProfile()} save={()=>void saveProfile()} saving={busy==='profile'} saveCv={()=>void saveCvProfile()} savingCv={busy==='cv-profile'} pending={chatWorking}/>)}
+  {(!chatOpen||waitingProcessing)&&(shownCv&&!firstUpload?<SkillsProcessing token={token} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} cv={shownCv} busy={Boolean(busy)} cancel={()=>{const item=list?.cvs.find(cv=>cv.id===shownCv.id);if(item)void deleteCv(item);}} review={waitingProcessing?undefined:()=>review(shownCv.id)} later={waitingProcessing?()=>reviewLater():undefined}/>:<SkillsProfileSummary firstUpload={firstUpload} token={token} comparison={comparison} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} profile={skillsProfile} cv={detail??selectedCv} recentReview={recentReview} declarations={declarations} error={skillsError} activeCvId={list?.selection.cv_id??null} cvPicker={savedCvs} shownCv={panelCv} uploadPanel={uploadPanel} onSkillsChanged={()=>void refresh()} upload={()=>{setUploadOpen(true);requestAnimationFrame(()=>{document.getElementById('your-cvs')?.scrollIntoView?.({block:'start',behavior:'smooth'});fileInput.current?.focus({preventScroll:true});});}} review={review} retry={()=>void getSkillsProfile()} save={()=>void saveProfile()} saving={busy==='profile'} saveCv={()=>void saveCvProfile()} savingCv={busy==='cv-profile'} pending={chatWorking}/>)}
   <div>
   <p aria-label="Selected CV" className={`small cv-baseline-status${firstUpload||readingCv||inSummary?' cv-visually-hidden':''}`}>{list?.selection.cv_id?<>Active CV: <strong>{list.cvs.find(cv=>cv.id===list.selection.cv_id)?.display_name??list.cvs.find(cv=>cv.id===list.selection.cv_id)?.file_name??selectedCv?.display_name??selectedCv?.file_name??'Saved CV'}</strong></>:list?'No active CV yet.':''}</p>
   {!inSummary&&<div className={`cv-top-grid${firstUpload?' is-first-upload':''}`} id="your-cvs">{uploadPanel}
-   {firstUpload?<FirstUploadNextSteps/>:<section className="card pad cv-saved-panel" aria-label="Saved CVs"><p className="ws-section-eyebrow">Your CV</p><h2>Saved CVs</h2><p className="small">Pip uses your <strong>active CV</strong> for your skills, goal match and roadmap.</p>{savedCvs}{list&&!list.cvs.length&&<EmptyState icon="doc" title="No saved CV yet">Upload a readable CV, choose Build through chat without one.</EmptyState>}</section>}
+   {firstUpload?<FirstUploadNextSteps/>:<section className="card pad cv-saved-panel" aria-label="Saved CVs"><p className="ws-section-eyebrow">Your CV</p><h2>Saved CVs</h2><p className="small">Pip uses your <strong>active CV</strong> for your skills, goal match and roadmap.</p>{savedCvs}{list&&!list.cvs.length&&<EmptyState icon="doc" title="No saved CV yet">Upload a readable CV.</EmptyState>}</section>}
   </div>}
   {busy==='upload'&&<p role="status" className="cv-notice">Uploading the file. Once accepted, processing status is saved and can be checked after returning.</p>}{error&&<div role="alert" className="cv-error">{error}</div>}{notice&&<p role="status" className="cv-notice">{notice}</p>}
   {!inSummary && detail && !readingCv && detail.id!==list?.selection.cv_id && <p className="cv-viewing-notice">Reviewing <strong>{detail.file_name}</strong>. {list?.selection.cv_id?'Your active CV stays unchanged until you make a different one active.':'Make this ready CV active when you want to use it for analysis.'}</p>}
-   <button type="button" className="btn ghost sm" aria-expanded={reviewToolsOpen} onClick={()=>setReviewToolsOpen(value=>!value)}>Review details and corrections</button>
-   {reviewToolsOpen&&detail&&policy&&<section className="card pad" aria-label="CV review">{detail.status==='ready'&&<button type="button" className="btn ghost sm" disabled={Boolean(busy)} onClick={()=>reupload(detail)}>Re-upload this source</button>}<SourceReconciliation key={detail.id} detail={detail} list={list} token={token} signal={lifetime.current.signal} onSaved={saved} refresh={refresh}/><CvReview detail={detail} skillLevels={reviewLevels} policy={policy} questions={questions} token={token} signal={lifetime.current.signal} onSaved={saved} refresh={refresh} onPrepare={prepareQuestions} preparing={Boolean(preparing)} prepareError={prepareError} refreshing={detailLoading}/></section>}
-   {reviewToolsOpen&&declarations&&<CapabilityDeclarations data={declarations} selectedCv={selectedCv} token={token} signal={lifetime.current.signal} onSaved={setDeclarations} refresh={refresh}/>}
    </div></div>
   {summaryOpen&&viewId&&<section className="cv-results-page" aria-label="Extracted results" ref={resultsPanel}>
    {detailLoading&&!detail&&<p role="status">Loading this CV…</p>}

@@ -6,7 +6,7 @@ It uploads CVs, extracts potential skills and retains the existing evidence/revi
 workflow. Search Jobs has its own navigation tab, which also holds application tracking. Target confirmation and gap analysis remain separate. Skill chip outlines use the CV's individual `skill_level` when present, including explicit uncertainty. The side panel shows its level and rationale separately from the goal comparison. Legacy data without individual ratings can still display comparison or self-ratings.
 
 The Skills Profile page has three entry states. With no CV, profile or manual capability it is an
-upload-first screen: a drop zone, **Add skills by chat**, and **What happens next**. While the only CV is
+upload-first screen: a drop zone and **What happens next**. While the only CV is
 still processing and none is active it shows a reading screen (`skills-states.tsx`) with real progress
 and the reading steps, plus **Open review** and **Cancel upload**. When a CV is read but its review is unfinished, the page shows **Finish your CV review** at full page width (no separate CV card; **Upload new CV** scrolls to the upload panel beside **Your CVs**, which shows `x/max` CVs from the policy, 3 by default) instead of skills: a Continue review action, the saved topic progress (read from the CV's current saved conversation, without starting one) and a **Waiting for your review** list of what unlocks. Once the
 active CV is reviewed, a **Your CV review is complete** banner reports the questions answered and the skills added, corrected and removed (from the CV's `review_summary`) and offers Generate roadmap and Search jobs. A skill's side panel adds **From your review** when the backend holds a note for it.
@@ -19,9 +19,9 @@ shows progress until the first question is ready. `cv-conversation.tsx` saves th
 conversation for later. The **Your CV** panel ("What elo read") is the one place to switch, make active, rename, delete or review CVs. With two or more saved CVs its selector opens a keyboard-accessible menu of saved CVs (upload date and review state, a tick on the CV shown, **Make active** on ready non-active CVs); with one CV it is a plain line. Choosing a non-active CV previews it: the panel summary and **Experience behind your skills** switch to that CV while skills and analysis keep using the active CV until **Make active**. Below the selector sit **View details**, **Review CV** (**Refine CV** once reviewed), **Rename** and **Delete CV**, then experience, skill and goal-coverage counts and short notes on top categories, strongest evidence and goal skills not found. **View details** opens a read-only results page for that CV (`extracted-results.tsx`): skills by category or by where they came from (CV, added, removed or skipped in review), a detail panel for the selected skill, and the experiences found. **Upload a new CV** sits beside it as a compact drop zone; Free accounts see their monthly upload allowance (from `upload_allowance` in `GET /api/v1/cv/policy`) and an **Upgrade to Premium** action that starts Stripe checkout. Once the month's upload is used, **Choose CV file**, dropping a file and **Re-upload this source** open the Premium dialog instead of uploading.
 The CV service automatically activates a new CV when its first extraction finishes and no newer CV is ready. The
 active CV is identified separately from the CV currently being
-reviewed, including when filenames repeat. Same-source re-upload sends the original
-CV ID/version and preserves backend corrections; changed bytes require a separate
-new upload. Failed or expired originals offer source resupply. **Delete CV** is
+reviewed, including when filenames repeat. Failed or expired originals offer source
+resupply, which sends the original CV ID/version; changed bytes require a separate
+new upload. **Delete CV** is
 available for each loaded saved file, including failed/processing uploads. It asks
 for explicit confirmation identifying the source and retained historical copies.
 Deletion removes that source's original/evidence/history and CV chat, clears its
@@ -35,8 +35,7 @@ invalidates in-flight reads so an old response cannot restore it.
 
 The review screen has a white header (logo, **Review your CV**, saved status) and a **Topics** rail: topics covered, a segmented bar (forest = done, mint = current), the percentage reviewed (or how many were reviewed and skipped) and each topic marked Done, Now · question *n* of 3, Up next or Skipped · CV used as written. Each open topic has **Skip**, confirmed inline; a skipped topic has **Review**; **Skip all remaining** sits beside the Topics heading. On phone widths the topic list is hidden, so the composer's **Skip this topic** shortcut, confirmed in the chat, is the way to skip there. The question being asked sits in a forest-outlined bubble with its topic, its position and up to four points the answer can cover; **Why this question?** shows the reason elo gives. Topics end early once elo has enough context ([backend rules](../../../../../services/cv-service/INTERVIEW.md#topic-skips-question-format-and-early-topic-completion)); the user's messages are green-tinted. When every topic is covered, a **Your CV review is complete** card lists what was added, corrected and removed (read from saved conversation actions) with **View Skills Profile** and **Generate roadmap**.
 
-The conversation opens or resumes a CV-owned server record for the viewed CV, or a
-manual-only record when no CV is open. A compact header identifies the reviewed file
+The conversation opens or resumes a CV-owned server record for the viewed CV. A compact header identifies the reviewed file
 and the confirmed Career target. An upload starts basic guided questions after extraction
 when the review screen is open. **Review CV** can start or resume a saved CV.
 Users may answer naturally, add context, ask a side question or propose a correction
@@ -65,50 +64,7 @@ Conversation controls retain keyboard focus, offer Enter/Shift+Enter input, anno
 status without re-announcing the transcript, and keep the composer visible beneath
 the scrollable history on mobile. Long input is rejected visibly without truncation.
 
-Existing clarification answers remain available as saved source records in the
-summary. They are not reconstructed into invented assistant messages.
-
-## Evidence and existing actions
-
-`cv-review.tsx` presents education, experience, projects and potential skills with
-source excerpts, uncertainty and user provenance. Edits/removals and the common
-clarification answer/skip lifecycle preserve drafts through failures and require
-explicit reconciliation of stale versions. The CV service supplies Career's selected
-confirmed target, its version and selection version. The review shows that context
-before the user prepares relevant questions, then refreshes the full CV and filtered
-question set to the same version before enabling answers. A missing target links to
-Career Goal; an unavailable context offers a retry without inventing target data.
-Saved explanations and skips remain visible across target changes; irrelevant
-unanswered questions are hidden. Skips remain uncertain and can be answered voluntarily.
-
-The explanation receipt is distinct from its interpretation. Review shows the
-saved answer, pending/failed interpretation with explicit retry, and the scoped
-personal/team/observed/denied contribution changes. Partial and unanswerable facts
-remain visibly unknown. Older saved explanations can be interpreted explicitly;
-they are not silently backfilled. A successful interpretation does not require a
-second confirmation or establish independently verified mastery.
-
-Potential skills render the effective `skills` response, including project/work
-sources, source-specific attribution and conflicting values. Source item cards
-retain correction/removal controls. Optional dates accept year, month or day
-precision, validate known chronology, and never convert employment duration into
-skill experience.
-
-`source-reconciliation.tsx` displays retained candidate extractions and previous
-statements. Users explicitly map each affected statement to a same-kind source or
-keep it in history. Failed/conflicting saves retain choices until the latest
-comparison is reviewed. A separate explicit comparison links a replacement CV to
-a prior saved source; it does not switch the selected analysis CV.
-
-`capability-declarations.tsx` manages Profile-owned manual capabilities, available
-without a CV. Normalized name matches require an explicit attach/distinct choice;
-CV attachments retain exact source identity/version. Extra manual descriptions are
-shown alongside the original declaration. Independent evidence is never presented
-as verified by repeating a claim.
-
-Matching uses all effective skill source identities. `declaration-attachment.tsx`
-shows current/changed/removed/unverifiable links and permits explicit reattachment
-or retaining a standalone declaration. A changed link never deletes the declaration.
+## Requests and drafts
 
 `src/lib/api/cv.ts` validates responses, authenticates requests, bounds network waits
 and forwards expiry to the existing Profile session boundary. Account/token changes
@@ -120,16 +76,10 @@ write versions, requiring review before saving over changed facts. There is no n
 idle timeout. Queued/processing files poll saved state. FastAPI owns all domain interpretation,
 ownership, file validation and persistence.
 
-The shared workspace session boundary also preserves correction, explanation,
-manual-capability and selected-upload drafts when switching tabs or recovering
+The shared workspace session boundary also preserves chat and selected-upload drafts when switching tabs or recovering
 from a temporary authentication-service outage. Private content is hidden and
 interaction is blocked until validation succeeds. Retry does not refresh the page;
 there is no idle timeout. Actual expiry, logout and account changes clear drafts.
-
-Preparation and save responses are scoped to the currently viewed CV and request
-sequence. Delayed preparation cannot replace a different CV review. Preparation
-retries keep the same mutation identity and exact target/source versions. Saving an
-answer never promotes every stored question into the currently relevant set.
 
 See the [CV service](../../../../../services/cv-service/README.md),
 [API contract](../../../../../contracts/api/cv.yaml) and
@@ -146,23 +96,22 @@ Entry now shows `skills-profile-summary.tsx`: header, how the pages connect, the
 Skills combine CV skills, skills described in chat and manually added capabilities (`skill-cards.tsx`).
 The backend assigns categories (`skill_groups` on each response) and
 the frontend only displays them; a skill missing from the map shows under Other skills.
-Experience and clarifications, then the
+Experience, then the
 upload form and saved CVs, follow below, with links to jump between sections.
-Upload your CV / Build through chat remain explicit choices. Upload supports drag/drop as well as
+Upload supports drag/drop as well as
 keyboard file selection. An accepted upload opens the guided review with progress
 and recovery controls. A fresh review starts automatically once extraction is ready
 and the review is open. **Save and review later** also works during processing.
 The named shortcut returns to the same CV. **View details** opens the
 classified results without starting a review. Upload leaves the analysis selection explicit.
 
-Manual chat and CV review use `purpose: skills_profile`. Backend field selection,
+CV review uses `purpose: skills_profile`. Backend field selection,
 semantic evidence checking and source-bound interpretation drive their questions.
 The summary has explicit Save profile / Save to Skills Profile actions; partial profiles
-retain uncertainty. Returning to the summary preserves an unsent chat draft in page
+retain uncertainty. Leaving a review preserves an unsent chat draft in page
 memory. An upload/source switch retains the existing discard-confirmation behavior.
-The old per-capability editor is retained as an advanced declaration control, not
-the primary no-CV intake. Career confirmation is needed for target-specific
-clarification/comparison, not for basic profile building or review.
+The Skills Profile page has no chat-only skill intake, correction editor or manual
+capability form; skills come from an uploaded CV and its review.
 
 ## CV titles and full-page review
 
@@ -173,7 +122,7 @@ and reject control characters. Renaming preserves original files, evidence versi
 source identity and review history; processing and failed CVs can also be renamed.
 
 Review CV opens `/cv?review=<cv_id>` as a full-viewport review screen, hiding the
-workspace sidebar, upload/library and summary. Manual intake uses `?review=manual`.
+workspace sidebar, upload/library and summary.
 The transcript scrolls above the composer. **Save and review later** returns to Skills
 Profile. Submitted answers and the current question restore from the saved
 conversation. Unsent text remains in page memory. Native browser back and direct
@@ -199,10 +148,6 @@ not clearly stated in the CV, so the baseline may not reflect current skills,
 and asks whether to continue. Cancel preserves the baseline; a saved review of the
 current effective version avoids the warning. Later evidence changes require review
 again. This is guidance, not a new backend restriction on source selection.
-
-Evidence excerpts can share a source-block ID (for example, several excerpts from
-`b1`). The shared `EvidenceList` renderer keys each occurrence separately, preserving
-all excerpts without React key collisions in review and source reconciliation.
 
 ## Agent-led uploaded-CV interview
 
@@ -296,9 +241,6 @@ back to the backend's `skill_groups` and requirement outcomes. Existing CV appli
 levels remain unchanged.
 
 
-Skills Profile exposes **Review details and corrections** beside the upload/library
-controls. It opens the existing source-bound clarification/editor and manual
-capability controls without replacing the read-only Extracted results page.
 The page marks its initial API loads with `aria-busy`; navigation helpers wait for
 that state before choosing between first-upload and saved-CV layouts. Viewing the
 Skills Profile after completing review returns to its summary. Reload uses the selection saved by the CV service. The saved library scrolls internally on desktop and mobile.

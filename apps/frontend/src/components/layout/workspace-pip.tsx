@@ -7,7 +7,6 @@ import { PipAvatar } from '@/components/ui/pip-chat';
 
 const conversations = [
  { href: '/career-goal/chat', label: 'Discuss your career goal' },
- { href: '/cv?review=manual', label: 'Add skills by chat' },
  { href: '/roadmap?chat=1', label: 'Plan your roadmap' },
 ];
 
