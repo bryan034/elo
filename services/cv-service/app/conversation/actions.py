@@ -3,6 +3,7 @@ from uuid import uuid5, NAMESPACE_URL
 from app.domain.errors import Missing
 
 LEASE_SECONDS = 90
+MAX_MESSAGES = 500
 OUTSTANDING = {'pending', 'awaiting_confirmation', 'needs_source', 'failed'}
 
 

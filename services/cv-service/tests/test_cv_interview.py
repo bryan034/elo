@@ -1634,7 +1634,8 @@ def test_skip_topic_defers_the_current_topic_and_asks_about_the_next(harness):
     chat = send(client, chat, 'Skip this topic.', command='skip_topic', item_id=first)
     assert topic_status(chat, first) == 'deferred'
     assert chat['active_question']['item_id'] == second
-    assert chat['messages'][-1]['text'].startswith('Skipped Team application. I’ll use your CV as written for it.')
+    assert chat['messages'][-2]['text'].startswith('Skipped Team application. I’ll use your CV as written for it.')
+    assert chat['messages'][-1]['question_id'] == chat['active_question']['id']
     stored = app.state.conversations.get('owner-a', chat['id'])['interview_memory']
     assert stored['deferred_topics'][first] == {'reason': 'user_skip', 'remaining_ownership': 'uncertain'}
     after = app.state.conversations.cv.get('owner-a', cv['id'])
@@ -1654,7 +1655,7 @@ def test_a_typed_request_to_skip_the_topic_skips_it_and_keeps_the_reason(harness
     chat = send(client, chat, text)
     assert topic_status(chat, first) == 'deferred'
     assert chat['active_question']['item_id'] == second
-    assert chat['messages'][-1]['text'].startswith('Skipped Team application. I’ve noted your reason and won’t ask about it again.')
+    assert chat['messages'][-2]['text'].startswith('Skipped Team application. I’ve noted your reason and won’t ask about it again.')
     stored = app.state.conversations.get('owner-a', chat['id'])['interview_memory']
     assert stored['deferred_topics'][first] == {'reason': 'user_skip', 'remaining_ownership': 'uncertain', 'user_reason': reason}
     after = app.state.conversations.cv.get('owner-a', cv['id'])
@@ -1668,7 +1669,7 @@ def test_a_topic_skip_reason_not_in_the_message_is_dropped(harness):
     provider.evaluation = {'intent': 'skip_topic', 'skip_reason': 'I never worked there', 'reply': 'Understood.', 'actions': []}
     chat = send(client, chat, 'Please move past this whole topic.')
     assert topic_status(chat, first) == 'deferred'
-    assert chat['messages'][-1]['text'].startswith('Skipped Team application. I’ll use your CV as written for it.')
+    assert chat['messages'][-2]['text'].startswith('Skipped Team application. I’ll use your CV as written for it.')
     stored = app.state.conversations.get('owner-a', chat['id'])['interview_memory']
     assert stored['deferred_topics'][first] == {'reason': 'user_skip', 'remaining_ownership': 'uncertain'}
 
@@ -1811,6 +1812,27 @@ def test_topic_ends_early_once_ownership_and_skill_use_are_known(harness):
     plan = [c for c in provider.calls if c['task'] == 'cv_interview_plan'][-1]
     assert plan['just_completed_topics'] == ['Team application']
     assert next(s for s in plan['sources'] if s['id'] == first)['enough_context'] is True
+
+
+def test_acknowledgement_is_its_own_message_before_the_next_question(harness):
+    client, app, *_ = harness
+    cv, chat, provider = start_two_topics(harness)
+    first = chat['active_question']['item_id']
+    second = next(t['id'] for t in chat['interview']['topics'] if t['id'] != first)
+    provider.evaluation = evaluate
+    plan = {'action': 'ask', 'item_id': second, 'reply': 'What did you personally analyse?',
+            'acknowledgement': 'Thanks, I have what I need about your API work.',
+            'targets': [{'field': 'personal_contribution'}]}
+    provider.plans = [plan, plan]
+    before = len(chat['messages'])
+    chat = send(client, chat, 'I built the Python API with guidance.')
+    ack, question = chat['messages'][-2:]
+    assert len(chat['messages']) == before + 3
+    assert (ack['role'], ack['text'], ack['question_id']) == ('assistant', 'Thanks, I have what I need about your API work.', None)
+    assert question['text'] == 'What did you personally analyse?'
+    assert question['question_id'] == chat['active_question']['id']
+    assert question['sequence'] == ack['sequence'] + 1
+    assert chat['active_question']['question'] == 'What did you personally analyse?'
 
 
 def test_question_carries_its_number_answer_hints_and_reason(harness):
