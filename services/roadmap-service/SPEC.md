@@ -39,12 +39,11 @@ routes are retired. Existing accepted plans and month blocks remain readable.
 
 The Generate endpoint requires a current Evaluation before it queues work. It returns HTTP
 409 with `assessment_required` if the Evaluation is missing or outdated, or
-`evaluation_running` while an Evaluation runs. In the worker, `checking` reads it again
-in case the inputs changed. `assessing` posts the Evaluation's
-id and input hash to Assessment's `/internal/v1/assessments/roadmap` and polls it every two
-seconds, for at most half the operation's time, until its closing plans are ready; a failed
-Assessment step fails generation with Assessment's own code. `writing` makes one outline
-model call with the closing plans (not the raw Evaluation) and `correcting` one repair.
+`evaluation_running` while an Evaluation runs. The worker checks the Evaluation again before
+using it. The worker posts the Evaluation's ID and input hash to Assessment's
+`/internal/v1/assessments/roadmap` and polls every two seconds for up to five minutes.
+If Assessment fails, generation returns its error code. The outline model receives the
+closing plans and gets one correction attempt after validation rejects a draft.
 
 The service derives the outline's gaps from the closing plans, one per plan (`app/planning/briefs.py`):
 the id is a slug of the plan ref, the status is `unknown` with a diagnostic when the plan has no
@@ -75,10 +74,11 @@ brief item needs a task unless its work is carried over or moved to a later brie
 work. Two model attempts are made before the week fails.
 
 On `GET /progress` or `GET /workspace` with no operation running, a `queued` first week starts
-as a `week_generate` operation (stages `writing`, `correcting`, `scheduling`) and is published
+as a `week_generate` operation and is published
 without a separate review. An attempt that ends without publishing returns it to `queued`; after
-two attempts it is `failed` with the last error. Accepting a hand-planned preview of that week
-marks it `planned`.
+two attempts it is `failed` with the last error. Send
+`retry_first_week: true` to `POST /planner/weeks/generate` to publish a failed first week
+against the saved outline. Accepting a hand-planned preview of that week also marks it `planned`.
 
 `POST /planner/weeks/generate` takes `week_start`, optional `feedback` (workload,
 difficulty and note), and `revision` for an already accepted week. The configured
@@ -181,7 +181,7 @@ Revisions retain student-created, edited, started, completed and removed tasks a
 
 ## Reading a legacy generated roadmap
 
-`POST /planner/outlines/generate` and `/planner/weeks/generate` return `{version, operation}`. Poll `GET /progress`, then read `GET /workspace` for `planner.outline_candidate`, `planner.week_candidate` and `planner.first_week`. The API contracts publish saved roadmap shapes.
+`POST /planner/outlines/generate` and `/planner/weeks/generate` return `{version, operation}`. Poll `GET /progress`, then read `GET /workspace` for `planner.outline_candidate`, `planner.week_candidate` and `planner.first_week`. The workspace also returns `tasks`, a checklist covering the Evaluation check, closing plans, outline and first week. Closing-plan subtasks become visible when Assessment returns its saved plans. Assessment resumes saved batches for matching inputs. All weekly briefs are written and saved together. The API contracts publish saved roadmap shapes.
 
 Each `assignments` item is one to-do: `date`, `start_time`, `duration_minutes`, `task`, `completion_criterion` and `status`, changed with `POST /planner/assignments/status`. `skill_gap_ids` contains a single unambiguous current skill ID or an empty list when an explicit link is absent, stale or ambiguous; older responses without this field can use an unambiguous legacy gap or milestone association. Student changes take precedence over generated source links. Only `first_planning_week` has dated sessions. Later work exists only as milestones with `projected_start` and `projected_end`, until the user plans the next week.
 

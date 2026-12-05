@@ -272,6 +272,8 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     await set_stage(app,row,owner,'assessing')
     roadmap_assessment_id,plans=await closing_plans(app,account,result)
     gaps=derived_gaps(plans)
+    if row['pending']['kind']=='outline_generate':
+        row['pending']['closing_plan_tasks']=[{'id':plan['ref'],'label':plan['name'],'status':'done'} for plan in plans]
     await set_stage(app,row,owner,'writing')
     state=destination();saved_plan=state['active'];active=progress_for_target(saved_plan,source);accepted=state['outline_active'];now=app.state.clock()
     completed=completed_sessions(active);capacity=Capacity(config,now,outline_reservations(active))

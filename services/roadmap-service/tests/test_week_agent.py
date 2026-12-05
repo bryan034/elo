@@ -10,6 +10,7 @@ from test_briefs import step, two_steps
 from test_planner_flow import (H, PREFIX, SUNDAY, Clock, Scripted, Sources, carry_all, client_for, configure, finish, generate, long_draft, plan_week, read,
     request, task, week_draft)
 from app.main import create_app
+from app.planning.generator import generation_tasks
 from app.planning.outlines import ROADMAP_ASSESSMENT
 
 RUNNING={'status':'running','stage':'writing_plans','assessment':None,'error':None}
@@ -42,6 +43,7 @@ def test_a_failed_assessment_stops_generation_with_its_own_error(sleeps):
     with client_for(model,sources) as client:
         state=generate(client,configure(client))
     assert state['operation']['error']=={'detail':'Closing plans could not be written.','code':'assessment_model'}
+    assert [task['status'] for task in state['tasks']]==['done','failed','pending','pending']
     assert model.schemas==[] and state['planner']['active'] is None and state['planner']['outline_generated'] is False
 
 def test_assessment_that_is_still_running_at_the_deadline_asks_for_a_retry(monkeypatch,sleeps):
@@ -154,3 +156,33 @@ def test_the_operation_view_names_the_kind_of_pending_work():
     assert roadmap_operation_view(running)=={'id':'a','status':'running','stage':'writing','kind':'week_generate'}
     finished={'pending':None,'last_operation':{'id':'b','status':'succeeded','stage':'complete'}}
     assert roadmap_operation_view(finished)=={'id':'b','status':'succeeded','stage':'complete'}
+
+
+def test_explicit_first_week_retry_publishes_using_the_saved_outline():
+    bad=week_draft([task('a1','Write too much',200)])
+    sources=Sources()
+    model=Scripted([long_draft()],weeks=[bad,bad,bad,bad,week_draft([task('a1','Write an endpoint',80)])])
+    with client_for(model,sources) as client:
+        failed=generate(client,configure(client))
+        assert [task['status'] for task in failed['tasks']]==['done','done','done','failed']
+        assert failed['tasks'][1]['subtasks']==[{'id':'job:python','label':'Python','status':'done','detail':None,'subtasks':[]}]
+        outline_id=failed['planner']['outline_active']['id']
+        saved=plan_week(client,failed,'2030-01-07',retry_first_week=True)
+        assert saved['operation']['status']=='succeeded',saved['operation']
+        assert saved['planner']['first_week']['status']=='planned'
+        assert saved['planner']['outline_active']['id']==outline_id
+        assert saved['planner']['week_candidate'] is None
+        assert [task['status'] for task in saved['tasks']]==['done']*4
+    assert len(model.sent('OutlineDraft'))==1 and len(sources.plan_requests)==1
+
+
+@pytest.mark.parametrize(('stage','detail'), [
+    ('correcting','Refining the response…'),
+    ('scheduling','Scheduling week 1'),
+])
+def test_first_week_checklist_keeps_the_saved_outline_done(stage,detail):
+    row={'planner':{'outline_active':{'id':'outline'},'first_week':{'outline_id':'outline','status':'running'}},
+        'pending':{'kind':'week_generate','first_week':True,'status':'running','stage':stage}}
+    tasks=generation_tasks(row)
+    assert [task['status'] for task in tasks]==['done','done','done','running']
+    assert tasks[-1]['detail']==detail
