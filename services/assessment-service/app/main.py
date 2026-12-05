@@ -11,7 +11,7 @@ from elo_shared.runtime import application, authenticated, Problem, begin, launc
 from app.schemas import Generate, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
-from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence, ASSESSMENT_CONTEXT_BYTES
+from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence
 from app.skills import evaluate_skills, reuse_plan, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
@@ -59,7 +59,7 @@ def evaluation_changed():
     return Problem('The evaluation changed or is out of date. Evaluate your skills again before planning.',409,'evaluation_changed')
 
 def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
-    app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model,max_context_bytes=ASSESSMENT_CONTEXT_BYTES)
+    app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model)
     app.state.chats=chats;app.state.practice=practice;app.state.closing=None
     def saved_chats():
         if app.state.chats is None:app.state.chats=SkillChats(getattr(app.state.store,'database',None))
