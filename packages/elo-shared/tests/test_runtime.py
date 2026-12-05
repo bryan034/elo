@@ -124,3 +124,52 @@ def test_worker_keeps_private_error_on_owner_record_and_out_of_logs(caplog):
         asyncio.run(run_operation(app, 'owner', 'synthetic', worker))
     assert 'routine_conflict' in caplog.text and 'Private fixture activity' not in caplog.text
     assert store.load('owner')['last_operation']['error']['detail'] == 'Private fixture activity and date.'
+
+
+def test_unbounded_operation_has_no_budget_and_keeps_renewing_its_lease(monkeypatch):
+    import asyncio
+    import time
+    from types import SimpleNamespace
+    from elo_shared.runtime import UNBOUNDED, MemoryStore, run_operation
+    class Body(BaseModel):
+        expected_version:int
+        mutation_id:str
+    monkeypatch.setattr('elo_shared.runtime.LEASE_SECONDS',0.2)
+    async def wait_for(work,timeout):raise AssertionError('unbounded work has no time limit')
+    monkeypatch.setattr('elo_shared.runtime.asyncio.wait_for',wait_for)
+    store=MemoryStore()
+    pending=begin(store,'owner',Body(expected_version=0,mutation_id='one'),'outline_generate',UNBOUNDED)['pending']
+    assert pending['unbounded'] is True and 'work_seconds' not in pending
+    leases=[]
+    class Upstream:
+        async def account(self,token):return {'id':'owner'}
+    async def worker(row,account):
+        for _ in range(4):
+            await asyncio.sleep(0.1)
+            leases.append(store.load('owner')['pending']['lease'])
+        return row
+    app=SimpleNamespace(state=SimpleNamespace(store=store,model=SimpleNamespace(),slots=asyncio.Semaphore(1),upstream=Upstream()))
+    started=time.time()
+    asyncio.run(run_operation(app,'owner','synthetic',worker))
+    assert store.load('owner')['last_operation']['status']=='succeeded'
+    assert leases[-1]>leases[0] and all(lease>started for lease in leases)
+
+
+def test_lease_renewal_is_fenced_by_the_running_token():
+    from elo_shared.runtime import MemoryStore
+    store=MemoryStore()
+    store.cas('owner',0,{'pending':{'id':'run','token':'current','lease':5},'receipts':[],'messages':[]})
+    store.renew('owner','stale',60)
+    assert store.load('owner')['pending']['lease']==5
+    store.renew('owner','current',60)
+    row=store.load('owner')
+    assert row['pending']['lease']>60 and row['version']==1
+
+
+def test_mongo_lease_renewal_keeps_the_version_and_ignores_stale_tokens(store):
+    store.cas('owner',0,{'pending':{'id':'run','token':'current','lease':5},'receipts':[],'messages':[]})
+    store.renew('owner','stale',60)
+    assert store.load('owner')['pending']['lease']==5
+    store.renew('owner','current',60)
+    row=store.load('owner')
+    assert row['pending']['lease']>60 and row['version']==1

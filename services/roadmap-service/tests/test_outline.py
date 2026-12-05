@@ -253,3 +253,13 @@ def test_milestone_dated_from_an_earlier_week_start_is_moved_to_the_planning_sta
     assert 'milestone_before_start' not in {e['code'] for e in validate_outline(fixed,capacity,[],set())}
     kept,moved=clamp_to_start(outline(milestones=[milestone(projected_start='2030-01-07')]),capacity,[{'milestone_key':'m1','duration_minutes':60}])
     assert str(kept.milestones[0].projected_start)=='2030-01-07' and moved==[]
+
+
+def test_the_outline_model_reads_plans_without_task_details_or_input_hashes():
+    from app.planning.outlines import model_plans
+    plan={'ref':'job:python','kind':'job_skill','name':'Python','priority':1,'input_hash':'hash',
+          'steps':[{'id':'s1','title':'Build','done_when':'Done.','proves_example':'An API.',
+                    'tasks':[{'id':'t1','title':'Write it','detail':'Long guidance for the week planner.','est_minutes':60}]}]}
+    assert model_plans([plan])==[{'ref':'job:python','kind':'job_skill','name':'Python','priority':1,
+        'steps':[{'id':'s1','title':'Build','done_when':'Done.','proves_example':'An API.','tasks':[{'id':'t1','title':'Write it','est_minutes':60}]}]}]
+    assert plan['input_hash']=='hash' and plan['steps'][0]['tasks'][0]['detail']

@@ -551,15 +551,13 @@ def test_small_evidence_is_sent_unshortened():
     assert model_evidence(evidence,[])=={'cv:a':{'ref':'cv:a','kind':'project','name':'A','text':'Used SQL daily.'}}
 
 
-def test_only_the_assessment_model_client_accepts_the_larger_request_limit(monkeypatch):
+def test_model_clients_share_the_300_kb_request_limit(monkeypatch):
     from elo_shared.runtime import Model, MAX_CONTEXT_BYTES
-    from app.domain import ASSESSMENT_CONTEXT_BYTES
     monkeypatch.setenv('ASSESSMENT_LLM_API_KEY','synthetic')
     with TestClient(create_app(MemoryStore(),Sources())) as client:
-        assert client.app.state.model.max_context_bytes==ASSESSMENT_CONTEXT_BYTES==154000
+        assert client.app.state.model.max_context_bytes==MAX_CONTEXT_BYTES==300000
     other=Model(None,'ROADMAP');monkeypatch.setenv('ROADMAP_LLM_API_KEY','synthetic')
-    assert other.max_context_bytes==MAX_CONTEXT_BYTES==120000
-    with pytest.raises(Problem) as error:asyncio.run(other.generate(Batch,'Assess.',{'text':'x'*130000}))
+    with pytest.raises(Problem) as error:asyncio.run(other.generate(Batch,'Assess.',{'text':'x'*300001}))
     assert error.value.code=='model_context'
 
 

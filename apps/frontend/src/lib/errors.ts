@@ -15,6 +15,7 @@ const FRIENDLY_CODES: Record<string, string> = {
  evaluation_changed: 'Your evaluation changed while your roadmap was being planned. Generate again to use the latest evaluation.',
  model_output: 'Pip couldn’t finish this step. Try again.',
  model_provider: 'Pip is unavailable right now. Try again in a moment.',
+ model_timeout: 'Pip took too long to respond. Try again.',
  model_quota: 'Pip is busy right now. Try again in a moment.',
  model_context: 'This is too long for Pip to handle in one go. Shorten it and try again.',
  operation_failed: 'This step couldn’t be completed. Try again.',

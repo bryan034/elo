@@ -12,10 +12,10 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
 from elo_shared.dev_sample import SAMPLE
-from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
+from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.capacity import Capacity
 from app.planning.briefs import check_briefs, derived_gaps
-from app.planning.generator import PLANNING_SECONDS, set_stage
+from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations
 from app.planning.preferences import learner_preferences
@@ -30,7 +30,7 @@ from app.schemas.outlines import EditOutline
 from app.schemas.roadmap import ClosingPlan, GeneratePlan, OperationAccepted, Outline, OutlineDraft, PlannerConfig
 from app.schemas.planner import Workspace
 
-OUTLINE_SECONDS=600
+ASSESSMENT_WAIT_SECONDS=300
 OUTLINE_MODEL_ATTEMPTS=2
 ROADMAP_ASSESSMENT='/internal/v1/assessments/roadmap'
 ASSESSMENT_POLL_SECONDS=2
@@ -224,10 +224,10 @@ def build_outline(draft,result,config,first_week,operation_id,attempts,active,pr
         'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v3','attempts':attempts,
             **({'clamped_milestones':list(clamped)} if clamped else {})}}
 
-async def closing_plans(app,row,account,result):
-    """Assessment's closing plans for this Evaluation. Waits while Assessment writes them, for at most half of the operation's time."""
+async def closing_plans(app,account,result):
+    """Assessment's closing plans for this Evaluation. Waits up to ASSESSMENT_WAIT_SECONDS while Assessment writes them."""
     token=account['token'];request={'evaluation_id':result['id'],'evaluation_input_hash':result['input_hash'],**({'sample':True} if SAMPLE.get() else {})}
-    deadline=time.monotonic()+row['pending'].get('work_seconds',PLANNING_SECONDS)/2
+    deadline=time.monotonic()+ASSESSMENT_WAIT_SECONDS
     reply=await app.state.upstream.write('assessment',ROADMAP_ASSESSMENT,token,request)
     while True:
         value=reply.get('assessment') or {}
@@ -244,6 +244,11 @@ async def closing_plans(app,row,account,result):
     if not isinstance(value.get('id'),str) or len({plan['ref'] for plan in plans})!=len(plans):
         raise Problem('Your skill assessment returned plans elo could not use. Generate your roadmap again.',502,'assessment_invalid')
     return value['id'],plans
+
+def model_plans(plans):
+    """Closing plans as the outline model reads them: task details and input hashes stay with the saved plans for the week planner."""
+    return [{**{k:v for k,v in plan.items() if k!='input_hash'},
+             'steps':[{**step,'tasks':[{k:v for k,v in task.items() if k!='detail'} for task in step['tasks']]} for step in plan['steps']]} for plan in plans]
 
 def model_outline(outline):
     return {k:v for k,v in outline.items() if k not in ('assessment','closing_plans')} if outline else None
@@ -265,7 +270,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     if not result.get('planning_hash') and source.get('planning_hash'):
         result={**result,'input_hash':source['input_hash'],'planning_hash':source['planning_hash'],'inputs':source['inputs']}
     await set_stage(app,row,owner,'assessing')
-    roadmap_assessment_id,plans=await closing_plans(app,row,account,result)
+    roadmap_assessment_id,plans=await closing_plans(app,account,result)
     gaps=derived_gaps(plans)
     await set_stage(app,row,owner,'writing')
     state=destination();saved_plan=state['active'];active=progress_for_target(saved_plan,source);accepted=state['outline_active'];now=app.state.clock()
@@ -274,7 +279,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
     permitted=sorted(permitted_refs({'assessment':result},plans));exclusions=authorized_exclusions(state['outline_candidate'] or accepted)
     context={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'role':result.get('role'),
-        'closing_plans':plans,'gaps':[{k:gap[k] for k in ('id','name','requirement_ref','status','priority')} for gap in gaps],
+        'closing_plans':model_plans(plans),'gaps':[{k:gap[k] for k in ('id','name','requirement_ref','status','priority')} for gap in gaps],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods','time_format','goal_unit'}),
         'planning_start':capacity.start.isoformat(),'runway':{k:report[k] for k in ('calendar','study')},'weekly_capacity':report['weeks'],
         'completed_work':completed,'current_outline':model_outline(state['outline_candidate'] or accepted),
@@ -370,7 +375,7 @@ def register_outline_routes(app,context,mutate,worker,evaluate):
             report=Capacity(config,app.state.clock(),completed_sessions(state['active'])).report(allow_past_start=bool(state['active'] or state['outline_active']))
             if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
             await evaluate(account)
-        row=await thread(begin,app.state.store,account['id'],body,'outline_generate',OUTLINE_SECONDS,True)
+        row=await thread(begin,app.state.store,account['id'],body,'outline_generate',UNBOUNDED,True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         return {'version':row['version'],'operation':roadmap_operation_view(row)}
     @app.patch(prefix+'/{identifier}',response_model=Workspace)
