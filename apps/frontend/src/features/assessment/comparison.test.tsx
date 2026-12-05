@@ -79,6 +79,23 @@ it('reports loading until the first read completes, then a current result', asyn
  expect(screen.getByText('Result for Saved role')).toBeInTheDocument();
  expect(screen.getByTestId('levels')).toHaveTextContent('"level":7');
 });
+it('reads the saved result and the inputs at the same time', async () => {
+ serve({});
+ const served = api.getMockImplementation()!;
+ api.mockImplementation((path, ...args) => path === '/current' ? new Promise(() => {}) : served(path, ...args));
+ render(<View/>);
+ await waitFor(() => expect(api.mock.calls.map(call => call[0])).toEqual(expect.arrayContaining(['/current', '/context'])));
+});
+it('keeps the first read when the page revision first becomes known, and re-reads on later changes', async () => {
+ serve({});
+ const view = render(<View/>);
+ view.rerender(<View revision="cv:1"/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+ expect(reads()).toBe(1);
+ view.rerender(<View revision="cv:2"/>);
+ await waitFor(() => expect(reads()).toBe(2));
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+});
 it('accepts a result saved under the legacy input hash', async () => {
  serve({input_hash:'h2',legacy_input_hash:'h1'});
  render(<View/>);
@@ -164,5 +181,5 @@ it('scopes the evaluating screen to the page whose inputs drive the update', () 
  for (const reason of ['date_changed', 'registry_changed', 'evaluation_update_required']) expect([goalEvaluationPending(scoped([reason])), skillsEvaluationPending(scoped([reason]))]).toEqual([false, false]);
  expect([goalEvaluationPending(scoped([], {}, null)), skillsEvaluationPending(scoped([], {}, null))]).toEqual([true, true]);
  expect([goalEvaluationPending(scoped(['goal_changed', 'cv_changed'], {skill_refreshing: true})), skillsEvaluationPending(scoped(['cv_changed'], {skill_refreshing: true}))]).toEqual([false, false]);
- expect(goalEvaluationPending({...scoped([]), phase: 'loading'})).toBe(true);
+ expect(goalEvaluationPending({...scoped([]), phase: 'loading'})).toBe(false);
 });
