@@ -17,10 +17,11 @@ skill levels are exposed; `saved` keeps the last saved result and levels during 
 While `updating`, it re-reads `/current` every 2 seconds (10 while waiting for goal research).
 The frontend never starts an evaluation on its own: Assessment starts one when its inputs
 change. Home, Career Goal and Skills Profile reuse this result. Career Goal shows the Pip
-processing card only for `goalEvaluationPending` (first load, nothing saved yet, or the update's
+processing card only for `goalEvaluationPending` (an update with nothing saved yet, or the update's
 reasons include `goal_changed`/`research_changed`); Skills Profile only for
 `skillsEvaluationPending` (`cv_changed`/`evidence_changed`). Neither applies while
-`skill_refreshing` (a one-skill re-judge, shown only in the skill chat). Otherwise the page keeps
+`skill_refreshing` (a one-skill re-judge, shown only in the skill chat) or while the first
+read after opening or refreshing the page is in flight. Otherwise the page keeps
 the last saved data through `withSavedEvaluation` and updates in place when the run finishes.
 Selecting a CV, a new goal revision, finishing a CV review and starting an evaluation fire
 `elo:comparison-refresh`, so every comparison re-reads; focus re-reads too.
