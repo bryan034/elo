@@ -1,6 +1,21 @@
 import {test as base} from '@playwright/test';
 import {blankPlanner, workspace} from '../fixtures/roadmap-workspace';
 import {policy} from '../fixtures/cv';
+import type {ProgressTask, ProgressTaskStatus} from '../../src/components/ui/processing-card';
+
+export function jdTasks(active: 'read_jd' | 'skills' | 'research'): ProgressTask[] {
+  const tasks = [
+    {id: 'read_jd', label: 'Read the job description'},
+    {id: 'skills', label: 'Work out the skills needed'},
+    {id: 'research', label: 'Research the role'},
+    {id: 'summary', label: 'Prepare your summary'},
+  ];
+  const current = tasks.findIndex(task => task.id === active);
+  return tasks.map((task, index) => {
+    const status: ProgressTaskStatus = index < current ? 'done' : index === current ? 'running' : 'pending';
+    return {...task, status, detail: null, subtasks: []};
+  });
+}
 
 export const test = base.extend({
   page: async ({page}, use) => {

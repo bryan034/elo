@@ -1,3 +1,4 @@
+import type { ProgressTask } from '@/components/ui/processing-card';
 import type { EvaluationStatus, GoalRequirementChange, NextStep, SkillLevel } from '@/lib/api/assessment';
 import type { EditableRoadmapTask } from './task-editor';
 import type { SkillExpectation } from '@/lib/api/career';
@@ -51,7 +52,7 @@ export type LearningSession = { id: string; date: string; start_time: string; du
 export type LearningStep = { gap_id: string; name: string; status: 'confirmed_gap' | 'unknown'; state: 'not_scheduled' | 'not_started' | 'in_progress' | 'done'; priority: number; rationale: string; milestones: string[]; sessions_total: number; sessions_completed: number; sessions_missed: number; completed_minutes: number; remaining_minutes: number; next_session: LearningSession | null };
 export type WeekAllowance = { monthly_limit: number; used: number; resets_at: string; starter_month: boolean; week_tokens: number };
 export type LearningPlan = { has_roadmap: boolean; roadmap_id: string | null; skills_total: number; skills_started: number; skills_done: number; steps: LearningStep[]; week_allowance?: WeekAllowance | null };
-export type Workspace = { planner: Planner; version: number; messages: { id: string; role: 'user' | 'assistant'; content: string; created_at: string }[]; operation: Operation | null; active: Plan | null; draft: Plan | null; assessment: Evaluation | null; context: Context; stale: boolean; retry_request?: MessageRequest | null };
+export type Workspace = { tasks?: ProgressTask[]; planner: Planner; version: number; messages: { id: string; role: 'user' | 'assistant'; content: string; created_at: string }[]; operation: Operation | null; active: Plan | null; draft: Plan | null; assessment: Evaluation | null; context: Context; stale: boolean; retry_request?: MessageRequest | null };
 
 /** A task's notes: Word-like text with inserted checkboxes and single-choice questions. Never HTML. */
 export type NoteRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean };

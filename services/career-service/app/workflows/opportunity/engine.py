@@ -1,4 +1,4 @@
-"""Checkpointed single-call research with durable jobs and independently saved categories."""
+"""Checkpointed role research with durable jobs and independently saved categories."""
 from contextlib import suppress
 from app.repositories.research_budget import research_budget, ResearchLimit
 import asyncio
@@ -55,6 +55,7 @@ def valid_levels(levels,categories):
 
 class State(TypedDict,total=False):
     job_id:str
+    cooling:bool
     summary:dict
     research_id:str
 
@@ -68,7 +69,7 @@ class OpportunityEngine:
         self.available=not self.availability_issues
         graph=StateGraph(State)
         for name,node in [('load_context',self.load),('research',self.research),('summarize',self.summarize),('validate_persist',self.persist)]:graph.add_node(name,node)
-        graph.add_edge(START,'load_context');graph.add_edge('load_context','research');graph.add_edge('research','summarize');graph.add_edge('summarize','validate_persist');graph.add_edge('validate_persist',END)
+        graph.add_edge(START,'load_context');graph.add_edge('load_context','research');graph.add_conditional_edges('research',lambda state:END if state.get('cooling') else 'summarize');graph.add_edge('summarize','validate_persist');graph.add_edge('validate_persist',END)
         saver=MongoDBSaver(db.client,db_name=db.name,checkpoint_collection_name='career_checkpoints',writes_collection_name='career_checkpoint_writes',ttl=86400)
         self.graph=graph.compile(checkpointer=saver)
         self.sweeper=asyncio.create_task(self.recover())
@@ -81,15 +82,16 @@ class OpportunityEngine:
     async def announce(self,job,*activities):
         await thread(self.store.rows.update_one,{'_id':job['_id'],'worker_token':job['worker_token']},{'$addToSet':{'activities':{'$each':list(activities)}}})
 
-    async def ask(self,job,requested):
-        """Claim the request before dispatch so worker recovery cannot send it twice."""
-        claimed=await thread(self.store.rows.update_one,{'_id':job['_id'],'worker_token':job['worker_token'],'asked':{'$ne':True}},{'$set':{'asked':True}})
+    async def ask(self,job,category):
+        dispatch=f'dispatched.{category}'
+        claimed=await thread(self.store.rows.update_one,{'_id':job['_id'],'worker_token':job['worker_token'],dispatch:{'$ne':True}},{'$set':{dispatch:True}})
         if not claimed.modified_count:raise SearchBackendError('unavailable','An earlier research request ended without an answer.')
-        skills=(job.get('skills') or []) if set(requested)==set(CATEGORIES) else []
+        skills=(job.get('skills') or []) if category=='interview_intelligence' else []
         usage=[];observer=usage_observer.set(usage.append);started=time.monotonic();dispatched=True
         try:
-            with research_budget(self.db,job['owner'],'opportunity',str(job['_id'])):
-                lines=await self.source.cited_answer(research_prompt(requested,skills,job['public'].get('employment_type','unknown')),research_question(job['public'],now().year,skills),
+            budget=f"{job['_id']}:{job.get('attempt',0)}:{category}"
+            with research_budget(self.db,job['owner'],'opportunity',budget):
+                lines=await self.source.cited_answer(research_prompt([category],skills,job['public'].get('employment_type','unknown')),research_question(job['public'],now().year,skills),
                     country=search_country(job['public']['location']),timeout=self.settings.timeout_seconds)
         except ResearchLimit:
             dispatched=False
@@ -103,38 +105,60 @@ class OpportunityEngine:
                     {'$inc':{f'metrics.research_search.{name}':count for name,count in counts.items()}}))
                 logger.info('node=research latency_ms=%s',counts['latency_ms'])
         await self.announce(job,'checking_sources')
-        answer=parse_answer(lines,requested_fields(requested),[s['name'] for s in skills])
-        await thread(self.store.update,job['_id'],job['worker_token'],answer=answer.model_dump(mode='json'))
+        answer=parse_answer(lines,requested_fields([category]),[s['name'] for s in skills])
+        await thread(self.store.update,job['_id'],job['worker_token'],**{f'answers.{category}':answer.model_dump(mode='json')})
         return answer
 
     async def research(self,state):
         job=await self.job(state)
-        requested=[k for k,v in job['categories'].items() if v['status'] in ('pending','running')]
-        if not requested:return {}
-        await self.announce(job,*(ACTIVITIES[k] for k in requested))
-        await thread(self.store.update,job['_id'],job['worker_token'],**{f'categories.{k}.status':'running' for k in requested})
+        for category in CATEGORIES:
+            if job['categories'][category]['status'] not in ('pending','running'):continue
+            row=await thread(self.app.state.workspace_store.row,job['owner'])
+            if row.get('version')!=job['selection'] or row.get('workspace',{}).get('run_id')!=job['run']:
+                raise GoalError('A newer career goal replaced this research.')
+            if await self.research_category(job,category):return {'cooling':True}
+        return {}
+
+    async def research_category(self,job,category):
+        await self.announce(job,ACTIVITIES[category])
+        await thread(self.store.update,job['_id'],job['worker_token'],error_code=None,**{f'categories.{category}.status':'running'})
         answer=ResearchAnswer();error_code=None;attempted=True;started=time.monotonic()
-        try:answer=ResearchAnswer.model_validate(job['answer']) if job.get('answer') else await self.ask(job,requested)
-        except SourceRateLimit:
-            error_code='source_rate_limited'
+        try:
+            saved=job.get('answers',{}).get(category) or job.get('answer')
+            if saved:
+                answer=ResearchAnswer.model_validate(saved)
+            elif job.get('asked'):
+                raise SearchBackendError('unavailable','An earlier research request ended without an answer.')
+            else:
+                answer=await self.ask(job,category)
+        except SourceRateLimit as error:
+            await thread(self.store.update,job['_id'],job['worker_token'],status='pending',error_code='source_rate_limited',
+                provider=error.provider,limit_scope=error.limit_scope,next_attempt_at=now()+timedelta(seconds=error.retry_after),
+                **{f'dispatched.{category}':False})
+            return True
         except ResearchLimit as error:
             error_code=error.code
             attempted=False
         except SearchBackendError as error:
             error_code='source_timeout' if error.reason=='timeout' else 'source_unavailable'
             logger.warning('node=research error_code=%s reason=%s',error_code,error.reason)
-        latency=int((time.monotonic()-started)*1000)
+        requested=[category]
+        if job.get('answer'):
+            requested=[key for key,value in job['categories'].items() if value['status'] in ('pending','running')]
         findings,sources,kept=answer_findings(answer,requested,job['public'])
         if answer.lines and not kept and not error_code:error_code='invalid_output'
-        updates={};results={k:CategoryResult.model_validate(v) for k,v in job['categories'].items()}
-        for category in requested:
-            results[category],retained=self.category_result(job,category,findings[category],sources[category],
-                error_code=error_code,attempted=attempted,answered=bool(answer.lines),rejected=answer.rejected+len(answer.facts)-kept,latency=latency)
-            updates[f'categories.{category}']=results[category].model_dump(mode='json')
-            updates[f'retained_sources.{category}']=[s.model_dump(mode='json') for s in retained]
-        if kept and set(requested)==set(CATEGORIES):updates['skill_levels']=rated_skills(answer,job.get('skills') or [],results)
+        updates={};results={}
+        for key in requested:
+            results[key],retained=self.category_result(job,key,findings[key],sources[key],
+                error_code=error_code,attempted=attempted,answered=bool(answer.lines),rejected=answer.rejected+len(answer.facts)-kept,
+                latency=int((time.monotonic()-started)*1000))
+            updates[f'categories.{key}']=results[key].model_dump(mode='json')
+            updates[f'retained_sources.{key}']=[source.model_dump(mode='json') for source in retained]
+        if 'interview_intelligence' in results and kept:
+            updates['skill_levels']=rated_skills(answer,job.get('skills') or [],results)
         await thread(self.store.update,job['_id'],job['worker_token'],**updates)
-        return {}
+        job['categories'].update({key:updates[f'categories.{key}'] for key in requested})
+        return False
 
     def category_result(self,job,category,found,sources,*,error_code,attempted,answered,rejected,latency):
         """Merge new findings into the category's saved ones and explain its outcome."""
@@ -162,8 +186,9 @@ class OpportunityEngine:
         for result in categories.values():result.findings=cited_findings(result.findings,sources)
         await thread(self.store.update,job['_id'],job['worker_token'],**{f'categories.{k}':v.model_dump(mode='json') for k,v in categories.items()})
         facts=summary_input(categories)
-        if not facts or any(v.status=='pending' for v in categories.values()):return {'summary':{}}
+        if any(v.status in ('pending','running','failed','partial') for v in categories.values()):return {'summary':{}}
         await self.announce(job,'preparing_summary')
+        if not facts:return {'summary':{}}
         ids=list(dict.fromkeys(f['id'] for f in facts))
         considerations=[f['id'] for f in facts if f['scope']!='exact' or f['confidence'] in ('low','insufficient_evidence') or f['conflict_group']]
         summary=Summary(overview_refs=ids[:3],key_takeaway_refs=ids[3:9],consideration_refs=considerations[:6])
@@ -242,7 +267,7 @@ class OpportunityEngine:
             logger.warning('research_error code=%s exception_type=%s detail=%s',code,type(error).__name__,validation_detail(error))
             latest=await thread(self.store.rows.find_one,{'_id':identifier});updates={}
             for category,value in latest.get('categories',{}).items():
-                if value['status'] in ('pending','running'):
+                if value['status']=='running':
                     updates[f'categories.{category}.status']='partial' if value.get('findings') else 'failed'
                     updates[f'categories.{category}.error_code']=code
             partial=any(v['status']=='completed' or v.get('findings') for v in latest.get('categories',{}).values())
@@ -258,6 +283,7 @@ class OpportunityEngine:
         if not job.get('research_id'):return
         latest=await thread(self.store.rows.find_one,{'_id':job['_id']})
         if latest:job=latest
+        if not job['finished']:return
         record=await thread(self.store.research.records.get_research,job['research_id'])
         if not record:return
         row=await thread(self.app.state.workspace_store.row,job['owner']);w=row.get('workspace',{})

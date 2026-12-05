@@ -139,18 +139,27 @@ def test_large_profiles_are_judged_in_bounded_batches_and_checkpointed():
     snapshot = {'evidence': evidence, 'goal': {'role': 'Developer', 'target_type': 'career_exploration'}, 'requirements': []}
     model = Interpreter();progress = {};saves = []
 
-    async def save(stage):
-        saves.append(stage)
+    async def save(identifier, status, *, detail=None, subtasks=None):
+        saves.append((identifier, status, [unit['status'] for unit in subtasks or []]))
 
     profile = asyncio.run(evaluate_skills(model, snapshot, [], progress, save))
-    assert model.skill_calls == 2 and saves == ['skills_1', 'skills_2'] and len(profile['skills']) == 20
+    assert model.skill_calls == 2 and len(profile['skills']) == 20
+    assert saves == [
+        ('score', 'running', ['running', 'pending']),
+        ('score', 'running', ['done', 'running']),
+        ('score', 'done', ['done', 'done']),
+        ('link', 'running', ['running']),
+    ]
     assert len(progress['skill_batches']) == 2 and progress['link_batches'] == []
     assert profile['status'] == 'evaluated'
 
 
 def test_a_profile_without_skills_is_empty_without_a_model_call():
     model = Interpreter()
-    profile = asyncio.run(evaluate_skills(model, {'evidence': {}, 'goal': {}, 'requirements': []}, [], {}, None))
+    async def update(identifier, status):
+        assert (identifier, status) == ('score', 'done')
+
+    profile = asyncio.run(evaluate_skills(model, {'evidence': {}, 'goal': {}, 'requirements': []}, [], {}, update))
     assert profile == {'status': 'empty', 'rubric_version': 'evidence-role-v6', 'skills': []} and model.skill_calls == 0
 
 
@@ -391,3 +400,43 @@ def test_chat_needs_a_finished_evaluation_and_a_message():
     client = _evaluated(sources, model, chats)
     assert _chat(client, 'Python', '   ').status_code == 422
     assert model.chats == [] and chats.rows == {}
+
+
+def test_failed_scoring_batch_is_the_only_batch_retried():
+    class BatchFailure(Interpreter):
+        def __init__(self):
+            super().__init__()
+            self.attempted = []
+
+        async def generate(self, schema, instructions, context):
+            if schema is SkillBatch:
+                self.attempted.append([skill['name'] for skill in context['skills']])
+                if len(self.attempted) == 2:
+                    raise Problem('Synthetic provider failure.', 503, 'model_provider')
+            return await super().generate(schema, instructions, context)
+
+    sources = Sources()
+    claims = sources.source['items'][0]['skill_claims']
+    claims.extend({**claims[0], 'name': f'Synthetic skill {number}'} for number in range(19))
+    model = BatchFailure()
+    store = MemoryStore()
+    with TestClient(create_app(store, sources, model)) as client:
+        body = {'expected_version': 0, 'mutation_id': str(uuid4()), 'allow_partial': True}
+        accepted = client.post('/api/v1/assessments', headers=H, json=body).json()
+        failed = finish(client)
+        operation = client.get('/api/v1/assessments/operation', headers=H).json()
+        tasks = failed['operation']['tasks']
+        assert failed['tasks'] == operation['operation']['tasks'] == tasks
+        assert [(task['id'], task['status']) for task in tasks] == [
+            ('evidence', 'done'), ('compare', 'done'), ('score', 'failed'), ('link', 'pending'),
+        ]
+        assert tasks[1]['detail'] == '1 of 1 skills'
+        assert [unit['status'] for unit in tasks[2]['subtasks']] == ['done', 'failed']
+        resumed = client.post('/api/v1/assessments', headers=H, json=operation['retry_request']).json()
+        assert resumed['operation']['id'] == accepted['operation']['id']
+        assert [unit['status'] for unit in resumed['operation']['tasks'][2]['subtasks']] == ['done', 'running']
+        complete = finish(client)
+    assert all(task['status'] == 'done' for task in complete['tasks'])
+    assert model.calls == 1 and len(model.attempted) == 3
+    assert model.attempted[-1] == model.attempted[-2]
+    assert len(store.results) == 1

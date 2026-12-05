@@ -10,6 +10,8 @@ class GenerateWeek(Mutation):
     week_start:date
     revision:bool=False
     feedback:WeekFeedback|None=None
+    retry_first_week:bool=Field(default=False,exclude_if=lambda value:not value,
+        description='Retry automatic publication for the saved outline after its first week failed.')
 
 class CarryChoice(Contract):
     task_id:Key

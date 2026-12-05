@@ -93,5 +93,6 @@
   "provider": null,
   "retry_after": null,
   "expires_at": null,
-  "exploration_id": null
+  "exploration_id": null,
+  "tasks": []
 }

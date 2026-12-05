@@ -28,12 +28,17 @@ test('Career previews validate real sessions, read a document and discard source
  expect(response.status()).toBe(202);
  expect(await response.json()).toMatchObject({operation_id:expect.any(String),status:'running'});
  const failedOperation=await failure;
- expect(await failedOperation.json()).toMatchObject({code:'not_configured'});
- await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('AI is disabled');
+ expect(await failedOperation.json()).toMatchObject({code:'not_configured',tasks:expect.arrayContaining([
+  expect.objectContaining({id:'read_jd',status:'failed'}),
+ ])});
+ const checklist=page.getByRole('region',{name:'Skills needed'});
+ await expect(checklist.getByRole('alert')).toContainText('AI is disabled');
+ await expect(checklist.getByRole('listitem').filter({hasText:'Read the job description, failed'})).toBeVisible();
+ await expect(checklist.getByRole('button',{name:'Retry 1 failed task',exact:true})).toBeEnabled();
  await expect(page).toHaveURL(/\/career-goal\/job-description$/);
+ await page.getByRole('button',{name:'← Career Goal',exact:true}).click();
  const input=page.getByRole('textbox',{name:'Job description',exact:true});
  await expect(input).toHaveValue(source);
- await expect(page.getByRole('button',{name:'Retry extraction',exact:true})).toBeEnabled();
  const goals=await account.get('/api/v1/career/goals/current');
  expect(goals.ok()).toBe(true);
  expect((await goals.json()).goal).toBeNull();

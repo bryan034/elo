@@ -87,7 +87,15 @@ test('upload opens the review and save for later restores the same question afte
   if(path.endsWith('/policy'))return route.fulfill({json:policy});
   if (path === '/api/v1/cv/skills') return route.fallback();
   if(path==='/api/v1/cv')return route.fulfill({json:{cvs:source?[source]:[],selection:source?.status==='ready'?{cv_id:source.id,version:1}:{cv_id:null,version:0}}});
-  if(path.endsWith('/uploads')){source={...savedCv('uploaded-profile-cv'),file_name:'synthetic-profile.pdf',status:'processing'};return route.fulfill({status:202,json:source});}
+  if(path.endsWith('/uploads')){
+   source={...savedCv('uploaded-profile-cv'),file_name:'synthetic-profile.pdf',status:'processing',tasks:[
+    {id:'read_file',label:'Read your saved file',status:'running',detail:null,subtasks:[]},
+    {id:'extract',label:'Identify your experience and skills',status:'pending',detail:null,subtasks:[]},
+    {id:'check',label:'Check facts against your CV',status:'pending',detail:null,subtasks:[]},
+    {id:'save',label:'Save your CV review',status:'pending',detail:null,subtasks:[]},
+   ]};
+   return route.fulfill({status:202,json:source});
+  }
   if(path.endsWith('/clarifications'))return route.fulfill({json:clarificationState(source!)});
   return route.fulfill({json:source});
  });
@@ -100,17 +108,19 @@ test('upload opens the review and save for later restores the same question afte
  await page.getByLabel('CV document',{exact:true}).setInputFiles({name:'synthetic-profile.pdf',mimeType:'application/pdf',buffer:Buffer.from('Synthetic CV; extraction APIs mocked.')});
  await page.getByRole('button',{name:'Analyse CV',exact:true}).click();
  await expect(page).toHaveURL(/review=uploaded-profile-cv/);
- await expect(page.getByRole('progressbar',{name:'Reading your CV'})).toBeVisible();
+ const cvRegion=page.getByRole('region',{name:'synthetic-profile.pdf'});
+ const step=cvRegion.getByRole('status');
+ await expect(step).toHaveText('Step 1 of 4 · Read your saved file');
  expect(opens).toBe(0);expect(reviewStarts).toBe(0);
  await page.getByRole('button',{name:'Save and review later'}).click();
  await expect(page.getByRole('heading',{name:'Skills Profile',exact:true})).toBeVisible();
- const reviewShortcut=page.getByRole('region',{name:'synthetic-profile.pdf'}).getByRole('button',{name:'Open review'});
+ const reviewShortcut=cvRegion.getByRole('button',{name:'Open review'});
  await reviewShortcut.click();
- await expect(page.getByRole('progressbar',{name:'Reading your CV'})).toBeVisible();
+ await expect(step).toHaveText('Step 1 of 4 · Read your saved file');
  await page.reload();
- await expect(page.getByRole('progressbar',{name:'Reading your CV'})).toBeVisible();
+ await expect(step).toHaveText('Step 1 of 4 · Read your saved file');
  expect(opens).toBe(0);expect(reviewStarts).toBe(0);
- source={...source!,status:'ready'};
+ source={...source!,status:'ready',tasks:source!.tasks?.map(task=>({...task,status:'done'}))};
  await page.setViewportSize({width:390,height:844});
  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  await expect(page.getByRole('list',{name:'Saved conversation messages'}).getByText(firstQuestion,{exact:true})).toBeVisible();

@@ -28,7 +28,7 @@ def test_failure_diagnostics_openapi_matches_runtime(harness):
     _, app, *_ = harness
     artifact = Path(__file__).resolve().parents[3] / 'contracts/api/cv.yaml'
     contract = json.loads(artifact.read_text())['components']['schemas']
-    for name in ('ErrorInfo', 'ExtractionMetadata', 'CvDetail', 'ReconciliationView', 'InterviewProgress', 'InterviewTopic', 'CvSummary', 'ProcessingProgress', 'ActiveQuestion', 'ConversationSend',
+    for name in ('ErrorInfo', 'ExtractionMetadata', 'CvDetail', 'ReconciliationView', 'InterviewProgress', 'InterviewTopic', 'CvSummary', 'ProgressTask', 'ActiveQuestion', 'ConversationSend',
                  'ChatAction', 'ChatMessage', 'SkillLevelInfo', 'SkillList', 'ListedSkill', 'SkillListSource'):
         assert app.openapi()['components']['schemas'][name] == contract[name]
 
@@ -101,19 +101,24 @@ def test_cv_skill_adds_shared_identity_without_rewriting_source_key():
     assert value.skill_registry_version=='skills-v2'
 
 
-def test_processing_progress_is_saved_and_visible_during_extraction(harness):
+def test_tasks_are_visible_during_extraction(harness):
     from tests.conftest import upload
     client, app, extractor, *_ = harness
     cv = upload(client).json()
-    assert cv['processing_progress'] == {'stage': 'queued', 'percent': 0, 'message': 'Upload saved. Waiting to start.'}
+    assert [(task['id'], task['label']) for task in cv['tasks']] == [
+        ('read_file', 'Read your saved file'), ('extract', 'Identify your experience and skills'),
+        ('check', 'Check facts against your CV'), ('save', 'Save your CV review'),
+    ]
+    assert [task['status'] for task in cv['tasks']] == ['pending'] * 4
+    assert all(task['subtasks'] == [] and task['detail'] is None for task in cv['tasks'])
     original_parse, original_extract = app.state.worker.parser, extractor.extract
     observed = []
 
     def capture():
-        value = client.get('/api/v1/cv/' + cv['id']).json()['processing_progress']
+        value = client.get('/api/v1/cv/' + cv['id']).json()['tasks']
         observed.append(value)
         listed = client.get('/api/v1/cv').json()['cvs'][0]
-        assert listed['processing_progress'] == value
+        assert listed['tasks'] == value
 
     def parse(*args):
         capture()
@@ -125,11 +130,13 @@ def test_processing_progress_is_saved_and_visible_during_extraction(harness):
 
     app.state.worker.parser, extractor.extract = parse, extract
     app.state.worker.run_once()
-    assert [value['stage'] for value in observed] == ['document_parse', 'model_request']
-    assert [value['percent'] for value in observed] == [25, 45]
+    assert [[task['status'] for task in value] for value in observed] == [
+        ['running', 'pending', 'pending', 'pending'],
+        ['done', 'running', 'pending', 'pending'],
+    ]
     completed = client.get('/api/v1/cv/' + cv['id']).json()
     assert completed['status'] == 'ready', completed
-    assert completed['processing_progress']['percent'] == 100
+    assert [task['status'] for task in completed['tasks']] == ['done'] * 4
 
 
 def test_saved_cv_response_maps_each_skill_to_a_display_group_without_changing_the_skill():

@@ -6603,6 +6603,12 @@
                 "type": "null"
               }
             ]
+          },
+          "retry_first_week": {
+            "type": "boolean",
+            "title": "Retry First Week",
+            "description": "Retry automatic publication for the saved outline after its first week failed.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -7615,8 +7621,7 @@
           "status",
           "stage"
         ],
-        "title": "OperationView",
-        "description": "Generation stages run preparing, checking, assessing, writing, correcting, then complete or failed. Week stages run preparing, writing, correcting, scheduling, then complete or failed."
+        "title": "OperationView"
       },
       "Outline": {
         "properties": {
@@ -9426,6 +9431,54 @@
         "additionalProperties": false,
         "type": "object",
         "title": "Preferences"
+      },
+      "ProgressTask": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Subtasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "status"
+        ],
+        "title": "ProgressTask"
       },
       "ReadinessReason": {
         "properties": {
@@ -13348,6 +13401,13 @@
           },
           "planner": {
             "$ref": "#/components/schemas/PlannerView"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
           }
         },
         "additionalProperties": false,

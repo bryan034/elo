@@ -1,3 +1,4 @@
+from app.evaluation_progress import task
 """Model-judged category, goal relevance and competence for every profile skill.
 
 Every judgement is validated against the supplied references before it is saved;
@@ -236,7 +237,7 @@ def reuse_plan(snapshot, saved):
     return {'reused': list(reused.values()), 'link': bool(reused) and (changed or profile['status'] != 'evaluated')}
 
 
-async def _judged(model, schema, instructions, context, validate):
+async def _judged(model, schema, instructions, context, validate, refining):
     for attempt in range(2):
         output = await model.generate(schema, instructions, context)
         try:
@@ -244,6 +245,7 @@ async def _judged(model, schema, instructions, context, validate):
         except OutputProblem as error:
             if attempt:
                 return None
+            await refining()
             context = {**context, 'validation_feedback': error.feedback, 'previous_output': output.model_dump(mode='json')}
 
 
@@ -251,35 +253,56 @@ def _batches(skills):
     return [skills[start:start + BATCH] for start in range(0, len(skills), BATCH)]
 
 
-async def evaluate_skills(model, snapshot, outcomes, progress, save):
+async def _judge_batches(batches, saved, identifier, judge, update):
+    units = [task(f'batch-{index + 1}', f'Batch {index + 1} ({len(batch)} skills)',
+                  'done' if index < len(saved) else 'pending')
+             for index, batch in enumerate(batches)]
+    for index in range(len(saved), len(batches)):
+        units[index]['status'] = 'running'
+        await update(identifier, 'running', subtasks=units)
+
+        async def refining():
+            await update(identifier, 'running', detail='Refining the response…', subtasks=units)
+
+        saved.append(await judge(batches[index], refining))
+        units[index]['status'] = 'done'
+    if identifier == 'link':
+        units.append(task('connect', 'Connect skills to goal requirements', 'running'))
+    await update(identifier, 'done' if identifier == 'score' else 'running', subtasks=units)
+
+
+async def evaluate_skills(model, snapshot, outcomes, progress, update):
     """Judge the profile skills `progress['skill_plan']` does not keep, then link kept skills to a changed goal.
 
     `progress` is the operation checkpoint: finished batches stay in it and are saved through
-    `save(stage)`. Provider failures propagate so the saved operation can resume. Output that
+    the task update. Provider failures propagate so the saved operation can resume. Output that
     still fails validation after one repair leaves that batch's new skills out, or keeps the
     saved links of its kept skills, and marks the profile partial or failed.
     """
     skills = profile_skills(snapshot['evidence'])
     if not skills:
+        await update('score', 'done')
         return {'status': 'empty', 'rubric_version': RUBRIC_VERSION, 'skills': []}
     plan = progress.get('skill_plan') or {'reused': [], 'link': False}
     kept = {_skill_identity(judgement): judgement for judgement in plan['reused']}
     goal = _goal(snapshot, outcomes)
     refs = {r['ref'] for r in goal['requirements']}
     experiences = _experiences(snapshot['evidence'])
-    scored = progress.setdefault('skill_batches', [])
-    for batch in _batches([skill for skill in skills if _skill_identity(skill) not in kept])[len(scored):]:
-        scored.append(await _judged(model, SkillBatch, INSTRUCTIONS, {'goal': goal, 'experiences': experiences, 'skills': batch},
-                                    lambda output: validate_skill_batch(output, batch, refs, snapshot['evidence'], goal['requirements'])))
-        await save('skills_' + str(len(scored)))
-    linked = progress.setdefault('link_batches', [])
-    relink = [skill for skill in skills if _skill_identity(skill) in kept] if plan['link'] else []
-    for batch in _batches(relink)[len(linked):]:
+    async def score(batch, refining):
+        return await _judged(model, SkillBatch, INSTRUCTIONS, {'goal': goal, 'experiences': experiences, 'skills': batch},
+                             lambda output: validate_skill_batch(output, batch, refs, snapshot['evidence'], goal['requirements']), refining)
+
+    async def link(batch, refining):
         context = {'goal': goal, 'skills': [{'key': skill['key'], 'name': skill['name'],
                                              **{k: kept[_skill_identity(skill)].get(k) for k in ('category', 'subcategory')}} for skill in batch]}
-        linked.append(await _judged(model, SkillRelevanceBatch, LINK_INSTRUCTIONS, context,
-                                    lambda output: validate_links(output, batch, goal['requirements'])))
-        await save('links_' + str(len(linked)))
+        return await _judged(model, SkillRelevanceBatch, LINK_INSTRUCTIONS, context,
+                             lambda output: validate_links(output, batch, goal['requirements']), refining)
+
+    scored = progress.setdefault('skill_batches', [])
+    await _judge_batches(_batches([skill for skill in skills if _skill_identity(skill) not in kept]), scored, 'score', score, update)
+    linked = progress.setdefault('link_batches', [])
+    relink = [skill for skill in skills if _skill_identity(skill) in kept] if plan['link'] else []
+    await _judge_batches(_batches(relink), linked, 'link', link, update)
     links = {key: value for batch in linked if batch for key, value in batch.items()}
     judged = {_skill_identity(judgement): judgement for batch in scored if batch for judgement in batch}
     evaluated = []

@@ -15,7 +15,7 @@ from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.chat import chat_turn
 from app.planning.goal_alignment import require_goal_alignment
-from app.planning.generator import PLANNING_SECONDS
+from app.planning.generator import PLANNING_SECONDS, generation_tasks, is_first_week_operation
 from app.planning.outlines import accept_outline, prepare_outline
 from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals
@@ -93,7 +93,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             state['active']=await thread(app.state.store.save_result,account['id'],active)
             row['planner']=state
         elif kind=='week_generate':
-            if row['pending'].get('first_week'):await publish_first_week(app,row,account,context)
+            if is_first_week_operation(row['pending']):await publish_first_week(app,row,account,context)
             else:await plan_week(app,row,account,context,mode='revise' if row['pending']['body'].get('revision') else 'next')
         elif kind=='message':await chat_turn(app,row,account,evaluation,context)
         else:raise Problem('This kind of request is no longer supported. Start it again from the roadmap page.',409,'operation_retired')
@@ -117,6 +117,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
             'assessment':row.get('assessment'),'operation':roadmap_operation_view(row),'context':{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},
             'stale':bool(row.get('active') and source.get('input_hash') and row['active']['assessment_hash']!=source['input_hash']),
+            'tasks':generation_tasks(row),
             'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium',week_tokens=week_tokens(account))}
 
     @app.get('/api/v1/roadmaps/workspace',response_model=Workspace)

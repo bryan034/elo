@@ -1,4 +1,4 @@
-import {careerFixture} from './career-fixture';
+import {careerFixture,jdTasks} from './career-fixture';
 import {test,expect} from '@playwright/test';
 
 test('chat hides validation diagnostics and replaces repair activity with a Markdown answer on desktop and mobile',async({page})=>{
@@ -23,12 +23,12 @@ test('chat hides validation diagnostics and replaces repair activity with a Mark
    if(!answered)return route.fulfill({json:careerFixture(route.request().url(),operation)});
    return route.fulfill({json:careerFixture(route.request().url(),{...operation,status:'succeeded',validation_feedback:null,result:{reply:'## Interview preparation\n\nStart with **SQL joins**.\n\n- Practise queries\n- Explain your approach\n\nUse `SELECT`.',proposed_skills:null}})});
   }
-  return route.fulfill({json:careerFixture(route.request().url(),{session_id:'000000000000000000000001',revision:1,kind:'jd',phase:ready?'ready':'researching',review:{review_id:'000000000000000000000002',version:1,extraction,requirements_need_review:false},research:ready?{skills:[{name:'SQL',interview_stage:'Technical interview',assessment_type:'SQL exercise',source_ids:['s1'],question_patterns:[]}],sources:[{source_id:'s1',platform:'web',title:'Public interview report',url:'https://example.test/report',evidence:'Reported SQL exercise',reliability:'anecdotal',role_match:'related'}]}:null,current:{selection_version:1,goal:null},coverage:[],error:null,retry_after:null})});
+  return route.fulfill({json:careerFixture(route.request().url(),{session_id:'000000000000000000000001',revision:1,kind:'jd',phase:ready?'ready':'researching',tasks:ready?[]:jdTasks('research'),review:{review_id:'000000000000000000000002',version:1,extraction,requirements_need_review:false},research:ready?{skills:[{name:'SQL',interview_stage:'Technical interview',assessment_type:'SQL exercise',source_ids:['s1'],question_patterns:[]}],sources:[{source_id:'s1',platform:'web',title:'Public interview report',url:'https://example.test/report',evidence:'Reported SQL exercise',reliability:'anecdotal',role_match:'related'}]}:null,current:{selection_version:1,goal:null},coverage:[],error:null,retry_after:null})});
  });
  await page.goto('/career-goal/chat?source=jd');
  const log=page.getByRole('log');
- await expect(page.getByRole('region',{name:'Skills needed'})).toBeVisible();
- await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow',/\d+/);
+ const card=page.getByRole('region',{name:'Skills needed'});
+ await expect(card.getByRole('listitem').filter({hasText:'Research the role, in progress'})).toHaveAttribute('aria-current','step');
  await expect(log).toHaveCount(0);
  await expect(page.getByRole('heading',{name:'Your career goal',exact:true})).toHaveCount(0);
  await expect(log.getByRole('heading',{name:'Interview findings'})).toHaveCount(0);

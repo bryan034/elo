@@ -720,7 +720,7 @@ class CvProcessingOperation {
     +Object error?
 }
 cvs *-- CvProcessingOperation : operation
-note for CvProcessingOperation "CV worker persists stage under the current lease/CAS. Public processing_progress derives fixed stage messages and 0-100 percent; model reasoning is not stored. No new collection."
+note for CvProcessingOperation "CV worker persists stage under the current lease/CAS. Public tasks derive the read, extract, check and save task statuses from the stage; model reasoning is not stored. No new collection."
 
 note for ReviewFact "Multiple distinct facts may share a field and skill_name. Values, attribution and quotes remain separate; only identical facts are deduplicated. Unknown attribution asserts no ownership. replication_confidence records self-reported confidence in repeating a task, with support needs and uncertainty. It is not an assessed skill level. Internal evidence IDs stay structured and are omitted from assistant prose."
 

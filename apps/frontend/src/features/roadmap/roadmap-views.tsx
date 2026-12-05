@@ -33,8 +33,8 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
  return { view: views.includes(view as ViewName) ? view as ViewName : 'day', date: isDay(date) ? date : today };
 }
 
-export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, taskEditor, premium = false, skillLevels, planWeek }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; taskEditor?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
+export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, taskEditor, premium = false, skillLevels, planWeek, showFirstWeekFailed = true }: {
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; taskEditor?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void; showFirstWeekFailed?: boolean;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -81,6 +81,6 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
   {place.view !== 'milestones' && taskEditor}
   {editor.dialog}
-  <FirstWeekFailed firstWeek={firstWeek} />
+  {showFirstWeekFailed && <FirstWeekFailed firstWeek={firstWeek} />}
  </div>;
 }

@@ -1,5 +1,7 @@
 > The current single-workspace LangGraph flow is described in [ANALYSIS_CONTRACTS.md](ANALYSIS_CONTRACTS.md). It supplies the canonical goal/workspace. CV clarification uses a separate explicit acknowledgement of that exact current goal revision; preview input safeguards below remain unchanged.
 
+The workspace and lightweight progress responses include setup tasks. Before a workspace exists, the async JD operation reports progress on validating the source and extracting its skills. Opportunity Intelligence saves each research category before it assembles the summary. Retrying keeps completed categories in the same run. The interview-only workflow uses a single research task.
+
 # Career Goal previews and exploration
 
 ## Current scope

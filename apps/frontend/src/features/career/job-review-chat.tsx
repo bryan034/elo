@@ -9,11 +9,12 @@ import {useCareerSession} from './career-session';
 import {AgentActivity,AgentProgress,AgentReply,AgentRecovery,errorCode,isTokenLimit,observedActivity} from './agent-message';
 import {careerOperation,type CareerOperation} from '@/lib/api/career-operation';
 import {retryCareerRead} from '@/lib/api/career-polling';
-import {careerApi,refreshWorkspace,type OpportunityView,type CareerWorkspace} from '@/lib/api/career';
+import {CareerApiError,careerApi,refreshWorkspace,type OpportunityView,type CareerWorkspace} from '@/lib/api/career';
 import { errorText } from '@/lib/errors';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
-import { ProcessingCard, stepProgress } from '@/components/ui/processing-card';
+import { CareerSetupFooter } from './career-setup-footer';
+import { ProcessingCard, hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
 import '@/styles/goal.css';
 
 type QueuedMessage={id:string;input:string;key:string;body?:string;session?:string|null};
@@ -24,7 +25,7 @@ function reportPending(research:OpportunityView){
  return research.finished===false||['pending','running'].includes(research.status)||Object.values(research.categories).some(category=>category&&['pending','running'].includes(category.status));
 }
 function responseReady(workspace:CareerWorkspace,research?:OpportunityView){
- return !!workspace.current.goal&&['ready','research_failed'].includes(workspace.phase)&&!!research&&research.career_target_id===workspace.current.goal._id&&research.research_id===workspace.research_id&&research.finished!==false&&['completed','partial','failed'].includes(research.status)&&Object.values(research.categories).every(category=>category&&!['pending','running'].includes(category.status));
+ return !!workspace.current.goal&&(['ready','research_failed'].includes(workspace.phase)&&!hasFailedTask(workspace.tasks||[]))&&!!research&&research.career_target_id===workspace.current.goal._id&&research.research_id===workspace.research_id&&research.finished!==false&&['completed','partial','failed'].includes(research.status)&&Object.values(research.categories).every(category=>category&&!['pending','running'].includes(category.status));
 }
 export function JobReviewChat(){
  const {token}=useProfile(),session=useCareerSession(),router=useRouter();
@@ -41,6 +42,7 @@ export function JobReviewChat(){
  const {transcript,followReply,resumeFollow,showJump,jumpToLatest,scrollProps}=useChatScroll();
  const [operation,setOperation]=useState<CareerOperation|null>(null);
  const [extractionSteps,setExtractionSteps]=useState<string[]>([]);
+ const [failedTasks,setFailedTasks]=useState<ProgressTask[]>([]);
  const [connectionIssue,setConnectionIssue]=useState(false);
  const [retryAt,setRetryAt]=useState<number|null>(null),[secondsLeft,setSecondsLeft]=useState(0);
  function operationProgress(job:CareerOperation){
@@ -81,7 +83,7 @@ export function JobReviewChat(){
   if(summaryReceipt.current?.body!==body)summaryReceipt.current={body,key:crypto.randomUUID()};
   void careerOperation<{reply:string}>('/workspace/summary',token,{method:'POST',signal:abort.signal,headers:{'Idempotency-Key':summaryReceipt.current.key},body},setSummaryOperation)
    .then(value=>{if(!abort.signal.aborted){setSummary({key:summaryKey,reply:value.reply});}})
-   .catch(cause=>{if(!abort.signal.aborted&&!sending.current)reportError(cause,'Could not prepare your goal summary.');})
+   .catch(cause=>{if(!abort.signal.aborted&&!sending.current){setFailedTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);reportError(cause,'Could not prepare your goal summary.');}})
    .finally(()=>{if(!abort.signal.aborted)setSummaryOperation(null);});
   return()=>abort.abort();
  },[token,researchReady,summaryKey,summaryRetry]);
@@ -112,7 +114,7 @@ export function JobReviewChat(){
    const value=jd?await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':key.current},body:JSON.stringify({text:jd.text,source_url:jd.url||null,source_kind:jd.kind})},operationProgress):await careerApi<CareerWorkspace>('/workspace',token,{signal:abort.signal});
    if(abort.signal.aborted)return;receive(value);
    if(jd){setExtractionSteps(previous=>[...new Set([...previous,'saving_goal'])]);source.current=null;latest.current.chooseJD(null);}
-  }catch(cause){if(abort.signal.aborted)return;if((isPremiumRequired(cause)||isGoalLimit(cause))&&source.current){source.current=null;latest.current.chooseJD(null);if(!isGoalLimit(cause)){setReload(v=>v+1);return;}}reportError(cause,'Could not open your career goal.');}
+  }catch(cause){if(abort.signal.aborted)return;if((isPremiumRequired(cause)||isGoalLimit(cause))&&source.current){source.current=null;latest.current.chooseJD(null);if(!isGoalLimit(cause)){setReload(v=>v+1);return;}}setFailedTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);reportError(cause,'Could not open your career goal.');}
    finally{if(!abort.signal.aborted){setBusy(false);setOperation(null);}}})();return()=>abort.abort();
  },[token,reload]);
  useEffect(()=>{
@@ -153,24 +155,29 @@ export function JobReviewChat(){
    .catch(cause=>{if(!abort.signal.aborted){failedJobs.current.set(job.id,job);failedTurn.current=job.id;setFailedMessage(job.input);setTurns(current=>current.map(turn=>turn.id===job.id?{...turn,failed:true}:turn));setMessage(current=>current||job.input);reportError(cause,'Could not answer. Your message is retained.');}})
    .finally(()=>{sending.current=false;if(!abort.signal.aborted){setBusy(false);setPendingMessage(null);setPendingTurn(null);setOperation(null);setQueueRevision(value=>value+1);}});
  },[token,workspace,busy,queueRevision,chatCooldown]);
- const processing=!ready&&!error&&!refining.current&&workspace?.phase!=='empty'&&(!workspace||researchPending(workspace)||loadingResearch||(researchReady&&!ready));
+ const tasks=failedTasks.length?failedTasks:summaryOperation?.tasks||operation?.tasks||workspace?.tasks||[];
+ const setupFailed=hasFailedTask(tasks)&&(failedTasks.length>0||workspace?.phase==='research_failed');
+ const processing=!refining.current&&(setupFailed||!ready&&!error&&workspace?.phase!=='empty'&&
+  (!workspace||researchPending(workspace)||loadingResearch||researchReady));
+ function retrySetup(){
+  setFailedTasks([]);setError('');setCode('');
+  if(source.current)setReload(value=>value+1);
+  else if(researchReady)setSummaryRetry(value=>value+1);
+  else void retry();
+ }
  if(processing){
-  const waiting=activeOperation?.status==='waiting_quota'||workspace?.phase==='waiting_quota';
-  const progress=researchReady?stepProgress(['done','done','done','now']):goal?stepProgress(['done','done','now','next'],['done','done','done','now']):stepProgress(['now','next','next','next'],['done','done','now','next']);
-  const progressLabel=researchReady?'Preparing your summary':goal?'Researching the role':'Reading the job description';
-  return <section className="page on goal-overview career-briefing" aria-busy="true">
+  return <section className="page on goal-overview career-briefing" aria-busy={!setupFailed}>
    <section className="briefing-target goal-header" aria-label="Your target role">
     <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>{goal?.role||'Working out your career goal'}</h1></div>
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>router.push('/career-goal')}>← Career Goal</button></div>
    </section>
-   <ProcessingCard title="Skills needed" progressLabel={progressLabel} {...progress} paused={waiting}
-    footer={<>
-     {waiting?<p>{secondsLeft>0?`${waitLabel}. Resuming in ${secondsLeft} seconds.`:`${waitLabel}.`} You can leave this page in the meantime.</p>:<>
-      {connectionIssue&&<p>Connection interrupted. Reconnecting to task updates…</p>}
-      {activeOperation?.status==='repairing'&&<p>Refining the response…</p>}
-      <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
-     </>}
-    </>}/>
+   <ProcessingCard dark title="Skills needed" tasks={tasks}
+    footer={<CareerSetupFooter tasks={tasks} busy={busy||(!setupFailed&&hasFailedTask(tasks))} onRetry={retrySetup}>
+     {connectionIssue&&<p>Connection interrupted. Reconnecting to task updates…</p>}
+     <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
+    </CareerSetupFooter>}>
+    {setupFailed&&error&&<p role="alert">{error}</p>}
+   </ProcessingCard>
   </section>;
  }
  return <section className="page on career-agent-page goal-chat-screen">

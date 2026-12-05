@@ -48,3 +48,19 @@ it('names refined requirements and runs the targeted refresh', () => {
  expect(refreshRequirements).toHaveBeenCalledOnce();
  expect(c.compare).not.toHaveBeenCalled();
 });
+
+it('labels the retry with the failed task count and submits the saved command', () => {
+ const c = comparison();
+ if (!c.current?.evaluation) throw new Error('Expected an evaluation fixture');
+ c.current.evaluation.processing = 'failed';
+ c.current.operation = {
+  id: 'op', status: 'failed',
+  tasks: [{ id: 'score', label: 'Score your skills', status: 'failed', subtasks: [
+   { id: 'batch-1', label: 'Batch 1', status: 'done' },
+   { id: 'batch-2', label: 'Batch 2', status: 'failed' },
+  ] }],
+ };
+ render(<EvaluationStatusPanel comparison={c} actions />);
+ fireEvent.click(screen.getByRole('button', {name: 'Retry 1 failed task'}));
+ expect(c.compare).toHaveBeenCalledOnce();
+});

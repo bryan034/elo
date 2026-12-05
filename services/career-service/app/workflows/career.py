@@ -23,6 +23,7 @@ from app.workflows.structured import structured_node
 from app.workflows import research_search
 from app.workflows.job_identity import identify_job
 from app.workflows.activity import activity
+from app.workflows.operations import extraction_steps
 from app.ai.contracts import AIInput
 from app.domain.extraction import validate_extraction
 from app.schemas.analysis import context_for, Generation, InterviewResearch, InterviewProcess
@@ -81,7 +82,10 @@ class CareerWorkflow:
     def workspaces(self):return self.app.state.workspace_store
 
     async def extract(self,body,account,key):
-        await identify_job(self.app.state.ai,body.text,account)
+        steps=extraction_steps.get()
+        if steps is None or not steps.get('identified'):
+            await identify_job(self.app.state.ai,body.text,account)
+            if steps is not None:steps['identified']=True
         activity('extracting_requirements')
         async def interpret(state):
             if recover_responses.get():
@@ -246,8 +250,8 @@ class CareerWorkflow:
         if not w.get('review_id') or w.get('phase')=='ready' or w.get('expires_at',now())<=now():return
         opportunity=getattr(self.app.state,'opportunities',None)
         if opportunity is not None and opportunity.available:
-            job=await thread(opportunity.store.latest,owner,str(row.get('goal_id')))
-            if job and job['run']==w.get('run_id'):
+            job=await thread(opportunity.store.run_job,owner,str(row.get('goal_id')),w.get('run_id'),full=True)
+            if job:
                 if job.get('research_id'):await opportunity.attach(job)
                 if not job['finished']:opportunity.launch(job['_id'])
                 return
@@ -267,12 +271,15 @@ class CareerWorkflow:
                     return
             value=None if state.values and state.next else {'owner':owner,'session':session,'run':run,'goal_id':str(row['goal_id']),'revision':w['revision'],'selection':row['version'],'sources':[],'summaries':[],'coverage':[]}
             async def repairing(feedback):
-                if feedback is None:return
+                if feedback is None:
+                    await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run},
+                        {'$unset':{'workspace.refining_response':''}})
+                    return
                 latest=await thread(self.workspaces.check,owner,session,w['revision'])
                 if latest['workspace']['run_id']!=run:raise GoalError('A newer goal replaced this work.')
                 if latest['workspace'].get('expires_at',now())<=now():raise GoalError('Temporary workflow expired.')
                 await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run},
-                    {'$set':{'workspace.worker_until':now()+timedelta(seconds=lease_seconds)}})
+                    {'$set':{'workspace.worker_until':now()+timedelta(seconds=lease_seconds),'workspace.refining_response':True}})
                 snapshot=await self.graph.aget_state(config)
                 token=(snapshot.values.get('cache') or {}).get('token')
                 if token:await thread(self.db.research_contexts.update_one,{'lease.token':token},
@@ -321,7 +328,7 @@ class CareerWorkflow:
                         old_goal=await thread(self.app.state.research_store.records.get_private,'career_goals',checkpoint.values.get('goal_id',str(row['goal_id'])),owner)
                         if old_goal:await thread(self.app.state.research_store.fail,context_for(old_goal),token,'unavailable')
                 except (GoalError,PyMongoError,ValueError):pass
-            await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run},{'$unset':{'workspace.worker_until':''}})
+            await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run},{'$unset':{'workspace.worker_until':'','workspace.refining_response':''}})
             latest=await thread(self.workspaces.row,owner)
             if not self.stopping and latest.get('workspace',{}).get('run_id')!=run:
                 if self.tasks.get(owner) is asyncio.current_task():
