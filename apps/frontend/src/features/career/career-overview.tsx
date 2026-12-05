@@ -16,7 +16,8 @@ import {sourceLink} from './source-links';
 import {OTHER_SKILLS,groupSkills,type SkillGroupMap} from '@/lib/skill-groups';
 import '@/styles/goal.css';
 import '@/styles/workspace-pages.css';
-import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
+import { announceInputsChanged, evaluationPending, useComparison } from '@/features/assessment/comparison';
+import { EvaluationProcessing } from '@/features/assessment/evaluation-progress';
 import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, namesSkill, ratingExplanation, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
 import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
@@ -240,7 +241,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const current=!(comparison.result?.inputs && (comparison.result.inputs.goal_id!==saved._id || comparison.result.inputs.goal_version!==saved.version));
  const outcomes=current?comparison.outcomes:null;
  const goal={...saved,summary:saved.summary||null,responsibilities:saved.responsibilities||[],non_skill_requirements:saved.non_skill_requirements||[]};
- const working=processing.includes(workspace.phase);
+ const working=processing.includes(workspace.phase),evaluating=evaluationPending(comparison);
  const waitingText=workspace.phase==='waiting_quota'?`Research is waiting for the service allowance and will resume automatically${workspace.retry_after?` in about ${workspace.retry_after} seconds`:''}.`:'Researching opportunity information. Your extracted goal is already saved.';
  const facts=[
   goal.company,
@@ -293,7 +294,8 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
   {view==='skills'&&working&&<ProcessingCard title="Skills needed" progressLabel="Working out the skills needed" {...(goal.skills.length?stepProgress(['done','done','now','next']):stepProgress(['done','now','next','next'],['done','done','now','next']))} paused={workspace.phase==='waiting_quota'}
    footer={<p>{workspace.phase==='waiting_quota'?`${waitingText} You can leave this page in the meantime.`:'You can leave this page while Pip keeps working. Your skills will be here when it’s done.'}</p>}/>}
-  {view==='skills'&&<>
+  {view==='skills'&&!working&&evaluating&&<EvaluationProcessing comparison={comparison} title="Updating your skills evaluation" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
+  {view==='skills'&&(working||!evaluating)&&<>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
    <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>
   </>}

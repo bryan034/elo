@@ -18,6 +18,7 @@ from app.clients.conversation import ConversationRouter
 from app.conversation.service import ConversationService
 from app.clients.extractor import Extractor
 from app.clients.interpretation import Interpreter
+from app.clients.assessment import AssessmentNotifier, ChangeRecordingRepository, NotifyOnChange
 from app.clients.career import CareerTargetProvider, service_url
 from app.core.config import Settings
 from app.dev_sample import SAMPLE_FILE_NAME, SampleExtractor, sample_docx
@@ -51,7 +52,7 @@ class BodyLimit:
 
 
 def create_app(repository=None, profile_client=None, extractor=None, settings=None, target_provider=None,
-               parser=None, start_worker=True, interpreter=None, chat_provider=None):
+               parser=None, start_worker=True, interpreter=None, chat_provider=None, assessment_client=None):
     settings = settings or Settings.environment()
     @asynccontextmanager
     async def lifespan(app):
@@ -62,8 +63,8 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
                 if not uri: raise RuntimeError('Set MONGODB_URI before starting the CV service.')
                 client = MongoClient(uri, serverSelectionTimeoutMS=5000)
                 stack.callback(client.close)
-                app.state.repository = CvRepository(client[os.getenv('MONGODB_DATABASE', 'elo_cv')])
-            else: app.state.repository = repository
+                app.state.repository = ChangeRecordingRepository(CvRepository(client[os.getenv('MONGODB_DATABASE', 'elo_cv')]))
+            else: app.state.repository = ChangeRecordingRepository(repository)
             app.state.profile_client = profile_client or await stack.enter_async_context(httpx.AsyncClient(
                 base_url=os.getenv('PROFILE_SERVICE_URL', 'http://profile-service:8000'), timeout=5,
                 follow_redirects=False, trust_env=False))
@@ -80,6 +81,9 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
                     base_url=service_url(os.getenv('CAREER_SERVICE_URL', 'http://career-service:8000')),
                     timeout=5, follow_redirects=False, trust_env=False))
                 app.state.target_provider = CareerTargetProvider(career_client)
+            app.state.assessment_notifier = AssessmentNotifier(assessment_client or await stack.enter_async_context(httpx.AsyncClient(
+                base_url=service_url(os.getenv('ASSESSMENT_SERVICE_URL', 'http://assessment-service:8000'), 'ASSESSMENT_SERVICE_URL'),
+                timeout=2, follow_redirects=False, trust_env=False)))
             options = {'parser': parser} if parser else {}
             app.state.worker = IngestionWorker(app.state.repository, app.state.files, settings, app.state.extractor,
                 capacity=app.state.service.capacity, model_usage=app.state.service.model_usage, **options)
@@ -87,6 +91,7 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
             try: yield
             finally:
                 await app.state.conversations.close()
+                await app.state.assessment_notifier.close()
                 if task:
                     task.cancel()
                     with suppress(asyncio.CancelledError): await task
@@ -127,6 +132,8 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
         response.headers['Cache-Control'] = 'no-store'
         response.headers['Pragma'] = 'no-cache'
         return response
+
+    app.add_middleware(NotifyOnChange)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
