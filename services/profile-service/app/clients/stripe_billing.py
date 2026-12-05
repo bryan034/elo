@@ -90,6 +90,7 @@ class StripeBilling:
         session = self.client.v1.checkout.sessions.create({
             'mode': 'subscription',
             'customer': customer,
+            'managed_payments': {'enabled': False},
             'allowed_payment_method_types': ['card'],
             'line_items': [{'price': price, 'quantity': 1}],
             'subscription_data': {'metadata': {ACCOUNT_METADATA: account_id, PRICE_METADATA: price}},
@@ -104,6 +105,7 @@ class StripeBilling:
         session = self.client.v1.checkout.sessions.create({
             'mode': 'payment',
             'customer': customer,
+            'managed_payments': {'enabled': False},
             'allowed_payment_method_types': ['card'],
             'line_items': [{'price': price_id, 'quantity': quantity}],
             'metadata': metadata,
