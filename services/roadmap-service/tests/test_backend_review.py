@@ -181,12 +181,15 @@ def test_strict_batch_moves_allow_a_swap_of_two_valid_slots():
         assert after[first['id']]['start_time']==second['start_time'] and after[second['id']]['start_time']==first['start_time']
 
 def test_outline_checkpoint_keeps_the_long_operation_lease():
+    from elo_shared.runtime import LEASE_SECONDS
     calls=[]
     class Store:
         def checkpoint(self,owner,row,seconds):calls.append(seconds)
     app=SimpleNamespace(state=SimpleNamespace(store=Store()))
     asyncio.run(set_stage(app,{'pending':{'work_seconds':420}},OWNER,'writing'))
     assert calls==[450]
+    asyncio.run(set_stage(app,{'pending':{'unbounded':True}},OWNER,'writing'))
+    assert calls==[450,LEASE_SECONDS]
 
 def test_evidence_identity_survives_unrelated_progress_and_confirmation_retry():
     with client_for(Scripted([draft()])) as client:

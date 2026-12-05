@@ -4,8 +4,11 @@ Provider configuration: the service now reads its own `*_LLM_BASE_URL`,
 `*_LLM_MODEL`, `*_LLM_API_KEY` and `*_LLM_ALLOW_HTTP`. HTTPS is required outside
 explicit development HTTP mode for synthetic fixture providers. Providers receive
 JSON Output plus the schema in the prompt; all responses still undergo the existing
-Pydantic and domain checks. Model calls use a 55-second HTTP timeout; operations use
-240-second weekly budgets; outline generation has a 600-second budget. Checkpoints preserve each operation’s full lease with a 30-second margin.
+Pydantic and domain checks. Adviser chat model calls use a 55-second HTTP timeout. Outline and week
+generation calls have no read timeout (15-second connect timeout) and their operations have no time budget;
+while one runs, its 120-second lease is renewed every 30 seconds and at each checkpoint, so a stopped
+process's operation is taken over once the lease lapses. Every model call retries once after a timeout or
+connection failure; a second timeout fails with `model_timeout`. Adviser chat keeps a 240-second budget.
 
 
 ## Product direction — 4 November 2026
@@ -200,7 +203,7 @@ Workspace `active` and `draft` remain as older untimed plans, shown read-only un
 
 ## Configuration and limits
 
-See setup for required service-scoped credentials. All model calls go through the OpenAI Python SDK with the service's own base URL, key and model. Weekly planning operations have a total 240-second budget; outline operations have 600 seconds, including waiting for closing plans and model calls. Closing plans are polled every two seconds for at most half the operation's budget. The provider controls output token limits. Outlines and weeks use two domain-generation attempts each, subject to the overall operation deadline. Other limits are unchanged: 55-second cloud HTTP calls (local limits above), three worker slots, one operation per owner, 64 KiB requests, 1 MiB upstream responses and 250,000-byte model contexts. Overflow is explicit, not silent truncation.
+See setup for required service-scoped credentials. All model calls go through the OpenAI Python SDK with the service's own base URL, key and model. Outline and weekly planning operations have no time budget. Closing plans are polled every two seconds for at most 300 seconds. The outline model reads the closing plans without task details or input hashes; the saved plans keep them for the week planner. The provider controls output token limits. Outlines and weeks use two domain-generation attempts each. Other limits: 55-second adviser chat HTTP calls (local limits above), three worker slots, one operation per owner, 64 KiB requests, 1 MiB upstream responses and 300 KB model requests; outline requests have no size cap. Overflow is explicit, not silent truncation.
 
 ## Remaining scope
 

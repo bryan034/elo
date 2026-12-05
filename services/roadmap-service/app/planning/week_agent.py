@@ -13,7 +13,7 @@ from elo_shared.plans import account_type, singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
 from app.planning.briefs import gap_ids, item_errors
 from app.planning.capacity import Capacity
-from app.planning.generator import PLANNING_SECONDS, set_stage
+from app.planning.generator import set_stage
 from app.planning.placement import reservations, week_target
 from app.planning.practice import known_levels, known_skills
 from app.planning.preferences import learner_preferences
@@ -243,7 +243,7 @@ async def resume_first_week(app,account,row,worker):
             body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,entry['outline_id']+':first-week:'+str(attempt))),
                 'week_start':entry['week_start'],'revision':False,'feedback':None}
             updated['pending']={'id':body['mutation_id'],'body':body,'kind':'week_generate','hash':digest({'kind':'week_generate','payload':body}),
-                'status':'pending','stage':'preparing','lease':0,'work_seconds':PLANNING_SECONDS,'first_week':True}
+                'status':'pending','stage':'preparing','lease':0,'unbounded':True,'first_week':True}
             entry.update(status='running',attempts=attempt,operation_id=body['mutation_id'])
     try:saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
     except Problem:return await thread(app.state.store.load,account['id'])

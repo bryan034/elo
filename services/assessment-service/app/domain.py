@@ -10,8 +10,7 @@ class OutputProblem(Problem):
         super().__init__(detail,502,'assessment_output')
         self.feedback=feedback
 
-ASSESSMENT_CONTEXT_BYTES=120000+8500*4
-MODEL_CONTEXT_BUDGET=ASSESSMENT_CONTEXT_BYTES-30000
+MODEL_CONTEXT_BUDGET=124000
 _ONLY_LOCAL=('provenance','evidence')
 
 def _json_size(value):

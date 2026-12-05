@@ -8,12 +8,11 @@ from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
-from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
+from elo_shared.runtime import UNBOUNDED,application,authenticated,Problem,begin,launch,stamp,digest
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
 from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
-from app.planning.outlines import OUTLINE_SECONDS
 from app.planning.chat import chat_turn
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.generator import PLANNING_SECONDS
@@ -199,7 +198,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
                 planner_state(current)['config']=normalized(config,today).model_dump(mode='json')
                 return current
             configured=await mutate(body,account,apply)
-            started=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,OUTLINE_SECONDS,True)
+            started=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,UNBOUNDED,True)
             return {'version':started['version'],'operation':roadmap_operation_view(started)}
 
     @app.get('/api/v1/roadmaps/history/{identifier}',response_model=PlannedRoadmap|Plan)

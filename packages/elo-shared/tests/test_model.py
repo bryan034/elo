@@ -184,3 +184,59 @@ def test_schema_repairs_ignore_retired_daily_allowance(monkeypatch, tmp_path, pr
             assert denied.value.code == 'model_output' and denied.value.status == 502
     asyncio.run(exercise())
     assert len(calls) == 3
+
+
+def _transport(monkeypatch, failures, error):
+    monkeypatch.setenv('ROADMAP_LLM_API_KEY', 'synthetic-key')
+    calls = []
+    def handler(request):
+        calls.append(request)
+        if len(calls) <= failures: raise error('synthetic', request=request)
+        return httpx.Response(200, json={'choices': [{'finish_reason': 'stop', 'message': {'content': '{"reply":"Synthetic answer"}'}}]})
+    return calls, handler
+
+
+@pytest.mark.parametrize('error', [httpx.ReadTimeout, httpx.ConnectError])
+def test_one_timeout_or_connection_failure_is_retried(monkeypatch, error):
+    calls, handler = _transport(monkeypatch, 1, error)
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            assert (await Model(client, 'ROADMAP').generate(Answer, 'Answer.', {})).reply == 'Synthetic answer'
+    asyncio.run(run())
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize('error,code', [(httpx.ReadTimeout, 'model_timeout'), (httpx.ConnectError, 'model_provider')])
+def test_a_second_transport_failure_reports_its_cause(monkeypatch, error, code):
+    from elo_shared.runtime import Problem
+    calls, handler = _transport(monkeypatch, 2, error)
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            with pytest.raises(Problem) as caught:
+                await Model(client, 'ROADMAP').generate(Answer, 'Answer.', {})
+        assert caught.value.code == code and caught.value.status == 503
+    asyncio.run(run())
+    assert len(calls) == 2
+
+
+def test_generation_has_no_read_timeout_and_outlines_have_no_request_cap(monkeypatch):
+    from elo_shared.runtime import Problem
+    monkeypatch.setenv('ROADMAP_LLM_API_KEY', 'synthetic-key')
+    OutlineDraft = type('OutlineDraft', (Answer,), {})
+    WeekDraft = type('WeekDraft', (Answer,), {})
+    timeouts = []
+    def handler(request):
+        timeouts.append(request.extensions['timeout'])
+        return httpx.Response(200, json={'choices': [{'finish_reason': 'stop', 'message': {'content': '{"reply":"Synthetic answer"}'}}]})
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            model = Model(client, 'ROADMAP')
+            assert model.max_context_bytes == 300000
+            await model.generate(OutlineDraft, 'Outline.', {'text': 'x' * 400000})
+            await model.generate(Answer, 'Answer.', {})
+            with pytest.raises(Problem) as caught:
+                await model.generate(WeekDraft, 'Week.', {'text': 'x' * 300001})
+            assert caught.value.code == 'model_context'
+    asyncio.run(run())
+    assert timeouts[0]['read'] is None and timeouts[0]['connect'] == 15
+    assert timeouts[1]['read'] == 55
