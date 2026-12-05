@@ -36,6 +36,7 @@ services:
       MONGODB_URI: mongodb://elo_profile:${PROFILE_DB_PASSWORD:?Set PROFILE_DB_PASSWORD}@mongodb:27017/elo_profile
       MONGODB_DATABASE: elo_profile
       CV_SERVICE_URL: http://cv-service:8000
+      ASSESSMENT_SERVICE_URL: http://assessment-service:8000
     depends_on:
       mongodb:
         condition: service_healthy
@@ -48,6 +49,7 @@ services:
     environment:
       PROFILE_SERVICE_URL: http://profile-service:8000
       CV_SERVICE_URL: http://cv-service:8000
+      ASSESSMENT_SERVICE_URL: http://assessment-service:8000
       MONGODB_URI: mongodb://elo_career:${CAREER_DB_PASSWORD:?Set CAREER_DB_PASSWORD}@mongodb:27017/elo_career
       MONGODB_DATABASE: elo_career
       AI_ENABLED: ${AI_ENABLED:-false}
@@ -98,6 +100,7 @@ services:
       APP_ENV: ${APP_ENV:-production}
       PROFILE_SERVICE_URL: http://profile-service:8000
       CAREER_SERVICE_URL: http://career-service:8000
+      ASSESSMENT_SERVICE_URL: http://assessment-service:8000
       MONGODB_URI: mongodb://elo_cv:${CV_DB_PASSWORD:?Set CV_DB_PASSWORD}@mongodb:27017/elo_ingestion
       MONGODB_DATABASE: elo_ingestion
       CV_STORAGE_PATH: /app/uploads
