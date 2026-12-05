@@ -427,6 +427,11 @@ class LearningStep(Contract):
     completed_minutes:int
     remaining_minutes:int
     next_session:LearningSession|None
+class WeekAllowance(Contract):
+    monthly_limit:int
+    used:int
+    resets_at:str
+    starter_month:bool=Field(description='True in the Singapore month the first weekly outline was made, when only the starter weeks are open.')
 class LearningPlan(Contract):
     has_roadmap:bool
     roadmap_id:str|None
@@ -434,6 +439,7 @@ class LearningPlan(Contract):
     skills_started:int
     skills_done:int
     steps:list[LearningStep]
+    week_allowance:WeekAllowance|None=Field(default=None,description="A Free account's extra planned week this Singapore month; null for Premium or before any weekly outline.")
 class PlanGap(DraftGap):
     pass
 class PlanCheckpoint(DraftCheckpoint):

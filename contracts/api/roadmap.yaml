@@ -6866,6 +6866,17 @@
             },
             "type": "array",
             "title": "Steps"
+          },
+          "week_allowance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekAllowance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A Free account's extra planned week this Singapore month; null for Premium or before any weekly outline."
           }
         },
         "additionalProperties": false,
@@ -12896,6 +12907,36 @@
           "type"
         ],
         "title": "TextBlock"
+      },
+      "WeekAllowance": {
+        "properties": {
+          "monthly_limit": {
+            "type": "integer",
+            "title": "Monthly Limit"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "resets_at": {
+            "type": "string",
+            "title": "Resets At"
+          },
+          "starter_month": {
+            "type": "boolean",
+            "title": "Starter Month",
+            "description": "True in the Singapore month the first weekly outline was made, when only the starter weeks are open."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "monthly_limit",
+          "used",
+          "resets_at",
+          "starter_month"
+        ],
+        "title": "WeekAllowance"
       },
       "WeekFeedback": {
         "properties": {

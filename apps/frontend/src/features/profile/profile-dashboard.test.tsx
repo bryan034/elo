@@ -1,13 +1,22 @@
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { ProfileDashboard } from './profile-dashboard';
 import type { Profile } from './types';
-let profile: Profile; let developmentToolsEnabled = false; let fail = false;
-vi.mock('./profile-provider', () => ({ useProfile: () => ({ profile, developmentToolsEnabled, mode: 'email', token: 'synthetic-session', categories: [{id:'university',label:'University'}], loading: false, configError: '', loadError: '', setProfile: (next: Profile) => { profile=next; return true; }, account: { name: 'Synthetic user', email: 'synthetic@example.test' } }) }));
+let profile: Profile; let developmentToolsEnabled = false; let fail = false; let accountType: 'free' | 'premium' = 'free';
+let weekAllowance: Record<string, unknown> | null = null; let cvFails = false;
+const resetsAt = '2030-01-31T16:00:00+00:00';
+const policy = { max_file_bytes: 2097152, formats: ['pdf', 'docx'], max_answer_chars: 2000, max_item_chars: 500, extraction_configured: true, max_saved_cvs: 1, max_stored_original_bytes: 2097152, upload_allowance: { monthly_limit: 1, used: 0, resets_at: resetsAt } };
+vi.mock('./profile-provider', () => ({ useProfile: () => ({ profile, developmentToolsEnabled, mode: 'email', token: 'synthetic-session', categories: [{id:'university',label:'University'}], loading: false, configError: '', loadError: '', setProfile: (next: Profile) => { profile=next; return true; }, account: { name: 'Synthetic user', email: 'synthetic@example.test', account_type: accountType } }) }));
+const usageReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/profile'));
 beforeEach(() => {
-  developmentToolsEnabled = false; fail = false;
-  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+  developmentToolsEnabled = false; fail = false; accountType = 'free'; cvFails = false;
+  weekAllowance = { monthly_limit: 1, used: 1, resets_at: resetsAt, starter_month: false };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const path = String(url);
+    if (path.endsWith('/career/goals/current')) return Response.json({ goal: null, selection_version: 0, dependent_results_need_review: false, goal_allowance: { monthly_limit: 1, used: 1, resets_at: resetsAt } });
+    if (path.endsWith('/cv/policy')) return cvFails ? Response.json({ detail: 'Synthetic outage' }, { status: 503 }) : Response.json(policy);
+    if (path.endsWith('/roadmaps/learning')) return Response.json({ has_roadmap: true, roadmap_id: 'r1', skills_total: 0, skills_started: 0, skills_done: 0, steps: [], week_allowance: weekAllowance });
     if (fail) return Response.json({ detail: 'Synthetic storage outage' }, { status: 503 });
     const fields = JSON.parse(String(init?.body));
     return Response.json({ ...profile, ...fields, version: profile.version + 1, education: { ...profile.education, ...fields.education } });
@@ -47,7 +56,7 @@ test('edit opens on the same page and cancel discards unsaved changes', async ()
   const course = await screen.findByRole('textbox', { name: 'What course are you studying?' });
   fireEvent.change(course, { target: { value: 'Unsaved course' } });
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-  expect(screen.getByText('Synthetic course')).toBeInTheDocument(); expect(fetch).not.toHaveBeenCalled();
+  expect(screen.getByText('Synthetic course')).toBeInTheDocument(); expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0);
   fireEvent.click(screen.getByRole('button', { name: /Edit profile/ }));
   expect(await screen.findByRole('textbox', { name: 'What course are you studying?' })).toHaveValue('Synthetic course');
 });
@@ -88,4 +97,51 @@ test('never-employed profile displays graduation and allows editing it', async (
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText('2023')).toBeInTheDocument();
   expect(profile.education.graduation_year).toBe(2023);
+});
+
+test('a Free account opens the upgrade dialog from its plan and sees this month’s usage', async () => {
+  const heard: unknown[] = []; const listen = (event: Event) => heard.push((event as CustomEvent).detail);
+  window.addEventListener('elo:premium-required', listen);
+  render(<ProfileDashboard />);
+  const plan = within(screen.getByRole('complementary', { name: 'Your plan' }));
+  expect(plan.getByText('Free')).toBeInTheDocument();
+  fireEvent.click(plan.getByRole('button', { name: /Upgrade to Premium/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Plan and billing/ }));
+  expect(heard).toEqual([{ feature: 'plan' }, { feature: 'plan' }]);
+  window.removeEventListener('elo:premium-required', listen);
+  const usage = within(screen.getByRole('region', { name: 'This month' }));
+  expect(await usage.findAllByText('1 of 1 used')).toHaveLength(2);
+  expect(usage.getByText('0 of 1 used')).toBeInTheDocument();
+  expect(usage.getAllByText('Resets 1 Feb')).toHaveLength(3);
+  expect(usage.getByRole('button', { name: '+ Buy a week' })).toBeEnabled();
+  expect(screen.getByRole('link', { name: /Change password/ })).toHaveAttribute('href', '/forgot-password');
+  expect(screen.queryByText('Planning preferences')).not.toBeInTheDocument();
+});
+
+test('usage shows starter weeks in the first roadmap month and keeps other counts when one service fails', async () => {
+  weekAllowance = { monthly_limit: 1, used: 0, resets_at: resetsAt, starter_month: true }; cvFails = true;
+  render(<ProfileDashboard />);
+  const usage = within(screen.getByRole('region', { name: 'This month' }));
+  expect(await usage.findByText('Starter weeks')).toBeInTheDocument();
+  expect(usage.getByText('Your monthly week opens 1 Feb.')).toBeInTheDocument();
+  expect(usage.getByText('Not available right now')).toBeInTheDocument();
+  expect(usage.getByText('1 of 1 used')).toBeInTheDocument();
+});
+
+test('usage says when there is no roadmap yet', async () => {
+  weekAllowance = null;
+  render(<ProfileDashboard />);
+  expect(await within(screen.getByRole('region', { name: 'This month' })).findByText('No roadmap yet')).toBeInTheDocument();
+});
+
+test('a Premium account manages billing and loads no Free usage', () => {
+  accountType = 'premium';
+  render(<ProfileDashboard />);
+  const plan = within(screen.getByRole('complementary', { name: 'Your plan' }));
+  expect(plan.getByText('Premium')).toBeInTheDocument();
+  expect(plan.getByRole('link', { name: /Manage billing/ })).toHaveAttribute('href', '/profile/billing');
+  expect(plan.queryByRole('button', { name: /Upgrade/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Plan and billing/ })).toHaveAttribute('href', '/profile/billing');
+  expect(screen.queryByRole('region', { name: 'This month' })).not.toBeInTheDocument();
+  expect(usageReads()).toHaveLength(0);
 });

@@ -49,14 +49,15 @@ test('opens Stripe Checkout from My profile and confirms Premium before opening 
 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/profile');
-  await page.getByRole('link', { name: 'Plan and billing' }).click();
-  await expect(page.getByRole('heading', { name: 'Plan and billing' })).toBeVisible();
-  const plan = page.getByRole('region', { name: 'Current plan' });
-  await expect(plan.getByText('Free', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /Plan and billing/ }).click();
+  const upgrade = page.getByRole('dialog', { name: /Plan your career/ });
+  await expect(upgrade).toBeVisible();
+  await expect(page).toHaveURL(/\/profile$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await plan.getByRole('button', { name: 'Continue to Stripe Checkout' }).click();
+  await upgrade.getByRole('button', { name: 'Upgrade to Premium' }).click();
   await expect(page).toHaveURL(checkoutUrl);
   await page.getByRole('link', { name: 'Return to elo' }).click();
+  const plan = page.getByRole('region', { name: 'Current plan' });
   await expect(plan.getByRole('status')).toContainText('Stripe is still confirming Premium access');
   await expect(plan.getByText('Free', { exact: true })).toBeVisible();
   view.account_type = 'premium';
