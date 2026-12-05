@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from uuid import NAMESPACE_URL, uuid5
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
-from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month
+from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month, singapore_month_start
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
@@ -44,12 +44,26 @@ def starter_weeks(outline):
     return sorted(item['week_start'] for item in outline.get('weeks', []))[:FREE_ROADMAP_DETAIL_WEEKS]
 
 
-def free_week_available(state, now):
-    month = singapore_month(now)
+def first_outline_month(state, month):
     outline = state.get('outline_active') or state.get('outline_candidate') or {}
     created = outline.get('created_at')
-    first_month = state.get('first_outline_month') or (singapore_month(datetime.fromisoformat(created)) if created else month)
-    return first_month < month and state.get('extra_week_month', '') < month
+    return state.get('first_outline_month') or (singapore_month(datetime.fromisoformat(created)) if created else month)
+
+
+def free_week_available(state, now):
+    month = singapore_month(now)
+    return first_outline_month(state, month) < month and state.get('extra_week_month', '') < month
+
+
+def week_allowance(account, state, now):
+    """A Free account's one extra planned week this Singapore month; null for Premium or before any weekly outline."""
+    if account_type(account) == 'premium' or not (state.get('outline_active') or state.get('outline_candidate')):
+        return None
+    month = singapore_month(now)
+    year, number = map(int, month.split('-'))
+    following = f'{year + number // 12}-{number % 12 + 1:02d}'
+    return {'monthly_limit': 1, 'used': int(state.get('extra_week_month', '') >= month),
+            'resets_at': singapore_month_start(following).isoformat(), 'starter_month': first_outline_month(state, month) >= month}
 
 
 def check_week_allowance(account, state, outline, week, now):

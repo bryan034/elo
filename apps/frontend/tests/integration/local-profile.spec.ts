@@ -28,7 +28,7 @@ test('local UI saves to MongoDB and restores after reload without Google', async
   await page.getByRole('link', {name:'Go to Home', exact:true}).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByRole('heading',{name:/^Welcome back/})).toBeVisible();
-  await page.getByRole('link',{name:'My profile'}).click();
+  await page.getByRole('link', { name: /^Open profile for / }).click();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByText('Computing & Design',{exact:true})).toBeVisible();
   await expect(page.getByText('Year 6',{exact:true})).toBeVisible();

@@ -23,6 +23,7 @@ const tabLabels: Record<string, string> = { '/dashboard': 'Home', '/career-goal'
 export function pageTitle(pathname: string) {
  if (pathname.startsWith('/settings')) return 'Settings';
  if (pathname === '/profile/billing') return 'Plan and billing';
+ if (pathname === '/profile/buy-week') return 'Buy a week';
  if (pathname === '/profile' || pathname.startsWith('/profile/')) return 'My profile';
  return [...nav, ...more].find(item => pathname === item.href || pathname.startsWith(`${item.href}/`))?.label ?? 'elo';
 }
@@ -60,8 +61,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    <nav className="nav" aria-label="Main navigation">{nav.map(n => <Link key={n.href} href={n.href} className={isActive(n.href) ? 'on' : ''} aria-current={isActive(n.href) ? 'page' : undefined}><Icon name={n.icon}/>{n.label}</Link>)}</nav>
    <hr className="nav-divider"/>
    <nav className="nav" aria-label="More">{more.map(n => <Link key={n.href} href={n.href} className={isActive(n.href) ? 'on' : ''} aria-current={isActive(n.href) ? 'page' : undefined}><Icon name={n.icon}/>{n.label}</Link>)}</nav>
-   <div className="side-bottom">{featureFlags.settings && <Link href="/settings" className={`profile-link ${isActive('/settings') ? 'on' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>Settings</Link>}<Link href="/profile" className={`profile-link ${isActive('/profile') ? 'on' : ''}`} aria-current={isActive('/profile') ? 'page' : undefined}><Icon name="user"/>My profile</Link>
-    <div className="me"><div className="avatar"><Icon name="user"/></div><div><strong>{account?.name || 'Your workspace'}</strong><div className="small">{detail}</div></div></div>
+   <div className="side-bottom">{featureFlags.settings && <Link href="/settings" className={`profile-link ${isActive('/settings') ? 'on' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>Settings</Link>}    <Link href="/profile" className="me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={account?.name ? `Open profile for ${account.name}` : 'Open your profile'}>
+     <div className="avatar" aria-hidden="true"><Icon name="user"/></div>
+     <div><strong>{account?.name || 'Your workspace'}</strong><div className="small">{detail}</div></div>
+    </Link>
    <button type="button" className="btn ghost sm" onClick={signOut}>Sign out</button></div>
   </aside>
   <main id="main-content" tabIndex={-1}><DevTools/>{children}</main>

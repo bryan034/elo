@@ -9,6 +9,11 @@
       :is(#idle, #wave):target ~ g [data-pip-part^="leaf-"] { animation: pip-sway 3.4s ease-in-out infinite; }
       #wave:target ~ g [data-pip-part="arm"] { animation: pip-lift 1.4s ease-in-out infinite; }
       #wave:target ~ g [data-pip-part="hand"] { animation: pip-wave 1.4s ease-in-out infinite; }
+      #gentle-wave:target ~ g [data-pip-part="hand"] {
+        transform-box: view-box;
+        transform-origin: 0 0;
+        animation: pip-gentle-wave 3.6s ease-in-out infinite;
+      }
     }
     #cheer:target ~ g [data-pip-part] { transform-box: view-box; transform-origin: 0 0; }
     #cheer:target ~ g [data-pip-part="head"] { animation: pip-breathe 1.8s ease-in-out infinite; }
@@ -24,6 +29,10 @@
       10%, 36% { transform: rotate(-15deg); }
       23%, 51% { transform: rotate(20deg); }
       75%, 100% { transform: none; }
+    }
+    @keyframes pip-gentle-wave {
+      25% { transform: rotate(-13deg); }
+      75% { transform: rotate(13deg); }
     }
     @keyframes pip-cheer-arm { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(-17deg); } }
     @keyframes pip-cheer-wave { from { transform: rotate(-26deg); } to { transform: rotate(30deg); } }
@@ -174,6 +183,7 @@
   </defs>
   <g id="idle"/>
   <g id="wave"/>
+  <g id="gentle-wave"/>
   <g id="cheer"/>
   <g id="working"/>
   <g id="working-still"/>
