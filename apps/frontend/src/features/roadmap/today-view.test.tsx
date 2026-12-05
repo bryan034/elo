@@ -61,6 +61,15 @@ const showDay = (sessions: Session[] = day, after?: (state: ReturnType<typeof wo
 const calls = (path: string) => api.mock.calls.filter(call => call[0] === path);
 afterEach(() => vi.useRealTimers());
 
+it('shows a task without a start time in the week’s any-time row and opens it in the task dialog', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Week' }));
+ const chip = screen.getByRole('button', { name: 'Note three questions., any time, 20m' });
+ expect(chip).toHaveClass('rv-cal-chip');
+ fireEvent.click(chip);
+ expect(screen.getByRole('dialog', { name: 'Note three questions.' })).toBeVisible();
+});
+
 it('shows the day’s progress, study time and blocks beside the list, with no captions, timeline or later days', async () => {
  showDay();
  const done = await screen.findByRole('region', { name: 'Done today' });
