@@ -1,4 +1,5 @@
 """Read-time status of the saved evaluation."""
+import time
 from app.competence import RUBRIC_VERSION
 from app.inputs import legacy_input_hash
 
@@ -58,3 +59,26 @@ def evaluation_status(row, snapshot=None, unavailable=False):
     complete=bool(result and result.get('analysis_status')=='succeeded' and profile and profile.get('status') in ('evaluated','empty'))
     return {'freshness':freshness,'processing':processing,'completeness':('complete' if complete else 'partial') if result else None,
         'evaluated_at':(result or {}).get('created_at'),'reasons':reasons,'goal_changes':changes}
+
+
+def needs_evaluation(row, snapshot):
+    """No saved evaluation, one made for other inputs, or one whose skill profile must be evaluated again."""
+    result=row.get('result')
+    if not result:return True
+    if result.get('input_hash') not in (snapshot['input_hash'],legacy_input_hash(snapshot['inputs'])):return True
+    return 'evaluation_update_required' in evaluation_status(row,snapshot)['reasons']
+
+
+def automatic_evaluation(row, snapshot, model_available):
+    """'start' when the server should evaluate these inputs now, None when nothing is needed or an evaluation is
+    already pending, otherwise why it waits. Inputs already attempted once wait for the person's explicit retry."""
+    if row.get('pending'):return None
+    if not snapshot.get('ready'):return 'inputs_missing'
+    if not needs_evaluation(row,snapshot):return None
+    if snapshot.get('cv_reviewed') is False:return 'cv_review_required'
+    if snapshot.get('research_pending'):return 'research_pending'
+    if not model_available:return 'model_unavailable'
+    last=row.get('last_operation') or {}
+    if (last.get('retry_at') or 0)>time.time() and (last.get('error') or {}).get('code')!='model_daily_allowance':return 'model_quota'
+    if row.get('attempted_input_hash')==snapshot['input_hash']:return 'retry_required'
+    return 'start'

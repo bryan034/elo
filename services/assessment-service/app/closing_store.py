@@ -19,12 +19,21 @@ class ClosingStore(Store):
             raise Problem('Service storage is not configured.', 503, 'storage')
         return assessment_view(self.results_collection.find_one({'user_id': owner}, sort=[('created_at', -1)]))
 
+    def evaluation_ids(self, owner):
+        if self.results_collection is None:
+            raise Problem('Service storage is not configured.', 503, 'storage')
+        return set(self.results_collection.distinct('evaluation_id', {'user_id': owner}))
+
 
 class MemoryClosingStore(MemoryStore):
     def latest(self, owner):
         with self.lock:
             saved = [row for (key, _), row in self.results.items() if key == owner]
             return copy.deepcopy(assessment_view(max(saved, key=lambda row: row['created_at']))) if saved else None
+
+    def evaluation_ids(self, owner):
+        with self.lock:
+            return {row['evaluation_id'] for (key, _), row in self.results.items() if key == owner}
 
 
 def closing_store(store):

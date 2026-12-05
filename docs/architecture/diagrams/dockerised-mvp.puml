@@ -69,6 +69,9 @@ Assessment --> AssessmentDB
 Roadmap --> RoadmapDB
 Assessment --> Career : Goal expectations, interview research and interview-prep suggestions
 Roadmap --> Assessment : Evaluation freshness, internal closing plans and completed task skill points
+Profile --> Assessment : Internal evaluation-inputs-changed notice
+CV --> Assessment : Internal evaluation-inputs-changed notice
+Career --> Assessment : Internal evaluation-inputs-changed notice
 Jobs --> JobsDB
 Socials --> SocialsDB
 Init --> Mongo : Bootstrap service users / databases

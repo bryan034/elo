@@ -4,6 +4,7 @@ from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 from app.repositories.goals import GoalError,discovery_cleanup,load_goal,now,stable_id
 from app.domain.goal_changes import same_target
+from app.assessment.inputs import inputs_changed
 from elo_shared.plans import singapore_month
 from app.schemas.goals import SaveGoal
 
@@ -20,7 +21,7 @@ class WorkspaceStore:
         goal=self.goals.goals.find_one({'_id':row['goal_id'],'user_id':owner},{'version':1}) if row.get('goal_id') and workspace else None
         if goal and workspace.get('review_id')!=str(goal['_id']):
             version=max(goal['version'],workspace.get('revision',1))
-            self.goals.goals.update_one({'_id':goal['_id'],'user_id':owner,'version':goal['version']},{'$max':{'version':version}})
+            if self.goals.goals.update_one({'_id':goal['_id'],'user_id':owner,'version':goal['version']},{'$max':{'version':version}}).modified_count:inputs_changed()
             self.rows.update_one({'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.review_id':workspace.get('review_id')},
                 {'$set':{'workspace.review_id':str(goal['_id']),'workspace.revision':version,'selected_review':{'id':str(goal['_id']),'version':version}}})
             row=self.rows.find_one({'_id':owner}) or {};workspace=row.get('workspace',{});goal['version']=version
@@ -30,8 +31,8 @@ class WorkspaceStore:
             if workspace.get('phase')!='ready' or not stored or not same_target(load_goal(stored),workspace.get('revision',0)):
                 changes.update({'workspace.run_id':str(ObjectId()),'workspace.research_id':None,
                     'workspace.phase':'research_pending','workspace.error':None,'workspace.error_code':None,'workspace.retry_after':None,'workspace.limit_scope':None,'workspace.provider':None})
-            self.rows.update_one({'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0)},
-                {'$set':changes,'$inc':{'version':1},'$unset':{'workspace.edit_draft':'','workspace.worker_until':''}})
+            if self.rows.update_one({'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0)},
+                {'$set':changes,'$inc':{'version':1},'$unset':{'workspace.edit_draft':'','workspace.worker_until':''}}).matched_count:inputs_changed()
             row=self.rows.find_one({'_id':owner}) or {}
         return row
 
@@ -106,6 +107,7 @@ class WorkspaceStore:
         if chat_receipt:
             update.setdefault('$push',{})['chat_receipts']={'$each':[chat_receipt],'$slice':-100}
         if not self.rows.update_one(query,update).matched_count:raise GoalError('Newer career-goal changes arrived. Reload the current conversation.')
+        inputs_changed()
         self.goals.discard_draft(owner,review.id,goal.id)
         if review.base_goal_id and review.base_goal_id!=goal.id:self.goals.discard_draft(owner,review.base_goal_id,goal.id)
         self.goals.clear_discoveries(owner)

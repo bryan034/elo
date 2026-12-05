@@ -209,6 +209,14 @@ class Current(Contract):
     stale:bool
     ready:bool
     issues:list[dict]
+    updating:bool=Field(description='An evaluation is pending, running or starting for the current inputs.')
+    blocked_by:Literal['sources_unavailable','inputs_missing','cv_review_required','research_pending','model_unavailable','model_quota','retry_required']|None=Field(
+        default=None,description='Why a needed evaluation does not start automatically. `retry_required`: these inputs were already evaluated once without a usable result, so only an explicit request runs again.')
+class InputsChanged(Contract):
+    """Which service saved something the evaluation reads."""
+    source:Literal['career','cv','profile']
+class InputsChangedAccepted(Contract):
+    status:Literal['scheduled']
 
 SkillName=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=120)]
 class SkillRatingInput(Contract):

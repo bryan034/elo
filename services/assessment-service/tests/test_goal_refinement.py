@@ -50,13 +50,13 @@ def test_a_refinement_keeps_the_evaluation_current_and_lists_the_changed_require
     client, saved = evaluated(sources, Comparer())
     assert saved['result']['inputs']['goal_skill_versions'] == {'job:req1': 1, 'job:req2': 1, 'job:req3': 1}
     refine(sources)
+    context = client.get(PATH + '/context', headers=H).json()
     current = client.get(PATH + '/current', headers=H).json()
     assert current['stale'] is False and current['result']['id'] == saved['result']['id']
     assert current['evaluation']['freshness'] == 'current' and current['evaluation']['reasons'] == []
     assert current['evaluation']['goal_changes'] == [
         {'ref': 'job:req2', 'name': 'Excel', 'change': 'edited'}, {'ref': 'job:req3', 'name': 'Go', 'change': 'removed'},
         {'ref': 'job:req4', 'name': 'SQL', 'change': 'added'}]
-    context = client.get(PATH + '/context', headers=H).json()
     assert context['planning_hash'] == saved['result']['planning_hash'] and context['input_hash'] != saved['result']['input_hash']
     assert context['evaluation']['goal_changes'] == current['evaluation']['goal_changes']
 
@@ -99,7 +99,7 @@ def test_refreshing_compares_only_the_changed_requirements_and_saves_a_new_resul
     assert kept == next(o for o in saved['result']['job_skill_gaps'] if o['ref'] == 'job:req1')
     assert all('job:req3' not in s['requirement_refs'] for s in result['skill_profile']['skills'])
     assert current['evaluation'] == {**current['evaluation'], 'freshness': 'current', 'goal_changes': []}
-    assert client.get(PATH + '/' + saved['result']['id'], headers=H).json()['inputs']['goal_skill_versions'] == {'job:req1': 1, 'job:req2': 1, 'job:req3': 1}
+    assert client.get(PATH + '/' + saved['result']['id'], headers=H).status_code == 404
 
 
 def test_refreshing_needs_a_current_evaluation_and_a_small_change():

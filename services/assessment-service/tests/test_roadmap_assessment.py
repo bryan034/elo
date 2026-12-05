@@ -12,7 +12,7 @@ from app.dev_sample import respond
 from app.domain import OutputProblem
 from app.main import create_app
 from app.schemas import PlanBatch, PlanDraft
-from tests.test_assessment import H, OWNER, Sources
+from tests.test_assessment import H, OWNER, Sources, workspace_version
 
 ROADMAP = '/internal/v1/assessments/roadmap'
 
@@ -55,8 +55,7 @@ def sources(*names):
 
 
 def evaluate(client):
-    version = client.get('/api/v1/assessments/current', headers=H).json()['version']
-    response = client.post('/api/v1/assessments', json={'expected_version': version, 'mutation_id': str(uuid4()), 'allow_partial': True}, headers=H)
+    response = client.post('/api/v1/assessments', json={'expected_version': workspace_version(client), 'mutation_id': str(uuid4()), 'allow_partial': True}, headers=H)
     assert response.status_code == 202, response.text
     for _ in range(200):
         state = client.get('/api/v1/assessments/current', headers=H).json()

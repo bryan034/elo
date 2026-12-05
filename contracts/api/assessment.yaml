@@ -111,6 +111,130 @@
         }
       }
     },
+    "/internal/v1/assessments/inputs-changed": {
+      "post": {
+        "summary": "Inputs Changed",
+        "description": "Career, CV or Profile saved something the evaluation reads. Schedules one coalesced check that evaluates the\nowner's inputs when they need it. Never routed by the gateway.",
+        "operationId": "inputs_changed_internal_v1_assessments_inputs_changed_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InputsChanged"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputsChangedAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/assessments/context": {
       "get": {
         "summary": "Context",
@@ -228,7 +352,7 @@
     "/api/v1/assessments/current": {
       "get": {
         "summary": "Current",
-        "description": "Read the saved comparison and resume a pending one. A new comparison starts only from the explicit command.",
+        "description": "Read the saved comparison and resume a pending one. When the inputs need an evaluation that has not been\nattempted for them, start it, so a missed change notification still converges. `updating` is true while an\nevaluation is pending or starting; `blocked_by` says why a needed evaluation waits.",
         "operationId": "current_api_v1_assessments_current_get",
         "responses": {
           "200": {
@@ -2374,6 +2498,32 @@
             },
             "type": "array",
             "title": "Issues"
+          },
+          "updating": {
+            "type": "boolean",
+            "title": "Updating",
+            "description": "An evaluation is pending, running or starting for the current inputs."
+          },
+          "blocked_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "sources_unavailable",
+                  "inputs_missing",
+                  "cv_review_required",
+                  "research_pending",
+                  "model_unavailable",
+                  "model_quota",
+                  "retry_required"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked By",
+            "description": "Why a needed evaluation does not start automatically. `retry_required`: these inputs were already evaluated once without a usable result, so only an explicit request runs again."
           }
         },
         "additionalProperties": false,
@@ -2385,7 +2535,8 @@
           "result",
           "stale",
           "ready",
-          "issues"
+          "issues",
+          "updating"
         ],
         "title": "Current"
       },
@@ -2998,6 +3149,41 @@
           "registry_version"
         ],
         "title": "InputVersions"
+      },
+      "InputsChanged": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "career",
+              "cv",
+              "profile"
+            ],
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "InputsChanged",
+        "description": "Which service saved something the evaluation reads."
+      },
+      "InputsChangedAccepted": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "scheduled",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "InputsChangedAccepted"
       },
       "NextStep": {
         "properties": {
