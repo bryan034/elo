@@ -9,6 +9,7 @@ import { fullDate, weekStart } from './roadmap-calendar';
 import { currentMilestone, daysBetween, planSessions } from './roadmap-day';
 import type { SkillOption } from './task-form';
 import { FirstWeekFailed, weekBrief } from './week-brief';
+import { TaskModal } from './task-modal';
 import type { SkillLevel } from '@/lib/api/assessment';
 import type { PlanReview, PlannedRoadmap, Planner } from './types';
 import '@/styles/roadmap-views.css';
@@ -58,8 +59,6 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  const target = plan.config.target_date; const left = target ? daysBetween(today, target) : null;
  const { list, index } = currentMilestone(plan);
  const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
- const thisWeek = weekStart(today, plan.config.week_start_day);
- const objective = (planner.weeks?.find(week => week.week_start === thisWeek) ?? planner.outline_active?.weeks?.find(week => week.week_start === thisWeek))?.objective ?? null;
  const lockedObjective = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek) : undefined;
  return <div className="rv">
   <header className="rv-head">
@@ -73,13 +72,14 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   <PartialOutlineNotice outline={planner.outline_active}/>
   {weeklyPlanning}
   <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
-  {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} objective={objective} />}
+  {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
   {place.view === 'week' && <>{lockedObjective && <LockedWeek weekStart={lockedObjective.week_start} objective={lockedObjective}/>}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
   {place.view === 'month' && <MonthView context={context} day={place.date} />}
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
-  {place.view !== 'milestones' && taskEditor}
+  {place.view !== 'milestones' && place.view !== 'day' && taskEditor}
+  <TaskModal context={context} editor={editor} levels={skillLevels} />
   {editor.dialog}
   {showFirstWeekFailed && <FirstWeekFailed firstWeek={firstWeek} />}
  </div>;

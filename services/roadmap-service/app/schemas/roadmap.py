@@ -201,6 +201,7 @@ class RoutineRule(Contract):
         return self
 
 PlanText=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
+StepText=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=300)]
 class PlanTask(Contract):
     id:Key
     title:Title
@@ -743,6 +744,7 @@ class NewSession(Contract):
     start_time:Clock|None=None
     duration_minutes:int=Field(strict=True,ge=5,le=480)
     notes:NotesDocument|None=None
+    steps:list[StepText]=Field(default_factory=list,max_length=12,description='Steps to follow, in order. Saved as the task description.')
 class AddSession(Mutation):
     session:NewSession
     allow_overlap:bool=False

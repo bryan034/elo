@@ -103,10 +103,10 @@ it('shows where an opened task comes from, and nothing for a task outside the cl
  expect(screen.getByRole('region', { name: 'Read the validation guide.' })).not.toHaveTextContent('From');
 });
 
-it('shows the From row in the opened task on Today', async () => {
+it('shows where a task comes from in its dialog on Today', async () => {
  await open('/roadmap?view=day&date=2030-01-09');
- fireEvent.click(screen.getByRole('button', { name: 'Details for Write one tested Python endpoint.' }));
- expect(screen.getByRole('group', { name: 'Edit task' })).toHaveTextContent('FromPython · Step 1 of 2, Build an endpointBaseline 2 → target 6');
+ fireEvent.click(screen.getByRole('button', { name: 'Write one tested Python endpoint.' }));
+ expect(screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' })).toHaveTextContent('Python · Step 1 of 2, Build an endpoint · Baseline 2 → target 6');
 });
 
 it('shows the brief for a week whose tasks are not written yet', async () => {
