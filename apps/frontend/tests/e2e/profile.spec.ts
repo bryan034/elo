@@ -67,7 +67,8 @@ test('save, reload, browse international schools, switch status and retry', asyn
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await expect(page.getByRole('heading', { name: /Welcome back/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out' }).first()).toBeVisible();
-  await page.getByRole('link', { name: 'My profile' }).click();
+  await page.getByRole('link', { name: /Open profile for/ }).click();
+  await expect(page).toHaveURL(/\/profile$/);
   await page.goto('/profile/edit');
   await expect(page.getByRole('button', { name: 'Save background' })).toBeEnabled();
   await page.getByRole('button', { name: 'Sign out' }).first().click();

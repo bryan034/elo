@@ -740,7 +740,7 @@ def test_learning_steps_need_an_active_roadmap_and_make_no_upstream_or_model_cal
     with client_for(model,sources) as client:
         assert client.get('/api/v1/roadmaps/learning').status_code==401
         response=client.get('/api/v1/roadmaps/learning',headers=H);assert response.status_code==200,response.text
-        assert response.json()=={'has_roadmap':False,'roadmap_id':None,'skills_total':0,'skills_started':0,'skills_done':0,'steps':[]}
+        assert response.json()=={'has_roadmap':False,'roadmap_id':None,'skills_total':0,'skills_started':0,'skills_done':0,'steps':[],'week_allowance':None}
     assert sources.reads==[] and sources.writes==[] and model.contexts==[]
 
 def test_learning_steps_follow_the_active_roadmap_through_the_api():
@@ -847,16 +847,29 @@ def learning_plan():
         'assignments':[session('a1',status='completed'),session('a2',gap_id='sql',date='2030-01-14',task='Write a join.'),session('a3',gap_id='python',date='2030-01-15',task='Add a route.')]}
 
 
+def allowance(client):
+    return client.get('/api/v1/roadmaps/learning',headers=H).json()['week_allowance']
+
+def test_premium_learning_plan_has_no_week_allowance():
+    model=Scripted([long_draft()],weeks=later_weeks())
+    with client_for(model,sources=Sources('premium')) as client:
+        accepted(client)
+        assert allowance(client) is None
+
+
 def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used():
     clock=Clock(datetime(2029,12,31,15,59,59,tzinfo=timezone.utc))
     model=Scripted([long_draft()],weeks=later_weeks())
     with client_for(model,sources=Sources('free'),clock=clock) as client:
+        assert client.get('/api/v1/roadmaps/learning',headers=H).json()['week_allowance'] is None
         state=accepted(client)
         assert len(model.sent('WeekDraft'))==1
         assert not state['planner']['free_week_available']
+        assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2029-12-31T16:00:00+00:00','starter_month':True}
         clock.now=NOW
         state=read(client)
         assert state['planner']['free_week_available']
+        assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2030-01-31T16:00:00+00:00','starter_month':False}
         assert state['planner']['week_planning']['reason']=='starter_week'
         clock.now=SUNDAY
         second=plan_week(client,read(client),'2030-01-14')
@@ -866,6 +879,7 @@ def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used
         extra=plan_week(client,read(client),'2030-01-21')
         assert extra['operation']['status']=='succeeded', extra['operation']
         assert not extra['planner']['free_week_available']
+        assert allowance(client)['used']==1
         discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
         denied=request(client,'/weeks/generate',discarded,week_start='2030-01-21')
         assert denied.status_code==429 and denied.json()['code']=='roadmap_monthly_allowance'

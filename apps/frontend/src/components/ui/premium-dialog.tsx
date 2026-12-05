@@ -11,6 +11,7 @@ const TRIGGER: Record<PremiumFeature, string> = {
  cv: 'Re-uploading a CV is Premium',
  roadmap: 'Changing your roadmap is Premium',
  roadmap_outline: 'Generating another roadmap is Premium',
+ plan: 'elo Premium',
 };
 
 const ROWS: { feature: PremiumFeature; area: string; free: string; premium: string }[] = [
@@ -22,7 +23,7 @@ const ROWS: { feature: PremiumFeature; area: string; free: string; premium: stri
 
 function feature(value: unknown): PremiumFeature | null {
  const detail = value && typeof value === 'object' && 'feature' in value ? value.feature : null;
- return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' ? detail : null;
+ return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' || detail === 'plan' ? detail : null;
 }
 
 function Cross() {
@@ -108,7 +109,7 @@ export function PremiumDialog() {
    }}>
    <button ref={close} type="button" className="premium-dialog-close" aria-label="Close" onClick={dismiss}><Cross /></button>
    <p className="premium-dialog-trigger">
-    <span aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2" y="4.5" width="6" height="4.5" rx="1" fill="currentColor" /><path d="M3.3 4.5V3.3a1.7 1.7 0 013.4 0v1.2" stroke="currentColor" fill="none" /></svg></span>
+    {open.feature !== 'plan' && <span aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10"><rect x="2" y="4.5" width="6" height="4.5" rx="1" fill="currentColor" /><path d="M3.3 4.5V3.3a1.7 1.7 0 013.4 0v1.2" stroke="currentColor" fill="none" /></svg></span>}
     {TRIGGER[open.feature]}
    </p>
    <h2 id="premium-dialog-title">Plan your career <em>without the waiting.</em></h2>

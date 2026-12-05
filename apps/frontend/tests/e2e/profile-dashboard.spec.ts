@@ -17,6 +17,27 @@ test('production profile is a summary and direct onboarding preview stays unavai
   await expect(page.getByText('Year of study', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Preview onboarding/ })).toHaveCount(0);
   await expect(page.getByRole('textbox')).toHaveCount(0);
+  const buyWeek = page.getByRole('button', { name: '+ Buy a week' });
+  await buyWeek.click();
+  const popup = page.getByRole('dialog', { name: 'Plan another week right now.' });
+  await expect(popup).toBeVisible();
+  await expect(popup.getByRole('button', { name: 'Buy 2 weeks' })).toBeDisabled();
+  await popup.getByRole('button', { name: 'Remove one week' }).click();
+  await expect(popup.getByRole('button', { name: 'Buy 1 week' })).toBeDisabled();
+  await expect(popup.getByRole('button', { name: 'Remove one week' })).toBeDisabled();
+  for (let week = 1; week < 4; week++) {
+    await popup.getByRole('button', { name: 'Add one week' }).click();
+  }
+  await expect(popup.getByRole('button', { name: 'Add one week' })).toBeDisabled();
+  await expect(popup.getByRole('button', { name: 'Buy 4 weeks' })).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(popup).toBeHidden();
+  await expect(buyWeek).toBeFocused();
+  await page.goto('/profile/buy-week');
+  await expect(popup).toBeVisible();
+  await popup.getByRole('button', { name: 'See Premium' }).click();
+  await expect(popup).toBeHidden();
+  await expect(page.getByRole('dialog', { name: /Plan your career/ })).toBeVisible();
   await page.goto('/onboarding/preview?development_tools_enabled=true');
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole('heading', { name: 'Where are you right now?' })).toHaveCount(0);

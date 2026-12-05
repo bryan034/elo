@@ -74,3 +74,13 @@ it('disables upgrading without a session',()=>{
  act(()=>openPremium('career'));
  expect(screen.getByRole('button',{name:'Upgrade to Premium'})).toBeDisabled();
 });
+
+it('opens from My profile without a locked feature or a highlighted row',()=>{
+ vi.stubGlobal('fetch',vi.fn());
+ render(<PremiumDialog/>);
+ act(()=>openPremium('plan'));
+ const dialog=screen.getByRole('dialog',{name:'Plan your career without the waiting.'});
+ expect(dialog).toHaveTextContent('elo Premium');
+ expect(dialog).not.toHaveTextContent('is Premium');
+ expect(dialog.querySelectorAll('li.hit')).toHaveLength(0);
+});
