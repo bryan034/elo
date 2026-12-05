@@ -136,6 +136,16 @@ class ProfileTransport:
         return httpx.Response(200, json={'onboarding_complete': self.onboarding, 'version': 4})
 
 
+class AssessmentTransport:
+    def __init__(self): self.calls, self.status, self.failure = [], 202, None
+
+    async def __call__(self, request):
+        self.calls.append({'path': request.url.path, 'authorization': request.headers.get('authorization'),
+                           'body': request.content})
+        if self.failure: raise self.failure
+        return httpx.Response(self.status, json={})
+
+
 @pytest.fixture(params=['memory', 'mongo'])
 def repository(request):
     if request.param == 'memory': yield MemoryCvRepository(); return
@@ -153,8 +163,10 @@ def repository(request):
 def harness(tmp_path, repository):
     extractor, targets, transport = FakeExtractor(), FakeTargets(), ProfileTransport()
     profile = httpx.AsyncClient(transport=httpx.MockTransport(transport), base_url='http://profile')
+    assessment = httpx.AsyncClient(transport=httpx.MockTransport(AssessmentTransport()), base_url='http://assessment')
     app = create_app(repository=repository, profile_client=profile, extractor=extractor, interpreter=FakeInterpreter(),
-                     target_provider=targets, settings=Settings(storage_path=str(tmp_path), extraction_auto_retries=0), start_worker=False)
+                     target_provider=targets, settings=Settings(storage_path=str(tmp_path), extraction_auto_retries=0), start_worker=False,
+                     assessment_client=assessment)
     with TestClient(app) as client:
         client.headers['Authorization'] = 'Bearer owner-a'
         yield client, app, extractor, targets, transport
