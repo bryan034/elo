@@ -189,6 +189,16 @@ converges. `GET /dashboard-source` and `/context` stay passive. `/current` repor
 needed evaluation waits: `sources_unavailable`, `inputs_missing`, `cv_review_required`,
 `research_pending`, `model_unavailable`, `model_quota` or `retry_required`.
 
+`POST /skills/reevaluate` holds off automatic evaluations while it runs. After its checks it
+writes a `skill_refresh` claim (`name`, `token`, `until` 180 seconds ahead) to the workspace
+with a version check, and answers `409 skill_refresh_pending` while another unexpired claim
+exists. While the claim is unexpired, the background check and `/current` start nothing and
+report no `blocked_by`; `/current` reports `skill_refreshing: true`. The save of the refreshed
+judgement clears the claim; any failure after claiming clears it best-effort. The saved result
+then carries the current input hash, so the Profile change that the refresh followed starts no
+full evaluation. An expired claim is ignored. Only `evidence_changed` and `date_changed` may
+separate the saved result from the current inputs (`409 full_evaluation_required` otherwise).
+
 The task checklist is ordered by evidence capture, requirement comparison, skill
 scoring and skill linking. Requirement comparison reports completed and total
 requirements. Scoring and linking report batches separately. While Career Goal
@@ -270,6 +280,12 @@ an earlier evaluation even if extracted text and effective evidence versions did
 CV selection/versions, declarations, profile, goal selection/versions, research coverage/versions,
 time-sensitive dates, skill registry and scoring rubric are also checked. Results lacking the
 current skill profile/rubric are evaluated again. No saved result is rewritten.
+
+Reason codes: `cv_changed` (CV selection or versions), `evidence_changed` (evidence hash,
+declarations or profile version), `date_changed` (the Singapore as-of date used when the goal
+has non-skill requirements or the CV has an ongoing role), `goal_changed`, `research_changed`,
+`registry_changed`, `inputs_not_ready` and `evaluation_update_required` (old rubric, failed
+profile or other input drift). Clients use them to tell goal-driven from CV-driven updates.
 
 Assessment reuses reviewed CV levels for goal comparisons and profile skill
 judgements. A declaration that explains the skill can change the level.

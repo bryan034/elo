@@ -227,6 +227,7 @@ class Current(EvaluationCommand):
     ready:bool
     issues:list[dict]
     updating:bool=Field(description='An evaluation is pending, running or starting for the current inputs.')
+    skill_refreshing:bool=Field(default=False,description='A single skill is being re-evaluated; no full evaluation starts until it finishes or its claim expires.')
     blocked_by:Literal['sources_unavailable','inputs_missing','cv_review_required','research_pending','model_unavailable','model_quota','retry_required']|None=Field(
         default=None,description='Why a needed evaluation does not start automatically. `retry_required`: these inputs were already evaluated once without a usable result, so only an explicit request runs again.')
 class InputsChanged(Contract):
