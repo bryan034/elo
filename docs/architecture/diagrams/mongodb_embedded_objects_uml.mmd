@@ -7,6 +7,12 @@ class StripeBilling {
     +String subscription_state
     +Integer revision
     +CheckoutAttempt checkout?
+    +String[] week_checkouts? [pending payment sessions, latest 20]
+}
+
+class WeekTokens {
+    +Integer balance
+    +String[] receipts [spend keys, latest 200]
 }
 
 class CheckoutAttempt {

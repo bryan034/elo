@@ -9,6 +9,7 @@ class users["elo_profile.accounts (logical users)"] {
     +String auth_provider
     +String account_type? [manual grant]
     +StripeBilling billing?
+    +WeekTokens week_tokens? [extra roadmap weeks]
     +Date created_at
     +Date updated_at
     +CapabilityDeclaration[] capability_declarations

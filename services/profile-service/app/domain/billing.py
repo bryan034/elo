@@ -20,3 +20,17 @@ def effective_account_type(account: dict, livemode: bool | None) -> AccountType:
     if billing.get('subscription_state') == 'active' and (livemode is None or billing.get('livemode') is livemode):
         return 'premium'
     return account_type(account)
+
+
+MAX_WEEK_QUANTITY = 24
+
+
+@dataclass(frozen=True)
+class WeekCheckout:
+    settled: bool
+    quantity: int = 0
+
+
+def week_token_balance(account: dict) -> int:
+    tokens = account.get('week_tokens')
+    return tokens.get('balance', 0) if isinstance(tokens, dict) else 0

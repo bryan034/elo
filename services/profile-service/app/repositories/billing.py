@@ -2,7 +2,10 @@ from dataclasses import asdict
 
 from pymongo import ReturnDocument
 
-from app.domain.billing import CheckoutAttempt, SubscriptionState
+from app.domain.billing import CheckoutAttempt, SubscriptionState, week_token_balance
+
+MAX_PENDING_WEEK_CHECKOUTS = 20
+MAX_WEEK_RECEIPTS = 200
 
 
 class BillingRepository:
@@ -55,3 +58,33 @@ class BillingRepository:
              'billing.checkout.session_id': None},
             {'$set': {'billing.checkout.session_id': session_id}},
         ).matched_count == 1
+
+    def add_week_checkout(self, account_id: str, customer: str, session_id: str) -> bool:
+        return self.accounts.update_one(
+            {'id': account_id, 'email_verified': True, 'billing.customer_id': customer},
+            {'$push': {'billing.week_checkouts': {'$each': [session_id], '$slice': -MAX_PENDING_WEEK_CHECKOUTS}}},
+        ).matched_count == 1
+
+    def settle_week_checkout(self, account_id: str, session_id: str, quantity: int) -> bool:
+        update = {'$pull': {'billing.week_checkouts': session_id}}
+        if quantity:
+            update['$inc'] = {'week_tokens.balance': quantity}
+        return self.accounts.update_one({'id': account_id, 'billing.week_checkouts': session_id},
+                                        update).modified_count == 1
+
+
+class WeekTokenRepository:
+    def __init__(self, accounts):
+        self.accounts = accounts
+
+    def spend(self, account_id: str, key: str) -> int | None:
+        projection = {'_id': 0, 'week_tokens.balance': 1}
+        spent = self.accounts.find_one_and_update(
+            {'id': account_id, 'email_verified': True, 'week_tokens.balance': {'$gte': 1},
+             'week_tokens.receipts': {'$ne': key}},
+            {'$inc': {'week_tokens.balance': -1},
+             '$push': {'week_tokens.receipts': {'$each': [key], '$slice': -MAX_WEEK_RECEIPTS}}},
+            projection=projection, return_document=ReturnDocument.AFTER,
+        ) or self.accounts.find_one({'id': account_id, 'email_verified': True, 'week_tokens.receipts': key},
+                                    projection)
+        return week_token_balance(spent) if spent else None

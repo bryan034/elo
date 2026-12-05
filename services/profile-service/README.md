@@ -14,10 +14,18 @@ for plan limits. Configure Stripe to enable the upgrade and billing portal in
 |---|---|
 | `GET /api/v1/profile/billing` | Read the caller's plan and reconcile their Stripe subscription when billing is enabled. |
 | `POST /api/v1/profile/billing/checkout` | Open or resume Stripe Checkout for the configured recurring Premium Price. |
+| `POST /api/v1/profile/billing/weeks` | Open Stripe Checkout for 1–24 extra roadmap weeks at the configured one-time Price. Free accounts only. |
 | `POST /api/v1/profile/billing/portal` | Open the caller's Stripe customer portal for payment methods, invoices and cancellation. |
 | `POST /api/v1/profile/billing/webhook` | Verify the `Stripe-Signature` header and reconcile the linked account. |
 
 Checkout and portal requests use the caller's verified session and take no body.
+The week purchase takes `{"quantity": 1..24}`. The session and billing view report
+the caller's unspent extra weeks as `week_tokens`.
+
+| Internal endpoint (not routed by the gateway) | What it does |
+|---|---|
+| `POST /internal/v1/profile/week-tokens/spend` | Roadmap spends one extra week for the caller's session. Idempotent by `key`; 409 when no weeks remain. |
+
 See the [billing lifecycle](SPECIFICATION.md#premium-subscriptions).
 
 ## Manual capabilities — C07
