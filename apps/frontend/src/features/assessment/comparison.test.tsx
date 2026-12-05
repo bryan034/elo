@@ -125,11 +125,21 @@ it('reports empty when no evaluation exists and the inputs are not ready', async
  render(<View/>);
  await waitFor(() => expect(phase()).toHaveTextContent('empty'));
 });
-it('keeps the loaded result while a changed revision re-reads instead of flashing a loading state', async () => {
+it('hides the loaded result while a changed revision re-reads, then shows the fresh one', async () => {
  serve({});
  const view = render(<View revision="a"/>);
  await waitFor(() => expect(phase()).toHaveTextContent('current'));
  view.rerender(<View revision="b"/>);
- expect(phase()).toHaveTextContent('current');
+ expect(phase()).toHaveTextContent('updating');
+ expect(screen.queryByText('Result for Saved role')).toBeNull();
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
  expect(screen.getByText('Result for Saved role')).toBeInTheDocument();
+});
+
+it('keeps the loaded result when the first revision arrives after the initial read', async () => {
+ serve({});
+ const view = render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+ view.rerender(<View revision="a"/>);
+ expect(phase()).toHaveTextContent('current');
 });

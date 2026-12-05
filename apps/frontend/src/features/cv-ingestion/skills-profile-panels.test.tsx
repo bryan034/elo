@@ -55,8 +55,8 @@ it('previews a non-active CV in the CV panel and evidence while analysis keeps t
  expect(cvApi.select).not.toHaveBeenCalled();
  fireEvent.click(within(panel).getByRole('button',{name:'Make active'}));
  await waitFor(()=>expect(cvApi.select).toHaveBeenCalledWith(expect.objectContaining({cv_id:other.id}),'synthetic-token',expect.any(AbortSignal)));
- await waitFor(()=>expect(within(panel).getByRole('button',{name:/Switch CV/})).toHaveTextContent('Other.pdfActive'));
- expect(within(panel).queryByText(/previewing this CV/)).toBeNull();
+ await waitFor(()=>expect(within(screen.getByRole('region',{name:'Your CV'})).getByRole('button',{name:/Switch CV/})).toHaveTextContent('Other.pdfActive'));
+ expect(within(screen.getByRole('region',{name:'Your CV'})).queryByText(/previewing this CV/)).toBeNull();
 });
 
 it('summarises what Pip read: counts, goal coverage, categories, strongest evidence and missing goal skills',async()=>{

@@ -26,7 +26,7 @@ export const COMPARISON_REFRESH = 'elo:comparison-refresh';
 export function announceInputsChanged() { if (typeof window !== 'undefined') window.dispatchEvent(new Event(COMPARISON_REFRESH)); }
 export function useComparison(token: string | undefined, revision?: string) {
  const [current, setCurrent] = useState<Current | null>(null), [context, setContext] = useState<Context | null>(null);
- const [loadedFor, setLoadedFor] = useState<string | undefined>(undefined);
+ const [loadedFor, setLoadedFor] = useState<string | undefined>(undefined), [loadedRevision, setLoadedRevision] = useState<string | undefined>(undefined);
  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0);
  const owner = useRef(token);
  const sourceRevision = useRef(revision);
@@ -52,7 +52,7 @@ export function useComparison(token: string | undefined, revision?: string) {
      command.current = value.operation.error?.code === 'inputs_changed' ? null : operation.retry_request;
     }
     const next = {...value, evaluation: source.evaluation ?? value.evaluation};
-    setCurrent(next); setContext(source); setLoadedFor(token); setError('');
+    setCurrent(next); setContext(source); setLoadedFor(token); setLoadedRevision(revision); setError('');
     const phase = comparisonPhase(next, source);
     if (phase === 'updating') timer = setTimeout(load, source.research_pending && !running(value.operation) ? 10000 : 2000);
     else if (value.operation?.retry_after) timer = setTimeout(load, Math.min(value.operation.retry_after, 60) * 1000);
@@ -91,7 +91,7 @@ export function useComparison(token: string | undefined, revision?: string) {
   }
  }
  const mine = !!token && owner.current === token && loadedFor === token;
- const phase: ComparisonPhase = error ? 'error' : !mine || !current || !context ? 'loading' : comparisonPhase(current, context);
+ const phase: ComparisonPhase = error ? 'error' : !mine || !current || !context ? 'loading' : revision !== undefined && loadedRevision !== undefined && loadedRevision !== revision ? 'updating' : comparisonPhase(current, context);
  const saved = phase === 'current' ? current!.result : null;
  const changed = new Set(current?.evaluation?.goal_changes?.map(change => change.ref));
  const result = saved && changed.size ? {...saved, job_skill_gaps: saved.job_skill_gaps.filter(skill => !changed.has(skill.ref))} : saved;

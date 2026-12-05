@@ -79,7 +79,7 @@ describe('saved CV workspace',()=>{
    renderWorkspace();expect(await screen.findByRole('button',{name:/Switch CV/})).toHaveTextContent('First.pdf');
    fireEvent.click(screen.getByRole('button',{name:'Delete CV'}));
    await waitFor(()=>expect(screen.queryByText('First.pdf')).not.toBeInTheDocument());
-   expect(screen.queryByText('Manage saved CVs')).toBeNull();expect(screen.getByText('Second.pdf')).toBeVisible();expect(screen.queryByRole('button',{name:/Switch CV/})).toBeNull();expect(screen.getByLabelText('Selected CV')).toHaveTextContent('No active CV yet');
+   await waitFor(()=>expect(screen.getByText('Second.pdf')).toBeVisible());expect(screen.queryByText('Manage saved CVs')).toBeNull();expect(screen.queryByRole('button',{name:/Switch CV/})).toBeNull();expect(screen.getByLabelText('Selected CV')).toHaveTextContent('No active CV yet');
    expect(cvApi.delete).toHaveBeenCalledWith(first.id,expect.objectContaining({expected_version:first.version,mutation_id:expect.any(String)}),'synthetic-session',expect.any(AbortSignal));
    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('CV cv-one'));
    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('next calendar month'));
