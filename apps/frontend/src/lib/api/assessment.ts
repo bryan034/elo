@@ -1,5 +1,5 @@
 import { browserRequest } from './browser-request';
-import type { Evaluation, EvaluatedSkill } from '@/features/roadmap/types';
+import type { Evaluation, EvaluatedSkill, Operation } from '@/features/roadmap/types';
 const base = '/api/v1';
 const statuses = ['supported', 'partial', 'uncertain', 'confirmed_shortfall'] as const;
 export type SkillMatch = typeof statuses[number] | 'covered';
@@ -74,6 +74,11 @@ export type SkillLevel = { name: string; canonical_skill_id: string | null; leve
 export type GoalRequirementChange = { ref: string; name: string; change: 'added' | 'edited' | 'removed' };
 export const refreshGoalRequirements = (token: string, version: number, signal?: AbortSignal) =>
  assessmentApi<{ version: number; result_id: string; refreshed: GoalRequirementChange[] }>('/requirements/refresh', token, { expected_version: version }, signal);
+
+export type CurrentEvaluation = {
+ evaluation?: EvaluationStatus; version: number; operation: Operation | null; result: Evaluation | null;
+ stale: boolean; updating?: boolean; ready: boolean; issues: { message: string; href: string; source?: string }[];
+};
 
 export type EvaluationStatus = {
  goal_changes?: GoalRequirementChange[];

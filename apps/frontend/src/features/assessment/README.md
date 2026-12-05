@@ -6,17 +6,19 @@ served by the assessment service's public `/api/v1/assessments/*` routes and typ
 different thing and appears only on the Roadmap page; see the [roadmap README](../roadmap/README.md).
 
 `useComparison` reads the current owner-scoped Evaluation and its admissible source
-context. Reads never start a comparison. Home, Career Goal and Skills Profile reuse
-this result.
-
-`AutoEvaluation` (workspace layout) keeps the evaluation in step with the active CV and career
-goal and renders nothing. On Career Goal and Skills Profile it submits the evaluation command on
-its own when no evaluation exists or its inputs changed, once the skills are rated (the CV review
-is finished) and goal research is done; each input hash is attempted once per page load, so a
-failure is not retried in a loop. Other pages never start one. Roadmap shows its own outdated-plan
-banner and explicit evaluation commands. Selecting a CV, a new goal revision, finishing a CV
-review, starting an evaluation and route changes fire `elo:comparison-refresh`, so every
-comparison re-reads.
+context and reports a `phase`: `loading` until the first read for the account completes,
+`current` when the saved result's `input_hash` matches the context's `input_hash` or
+`legacy_input_hash` and the server does not mark it stale, `updating` while an evaluation
+is pending or running (or `/current` sets `updating`) or when the result is out of date and
+nothing blocks a run, `blocked` when it is out of date but a setup step (unfinished CV
+review, missing model) or a failed run prevents one, `empty` when no evaluation exists and
+the inputs are not ready, and `error`. Only a `current` result, its matches, outcomes and
+skill levels are exposed. While `updating`, it re-reads `/current` every 2 seconds (10 while
+waiting for goal research). The frontend never starts an evaluation on its own: Assessment
+starts one when its inputs change. Home, Career Goal and Skills Profile reuse this result;
+Career Goal and Skills Profile show the Pip processing card while `loading` or `updating`.
+Selecting a CV, a new goal revision, finishing a CV review and starting an evaluation fire
+`elo:comparison-refresh`, so every comparison re-reads; focus re-reads too.
 
 Reads restore pending work without submitting a new comparison. Polling resumes
 running operations; failed retries restore their command/checkpoint. Ambiguous
@@ -34,4 +36,4 @@ and [published contract](../../../../../contracts/api/assessment.yaml).
 
 `EvaluationStatusPanel` shows server-derived freshness, processing, completeness, evaluation date and change reasons on Roadmap. Roadmap offers explicit evaluation commands; reads only restore already-pending work. A source-check failure hides current skill markings and displays Unable to verify.
 
-Skills Profile shows skill levels only when the active CV's evaluation is current. While `processing` is `evaluating`, or while an evaluation is due and can start, it shows a Pip loading page instead (see [cv-ingestion](../cv-ingestion/README.md)).
+Skills Profile shows skill levels only when the active CV's evaluation is current. While the comparison is `loading` or `updating`, it shows a Pip loading page instead (see [cv-ingestion](../cv-ingestion/README.md)).

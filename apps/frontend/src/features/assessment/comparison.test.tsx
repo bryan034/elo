@@ -5,9 +5,11 @@ import { assessmentApi } from '@/lib/api/assessment';
 vi.mock('@/lib/api/assessment', async original => ({...await original<typeof import('@/lib/api/assessment')>(), assessmentApi: vi.fn()}));
 const api = vi.mocked(assessmentApi);
 const current = {version: 7, stale: false, result: null, operation: null, ready: true, issues: []};
-function View({token = 'synthetic'}: {token?: string}) {
- const c = useComparison(token);
+function View({token = 'synthetic', revision}: {token?: string; revision?: string}) {
+ const c = useComparison(token, revision);
  return <section>
+  <p data-testid="phase">{c.phase}</p>
+  <p data-testid="levels">{JSON.stringify(c.context?.skill_levels ?? null)}</p>
   {c.error && <p role="alert">{c.error}</p>}
   {c.current?.stale && c.current.result && <p>Your goal or skills changed.</p>}
   {c.result && <p>Result for {c.result.role}</p>}
@@ -49,8 +51,85 @@ it('ignores a late result from the previous account', async () => {
  expect(screen.queryByText(/Private old goal/)).not.toBeInTheDocument();
 });
 it('marks satisfied OR alternatives as covered rather than as gaps', async () => {
- api.mockImplementation(async path => path === '/context' ? {ready:true,model_available:true} : {...current,result:{role:'Role',research_coverage:'available',priorities:[],groups:[{operator:'any',match_status:'supported',requirement_refs:['job:python','job:sql']}],job_skill_gaps:[{ref:'job:python',name:'Python',match_status:'supported'},{ref:'job:sql',name:'SQL',match_status:'confirmed_shortfall'}]}});
+ api.mockImplementation(async path => path === '/context' ? {ready:true,model_available:true,input_hash:'h'} : {...current,result:{role:'Role',input_hash:'h',research_coverage:'available',priorities:[],groups:[{operator:'any',match_status:'supported',requirement_refs:['job:python','job:sql']}],job_skill_gaps:[{ref:'job:python',name:'Python',match_status:'supported'},{ref:'job:sql',name:'SQL',match_status:'confirmed_shortfall'}]}});
  render(<View/>);
  await screen.findByText('Result for Role');
  expect(JSON.parse(screen.getByTestId('matches').textContent!)).toEqual({python:'supported',sql:'covered'});
+});
+
+const saved = {role:'Saved role',input_hash:'h1',planning_hash:'p1',groups:[],priorities:[],job_skill_gaps:[{ref:'job:sql',name:'SQL',match_status:'supported',components:[]}]};
+const levels = [{name:'SQL',canonical_skill_id:null,level:7}];
+function serve(context: object, value: object = {}) {
+ api.mockImplementation(async path => path === '/context' ? {ready:true,model_available:true,cv_reviewed:true,research_pending:false,input_hash:'h1',planning_hash:'p1',skill_levels:levels,evaluation:{freshness:'current',processing:'idle',reasons:[]},...context}
+  : path === '/operation' ? {retry_request:null} : {...current,result:saved,...value});
+}
+const phase = () => screen.getByTestId('phase');
+const reads = () => api.mock.calls.filter(call => call[0] === '/current').length;
+
+it('reports loading until the first read completes, then a current result', async () => {
+ let release!: () => void;
+ serve({});
+ const served = api.getMockImplementation()!;
+ api.mockImplementation((path, ...args) => path === '/current' ? new Promise(resolve => {release = () => resolve(served(path, ...args));}) : served(path, ...args));
+ render(<View/>);
+ expect(phase()).toHaveTextContent('loading');
+ expect(screen.getByTestId('matches')).toHaveTextContent('null');
+ await act(async () => release());
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+ expect(screen.getByText('Result for Saved role')).toBeInTheDocument();
+ expect(screen.getByTestId('levels')).toHaveTextContent('"level":7');
+});
+it('accepts a result saved under the legacy input hash', async () => {
+ serve({input_hash:'h2',legacy_input_hash:'h1'});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+});
+it('treats a goal refinement as updating even when the planning hash still matches, and polls until it settles', async () => {
+ serve({input_hash:'h2'});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('updating'));
+ expect(screen.queryByText(/Result for/)).not.toBeInTheDocument();
+ expect(screen.getByTestId('matches')).toHaveTextContent('null');
+ expect(screen.getByTestId('levels')).toHaveTextContent('null');
+ const first = reads();
+ serve({input_hash:'h2'}, {result:{...saved,input_hash:'h2',role:'Refined role'}});
+ await waitFor(() => expect(reads()).toBeGreaterThan(first), {timeout: 3000});
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+ expect(screen.getByText('Result for Refined role')).toBeInTheDocument();
+});
+it('reports updating while an evaluation operation runs, without the saved result', async () => {
+ serve({}, {operation:{id:'op',status:'running',stage:'skills_1'}, updating:true});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('updating'));
+ expect(screen.queryByText(/Result for/)).not.toBeInTheDocument();
+});
+it('reports updating when the server flags an update in progress', async () => {
+ serve({}, {updating:true});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('updating'));
+});
+it('reports blocked, not the old result, while the CV review is unfinished', async () => {
+ serve({input_hash:'h2',cv_reviewed:false,evaluation:{freshness:'outdated',processing:'idle',reasons:['cv_changed']}}, {stale:true});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('blocked'));
+ expect(screen.queryByText(/Result for/)).not.toBeInTheDocument();
+ expect(screen.getByTestId('levels')).toHaveTextContent('"level":7');
+});
+it('reports blocked after a failed evaluation of the current inputs', async () => {
+ serve({input_hash:'h2'}, {operation:{id:'op',status:'failed',stage:'skills_1',error:{code:'model_unavailable',detail:'Down'}}});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('blocked'));
+});
+it('reports empty when no evaluation exists and the inputs are not ready', async () => {
+ serve({ready:false,input_hash:undefined}, {result:null});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('empty'));
+});
+it('keeps the loaded result while a changed revision re-reads instead of flashing a loading state', async () => {
+ serve({});
+ const view = render(<View revision="a"/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+ view.rerender(<View revision="b"/>);
+ expect(phase()).toHaveTextContent('current');
+ expect(screen.getByText('Result for Saved role')).toBeInTheDocument();
 });
