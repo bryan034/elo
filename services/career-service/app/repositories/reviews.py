@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from app.domain.review import METADATA, MAPPING_VERSION, prepare
 from app.repositories.goals import GoalError, fingerprint, load_goal, now, stable_id
 from app.domain.goal_changes import revise
+from app.assessment.inputs import inputs_changed
 from app.schemas.analysis import CareerGoal, TargetSkill, mongo_document
 from app.schemas.jd import JDExtraction, RequirementReview
 
@@ -98,7 +99,8 @@ class ReviewStore:
             values={k:v for k,v in mongo_document(revised).items() if k!='_id'}
             result=self.rows.update_one({'_id':ObjectId(identifier),'user_id':owner,'version':body.expected_version},
                 {'$set':values,'$push':{'receipts':{'$each':[receipt],'$slice':-100}}})
-            if not result.matched_count:
+            if result.matched_count:inputs_changed()
+            else:
                 latest=self._row(identifier,owner)
                 if receipt not in latest.get('receipts',[]):raise GoalError('Your career goal changed. Reload before retrying.')
             return self.get(identifier,owner)

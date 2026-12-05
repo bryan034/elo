@@ -18,6 +18,8 @@ from app.ai.routing import ModelRouter,opportunity_models
 from app.ai.errors import AIError
 from app.ai.jd_scope import CareerScopeError
 from app.clients.cvs import CvClient
+from app.clients.assessment import AssessmentClient, TIMEOUT_SECONDS as ASSESSMENT_TIMEOUT
+from app.assessment.inputs import AssessmentInputChanges
 from app.repositories.research_budget import ResearchLimit
 from app.repositories.goals import GoalStore, GoalError, MonthlyGoalLimit
 from app.api.v1.assessment_input import router as assessment_input_router
@@ -68,7 +70,7 @@ class BodyLimit:
         await self.app(scope, limited_receive, send)
 
 
-def create_app(profile_client=None, processor=run_preview, database=None, ai=None, cv_client=None, review_store=None, research_client=None, context_ai=None):
+def create_app(profile_client=None, processor=run_preview, database=None, ai=None, cv_client=None, review_store=None, research_client=None, context_ai=None, assessment_client=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.operations = Operations()
@@ -108,7 +110,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
                     timeout=5, trust_env=False, follow_redirects=False) as cv_http:
                 app.state.cv = cv_client or CvClient(cv_http)
                 try:
-                    async with profile_lifespan(app): yield
+                    async with profile_lifespan(app), assessment_lifespan(app): yield
                 finally:
                     if app.state.discovery is not None:await app.state.discovery.close()
                     if app.state.opportunities is not None:await app.state.opportunities.close()
@@ -128,9 +130,23 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
                 app.state.profile_client = client
                 yield
 
+    @asynccontextmanager
+    async def assessment_lifespan(app):
+        if assessment_client is not None:
+            app.state.assessment = assessment_client
+            try: yield
+            finally: await assessment_client.close()
+            return
+        async with httpx.AsyncClient(base_url=os.getenv('ASSESSMENT_SERVICE_URL', 'http://assessment-service:8000'),
+                                     timeout=ASSESSMENT_TIMEOUT, follow_redirects=False, trust_env=False) as client:
+            app.state.assessment = AssessmentClient(client)
+            try: yield
+            finally: await app.state.assessment.close()
+
     app = FastAPI(title='elo Career API', version='0.2.0', lifespan=lifespan,
         description='One automatically saved career workspace per account. Public research starts after the goal is saved, with observed progress and scoped chat. Exploration follows a separate graph.')
     app.add_middleware(BodyLimit)
+    app.add_middleware(AssessmentInputChanges)
     app.include_router(assessment_input_router)
     app.include_router(discovery_router)
     app.include_router(opportunity_router)

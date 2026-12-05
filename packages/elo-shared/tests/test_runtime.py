@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 import pytest
 from pymongo import MongoClient
-from elo_shared.runtime import Store,Problem,begin
+from elo_shared.runtime import MemoryStore,Store,Problem,begin
 from pydantic import BaseModel
 
 @pytest.fixture
@@ -35,6 +35,21 @@ def test_immutable_result_recovers_after_lost_pointer_commit_and_is_owner_scoped
     assert store.result('owner','result1')==original
     with pytest.raises(Problem):store.result('another','result1')
     with pytest.raises(Problem):store.save_result('owner',{**original,'request_hash':'different'})
+
+def prune_scenario(store):
+    for identifier,created in (('old','2030-01-01'),('kept','2030-01-02'),('current','2030-01-03'),('newer','2030-01-04')):
+        store.save_result('owner',{'id':identifier,'request_hash':identifier,'created_at':created})
+    store.save_result('another',{'id':'theirs','request_hash':'theirs','created_at':'2030-01-01'})
+    assert store.prune_results('owner',{'current','kept'},'2030-01-03')==1
+    with pytest.raises(Problem):store.result('owner','old')
+    assert [store.result('owner',i)['id'] for i in ('kept','current','newer')]==['kept','current','newer']
+    assert store.result('another','theirs')['id']=='theirs'
+
+def test_pruning_keeps_listed_newer_and_other_owners_results(store):
+    prune_scenario(store)
+
+def test_memory_pruning_matches_mongo():
+    prune_scenario(MemoryStore())
 
 def test_checkpoint_survives_repository_recreation_and_preserves_fencing(store):
     row=store.cas('owner',0,{'messages':[],'receipts':[],'pending':{'id':'operation','kind':'week_generate','token':'lease1','checkpoint':{'outcomes':['done']}}})

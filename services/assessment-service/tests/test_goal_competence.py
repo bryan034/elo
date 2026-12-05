@@ -8,7 +8,7 @@ from app.domain import OutputProblem, validate_batch
 from app.main import create_app
 from app.schemas import Batch
 from app.skills import link_profile
-from tests.test_assessment import H, Interpreter, Sources
+from tests.test_assessment import H, Interpreter, Sources, until, workspace_version
 
 REQUIREMENT = {'ref': 'job:req1', 'kind': 'job_skill', 'name': 'Python', 'priority': 'required'}
 EVIDENCE = {'cv:item1:claim:0': {'text': 'I wrote the API myself.', 'attribution': 'personal'},
@@ -100,20 +100,20 @@ def settle(client):
 
 def evaluate(client):
     """The explicit command behind "Evaluate skills with career goal"."""
-    version = client.get('/api/v1/assessments/current', headers=H).json()['version']
-    response = client.post('/api/v1/assessments', headers=H, json={'expected_version': version, 'mutation_id': str(uuid4()), 'allow_partial': True})
+    response = client.post('/api/v1/assessments', headers=H, json={'expected_version': workspace_version(client), 'mutation_id': str(uuid4()), 'allow_partial': True})
     assert response.status_code == 202, response.text
     return settle(client)
 
 
-def test_reading_a_set_goal_and_reviewed_profile_never_starts_an_evaluation():
+def test_reading_a_set_goal_and_reviewed_profile_starts_one_evaluation():
     model = Interpreter()
     with TestClient(create_app(MemoryStore(), Reviewed(), model)) as client:
-        state = settle(client)
-        assert client.get('/api/v1/assessments/context', headers=H).json()['ready'] is True
+        first = client.get('/api/v1/assessments/current', headers=H).json()
+        assert first['result'] is None and first['updating'] is True and first['blocked_by'] is None
+        state = until(client, lambda s: (s['operation'] or {}).get('status') == 'succeeded')
+        assert state['updating'] is False and state['stale'] is False
         settle(client)
-    assert state['operation'] is None and state['result'] is None
-    assert model.calls == 0 and model.skill_calls == 0
+    assert model.calls == 1 and model.skill_calls == 1
 
 
 def test_the_explicit_command_evaluates_once_and_links_profile_skills():
@@ -152,10 +152,10 @@ def test_changed_inputs_mark_the_result_stale_until_evaluated_again():
     with TestClient(create_app(MemoryStore(), sources, model)) as client:
         first = evaluate(client)['result']['id']
         sources.goal = {**sources.goal, 'version': 2, 'target_revision': 2}
-        changed = settle(client)
-        assert changed['stale'] is True and changed['result']['id'] == first and model.calls == 1
-        second = evaluate(client)
-    assert second['result']['id'] != first and second['stale'] is False and model.calls == 2
+        changed = client.get('/api/v1/assessments/current', headers=H).json()
+        assert changed['stale'] is True and changed['updating'] is True and changed['result']['id'] == first and model.calls == 1
+        second = until(client, lambda s: (s['result'] or {}).get('id') != first and not s['updating'])
+    assert second['stale'] is False and model.calls == 2
 
 
 def test_dashboard_reads_never_start_a_comparison():

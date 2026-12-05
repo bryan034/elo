@@ -99,7 +99,7 @@ def test_refreshing_compares_only_the_changed_requirements_and_saves_a_new_resul
     assert kept == next(o for o in saved['result']['job_skill_gaps'] if o['ref'] == 'job:req1')
     assert all('job:req3' not in s['requirement_refs'] for s in result['skill_profile']['skills'])
     assert current['evaluation'] == {**current['evaluation'], 'freshness': 'current', 'goal_changes': []}
-    assert client.get(PATH + '/' + saved['result']['id'], headers=H).json()['inputs']['goal_skill_versions'] == {'job:req1': 1, 'job:req2': 1, 'job:req3': 1}
+    assert client.get(PATH + '/' + saved['result']['id'], headers=H).status_code == 404
 
 
 def test_refreshing_needs_a_current_evaluation_and_a_small_change():
