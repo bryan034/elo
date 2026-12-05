@@ -241,7 +241,7 @@ h2, h3{font-family:var(--font-heading);letter-spacing:-.02em}
 @media(max-width:740px){.onboarding-question, .onboarding-footer-inner{max-width:100%}.onboarding-header{height:76px;padding:0 24px}.onboarding-header-note{display:none}.onboarding-header .brand b{font-size:16px}.onboarding-header .brand span{font-size:10px}.onboarding-exit{height:38px;width:38px}.onboarding main.onboarding-main{padding:28px 24px 32px}.onboarding-question h1{font-size:34px}.onboarding-description{font-size:12px;margin:14px 0 26px}.onboarding-choice{padding:20px 16px}.onboarding-choices .onboarding-choice{min-height:146px}.onboarding-review dl>div{grid-template-columns:72px minmax(0,1fr) auto;gap:8px}.onboarding-review dl button{max-width:65px;text-align:right}.onboarding .school-results{max-height:260px}.onboarding-step-tag{margin-bottom:16px}.onboarding-footer{padding:16px 24px max(16px,env(safe-area-inset-bottom))}.onboarding-progress-note{font-size:9px}}
 @media(prefers-reduced-motion:reduce){.onboarding *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-.page.on.profile-dashboard{display:grid;gap:16px}.profile-dashboard>.success{margin:0}
+.page.on.profile-dashboard{display:grid;gap:16px}.profile-dashboard>.success,.profile-dashboard>.notice{margin:0}
 .profile-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);border:1px solid var(--line);border-radius:20px;background:var(--white);overflow:hidden}
 .profile-hero-identity{padding:28px 30px;background:linear-gradient(110deg,var(--mint-mist),var(--white) 70%);min-width:0}
 .profile-hero-top{display:flex;justify-content:space-between;align-items:center;gap:16px}.profile-hero-top h1{margin:0}
@@ -490,6 +490,7 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 .buy-week-quantity{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:24px;padding:18px 22px;border-radius:20px;background:radial-gradient(ellipse at left top,color-mix(in srgb,var(--mint) 24%,var(--hero)),transparent 65%),var(--hero);color:var(--on-fill)}
 .buy-week-quantity strong{color:var(--mint);font-size:12px}
 .buy-week-quantity p{margin-top:4px;font-size:15px}
+.buy-week-quantity .buy-week-total{font-size:13px;opacity:.8}
 .buy-week-stepper{display:flex;flex-shrink:0;align-items:center;gap:4px;padding:4px;border:1px solid color-mix(in srgb,var(--on-fill) 22%,transparent);border-radius:999px}
 .buy-week-stepper button{width:34px;height:34px;border:0;border-radius:50%;font:inherit;font-size:18px;background:color-mix(in srgb,var(--on-fill) 12%,transparent);color:inherit}
 .buy-week-stepper button:last-child{background:var(--mint);color:var(--hero)}

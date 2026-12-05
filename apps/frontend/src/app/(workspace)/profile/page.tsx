@@ -1,2 +1,6 @@
 import { ProfileDashboard } from '@/features/profile/profile-dashboard';
-export default function ProfilePage() { return <ProfileDashboard />; }
+
+export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ weeks?: string | string[] }> }) {
+  const { weeks } = await searchParams;
+  return <ProfileDashboard weeksPurchased={weeks === 'complete'} />;
+}

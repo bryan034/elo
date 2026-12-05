@@ -14,7 +14,7 @@ function NameLines({ name }: { name: string }) {
  return <>{words.slice(0, -1).join(' ')} <span>{words.at(-1)}</span></>;
 }
 
-export function ProfileDashboard({ openBuyWeek = false }: { openBuyWeek?: boolean }) {
+export function ProfileDashboard({ openBuyWeek = false, weeksPurchased = false }: { openBuyWeek?: boolean; weeksPurchased?: boolean }) {
   const { account, profile, token, developmentToolsEnabled } = useProfile();
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -37,6 +37,7 @@ export function ProfileDashboard({ openBuyWeek = false }: { openBuyWeek?: boolea
   </>;
   return <section className="page on profile-dashboard">
     {saved && <p className="success" role="status">Profile updated.</p>}
+    {weeksPurchased && <p className="notice" role="status">Payment received. Your extra weeks appear here once Stripe confirms it.</p>}
     <div className="profile-hero">
       <div className="profile-hero-identity">
         <div className="profile-hero-top"><h1 className="k">My profile</h1><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div>
