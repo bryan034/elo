@@ -516,7 +516,8 @@ def test_retry_after_inputs_changed_restarts_from_the_latest_inputs():
         old=store.load(OWNER)['last_operation']['checkpoint']['input_hash']
         sources.source['cv_version']+=1
         model.fail=False
-        client.post('/api/v1/assessments',headers=H,json=body)
+        fresh=client.post('/api/v1/assessments',headers=H,json=body).json()
+        assert fresh['operation']['id']!=body['mutation_id']
         current=finish(client)
         assert current['operation']['status']=='succeeded'
         assert current['result']['input_hash']!=old and current['result']['inputs']['cv_version']==2
