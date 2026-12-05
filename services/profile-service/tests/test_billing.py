@@ -205,6 +205,7 @@ def test_checkout_and_portal_use_only_the_verified_owners_customer_and_server_pr
     sent = next(fields for _, path, fields, _ in stripe.requests if path == '/v1/checkout/sessions')
     assert sent['customer'] == customer
     assert sent['mode'] == 'subscription' and sent['line_items[0][quantity]'] == '1'
+    assert sent['managed_payments[enabled]'] == 'false'
     assert sent['allowed_payment_method_types[0]'] == 'card'
     assert sent['line_items[0][price]'] == PRICE and sent['subscription_data[metadata][elo_premium_price_id]'] == PRICE
     assert sent['subscription_data[metadata][elo_account_id]'] == account
@@ -411,6 +412,7 @@ def test_week_checkout_sells_the_configured_one_time_price_to_free_accounts(bill
     fields, key = sent[0]
     customer = accounts.find_one({'id': account})['billing']['customer_id']
     assert fields['mode'] == 'payment' and fields['customer'] == customer
+    assert fields['managed_payments[enabled]'] == 'false'
     assert fields['allowed_payment_method_types[0]'] == 'card'
     assert fields['line_items[0][price]'] == WEEK_PRICE and fields['line_items[0][quantity]'] == '3'
     for prefix in ('metadata', 'payment_intent_data[metadata]'):
