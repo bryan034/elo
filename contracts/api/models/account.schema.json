@@ -50,6 +50,11 @@
       ],
       "title": "Provider",
       "type": "string"
+    },
+    "week_tokens": {
+      "default": 0,
+      "title": "Week Tokens",
+      "type": "integer"
     }
   },
   "required": [

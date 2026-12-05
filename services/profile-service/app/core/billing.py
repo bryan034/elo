@@ -11,6 +11,7 @@ class StripeSettings:
     price_id: str
     app_origin: str
     livemode: bool
+    week_price_id: str | None = None
 
     @property
     def return_url(self) -> str:
@@ -21,6 +22,9 @@ def stripe_settings(environment: str) -> StripeSettings | None:
     key, webhook, price, origin = (os.getenv(name, '').strip() for name in (
         'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PREMIUM_PRICE_ID', 'STRIPE_APP_ORIGIN',
     ))
+    week_price = os.getenv('STRIPE_WEEK_PRICE_ID', '').strip()
+    if week_price and not re.fullmatch(r'price_[A-Za-z0-9]+', week_price):
+        raise RuntimeError('STRIPE_WEEK_PRICE_ID must be a Stripe Price ID.')
     if not any((key, webhook, price, origin)):
         return None
     if not all((key, webhook, price, origin)):
@@ -40,4 +44,4 @@ def stripe_settings(environment: str) -> StripeSettings | None:
         valid = False
     if not valid:
         raise RuntimeError('STRIPE_APP_ORIGIN must be an HTTPS origin or a loopback HTTP origin for local test billing.')
-    return StripeSettings(key, webhook, price, origin.rstrip('/'), livemode)
+    return StripeSettings(key, webhook, price, origin.rstrip('/'), livemode, week_price or None)

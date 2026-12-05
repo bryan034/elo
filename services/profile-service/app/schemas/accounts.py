@@ -43,6 +43,7 @@ class AccountView(BaseModel):
     provider: Literal['google', 'local_test', 'email']
     expires_at: datetime
     account_type: AccountType = 'free'
+    week_tokens: int = 0
     cv_review_scope: Literal['item'] = 'item'
     cv_review_policy_version: Literal[1] = 1
 

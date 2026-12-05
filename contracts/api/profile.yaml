@@ -1207,6 +1207,67 @@
         ]
       }
     },
+    "/api/v1/profile/billing/weeks": {
+      "post": {
+        "tags": [
+          "Premium billing"
+        ],
+        "summary": "Billing Weeks",
+        "operationId": "billing_weeks_api_v1_profile_billing_weeks_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeekPurchase"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "429": {
+            "description": "Too many billing requests. Wait before retrying."
+          },
+          "503": {
+            "description": "Stripe billing, the extra week price or account storage is unavailable."
+          },
+          "409": {
+            "description": "Premium accounts already include every roadmap week."
+          },
+          "413": {
+            "description": "Billing request exceeds 4 KiB."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/profile/billing/portal": {
       "post": {
         "tags": [
@@ -1304,6 +1365,61 @@
             }
           }
         }
+      }
+    },
+    "/internal/v1/profile/week-tokens/spend": {
+      "post": {
+        "tags": [
+          "Internal week tokens"
+        ],
+        "summary": "Spend Week Token",
+        "operationId": "spend_week_token_internal_v1_profile_week_tokens_spend_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeekTokenSpend"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeekTokenReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "409": {
+            "description": "No extra weeks are available."
+          },
+          "503": {
+            "description": "Account storage is unavailable."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/profile/capabilities": {
@@ -1693,6 +1809,11 @@
             "title": "Account Type",
             "default": "free"
           },
+          "week_tokens": {
+            "type": "integer",
+            "title": "Week Tokens",
+            "default": 0
+          },
           "cv_review_scope": {
             "type": "string",
             "const": "item",
@@ -1951,6 +2072,20 @@
           "can_manage": {
             "type": "boolean",
             "title": "Can Manage"
+          },
+          "week_tokens": {
+            "type": "integer",
+            "title": "Week Tokens"
+          },
+          "week_price": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekPrice"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1958,7 +2093,9 @@
           "enabled",
           "account_type",
           "subscription_state",
-          "can_manage"
+          "can_manage",
+          "week_tokens",
+          "week_price"
         ],
         "title": "BillingView"
       },
@@ -4173,6 +4310,76 @@
           "code"
         ],
         "title": "Verify"
+      },
+      "WeekPrice": {
+        "properties": {
+          "unit_amount": {
+            "type": "integer",
+            "title": "Unit Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_amount",
+          "currency"
+        ],
+        "title": "WeekPrice"
+      },
+      "WeekPurchase": {
+        "properties": {
+          "quantity": {
+            "type": "integer",
+            "maximum": 24.0,
+            "minimum": 1.0,
+            "title": "Quantity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "quantity"
+        ],
+        "title": "WeekPurchase"
+      },
+      "WeekTokenReceipt": {
+        "properties": {
+          "spent": {
+            "type": "boolean",
+            "const": true,
+            "title": "Spent"
+          },
+          "week_tokens": {
+            "type": "integer",
+            "title": "Week Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "spent",
+          "week_tokens"
+        ],
+        "title": "WeekTokenReceipt"
+      },
+      "WeekTokenSpend": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9:_-]+$",
+            "title": "Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "title": "WeekTokenSpend"
       }
     },
     "securitySchemes": {
