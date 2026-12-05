@@ -94,6 +94,10 @@ Private research links and retry receipts bind the goal revision and public cont
 
 Saved-goal Q&A uses backend topic routing and allowlisted projected facts. Explicit further-research requests may start scoped public retrieval. Private CV evidence and personal chat are excluded from shared research. Unknown information stays unknown; no assessment computation or roadmap is generated.
 
+## Pip helper
+
+- `POST /api/v1/career/pip/route` — Takes one trimmed `message` (1–1,000 characters) from the workspace Pip chat and returns a one- or two-sentence `reply` and a `destination` (`kind` `chat` or `page`, `target`, `href`, `label`). One small `pip_route` model call in Pip's voice picks a `target` from a fixed enum; `href` and `label` always come from the server whitelist in `app/schemas/pip.py`, never from the model. If the model is disabled, fails, takes over 15 seconds or returns an invalid target, a keyword fallback chooses; with no match, `destination` is null and the reply asks the user to pick an option. Nothing is stored and no Free-plan allowance is used.
+
 ## Access and setup
 
 Every endpoint requires a verified account and completed canonical onboarding. Owner checks and no-store responses apply to private data. Services use authenticated APIs rather than foreign MongoDB collections. Environment files remain private and must be configured by the user; agents use synthetic settings. See [application setup](../../docs/setup.md), [OpenAPI](../../contracts/api/career.yaml) and [tests](tests/README.md).

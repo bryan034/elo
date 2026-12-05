@@ -11,7 +11,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
 from elo_shared.runtime import application, authenticated, Problem, begin, run_operation, stamp, digest
-from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
+from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence
@@ -23,6 +23,7 @@ from app.freshness import automatic_evaluation, evaluation_status, skill_refresh
 from app.dev_sample import respond as sample_answers
 from app.closing import assessment_hash, career_prep, close_gaps, plan_gaps
 from app.closing_store import closing_store
+from app.comparison_snapshots import comparison_snapshots
 
 AUTO_EVALUATION_DELAY=3.0
 SKILL_REFRESH_SECONDS=180
@@ -76,7 +77,7 @@ def evaluation_changed():
 
 def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model)
-    app.state.chats=chats;app.state.practice=practice;app.state.closing=None
+    app.state.chats=chats;app.state.practice=practice;app.state.closing=None;app.state.snapshots=None
     app.state.auto_delay=AUTO_EVALUATION_DELAY;app.state.pending_poll=PENDING_POLL_SECONDS;app.state.pending_wait=PENDING_WAIT_SECONDS
     shared_lifespan=app.router.lifespan_context
     @asynccontextmanager
@@ -97,6 +98,17 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     def saved_closing():
         if app.state.closing is None:app.state.closing=closing_store(app.state.store)
         return app.state.closing
+    def saved_snapshots():
+        if app.state.snapshots is None:app.state.snapshots=comparison_snapshots(app.state.store)
+        return app.state.snapshots
+    async def remember(owner,snapshot):
+        """Best-effort save of the inputs a live read captured, for the fast snapshot read."""
+        try:await thread(saved_snapshots().save,owner,snapshot)
+        except Exception as error:
+            logging.getLogger('uvicorn.error').warning('Saving the comparison snapshot failed (%s)',type(error).__name__)
+    async def load_and_remember(owner,snapshot):
+        row,_=await asyncio.gather(thread(app.state.store.load,owner),remember(owner,snapshot))
+        return row
     async def practice_points(owner):
         return earned(await thread(saved_practice().read,owner))
     async def worker(row,account):
@@ -287,18 +299,34 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         schedule_evaluation(account['id'],account['token'],app.state.auto_delay)
         return {'status':'scheduled'}
 
-    @app.get('/api/v1/assessments/context',response_model=Context)
-    async def context(account=Depends(authenticated)):
-        """What an evaluation would read, and which setup step is still open. Never starts one."""
-        snapshot=await capture(app.state.upstream,account)
-        row=await thread(app.state.store.load,account['id'])
+    async def context_view(owner,snapshot,row):
         evaluation=evaluation_status(row,snapshot)
         view={k:snapshot.get(k) for k in ('ready','issues','goal','cv','input_hash','planning_hash','inputs','research_coverage','evidence','cv_reviewed','research_pending')} | {'model_available':app.state.model.configured,'evaluation':evaluation}
         if not snapshot['ready']:return view
         view['legacy_input_hash']=legacy_input_hash(snapshot['inputs'])
-        saved=await thread(saved_practice().read,account['id'])
+        saved=await thread(saved_practice().read,owner)
         return {**view,'practice_digest':saved['digest'],
             'skill_levels':skill_levels(snapshot,row['result'] if evaluation['freshness']=='current' else None,saved)}
+
+    async def current_view(owner,row,snapshot,decision,starting,unavailable=False):
+        result=practised_result(row.get('result'),await practice_points(owner));evaluation=evaluation_status(row,snapshot,unavailable)
+        operation=evaluation_operation(row)
+        tasks=operation['tasks'] if row.get('pending') else []
+        if not tasks and (starting or decision=='research_pending'):
+            tasks=evaluation_tasks()
+            tasks[0].update(status='running',detail='Waiting for your Career Goal research' if decision=='research_pending' else None)
+        if not tasks and operation:tasks=operation['tasks']
+        return {'version':row['version'],'operation':operation,'tasks':tasks,'result':result,'evaluation':evaluation,
+            'stale':bool(result and evaluation['freshness']!='current'),'ready':snapshot['ready'],'issues':snapshot['issues'],
+            'updating':bool(row.get('pending')) or starting,'blocked_by':None if decision=='start' else decision,
+            'skill_refreshing':skill_refreshing(row)}
+
+    @app.get('/api/v1/assessments/context',response_model=Context)
+    async def context(account=Depends(authenticated)):
+        """What an evaluation would read, and which setup step is still open. Never starts one."""
+        snapshot=await capture(app.state.upstream,account)
+        row=await load_and_remember(account['id'],snapshot)
+        return await context_view(account['id'],snapshot,row)
 
     @app.get('/api/v1/assessments/current',response_model=Current)
     async def current(account=Depends(authenticated)):
@@ -310,21 +338,25 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         except Problem as error:
             if error.status in (401,403):raise
             unavailable=True;snapshot={'ready':False,'issues':[]}
-        row=await thread(app.state.store.load,account['id'])
+        row=await (thread(app.state.store.load,account['id']) if unavailable else load_and_remember(account['id'],snapshot))
         if row.get('pending') and not unavailable:launch_evaluation(account['id'],account['token'])
         decision='sources_unavailable' if unavailable else automatic_evaluation(row,snapshot,app.state.model.configured)
         starting=decision=='start' and schedule_evaluation(account['id'],account['token'],0)
-        result=practised_result(row.get('result'),await practice_points(account['id']));evaluation=evaluation_status(row,snapshot,unavailable)
-        operation=evaluation_operation(row)
-        tasks=operation['tasks'] if row.get('pending') else []
-        if not tasks and (starting or decision=='research_pending'):
-            tasks=evaluation_tasks()
-            tasks[0].update(status='running',detail='Waiting for your Career Goal research' if decision=='research_pending' else None)
-        if not tasks and operation:tasks=operation['tasks']
-        return {'version':row['version'],'operation':operation,'tasks':tasks,'result':result,'evaluation':evaluation,
-            'stale':bool(result and evaluation['freshness']!='current'),'ready':snapshot['ready'],'issues':snapshot['issues'],
-            'updating':bool(row.get('pending')) or starting,'blocked_by':None if decision=='start' else decision,
-            'skill_refreshing':skill_refreshing(row)}
+        return await current_view(account['id'],row,snapshot,decision,starting,unavailable)
+
+    @app.get('/api/v1/assessments/snapshot',response_model=ComparisonSnapshot)
+    async def saved_comparison(account=Depends(authenticated)):
+        """The Current and Context views rebuilt from the inputs the owner's last live read captured and the live saved
+        evaluation, without reading other services. For choosing the first screen only: never starts or resumes an
+        evaluation, and never a basis for writes. All fields are null before any live read was saved."""
+        owner=account['id']
+        saved=await thread(saved_snapshots().read,owner)
+        if not saved:return {'current':None,'context':None,'saved_at':None}
+        captured=saved['captured']
+        row=await thread(app.state.store.load,owner)
+        decision=automatic_evaluation(row,captured,app.state.model.configured)
+        return {'current':await current_view(owner,row,captured,decision,decision=='start'),
+            'context':await context_view(owner,captured,row),'saved_at':saved['saved_at']}
 
     @app.get('/api/v1/assessments/dashboard-source',response_model=DashboardSource)
     async def dashboard_source(account=Depends(authenticated)):

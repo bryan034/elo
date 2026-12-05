@@ -2112,6 +2112,52 @@
         }
       }
     },
+    "/api/v1/career/pip/route": {
+      "post": {
+        "tags": [
+          "Pip helper"
+        ],
+        "summary": "Route",
+        "operationId": "route_api_v1_career_pip_route_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipRouteCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipRouteView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/career/imports/url": {
       "post": {
         "tags": [
@@ -6188,6 +6234,102 @@
           "interview_story"
         ],
         "title": "OpportunityView"
+      },
+      "PipDestination": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chat",
+              "page"
+            ],
+            "title": "Kind"
+          },
+          "target": {
+            "$ref": "#/components/schemas/PipTarget"
+          },
+          "href": {
+            "type": "string",
+            "title": "Href"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "target",
+          "href",
+          "label"
+        ],
+        "title": "PipDestination"
+      },
+      "PipRouteCommand": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "title": "PipRouteCommand"
+      },
+      "PipRouteView": {
+        "properties": {
+          "reply": {
+            "type": "string",
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Reply"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipDestination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reply",
+          "destination"
+        ],
+        "title": "PipRouteView"
+      },
+      "PipTarget": {
+        "type": "string",
+        "enum": [
+          "dashboard",
+          "career_goal",
+          "interview_preparation",
+          "about_the_role",
+          "skills_profile",
+          "roadmap",
+          "jobs",
+          "chats_socials",
+          "calendar",
+          "profile",
+          "settings",
+          "billing",
+          "career_goal_chat",
+          "career_discovery_chat",
+          "roadmap_adviser_chat"
+        ],
+        "title": "PipTarget"
       },
       "Preview": {
         "properties": {

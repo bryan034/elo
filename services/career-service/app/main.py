@@ -40,6 +40,7 @@ from app.api.v1.workspace import router as workspace_router
 from app.repositories.reviews import ReviewStore
 from app.workflows.discovery import DiscoveryEngine
 from app.api.v1.discovery import router as discovery_router
+from app.api.v1.pip import router as pip_router
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from app.domain.preview import run_preview
@@ -156,6 +157,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
     app.include_router(workspace_router)
     app.include_router(cv_confirmation_router)
     app.include_router(goals_router)
+    app.include_router(pip_router)
 
     @app.exception_handler(ValidationError)
     async def model_error(request, error):

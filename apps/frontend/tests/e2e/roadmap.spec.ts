@@ -110,13 +110,13 @@ test('opens the mobile Roadmap side chat from Pip and shows his portrait beside 
 
  const workspacePip = page.getByRole('button', { name: 'Open Pip' });
  await workspacePip.click();
- const pipPanel = page.getByRole('region', { name: 'Chat with Pip' });
- await pipPanel.getByRole('link', { name: 'Plan your roadmap' }).click();
+ const pipPanel = page.getByRole('region', { name: 'Ask Pip for help' });
+ await pipPanel.getByRole('button', { name: 'Plan my roadmap' }).click();
  await expect(chat.getByRole('textbox')).toBeFocused();
  await page.keyboard.press('Escape');
  await expect(page).toHaveURL(/\/roadmap$/);
  await workspacePip.click();
- await pipPanel.getByRole('link', { name: 'Plan your roadmap' }).click();
+ await pipPanel.getByRole('button', { name: 'Plan my roadmap' }).click();
  await expect(chat.getByRole('textbox')).toBeFocused();
 });
 
@@ -126,7 +126,7 @@ test('moves and resizes the full-body Pip launcher and remembers it after reload
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: workspace() }));
  await page.goto('/roadmap');
  const pip = page.getByRole('button', { name: 'Open Pip' });
- const panel = page.getByRole('region', { name: 'Chat with Pip' });
+ const panel = page.getByRole('region', { name: 'Ask Pip for help' });
  await expect(pip.locator('img')).toHaveAttribute('src', '/brand/pip-the-sprout.svg?pose=idle#idle');
  await pip.hover();
  await expect(pip.locator('img')).toHaveAttribute('src', '/brand/pip-the-sprout.svg?pose=wave#wave');
@@ -146,6 +146,8 @@ test('moves and resizes the full-body Pip launcher and remembers it after reload
  expect(moved.y).toBeCloseTo(start.y - 210, 0);
  await pip.click();
  await panel.getByLabel('Mascot size').selectOption('large');
+ await page.keyboard.press('Escape');
+ await expect(panel).toBeHidden();
  await expect(pip).toHaveCSS('width', '152px');
  await page.reload();
  await expect(pip).toHaveCSS('width', '152px');
