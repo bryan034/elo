@@ -7,7 +7,13 @@ class StripeBilling {
     +String subscription_state
     +Integer revision
     +CheckoutAttempt checkout?
-    +String[] week_checkouts? [pending payment sessions, latest 20]
+    +PendingWeekCheckout[] week_checkouts? [up to 20 pending payment sessions]
+}
+
+class PendingWeekCheckout {
+    +String session_id
+    +String price_id
+    +Integer quantity
 }
 
 class WeekTokens {
@@ -24,6 +30,7 @@ class CheckoutAttempt {
 }
 
 StripeBilling *-- CheckoutAttempt
+StripeBilling *-- PendingWeekCheckout
 
 class CvSkill {
     +SkillLevelInfo skill_level?

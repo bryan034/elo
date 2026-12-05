@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from stripe import RequestsClient, SignatureVerificationError, StripeClient, StripeError
 
 from app.core.billing import StripeSettings
-from app.domain.billing import MAX_WEEK_QUANTITY, CheckoutAttempt, SubscriptionState, WeekCheckout
+from app.domain.billing import CheckoutAttempt, PendingWeekCheckout, SubscriptionState, WeekCheckout
 from app.schemas.billing import WeekPrice
 
 ACCOUNT_METADATA = 'elo_account_id'
@@ -98,23 +98,24 @@ class StripeBilling:
         }, options={'idempotency_key': f'elo-checkout-{attempt.key}'})
         return session.id, hosted_url(session.url, 'checkout.stripe.com')
 
-    def create_week_checkout(self, customer: str, account_id: str, quantity: int, key: str) -> tuple[str, str]:
+    def create_week_checkout(self, customer: str, account_id: str, price_id: str, quantity: int,
+                             key: str) -> tuple[PendingWeekCheckout, str]:
         metadata = {ACCOUNT_METADATA: account_id, PURCHASE_METADATA: WEEK_PURCHASE}
         session = self.client.v1.checkout.sessions.create({
             'mode': 'payment',
             'customer': customer,
             'allowed_payment_method_types': ['card'],
-            'line_items': [{'price': self.settings.week_price_id, 'quantity': quantity}],
+            'line_items': [{'price': price_id, 'quantity': quantity}],
             'metadata': metadata,
             'payment_intent_data': {'metadata': metadata},
             'success_url': self.settings.app_origin + '/profile?weeks=complete',
             'cancel_url': self.settings.app_origin + '/profile/buy-week',
         }, options={'idempotency_key': f'elo-weeks-{key}'})
-        return session.id, hosted_url(session.url, 'checkout.stripe.com')
+        return PendingWeekCheckout(session.id, price_id, quantity), hosted_url(session.url, 'checkout.stripe.com')
 
-    def week_checkout(self, session_id: str, customer: str, account_id: str) -> WeekCheckout:
+    def week_checkout(self, checkout: PendingWeekCheckout, customer: str, account_id: str) -> WeekCheckout:
         session = self.client.v1.checkout.sessions.retrieve(
-            session_id, {'expand': ['line_items', 'payment_intent']}).to_dict()
+            checkout.session_id, {'expand': ['line_items', 'payment_intent']}).to_dict()
         if session.get('status') == 'expired':
             return WeekCheckout(settled=True)
         if session.get('status') != 'complete':
@@ -124,13 +125,13 @@ class StripeBilling:
             processing = isinstance(intent, dict) and intent.get('status') == 'processing'
             return WeekCheckout(settled=not processing)
         items = (session.get('line_items') or {}).get('data') or []
-        quantity = items[0].get('quantity') if len(items) == 1 else None
-        valid = (session.get('id') == session_id and session.get('mode') == 'payment'
+        valid = (session.get('id') == checkout.session_id and session.get('mode') == 'payment'
                  and session.get('customer') == customer
                  and (session.get('metadata') or {}).get(ACCOUNT_METADATA) == account_id
-                 and len(items) == 1 and (items[0].get('price') or {}).get('id') == self.settings.week_price_id
-                 and isinstance(quantity, int) and 1 <= quantity <= MAX_WEEK_QUANTITY)
-        return WeekCheckout(settled=True, quantity=quantity if valid else 0)
+                 and (session.get('metadata') or {}).get(PURCHASE_METADATA) == WEEK_PURCHASE
+                 and len(items) == 1 and (items[0].get('price') or {}).get('id') == checkout.price_id
+                 and items[0].get('quantity') == checkout.quantity)
+        return WeekCheckout(settled=True, quantity=checkout.quantity if valid else 0)
 
     def open_checkout(self, session_id: str) -> str | None:
         session = self.client.v1.checkout.sessions.retrieve(session_id)

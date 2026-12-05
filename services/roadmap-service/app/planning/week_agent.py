@@ -20,7 +20,7 @@ from app.planning.preferences import learner_preferences
 from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
 from app.planning.tasks import ensure_tasks
 from app.planning.weeks import (MAX_WEEK_BYTES, accept_week, arrange, bounded_size, build_carryover, carry_limit, check_basis, check_week,
-    WEEK_ALLOWANCE_USED, check_week_allowance, day_of, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, remaining_scope, revision_basis, routine_occurrences,
+    WEEK_ALLOWANCE_USED, day_of, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, remaining_scope, revision_basis, routine_occurrences,
     task_record, unfinished, week_basis, week_block, week_interval)
 from app.schemas.weeks import WeekDraft, WeekHandoff
 
@@ -123,7 +123,6 @@ async def plan_week(app,row,account,read_context,*,mode):
     check_basis(state,source,outline)
     active=state['active'];body=row['pending']['body']
     week=day_of(body['week_start']);revise=mode=='revise';feedback=body.get('feedback')
-    check_week_allowance(account,state,outline,week,now)
     block=week_block(state,week)
     if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
     if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
@@ -199,7 +198,6 @@ async def plan_week(app,row,account,read_context,*,mode):
         'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v4'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
-    check_week_allowance(latest,state,outline,week,published_at)
     if limited_week(latest,outline,week):
         if free_week_available(state,published_at):state['extra_week_month']=singapore_month(published_at)
         else:await spend_week_token(app,latest['token'],candidate['id'])

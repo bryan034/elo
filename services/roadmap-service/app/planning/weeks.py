@@ -538,7 +538,10 @@ def register_week_routes(app,context,mutate,worker):
         responses={429:{'model':ErrorView,'description':'The free calendar-month week allowance is unavailable.'}})
     async def generate(body:GenerateWeek,request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
-        repeated=any(r['id']==str(body.mutation_id) for r in row['receipts']) or (row.get('pending') or {}).get('id')==str(body.mutation_id)
+        key=str(body.mutation_id)
+        failed=row.get('last_operation') or {}
+        retry=failed.get('id')==key and failed.get('kind')=='week_generate' and failed.get('status')=='failed'
+        repeated=retry or any(r['id']==key for r in row['receipts']) or (row.get('pending') or {}).get('id')==key
         if not repeated:
             outline=state.get('outline_active');source=await context(account,plan=outline)
             check_basis(state,source,outline)

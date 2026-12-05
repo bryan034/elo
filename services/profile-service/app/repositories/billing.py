@@ -2,9 +2,10 @@ from dataclasses import asdict
 
 from pymongo import ReturnDocument
 
-from app.domain.billing import CheckoutAttempt, SubscriptionState, week_token_balance
+from app.domain.billing import (
+    MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, SubscriptionState, week_token_balance,
+)
 
-MAX_PENDING_WEEK_CHECKOUTS = 20
 MAX_WEEK_RECEIPTS = 200
 
 
@@ -59,17 +60,18 @@ class BillingRepository:
             {'$set': {'billing.checkout.session_id': session_id}},
         ).matched_count == 1
 
-    def add_week_checkout(self, account_id: str, customer: str, session_id: str) -> bool:
+    def add_week_checkout(self, account_id: str, customer: str, checkout: PendingWeekCheckout) -> bool:
         return self.accounts.update_one(
-            {'id': account_id, 'email_verified': True, 'billing.customer_id': customer},
-            {'$push': {'billing.week_checkouts': {'$each': [session_id], '$slice': -MAX_PENDING_WEEK_CHECKOUTS}}},
+            {'id': account_id, 'email_verified': True, 'billing.customer_id': customer,
+             f'billing.week_checkouts.{MAX_PENDING_WEEK_CHECKOUTS - 1}': {'$exists': False}},
+            {'$push': {'billing.week_checkouts': asdict(checkout)}},
         ).matched_count == 1
 
     def settle_week_checkout(self, account_id: str, session_id: str, quantity: int) -> bool:
-        update = {'$pull': {'billing.week_checkouts': session_id}}
+        update = {'$pull': {'billing.week_checkouts': {'session_id': session_id}}}
         if quantity:
             update['$inc'] = {'week_tokens.balance': quantity}
-        return self.accounts.update_one({'id': account_id, 'billing.week_checkouts': session_id},
+        return self.accounts.update_one({'id': account_id, 'billing.week_checkouts.session_id': session_id},
                                         update).modified_count == 1
 
 

@@ -47,14 +47,15 @@ Price gives 503.
 
 `POST /billing/weeks` reuses the account's Stripe Customer and creates a
 `payment` Checkout Session with the week Price, the requested quantity and the
-account UUID in session and payment metadata. Profile appends the session ID to
-`accounts.billing.week_checkouts` (latest 20) before returning its link.
+account UUID in session and payment metadata. Profile stores the session ID,
+price ID, and quantity in `accounts.billing.week_checkouts` before returning the
+link. When 20 checkouts are pending, new checkouts wait until a slot clears.
 
 Signed `checkout.session.completed` and
 `checkout.session.async_payment_succeeded` events for payment sessions, and every
 authenticated read of the billing view, settle pending week checkouts. Profile
 retrieves the session from Stripe and credits only a paid payment session for the
-account's customer and UUID with exactly one week-Price line of 1–24. One atomic
+account's customer and UUID with the original price and quantity. One atomic
 update removes the pending ID and adds the quantity to
 `accounts.week_tokens.balance`, so replays and concurrent reads credit once.
 Expired sessions, and completed sessions that are unpaid with no processing

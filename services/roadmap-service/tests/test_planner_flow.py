@@ -20,7 +20,7 @@ PREFIX='/api/v1/roadmaps/planner'
 class Sources:
     def __init__(self,account_type='premium'):
         self.owner=OWNER;self.hash='hash1';self.ready=True;self.result=assessment();self.writes=[];self.reads=[];self.periods=[];self.account_type=account_type
-        self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_conflict=False
+        self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_conflict=False;self.lose_spend_response=False
     def closing(self):
         """The next scripted reply about the closing plans, else the current plans ready for the current Evaluation."""
         return self.plan_replies.pop(0) if self.plan_replies else roadmap_assessment(self.plans,self.result)
@@ -39,8 +39,13 @@ class Sources:
     async def write(self,service,path,token,body):
         self.writes.append(path)
         if path==WEEK_TOKEN_SPEND:
-            if self.spend_conflict:raise Problem('The selected inputs changed or are unavailable. Review them and retry.',409,'inputs_changed')
-            self.spends.append(body['key']);self.week_tokens-=1
+            key=body['key']
+            if key not in self.spends:
+                if self.spend_conflict or not self.week_tokens:raise Problem('No extra weeks are available.',409)
+                self.spends.append(key);self.week_tokens-=1
+                if self.lose_spend_response:
+                    self.lose_spend_response=False
+                    raise Problem('Profile is unavailable.',503)
             return {'spent':True,'week_tokens':self.week_tokens}
         if path==ROADMAP_ASSESSMENT:
             self.plan_requests.append(body);return self.closing()
@@ -937,6 +942,23 @@ def test_a_bought_week_already_spent_elsewhere_fails_with_the_monthly_allowance(
         failed=finish(client)
         assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
         assert failed['planner']['week_candidate'] is None and sources.spends==[] and WEEK_TOKEN_SPEND in sources.writes
+
+def test_retry_after_losing_the_spend_response_can_publish_with_zero_tokens():
+    sources=Sources('free')
+    client,clock=free_extra_week(sources)
+    with client:
+        extra=plan_third_week(client,clock)
+        discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
+        sources.week_tokens=1;sources.lose_spend_response=True
+        body={'expected_version':discarded['version'],'mutation_id':str(uuid4()),'week_start':'2030-01-21'}
+        assert client.post(PREFIX+'/weeks/generate',headers=H,json=body).status_code==202
+        failed=finish(client)
+        assert failed['operation']['status']=='failed' and failed['planner']['week_candidate'] is None
+        assert sources.week_tokens==0
+        assert client.post(PREFIX+'/weeks/generate',headers=H,json=body).status_code==202
+        retried=finish(client)
+        assert retried['operation']['status']=='succeeded',retried['operation']
+        assert sources.spends==['roadmap-week:'+retried['planner']['week_candidate']['id']]
 
 @pytest.mark.parametrize('plan',['free','premium'])
 def test_starter_and_premium_weeks_never_spend_a_bought_week(plan):

@@ -420,11 +420,23 @@ def test_week_checkout_sells_the_configured_one_time_price_to_free_accounts(bill
     assert fields['cancel_url'] == ORIGIN + '/profile/buy-week'
     assert key and key != sent[1][1]
     pending = accounts.find_one({'id': account})['billing']['week_checkouts']
-    assert pending == [week_session(stripe, first)['id'], week_session(stripe, second)['id']]
-    accounts.update_one({'id': account}, {'$set': {'billing.week_checkouts': [f'cs_old_{n}' for n in range(20)]}})
+    assert pending == [{'session_id': week_session(stripe, url)['id'], 'price_id': WEEK_PRICE, 'quantity': quantity}
+                       for url, quantity in [(first, 3), (second, 24)]]
+
+
+def test_full_checkout_queue_preserves_existing_payable_sessions(billing):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    first = week_session(stripe, buy_weeks(client, headers, 3))
+    for _ in range(19):
+        buy_weeks(client, headers, 1)
+    response = client.post(BASE + '/billing/weeks', headers=headers, json={'quantity': 1})
+    assert response.status_code == 503 and len(stripe.checkouts) == 20
+    first.update(status='complete', payment_status='paid')
+    assert deliver_week(client, first).status_code == 200
+    assert week_tokens(client, headers) == 3
     buy_weeks(client, headers, 1)
-    pending = accounts.find_one({'id': account})['billing']['week_checkouts']
-    assert len(pending) == 20 and pending[0] == 'cs_old_1'
+    assert len(accounts.find_one({'id': account})['billing']['week_checkouts']) == 20
 
 
 def test_premium_accounts_cannot_buy_weeks(billing):
@@ -464,11 +476,11 @@ def test_paid_week_checkout_credits_exactly_once_across_webhooks_and_reconcile(b
     session = week_session(stripe, buy_weeks(client, headers, 3))
     assert deliver_week(client, session).status_code == 200
     assert week_tokens(client, headers) == 0
-    assert accounts.find_one({'id': account})['billing']['week_checkouts'] == [session['id']]
+    assert accounts.find_one({'id': account})['billing']['week_checkouts'][0]['session_id'] == session['id']
     session.update(status='complete', payment_status='paid')
     stripe.unavailable.add('/v1/checkout/sessions/')
     assert client.get(BASE + '/billing', headers=headers).json()['week_tokens'] == 0
-    assert accounts.find_one({'id': account})['billing']['week_checkouts'] == [session['id']]
+    assert accounts.find_one({'id': account})['billing']['week_checkouts'][0]['session_id'] == session['id']
     stripe.unavailable.clear()
     both_read = Barrier(2, timeout=5)
     stripe.after_retrieve = both_read.wait
@@ -489,6 +501,17 @@ def test_reconcile_credits_a_paid_checkout_without_a_webhook(billing):
     session.update(status='complete', payment_status='paid')
     assert client.get(BASE + '/billing', headers=headers).json()['week_tokens'] == 2
     assert client.get(BASE + '/billing', headers=headers).json()['week_tokens'] == 2
+
+
+def test_a_paid_checkout_uses_the_price_it_was_created_with(billing, monkeypatch):
+    client, stripe, _, mail = billing
+    headers, _ = register(client, mail)
+    session = week_session(stripe, buy_weeks(client, headers, 2))
+    session.update(status='complete', payment_status='paid')
+    monkeypatch.setenv('STRIPE_WEEK_PRICE_ID', 'price_replacement')
+    with TestClient(create_app(mailer=mail)) as configured:
+        assert deliver_week(configured, session).status_code == 200
+        assert week_tokens(configured, headers) == 2
 
 
 @pytest.mark.parametrize('change', [
@@ -519,7 +542,7 @@ def test_processing_week_payment_stays_pending(billing):
     session.update(status='complete', payment_intent={'id': 'pi_synthetic', 'object': 'payment_intent',
                                                       'status': 'processing'})
     assert client.get(BASE + '/billing', headers=headers).json()['week_tokens'] == 0
-    assert accounts.find_one({'id': account})['billing']['week_checkouts'] == [session['id']]
+    assert accounts.find_one({'id': account})['billing']['week_checkouts'][0]['session_id'] == session['id']
     session.update(payment_status='paid')
     assert deliver_week(client, session, 'checkout.session.async_payment_succeeded').status_code == 200
     assert week_tokens(client, headers) == 2

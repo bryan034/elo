@@ -77,4 +77,3 @@ async def stripe_webhook(request: Request, billing: Annotated[BillingService, De
     elif target:
         await run_in_threadpool(billing.sync, target.customer)
     return Done(ok=True)
-

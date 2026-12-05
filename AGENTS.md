@@ -16,7 +16,7 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 
 | Service (folder under `services/`) | API prefix | Database | Status | Owns |
 |---|---|---|---|---|
-| `profile-service` | `/api/v1/profile` | `elo_profile` | Live | Accounts, email/OTP, sessions, Stripe Premium access, onboarding, background, planning defaults, manual skill declarations |
+| `profile-service` | `/api/v1/profile` | `elo_profile` | Live | Accounts, email/OTP, sessions, Stripe Premium access and bought roadmap weeks, onboarding, background, planning defaults, manual skill declarations |
 | `cv-service` | `/api/v1/cv` | `elo_ingestion` | Live | Saved CVs/uploads (volume `cv_uploads`), extraction, clarification, private CV conversations, CV selection |
 | `career-service` | `/api/v1/career` | `elo_career` | Live | Canonical goal + chat, JD extraction, public research, discovery, Opportunity Intelligence, CV confirmation stamp |
 | `assessment-service` | `/api/v1/assessments` | `elo_assessment` | Live | Evaluation (immutable versioned skill-gap comparisons) and roadmap Assessment (closing plans) |
@@ -30,7 +30,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 
 - Profile → CV (validate matched source evidence); CV → Profile (session, declarations, confirmed additions), CV → Career (confirmed goal for clarification)
 - Career → Profile (session/onboarding), Career → CV (saved CV evidence)
-- Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (internal inputs-changed notice that starts the Evaluation server-side); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes); Dashboard → Profile/Roadmap/Assessment
+- Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (internal inputs-changed notice that starts the Evaluation server-side); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes and bought-week spends); Dashboard → Profile/Roadmap/Assessment
 - Jobs → Profile (session and declarations); recommended ranking also reads Career (current goal) and CV (selected skills)
 - Socials → Profile (session and onboarding), Career (current goal for expert recommendations)
 - Full table and rationale: [service boundaries](docs/architecture/service-boundaries.md). Private `/internal/v1` routes are never exposed by the gateway.

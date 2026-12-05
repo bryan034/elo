@@ -23,6 +23,14 @@ def effective_account_type(account: dict, livemode: bool | None) -> AccountType:
 
 
 MAX_WEEK_QUANTITY = 24
+MAX_PENDING_WEEK_CHECKOUTS = 20
+
+
+@dataclass(frozen=True)
+class PendingWeekCheckout:
+    session_id: str
+    price_id: str
+    quantity: int
 
 
 @dataclass(frozen=True)
