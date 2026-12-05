@@ -43,10 +43,16 @@ it('shows the skills overview once the evaluation is idle',async()=>{
  expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
 });
 
-it('shows the skills page without the Pip loading page while the first evaluation read is in flight',async()=>{
- page({...comparison('idle'),phase:'loading'} as Comparison);
- expect(await screen.findAllByText('SQL')).not.toHaveLength(0);
+it('shows one loading placeholder, not the Pip loading page or a partial profile, until the saved evaluation is read',async()=>{
+ const view=page({...comparison('idle'),phase:'loading'} as Comparison);
+ await waitFor(()=>expect(cvApi.skills).toHaveBeenCalled());
+ expect(screen.getByText('Loading your skills profile…')).toBeInTheDocument();
  expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
+ expect(screen.queryByText('SQL')).not.toBeInTheDocument();
+ view.rerender(<SkillsProfileSummary token="synthetic-token" title={<h1>Skills Profile</h1>} profile={profile} cv={cv} declarations={emptyDeclarations} comparison={comparison('idle')} error=""
+  upload={vi.fn()} review={vi.fn()} retry={vi.fn()} save={vi.fn()} saving={false} saveCv={vi.fn()} savingCv={false} pending={false}/>);
+ expect(await screen.findAllByText('SQL')).not.toHaveLength(0);
+ expect(screen.queryByText('Loading your skills profile…')).not.toBeInTheDocument();
 });
 
 const settled=(freshness:'current'|'outdated'|'missing',processing:'idle'|'failed',context:Record<string,unknown>={})=>({
@@ -79,7 +85,7 @@ it('offers to evaluate again when the evaluation failed',async()=>{
  const value=settled('outdated','failed');
  page(value);
  expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
- screen.getByRole('button',{name:'Evaluate again'}).click();
+ (await screen.findByRole('button',{name:'Evaluate again'})).click();
  expect(value.compare).toHaveBeenCalled();
 });
 
