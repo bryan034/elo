@@ -44,15 +44,12 @@ it('keeps plain skill tags for a task the service sends no points for', async ()
  expect(within(row()).queryByText(/when done/)).not.toBeInTheDocument();
 });
 
-it('shows the points in the task details and hides them while the skills have unsaved changes', async () => {
+it('shows the points beside Mark done in the task dialog, with the level they build on', async () => {
  serve(withSessions(session())); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Details for Build an expense tracker.' }));
- const details = screen.getByRole('group', { name: 'Edit task' });
- expect(within(details).getByText('When done')).toBeVisible();
- expect(within(details).getByText('Python +0.2')).toBeVisible();
- expect(within(details).getByText(/don’t change your skill levels\. Finishing the task does\./)).toBeVisible();
- fireEvent.click(within(details).getByRole('button', { name: 'Remove Git' }));
- expect(within(details).queryByText('Python +0.2')).not.toBeInTheDocument();
+ fireEvent.click(await screen.findByRole('button', { name: 'Build an expense tracker.' }));
+ const gains = within(screen.getByRole('dialog', { name: 'Build an expense tracker.' })).getByRole('group', { name: 'Finishing this adds' });
+ expect(gains).toHaveTextContent('Python +0.2');
+ expect(gains).toHaveTextContent('FastAPI +0.15');
 });
 
 it('shows the points in the month and week details and in the backlog', async () => {

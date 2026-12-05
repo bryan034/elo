@@ -340,7 +340,7 @@ Screens follow the "elo — Redesigned Screens" design canvas (sample content on
   the skill and adding it to the Roadmap, or setting your own level for a skill elo could not rate. The CV panel
   (CV selector, View details, Refine CV, counts and what elo read) sits beside the upload drop zone, followed by
   a filterable flat list of the experience behind the skills.
-- Roadmap (after generation): the header reads "N days until <target> · Week n of m"; "Add a task" opens a small task page (title, day, skill, time slot, duration) that saves through the existing tasks API; practice-note evidence appears as a mint "Add this to your Skills Profile?" banner with Not now / Add to Skills Profile.
+- Roadmap (after generation): the header reads "N days until <target> · Week n of m"; "Add a task" opens the task dialog (name, skills, steps, Done when, notes, and day, time and length in its top bar) that saves through the sessions API; practice-note evidence appears as a mint "Add this to your Skills Profile?" banner with Not now / Add to Skills Profile.
 - Roadmap sessions have a Word-like notes page with a toolbar (bold, italic, underline,
   heading, lists, checkbox, choice) that saves automatically; no file uploads.
 - Search Jobs: no search runs until Find jobs is pressed (not on load, and not when filters or sort change).

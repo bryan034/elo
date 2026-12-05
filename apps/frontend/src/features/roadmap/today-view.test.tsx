@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RoadmapPlanner } from './roadmap-planner';
-import type { PlannedRoadmap, Planner } from './types';
-import { config, planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
+import type { PlannedRoadmap, Planner, Session } from './types';
+import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ account: { id: 'owner' }, token: 'synthetic' }) }));
@@ -45,50 +45,109 @@ it('opens milestones from the address with Progress marked as the current tab', 
  expect(tab('Today')).not.toHaveAttribute('aria-current');
 });
 
-it('shows this week’s objective with its task, hour and done counts', async () => {
- show(roadmap(), { weeks: [objective, { ...objective, week_start: '2030-01-14', objective: 'Test edge cases' }] });
- const goal = await screen.findByRole('region', { name: 'This week’s goal' });
- expect(within(goal).getByText('Build an endpoint')).toBeVisible();
- expect(within(goal).queryByText('Test edge cases')).not.toBeInTheDocument();
- expect(goal).toHaveTextContent('Tasks1');
- expect(goal).toHaveTextContent('Hours1');
- expect(goal).toHaveTextContent('Done0');
- expect(within(goal).getByRole('progressbar', { name: 'Tasks done this week' })).toHaveAttribute('aria-valuenow', '0');
+const sessionOf = (fields: Partial<Session>): Session => ({ id: 's1', task_id: 't1', title: 'Write the handler.', instructions: 'Write it.', completion_criterion: 'The test passes.', date: '2030-01-09', start_time: '09:00', duration_minutes: 55, status: 'scheduled', missed: false, origin: 'generated', kind: 'study', milestone_key: 'm1', skills: [{ name: 'Python', canonical_skill_id: 'python', gap_id: 'python' }], ...fields });
+const day = [
+ sessionOf({ description: 'Build a small endpoint. 1. Read the routing guide. 2. Write the handler and its test.', materials: ['FastAPI tutorial https://fastapi.tiangolo.com/tutorial/', 'Python docs'], skill_gains: [{ name: 'Python', canonical_skill_id: 'python', gap_id: 'python', points: 0.2 }] }),
+ sessionOf({ id: 's2', task_id: 't2', title: 'Read the request docs.', start_time: '09:55', duration_minutes: 30, status: 'completed', completed_at: '2030-01-09T02:30:00Z' }),
+ sessionOf({ id: 's3', task_id: 't3', title: 'Note three questions.', start_time: null, duration_minutes: 20 }),
+ sessionOf({ id: 's4', task_id: 't4', title: 'Refactor the router.', start_time: '14:00', duration_minutes: 60 }),
+];
+const showDay = (sessions: Session[] = day, after?: (state: ReturnType<typeof workspace>) => ReturnType<typeof workspace>) => {
+ const plan = roadmap({ assignments: [] });
+ const state = workspace({ planner: planner({ active: plan, active_review: review(plan), active_sessions: sessions }) });
+ api.mockImplementation(async (path: string) => path === '/planner/runway' ? state.planner.runway : after && path === '/planner/tasks/status' ? after(state) : state);
+ render(<RoadmapPlanner />);
+};
+const calls = (path: string) => api.mock.calls.filter(call => call[0] === path);
+afterEach(() => vi.useRealTimers());
+
+it('shows the day’s progress, study time and blocks beside the list, with no captions, timeline or later days', async () => {
+ showDay();
+ const done = await screen.findByRole('region', { name: 'Done today' });
+ expect(done).toHaveTextContent('1 / 4 tasks');
+ expect(within(done).getByRole('progressbar', { name: 'Tasks done today' })).toHaveAttribute('aria-valuenow', '25');
+ const study = screen.getByRole('region', { name: 'Study today' });
+ expect(study).toHaveTextContent('2h 45m scheduled');
+ expect(within(study).getAllByRole('listitem').map(item => item.textContent)).toEqual(['9:00–10:251h 25m', '14:00–15:001h', 'Any time20m']);
+ expect(document.getElementById('row-s1')).toHaveTextContent('9:00–9:55');
+ expect(screen.queryByText(/A full ring means/)).not.toBeInTheDocument();
+ expect(screen.queryByText(/Ticking a task adds/)).not.toBeInTheDocument();
+ expect(screen.queryByRole('region', { name: 'Next 2 days' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('button', { name: /^Details for/ })).not.toBeInTheDocument();
+ expect(screen.queryByRole('region', { name: 'This week’s goal' })).not.toBeInTheDocument();
 });
 
-it('falls back to the current milestone when no week objective is set', async () => {
- show();
- const goal = await screen.findByRole('region', { name: 'This week’s goal' });
- expect(within(goal).getByText('Build a Python API')).toBeVisible();
+it('fills each day’s ring from twelve o’clock only once a task is done', async () => {
+ showDay();
+ const strip = await screen.findByRole('group', { name: 'Days this week' });
+ const today = within(strip).getByRole('button', { name: /^Wed 9 Jan, today: 1 of 4 tasks done/ });
+ const fill = today.querySelector('.rv-ring-fill')!;
+ expect(fill.getAttribute('transform')).toBe('rotate(-90 32 32)');
+ expect(Number(fill.getAttribute('stroke-dashoffset'))).toBeCloseTo(2 * Math.PI * 26 * 0.75, 0);
+ expect(within(strip).getByRole('button', { name: /^Thu 10 Jan/ }).querySelector('.rv-ring-fill')).toBeNull();
 });
 
-it('shows the next checkpoint with its date and a link to all milestones', async () => {
- const base = roadmap();
- show(roadmap({ milestones: [{ ...base.milestones[0], checkpoints: [{ key: 'runs', title: 'The API runs locally', date: '2030-01-12', reached_at: null }] }] }));
- const card = await screen.findByRole('region', { name: 'Next checkpoint' });
- expect(within(card).getByText('The API runs locally')).toBeVisible();
- expect(within(card).getByText('By Sat, 12 Jan 2030')).toBeVisible();
- fireEvent.click(within(card).getByRole('button', { name: 'All milestones' }));
- expect(screen.getByRole('region', { name: 'Your route to Backend developer' })).toBeVisible();
- expect(tab('Progress')).toHaveAttribute('aria-current', 'page');
+it('highlights the task running now and takes you to it from the rail, then shows what is up next', async () => {
+ vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2030-01-09T01:30:00Z'));
+ showDay();
+ const current = await screen.findByRole('region', { name: 'Current task' });
+ expect(current).toHaveClass('rv-current');
+ const row = document.getElementById('row-s1')!;
+ expect(row).toHaveClass('now');
+ expect(within(row).getByText('Now')).toBeVisible();
+ fireEvent.click(within(current).getByRole('button', { name: 'Write the handler. 9:00–9:55 · 25m left' }));
+ expect(within(row).getByRole('button', { name: 'Write the handler.' })).toHaveFocus();
+ expect(screen.getByRole('region', { name: 'Up next' })).toHaveTextContent('Refactor the router. 14:00–15:00 · 1h');
 });
 
-it('says one hour of room in the singular and hides the backlog button without missed sessions', async () => {
- show(roadmap({ config: config({ weekly_minutes: 120 }) }));
- const room = await screen.findByRole('region', { name: 'Room this week' });
- expect(room).toHaveTextContent('1 hour left of your 2-hour budget');
- expect(within(room).queryByRole('button', { name: 'Fill the gap with backlog' })).not.toBeInTheDocument();
+it('opens a task as a dialog with its steps, linked materials, skills and what finishing it adds', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ expect(within(dialog).getByRole('button', { name: 'Date: Wed, 9 Jan. Change date' })).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: 'Time: 9:00–9:55. Change time' })).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: 'Duration: 55m. Change duration' })).toBeVisible();
+ expect(within(dialog).getByText('Build a small endpoint.')).toBeVisible();
+ expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(expect.arrayContaining(['1Read the routing guide.', '2Write the handler and its test.']));
+ expect(within(dialog).getByRole('link', { name: 'fastapi.tiangolo.com/tutorial' })).toHaveAttribute('href', 'https://fastapi.tiangolo.com/tutorial/');
+ expect(within(dialog).getByText('Python docs')).toBeVisible();
+ expect(within(dialog).getByRole('group', { name: 'Finishing this adds' })).toHaveTextContent('Python +0.2');
+ expect(within(dialog).getByRole('textbox', { name: 'Notes for Write the handler.' })).toBeVisible();
+ expect(within(dialog).queryByRole('radiogroup')).not.toBeInTheDocument();
+ expect(within(dialog).queryByText(/smaller tasks/)).not.toBeInTheDocument();
+ fireEvent.keyDown(dialog, { key: 'Escape' });
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-it('says hours of room in the plural and offers to fill the gap from the backlog', async () => {
- show(withMissed());
- const room = await screen.findByRole('region', { name: 'Room this week' });
- expect(room).toHaveTextContent('3 hours left of your 5-hour budget');
- expect(within(room).getByRole('button', { name: 'Fill the gap with backlog' })).toBeVisible();
+it('marks a task done from the dialog, then saves confidence and difficulty out of 10', async () => {
+ showDay(day, state => ({ ...state, planner: { ...state.planner, active_sessions: day.map(item => item.id === 's1' ? { ...item, status: 'completed' as const } : item) } }));
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Mark done' }));
+ await waitFor(() => expect(calls('/planner/tasks/status')[0][2]).toMatchObject({ task_id: 't1', status: 'completed' }));
+ expect(await within(dialog).findByText('Nice work. How did it go?')).toBeVisible();
+ const confidence = within(dialog).getByRole('radiogroup', { name: 'How confident are you that you could do this again on your own?' });
+ expect(within(confidence).getAllByRole('radio')).toHaveLength(10);
+ fireEvent.click(within(confidence).getByRole('radio', { name: '7 out of 10' }));
+ const difficulty = within(dialog).getByRole('radiogroup', { name: 'How difficult was it?' });
+ fireEvent.click(within(difficulty).getByRole('radio', { name: '3 out of 10' }));
+ fireEvent.keyDown(within(difficulty).getByRole('radio', { name: '3 out of 10' }), { key: 'ArrowRight' });
+ expect(within(difficulty).getByRole('radio', { name: '4 out of 10' })).toHaveAttribute('aria-checked', 'true');
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Save ratings' }));
+ await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { confidence: 7, difficulty: 4 } }));
 });
 
-it('asks for a weekly budget when none is set', async () => {
- show(roadmap({ config: config({ weekly_minutes: null }) }));
- const room = await screen.findByRole('region', { name: 'Room this week' });
- expect(room).toHaveTextContent('Set a weekly study budget in Plan settings to see how much room is left.');
+it('changes the date, start and length from the dialog’s top bar', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Date:/ }));
+ fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '2030-01-10' } });
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Time:/ }));
+ fireEvent.change(within(dialog).getByLabelText('Start time'), { target: { value: '18:30' } });
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Duration:/ }));
+ fireEvent.click(within(dialog).getByRole('button', { name: '1h' }));
+ expect(within(dialog).getByRole('button', { name: 'Time: 18:30–19:30. Change time' })).toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+ await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { date: '2030-01-10', start_time: '18:30', duration_minutes: 60 } }));
 });

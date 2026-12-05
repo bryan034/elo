@@ -1,14 +1,11 @@
 "use client";
 import { useId, useState, type KeyboardEvent } from 'react';
-import { NotesEditor } from './notes-editor';
-import { clashWith, nextFree, shortLength, timeRange, toClock, toMinutes } from './roadmap-day';
-import { TaskGains } from './skill-gains';
-import { levelRange, originText, type TaskOrigin } from './closing-plans';
-import type { NewSession, NotesDocument, PlannerConfig, Session, SessionChanges } from './types';
+import { createPortal } from 'react-dom';
+import type { NewSession, NotesDocument, Session, SessionChanges } from './types';
 
-export type TaskDraft = { title: string; doneWhen: string; skills: string[]; time: string | null; minutes: number; notes: NotesDocument; confidence: number | null; difficulty: number | null };
+export type TaskDraft = { title: string; doneWhen: string; skills: string[]; date: string; time: string | null; minutes: number; steps: string[]; notes: NotesDocument; confidence: number | null; difficulty: number | null };
 export type SkillOption = { name: string; group: string };
-const DURATIONS = [15, 30, 45, 60, 90, 120, 150];
+export const DURATIONS = [15, 30, 45, 60, 90, 120, 150];
 const emptyNotes = (): NotesDocument => ({ blocks: [] });
 
 export function TaskGuide({ description, materials }: { description?: string | null; materials?: string[] }) {
@@ -18,8 +15,8 @@ export function TaskGuide({ description, materials }: { description?: string | n
  </>;
 }
 
-export const draftOf = (session: Session): TaskDraft => ({ title: session.title, doneWhen: session.completion_criterion, skills: session.skills.map(skill => skill.name), time: session.start_time, minutes: session.duration_minutes, notes: session.notes ?? emptyNotes(), confidence: session.confidence ?? null, difficulty: session.difficulty ?? null });
-export const blankDraft = (time: string | null): TaskDraft => ({ title: '', doneWhen: '', skills: [], time, minutes: 30, notes: emptyNotes(), confidence: null, difficulty: null });
+export const draftOf = (session: Session): TaskDraft => ({ title: session.title, doneWhen: session.completion_criterion, skills: session.skills.map(skill => skill.name), date: session.date, time: session.start_time, steps: [], minutes: session.duration_minutes, notes: session.notes ?? emptyNotes(), confidence: session.confidence ?? null, difficulty: session.difficulty ?? null });
+export const blankDraft = (date: string, time: string | null): TaskDraft => ({ title: '', doneWhen: '', skills: [], date, time, steps: [''], minutes: 30, notes: emptyNotes(), confidence: null, difficulty: null });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export const isDirty = (draft: TaskDraft, base: TaskDraft) => !same(draft, base);
 
@@ -27,7 +24,7 @@ export function changedParts(draft: TaskDraft, base: TaskDraft) {
  const parts: string[] = [];
  if (draft.title !== base.title) parts.push('the task name');
  if (draft.doneWhen !== base.doneWhen) parts.push('Done when');
- if (draft.time !== base.time || draft.minutes !== base.minutes) parts.push('the time');
+ if (draft.date !== base.date || draft.time !== base.time || draft.minutes !== base.minutes) parts.push('the time');
  if (!same(draft.skills, base.skills)) parts.push('the skills');
  if (!same(draft.notes, base.notes)) parts.push('your notes');
  if (draft.confidence !== base.confidence || draft.difficulty !== base.difficulty) parts.push('your ratings');
@@ -40,6 +37,7 @@ export function changesOf(draft: TaskDraft, base: TaskDraft, session: Session): 
  if (original && (title !== base.title || doneWhen !== base.doneWhen) && title === original.title && doneWhen === original.completion_criterion) changes.restore_original = true;
  else { if (title !== base.title) changes.title = title; if (doneWhen !== base.doneWhen && doneWhen) changes.completion_criterion = doneWhen; }
  if (!same(draft.skills, base.skills)) changes.skills = draft.skills;
+ if (draft.date !== base.date) changes.date = draft.date;
  if (draft.time !== base.time) changes.start_time = draft.time;
  if (draft.minutes !== base.minutes) changes.duration_minutes = draft.minutes;
  if (!same(draft.notes, base.notes)) changes.notes = draft.notes;
@@ -47,9 +45,26 @@ export function changesOf(draft: TaskDraft, base: TaskDraft, session: Session): 
  if (draft.difficulty !== base.difficulty) changes.difficulty = draft.difficulty;
  return changes;
 }
-export const newSessionOf = (draft: TaskDraft, date: string): NewSession => ({ title: draft.title.trim(), completion_criterion: draft.doneWhen.trim(), skills: draft.skills, date, start_time: draft.time, duration_minutes: draft.minutes, ...(draft.notes.blocks.length ? { notes: draft.notes } : {}) });
+export const newSessionOf = (draft: TaskDraft): NewSession => { const steps = draft.steps.map(step => step.trim()).filter(Boolean); return { title: draft.title.trim(), completion_criterion: draft.doneWhen.trim(), skills: draft.skills, date: draft.date, start_time: draft.time, duration_minutes: draft.minutes, ...(steps.length ? { steps } : {}), ...(draft.notes.blocks.length ? { notes: draft.notes } : {}) }; };
+export const titleWords = (title: string) => title.trim() ? title.trim().split(/\s+/u).length : 0;
+export const titleFits = (title: string) => titleWords(title) > 0 && titleWords(title) <= 11 && Array.from(title.trim()).length <= 160;
 
-function SkillPicker({ id, value, catalog, onChange }: { id: string; value: string[]; catalog: SkillOption[]; onChange: (skills: string[]) => void }) {
+/** Splits a task description into its lead-in and its numbered steps ("1. … 2. …", on one line or many). */
+export function parseSteps(description?: string | null) {
+ const text = description?.trim() ?? '';
+ const marks: { at: number; end: number }[] = [];
+ for (const match of text.matchAll(/(^|\s)(\d{1,2})[.)]\s+/g)) if (Number(match[2]) === marks.length + 1) marks.push({ at: match.index! + match[1].length, end: match.index! + match[0].length });
+ if (!marks.length) return { intro: text, steps: [] as string[] };
+ return { intro: text.slice(0, marks[0].at).trim(), steps: marks.map((mark, index) => text.slice(mark.end, marks[index + 1]?.at ?? text.length).trim()).filter(Boolean) };
+}
+
+/** A material's text with any https links in it made clickable. */
+export function MaterialText({ text }: { text: string }) {
+ const parts = text.split(/(https:\/\/[^\s)]+)/g);
+ return <>{parts.map((part, index) => index % 2 ? <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</a> : part)}</>;
+}
+
+export function SkillPicker({ id, value, catalog, onChange }: { id: string; value: string[]; catalog: SkillOption[]; onChange: (skills: string[]) => void }) {
  const [query, setQuery] = useState(''); const [open, setOpen] = useState(false); const [active, setActive] = useState(0);
  const needle = query.trim().toLowerCase();
  const options = catalog.filter(option => !value.some(name => name.toLowerCase() === option.name.toLowerCase()) && (!needle || option.name.toLowerCase().includes(needle))).slice(0, 8);
@@ -80,75 +95,34 @@ function SkillPicker({ id, value, catalog, onChange }: { id: string; value: stri
  </div>;
 }
 
-function Scale({ label, value, low, high, onChange }: { label: string; value: number | null; low: string; high: string; onChange: (value: number | null) => void }) {
+export function RatingScale({ label, value, low, high, onChange, disabled = false }: { label: string; value: number | null; low: string; high: string; onChange: (value: number | null) => void; disabled?: boolean }) {
  const id = useId();
- return <div role="radiogroup" aria-labelledby={id}>
-  <div className="rv-row-between" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}><h4 id={id}>{label}</h4><strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{value ? `${value} / 10` : 'Not rated'}</strong></div>
-  <div className="rv-scale">{Array.from({ length: 10 }, (_, index) => index + 1).map(step => <button key={step} type="button" role="radio" aria-checked={value === step} aria-label={`${step} out of 10`} onClick={() => onChange(value === step ? null : step)}>{step}</button>)}</div>
-  <div className="rv-ends"><span>1 · {low}</span><span>10 · {high}</span></div>
- </div>;
-}
-
-export function TaskForm({ mode, draft, base, session, origin = null, date, where, others, config, nowMinute, catalog, disabled, problem, onChange, onSubmit, onCancel, onEscape }: {
- mode: 'edit' | 'new'; draft: TaskDraft; base: TaskDraft; session?: Session; origin?: TaskOrigin | null; date: string; where: string; others: Session[]; config: PlannerConfig; nowMinute: number | null;
- catalog: SkillOption[]; disabled: boolean; problem?: string; onChange: (patch: Partial<TaskDraft>) => void; onSubmit: (allowOverlap: boolean) => void; onCancel: () => void; onEscape: () => void;
-}) {
- const id = useId();
- const free = nextFree(config, date, others, draft.minutes, nowMinute ?? 0);
- const [custom, setCustom] = useState(mode === 'edit' && !!draft.time);
- const clash = clashWith(others, draft.time, draft.minutes);
- const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
- const named = draft.title.trim().length > 0;
- const words = named ? draft.title.trim().split(/\s+/u).length : 0;
- const titleChanged = mode === 'new' || draft.title !== base.title;
- const titleValid = named && (!titleChanged || (words <= 11 && Array.from(draft.title.trim()).length <= 160));
- const dirty = isDirty(draft, base);
- const durations = DURATIONS.includes(draft.minutes) ? DURATIONS : [...DURATIONS, draft.minutes].sort((a, b) => a - b);
- const original = session?.original ?? null;
- const reworded = mode === 'edit' && session?.origin === 'generated' && !!original && (draft.title !== original.title || draft.doneWhen !== original.completion_criterion);
- const ready = titleValid && !tooLate && !disabled && (mode === 'new' || dirty);
- const status = !named ? (mode === 'new' ? 'Give the task a name to add it' : 'The task needs a name') : !titleValid ? 'Use at most 11 words and 160 characters' : mode === 'new' ? 'Ready to add' : dirty ? 'Unsaved changes' : 'No changes yet';
- const summary = `${draft.time ? `${draft.time}–${toClock(toMinutes(draft.time) + draft.minutes)}` : 'Anytime'} ${where} · ${shortLength(draft.minutes)} · ${draft.skills.length ? draft.skills.join(', ') : 'No specific skill'}`;
- const submit = () => { if (ready) onSubmit(!!clash); };
- return <div className={`rv-det${mode === 'new' ? ' new' : ''}`} role="group" aria-label={mode === 'new' ? 'New task' : 'Edit task'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onEscape(); } }}>
-  {mode === 'new' && <h3>New task <span className="rv-soft" style={{ fontWeight: 400, fontSize: 13, color: 'var(--slate)' }}>for {where.replace(/^on /, '')}</span></h3>}
-  {mode === 'edit' && origin && <div><span className="rv-flab">From</span><p className="rv-from">{originText(origin)}<span className="rv-from-levels">{levelRange(origin.plan)}</span></p></div>}
-  <div><label htmlFor={`${id}-title`} className="rv-flab">Task</label><input id={`${id}-title`} type="text" className="rv-input" maxLength={160} aria-describedby={`${id}-title-count`} autoFocus={mode === 'new'} placeholder="What will you do?" value={draft.title} onChange={event => onChange({ title: event.target.value })} onKeyDown={event => { if (event.key === 'Enter' && mode === 'new') { event.preventDefault(); submit(); } }} /><p id={`${id}-title-count`} className="rv-note">{words} of 11 words{!titleChanged && words > 11 ? ' · saved title; shorten it only if you change it' : ''}</p></div>
-  <div><label htmlFor={`${id}-done`} className="rv-flab">Done when</label><textarea id={`${id}-done`} className="rv-input" maxLength={4000} placeholder="How you’ll know it’s finished, e.g. the tests pass" value={draft.doneWhen} onChange={event => onChange({ doneWhen: event.target.value })} />
-   {reworded && <p className="rv-note" style={{ marginTop: 4, fontSize: 12 }}>You’ve changed Pip’s wording for this task. <button type="button" className="rv-link" style={{ fontSize: 12 }} onClick={() => onChange({ title: original!.title, doneWhen: original!.completion_criterion })}>Restore Pip’s version</button></p>}</div>
-  <SkillPicker id={`${id}-skill`} value={draft.skills} catalog={catalog} onChange={skills => onChange({ skills })} />
-  {mode === 'edit' && same(draft.skills, base.skills) && <TaskGains gains={session?.skill_gains} />}
-  <div><span className="rv-flab" id={`${id}-when`}>When</span>
-   <div className="rv-chips" role="group" aria-labelledby={`${id}-when`}>
-    <button type="button" className="rv-opt" aria-pressed={!custom && draft.time === null} onClick={() => { setCustom(false); onChange({ time: null }); }}>Anytime</button>
-    {free && <button type="button" className="rv-opt" aria-pressed={!custom && draft.time === free} onClick={() => { setCustom(false); onChange({ time: free }); }}>Next free · {free}</button>}
-    <label className={`rv-opt${custom ? ' on' : ''}`}>Pick a time <input type="time" step={300} aria-label="Start time" value={custom ? draft.time ?? '' : ''} onChange={event => { setCustom(!!event.target.value); onChange({ time: event.target.value || null }); }} /></label>
-   </div>
-   <span className="rv-flab" id={`${id}-dur`} style={{ marginTop: 12 }}>Duration</span>
-   <div className="rv-chips" role="group" aria-labelledby={`${id}-dur`}>{durations.map(value => <button key={value} type="button" className="rv-opt" aria-pressed={draft.minutes === value} onClick={() => onChange({ minutes: value })}>{shortLength(value)}</button>)}</div>
-   <p className="rv-note" style={{ marginTop: 8, color: 'var(--ink)' }}>{summary}</p>
-   {clash && !tooLate && <p className="rv-clash">Overlaps “{clash.title}” ({timeRange(clash)}). You can still keep it.</p>}
-   {tooLate && <p className="rv-clash" role="alert">A task must end by midnight. Choose an earlier start or a shorter duration.</p>}
+ const steps = Array.from({ length: 10 }, (_, index) => index + 1);
+ const move = (event: KeyboardEvent<HTMLDivElement>) => {
+  const delta = event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1 : 0;
+  if (!delta) return;
+  event.preventDefault();
+  const next = Math.min(Math.max((value ?? (delta > 0 ? 0 : 11)) + delta, 1), 10);
+  onChange(next);
+  (event.currentTarget.querySelector(`[data-step="${next}"]`) as HTMLButtonElement | null)?.focus();
+ };
+ return <div className="rv-rate">
+  <p id={id} className="rv-rate-q">{label}</p>
+  <div className="rv-rate-track" role="radiogroup" aria-labelledby={id} onKeyDown={move}>
+   {steps.map(step => <button key={step} type="button" role="radio" data-step={step} disabled={disabled} tabIndex={(value ?? 1) === step ? 0 : -1} aria-checked={value === step} aria-label={`${step} out of 10`}
+    className={value !== null && step < value ? 'below' : undefined} onClick={() => onChange(value === step ? null : step)}><i aria-hidden="true" /><span aria-hidden="true">{step}</span></button>)}
   </div>
-  {mode === 'edit' && session && <TaskGuide description={session.description} materials={session.materials} />}
-  <div><span className="rv-flab">Your notes</span><NotesEditor label={mode === 'new' ? 'Notes for the new task' : `Notes for ${base.title}`} value={base.notes} disabled={disabled} onDraft={notes => onChange({ notes })} /></div>
-  {mode === 'edit' && <>
-   <Scale label="How confident are you that you could do this again on your own?" value={draft.confidence} low="Not yet" high="Completely" onChange={confidence => onChange({ confidence })} />
-   <Scale label="How difficult was it?" value={draft.difficulty} low="Very easy" high="Very hard" onChange={difficulty => onChange({ difficulty })} />
-   <p className="rv-note" style={{ fontSize: 12 }}>Your ratings and notes are for you. They don’t change your skill levels. Finishing the task does.</p>
-  </>}
-  {problem && <p role="alert" className="rv-clash">{problem}</p>}
-  <div className="rv-det-foot"><span role="status">{status}</span><button className="rv-btn sm" type="button" onClick={onCancel}>Cancel</button><button className="rv-btn sm pri" type="button" disabled={!ready} onClick={submit}>{mode === 'new' ? 'Add task' : 'Save'}</button></div>
+  <div className="rv-ends" aria-hidden="true"><span>{low}</span><span>{high}</span></div>
  </div>;
 }
 
-export function UnsavedDialog({ text, canSave, save, discard, keep }: { text: string; canSave: boolean; save: () => void; discard: () => void; keep: () => void }) {
+export function UnsavedDialog({ title = 'Save your changes?', text, canSave, save, discard, keep }: { title?: string; text: string; canSave: boolean; save?: () => void; discard: () => void; keep: () => void }) {
  const id = useId();
- return <div className="rv-dialog-veil" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); keep(); } }}>
+ return createPortal(<div className="rv-dialog-veil" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); keep(); } }}>
   <div className="rv-dialog" role="alertdialog" aria-modal="true" aria-labelledby={`${id}-h`} aria-describedby={`${id}-p`}>
-   <h2 id={`${id}-h`}>Save your changes?</h2>
+   <h2 id={`${id}-h`}>{title}</h2>
    <p id={`${id}-p`}>{text}</p>
-   <div className="rv-dialog-actions"><button className="rv-btn sm" type="button" onClick={keep}>Keep editing</button><button className="rv-btn sm danger" type="button" onClick={discard}>Discard changes</button><button className="rv-btn sm pri" type="button" autoFocus disabled={!canSave} onClick={save}>Save changes</button></div>
+   <div className="rv-dialog-actions"><button className="rv-btn sm" type="button" autoFocus={!save} onClick={keep}>Keep editing</button><button className="rv-btn sm danger" type="button" onClick={discard}>{save ? 'Discard changes' : 'Discard task'}</button>{save && <button className="rv-btn sm pri" type="button" autoFocus disabled={!canSave} onClick={save}>Save changes</button>}</div>
   </div>
- </div>;
+ </div>, document.body);
 }

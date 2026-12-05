@@ -264,6 +264,7 @@ def new_task(plan,capacity,source,identifier,session,allow_overlap=False):
         'status':'not_started','completed_at':None,'evidence_note':None,'history':[],'removed':False,'removal':None,'definition_review_required':False,
         'origin':'user','generated_key':None,'overrides':[],'source_assignment':None}
     if session.get('notes'):task['notes']=session['notes'];task['notes_updated_at']=stamp()
+    if session.get('steps'):task['description']='\n'.join(f'{number}. {step}' for number,step in enumerate(session['steps'],1))
     if session['start_time'] is None:task['anytime_date']=day.isoformat()
     else:
         check_time(plan,capacity,None,day,session['start_time'],minutes,strict=False,allow_overlap=allow_overlap)

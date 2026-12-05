@@ -7316,6 +7316,17 @@
                 "type": "null"
               }
             ]
+          },
+          "steps": {
+            "items": {
+              "type": "string",
+              "maxLength": 300,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Steps",
+            "description": "Steps to follow, in order. Saved as the task description."
           }
         },
         "additionalProperties": false,
