@@ -23,6 +23,12 @@ reasons include `goal_changed`/`research_changed`); Skills Profile only for
 `skill_refreshing` (a one-skill re-judge, shown only in the skill chat) or while the first
 read after opening or refreshing the page is in flight. Otherwise the page keeps
 the last saved data through `withSavedEvaluation` and updates in place when the run finishes.
+
+On the first load for an account, `useComparison` also reads `GET /snapshot`, the Current and Context
+views rebuilt from the inputs Assessment saved at the owner's last live read, without calling other
+services. If it lands before `/current` and `/context`, its phase and levels are shown at once; the
+full reads then replace it, and a snapshot arriving after them is ignored. Snapshot data never
+schedules polling, starts an evaluation or supplies a command's version.
 Selecting a CV, a new goal revision, finishing a CV review and starting an evaluation fire
 `elo:comparison-refresh`, so every comparison re-reads; focus re-reads too.
 

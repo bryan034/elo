@@ -8,6 +8,7 @@ type Command = { expected_version: number; mutation_id: string; allow_partial: b
 type Current = CurrentEvaluation;
 export type InputRevisions = { cv_id: string | null; goal_id: string; goal_version: number; goal_selection_version?: number };
 type Context = { evaluation?: EvaluationStatus; ready: boolean; model_available: boolean; research_coverage?: string; goal?: { role: string; target_type?: string }; cv?: { name: string }; inputs?: InputRevisions; input_hash?: string; legacy_input_hash?: string | null; planning_hash?: string | null; issues?: Current['issues']; cv_reviewed?: boolean | null; research_pending?: boolean | null; skill_levels?: SkillLevel[] | null };
+type Snapshot = { current: Current | null; context: Context | null; saved_at: string | null };
 export type ComparisonPhase = 'loading' | 'updating' | 'current' | 'blocked' | 'error' | 'empty';
 
 const running = (operation: EvaluationOperation | null | undefined) => !!operation && ['pending', 'running'].includes(operation.status);
@@ -31,6 +32,7 @@ export function useComparison(token: string | undefined, revision?: string) {
  const [loadedFor, setLoadedFor] = useState<string | undefined>(undefined), [loadedRevision, setLoadedRevision] = useState<string | undefined>(undefined);
  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0);
  const owner = useRef(token);
+ const shownFor = useRef<string | undefined>(undefined);
  const sourceRevision = useRef(revision);
  const [reload, setReload] = useState(0);
  const command = useRef<Command | null>(null), sending = useRef(false);
@@ -41,10 +43,18 @@ export function useComparison(token: string | undefined, revision?: string) {
  }, [revision]);
  useEffect(() => {
   const abort = new AbortController(); lifetime.current = abort; sending.current = false;
-  if (owner.current !== token) { owner.current = token; command.current = null; setCurrent(null); setContext(null); setLoadedFor(undefined); }
+  if (owner.current !== token) { owner.current = token; shownFor.current = undefined; command.current = null; setCurrent(null); setContext(null); setLoadedFor(undefined); }
   setError(''); setBusy(false);
   if (!token) return () => abort.abort();
-  let timer: ReturnType<typeof setTimeout>; let sequence = 0;
+  let timer: ReturnType<typeof setTimeout>; let sequence = 0, live = false;
+  async function preview() {
+   try {
+    const saved = await assessmentApi<Snapshot>('/snapshot', token!, undefined, abort.signal);
+    if (abort.signal.aborted || live || !saved?.current || !saved.context || !Number.isInteger(saved.current.version)) return;
+    setCurrent({...saved.current, evaluation: saved.context.evaluation ?? saved.current.evaluation}); setContext(saved.context);
+    setLoadedFor(token); setLoadedRevision(sourceRevision.current);
+   } catch {}
+  }
   async function load() {
    const order = ++sequence;
    try {
@@ -60,12 +70,14 @@ export function useComparison(token: string | undefined, revision?: string) {
      command.current = operation.operation?.id === value.operation.id && value.operation.error?.code !== 'inputs_changed' ? operation.retry_request : null;
     }
     const next = {...value, evaluation: source.evaluation ?? value.evaluation};
+    live = true; shownFor.current = token;
     setCurrent(next); setContext(source); setLoadedFor(token); setLoadedRevision(sourceRevision.current); setError('');
     const phase = comparisonPhase(next, source);
     if (phase === 'updating') timer = setTimeout(load, source.research_pending && !running(value.operation) ? 10000 : 2000);
     else if (value.operation?.retry_after) timer = setTimeout(load, Math.min(value.operation.retry_after, 60) * 1000);
    } catch (cause) { if (!abort.signal.aborted && order === sequence) setError(errorText(cause, 'Your comparison could not be loaded. Try again.')); }
   }
+  if (shownFor.current !== token) void preview();
   void load();
   const refresh = () => { clearTimeout(timer); void load(); };
   window.addEventListener('focus', refresh); window.addEventListener(COMPARISON_REFRESH, refresh);
