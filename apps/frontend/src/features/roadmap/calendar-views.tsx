@@ -1,13 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from 'react';
+import { useState, type CSSProperties, type PointerEvent } from 'react';
 import { Backlog, ReschedulePanel } from './backlog';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
-import { blockedOutDay, currentSession, isDone, listOrder, milestoneProgress, minutesOf, onDay, orderedMilestones, shortLength, spanText, studyBlocks, taskBlocks, timeRange, toMinutes } from './roadmap-day';
+import { blockedOutDay, clockText, currentSession, isDone, listOrder, milestoneProgress, minutesOf, onDay, orderedMilestones, shortLength, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
 import { TaskGains } from './skill-gains';
 import { TaskGuide } from './task-form';
 import { originText, levelRange, taskOrigin } from './closing-plans';
-import { BriefGroups, WeekBrief } from './week-brief';
+import { WeekBrief } from './week-brief';
 import type { Session, WeeklyObjective } from './types';
 
 const Chevron = ({ back = false }: { back?: boolean }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={back ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} /></svg>;
@@ -22,7 +22,7 @@ export function upNext({ sessions, today, nowMinute }: ViewContext) {
  return [...sessions].sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b)).find(item => !isDone(item) && !!item.start_time && (item.date > today || (item.date === today && toMinutes(item.start_time) + item.duration_minutes > (nowMinute ?? 0))))?.id ?? null;
 }
 
-const Plus = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
+const Plus = ({ size = 16 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 
 function WeekStrip({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
  const { sessions, today, plan, go } = context;
@@ -147,47 +147,123 @@ function TaskDetails({ session, context, onClose }: { session: Session; context:
 }
 
 const tileState = (session: Session) => isDone(session) ? 'done' : session.missed ? 'missed' : '';
+const HOUR = 52;
+const ANY_ROW = 28;
+const snapDown = (minutes: number) => Math.floor(minutes / 15) * 15;
+
+/** Hours the week grid shows: every study block and timed task this week, widened to whole hours, or 8:00–20:00 when there are none. */
+function weekHours(config: ViewContext['plan']['config'], dates: string[], items: Session[]) {
+ const spans = [...dates.flatMap(date => studyBlocks(config, date)), ...items.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes])];
+ if (!spans.length) return { start: 8 * 60, end: 20 * 60 };
+ const start = Math.max(0, Math.floor(Math.min(...spans.map(span => span[0])) / 60) * 60 - 60);
+ const end = Math.min(1440, Math.ceil(Math.max(...spans.map(span => span[1])) / 60) * 60 + 60);
+ return { start, end: Math.max(end, start + 4 * 60) };
+}
+
+type Placed = { session: Session; start: number; end: number; lane: number; lanes: number };
+/** Lays a day's timed tasks into side-by-side lanes so overlapping tasks share the column width. */
+function placeTimed(list: Session[]): Placed[] {
+ const timed = list.filter(item => item.start_time).map(session => ({ session, start: toMinutes(session.start_time!), end: toMinutes(session.start_time!) + session.duration_minutes, lane: 0, lanes: 1 }))
+  .sort((a, b) => a.start - b.start || b.end - a.end);
+ let cluster: Placed[] = [], ends: number[] = [], clusterEnd = -1;
+ const flush = () => { cluster.forEach(item => { item.lanes = ends.length; }); cluster = []; ends = []; };
+ for (const item of timed) {
+  if (item.start >= clusterEnd) flush();
+  const free = ends.findIndex(end => end <= item.start);
+  item.lane = free < 0 ? ends.length : free;
+  ends[item.lane] = item.end;
+  cluster.push(item); clusterEnd = Math.max(clusterEnd, item.end);
+ }
+ flush();
+ return timed;
+}
+
+type Drag = { date: string; pointer: number; anchor: number; current: number; moved: boolean; touch: boolean; y: number };
+function useSlotDrag(range: { start: number; end: number }, pick: (date: string, slot: { time: string; minutes: number }) => void) {
+ const [drag, setDrag] = useState<Drag | null>(null);
+ const minuteAt = (event: PointerEvent<HTMLDivElement>) => Math.min(range.end - 15, Math.max(range.start, range.start + snapDown((event.clientY - event.currentTarget.getBoundingClientRect().top) / HOUR * 60)));
+ const span = (value: Drag) => { const start = Math.min(value.anchor, value.current); return { start, end: value.moved ? Math.max(value.anchor, value.current) + 15 : Math.min(start + 30, range.end) }; };
+ const handlers = (date: string) => ({
+  onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+   if (!event.isPrimary || event.button !== 0 || event.target !== event.currentTarget) return;
+   const touch = event.pointerType === 'touch';
+   if (!touch) event.currentTarget.setPointerCapture?.(event.pointerId);
+   const minute = minuteAt(event);
+   setDrag({ date, pointer: event.pointerId, anchor: minute, current: minute, moved: false, touch, y: event.clientY });
+  },
+  onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+   if (!drag || drag.pointer !== event.pointerId || drag.date !== date) return;
+   if (drag.touch) { if (Math.abs(event.clientY - drag.y) > 8) setDrag(null); return; }
+   const current = minuteAt(event);
+   if (current !== drag.current || (!drag.moved && Math.abs(event.clientY - drag.y) > 4)) setDrag({ ...drag, current, moved: drag.moved || current !== drag.anchor });
+  },
+  onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+   if (!drag || drag.pointer !== event.pointerId) return;
+   const { start, end } = span(drag);
+   setDrag(null);
+   pick(drag.date, { time: toClock(start), minutes: Math.min(end, 1440) - start });
+  },
+  onPointerCancel: () => setDrag(null),
+ });
+ return { drag: drag && !drag.touch ? { date: drag.date, ...span(drag) } : null, handlers };
+}
 
 export function WeekView({ context, day, editor, brief, planWeek }: { context: ViewContext; day: string; editor: TaskEditor; brief?: WeeklyObjective; planWeek?: { label: string; run: () => void } | null }) {
- const { sessions, today, plan, frozen, go } = context;
- const [selected, setSelected] = useState<string | null>(null);
- const details = useRef<HTMLDivElement>(null);
+ const { sessions, today, plan, frozen, go, nowMinute } = context;
  const dates = weekDates(day, plan.config.week_start_day);
  const items = sessions.filter(item => dates.includes(item.date));
  const { first, last } = planBounds(context);
- const session = items.find(item => item.id === selected);
- useEffect(() => { if (selected) details.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, [selected]);
- const move = (to: string) => editor.leave(() => { setSelected(null); go('week', to); });
- const add = (date: string) => editor.leave(() => { go('day', date); editor.startNew(date); });
- return <><section className="rv-week" aria-labelledby="wk-title">
+ const range = weekHours(plan.config, dates, items);
+ const height = (range.end - range.start) / 60 * HOUR;
+ const top = (minute: number) => (minute - range.start) / 60 * HOUR;
+ const days = dates.map(date => { const list = onDay(items, date).sort(listOrder); const blocked = blockedOutDay(plan.config, date) || !studyBlocks(plan.config, date).length; return { date, list, blocked, strip: blocked && !list.length }; });
+ const anyRows = Math.max(1, ...days.map(entry => entry.list.filter(item => !item.start_time).length));
+ const columns = days.map(entry => entry.strip ? '36px' : 'minmax(0,1fr)').join(' ');
+ const planned = minutesOf(items);
+ const { drag, handlers } = useSlotDrag(range, (date, slot) => editor.startNew(date, slot));
+ const firstOpen = days.find(entry => entry.date >= today && !entry.strip)?.date ?? dates.find(date => date >= today);
+ const addDay = dates.includes(today) ? today : firstOpen ?? today;
+ const move = (to: string) => editor.leave(() => { editor.cancelNew(); go('week', to); });
+ const hours = Array.from({ length: (range.end - range.start) / 60 - 1 }, (_, index) => range.start + (index + 1) * 60);
+ const label = (item: Session) => { const state = tileState(item); return `${item.title}, ${item.start_time ? timeRange(item) : 'any time'}, ${shortLength(item.duration_minutes)}${state ? `, ${state}` : ''}`; };
+ return <section className="rv-week" aria-labelledby="wk-title">
   <div className="rv-week-head">
    <div className="rv-nav">
     <h2 id="wk-title" className="rv-week-title">Week of {fullDate(dates[0])}</h2>
     <button className="rv-ico" type="button" aria-label="Previous week" disabled={addDays(dates[0], -1) < first} onClick={() => move(addDays(dates[0], -7))}><Chevron back /></button>
     <button className="rv-ico" type="button" aria-label="Next week" disabled={addDays(dates[0], 7) > last} onClick={() => move(addDays(dates[0], 7))}><Chevron /></button>
    </div>
-   <p className="rv-note">Choose a task to see its details.</p>
+   <dl className="rv-week-sum"><div><dt>Tasks</dt><dd>{items.length}</dd></div><div><dt>Planned</dt><dd>{shortLength(planned)}</dd></div><div><dt>Done</dt><dd>{items.filter(isDone).length}</dd></div></dl>
   </div>
-  <div className="rv-week-scroll"><div className="rv-week-grid">
-   {dates.map(date => { const list = onDay(items, date).sort(listOrder);
-    const blocked = blockedOutDay(plan.config, date) || !studyBlocks(plan.config, date).length;
-    return <div key={date} className={`rv-wcol${date === today ? ' today' : ''}`} role="group" aria-label={`${weekdayName(date)} ${shortDate(date)}${date === today ? ', today' : ''}`}>
-     <h3>{weekdayName(date)} {dayOfMonth(date)}</h3>
-     {list.map(item => { const state = tileState(item);
-      return <button key={item.id} type="button" className={`rv-wtile${state ? ` ${state}` : ''}`} aria-pressed={selected === item.id}
-       aria-label={`${item.title}, ${item.start_time ? timeRange(item) : 'any time'}, ${shortLength(item.duration_minutes)}${state ? `, ${state}` : ''}`} onClick={() => setSelected(selected === item.id ? null : item.id)}>
-       <span className="rv-wtile-title">{state === 'done' && <Tick size={12} />}{item.title}</span>
-       <span className="rv-wtile-len">{shortLength(item.duration_minutes)}</span>
-      </button>; })}
-     {!list.length && <p className="rv-wcol-empty">{blocked ? 'Blocked out' : 'No sessions'}</p>}
-     {date >= today && <button type="button" className="rv-wadd" disabled={frozen} aria-label={`Add a task to ${date === today ? 'today' : `${weekdayName(date)} ${shortDate(date)}`}`} onClick={() => add(date)}>+ Add</button>}
+  <div className="rv-week-scroll"><div className="rv-cal" style={{ gridTemplateColumns: `48px ${columns}`, '--rv-any': `${anyRows * ANY_ROW + 10}px` } as CSSProperties}>
+   <div className="rv-cal-gutter" aria-hidden="true">
+    <div className="rv-cal-head" /><div className="rv-cal-any">Any time</div>
+    <div className="rv-cal-hours" style={{ height }}>{hours.map(minute => <span key={minute} style={{ top: top(minute) }}>{clockText(toClock(minute))}</span>)}</div>
+   </div>
+   {days.map(({ date, list, blocked, strip }) => { const isToday = date === today; const open = date >= today && !strip && !frozen;
+    const dayMinutes = minutesOf(list);
+    return <div key={date} className={`rv-cal-day${strip ? ' strip' : ''}${isToday ? ' today' : ''}${blocked ? ' blocked' : ''}`} role="group" aria-label={`${weekdayName(date)} ${shortDate(date)}${isToday ? ', today' : ''}`}>
+     <h3 className="rv-cal-head">{strip ? <><span>{weekdayName(date)}</span><span>{dayOfMonth(date)}</span></>
+      : <><span className="rv-cal-name">{weekdayName(date)} <b>{dayOfMonth(date)}</b></span><small>{blocked ? 'Blocked out' : dayMinutes ? shortLength(dayMinutes) : ' '}</small></>}</h3>
+     {strip ? <p className="rv-cal-blocked">Blocked out</p> : <>
+      <div className="rv-cal-any">{list.filter(item => !item.start_time).map(item => <button key={item.id} type="button" className={`rv-cal-chip ${tileState(item)}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} onClick={() => editor.open(item.id)}>{isDone(item) && <Tick size={11} />}{item.title}</button>)}</div>
+      <div className={`rv-cal-body${open ? ' open' : ''}`} style={{ height }} {...(open ? handlers(date) : {})}>
+       {placeTimed(list).map(({ session: item, start, end, lane, lanes }) => { const short = end - start < 30;
+        return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${short ? ' short' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title}
+         style={{ top: top(start) + 1, height: Math.max((end - start) / 60 * HOUR - 3, 18), left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }} onClick={() => editor.open(item.id)}>
+         <span className="rv-cal-ev-title">{isDone(item) && <Tick size={11} />}{item.title}</span>
+         {!short && <span className="rv-cal-ev-time">{clockText(item.start_time!)} · {shortLength(item.duration_minutes)}</span>}
+        </button>; })}
+       {isToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className="rv-cal-now" style={{ top: top(nowMinute) }} aria-hidden="true" />}
+       {drag?.date === date && <div className="rv-cal-ghost" aria-hidden="true" style={{ top: top(drag.start) + 1, height: (drag.end - drag.start) / 60 * HOUR - 3 }}>New task<span>{spanText(drag.start, drag.end)}</span></div>}
+      </div>
+      {!list.length && <span className="rv-vh">No sessions</span>}
+     </>}
     </div>; })}
   </div></div>
   {!items.length && (brief && dates[6] >= today ? <WeekBrief week={brief} planWeek={planWeek} frozen={frozen} /> : <p className="rv-empty">{dates[6] < today ? 'No sessions were planned for this week.' : 'Sessions for this week aren’t planned yet. Plan the next week from your milestone outline.'}</p>)}
-  <div ref={details}>{session && <TaskDetails key={session.id} session={session} context={context} onClose={() => setSelected(null)} />}</div>
- </section>
- {items.length > 0 && <BriefGroups plan={plan} week={brief} sessions={items} />}
- </>;
+  <button type="button" className="rv-fab" aria-label="Add a task" aria-haspopup="dialog" disabled={frozen} onClick={() => editor.startNew(addDay)}><Plus size={26} /></button>
+ </section>;
 }
 
 const Flag = ({ size = 11 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h11l-2 4 2 4H5" fill="currentColor" /></svg>;

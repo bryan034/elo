@@ -78,7 +78,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
-  {place.view !== 'milestones' && place.view !== 'day' && taskEditor}
+  {place.view !== 'milestones' && place.view !== 'day' && place.view !== 'week' && taskEditor}
   <TaskModal context={context} editor={editor} levels={skillLevels} />
   {editor.dialog}
   {showFirstWeekFailed && <FirstWeekFailed firstWeek={firstWeek} />}
