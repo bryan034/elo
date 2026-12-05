@@ -5,11 +5,11 @@ import {CareerSessionProvider} from './career-session';
 const push=vi.fn();
 vi.mock('next/navigation',()=>({useRouter:()=>({push,replace:vi.fn()})}));
 const renderPage=(node:React.ReactNode)=>(render(<CareerSessionProvider>{node}</CareerSessionProvider>));
-import { importCareer } from '@/lib/api/career';
+import { CareerApiError, importCareer } from '@/lib/api/career';
 import { careerOperation } from '@/lib/api/career-operation';
 vi.mock('@/lib/api/career-operation',()=>({careerOperation:vi.fn()}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-session'})}));
-vi.mock('@/lib/api/career',()=>({importCareer:vi.fn(),careerApi:vi.fn(async()=>({goals:[],reviews:[]}))}));
+vi.mock('@/lib/api/career',async original=>({...await original<typeof import('@/lib/api/career')>(),importCareer:vi.fn(),careerApi:vi.fn(async()=>({goals:[],reviews:[]}))}));
 afterEach(()=>{vi.restoreAllMocks();vi.mocked(importCareer).mockClear();});
 const preview={kind:'url' as const,text:'Analyst\n• SQL or Python',source_name:'Synthetic Jobs',source_url:'https://example.test/job',notices:['Check for missing content.']};
 
@@ -106,6 +106,20 @@ describe('extracting a career goal',()=>{
   await waitFor(()=>expect(push).toHaveBeenCalledWith('/career-goal/chat?source=jd'));
   const keys=vi.mocked(careerOperation).mock.calls.map(c=>(c[2].headers as Record<string,string>)['Idempotency-Key']);
   expect(keys[0]).toBe(keys[1]);
+ });
+ it('uses the server’s failed extraction task and retries with the same input',async()=>{
+  const operation=vi.mocked(careerOperation);
+  operation.mockClear().mockRejectedValueOnce(new CareerApiError('Extraction failed.',503,'unavailable',undefined,undefined,[
+   {id:'read_jd',label:'Read the job description',status:'done'},
+   {id:'skills',label:'Work out the skills needed',status:'failed'},
+  ])).mockResolvedValueOnce({} as never);
+  renderPage(<CareerGoal/>);type();
+  fireEvent.click(screen.getByRole('button',{name:'Extract career goal'}));
+  expect(await screen.findByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Work out the skills needed, failed');
+  fireEvent.click(screen.getByRole('button',{name:'Retry 1 failed task'}));
+  await waitFor(()=>expect(operation).toHaveBeenCalledTimes(2));
+  expect(operation.mock.calls[1][2].headers).toEqual(operation.mock.calls[0][2].headers);
+  expect(operation.mock.calls[1][2].body).toBe(operation.mock.calls[0][2].body);
  });
  it('lets the user leave during extraction and reconnects to the same operation on return',async()=>{
   push.mockClear();sessionStorage.clear();vi.mocked(careerOperation).mockClear();

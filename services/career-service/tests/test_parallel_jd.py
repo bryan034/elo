@@ -10,7 +10,7 @@ from app.ai.jd_scope import JobIdentity,CareerScopeError
 from app.ai.context_contracts import ContextPlan
 from app.domain.context import context_index,selected_facts
 from app.domain.questions import REFUSAL
-from app.schemas.opportunity import SUMMARY_UNAVAILABLE,Summary
+from app.schemas.opportunity import CATEGORIES,SUMMARY_UNAVAILABLE,Summary
 from tests.test_opportunity import opportunity_flow,research
 from tests.test_workspace import flow,headers,BASE,ingest,wait
 
@@ -90,7 +90,7 @@ def test_the_workspace_waits_for_the_research_answer(opportunity_flow):
     assert 'searching_interviews' in current['activities']
     web.hold=False
     _,result,_=research(opportunity_flow)
-    assert wait(opportunity_flow,'ready')['phase']=='ready' and result['summary']['overview_refs'] and len(web.requests)==1
+    assert wait(opportunity_flow,'ready')['phase']=='ready' and result['summary']['overview_refs'] and len(web.requests)==len(CATEGORIES)
 
 
 def test_a_missing_overview_is_built_without_another_request(opportunity_flow):
@@ -106,5 +106,6 @@ def test_a_missing_overview_is_built_without_another_request(opportunity_flow):
     model_calls=len(primary.calls)
     assert client.post(BASE+'/retry',headers=headers()).status_code==202
     current=wait(opportunity_flow,'ready')
+    assert current['research_id']!=record.id
     assert saved_research(opportunity_flow,current)['intelligence']['summary']['overview_refs']
-    assert len(web.requests)==1 and len(primary.calls)==model_calls
+    assert len(web.requests)==len(CATEGORIES) and len(primary.calls)==model_calls

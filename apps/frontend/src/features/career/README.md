@@ -64,10 +64,7 @@ The JD chat stays mounted after its temporary input is cleared, including when a
 older workspace read is still pending. Research reads continue for pending/running
 categories even in a finished historical snapshot, and reload when the workspace
 phase changes. Completion automatically starts the summary operation and displays
-its reply without a page refresh. The chat shows a Current step label with observed
-server activity, repair or quota status and a separate list of observed stages;
-these describe workflow progress, not private model reasoning. Temporary progress
-disappears once the summary arrives.
+its reply without a page refresh. The setup card renders the task statuses and details Career returns. The active task stays in progress during a provider cooldown. The checklist disappears once the summary arrives.
 
 Career chats give the conversation at least 70% of the screen height, on any screen size. Short screens scroll the page rather than shrinking it.
 
@@ -165,17 +162,13 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   A citation chip expands the list if needed, scrolls to its source and briefly highlights it.
 
 As soon as **Extract career goal** is pressed, Career Goal (`career-goal.tsx`) replaces the form
-with the shared "Skills needed" processing screen (`ProcessingCard`) while the goal is extracted;
-failures return to the form with the draft and a retry. The screen tells the user they can
-leave: extraction runs as a server-side Career operation, the leave-page warning is skipped, and
-the tab keeps the request body and idempotency key in `sessionStorage` (account-scoped, two-hour
+with the dark **Skills needed** card. The card uses the task list returned by the async JD operation. If extraction fails, the card keeps completed work visible and offers a retry with the same draft. The user can leave while extraction runs. The leave-page warning is skipped, and the tab keeps the request body and idempotency key in `sessionStorage` (account-scoped, two-hour
 expiry, cleared on success, failure or **← Career Goal**). Returning to Career Goal reopens the
 processing screen and reconnects to the same operation with that key, then opens the goal
 conversation once it finishes. A new tab or another browser does not reconnect; the goal still
 saves server-side. Once saved, the goal conversation
 (`job-review-chat.tsx`) shows the same screen while the role is researched and the summary is
-prepared. The bar reflects the observed workspace phase, and Pip’s animation takes the place of the visible step list.
-The chat and composer open once the summary is ready. Refinement
-(`?refine=1`) and failed or empty states go straight to the chat.
+prepared. The skills overview also shows the workspace checklist. Research expands into five category tasks. A retry preserves completed categories and runs the remaining work.
+The chat and composer open once the summary is ready. Refinement (`?refine=1`) opens the chat directly. An empty workspace shows the route to add a goal.
 
 Skill rows show a current-position marker and a labelled 10/10 goal endpoint before expansion. Details separate the evidence level from the stricter role target, show estimate confidence and target-source links, and explain that 10/10 satisfies this specific role’s goal. Only 10 receives the target-met band. Old rubric comparisons are stale until explicitly evaluated again.
