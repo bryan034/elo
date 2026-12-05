@@ -168,7 +168,7 @@ export function WorkspacePip() {
 
  return <>
   <div className="workspace-pip" ref={area} data-size={preferences.size} data-docked={dock === 'no-room' ? 'no-room' : docked ? 'beside' : undefined} style={style}>
-   <button ref={toggle} type="button" className="workspace-pip-toggle" aria-label="Chat with Pip"
+   <button ref={toggle} type="button" className="workspace-pip-toggle" aria-label="Open Pip"
     aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-expanded={chatOpen} aria-controls={chatOpen ? chatId : undefined}
     onPointerEnter={event => { if (event.pointerType !== 'touch') setHovering(true); }}
     onPointerLeave={() => setHovering(false)}

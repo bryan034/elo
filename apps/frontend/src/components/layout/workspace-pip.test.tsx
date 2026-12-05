@@ -24,8 +24,8 @@ beforeAll(() => {
 afterAll(() => { Object.assign(window, originals); });
 beforeEach(() => { push.mockReset(); vi.mocked(routePipMessage).mockReset(); });
 
-const pip = () => screen.getByRole('button', { name: 'Chat with Pip' });
-const chat = () => screen.getByRole('region', { name: 'Chat with Pip' });
+const pip = () => screen.getByRole('button', { name: 'Open Pip' });
+const chat = () => screen.getByRole('region', { name: 'Ask Pip for help' });
 function open() {
  render(<WorkspacePip />);
  fireEvent.click(pip(), { detail: 1 });
@@ -49,11 +49,11 @@ it('opens a side chat that asks what the user needs, focused on the composer', a
 it('closes with Escape or the Close button and returns focus to Pip', async () => {
  open();
  fireEvent.keyDown(document, { key: 'Escape' });
- expect(screen.queryByRole('region', { name: 'Chat with Pip' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
  await waitFor(() => expect(pip()).toHaveFocus());
  fireEvent.click(pip(), { detail: 1 });
  fireEvent.click(within(chat()).getByRole('button', { name: 'Close chat with Pip' }));
- expect(screen.queryByRole('region', { name: 'Chat with Pip' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
  await waitFor(() => expect(pip()).toHaveFocus());
 });
 
@@ -63,7 +63,7 @@ it('does not open the chat after a drag, but does after a plain click', () => {
  fireEvent.pointerMove(pip(), { clientX: 80, clientY: 40 });
  fireEvent.pointerUp(pip(), { clientX: 80, clientY: 40 });
  fireEvent.click(pip(), { detail: 1 });
- expect(screen.queryByRole('region', { name: 'Chat with Pip' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
  fireEvent.pointerDown(pip(), { button: 0, clientX: 80, clientY: 40 });
  fireEvent.pointerUp(pip(), { clientX: 80, clientY: 40 });
  fireEvent.click(pip(), { detail: 1 });
@@ -86,7 +86,7 @@ it('routes quick replies locally without calling the API', () => {
  fireEvent.click(pip(), { detail: 1 });
  fireEvent.click(within(chat()).getByRole('button', { name: 'Discuss my career goal' }));
  expect(push).toHaveBeenLastCalledWith('/career-goal/chat');
- expect(screen.queryByRole('region', { name: 'Chat with Pip' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
  expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
  expect(routePipMessage).not.toHaveBeenCalled();
 });
@@ -112,7 +112,7 @@ it('hands a typed message to the destination chat once and closes', async () => 
  open();
  type('I can only study on weekends');
  await waitFor(() => expect(push).toHaveBeenCalledWith('/roadmap?chat=1'));
- expect(screen.queryByRole('region', { name: 'Chat with Pip' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
  const handoff = JSON.parse(sessionStorage.getItem('elo.pip.handoff')!);
  expect(handoff).toMatchObject({ target: 'roadmap_adviser_chat', message: 'I can only study on weekends' });
  expect(Date.now() - Date.parse(handoff.created_at)).toBeLessThan(5000);

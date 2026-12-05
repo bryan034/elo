@@ -85,7 +85,7 @@ export function PipHelperChat({ id, onClose, footer }: { id: string; onClose: (r
  }
 
  return <div className="side-chat side-chat-dock helper-open workspace-pip-chat">
-  <section id={id} className="adviser-conversation" aria-label="Chat with Pip">
+  <section id={id} className="adviser-conversation" aria-label="Ask Pip for help">
    <SideChatHeader context="Help" note="Tell me what you need and I’ll take you to the right place." onClose={() => onClose(true)} />
    <div className="adviser-messages" ref={log} role="log" aria-label="Messages with Pip">
     <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
