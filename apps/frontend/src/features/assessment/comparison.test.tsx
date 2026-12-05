@@ -120,6 +120,12 @@ it('reports blocked after a failed evaluation of the current inputs', async () =
  render(<View/>);
  await waitFor(() => expect(phase()).toHaveTextContent('blocked'));
 });
+it('reports blocked when the server will not start a run for these inputs', async () => {
+ serve({input_hash:'h2'}, {blocked_by:'retry_required'});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('blocked'));
+ expect(screen.queryByText(/Result for/)).not.toBeInTheDocument();
+});
 it('reports empty when no evaluation exists and the inputs are not ready', async () => {
  serve({ready:false,input_hash:undefined}, {result:null});
  render(<View/>);

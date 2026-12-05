@@ -77,7 +77,7 @@ export const refreshGoalRequirements = (token: string, version: number, signal?:
 
 export type CurrentEvaluation = {
  evaluation?: EvaluationStatus; version: number; operation: Operation | null; result: Evaluation | null;
- stale: boolean; updating?: boolean; ready: boolean; issues: { message: string; href: string; source?: string }[];
+ stale: boolean; updating?: boolean; blocked_by?: 'sources_unavailable' | 'inputs_missing' | 'cv_review_required' | 'research_pending' | 'model_unavailable' | 'model_quota' | 'retry_required' | null; ready: boolean; issues: { message: string; href: string; source?: string }[];
 };
 
 export type EvaluationStatus = {

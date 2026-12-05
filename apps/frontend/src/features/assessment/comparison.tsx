@@ -18,6 +18,7 @@ export function comparisonPhase(value: Current, source: Context): Exclude<Compar
  const hash = value.result?.input_hash;
  if (value.result && !value.stale && !!hash && (hash === source.input_hash || hash === source.legacy_input_hash)) return 'current';
  if (!source.ready) return value.result ? 'blocked' : 'empty';
+ if (value.blocked_by && value.blocked_by !== 'research_pending') return 'blocked';
  const failed = value.operation?.status === 'failed' && value.operation.error?.code !== 'inputs_changed';
  return source.cv_reviewed === false || !source.model_available || failed || !!value.operation?.retry_after ? 'blocked' : 'updating';
 }
