@@ -199,7 +199,6 @@ export function SettingsPanel({ workspace, settings, evaluation, frozen, generat
  const { context, planner } = workspace;
  const { config, runway, update } = settings;
  const zoneChecked = useRef(false);
- const [choosingFocus, setChoosingFocus] = useState(false);
  useEffect(() => {
   if (zoneChecked.current || !config) return;
   zoneChecked.current = true;
@@ -221,8 +220,7 @@ export function SettingsPanel({ workspace, settings, evaluation, frozen, generat
  const themes = [...new Set((planner.inputs.goal?.skills ?? []).map(skill => skill.name).filter((name): name is string => !!name))].slice(0, 12);
  const topics = config.learning_topics ?? [];
  const allChosen = themes.length > 0 && themes.every(theme => topics.includes(theme));
- const chosenFocus = [...(config.learning_topics ?? []), ...focuses.filter(([value]) => config.learning_focus.includes(value)).map(([, label]) => label)];
- const showFocus = choosingFocus || !!config.learning_notes.trim();
+ const styles = focuses.filter(([value]) => config.learning_focus.includes(value));
 
  const cvReviewed = evaluation.context?.cv_reviewed;
  const lastDay = ((config.week_start_day ?? 0) + 6) % 7;
@@ -256,12 +254,12 @@ export function SettingsPanel({ workspace, settings, evaluation, frozen, generat
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}
   </> },
   { name: 'Learning focus', required: true, filled: !empty.has('learning_focus'), todo: 'Choose what you’d like to focus on.', content: <>
-   <p className="road-clause">I’d like to focus on <button type="button" className={`token token-button${chosenFocus.length ? '' : ' empty'}`} aria-expanded={showFocus} aria-label="Choose learning focus" onClick={() => setChoosingFocus(!showFocus)}>{chosenFocus.length ? chosenFocus.join(', ') : <><span aria-hidden="true">+ </span>choose focus</>}</button></p>
-   {showFocus && <div className="focus-panel">
+   <p className="road-clause">I’d like to focus on{empty.has('learning_focus') && <span className="focus-hint"> Choose a skill or add a note</span>}</p>
+   <div className="focus-panel">
     {themes.length > 0 && <div className="focus-toolbar"><span className="small" aria-live="polite">{topics.filter(value => themes.includes(value)).length} of {themes.length} selected</span><label className={`focus-all${allChosen ? ' on' : ''}`}><input type="checkbox" checked={allChosen} onChange={e => update({ learning_topics: e.target.checked ? [...topics.filter(value => !themes.includes(value)), ...themes].slice(-12) : topics.filter(value => !themes.includes(value)) })} /><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M3 8.5l3.2 3L13 4.8" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>Select all</label></div>}
-    <div className="focus-chips">{themes.map(theme => { const on = topics.includes(theme); return <label key={theme} className={`focus-chip${on ? ' on' : ''}`}><input type="checkbox" checked={on} onChange={e => update({ learning_topics: e.target.checked ? [...topics, theme] : topics.filter(value => value !== theme) })} />{theme}</label>; })}{themes.length === 0 && <p>Your Career goal has no skills listed yet, so there’s nothing to choose from.</p>}</div>
+    <div className="focus-chips">{themes.map(theme => { const on = topics.includes(theme); return <label key={theme} className={`focus-chip${on ? ' on' : ''}`}><input type="checkbox" checked={on} onChange={e => update({ learning_topics: e.target.checked ? [...topics, theme] : topics.filter(value => value !== theme) })} />{theme}</label>; })}{styles.map(([value, label]) => <label key={value} className="focus-chip on"><input type="checkbox" checked onChange={() => update({ learning_focus: config.learning_focus.filter(item => item !== value) })} />{label}</label>)}{themes.length === 0 && <p>Your Career goal has no skills listed yet, so there’s nothing to choose from.</p>}</div>
     <label className="settings-field"><span>Anything else about how you like to learn?</span><textarea maxLength={1000} value={config.learning_notes} onChange={e => update({ learning_notes: e.target.value })} /></label>
-   </div>}
+   </div>
   </> },
  ];
  const firstMissing = stops.findIndex(stop => stop.required && !stop.filled);

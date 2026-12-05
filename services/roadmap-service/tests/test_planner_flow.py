@@ -9,8 +9,9 @@ from elo_shared.runtime import MemoryStore, Problem
 from planner_fixtures import NOW, OWNER, CleanableStore, assessment, assignment, closing_plan, draft, gap, milestone, roadmap_assessment, settings
 from app.main import create_app
 from app.planning.outlines import ROADMAP_ASSESSMENT
+from app.planning.preferences import learner_preferences
 from app.planning.state import learning_view
-from app.schemas.roadmap import ChatTurn, LearningPlan, OutlineDraft, PlannedRoadmap
+from app.schemas.roadmap import ChatTurn, LearningPlan, OutlineDraft, PlannedRoadmap, PlannerConfig
 from app.schemas.weeks import WeekDraft
 
 H={'Authorization':'Bearer synthetic'}
@@ -78,9 +79,9 @@ class Scripted:
     """Returns each supplied outline once; a callable outline is called with the model context. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
     configured=True
     def __init__(self,plans=(),chats=(),weeks=()):
-        self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.schemas=[];self.first_week=[]
+        self.plans=list(plans);self.chats=list(chats);self.weeks=list(weeks);self.contexts=[];self.schemas=[];self.instructions=[];self.first_week=[]
     async def generate(self,schema,instructions,context):
-        self.contexts.append(copy.deepcopy(context));self.schemas.append(schema.__name__)
+        self.contexts.append(copy.deepcopy(context));self.schemas.append(schema.__name__);self.instructions.append(instructions)
         if schema is ChatTurn:return ChatTurn.model_validate(self.chats.pop(0))
         if schema is OutlineDraft:
             item=self.plans.pop(0)
@@ -178,6 +179,24 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         assert [a['title'] for a in active['assignments']]==['Write one tested endpoint'] and active['pace_baseline_id']==active['id']
         assert active.keys()<={field.alias or name for name,field in PlannedRoadmap.model_fields.items()}|{'editable_tasks'}
         assert (planner['week_planning']['action'],planner['week_planning']['available'],planner['week_planning']['reason'])==('plan_next',False,'waiting')
+
+def test_learning_topics_styles_and_notes_reach_the_outline_and_week_system_prompts():
+    model=Scripted([long_draft()])
+    with client_for(model) as client:
+        state=generate(client,configure(client,learning_topics=['Python'],learning_focus=['hands_on_projects'],learning_notes='Weekdays light, deep dives on weekends.'))
+        assert state['operation']['status']=='succeeded',state['operation']
+        assert model.schemas==['OutlineDraft','WeekDraft']
+        for prompt in model.instructions:
+            assert 'Learner preferences.' in prompt and 'Skills to prioritise: Python' in prompt and 'Preferred learning styles: hands on projects' in prompt
+            assert '"""\nWeekdays light, deep dives on weekends.\n"""' in prompt
+
+def test_only_the_learning_settings_given_are_added_and_none_add_nothing():
+    model=Scripted([long_draft()])
+    with client_for(model) as client:
+        state=generate(client,configure(client,learning_focus=[],learning_notes='Only notes.'))
+        assert state['operation']['status']=='succeeded',state['operation']
+        assert all('Skills to prioritise' not in p and 'Preferred learning styles' not in p and 'Only notes.' in p for p in model.instructions)
+    assert learner_preferences(PlannerConfig.model_validate(settings(learning_focus=[],learning_notes='  ')))==''
 
 def test_a_failed_first_week_can_be_planned_by_hand_and_is_then_marked_planned():
     failure=Problem('Provider unavailable.',503,'model_provider')

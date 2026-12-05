@@ -24,6 +24,9 @@ the form reported against the saved settings and appends one question about the
 next one (`app/planning/planner_questions.py`). Required fields (start, target,
 daily study time, study blocks, learning focus) are asked until filled; an empty
 optional field (blackouts) is offered once. With a plan present, it asks nothing.
+The learning focus (chosen goal skills, learning styles and the user's own notes) is appended
+to the outline and week agent system prompts (`app/planning/preferences.py`); it never overrides
+their rules.
 Initial
 roadmap creation generates the weekly outline and activates it; the week agent then plans and
 publishes its first week. The UI displays scheduled tasks without the projected objective timeline. The old plan/month generation and roll-forward

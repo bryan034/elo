@@ -228,6 +228,7 @@
 .focus-chip input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
 .focus-chip.on{background:var(--fill);border-color:var(--fill);color:var(--on-fill)}
 .focus-chip:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.focus-hint{margin-left:6px;font-size:13px;color:var(--slate)}
 .road-content>.small{margin-top:8px}
 
 .road-end .road-dot.road-flag{top:24px;width:30px;height:30px;margin:-15px 0 0 -15px;background:var(--white);box-shadow:inset 0 0 0 2px #c3ccd6}

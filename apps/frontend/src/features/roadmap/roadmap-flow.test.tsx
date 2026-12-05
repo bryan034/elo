@@ -385,7 +385,8 @@ it('writes settings into the sentence and flags a start date in the past', async
 it('offers the Career goal skills as learning focus, with select all, and adds a study block from the week', async () => {
  const base = planner({ config: config({ learning_focus: [], learning_notes: '' }) });
  serve(workspace({ planner: { ...base, inputs: { ...base.inputs, goal: { ...base.inputs.goal!, skills: [{ name: 'Python' }, { name: 'SQL' }] } } } })); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Choose learning focus' }));
+ expect(await screen.findByText('Choose a skill or add a note')).toBeVisible();
+ expect(screen.queryByRole('button', { name: 'Choose learning focus' })).not.toBeInTheDocument();
  expect(screen.queryByRole('checkbox', { name: 'Certification' })).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
  expect(screen.getByRole('checkbox', { name: 'Python' })).toBeChecked();
@@ -395,12 +396,23 @@ it('offers the Career goal skills as learning focus, with select all, and adds a
  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
  fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
  fireEvent.click(screen.getByRole('checkbox', { name: 'Python' }));
- expect(within(screen.getByRole('group', { name: 'Learning focus' })).getByRole('button', { name: 'Choose learning focus' })).toHaveTextContent('Python');
+ expect(screen.getByRole('checkbox', { name: 'Python' }).closest('label')).toHaveClass('on');
+ expect(screen.getByRole('checkbox', { name: 'SQL' }).closest('label')).not.toHaveClass('on');
+ expect(screen.queryByText('Choose a skill or add a note')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button', { name: 'Add study block on Tuesday' }));
  expect(screen.getByRole('combobox', { name: 'Block 4 day' })).toHaveValue('1');
  await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.learning_topics).toEqual(['Python']));
  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
  expect(screen.queryByRole('combobox', { name: 'Block 4 day' })).not.toBeInTheDocument();
+});
+
+it('shows learning styles chosen in chat as chips that can be removed', async () => {
+ serve(workspace({ planner: planner({ config: config({ learning_focus: ['interview_practice'], learning_notes: '' }) }) })); render(<RoadmapPlanner />);
+ const style = await screen.findByRole('checkbox', { name: 'Interview practice' });
+ expect(style).toBeChecked();
+ expect(screen.queryByRole('checkbox', { name: 'Certification' })).not.toBeInTheDocument();
+ fireEvent.click(style);
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.learning_focus).toEqual([]));
 });
 
 it('docks the chat helper beside the planner on wide screens without taking focus, and respects closing it', async () => {
