@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from uuid import NAMESPACE_URL, uuid5
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_sample import SAMPLE
-from elo_shared.plans import account_type, singapore_month
+from elo_shared.plans import singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
 from app.planning.briefs import gap_ids, item_errors
 from app.planning.capacity import Capacity
@@ -20,9 +20,11 @@ from app.planning.preferences import learner_preferences
 from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
 from app.planning.tasks import ensure_tasks
 from app.planning.weeks import (MAX_WEEK_BYTES, accept_week, arrange, bounded_size, build_carryover, carry_limit, check_basis, check_week,
-    check_week_allowance, day_of, last_week_summary, log_rejection, new_task_room, remaining_scope, revision_basis, routine_occurrences,
-    starter_weeks, task_record, unfinished, week_basis, week_block, week_interval)
+    WEEK_ALLOWANCE_USED, check_week_allowance, day_of, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, remaining_scope, revision_basis, routine_occurrences,
+    task_record, unfinished, week_basis, week_block, week_interval)
 from app.schemas.weeks import WeekDraft, WeekHandoff
+
+WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
 
 WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. Write only this week's tasks; the service schedules them, so never give dates or times.
 
@@ -198,8 +200,9 @@ async def plan_week(app,row,account,read_context,*,mode):
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
     check_week_allowance(latest,state,outline,week,published_at)
-    if account_type(latest)!='premium' and week.isoformat() not in starter_weeks(outline):
-        state['extra_week_month']=singapore_month(published_at)
+    if limited_week(latest,outline,week):
+        if free_week_available(state,published_at):state['extra_week_month']=singapore_month(published_at)
+        else:await spend_week_token(app,latest['token'],candidate['id'])
     state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
     return candidate
 
@@ -216,6 +219,12 @@ async def publish_first_week(app,row,account,read_context):
     active['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+pending['id']+':'+pending['token']))
     active.update(pace_baseline_id=active['id'],updated_at=stamp(),request_hash=pending['hash'])
     state['active']=await thread(app.state.store.save_result,account['id'],active)
+
+async def spend_week_token(app,token,candidate_id):
+    try:await app.state.upstream.write('profile',WEEK_TOKEN_SPEND,token,{'key':'roadmap-week:'+candidate_id})
+    except Problem as error:
+        if error.status==409:raise Problem(WEEK_ALLOWANCE_USED,429,'roadmap_monthly_allowance') from None
+        raise
 
 def first_week_view(state):
     entry=state.get('first_week')

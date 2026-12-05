@@ -427,6 +427,7 @@ class WeekAllowance(Contract):
     used:int
     resets_at:str
     starter_month:bool=Field(description='True in the Singapore month the first weekly outline was made, when only the starter weeks are open.')
+    week_tokens:int=Field(description='Extra weeks bought and not yet used.')
 class LearningPlan(Contract):
     has_roadmap:bool
     roadmap_id:str|None

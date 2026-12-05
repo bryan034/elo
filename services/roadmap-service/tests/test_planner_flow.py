@@ -10,6 +10,7 @@ from planner_fixtures import NOW, OWNER, CleanableStore, assessment, assignment,
 from app.main import create_app
 from app.planning.outlines import ROADMAP_ASSESSMENT
 from app.planning.preferences import learner_preferences
+from app.planning.week_agent import WEEK_TOKEN_SPEND
 from app.planning.state import learning_view
 from app.schemas.roadmap import ChatTurn, LearningPlan, OutlineDraft, PlannedRoadmap, PlannerConfig
 from app.schemas.weeks import WeekDraft
@@ -19,13 +20,14 @@ PREFIX='/api/v1/roadmaps/planner'
 class Sources:
     def __init__(self,account_type='premium'):
         self.owner=OWNER;self.hash='hash1';self.ready=True;self.result=assessment();self.writes=[];self.reads=[];self.periods=[];self.account_type=account_type
-        self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[]
+        self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_conflict=False
     def closing(self):
         """The next scripted reply about the closing plans, else the current plans ready for the current Evaluation."""
         return self.plan_replies.pop(0) if self.plan_replies else roadmap_assessment(self.plans,self.result)
     async def account(self,token):
         account={'id':self.owner,'token':token,'profile':{'version':1,'weekly_hours':6,'application_date':None,'availability_periods':self.periods}}
         if self.account_type is not None:account['account_type']=self.account_type
+        if self.week_tokens is not None:account['week_tokens']=self.week_tokens
         return account
     async def read(self,service,path,token,params=None):
         self.reads.append(path)
@@ -36,6 +38,10 @@ class Sources:
         return {'version':0,'ready':self.ready,'result':self.result,'stale':False,'evaluation':{'freshness':'current'},'operation':None}
     async def write(self,service,path,token,body):
         self.writes.append(path)
+        if path==WEEK_TOKEN_SPEND:
+            if self.spend_conflict:raise Problem('The selected inputs changed or are unavailable. Review them and retry.',409,'inputs_changed')
+            self.spends.append(body['key']);self.week_tokens-=1
+            return {'spent':True,'week_tokens':self.week_tokens}
         if path==ROADMAP_ASSESSMENT:
             self.plan_requests.append(body);return self.closing()
         self.result=assessment(self.hash);return {'version':1}
@@ -865,11 +871,11 @@ def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used
         state=accepted(client)
         assert len(model.sent('WeekDraft'))==1
         assert not state['planner']['free_week_available']
-        assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2029-12-31T16:00:00+00:00','starter_month':True}
+        assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2029-12-31T16:00:00+00:00','starter_month':True,'week_tokens':0}
         clock.now=NOW
         state=read(client)
         assert state['planner']['free_week_available']
-        assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2030-01-31T16:00:00+00:00','starter_month':False}
+        assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2030-01-31T16:00:00+00:00','starter_month':False,'week_tokens':0}
         assert state['planner']['week_planning']['reason']=='starter_week'
         clock.now=SUNDAY
         second=plan_week(client,read(client),'2030-01-14')
@@ -883,3 +889,67 @@ def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used
         discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
         denied=request(client,'/weeks/generate',discarded,week_start='2030-01-21')
         assert denied.status_code==429 and denied.json()['code']=='roadmap_monthly_allowance'
+
+
+def free_extra_week(sources):
+    clock=Clock(datetime(2029,12,31,15,59,59,tzinfo=timezone.utc))
+    model=Scripted([long_draft()],weeks=later_weeks()+[lambda context:week_draft([task('t1','Write a health check',120),task('t2','Add request logging',120),task('t3','Document the endpoints')],carryover=carry_all('defer')(context))])
+    client=client_for(model,sources=sources,clock=clock)
+    return client,clock
+
+def plan_third_week(client,clock):
+    accepted(client);clock.now=SUNDAY
+    accept_week(client,plan_week(client,read(client),'2030-01-14'));clock.now=SUNDAY+timedelta(days=7)
+    return plan_week(client,read(client),'2030-01-21')
+
+def test_free_week_uses_the_monthly_week_before_a_bought_week():
+    sources=Sources('free');sources.week_tokens=2
+    client,clock=free_extra_week(sources)
+    with client:
+        extra=plan_third_week(client,clock)
+        assert extra['operation']['status']=='succeeded',extra['operation']
+        assert sources.spends==[] and WEEK_TOKEN_SPEND not in sources.writes
+        assert allowance(client)['used']==1 and allowance(client)['week_tokens']==2
+
+def test_a_bought_week_lets_a_free_account_plan_after_the_monthly_week_is_used():
+    sources=Sources('free')
+    client,clock=free_extra_week(sources)
+    with client:
+        extra=plan_third_week(client,clock)
+        discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
+        denied=request(client,'/weeks/generate',discarded,week_start='2030-01-21')
+        assert denied.status_code==429 and denied.json()['code']=='roadmap_monthly_allowance'
+        sources.week_tokens=1
+        assert allowance(client)['week_tokens']==1
+        bought=plan_week(client,read(client),'2030-01-21')
+        assert bought['operation']['status']=='succeeded',bought['operation']
+        assert sources.spends==['roadmap-week:'+bought['planner']['week_candidate']['id']] and sources.week_tokens==0
+        left=allowance(client);assert left['used']==1 and left['week_tokens']==0
+
+def test_a_bought_week_already_spent_elsewhere_fails_with_the_monthly_allowance():
+    sources=Sources('free')
+    client,clock=free_extra_week(sources)
+    with client:
+        extra=plan_third_week(client,clock)
+        discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
+        sources.week_tokens=1;sources.spend_conflict=True
+        assert request(client,'/weeks/generate',discarded,week_start='2030-01-21').status_code==202
+        failed=finish(client)
+        assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
+        assert failed['planner']['week_candidate'] is None and sources.spends==[] and WEEK_TOKEN_SPEND in sources.writes
+
+@pytest.mark.parametrize('plan',['free','premium'])
+def test_starter_and_premium_weeks_never_spend_a_bought_week(plan):
+    sources=Sources(plan);sources.week_tokens=3
+    client,clock=free_extra_week(sources)
+    with client:
+        accepted(client);clock.now=SUNDAY
+        accept_week(client,plan_week(client,read(client),'2030-01-14'))
+        if plan=='premium':
+            clock.now=SUNDAY+timedelta(days=7)
+            later=plan_week(client,read(client),'2030-01-21')
+            assert later['operation']['status']=='succeeded',later['operation']
+            later=post(client,f"/weeks/{later['planner']['week_candidate']['id']}/discard",later)
+            again=plan_week(client,later,'2030-01-21')
+            assert again['operation']['status']=='succeeded',again['operation']
+        assert sources.spends==[] and WEEK_TOKEN_SPEND not in sources.writes

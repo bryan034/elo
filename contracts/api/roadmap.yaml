@@ -12873,6 +12873,11 @@
             "type": "boolean",
             "title": "Starter Month",
             "description": "True in the Singapore month the first weekly outline was made, when only the starter weeks are open."
+          },
+          "week_tokens": {
+            "type": "integer",
+            "title": "Week Tokens",
+            "description": "Extra weeks bought and not yet used."
           }
         },
         "additionalProperties": false,
@@ -12881,7 +12886,8 @@
           "monthly_limit",
           "used",
           "resets_at",
-          "starter_month"
+          "starter_month",
+          "week_tokens"
         ],
         "title": "WeekAllowance"
       },
