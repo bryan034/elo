@@ -896,9 +896,10 @@ def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used
         assert denied.status_code==429 and denied.json()['code']=='roadmap_monthly_allowance'
 
 
-def free_extra_week(sources):
+def free_extra_week(sources,later_drafts=1):
     clock=Clock(datetime(2029,12,31,15,59,59,tzinfo=timezone.utc))
-    model=Scripted([long_draft()],weeks=later_weeks()+[lambda context:week_draft([task('t1','Write a health check',120),task('t2','Add request logging',120),task('t3','Document the endpoints')],carryover=carry_all('defer')(context))])
+    extra=lambda context:week_draft([task('t1','Write a health check',120),task('t2','Add request logging',120),task('t3','Document the endpoints')],carryover=carry_all('defer')(context))
+    model=Scripted([long_draft()],weeks=later_weeks()+[extra]*later_drafts)
     client=client_for(model,sources=sources,clock=clock)
     return client,clock
 
@@ -945,7 +946,7 @@ def test_a_bought_week_already_spent_elsewhere_fails_with_the_monthly_allowance(
 
 def test_retry_after_losing_the_spend_response_can_publish_with_zero_tokens():
     sources=Sources('free')
-    client,clock=free_extra_week(sources)
+    client,clock=free_extra_week(sources,later_drafts=2)
     with client:
         extra=plan_third_week(client,clock)
         discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)

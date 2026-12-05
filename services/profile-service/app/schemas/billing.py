@@ -3,7 +3,9 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from elo_shared.plans import AccountType
-from app.domain.billing import MAX_WEEK_QUANTITY, SubscriptionState
+from app.domain.billing import SubscriptionState
+
+MAX_WEEK_QUANTITY = 24
 
 
 class WeekPrice(BaseModel):

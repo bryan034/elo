@@ -22,7 +22,6 @@ def effective_account_type(account: dict, livemode: bool | None) -> AccountType:
     return account_type(account)
 
 
-MAX_WEEK_QUANTITY = 24
 MAX_PENDING_WEEK_CHECKOUTS = 20
 
 
