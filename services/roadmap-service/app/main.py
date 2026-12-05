@@ -52,7 +52,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             try:
                 prior=await app.state.upstream.read('assessment','/api/v1/assessments/'+plan['assessment_id'],account['token'])
             except Problem as error:
-                if error.status!=404 and (not tolerate_unavailable or error.status in (401,403)):raise
+                if error.code!='inputs_changed' and (not tolerate_unavailable or error.status in (401,403)):raise
             else:
                 source={**source,'legacy_assessment_inputs':prior.get('inputs')}
         profile=account['profile']
