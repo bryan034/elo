@@ -352,13 +352,18 @@ class OperationError(Contract):
     detail:str
     code:str
 class OperationView(Contract):
-    """Generation stages run preparing, checking, assessing, writing, correcting, then complete or failed. Week stages run preparing, writing, correcting, scheduling, then complete or failed."""
     id:str
     status:Literal['pending','running','succeeded','failed']
     stage:str
     error:OperationError|None=None
     retry_after:int|None=None
     kind:Literal['outline_generate','week_generate','message']|None=Field(default=None,description='What the pending or failed operation is doing; absent on a finished one.')
+class ProgressTask(Contract):
+    id:str
+    label:str
+    status:Literal['pending','running','done','failed']
+    detail:str|None=None
+    subtasks:list["ProgressTask"]=Field(default_factory=list)
 class OperationAccepted(Contract):
     version:int
     operation:OperationView|None

@@ -1,47 +1,43 @@
-import { act, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProcessingCard, stepProgress } from './processing-card';
+import { render, screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { currentTask, failedTaskCount, ProcessingCard, type ProgressTask } from './processing-card';
 
-afterEach(() => vi.useRealTimers());
+const research: ProgressTask = { id: 'research', label: 'Research the role', status: 'running', subtasks: [
+ { id: 'a', label: 'Interview expectations', status: 'done' },
+ { id: 'b', label: 'Career progression', status: 'running' },
+ { id: 'c', label: 'Company culture', status: 'pending' },
+] };
+const tasks: ProgressTask[] = [
+ { id: 'read', label: 'Read the job description', status: 'done' },
+ { id: 'skills', label: 'Work out the skills needed', status: 'done', detail: '14 skills found' },
+ research,
+ { id: 'summary', label: 'Prepare your summary', status: 'pending' },
+];
 
-const card = (percent: number, ceiling: number, paused = false) => <ProcessingCard title="Working" progressLabel="Step" percent={percent} ceiling={ceiling} paused={paused} footer={null} />;
-
-describe('ProcessingCard progress', () => {
- it('adds one percentage point every 1500 ms and stops one below the next stage threshold', () => {
-  vi.useFakeTimers();
-  render(card(30, 50));
-  const bar = screen.getByRole('progressbar', { name: 'Step' });
-  expect(bar).toHaveAttribute('aria-valuenow', '30');
-  act(() => vi.advanceTimersByTime(1499));
-  expect(bar).toHaveAttribute('aria-valuenow', '30');
-  act(() => vi.advanceTimersByTime(1));
-  expect(bar).toHaveAttribute('aria-valuenow', '31');
-  act(() => vi.advanceTimersByTime(1500));
-  expect(bar).toHaveAttribute('aria-valuenow', '32');
-  act(() => vi.advanceTimersByTime(60000));
-  expect(bar).toHaveAttribute('aria-valuenow', '49');
+describe('ProcessingCard tasks', () => {
+ it('lists every task with its state, detail and subtask count', () => {
+  render(<ProcessingCard title="Skills needed" tasks={tasks} footer={null} />);
+  const list = screen.getByRole('list', { name: 'Skills needed tasks' });
+  expect(within(list).getByText('Read the job description').closest('li')).toHaveClass('is-done');
+  expect(within(list).getByText('14 skills found')).toBeInTheDocument();
+  expect(within(list).getByText('Research the role').closest('li')).toHaveAttribute('aria-current', 'step');
+  expect(within(list).getByText('1 of 3')).toBeInTheDocument();
+  expect(within(list).getByText('Company culture').closest('li')).toHaveClass('is-pending');
+  expect(screen.getByRole('status')).toHaveTextContent('Step 3 of 4: Research the role');
+  expect(screen.getByRole('region', { name: 'Skills needed' })).toHaveAttribute('aria-busy', 'true');
  });
 
- it('jumps to the next stage threshold and keeps climbing from there', () => {
-  vi.useFakeTimers();
-  const view = render(card(30, 50));
-  act(() => vi.advanceTimersByTime(2000));
-  view.rerender(card(50, 75));
-  const bar = screen.getByRole('progressbar');
-  expect(bar).toHaveAttribute('aria-valuenow', '50');
-  act(() => vi.advanceTimersByTime(1500));
-  expect(bar).toHaveAttribute('aria-valuenow', '51');
+ it('marks failures and stops reporting busy', () => {
+  const failed: ProgressTask[] = [tasks[0], { ...research, status: 'failed', subtasks: research.subtasks!.map(s => s.id === 'b' ? { ...s, status: 'failed' } : s) }];
+  render(<ProcessingCard title="Skills needed" tasks={failed} footer={null} />);
+  expect(screen.getByText('Career progression').closest('li')).toHaveClass('is-failed');
+  expect(screen.getByRole('status')).toHaveTextContent('A task failed.');
+  expect(screen.getByRole('region', { name: 'Skills needed' })).toHaveAttribute('aria-busy', 'false');
+  expect(failedTaskCount(failed)).toBe(1);
  });
 
- it('holds while paused', () => {
-  vi.useFakeTimers();
-  render(card(30, 50, true));
-  act(() => vi.advanceTimersByTime(10000));
-  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30');
- });
-
- it('derives the ceiling from the next step state', () => {
-  expect(stepProgress(['now', 'next', 'next', 'next'], ['done', 'now', 'next', 'next'])).toEqual({ percent: 13, ceiling: 38 });
-  expect(stepProgress(['done', 'done', 'done', 'now'])).toEqual({ percent: 88, ceiling: 100 });
+ it('finds the current step', () => {
+  expect(currentTask(tasks)).toMatchObject({ step: 3, total: 4, task: { id: 'research' } });
+  expect(currentTask(tasks.map(task => ({ ...task, status: 'done' as const })))).toBeNull();
  });
 });

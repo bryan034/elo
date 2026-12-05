@@ -173,14 +173,14 @@ def review_graph(responses):
         return deepcopy(responses[len(calls)-1]), {}
     def verify(_blocks, pending):
         return frozenset((ref['block_id'], ref['excerpt']) for ref in pending)
-    graph = ExtractionHarness('synthetic-id', lambda _: {'blocks': blocks}, model, lambda _: None, checkpointer=saver(), thread_id='synthetic-quote-test', verify_evidence=verify)
+    graph = ExtractionHarness('synthetic-id', lambda: {'blocks': blocks}, model, lambda _: None, checkpointer=saver(), thread_id='synthetic-quote-test', verify_evidence=verify)
     return graph, calls
 
 
 def test_distinct_review_evidence_shares_normalized_field_without_repair():
     repeated, _ = repeated_review_candidates()
     graph, calls = review_graph([repeated])
-    result = graph.run(b'synthetic')
+    result = graph.run()
     assert result['repair_attempts'] == 0 and len(calls) == 1
     facts = result['items'][1]['review_evidence']
     assert [fact['value'] for fact in facts] == ['Used Python', 'Applied Python']
@@ -191,7 +191,7 @@ def test_identical_review_evidence_is_removed_without_repair():
     _, valid = repeated_review_candidates()
     valid['items'][1]['review_evidence'].append(deepcopy(valid['items'][1]['review_evidence'][0]))
     graph, calls = review_graph([valid])
-    result = graph.run(b'synthetic')
+    result = graph.run()
     assert result['repair_attempts'] == 0 and len(calls) == 1
     assert len(result['items'][1]['review_evidence']) == 1
     assert result['items'][1]['review_evidence'][0]['value'] == 'Used Python'
@@ -317,11 +317,11 @@ def test_graph_disables_tracing_even_under_enabled_parent(monkeypatch):
         stages.append(stage)
         tracing.append(get_tracing_context()['enabled'])
     graph = ExtractionHarness('synthetic-id',
-        lambda original: {'blocks': [{'id': f'b{i+1}', 'text': text, 'location': 'Synthetic'} for i, text in enumerate(SOURCES)]},
+        lambda: {'blocks': [{'id': f'b{i+1}', 'text': text, 'location': 'Synthetic'} for i, text in enumerate(SOURCES)]},
         lambda *args: (valid, {}), observe, checkpointer=saver(), thread_id='operation:1')
     assert isinstance(graph.graph.checkpointer, LatestStateSaver)
-    with tracing_context(enabled=True): result = graph.run(b'synthetic')
-    assert stages == ['document_parse', 'model_request', 'extraction_validation']
+    with tracing_context(enabled=True): result = graph.run()
+    assert stages == ['model_request', 'extraction_validation']
     assert all(value is False for value in tracing) and result['repair_attempts'] == 0
 
 
@@ -461,10 +461,10 @@ def test_graph_prepares_clarification_context_after_grounded_extraction():
     def model(*args):
         calls.append(args)
         return candidate, {'provider': 'synthetic', 'model': 'fixture', 'prompt_version': '1', 'schema_version': '1'}
-    graph = ExtractionHarness('synthetic-cv', lambda _: {'blocks': [{'id': 'b1', 'text': source, 'location': 'Paragraph 1'}]},
+    graph = ExtractionHarness('synthetic-cv', lambda: {'blocks': [{'id': 'b1', 'text': source, 'location': 'Paragraph 1'}]},
                               model, lambda _: None, checkpointer=saver(), thread_id='operation:1',
                               verify_evidence=lambda _, refs: frozenset((r['block_id'], r['excerpt']) for r in refs))
-    result = graph.run(b'synthetic')
+    result = graph.run()
     assert 'prepare_review' in graph.graph.nodes
     assert len(calls) == 1
     assert result['items'][0]['uncertainties'] == ['proficiency']

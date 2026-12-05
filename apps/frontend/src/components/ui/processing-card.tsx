@@ -1,59 +1,60 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { PipWorking } from './pip-chat';
 
-type StepState = 'done' | 'now' | 'next';
+export type ProgressTaskStatus = 'pending' | 'running' | 'done' | 'failed';
+export type ProgressTask = { id: string; label: string; status: ProgressTaskStatus; detail?: string | null; subtasks?: ProgressTask[] };
 
-export function stepPercent(steps: StepState[]) {
- if (!steps.length) return 0;
- const score = steps.reduce((sum, step) => sum + (step === 'done' ? 1 : step === 'now' ? 0.5 : 0), 0);
- return Math.round((score / steps.length) * 100);
+const statusText: Record<ProgressTaskStatus, string> = { pending: 'not started', running: 'in progress', done: 'done', failed: 'failed' };
+
+export function hasFailedTask(tasks: ProgressTask[]): boolean {
+ return tasks.some(task => task.status === 'failed' || hasFailedTask(task.subtasks ?? []));
 }
 
-export function stepProgress(steps: StepState[], next?: StepState[]) {
- return { percent: stepPercent(steps), ceiling: next ? stepPercent(next) : 100 };
+export function failedTaskCount(tasks: ProgressTask[]): number {
+ return tasks.reduce((sum, task) => sum + (task.subtasks?.length ? failedTaskCount(task.subtasks) : task.status === 'failed' ? 1 : 0), 0);
 }
 
-/** Shows a stage's percent, then adds one percentage point every 1500 ms while running, stopping just below the next stage's threshold. */
-export function useCreepingPercent(floor: number, ceiling: number, running = true) {
- const [shown, setShown] = useState(floor);
- const [reducedMotion, setReducedMotion] = useState(false);
- const lastFloor = useRef(floor);
- const cap = Math.max(floor, ceiling - 1);
- useEffect(() => {
-  const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  if (!media) return;
-  const update = () => setReducedMotion(media.matches);
-  update(); media.addEventListener('change', update);
-  return () => media.removeEventListener('change', update);
- }, []);
- useEffect(() => {
-  const restarted = floor < lastFloor.current;
-  lastFloor.current = floor;
-  setShown(previous => restarted ? floor : Math.max(previous, floor));
- }, [floor]);
- useEffect(() => {
-  if (!running || reducedMotion) return;
-  const timer = window.setInterval(() => setShown(previous => Math.min(Math.max(previous, floor) + 1, cap)), 1500);
-  return () => window.clearInterval(timer);
- }, [floor, cap, running, reducedMotion]);
- return Math.round(Math.min(Math.max(shown, floor), cap));
+export function currentTask(tasks: ProgressTask[]) {
+ const index = tasks.findIndex(task => task.status !== 'done');
+ return index < 0 ? null : { task: tasks[index], step: index + 1, total: tasks.length };
 }
 
-export function ProcessingCard({ title, progressLabel, percent: floor, ceiling, dark = false, paused = false, footer, children }: {
- title: string; progressLabel: string; percent: number; ceiling: number; dark?: boolean; paused?: boolean; footer: ReactNode; children?: ReactNode;
+function TaskMark({ status }: { status: ProgressTaskStatus }) {
+ return <span className={`task-mark is-${status}`} aria-hidden="true">
+  {status === 'done' && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
+  {status === 'failed' && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round"><path d="M7 7l10 10M17 7 7 17" /></svg>}
+ </span>;
+}
+
+export function TaskChecklist({ tasks, label = 'Progress' }: { tasks: ProgressTask[]; label?: string }) {
+ return <ol className="task-checklist" aria-label={label}>{tasks.map(task => {
+  const subtasks = task.subtasks ?? [];
+  const done = subtasks.filter(subtask => subtask.status === 'done').length;
+  return <li key={task.id} className={`task-row is-${task.status}`} aria-current={task.status === 'running' ? 'step' : undefined}>
+   <TaskMark status={task.status} />
+   <span className="task-text">{task.label}{task.detail && <small>{task.detail}</small>}<span className="visually-hidden">, {statusText[task.status]}</span></span>
+   {subtasks.length > 0 && <span className="task-count">{done} of {subtasks.length}</span>}
+   {subtasks.length > 0 && <ul className="task-subtasks">{subtasks.map(subtask => <li key={subtask.id} className={`task-subrow is-${subtask.status}`}>
+    <TaskMark status={subtask.status} />
+    <span className="task-text">{subtask.label}{subtask.detail && <small>{subtask.detail}</small>}<span className="visually-hidden">, {statusText[subtask.status]}</span></span>
+   </li>)}</ul>}
+  </li>;
+ })}</ol>;
+}
+
+export function ProcessingCard({ title, tasks, dark = false, footer, children }: {
+ title: string; tasks: ProgressTask[]; dark?: boolean; footer: ReactNode; children?: ReactNode;
 }) {
- const percent = useCreepingPercent(floor, ceiling, !paused);
- const labelId = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-progress`;
- return <section className={`processing-card${dark ? ' dark' : ''}`} aria-label={title} aria-busy="true">
+ const failed = hasFailedTask(tasks);
+ const running = currentTask(tasks);
+ return <section className={`processing-card${dark ? ' dark' : ''}`} aria-label={title} aria-busy={!failed}>
   <h2>{title}</h2>
-  <div className="processing-progress">
-   <div className="processing-progress-head"><p id={labelId}>{progressLabel}</p><p className="processing-percent">{percent}%<span> complete</span></p></div>
-   <div className="processing-bar" role="progressbar" aria-labelledby={labelId} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={`${percent}% complete`}><i style={{ width: `${percent}%` }} /></div>
-  </div>
+  <TaskChecklist tasks={tasks} label={`${title} tasks`} />
+  <p className="visually-hidden" role="status">{failed ? 'A task failed.' : running ? `Step ${running.step} of ${running.total}: ${running.task.label}` : 'All tasks done.'}</p>
   {children}
-  <PipWorking paused={paused} />
-  <div className="processing-footer" role="status">{footer}</div>
+  <PipWorking paused={failed} />
+  <div className="processing-footer">{footer}</div>
  </section>;
 }
 

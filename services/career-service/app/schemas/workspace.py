@@ -21,7 +21,19 @@ class CurrentCareerGoal(Contract):
         object.__setattr__(self,'skill_groups',goal_skill_groups(self.goal))
         return self
 
+TaskStatus = Literal['pending', 'running', 'done', 'failed']
+
+
+class ProgressTask(Contract):
+    id: str
+    label: str
+    status: TaskStatus
+    detail: str | None = None
+    subtasks: list['ProgressTask'] = Field(default_factory=list)
+
+
 class WorkspaceView(Contract):
+    tasks: list[ProgressTask] = Field(default_factory=list)
     session_id:DomainId|None
     revision:int=Field(ge=0)
     kind:Literal['jd','exploration']|None
@@ -42,6 +54,7 @@ class WorkspaceView(Contract):
 
 
 class OperationView(Contract):
+    tasks: list[ProgressTask] = Field(default_factory=list)
     activities:list[str]=Field(default_factory=list,max_length=12)
     operation_id: str = Field(pattern=r'^[0-9a-f]{32}$')
     status: Literal['running', 'repairing', 'waiting_quota', 'succeeded']
@@ -53,6 +66,7 @@ class OperationView(Contract):
 
 
 class OperationError(Contract):
+    tasks: list[ProgressTask] = Field(default_factory=list)
     operation_id:str=Field(pattern=r'^[0-9a-f]{32}$')
     code:str
     detail:str
@@ -71,6 +85,7 @@ class CategoryProgress(Contract):
     error_code:str|None=None
 
 class WorkspaceProgress(Contract):
+    tasks: list[ProgressTask] = Field(default_factory=list)
     session_id:DomainId|None
     phase:str
     revision:int

@@ -78,14 +78,19 @@ it('saves a reviewed manual draft from the summary and retains retry identity on
 
 
 it('shows a page-level reading screen with real progress and Pip while the only CV is processing',async()=>{
- const reading={...savedCv('reading'),status:'processing' as const,processing_progress:{stage:'model_request' as const,percent:55,message:'Identifying your experience and skills.'}};
+ const reading: ReturnType<typeof savedCv> = {...savedCv('reading'),status:'processing',tasks:[
+  {id:'read_file',label:'Read your saved file',status:'done'},
+  {id:'extract',label:'Identify your experience and skills',status:'running'},
+  {id:'check',label:'Check facts against your CV',status:'pending'},
+  {id:'save',label:'Save your CV review',status:'pending'},
+ ]};
  vi.mocked(cvApi.list).mockResolvedValue({cvs:[reading],selection:{cv_id:null,version:0}});vi.mocked(cvApi.get).mockResolvedValue(reading);
  render(<ResumePreview/>);
  expect(await screen.findByRole('heading',{name:'resume.pdf',level:2})).toBeVisible();
- expect(screen.getByRole('progressbar',{name:'Reading your CV'})).toHaveAttribute('aria-valuenow','55');
- const run=screen.getByRole('progressbar',{name:'Reading your CV'}).closest('section')!;
+ expect(screen.queryByRole('progressbar',{name:'Reading your CV'})).not.toBeInTheDocument();
+ const run=screen.getByRole('region',{name:'resume.pdf'});
  expect(run.querySelector('.pip-working')).toBeInTheDocument();
- expect(within(run).getByRole('status')).toHaveTextContent('Identifying your experience and skills.');
+ expect(within(run).getByRole('status')).toHaveTextContent('Step 2 of 4 · Identify your experience and skills');
  expect(within(run).getByText(/You can leave this page\. Pip keeps reading your CV/)).toBeVisible();
  expect(within(run).queryByRole('list')).not.toBeInTheDocument();
  expect(within(run).getByRole('button',{name:'Cancel upload'})).toBeEnabled();
@@ -128,7 +133,7 @@ it('shows a finishing state once every topic is reviewed or skipped, then the pr
  vi.mocked(cvApi.conversation).mockResolvedValue({...chat,id:'now',cv_id:'done',purpose:'skills_profile',interview:{status:'reviewing',reviewed_items:2,total_items:2,estimates:[],topics:[{id:'a',title:'First job',status:'reviewed'},{id:'b',title:'Side project',status:'deferred'}]}});
  render(<ResumePreview/>);
  expect(await screen.findByText('Finishing your review')).toBeVisible();
- const finishing=screen.getByRole('progressbar',{name:'Finishing your review'}).closest('section')!;
+ const finishing=screen.getByRole('list',{name:'Review progress'}).closest('section')!;
  expect(finishing.querySelector('.pip-working')).toBeInTheDocument();
  expect(within(finishing).getByRole('status')).toHaveTextContent('You can leave this page. Pip keeps applying your answers');
  expect(screen.queryByText('Review not finished')).not.toBeInTheDocument();

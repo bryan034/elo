@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from app.domain.extraction_errors import ExtractionFailure
 from app.core.config import Settings
-from app.domain.extraction_retry import failure_for_model, should_auto_retry, waiting_message
+from app.domain.extraction_retry import failure_for_model, should_auto_retry
 from app.domain.model_usage import ModelAdmissionError, OWNER_BUSY
 from app.domain.service import now
 from tests.memory_repositories import MemoryExtractionStateStore
@@ -30,7 +30,7 @@ class Run:
     def __init__(self, store, outputs, thread='operation-1:v1'):
         self.parses, self.calls = 0, []
         self.outputs = outputs
-        def parse(_):
+        def parse():
             self.parses += 1
             return {'blocks': [{'id': 'b1', 'text': SOURCE, 'location': 'Paragraph 1'}]}
         def model(blocks, candidate, feedback):
@@ -42,7 +42,7 @@ class Run:
             verify_evidence=lambda _, refs: frozenset(), checkpointer=LatestStateSaver(store, 'cv-1', 'owner-a'))
 
     def run(self):
-        return self.harness.run(b'%PDF synthetic original')
+        return self.harness.run()
 
 
 def state_of(store, thread='operation-1:v1'):
@@ -116,10 +116,10 @@ def test_a_new_thread_or_discarded_state_starts_again_and_replaces_the_old_state
 def test_a_worker_without_the_lease_does_not_write():
     store = MemoryExtractionStateStore()
     saver = LatestStateSaver(store, 'cv-1', 'owner-a', may_write=lambda: False)
-    harness = ExtractionHarness('cv-1', lambda _: {'blocks': [{'id': 'b1', 'text': SOURCE, 'location': 'Paragraph 1'}]},
+    harness = ExtractionHarness('cv-1', lambda: {'blocks': [{'id': 'b1', 'text': SOURCE, 'location': 'Paragraph 1'}]},
         lambda *_: (deepcopy(VALID), {'provider': 'synthetic', 'model': 'fixture', 'prompt_version': '1', 'schema_version': '1'}),
         lambda _: None, checkpointer=saver, thread_id='operation-1:v1')
-    assert harness.run(b'x')['items']
+    assert harness.run()['items']
     assert store.get('cv-1') is None
 
 
@@ -165,7 +165,7 @@ def test_a_process_restart_mid_run_resumes_from_mongodb_state(harness):
     assert counts['parse'] == 1
 
 
-def test_a_provider_failure_keeps_state_so_retry_does_not_parse_again(harness):
+def test_a_provider_failure_keeps_parsed_text_and_retry_does_not_read_file(harness, monkeypatch):
     client, app, extractor, *_ = harness
     worker, counts = counted_worker(app)
     real_extract = extractor.extract
@@ -175,8 +175,15 @@ def test_a_provider_failure_keeps_state_so_retry_does_not_parse_again(harness):
     worker.run_once()
     failed = status(client, cv['id'])
     assert failed['status'] == 'failed'
+    assert [task['status'] for task in failed['tasks']] == ['done', 'failed', 'pending', 'pending']
     extractor.extract = real_extract
+
+    def unexpected_read(_):
+        pytest.fail('Retry should reuse the saved parsed text')
+
+    monkeypatch.setattr(worker.files, 'read', unexpected_read)
     retry(client, failed)
+    assert [task['status'] for task in status(client, cv['id'])['tasks']] == ['done', 'pending', 'pending', 'pending']
     worker.run_once()
     assert status(client, cv['id'])['status'] == 'ready'
     assert counts['parse'] == 1
@@ -188,11 +195,19 @@ def test_output_rejected_after_repair_retries_from_the_saved_document_with_the_r
     real_extract, seen = extractor.extract, []
     invalid = lambda *args, **kwargs: ({'items': [{'kind': 'unknown-kind'}]}, {'provider': 'synthetic', 'model': 'fixture', 'prompt_version': '1', 'schema_version': '1'})
     extractor.extract = invalid
-    extractor.repair = invalid
+    repair_tasks = []
+
+    def repair(*args, **kwargs):
+        repair_tasks.extend(status(client, cv['id'])['tasks'])
+        return invalid(*args, **kwargs)
+
+    extractor.repair = repair
     cv = upload(client).json()
     worker.run_once()
     failed = status(client, cv['id'])
     assert failed['status'] == 'failed'
+    assert [task['status'] for task in repair_tasks] == ['done', 'running', 'pending', 'pending']
+    assert repair_tasks[1]['detail'] == 'Refining the response…'
     def remembers(blocks, **kwargs):
         seen.append(kwargs.get('previous_failure'))
         return real_extract(blocks, **{key: value for key, value in kwargs.items() if key != 'previous_failure'})
@@ -206,20 +221,31 @@ def test_output_rejected_after_repair_retries_from_the_saved_document_with_the_r
     assert 'last_failure' not in app.state.repository.get('owner-a', cv['id'])['operation']
 
 
-def test_an_unexpected_failure_discards_state_so_retry_starts_from_the_document(harness):
+def test_an_unexpected_validation_failure_reuses_saved_extraction(harness, monkeypatch):
+    from app.workflows import extraction
     client, app, extractor, *_ = harness
     worker, counts = counted_worker(app)
-    extractor.failure = 'Synthetic unexpected failure'
+    validate = extraction.validate_extraction
+
+    def unavailable(*args):
+        raise RuntimeError('Synthetic unexpected validation failure')
+
+    monkeypatch.setattr(extraction, 'validate_extraction', unavailable)
     cv = upload(client).json()
     worker.run_once()
     failed = status(client, cv['id'])
     assert failed['error']['failure_category'] == 'unexpected_error'
-    assert app.state.repository.extraction_states.get(cv['id'])['discarded'] is True
-    extractor.failure = None
+    assert [task['status'] for task in failed['tasks']] == ['done', 'done', 'failed', 'pending']
+
+    def unexpected_extract(*args, **kwargs):
+        pytest.fail('Retry should reuse the saved model output')
+
+    monkeypatch.setattr(extraction, 'validate_extraction', validate)
+    monkeypatch.setattr(extractor, 'extract', unexpected_extract)
     retry(client, failed)
     worker.run_once()
     assert status(client, cv['id'])['status'] == 'ready'
-    assert counts['parse'] == 2
+    assert counts['parse'] == 1
 
 
 def auto_retrying(app, retries=2):
@@ -250,17 +276,7 @@ def test_the_second_retry_waits_forty_seconds(harness):
     worker.run_once()
     second = app.state.repository.get('owner-a', cv['id'])['operation']['retry_at'] - now()
     assert 35 < second <= 40
-    assert 'retry 2 of 2' in status(client, cv['id'])['processing_progress']['message']
-
-
-@pytest.mark.parametrize('category,reason', [
-    ('schema_validation', "didn't pass our checks"), ('incomplete_output', 'cut off'),
-    ('connection_error', 'connection to the model dropped'), ('provider_http_error', 'busy or unavailable'),
-    ('model_admission', 'busy with other requests'), ('invented', 'something went wrong'),
-])
-def test_the_waiting_message_names_the_error_in_plain_words(category, reason):
-    message = waiting_message({'retry_reason': category, 'auto_retries': 1, 'auto_retry_limit': 2})
-    assert message.startswith('Hit an error: ') and reason in message and 'retry 1 of 2' in message
+    assert app.state.repository.get('owner-a', cv['id'])['operation']['auto_retries'] == 2
 
 
 def test_a_temporary_failure_retries_automatically_after_a_delay_and_resumes(harness):
@@ -277,18 +293,18 @@ def test_a_temporary_failure_retries_automatically_after_a_delay_and_resumes(har
     worker.run_once()
     waiting = status(client, cv['id'])
     assert waiting['status'] == 'queued' and waiting['error'] is None
-    assert waiting['processing_progress']['message'] == 'Hit an error: the model took too long to respond. Retrying shortly (retry 1 of 2).'
+    assert [task['status'] for task in waiting['tasks']] == ['done', 'running', 'pending', 'pending']
     worker.run_once()
     assert len(attempts) == 1
     make_due(app, cv['id'])
     def retrying_then_flaky(blocks, **kwargs):
-        during.append(status(client, cv['id'])['processing_progress']['message'])
+        during.append([task['status'] for task in status(client, cv['id'])['tasks']])
         return flaky(blocks, **kwargs)
     during = []
     extractor.extract = retrying_then_flaky
     worker.run_once()
-    assert during == ['Retry 1 of 2: Identifying your experience and skills.']
-    assert status(client, cv['id'])['processing_progress']['message'] == 'Your CV is ready for review.'
+    assert during == [['done', 'running', 'pending', 'pending']]
+    assert [task['status'] for task in status(client, cv['id'])['tasks']] == ['done'] * 4
     assert status(client, cv['id'])['status'] == 'ready'
     assert counts['parse'] == 1
     assert attempts[0] is None and attempts[1]['category'] == 'timeout' and attempts[1]['issues'] == []

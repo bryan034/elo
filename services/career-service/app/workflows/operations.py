@@ -7,18 +7,22 @@ import math
 import time
 import logging
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from uuid import uuid4
 from app.ai.waiting import quota_progress,quota_reason
 from app.ai.recovery import recover_responses,validation_progress
 from app.repositories.goals import GoalError, MonthlyGoalLimit
 from app.workflows.activity import activity_observer,LABELS
+from app.workflows.setup_tasks import operation_tasks
 from app.ai.errors import AIError
 from app.ai.jd_scope import CareerScopeError
 from app.workflows.boundaries import UnexpectedFailure, contained
 
 MAX_FAILURE_MESSAGE = 1024
 ERROR_STATUSES = range(400, 600)
+
+extraction_steps = ContextVar('career_extraction_steps', default=None)
 
 GENERIC_FAILURE = 'This temporary operation failed. Retry your retained input.'
 
@@ -87,10 +91,16 @@ class Pending:
     error: Failure | None = None
     task: asyncio.Task | None = None
     activities: list[str] = field(default_factory=list)
+    setup: tuple = ()
+    extraction: dict = field(default_factory=dict)
     aliases: set[str] = field(default_factory=set)
 
+    def progress_tasks(self):
+        if self.kind=='jd' and self.status=='succeeded' and 'tasks' in (self.result or {}):return self.result['tasks']
+        return operation_tasks(self.kind,self.status,self.activities,self.setup)
+
     def view(self):
-        return {'operation_id': self.id, 'status': self.status,
+        return {'tasks':self.progress_tasks(),'operation_id': self.id, 'status': self.status,
                 'retry_after': max(0, math.ceil(self.resume_at-time.monotonic())) if self.resume_at else None,
                 'result': self.result if self.status == 'succeeded' else None,
                 'activities':self.activities,'validation_feedback': self.validation_feedback,'limit_scope':self.limit_scope,'provider':self.provider}
@@ -126,8 +136,9 @@ class Operations:
                 if job.task and not job.task.done(): job.task.cancel()
                 del self.jobs[id]
 
-    def submit(self, owner, key, digest, kind, execute):
+    def submit(self, owner, key, digest, kind, execute, *, setup=()):
         self.prune()
+        extraction = {}
         for job in list(self.jobs.values()):
             if job.owner != owner: continue
             if job.key == key or key in job.aliases:
@@ -136,6 +147,7 @@ class Operations:
                 if job.error is not None:
                     if job.error.retry_at is not None and job.error.retry_at > time.monotonic():
                         raise job.error.exception()
+                    extraction = job.extraction
                     del self.jobs[job.id]
                     break
                 return job.view()
@@ -150,7 +162,8 @@ class Operations:
                     self.alias(job,key)
                     return job.view()
         self.make_room(owner)
-        job = Pending(owner, key, digest, kind)
+        job = Pending(owner, key, digest, kind, setup=setup, extraction=extraction)
+        if extraction.get('identified'):job.activities.append('extracting_requirements')
         self.jobs[job.id] = job
         job.task = asyncio.create_task(self.run(job, execute))
         return job.view()
@@ -166,6 +179,7 @@ class Operations:
             if job.status != 'waiting_quota': job.status = 'repairing' if feedback else 'running'
         def observed(stage):
             if stage in LABELS and stage not in job.activities:job.activities=(job.activities+[stage])[-12:]
+        extraction_context=extraction_steps.set(job.extraction if job.kind=='jd' else None)
         activity_context=activity_observer.set(observed)
         context = quota_progress.set(progress)
         recovery = recover_responses.set(True)
@@ -188,17 +202,21 @@ class Operations:
                 error.reason if isinstance(error,AIError) else None)
         finally:
             job.resume_at = None
+            if job.status=='succeeded':job.extraction.clear()
+            extraction_steps.reset(extraction_context)
             activity_observer.reset(activity_context)
             quota_progress.reset(context)
             recover_responses.reset(recovery)
             validation_progress.reset(observer)
 
-    def read(self, owner, id):
+    def read(self, owner, id, on_failure=None):
         self.prune()
         job = self.jobs.get(id)
         if job is None or job.owner != owner:
             raise GoalError('Temporary operation not found. Retry your retained input.', 404)
-        if job.error is not None: raise job.error.exception()
+        if job.error is not None:
+            if on_failure: on_failure(job.progress_tasks())
+            raise job.error.exception()
         return job.view()
 
     async def close(self):

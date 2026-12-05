@@ -51,7 +51,7 @@ describe('saved CV workspace',()=>{
   try {
    renderWorkspace();
    const card = await screen.findByRole('region', { name: 'Pip is evaluating your skills' });
-   await waitFor(() => expect(within(card).getByText('Getting your evidence ready')).toBeVisible());
+   await waitFor(() => expect(within(card).getByText('Gather your evidence')).toBeVisible());
    await waitFor(() => expect(assessment.mock.calls.filter(call => call[0] === '/context').length).toBeGreaterThan(0));
    expect(screen.queryByRole('button', { name: /Level 1\.25/ })).not.toBeInTheDocument();
   } finally {
@@ -211,8 +211,8 @@ it('opens the uploaded CV review immediately and starts questions only when extr
  vi.mocked(cvApi.upload).mockResolvedValue(source);
  vi.mocked(cvApi.get).mockImplementation(async()=>complete?{...source,status:'ready'}:source);
  renderWorkspace();fireEvent.change(await screen.findByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));
- await screen.findByRole('progressbar',{name:'Reading your CV'});
- expect(window.location.search).toBe('?review=processing-upload');expect(screen.getByRole('progressbar',{name:'Reading your CV'})).toBeVisible();expect(cvApi.openConversation).not.toHaveBeenCalled();expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
+ await screen.findByText('Reading your CV',{selector:'p[role=status]'});
+ expect(window.location.search).toBe('?review=processing-upload');expect(screen.getByText('Reading your CV',{selector:'p[role=status]'})).toBeVisible();expect(cvApi.openConversation).not.toHaveBeenCalled();expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'Check progress'})).not.toBeInTheDocument();complete=true;
  await waitFor(()=>expect(cvApi.openConversation).toHaveBeenCalledWith(expect.objectContaining({cv_id:source.id,purpose:'skills_profile'}),'synthetic-session',expect.any(AbortSignal)),{timeout:6000});
  await waitFor(()=>expect(cvApi.sendMessage).toHaveBeenCalledWith('conversation',expect.objectContaining({command:'review'}),'synthetic-session',expect.any(AbortSignal)));expect(cvApi.select).not.toHaveBeenCalled();
@@ -241,7 +241,7 @@ it('does not start an interview in a hidden review after processing finishes',as
  vi.mocked(cvApi.get).mockImplementation(async()=>({...source,status:complete?'ready':'processing'}));
  vi.mocked(cvApi.conversation).mockResolvedValue({...emptyConversation,cv_id:source.id});
  renderWorkspace();fireEvent.change(await screen.findByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));
- await screen.findByRole('progressbar',{name:'Reading your CV'});
+ await screen.findByText('Reading your CV',{selector:'p[role=status]'});
  fireEvent.click(screen.getByRole('button',{name:'Save and review later'}));
  complete=true;
  await waitFor(()=>expect(cvApi.openConversation).toHaveBeenCalled(),{timeout:5000});
@@ -298,7 +298,7 @@ it.each([false,true])('keeps the answer draft and any retry identity during repr
   await screen.findByRole('button',{name:'Try again'});
  }
  processing=true;fireEvent(window,new Event('focus'));
- await screen.findByRole('progressbar',{name:'Reading your CV'});
+ await screen.findByText('Reading your CV',{selector:'p[role=status]'});
  expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
  processing=false;
  await waitFor(()=>expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('I wrote the import script.'),{timeout:6000});

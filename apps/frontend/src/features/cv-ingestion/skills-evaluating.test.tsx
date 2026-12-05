@@ -1,7 +1,6 @@
 import {render,screen,waitFor,within} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {SkillsProfileSummary} from './skills-profile-summary';
-import {evaluationProgress} from '@/features/assessment/evaluation-progress';
 import {cvApi} from '@/lib/api/cv';
 import type {Comparison} from '@/features/assessment/comparison';
 import {emptySkillList,emptyDeclarations,savedCv} from '../../../tests/fixtures/cv';
@@ -14,7 +13,7 @@ const profile:SkillsProfile={version:1,status:'saved',saved_at:'2026-11-02T00:00
 const cv:CvDetail={...savedCv('reviewed'),profile_reviewed_effective_version:1};
 const comparison=(processing:'idle'|'evaluating',stage='skills_1')=>({
  phase:processing==='evaluating'?'updating':'current',
- current:{evaluation:{freshness:processing==='evaluating'?'outdated':'current',processing,reasons:[]},version:2,operation:processing==='evaluating'?{id:'op',status:'running',stage}:null,result:null,stale:false,ready:true,issues:[]},
+ current:{evaluation:{freshness:processing==='evaluating'?'outdated':'current',processing,reasons:[]},version:2,operation:processing==='evaluating'?{id:'op',status:'running',stage,tasks:[{id:'evidence',label:'Gather your evidence',status:'done'},{id:'score',label:'Score your skills',status:'running'},{id:'link',label:'Link your skills to your goal',status:'pending'}]}:null,result:null,stale:false,ready:true,issues:[]},
  context:{ready:true,model_available:true,goal:{role:'Data analyst'}},result:null,matches:null,outcomes:null,error:'',busy:false,
  compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
 }) as unknown as Comparison;
@@ -30,8 +29,8 @@ it('shows the Pip loading page instead of skill levels while the evaluation runs
  page(comparison('evaluating'));
  const card=screen.getByRole('region',{name:'Pip is evaluating your skills'});
  expect(card).toHaveAttribute('aria-busy','true');
- expect(within(card).getByRole('progressbar')).toHaveAttribute('aria-valuenow','60');
- expect(within(card).getByText('Scoring your skills')).toBeInTheDocument();
+ expect(within(card).getByText('Score your skills').closest('li')).toHaveAttribute('aria-current','step');
+ expect(within(card).getByText('Gather your evidence').closest('li')).toHaveClass('is-done');
  expect(await screen.findByRole('heading',{name:'Skills Profile'})).toBeInTheDocument();
  await waitFor(()=>expect(cvApi.skills).toHaveBeenCalled());
  expect(screen.queryByText('SQL')).not.toBeInTheDocument();
@@ -51,15 +50,9 @@ it('shows the Pip loading page while the first evaluation read is in flight',()=
  expect(screen.queryByText('SQL')).not.toBeInTheDocument();
 });
 
-it('maps evaluation stages to a rising floor',()=>{
- const floors=['preparing','assessed_0','assessed_30','skills_0','skills_9','links_0','links_9'].map(stage=>evaluationProgress(stage).percent);
- expect(floors).toEqual([5,15,50,55,75,80,88]);
- expect(floors).toEqual([...floors].sort((a,b)=>a-b));
-});
-
 const settled=(freshness:'current'|'outdated'|'missing',processing:'idle'|'failed',context:Record<string,unknown>={})=>({
- phase:processing==='failed'||context.ready===false?'blocked':'updating',waitingForResearch:!!context.research_pending,
- current:{evaluation:{freshness,processing,reasons:[]},version:2,operation:processing==='failed'?{id:'op',status:'failed',error:{code:'model_unavailable'}}:null,result:null,stale:freshness!=='current',ready:true,issues:[]},
+ phase:processing==='failed'||context.ready===false?'blocked':'updating',
+ current:{evaluation:{freshness,processing,reasons:[]},version:2,blocked_by:context.research_pending?'research_pending':null,operation:processing==='failed'?{id:'op',status:'failed',error:{code:'model_unavailable'}}:null,result:null,stale:freshness!=='current',ready:true,issues:[]},
  context:{ready:true,model_available:true,cv_reviewed:true,goal:{role:'Data analyst'},...context},result:null,matches:null,outcomes:null,error:'',busy:false,
  compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
 }) as unknown as Comparison;
@@ -67,7 +60,7 @@ const settled=(freshness:'current'|'outdated'|'missing',processing:'idle'|'faile
 it('shows the Pip loading page while the active CV is not yet compared with the goal',async()=>{
  page(settled('outdated','idle'));
  expect(screen.getByRole('region',{name:'Pip is evaluating your skills'})).toBeInTheDocument();
- expect(screen.getByText('Getting your evidence ready')).toBeInTheDocument();
+ expect(screen.getByText('Gather your evidence')).toBeInTheDocument();
  await waitFor(()=>expect(cvApi.skills).toHaveBeenCalled());
  expect(screen.queryByText('SQL')).not.toBeInTheDocument();
 });

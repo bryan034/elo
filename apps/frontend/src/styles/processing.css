@@ -2,17 +2,6 @@
 .processing-card.dark{background:var(--fill);border-color:var(--fill);color:var(--on-fill);border-radius:20px;padding:24px 26px}
 .processing-card>h2{margin:0;font-size:22px;font-weight:600;letter-spacing:-.01em}
 .processing-card.dark>h2{font-size:18px;font-weight:500;margin-bottom:18px}
-.processing-progress{margin:12px 0 8px}
-.processing-progress-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
-.processing-progress-head p{margin:0;font-weight:600}
-.processing-progress-head .processing-percent{font-size:22px;font-weight:600;letter-spacing:-.01em}
-.processing-card.dark .processing-percent{font-size:24px;font-weight:500;color:var(--mint)}
-.processing-percent span{font-size:13px;font-weight:500;color:var(--slate)}
-.processing-card.dark .processing-percent span{color:rgb(255 255 255 / .82)}
-.processing-bar{height:12px;border-radius:6px;background:var(--haze);overflow:hidden}
-.processing-card.dark .processing-bar{background:rgb(255 255 255 / .18)}
-.processing-bar i{display:block;height:100%;border-radius:6px;background:var(--forest);transition:width .6s ease}
-.processing-card.dark .processing-bar i{background:var(--mint)}
 .processing-footer{margin-top:20px;padding-top:16px;border-top:1px solid rgb(71 85 105 / .14);color:var(--slate)}
 .processing-footer p{margin:0;max-width:62ch}
 .processing-card.dark .processing-footer{border-top-color:rgb(255 255 255 / .18);color:rgb(255 255 255 / .82);font-size:13px}
@@ -34,14 +23,36 @@
 @media (prefers-reduced-motion:no-preference){
  .sk{animation:processing-shimmer 2.4s linear infinite}
 }
-@media (prefers-reduced-motion:reduce){.processing-bar i{transition:none}}
 @media(max-width:600px){.skeleton-row{grid-template-columns:14px minmax(0,1fr) 74px}.skeleton-row .sk.small{display:none}}
-.processing-steps{list-style:none;margin:16px 0 4px;padding:0;display:flex;flex-direction:column;gap:8px;font-size:14px}
-.processing-steps li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding-left:22px;position:relative;color:var(--slate)}
-.processing-steps li::before{content:"";position:absolute;left:0;top:.35em;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;box-sizing:border-box}
-.processing-steps li.done::before{background:currentColor}
-.processing-steps li.now{font-weight:600;color:var(--ink)}
-.processing-steps li.now::before{border-color:var(--mint);background:var(--mint)}
-.processing-steps small{font-weight:400;font-size:13px}
-.processing-card.dark .processing-steps li{color:rgb(255 255 255 / .7)}
-.processing-card.dark .processing-steps li.now{color:var(--on-fill)}
+
+.task-checklist{list-style:none;margin:16px 0 4px;padding:0;display:flex;flex-direction:column;gap:12px;font-size:14px}
+.task-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 10px;align-items:start}
+.task-subtasks{grid-column:2/4;list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.task-subrow{display:grid;grid-template-columns:14px minmax(0,1fr);gap:9px;align-items:start;font-size:13px}
+.task-text small{display:block;margin-top:2px;font-size:12.5px;font-weight:400;color:var(--slate)}
+.task-row.is-running>.task-text{font-weight:600}
+.task-row.is-pending,.task-subrow.is-pending{color:var(--haze-strong)}
+.task-count{font-size:12px;font-weight:500;color:var(--slate);font-variant-numeric:tabular-nums}
+.task-mark{width:18px;height:18px;margin-top:1px;border-radius:50%;display:grid;place-items:center;box-sizing:border-box}
+.task-subrow .task-mark{width:14px;height:14px;margin-top:2px}
+.task-mark svg{width:11px;height:11px}
+.task-subrow .task-mark svg{width:9px;height:9px}
+.task-mark.is-done{background:var(--ready-bg);color:var(--ready-ink)}
+.task-mark.is-failed{background:var(--build-bg);color:var(--build-ink)}
+.task-mark.is-pending{border:1.5px dashed var(--haze-strong)}
+.task-mark.is-running{border:2px solid var(--mint-line);border-top-color:var(--forest)}
+.task-row .task-text small.is-error,.task-row.is-failed>.task-text small{color:var(--build-ink)}
+.processing-card.dark .task-row,.processing-card.dark .task-subrow{color:var(--on-fill)}
+.processing-card.dark .task-row.is-pending,.processing-card.dark .task-subrow.is-pending{color:rgb(255 255 255 / .45)}
+.processing-card.dark .task-text small,.processing-card.dark .task-count{color:rgb(255 255 255 / .7)}
+.processing-card.dark .task-row.is-failed>.task-text small{color:#fca5a5}
+.processing-card.dark .task-mark.is-done{background:rgb(52 211 153 / .18);color:var(--mint)}
+.processing-card.dark .task-mark.is-failed{background:rgb(248 113 113 / .18);color:#fca5a5}
+.processing-card.dark .task-mark.is-pending{border-color:rgb(255 255 255 / .3)}
+.processing-card.dark .task-mark.is-running{border-color:rgb(255 255 255 / .18);border-top-color:var(--mint)}
+.processing-card.dark .btn.processing-retry{background:var(--mint);color:var(--ink)}
+@keyframes task-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:no-preference){
+ .task-row>.task-mark.is-running{animation:task-spin 1.8s linear infinite}
+ .task-subrow>.task-mark.is-running{animation:task-spin .8s linear infinite}
+}

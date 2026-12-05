@@ -10,14 +10,15 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
-from elo_shared.runtime import application, authenticated, Problem, begin, operation_view, run_operation, stamp, digest
-from app.schemas import Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
+from elo_shared.runtime import application, authenticated, Problem, begin, run_operation, stamp, digest
+from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence
 from app.skills import evaluate_skills, reuse_plan, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
+from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks
 from app.freshness import automatic_evaluation, evaluation_status
 from app.dev_sample import respond as sample_answers
 from app.closing import assessment_hash, career_prep, close_gaps, plan_gaps
@@ -31,7 +32,7 @@ AUTO_EVALUATION_OWNERS=200
 def review_required():
     return Problem('Finish reviewing your selected CV before evaluating your skills.',409,'cv_review_required')
 
-async def judge_requirements(model,requirements,evidence):
+async def judge_requirements(model,requirements,evidence,refining=None):
     """Compare one batch of at most eight requirements with the evidence, repairing rejected output once."""
     model_context={'requirements':requirements,'evidence':model_evidence(evidence,requirements)}
     schema=batch_schema(requirements,evidence)
@@ -42,6 +43,7 @@ async def judge_requirements(model,requirements,evidence):
         except Problem as error:
             if error.code!='assessment_output' or attempt:
                 raise
+            if refining:await refining()
             model_context={**model_context,'validation_feedback':getattr(error,'feedback',None) or error.detail,
                            'previous_output':output.model_dump(mode='json')}
 
@@ -97,50 +99,58 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     async def practice_points(owner):
         return earned(await thread(saved_practice().read,owner))
     async def worker(row,account):
+        progress=EvaluationProgress(app.state.store,account['id'],row)
         snapshot=await capture(app.state.upstream,account)
         if not snapshot['ready']:raise Problem('Complete the selected CV and Career goal before assessment.',409,'inputs_missing')
-        if row.get('attempted_input_hash')!=snapshot['input_hash']:
-            row['attempted_input_hash']=snapshot['input_hash']
-            await thread(app.state.store.checkpoint,account['id'],row)
+        checkpoint=progress.checkpoint
+        checkpoint_hash=checkpoint.get('input_hash')
+        if checkpoint_hash and checkpoint_hash not in (snapshot['input_hash'],digest(snapshot['inputs'])):
+            raise Problem('Your inputs changed during assessment. Refresh and retry.',409,'inputs_changed')
+        if checkpoint_hash!=snapshot['input_hash'] or checkpoint.get('scoring_rubric')!=RUBRIC_VERSION:
+            checkpoint.clear()
+            progress.tasks=evaluation_tasks()
+        row['attempted_input_hash']=snapshot['input_hash']
+        if not checkpoint:await progress.update('evidence','running')
         if snapshot['cv_reviewed'] is False:raise review_required()
         if snapshot['research_coverage'] not in ('available','no_findings') and not row['pending']['body']['allow_partial']:
             raise Problem('Interview research is unavailable, incomplete or stale. Retry research or choose a labelled target-only analysis.',409,'research_partial')
-        previous = evaluation_status(row, snapshot)
-        if previous['freshness'] == 'current' and previous['completeness'] == 'complete':
-            if not previous['goal_changes'] and row['result']['input_hash']==snapshot['input_hash']:return row
-            kept=restamped(row['result'],snapshot) if not previous['goal_changes'] else await compare_changes(account,row['result'],snapshot,previous['goal_changes'])
+        checkpoint.update(input_hash=snapshot['input_hash'],scoring_rubric=RUBRIC_VERSION)
+        snapshot=checkpoint.setdefault('snapshot',snapshot)
+        outcomes=checkpoint.setdefault('outcomes',[])
+        await progress.update('evidence','done')
+
+        previous=evaluation_status(row,snapshot)
+        if previous['freshness']=='current' and previous['completeness']=='complete':
+            changes=previous['goal_changes']
+            if not changes and row['result']['input_hash']==snapshot['input_hash']:return row
+            kept=restamped(row['result'],snapshot) if not changes else await compare_changes(account,row['result'],snapshot,changes,progress)
             if kept is not None:
+                if not changes:
+                    await progress.update('compare','done')
+                    await progress.update('score','done')
+                    await progress.update('link','running')
                 identifier=str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':'+row['pending']['id']))
                 row['result']=await thread(app.state.store.save_result,account['id'],{**kept,'id':identifier,'request_hash':row['pending']['hash'],'created_at':stamp()})
                 return row
-        checkpoint=row['pending'].get('checkpoint')
-        if checkpoint and checkpoint.get('scoring_rubric')!=RUBRIC_VERSION and checkpoint['input_hash']==digest(snapshot['inputs']):
-            checkpoint=None
-        if checkpoint and checkpoint['input_hash']!=snapshot['input_hash']:
-            checkpoint=None
-        if checkpoint:
-            snapshot=checkpoint['snapshot'];outcomes=checkpoint['outcomes']
-        else:
-            outcomes=[]
-            row['pending']['checkpoint']={'input_hash':snapshot['input_hash'],'scoring_rubric':RUBRIC_VERSION,'snapshot':snapshot,'outcomes':outcomes}
-            await thread(app.state.store.checkpoint,account['id'],row)
-        for start in range(len(outcomes),len(snapshot['requirements']),8):
+
+        requirements=snapshot['requirements']
+        unit='skills' if all(requirement['kind']=='job_skill' for requirement in requirements) else 'requirements'
+        async def report_comparison(detail=None):
+            await progress.update('compare','running',detail=detail or f'{len(outcomes)} of {len(requirements)} {unit}')
+        for start in range(len(outcomes),len(requirements),8):
+            batch=requirements[start:start+8]
+            await report_comparison()
             verified=await app.state.upstream.account(account['token'])
             if verified['id']!=account['id']:raise Problem('Your account changed during assessment.',401,'session')
             live=await capture(app.state.upstream,verified)
             if live.get('input_hash')!=snapshot['input_hash']:raise Problem('Your inputs changed before the next comparison step.',409,'inputs_changed')
-            outcomes.extend(await judge_requirements(app.state.model,snapshot['requirements'][start:start+8],snapshot['evidence']))
-            row['pending']['checkpoint']['outcomes']=outcomes
-            row['pending']['stage']='assessed_'+str(len(outcomes))
-            await thread(app.state.store.checkpoint,account['id'],row)
-        progress=row['pending']['checkpoint']
-        if 'skill_plan' not in progress:
-            progress['skill_plan']=reuse_plan(snapshot,None if progress.get('skill_batches') else row.get('result'))
-        async def save_skills(stage):
-            row['pending']['checkpoint']=progress
-            row['pending']['stage']=stage
-            await thread(app.state.store.checkpoint,account['id'],row)
-        skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,progress,save_skills)
+            outcomes.extend(await judge_requirements(app.state.model,batch,snapshot['evidence'],
+                lambda: report_comparison('Refining the response…')))
+        await progress.update('compare','done',detail=f'{len(outcomes)} of {len(requirements)} {unit}')
+        if 'skill_plan' not in checkpoint:
+            checkpoint['skill_plan']=reuse_plan(snapshot,None if checkpoint.get('skill_batches') else row.get('result'))
+        skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,checkpoint,progress.update)
+        await progress.update('link','running')
         link_profile(outcomes,skill_profile)
         group_results,priorities=summarize(outcomes)
         current_account=await app.state.upstream.account(account['token'])
@@ -159,14 +169,26 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         result=await thread(app.state.store.save_result,account['id'],result)
         row['result']=result;return row
 
-    async def compare_changes(account,result,snapshot,changes):
+    async def compare_changes(account,result,snapshot,changes,progress=None):
         """The saved evaluation with only the changed goal requirements compared again and removed ones dropped, or None
         when more than eight need comparing."""
         requirements={r['ref']:r for r in snapshot['requirements']}
         changed={c['ref'] for c in changes}
         compare=[requirements[c['ref']] for c in changes if c['ref'] in requirements]
         if len(compare)>8:return None
-        judged=await judge_requirements(app.state.model,compare,snapshot['evidence']) if compare else []
+        if progress:
+            async def report_delta(detail=None):
+                await progress.update('compare','running',detail=detail or f'0 of {len(compare)} requirements')
+            if 'delta_outcomes' not in progress.checkpoint:
+                await report_delta()
+                progress.checkpoint['delta_outcomes']=await judge_requirements(app.state.model,compare,snapshot['evidence'],
+                    lambda: report_delta('Refining the response…')) if compare else []
+            judged=progress.checkpoint['delta_outcomes']
+            await progress.update('compare','done',detail=f'{len(judged)} of {len(compare)} requirements')
+            await progress.update('score','done')
+            await progress.update('link','running')
+        else:
+            judged=await judge_requirements(app.state.model,compare,snapshot['evidence']) if compare else []
         fresh=await capture(app.state.upstream,account)
         if fresh.get('input_hash')!=snapshot['input_hash']:raise Problem('Your evidence or goal changed during the update. Refresh and retry.',409,'inputs_changed')
         replaced={o['ref'] for o in judged}
@@ -292,7 +314,13 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         decision='sources_unavailable' if unavailable else automatic_evaluation(row,snapshot,app.state.model.configured)
         starting=decision=='start' and schedule_evaluation(account['id'],account['token'],0)
         result=practised_result(row.get('result'),await practice_points(account['id']));evaluation=evaluation_status(row,snapshot,unavailable)
-        return {'version':row['version'],'operation':operation_view(row),'result':result,'evaluation':evaluation,
+        operation=evaluation_operation(row)
+        tasks=operation['tasks'] if row.get('pending') else []
+        if not tasks and (starting or decision=='research_pending'):
+            tasks=evaluation_tasks()
+            tasks[0].update(status='running',detail='Waiting for your Career Goal research' if decision=='research_pending' else None)
+        if not tasks and operation:tasks=operation['tasks']
+        return {'version':row['version'],'operation':operation,'tasks':tasks,'result':result,'evaluation':evaluation,
             'stale':bool(result and evaluation['freshness']!='current'),'ready':snapshot['ready'],'issues':snapshot['issues'],
             'updating':bool(row.get('pending')) or starting,'blocked_by':None if decision=='start' else decision}
 
@@ -320,29 +348,41 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         else:
             freshness='current' if evaluation_status(row,snapshot)['freshness']=='current' else 'stale'
         return {'version':row['version'],'workspace_updated_at':row.get('updated_at'),
-            'operation':operation_view(row),'result':result,'freshness':freshness,
+            'operation':evaluation_operation(row),'result':result,'freshness':freshness,
             'evaluation':evaluation_status(row,snapshot,bool(failure)),
             'ready':snapshot.get('ready') if snapshot else None,
             'issues':snapshot.get('issues',[]) if snapshot else [],
             'input_hash':snapshot.get('input_hash') if snapshot else None,
             'inputs':snapshot.get('inputs') if snapshot else None}
 
-    @app.post('/api/v1/assessments',status_code=202)
+    @app.post('/api/v1/assessments',status_code=202,response_model=EvaluationCommand)
     async def generate(body:Generate,account=Depends(authenticated)):
-        if (await capture(app.state.upstream,account)).get('cv_reviewed') is False:raise review_required()
+        snapshot=await capture(app.state.upstream,account)
+        if snapshot.get('cv_reviewed') is False:raise review_required()
+        row=await thread(app.state.store.load,account['id'])
+        failed=row.get('last_operation') or {}
+        failed_checkpoint=failed.get('checkpoint') or {}
+        previous_hash=failed_checkpoint.get('input_hash') or row.get('attempted_input_hash')
+        if (failed.get('status')=='failed' and failed.get('body')==body.model_dump(mode='json')
+                and not row.get('pending') and row['version']==failed.get('failed_at_version')
+                and previous_hash and snapshot['ready']
+                and previous_hash not in (snapshot['input_hash'],digest(snapshot['inputs']))):
+            body=body.model_copy(update={'mutation_id':uuid5(body.mutation_id,snapshot['input_hash']),
+                                         'expected_version':row['version']})
         row=await thread(begin,app.state.store,account['id'],body,'assessment')
         if row.get('pending'):launch_evaluation(account['id'],account['token'])
-        return {'version':row['version'],'operation':operation_view(row)}
+        return {'version':row['version'],'operation':evaluation_operation(row)}
 
-    @app.get('/api/v1/assessments/operation')
+    @app.get('/api/v1/assessments/operation',response_model=EvaluationRead)
     async def operation(account=Depends(authenticated)):
-        row=await thread(app.state.store.progress,account['id'])
+        row=await thread(app.state.store.load,account['id'])
         if row.get('pending'):
             launch_evaluation(account['id'],account['token'])
-            return {'version':row['version'],'operation':operation_view(row),'retry_request':None,'result':None}
-        row=await thread(app.state.store.load,account['id'])
-        return {'version':row['version'],'operation':operation_view(row),
-            'retry_request':(row.get('last_operation') or {}).get('body'),
+            return {'version':row['version'],'operation':evaluation_operation(row),'retry_request':None,'result':None}
+        last=row.get('last_operation') or {}
+        retryable=last.get('failed_at_version')==row['version'] and (last.get('error') or {}).get('code')!='inputs_changed'
+        return {'version':row['version'],'operation':evaluation_operation(row),
+            'retry_request':last.get('body') if retryable else None,
             'result':practised_result(row.get('result'),await practice_points(account['id'])) if not row.get('pending') else None}
 
     def ratings_view(row):
@@ -558,6 +598,6 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         async def dev_sample(account=Depends(authenticated)):
             row=await thread(app.state.store.load,account['id'])
             started=await run_sample(app,account,Generate(**sample_mutation(row,allow_partial=True)),'assessment',worker,sample_answers)
-            return {'version':started['version'],'operation':operation_view(started)}
+            return {'version':started['version'],'operation':evaluation_operation(started)}
     return app
 app=create_app()

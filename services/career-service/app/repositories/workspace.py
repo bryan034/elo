@@ -124,6 +124,14 @@ class WorkspaceStore:
         if not self.rows.update_one({'_id':owner,'workspace.session_id':session,'workspace.run_id':expected_run},{'$set':values}).matched_count:
             raise GoalError('A newer career goal replaced this work.')
 
+    def retry_phase(self,owner,workspace,*,rotate=False):
+        query={'_id':owner,'workspace.session_id':workspace['session_id'],'workspace.run_id':workspace['run_id'],
+            'workspace.phase':workspace['phase'],'workspace.updated_at':workspace.get('updated_at')}
+        values={'workspace.phase':'research_pending','workspace.updated_at':now(),'workspace.error':None,
+            'workspace.error_code':None,'workspace.retry_after':None,'workspace.refining_response':False}
+        if rotate:values['workspace.run_id']=str(ObjectId())
+        self.rows.update_one(query,{'$set':values})
+
     def touch(self,owner,session):
         row=self.check(owner,session);w=row['workspace']
         thread_id=research_thread_id(owner,session,w['run_id'])

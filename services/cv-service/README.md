@@ -77,9 +77,9 @@ older records fall back to `file_name` in the UI without migration. Renaming is
 available during processing and after failure, uses the existing CAS/replay controls,
 and leaves source bytes, extraction/effective versions and review history intact.
 
-Upload status responses include persisted `processing_progress` with a stage-based
-percentage and fixed activity message. Successful publication alone reaches 100%;
-no model reasoning or simulated time progress is exposed. See [progress semantics](SPEC.md#upload-processing-progress).
+Upload status responses include a task checklist for file reading, extraction,
+evidence checks and publication. Retries reuse saved extraction checkpoints.
+See [progress semantics](SPEC.md#upload-processing-progress).
 
 Interview planning supplies exact open targets and retains bounded, content-free
 rejection codes for debugging; exhausted plans explain the last rejection category.

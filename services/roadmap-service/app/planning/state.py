@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from elo_shared.runtime import digest, operation_view
 from elo_shared.milestone_review import removal_needs_review
 from elo_shared.skill_groups import skill_groups
+from app.planning.generator import is_first_week_operation
 from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.capacity import Capacity, to_minute
 from app.planning.tasks import ensure_tasks, legacy_inference_source_is_safe, project_assignments, slot_id, task_link_source_is_current
@@ -205,7 +206,7 @@ def outline_generated(state):
 def retry_body(row,kind):
     """The request of the last failed operation of this kind. A first week is retried by roadmap reads, so its request is never offered."""
     last=row.get('last_operation') or {}
-    if last.get('status')=='failed' and last.get('kind','message')==kind and not last.get('first_week'):return last.get('body')
+    if last.get('status')=='failed' and last.get('kind','message')==kind and not is_first_week_operation(last):return last.get('body')
     return None
 
 def roadmap_operation_view(row):

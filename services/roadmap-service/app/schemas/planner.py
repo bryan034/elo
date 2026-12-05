@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import ConfigDict, Field, StringConstraints, model_validator
 from .base import Contract, Mutation, Text
-from .roadmap import OperationView, PlannerView, SavedRecord
+from .roadmap import OperationView, PlannerView, ProgressTask, SavedRecord
 
 PlanField=Literal['start_date','target_date','weekly_minutes','blocks','learning_focus','blackouts']
 class Message(Mutation):
@@ -100,3 +100,4 @@ class Workspace(Contract):
     stale:bool
     retry_request:Message|None=None
     planner:PlannerView
+    tasks:list[ProgressTask]=Field(default_factory=list)

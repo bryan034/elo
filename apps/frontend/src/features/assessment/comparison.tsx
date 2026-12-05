@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
-import type { Operation } from '@/features/roadmap/types';
 import { errorText } from '@/lib/errors';
-import { assessmentApi, refreshGoalRequirements, skillMatches, skillOutcomes, type CurrentEvaluation, type EvaluationStatus, type SkillLevel } from '@/lib/api/assessment';
+import { assessmentApi, refreshGoalRequirements, skillMatches, skillOutcomes, type CurrentEvaluation, type EvaluationOperation, type EvaluationStatus, type SkillLevel } from '@/lib/api/assessment';
 
 type Command = { expected_version: number; mutation_id: string; allow_partial: boolean };
 type Current = CurrentEvaluation;
@@ -10,7 +9,7 @@ export type InputRevisions = { cv_id: string | null; goal_id: string; goal_versi
 type Context = { evaluation?: EvaluationStatus; ready: boolean; model_available: boolean; research_coverage?: string; goal?: { role: string; target_type?: string }; cv?: { name: string }; inputs?: InputRevisions; input_hash?: string; legacy_input_hash?: string | null; planning_hash?: string | null; issues?: Current['issues']; cv_reviewed?: boolean | null; research_pending?: boolean | null; skill_levels?: SkillLevel[] | null };
 export type ComparisonPhase = 'loading' | 'updating' | 'current' | 'blocked' | 'error' | 'empty';
 
-const running = (operation: Operation | null | undefined) => !!operation && ['pending', 'running'].includes(operation.status);
+const running = (operation: EvaluationOperation | null | undefined) => !!operation && ['pending', 'running'].includes(operation.status);
 
 /** A saved result is current only when it was computed from today's exact inputs; otherwise the server runs a new one unless a setup step or failure blocks it. */
 export function comparisonPhase(value: Current, source: Context): Exclude<ComparisonPhase, 'loading' | 'error'> {
@@ -18,7 +17,8 @@ export function comparisonPhase(value: Current, source: Context): Exclude<Compar
  const hash = value.result?.input_hash;
  if (value.result && !value.stale && !!hash && (hash === source.input_hash || hash === source.legacy_input_hash)) return 'current';
  if (!source.ready) return value.result ? 'blocked' : 'empty';
- if (value.blocked_by && value.blocked_by !== 'research_pending') return 'blocked';
+ if (value.blocked_by === 'research_pending') return 'updating';
+ if (value.blocked_by) return 'blocked';
  const failed = value.operation?.status === 'failed' && value.operation.error?.code !== 'inputs_changed';
  return source.cv_reviewed === false || !source.model_available || failed || !!value.operation?.retry_after ? 'blocked' : 'updating';
 }
@@ -48,9 +48,9 @@ export function useComparison(token: string | undefined, revision?: string) {
     const source = await assessmentApi<Context>('/context', token!, undefined, abort.signal);
     if (abort.signal.aborted || order !== sequence) return;
     if (value.operation?.status === 'failed') {
-     const operation = await assessmentApi<{retry_request: Command | null}>('/operation', token!, undefined, abort.signal);
+     const operation = await assessmentApi<{operation: EvaluationOperation | null; retry_request: Command | null}>('/operation', token!, undefined, abort.signal);
      if (abort.signal.aborted || order !== sequence) return;
-     command.current = value.operation.error?.code === 'inputs_changed' ? null : operation.retry_request;
+     command.current = operation.operation?.id === value.operation.id && value.operation.error?.code !== 'inputs_changed' ? operation.retry_request : null;
     }
     const next = {...value, evaluation: source.evaluation ?? value.evaluation};
     setCurrent(next); setContext(source); setLoadedFor(token); setLoadedRevision(revision); setError('');
@@ -99,7 +99,6 @@ export function useComparison(token: string | undefined, revision?: string) {
  const levelsShown = phase === 'current' || ((phase === 'blocked' || phase === 'empty') && context?.evaluation?.freshness !== 'current');
  const shownContext = mine && context ? (levelsShown ? context : {...context, skill_levels: null}) : null;
  return { phase, current: mine ? current : null, context: shownContext, result, matches: result ? skillMatches(result) : null, outcomes: result ? skillOutcomes(result) : null,
-  waitingForResearch: phase === 'updating' && !!context?.research_pending && !running(current?.operation),
   error, busy, compare, refreshRequirements, retry: () => setAttempt(value => value + 1) };
 }
 export const evaluationPending = (comparison: Pick<Comparison, 'phase'>) => comparison.phase === 'loading' || comparison.phase === 'updating';
