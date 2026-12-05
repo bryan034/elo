@@ -73,13 +73,35 @@ it('shows levels with roadmap points from the live context while the saved evalu
  expect(within(dialog).getByText('+0.2 from completed roadmap tasks')).toBeVisible();
  vi.unstubAllGlobals();
 });
-it('shows the Pip loading page instead of the old outcomes while the evaluation updates',async()=>{
- serve({input_hash:'new',skill_levels:[{name:'SQL',canonical_skill_id:null,level:9,assessed_level:9,target:8}]},{result:{input_hash:'old',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8}]}});
+const updating=(reasons:string[],current:object={})=>serve({input_hash:'new',evaluation:{freshness:'outdated',processing:'evaluating',completeness:null,evaluated_at:null,reasons},skill_levels:[{name:'SQL',canonical_skill_id:null,level:9,assessed_level:9,target:8}]},{updating:true,result:{input_hash:'old',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8}]},...current});
+const contextReads=()=>vi.mocked(fetch).mock.calls.filter(call=>String(call[0]).endsWith('/context')).length;
+it('shows the Pip loading page instead of the old outcomes while a goal change is evaluated',async()=>{
+ updating(['goal_changed']);
  overview();
- const card=screen.getByRole('region',{name:'Updating your skills evaluation'});
+ await waitFor(()=>expect(contextReads()).toBeGreaterThan(0));
+ const card=await screen.findByRole('region',{name:'Updating your skills evaluation'});
  expect(within(card).getByRole('list',{name:'Updating your skills evaluation tasks'})).toBeVisible();
  expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
  expect(screen.queryByText('9')).not.toBeInTheDocument();
+});
+it('keeps the saved levels in place while a CV change is evaluated',async()=>{
+ updating(['cv_changed']);
+ overview();await settled();
+ await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('9'));
+ expect(within(row('SQL')).getByText('/ 8')).toBeVisible();
+ expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument();
+});
+it('keeps the saved levels in place while one skill is refreshed',async()=>{
+ updating(['goal_changed'],{skill_refreshing:true});
+ overview();await settled();
+ await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('9'));
+ expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument();
+});
+it('keeps the saved levels while a new CV waits for review',async()=>{
+ serve({input_hash:'new',evaluation:{freshness:'outdated',processing:'idle',completeness:null,evaluated_at:null,reasons:['cv_changed']},skill_levels:[{name:'SQL',canonical_skill_id:null,level:9,assessed_level:9,target:8}]},{blocked_by:'cv_review_required',result:{input_hash:'old',groups:[],job_skill_gaps:[]}});
+ overview();await settled();
+ await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('9'));
+ expect(screen.queryByText(/Finish CV review/)).not.toBeInTheDocument();
 });
 it('keeps provenance and safe sources, and shows the job’s own words only as evidence the person opens',async()=>{
  const goal={...workspace.current.goal!,skills:[{...sql,group_id:'alternatives',group_operator:'any' as const,context:'Maintain relational data.',evidence:'SQL or another query language.',source_urls:['https://example.test/job','javascript:alert(1)']},{...extraction.skills[1],origin:'generated_guidance' as const,priority:'suggested' as const}]};

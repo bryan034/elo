@@ -10,7 +10,7 @@ const reasons: Record<string, string> = {
  cv_changed: 'Your selected CV or its contents changed.', evidence_changed: 'Your reviewed skills or profile evidence changed.',
  goal_changed: 'Your career goal changed.', research_changed: 'Career research changed or expired.',
  registry_changed: 'Skill matching was updated.', evaluation_update_required: 'The saved evaluation needs an update.',
- inputs_not_ready: 'Your CV or career goal is not ready.',
+ inputs_not_ready: 'Your CV or career goal is not ready.', date_changed: 'A new day started, so your levels were refreshed.',
 };
 
 export function EvaluationStatusPanel({ comparison: c, actions = false, disabled = false }: { comparison: Comparison; actions?: boolean; disabled?: boolean }) {
