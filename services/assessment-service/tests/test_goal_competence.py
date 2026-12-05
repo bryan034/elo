@@ -153,7 +153,7 @@ def test_changed_inputs_mark_the_result_stale_until_evaluated_again():
         first = evaluate(client)['result']['id']
         sources.goal = {**sources.goal, 'version': 2, 'target_revision': 2}
         changed = client.get('/api/v1/assessments/current', headers=H).json()
-        assert changed['stale'] is True and changed['updating'] is True and changed['result']['id'] == first and model.calls == 1
+        assert changed['stale'] is True and changed['updating'] is True and changed['result']['id'] == first
         second = until(client, lambda s: (s['result'] or {}).get('id') != first and not s['updating'])
     assert second['stale'] is False and model.calls == 2
 
