@@ -1,4 +1,6 @@
+from types import SimpleNamespace
 import pytest
+import requests
 
 
 @pytest.fixture(autouse=True)
@@ -8,3 +10,15 @@ def isolated_development_environment(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     for name in ('STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_PREMIUM_PRICE_ID', 'STRIPE_APP_ORIGIN'):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def assessment_notifications(monkeypatch):
+    calls = []
+
+    def post(_session, url, **kwargs):
+        calls.append({'url': url, **kwargs})
+        return SimpleNamespace(status_code=202)
+
+    monkeypatch.setattr(requests.Session, 'post', post)
+    return calls

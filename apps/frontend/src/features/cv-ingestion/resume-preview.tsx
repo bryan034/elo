@@ -243,7 +243,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const recentReview=list?.cvs.find(cv=>cv.id===reviewLaterId)??(detail?.id===reviewLaterId?detail:undefined)??list?.cvs.find(cv=>cv.status!=='failed');
  const summaryCv=detail??selectedCv,unfinished=Boolean(summaryCv&&summaryCv.status==='ready'&&summaryCv.profile_reviewed_effective_version!==summaryCv.effective_version);
  const inSummary=!(shownCv&&!firstUpload)&&!firstUpload&&!unfinished&&(!chatOpen||waitingProcessing);
- const comparison = useComparison(token, `${summaryCv?.id}:${summaryCv?.effective_version}:${skillsProfile?.version}:${declarations?.version}`);
+ const comparison = useComparison(token, initialized ? `${summaryCv?.id}:${summaryCv?.effective_version}:${skillsProfile?.version}:${declarations?.version}` : undefined);
  const reviewLevels = detail && comparison.context?.inputs?.cv_id === detail.id ? comparison.context.skill_levels : null;
  const previewTarget=previewId&&previewId!==summaryCv?.id&&list?.cvs.some(cv=>cv.id===previewId)?previewId:null;
  const previewVersion=list?.cvs.find(cv=>cv.id===previewTarget)?.version;

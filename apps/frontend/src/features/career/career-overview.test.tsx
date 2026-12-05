@@ -12,14 +12,16 @@ const extraction={role:'Backend Software Engineer',field:'Software Engineering',
 const workspace:CareerWorkspace={session_id:'session',revision:1,kind:'jd',phase:'ready',current:{selection_version:1,skill_groups:{SQL:'Data & analytics',Teamwork:'Communication & leadership'},goal:{...extraction,_id:'goal',version:1,target_type:'specific_job',interests:[],preferences:[],readiness:'pending',exploration_draft_id:null,exploration_draft_version:null},dependent_results_need_review:false},research_id:'research',research_version:1,coverage:[],error:null,retry_after:null,expires_at:null,exploration_id:null};
 
 function overview(value=workspace){return render(<CareerSessionProvider><CareerGoalOverview workspace={value} onReload={vi.fn()}/></CareerSessionProvider>);}
-afterEach(()=>vi.useRealTimers());
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 beforeEach(()=>{vi.resetAllMocks();vi.mocked(refreshWorkspace).mockImplementation(async(_previous,token,signal)=>careerApi('/workspace',token,{signal}));[...params.keys()].forEach(key=>params.delete(key));vi.mocked(useRouter).mockReturnValue({push,replace:vi.fn()} as never);vi.mocked(careerApi).mockImplementation(async(path)=>path==='/workspace'?workspace as never:{status:'no_cv',cv_uploaded:false,skills_evaluated:false} as never);});
 const serve=(context:object,current:object={})=>vi.stubGlobal('fetch',vi.fn(async(url:string,init?:RequestInit)=>new Response(JSON.stringify(init?.method==='POST'?{version:1,operation:{id:'op',status:'pending'}}:String(url).endsWith('/context')?{ready:true,model_available:true,cv_reviewed:true,research_pending:false,goal:{role:'Backend Software Engineer'},...context}:{version:0,ready:true,operation:null,stale:false,result:null,issues:[],...current}),{status:init?.method==='POST'?202:200})));
+const settled=()=>waitFor(()=>expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument());
+beforeEach(()=>serve({ready:false}));
 const outcome=(extra:object={})=>({ref:'job:sql',name:'SQL',match_status:'partial' as const,components:[],...extra});
 const sql={...extraction.skills[0],competence_target:{level:8,basis:'job_description' as const,explanation:'Write joins and window queries unaided.',source_urls:[]}};
 const row=(name:string)=>screen.getByRole('button',{name:new RegExp(`^${name}`)}).closest('li')!;
-it('shows the role header, skills under their category, and keeps refinement and replacement',()=>{
- overview();expect(screen.getByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
+it('shows the role header, skills under their category, and keeps refinement and replacement',async()=>{
+ overview();await settled();expect(screen.getByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
  expect(screen.getByRole('heading',{name:'Skills needed'})).toBeVisible();
  expect(screen.getByRole('link',{name:'Refine goal'})).toHaveAttribute('href','/career-goal/chat?refine=1');
  fireEvent.click(screen.getByRole('button',{name:/Set a new goal/}));expect(push).toHaveBeenCalledWith('/career-goal?new=1');
@@ -35,8 +37,8 @@ it('shows goal facts as plain chips, separate from the real actions',()=>{
  expect(meta).toHaveTextContent('Example');expect(meta).toHaveTextContent('Singapore');
 });
 it('shows each skill’s level against the role target from the saved comparison and filters by it',async()=>{
- vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({version:0,ready:true,model_available:true,operation:null,stale:false,result:{input_hash:'h',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8,competence_score:10,score_explanation:'elo estimates level 9/10 from your evidence; this role targets 8/10. Your CV review rated this skill 9/10, so elo kept that level.'},{ref:'job:team',match_status:'confirmed_shortfall',demonstrated_score:2,required_score:6,competence_score:3.3}]}}))));
- overview();
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({version:0,ready:true,model_available:true,input_hash:'h',operation:null,stale:false,result:{input_hash:'h',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8,competence_score:10,score_explanation:'elo estimates level 9/10 from your evidence; this role targets 8/10. Your CV review rated this skill 9/10, so elo kept that level.'},{ref:'job:team',match_status:'confirmed_shortfall',demonstrated_score:2,required_score:6,competence_score:3.3}]}}))));
+ overview();await settled();
  expect(await within(row('SQL')).findByText('9')).toBeVisible();
  expect(within(row('SQL')).getByText('/ 8')).toBeVisible();
  expect(within(row('Teamwork')).getByText('2')).toBeVisible();
@@ -48,8 +50,9 @@ it('shows each skill’s level against the role target from the saved comparison
  vi.unstubAllGlobals();
 });
 it('shows no evaluation, CV confirmation or failed-research banners',async()=>{
- serve({});
+ serve({ready:false});
  render(<CareerSessionProvider><CareerGoalOverview workspace={{...workspace,phase:'research_failed'}} onReload={vi.fn()}/></CareerSessionProvider>);
+ await settled();
  expect(await within(row('SQL')).findByRole('button',{name:/^SQL/})).toBeVisible();
  expect(screen.queryByRole('button',{name:'Evaluate skills'})).not.toBeInTheDocument();
  expect(screen.queryByText('Use this goal in your CV review?')).not.toBeInTheDocument();
@@ -57,9 +60,9 @@ it('shows no evaluation, CV confirmation or failed-research banners',async()=>{
  expect(screen.queryByText(/Opportunity research could not finish/)).not.toBeInTheDocument();
  vi.unstubAllGlobals();
 });
-it('shows levels with roadmap points from the live context while the saved evaluation is out of date',async()=>{
+it('shows levels with roadmap points from the live context while the saved evaluation is out of date and cannot update',async()=>{
  const step={level:6,message:'Explain how indexes speed up a query.'};
- serve({skill_levels:[{name:'SQL',canonical_skill_id:null,level:5.7,assessed_level:5.5,practice_points:0.2,next_step:step,target:8}]},{result:{groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8}]},stale:true});
+ serve({model_available:false,skill_levels:[{name:'SQL',canonical_skill_id:null,level:5.7,assessed_level:5.5,practice_points:0.2,next_step:step,target:8}]},{result:{groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8}]},stale:true});
  overview();
  await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('5.7'));
  fireEvent.click(within(row('SQL')).getByRole('button',{name:/^SQL/}));
@@ -70,9 +73,18 @@ it('shows levels with roadmap points from the live context while the saved evalu
  expect(within(dialog).getByText('+0.2 from completed roadmap tasks')).toBeVisible();
  vi.unstubAllGlobals();
 });
-it('keeps provenance and safe sources, and shows the job’s own words only as evidence the person opens',()=>{
+it('shows the Pip loading page instead of the old outcomes while the evaluation updates',async()=>{
+ serve({input_hash:'new',skill_levels:[{name:'SQL',canonical_skill_id:null,level:9,assessed_level:9,target:8}]},{result:{input_hash:'old',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8}]}});
+ overview();
+ const card=screen.getByRole('region',{name:'Updating your skills evaluation'});
+ await waitFor(()=>expect(within(card).getByText('Getting your evidence ready')).toBeVisible());
+ expect(within(card).getByRole('progressbar')).toBeVisible();
+ expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
+ expect(screen.queryByText('9')).not.toBeInTheDocument();
+});
+it('keeps provenance and safe sources, and shows the job’s own words only as evidence the person opens',async()=>{
  const goal={...workspace.current.goal!,skills:[{...sql,group_id:'alternatives',group_operator:'any' as const,context:'Maintain relational data.',evidence:'SQL or another query language.',source_urls:['https://example.test/job','javascript:alert(1)']},{...extraction.skills[1],origin:'generated_guidance' as const,priority:'suggested' as const}]};
- overview({...workspace,current:{...workspace.current,goal}});
+ overview({...workspace,current:{...workspace.current,goal}});await settled();
  fireEvent.click(within(row('SQL')).getByRole('button',{name:/^SQL/}));
  expect(within(row('SQL')).getByText('Why the target is 8 / 10')).toBeVisible();
  expect(within(row('SQL')).getByText(/Write joins and window queries unaided\./)).toBeVisible();
@@ -84,8 +96,8 @@ it('keeps provenance and safe sources, and shows the job’s own words only as e
  expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
  expect(within(row('Teamwork')).getByText(/Nice to have · inferred by Pip/)).toBeInTheDocument();
 });
-it('handles a goal with no skills',()=>{
- overview({...workspace,current:{...workspace.current,goal:{...workspace.current.goal!,skills:[],responsibilities:[],non_skill_requirements:[],summary:null}}});
+it('handles a goal with no skills',async()=>{
+ overview({...workspace,current:{...workspace.current,goal:{...workspace.current.goal!,skills:[],responsibilities:[],non_skill_requirements:[],summary:null}}});await settled();
  expect(screen.getByText(/No skills are listed/)).toBeVisible();
  expect(screen.queryByRole('button',{name:/1 Ready/})).not.toBeInTheDocument();
 });
@@ -216,7 +228,7 @@ it('opens Pip for a skill and explains its target',()=>{
  expect(screen.getByRole('button',{name:'See evidence'})).toHaveAttribute('aria-expanded','false');
 });
 it('opens the drawer from a skill row on the Career Goal page',async()=>{
- overview();
+ overview();await settled();
  fireEvent.click(row('SQL').querySelector('button')!);
  fireEvent.click(within(row('SQL')).getByRole('button',{name:'Rate with Pip'}));
  const dialog=await screen.findByRole('region',{name:'Chat with Pip about SQL'});

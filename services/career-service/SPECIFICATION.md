@@ -162,7 +162,7 @@ calls or database writes. Sources remain transient, and reload restores only
 structured information. J05 importance review and J10 advisory exploration skills use this same review
 boundary. J12/J13 research orchestration, versioned storage and review UI are
 implemented with model and OpenAI web search adapters and an injectable synthetic test boundary. Unconfigured or unavailable acquisition preserves previous goal/research state.
-The separate Assessment and Roadmap services now own comparison and user-directed planning; Career only supplies versioned inputs. See their service specifications.
+The separate Assessment and Roadmap services now own comparison and user-directed planning; Career only supplies versioned inputs and tells Assessment when they change (see the [README](README.md#assessment-producer-handoff--g01-integration)). See their service specifications.
 
 ## One goal per account
 

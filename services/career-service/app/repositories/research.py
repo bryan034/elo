@@ -8,6 +8,7 @@ from pymongo.errors import DuplicateKeyError
 from app.repositories.analysis import AnalysisRepository
 from app.repositories.goals import GoalError, now
 from app.domain.goal_changes import same_target
+from app.assessment.inputs import inputs_changed
 from app.domain.review import MAPPING_VERSION
 from app.schemas.analysis import ResearchContext
 from app.workflows.opportunity.domain import public_opportunity
@@ -99,7 +100,10 @@ class ResearchStore:
         if record.context_key not in self.context_keys(goal):
             raise GoalError('The public research context changed. Research was retained as history.')
         receipt={'key':key,'hash':digest,'goal_id':goal_id,'goal_version':goal_version,'research_id':record.id}
+        meta={'reused':reused,'goal_version':goal_version,'target_revision':goal.target_revision,'context_key':record.context_key}
+        before=self.state.find_one({'_id':owner},{'research_links.'+goal_id:1,'research_link_meta.'+goal_id+'.'+record.id:1}) or {}
         matched=self.state.update_one({'_id':owner,'version':selection,'goal_id':ObjectId(goal_id)},
-            {'$set':{'research_link_meta.'+goal_id+'.'+record.id:{'reused':reused,'goal_version':goal_version,'target_revision':goal.target_revision,'context_key':record.context_key}},'$addToSet':{'research_links.'+goal_id:record.id},'$push':{'research_receipts':{'$each':[receipt],'$slice':-100}}})
+            {'$set':{'research_link_meta.'+goal_id+'.'+record.id:meta},'$addToSet':{'research_links.'+goal_id:record.id},'$push':{'research_receipts':{'$each':[receipt],'$slice':-100}}})
         if not matched.matched_count:raise GoalError('The selected goal changed. Research was not attached to your goal.')
+        if record.id not in before.get('research_links',{}).get(goal_id,[]) or before.get('research_link_meta',{}).get(goal_id,{}).get(record.id)!=meta:inputs_changed()
         self.goal(owner,goal_id,goal_version)

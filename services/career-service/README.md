@@ -273,6 +273,8 @@ links. See [outcomes](OPPORTUNITY_INTELLIGENCE.md#outcomes-and-recovery).
 
 `GET /api/v1/career/assessment-input` is an authenticated read-only current goal/selection and owner-linked research snapshot. It includes additive canonical skill IDs/registry versions and source-grounded job dates; it never starts a comparison or acknowledges a goal for CV clarification. The separate [Assessment service](../assessment-service/README.md) owns new analyses. Original analysis-v1 schemas remain compatibility contracts.
 
+After a write commits a change to that snapshot (goal creation, replacement, edit, refinement or deletion, selection changes, or research linked to or written into the goal), Career calls Assessment's private `POST /internal/v1/assessments/inputs-changed` with `{"source":"career"}` and the owner's bearer as received (`ASSESSMENT_SERVICE_URL`, default `http://assessment-service:8000`; 2-second timeout). Changes in one request send one call after the response; research or discovery work a request started sends one call per later change. Failures are logged without the bearer and never affect the write. Work started without a request, such as the research and discovery recovery sweepers or startup migrations, has no bearer and sends nothing; Assessment refreshes when the owner next reads it.
+
 Job-identity grounding checks retain safe field/issue metadata for automatic
 repairs: missing evidence, a quote absent from the source, an identity value absent
 from the source, or an invalid public identity field. Model/source values remain

@@ -30,7 +30,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 
 - Profile → CV (validate matched source evidence); CV → Profile (session, declarations, confirmed additions), CV → Career (confirmed goal for clarification)
 - Career → Profile (session/onboarding), Career → CV (saved CV evidence)
-- Assessment → Profile/CV/Career (including interview-prep reads); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes); Dashboard → Profile/Roadmap/Assessment
+- Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (internal inputs-changed notice that starts the Evaluation server-side); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes); Dashboard → Profile/Roadmap/Assessment
 - Jobs → Profile (session and declarations); recommended ranking also reads Career (current goal) and CV (selected skills)
 - Socials → Profile (session and onboarding), Career (current goal for expert recommendations)
 - Full table and rationale: [service boundaries](docs/architecture/service-boundaries.md). Private `/internal/v1` routes are never exposed by the gateway.

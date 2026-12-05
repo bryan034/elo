@@ -24,6 +24,7 @@ from app.domain.error_codes import error_code_of
 from app.domain.model_usage import ModelAdmissionError
 from app.domain.service import now, iso, HISTORY_LIMIT_BYTES, REVIEW_FINISHED
 from app.domain.answer_capacity import preview_chat_answer
+from app.clients.assessment import inputs_changed
 from app.clarification.service import answer, prepare, envelope, context_identity, retry_interpretation
 from app.schemas.cv import Mutation, AnswerMutation, ItemMutation, PrepareMutation, ConfirmedContext
 from app.schemas.conversation import ConversationRoute, ChatAction
@@ -861,6 +862,7 @@ class ConversationService:
         if result.status_code == 409:
             raise Conflict('Manual capability evidence changed. Refresh and review the saved matching choices before retrying.')
         if result.status_code != 200: raise CvError('The manual capability could not be saved. Your proposal remains available; retry.', 503)
+        inputs_changed()
         def finish(document):
             candidate = action_in(document, action['id'])
             self.check_lease(candidate, token)

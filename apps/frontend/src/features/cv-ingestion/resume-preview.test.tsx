@@ -25,12 +25,35 @@ describe('saved CV workspace',()=>{
   const assessment = vi.mocked(assessmentApi);
   const original = assessment.getMockImplementation();
   assessment.mockImplementation(async (path, ...args) => path === '/context'
-   ? { ready: true, model_available: true, inputs: { cv_id: cv.id }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] }
-   : original?.(path, ...args));
+   ? { ready: true, model_available: true, input_hash: 'inputs', inputs: { cv_id: cv.id }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] }
+   : { version: 1, stale: false, operation: null, ready: true, issues: [], result: { input_hash: 'inputs', inputs: { cv_id: cv.id }, job_skill_gaps: [], groups: [], priorities: [] } });
   const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(careerWorkspace.current));
   try {
    renderWorkspace();
    await waitFor(() => expect(screen.getByRole('button', { name: 'SQL, Expected by your goal, Level 1.25 out of 10. Chat with Pip' })).toBeVisible());
+  } finally {
+   fetchGoal.mockRestore();
+   if (original) assessment.mockImplementation(original);
+  }
+ });
+
+ it('shows the Pip loading page instead of the old skill levels while the evaluation updates', async () => {
+  const saved = savedCv('cv-one');
+  const cv = { ...saved, skills: [], profile_reviewed_effective_version: saved.effective_version };
+  vi.mocked(cvApi.list).mockResolvedValue({ cvs: [cv], selection: { cv_id: cv.id, version: 1 } });
+  vi.mocked(cvApi.get).mockResolvedValue(cv);
+  const assessment = vi.mocked(assessmentApi);
+  const original = assessment.getMockImplementation();
+  assessment.mockImplementation(async path => path === '/context'
+   ? { ready: true, model_available: true, cv_reviewed: true, input_hash: 'refined', planning_hash: 'same', inputs: { cv_id: cv.id }, evaluation: { freshness: 'current', processing: 'idle', reasons: [] }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] }
+   : { version: 1, stale: false, operation: null, ready: true, issues: [], result: { input_hash: 'before', planning_hash: 'same', inputs: { cv_id: cv.id }, job_skill_gaps: [], groups: [], priorities: [] } });
+  const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(careerWorkspace.current));
+  try {
+   renderWorkspace();
+   const card = await screen.findByRole('region', { name: 'Pip is evaluating your skills' });
+   await waitFor(() => expect(within(card).getByText('Getting your evidence ready')).toBeVisible());
+   await waitFor(() => expect(assessment.mock.calls.filter(call => call[0] === '/context').length).toBeGreaterThan(0));
+   expect(screen.queryByRole('button', { name: /Level 1\.25/ })).not.toBeInTheDocument();
   } finally {
    fetchGoal.mockRestore();
    if (original) assessment.mockImplementation(original);
@@ -56,7 +79,7 @@ describe('saved CV workspace',()=>{
    renderWorkspace();expect(await screen.findByRole('button',{name:/Switch CV/})).toHaveTextContent('First.pdf');
    fireEvent.click(screen.getByRole('button',{name:'Delete CV'}));
    await waitFor(()=>expect(screen.queryByText('First.pdf')).not.toBeInTheDocument());
-   expect(screen.queryByText('Manage saved CVs')).toBeNull();expect(screen.getByText('Second.pdf')).toBeVisible();expect(screen.queryByRole('button',{name:/Switch CV/})).toBeNull();expect(screen.getByLabelText('Selected CV')).toHaveTextContent('No active CV yet');
+   await waitFor(()=>expect(screen.getByText('Second.pdf')).toBeVisible());expect(screen.queryByText('Manage saved CVs')).toBeNull();expect(screen.queryByRole('button',{name:/Switch CV/})).toBeNull();expect(screen.getByLabelText('Selected CV')).toHaveTextContent('No active CV yet');
    expect(cvApi.delete).toHaveBeenCalledWith(first.id,expect.objectContaining({expected_version:first.version,mutation_id:expect.any(String)}),'synthetic-session',expect.any(AbortSignal));
    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('CV cv-one'));
    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('next calendar month'));
@@ -172,7 +195,7 @@ describe('saved CV workspace',()=>{
    const input=await screen.findByRole('textbox',{name:'Message Pip'});await waitFor(()=>expect(input).toBeEnabled());
    fireEvent.change(input,{target:{value:'My old unsent experience.'}});fireEvent.click(screen.getByRole('button',{name:'Save and review later'}));
    fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});
-   fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));
+   fireEvent.click(await screen.findByRole('button',{name:'Analyse CV'}));
    await waitFor(()=>expect(cvApi.upload).toHaveBeenCalledTimes(1));
    await waitFor(()=>expect(cvApi.openConversation).toHaveBeenLastCalledWith(expect.objectContaining({cv_id:'new-cv',purpose:'skills_profile'}),'synthetic-session',expect.any(AbortSignal)));
    expect(confirm).toHaveBeenCalledTimes(2);expect(cvApi.select).not.toHaveBeenCalled();

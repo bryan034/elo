@@ -1,5 +1,6 @@
 "use client";
-import { announceInputsChanged, type Comparison } from '@/features/assessment/comparison';
+import { announceInputsChanged, evaluationPending, type Comparison } from '@/features/assessment/comparison';
+import { EvaluationProcessing } from '@/features/assessment/evaluation-progress';
 import { skillOutcomes } from '@/lib/api/assessment';
 import { skillLevelOf } from '@/features/assessment/levels';
 import {skillCardGroups, skillCards} from './skill-cards';
@@ -14,7 +15,7 @@ import type { CvDetail, CvSummary, Declarations, SkillsProfile } from './types';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
-import { awaitingEvaluation, ReviewComplete, ReviewFinishing, SkillsEvaluating, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
+import { ReviewComplete, ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
 import { friendlyOperationError } from '@/lib/errors';
 
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
@@ -82,8 +83,8 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
   <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
- if (awaitingEvaluation(comparison)) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Pip is checking your skills against {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p></div></header>
-  <SkillsEvaluating stage={comparison.current?.evaluation?.processing === 'evaluating' ? comparison.current.operation?.stage : null} waitingForResearch={!!comparison.context?.research_pending}/></div>;
+ if (evaluationPending(comparison)) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Pip is checking your skills against {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p></div></header>
+  <EvaluationProcessing comparison={comparison} title="Pip is evaluating your skills" footer={<p>You can leave this page and come back. Your skill levels will be here when Pip is done.</p>}/></div>;
  const evaluationFailed = comparison.current?.evaluation?.processing === 'failed';
  const saveDraft = profile?.status === 'draft';
  const goal = goalSection.state.status === 'ready' ? goalSection.state.data.goal : null;

@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from app.schemas.analysis import CareerGoal, mongo_document, goal_skill_groups
 from app.schemas.goals import GoalDraft
 from app.domain.goal_changes import revise, with_research
+from app.assessment.inputs import inputs_changed
 from elo_shared.skills import MAPPING_VERSION
 from elo_shared.plans import singapore_month, singapore_month_start
 
@@ -208,6 +209,8 @@ class GoalStore:
              '$inc': {'version': 1}})
         if not changed.matched_count and not self.state.find_one({'_id': owner, 'goal_deletion': receipt}):
             raise GoalError('Your career goal changed. Reload before deleting it.')
+        if changed.matched_count:
+            inputs_changed()
         return self.finish_delete(owner, goal_id)
 
     def finish_delete(self, owner, goal_id):
@@ -250,6 +253,7 @@ class GoalStore:
             result = self.goals.replace_one({'_id': row['_id'], 'user_id': goal.user_id,
                                              'version': previous.version, 'skills': row['skills']}, payload)
             if result.matched_count:
+                inputs_changed()
                 return payload, new_target
             latest = self.stored(goal.user_id)
             if not latest or latest.version != previous.version:
@@ -266,6 +270,7 @@ class GoalStore:
                 if not existing:
                     raise GoalError('This target could not be recovered.')
                 return existing, new_target
+            inputs_changed()
             return payload, new_target
         try:
             self.goals.insert_one(payload)
@@ -274,6 +279,7 @@ class GoalStore:
             if not existing:
                 raise GoalError('This target could not be recovered.')
             return existing, new_target
+        inputs_changed()
         return payload, new_target
 
     def save_context(self, goal):
@@ -331,7 +337,9 @@ class GoalStore:
             {'$set': {**discovery_workspace, **allowance, **cleanup, 'goal_id': payload['_id'], 'dependent_results_need_review': bool(previous),
                        'selected_review':{'id':str(payload['_id']),'version':payload['version']}},
              '$inc': {'version': 1}, '$push': {'receipts': {'$each': [receipt], '$slice': -100}}}).modified_count
-        if not changed:
+        if changed:
+            inputs_changed()
+        else:
             replay = self.state.find_one({'_id': owner, 'receipts': {'$elemMatch': receipt}})
             if not replay:
                 raise GoalError('Another goal was selected. Reload before retrying.')
@@ -374,6 +382,7 @@ class GoalStore:
             written = self.goals.update_one({'_id': row['_id'], 'user_id': owner, 'version': goal.version, 'skills': row['skills']},
                                             {'$set': {'skills': payload['skills'], 'changes': payload['changes']}})
             if written.matched_count:
+                inputs_changed()
                 return revised
         return None
 

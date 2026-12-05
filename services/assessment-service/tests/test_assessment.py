@@ -52,6 +52,15 @@ class Interpreter:
         if self.sources:self.sources.source['cv_version']+=1
         return Batch(outcomes=[{'requirement_ref':r['ref'],'components':[{'dimension':'capability','status':'supported','explanation':'Declared personal project use.','evidence_refs':['cv:item1:claim:0']}],
             'recommendation':'Practise explaining your project decisions.','mapping_method':'canonical','mapping_reason':'Same Python identity.'} for r in context['requirements']])
+def workspace_version(client):
+    """The workspace version from a read that never starts an evaluation."""
+    return client.get('/api/v1/assessments/operation',headers=H).json()['version']
+def until(client,condition):
+    for _ in range(200):
+        state=client.get('/api/v1/assessments/current',headers=H).json()
+        if condition(state):return state
+        time.sleep(.01)
+    raise AssertionError('the evaluation state did not change')
 def finish(client):
     for _ in range(100):
         response=client.get('/api/v1/assessments/current',headers=H);assert response.status_code==200,response.text

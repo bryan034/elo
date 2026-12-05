@@ -1,6 +1,7 @@
 from typing import Annotated
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from elo_shared.skills_profile import SkillsProfile, SkillsProfileWrite
+from app.clients.assessment import notify_inputs_changed
 from app.core.auth import current_owner
 from app.domain.capabilities import CapabilityConflict
 from app.repositories.skills_profile import SkillsProfileRepository
@@ -21,8 +22,13 @@ def read(owner: Annotated[str, Depends(current_owner)], repo=Depends(repository)
 
 
 @router.put('', response_model=SkillsProfile)
-def save(data: SkillsProfileWrite, owner: Annotated[str, Depends(current_owner)], repo=Depends(repository)):
+def save(data: SkillsProfileWrite, request: Request, background: BackgroundTasks,
+         owner: Annotated[str, Depends(current_owner)], repo=Depends(repository)):
+    before = repo.capabilities.current(owner)['version']
     try:
-        return repo.save(owner, data)
+        result = repo.save(owner, data)
     except CapabilityConflict as exc:
         raise HTTPException(409, exc.message) from exc
+    if repo.capabilities.current(owner)['version'] != before:
+        background.add_task(notify_inputs_changed, request.headers.get('Authorization', ''))
+    return result

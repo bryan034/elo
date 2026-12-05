@@ -310,10 +310,10 @@ classified CV directly. Renaming keeps the original filename and evidence intact
 
 
 The **Evaluate skills with career goal** banner on Career Goal and Skills Profile (or the open
-setup step it points to instead) runs Assessment without generating a roadmap; Career Goal and
-Skills Profile also keep the evaluation current automatically. Home only reads the saved
-result and links to Career Goal when none exists. All pages show the current saved result;
-stale markings are suppressed. CV review offers version-bound goal confirmation in an
+setup step it points to instead) runs Assessment without generating a roadmap; Assessment also starts an evaluation itself
+when its inputs change. Home only reads the saved result and links to Career Goal when none
+exists. Pages show only a result computed from the current inputs; while one is loading or
+updating, Career Goal and Skills Profile show the Pip processing card instead. CV review offers version-bound goal confirmation in an
 expandable inline control. Roadmap refreshes idle source context and labels partial research
 without a required checkbox.
 Saved manual Profile declarations can support comparison without a selected CV.

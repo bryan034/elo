@@ -8,7 +8,7 @@ from app.competence import RUBRIC_VERSION
 from app.main import create_app
 from app.schemas import Batch, Generate, SkillBatch, SkillRelevanceBatch
 from app.skills import reuse_plan
-from tests.test_assessment import H, OWNER, Interpreter, Sources, finish
+from tests.test_assessment import H, OWNER, Interpreter, Sources, finish, workspace_version
 from tests.test_skill_profile import MemoryChats
 
 PATH = '/api/v1/assessments'
@@ -61,8 +61,7 @@ def with_excel():
 
 
 def evaluate(client):
-    version = client.get(PATH + '/current', headers=H).json()['version']
-    response = client.post(PATH, headers=H, json={'expected_version': version, 'mutation_id': str(uuid4()), 'allow_partial': True})
+    response = client.post(PATH, headers=H, json={'expected_version': workspace_version(client), 'mutation_id': str(uuid4()), 'allow_partial': True})
     assert response.status_code == 202, response.text
     state = finish(client)
     assert state['operation']['status'] == 'succeeded', state['operation']

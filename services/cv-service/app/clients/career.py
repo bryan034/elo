@@ -29,11 +29,11 @@ class CareerContext(ConfirmedContext):
         return values
 
 
-def service_url(value):
+def service_url(value, name='CAREER_SERVICE_URL'):
     parsed = urlsplit(value)
     if (parsed.scheme not in {'http', 'https'} or not parsed.hostname or parsed.username or parsed.password
             or parsed.query or parsed.fragment or parsed.path not in {'', '/'}):
-        raise RuntimeError('CAREER_SERVICE_URL must be a service origin without credentials, path, query or fragment.')
+        raise RuntimeError(name + ' must be a service origin without credentials, path, query or fragment.')
     return value.rstrip('/')
 
 
