@@ -422,3 +422,6 @@
 .ws-filter{margin:0 0 12px}
 .ws-filter .ws-showall{margin-top:0}
 
+
+.side-bottom .me:hover,.side-bottom .me[aria-current="page"]{background:var(--mint-mist)}
+.side-bottom .me:focus-visible{outline:2px solid var(--green);outline-offset:2px}

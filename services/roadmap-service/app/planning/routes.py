@@ -11,7 +11,7 @@ from app.planning.session_routes import register_session_routes
 from app.planning.state import completed_sessions, learning_view, planner_state, with_periods
 from app.planning.task_routes import register_task_routes
 from app.planning.tasks import change_status, ensure_tasks, project_assignments, slot_id
-from app.planning.weeks import register_week_routes
+from app.planning.weeks import register_week_routes, week_allowance
 from app.schemas.roadmap import (AssignmentStatus, CheckpointReached, ConfirmEvidence, EvidenceProposals, LearningPlan, Runway,
     MilestoneOutcome, RunwayRequest, SaveConfig)
 from app.schemas.planner import Workspace
@@ -44,8 +44,8 @@ def register_planner(app,context,mutate,worker,evaluate):
     register_week_routes(app,context,mutate,worker)
     @app.get('/api/v1/roadmaps/learning',response_model=LearningPlan)
     async def learning(request:Request,account=Depends(authenticated)):
-        row=await thread(app.state.store.load,account['id'])
-        return learning_view(planner_state(row)['active'],app.state.clock())
+        row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
+        return {**learning_view(state['active'],now),'week_allowance':week_allowance(account,state,now)}
 
     @app.post(prefix+'/runway',response_model=Runway)
     async def runway(body:RunwayRequest,request:Request,account=Depends(authenticated)):

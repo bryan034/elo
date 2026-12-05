@@ -19,7 +19,8 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/career-goal/discovery` | One saved chat per account: resume card, seven-topic rail, three suggested directions, research after a direction is confirmed, and Start over |
 | `/career-goal/chat` | Saved-goal Q&A or separate career exploration; `?refine=1` opens guided goal refinement |
 | `/onboarding` | P13/P14 full-screen question-by-question setup, ending with Enter elo |
-| `/profile` | Occupation, education and employment summary with inline Edit profile, Save changes and Cancel |
+| `/profile` | Name and plan hero (Free: Upgrade to Premium opens the Premium dialog; Premium: Manage billing), Free monthly usage for goal, CV uploads and roadmap weeks, education and employment summary with inline Edit profile, and Plan and billing / Change password tiles |
+| `/profile/buy-week` | Opens the Buy a week dialog on the profile. Checkout is unavailable |
 | `/profile/edit` | Background/employment editing, planning preferences, directory search and save/retry |
 | `/onboarding/preview` | Development-only replay with fresh, unsaved answers |
 | `/roadmap` | Planner form with an optional chat helper, repeating blackouts and runway, generated roadmap review, timed sessions and revision previews |
