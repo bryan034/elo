@@ -27,7 +27,7 @@ test('P09–P12 register, switch A/B, restore history, revoke and protect back/r
  await page.getByLabel('Password',{exact:true}).fill(a.password);
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(/\/dashboard$/);
- await page.getByRole('link',{name:'My profile'}).click();
+ await page.getByRole('link', { name: /^Open profile for / }).click();
  await expect(page.getByText('Synthetic A school',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Edit profile',exact:false}).click();
  await expect(page.getByRole('textbox',{name:'What course did you study?'})).toHaveValue('Synthetic A course');

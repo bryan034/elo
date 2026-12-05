@@ -10,7 +10,7 @@ test('employed summary persists work details and development preview never chang
   await expect(page).toHaveURL(/\/getting-started$/);
   await page.getByRole('link', {name:'Go to Home', exact:true}).click();
   await expect(page).toHaveURL(/\/dashboard$/);
-  await page.getByRole('link', { name: 'My profile', exact: false }).click();
+  await page.getByRole('link', { name: /^Open profile for / }).click();
   await expect(page.getByRole('heading', { name: 'Current employment' })).toBeVisible();
   await expect(page.getByText('Synthetic company', { exact: true })).toBeVisible();
   await expect(page.getByText('Synthetic analyst', { exact: true })).toBeVisible();

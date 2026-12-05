@@ -89,7 +89,7 @@ test('planning preferences persist, detect conflicts, prorate capacity and never
  expect(workspace.context.planning_defaults.application_date).toBe(future(100));
  expect(workspace.context.planning_defaults.availability_periods).toHaveLength(2);
  await expect(page.getByRole('heading',{name:/before your road begins/})).toBeVisible();
- await page.getByRole('link',{name:/My profile/}).click();
+ await page.getByRole('link', { name: /^Open profile for / }).click();
  await expect(page.getByText('Saved course',{exact:true})).toBeVisible();
  await page.goto('/profile/edit');
  await expect(prefs).toBeVisible();
