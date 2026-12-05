@@ -463,8 +463,7 @@ dedicated CV upload/extraction remains unimplemented, as documented by its owner
 The optional typed `InterviewResearch.intelligence` extension, detailed in
 [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md), supersedes the
 interview-only search loop when OpenAI web search is configured. Existing consumers and
-disabled-provider flows remain compatible. One request answers all categories; Python parses,
-validates and persists the result. Durable jobs/cache/command receipts reuse
+disabled-provider flows remain compatible. Career requests each category separately and persists its validated results before starting the next category. Durable jobs/cache/command receipts reuse
 research_contexts; no duplicate domain collection or destructive migration is used.
 Employment type is additive structured JD/goal metadata with `unknown` default.
 Explicit chat `mode=refine` uses the validated edit workflow without requiring

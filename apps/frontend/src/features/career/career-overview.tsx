@@ -25,7 +25,8 @@ import type { NextStep, SkillLevel } from '@/lib/api/assessment';
 import { linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { PageFlow } from '@/components/ui/page-flow';
 import { loadRoadmap, loadSkills, useSection, type ProfileLevel } from '@/lib/api/workspace-summary';
-import { ProcessingCard, stepProgress } from '@/components/ui/processing-card';
+import { CareerSetupFooter } from './career-setup-footer';
+import { ProcessingCard, hasFailedTask } from '@/components/ui/processing-card';
 import type { Requirement } from '@/features/roadmap/types';
 import { formatDayMonthYear } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
@@ -242,6 +243,16 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const outcomes=current?comparison.outcomes:null;
  const goal={...saved,summary:saved.summary||null,responsibilities:saved.responsibilities||[],non_skill_requirements:saved.non_skill_requirements||[]};
  const working=processing.includes(workspace.phase),evaluating=evaluationPending(comparison);
+ const tasks=workspace.tasks||[];
+ const setupFailed=workspace.phase==='research_failed'&&hasFailedTask(tasks);
+ const [retrying,setRetrying]=useState(false),[retryError,setRetryError]=useState('');
+ async function retrySetup(){
+  if(!token||retrying)return;
+  setRetrying(true);setRetryError('');
+  try{await careerApi<CareerWorkspace>('/workspace/retry',token,{method:'POST'});onReload();}
+  catch{setRetryError('Could not retry career goal setup.');}
+  finally{setRetrying(false);}
+ }
  const waitingText=workspace.phase==='waiting_quota'?`Research is waiting for the service allowance and will resume automatically${workspace.retry_after?` in about ${workspace.retry_after} seconds`:''}.`:'Researching opportunity information. Your extracted goal is already saved.';
  const facts=[
   goal.company,
@@ -292,9 +303,13 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {loadError&&<div className="notice" role="alert">{loadError} <button className="btn ghost sm" onClick={onReload}>Retry loading goal</button></div>}
   {goal.requirements_need_review&&<p className="notice">Your role context changed. Refine your goal to review which requirements still apply.</p>}
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
-  {view==='skills'&&working&&<ProcessingCard title="Skills needed" progressLabel="Working out the skills needed" {...(goal.skills.length?stepProgress(['done','done','now','next']):stepProgress(['done','now','next','next'],['done','done','now','next']))} paused={workspace.phase==='waiting_quota'}
-   footer={<p>{workspace.phase==='waiting_quota'?`${waitingText} You can leave this page in the meantime.`:'You can leave this page while Pip keeps working. Your skills will be here when it’s done.'}</p>}/>}
-  {view==='skills'&&!working&&evaluating&&<EvaluationProcessing comparison={comparison} title="Updating your skills evaluation" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
+  {view==='skills'&&(working||setupFailed)&&<ProcessingCard dark title="Skills needed" tasks={tasks}
+   footer={<CareerSetupFooter tasks={tasks} busy={working||retrying} onRetry={()=>void retrySetup()}>
+    <p>You can leave this page while Pip keeps working. Your skills will be here when it’s done.</p>
+   </CareerSetupFooter>}>
+   {retryError&&<p role="alert">{retryError}</p>}
+  </ProcessingCard>}
+  {view==='skills'&&!working&&!setupFailed&&evaluating&&<EvaluationProcessing comparison={comparison} title="Updating your skills evaluation" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
   {view==='skills'&&(working||!evaluating)&&<>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
    <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>

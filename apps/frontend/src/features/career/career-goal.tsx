@@ -6,11 +6,12 @@ import { useRouter } from 'next/navigation';
 import { useCareerSession } from './career-session';
 import { Icon } from '@/components/ui/icon';
 import { useProfile } from '@/features/profile/profile-provider';
-import { importCareer, type CareerPreview, type CareerWorkspace } from '@/lib/api/career';
+import { CareerApiError, importCareer, type CareerPreview, type CareerWorkspace } from '@/lib/api/career';
 import { careerOperation } from '@/lib/api/career-operation';
 import { PENDING_EXTRACTION, forgetExtraction } from './pending-extraction';
 import { errorText } from '@/lib/errors';
-import { ProcessingCard, stepProgress } from '@/components/ui/processing-card';
+import { CareerSetupFooter } from './career-setup-footer';
+import { ProcessingCard, hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
 import { DISCOVERY_ROUTE } from './goal-chooser';
 import '@/styles/goal.css';
 import '@/styles/career-routes.css';
@@ -52,7 +53,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
  const [url,setUrl] = useState(()=>typeof window!=='undefined'?new URLSearchParams(window.location.search).get('job_url')||'':''); const [file,setFile] = useState<File>();
  const [error,setError] = useState(''); const [busy,setBusy] = useState(false);
  const [extracting,setExtracting]=useState(Boolean(resume)),[extractError,setExtractError]=useState('');
- const [extractWait,setExtractWait]=useState('');
+ const [tasks,setTasks]=useState<ProgressTask[]>([]);
  const extractController=useRef<AbortController|null>(null),extractKey=useRef<{body:string;key:string}|null>(resume&&{body:resume.body,key:resume.key});
  const controller = useRef<AbortController | null>(null); const request = useRef(0); const input = useRef<HTMLInputElement>(null);
  const active = methods.find(m=>m.id===method)!; const draft=drafts[method];
@@ -74,7 +75,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
   window.addEventListener('beforeunload',unload);document.addEventListener('click',link,true);
   return()=>{window.removeEventListener('beforeunload',unload);document.removeEventListener('click',link,true);};
  },[]);
- function changeMethod(next:Method){if(extracting)forgetExtraction();extractController.current?.abort();setExtracting(false);setExtractError('');request.current++;controller.current?.abort();setBusy(false);setError('');setMethod(next);}
+ function changeMethod(next:Method){if(extracting)forgetExtraction();extractController.current?.abort();setExtracting(false);setExtractError('');setTasks([]);request.current++;controller.current?.abort();setBusy(false);setError('');setMethod(next);}
  function keyboard(event:KeyboardEvent<HTMLButtonElement>,index:number){
   const move=event.key==='ArrowRight'?(index+1)%3:event.key==='ArrowLeft'?(index+2)%3:event.key==='Home'?0:event.key==='End'?2:null;
   if(move===null)return;event.preventDefault();changeMethod(methods[move].id);document.getElementById(`goal-tab-${methods[move].id}`)?.focus();
@@ -106,23 +107,27 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
  async function runExtraction(body:string){
   if(!token||!extractKey.current)return;
   extractController.current?.abort();const abort=new AbortController();extractController.current=abort;
-  setExtracting(true);setExtractError('');setExtractWait('');
+  setExtracting(true);setExtractError('');setTasks([]);
   try{
-   await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':extractKey.current.key},body},job=>{setExtractWait(job.status==='waiting_quota'?(job.limit_scope==='user'?'Waiting for the AI service to resume. Extraction continues automatically.':'Waiting for the research service to resume. Extraction continues automatically.'):'');});
+   await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':extractKey.current.key},body},job=>setTasks(job.tasks||[]));
    if(abort.signal.aborted)return;
    forgetExtraction();chooseJD(null);router.push('/career-goal/chat?source=jd');
-  }catch(cause){if(!abort.signal.aborted){forgetExtraction();setExtractError(errorText(cause,'Could not extract a career goal from this description.'));}}
+  }catch(cause){if(!abort.signal.aborted){forgetExtraction();setTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);setExtractError(errorText(cause,'Could not extract a career goal from this description.'));}}
   finally{if(!abort.signal.aborted)setExtracting(false);}
  }
  function clear(){if(hasWork&&!window.confirm('Clear this temporary input and preview?'))return;request.current++;controller.current?.abort();setBusy(false);setError('');setDrafts(p=>({...p,[method]:{text:''}}));if(method==='url')setUrl('');if(method==='document'){setFile(undefined);if(input.current)input.current.value='';}}
- if(extracting){
-  return <section className="page on goal-overview career-briefing" aria-busy="true">
+ if(extracting||hasFailedTask(tasks)){
+  return <section className="page on goal-overview career-briefing" aria-busy={extracting}>
    <section className="briefing-target goal-header" aria-label="Your target role">
     <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>Working out your career goal</h1></div>
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>changeMethod(method)}>← Career Goal</button></div>
    </section>
-   <ProcessingCard title="Skills needed" progressLabel="Reading the job description" {...stepProgress(['now','next','next','next'],['done','now','next','next'])} paused={Boolean(extractWait)}
-    footer={<p>{extractWait?`${extractWait} You can leave this page in the meantime.`:'You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.'}</p>}/>
+   <ProcessingCard dark title="Skills needed" tasks={tasks}
+    footer={<CareerSetupFooter tasks={tasks} busy={extracting} onRetry={()=>void extractGoal()}>
+     <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
+    </CareerSetupFooter>}>
+    {extractError&&<p role="alert">{extractError}</p>}
+   </ProcessingCard>
   </section>;
  }
  return <section className="page on career-goal">

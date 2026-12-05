@@ -5799,6 +5799,13 @@
       },
       "OperationError": {
         "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
           "operation_id": {
             "type": "string",
             "pattern": "^[0-9a-f]{32}$",
@@ -5874,6 +5881,13 @@
       },
       "OperationView": {
         "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
           "activities": {
             "items": {
               "type": "string"
@@ -6221,6 +6235,54 @@
           "source_name"
         ],
         "title": "Preview"
+      },
+      "ProgressTask": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Subtasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "status"
+        ],
+        "title": "ProgressTask"
       },
       "ProposedCurrentGoal": {
         "properties": {
@@ -8484,6 +8546,13 @@
       },
       "WorkspaceProgress": {
         "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
           "session_id": {
             "anyOf": [
               {
@@ -8655,6 +8724,13 @@
       },
       "WorkspaceView": {
         "properties": {
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
           "session_id": {
             "anyOf": [
               {

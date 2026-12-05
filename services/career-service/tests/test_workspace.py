@@ -162,6 +162,37 @@ def test_async_duplicate_jd_with_new_key_reconnects_instead_of_conflicting(flow)
     assert result['status']=='succeeded'
     assert len([call for call in ai.calls if call.stage=='jd_extraction'])==1
 
+def test_jd_retry_keeps_the_completed_source_check(flow):
+    client,_,ai,_=flow
+    generate=ai.generate
+    attempts=[]
+    async def fail_once(request,operation,**kwargs):
+        if request.stage=='jd_extraction':
+            attempts.append(request.stage)
+            if len(attempts)==1:raise AIError('unavailable',True)
+        return await generate(request,operation,**kwargs)
+    ai.generate=fail_once
+    header={**headers(),'Prefer':'respond-async'}
+    body={'text':'SQL is required.'}
+    started=client.post(BASE+'/jd',headers=header,json=body).json()
+    path=BASE+'/operations/'+started['operation_id']
+    for _ in range(100):
+        failed=client.get(path,headers=headers())
+        if failed.status_code==503:break
+        time.sleep(.01)
+    assert failed.status_code==503
+    assert [task['status'] for task in failed.json()['tasks']]==['done','failed','pending','pending']
+    retry=client.post(BASE+'/jd',headers=header,json=body).json()
+    retry_path=BASE+'/operations/'+retry['operation_id']
+    for _ in range(100):
+        result=client.get(retry_path,headers=headers()).json()
+        if result.get('status')=='succeeded':break
+        time.sleep(.01)
+    assert result['status']=='succeeded'
+    assert [call.stage for call in ai.calls].count('jd_scope')==1
+    assert len(attempts)==2
+
+
 def test_jd_graph_autosaves_current_goal_and_gates_chat_on_both_inputs(flow):
     client,db,ai,sources=flow;key=str(uuid4());response=ingest(flow,key=key)
     assert response.status_code==202,response.text

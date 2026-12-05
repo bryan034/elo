@@ -1,5 +1,5 @@
 from tests.api_views import goal_content,saved_research
-"""Five-category durable research made with one model request, through the real search client."""
+"""Five-category durable research made with independent requests, through the real search client."""
 import asyncio
 import json
 import os
@@ -112,6 +112,12 @@ def research(flow,finished=True):
     pytest.fail('Research did not finish: '+str(value))
 
 
+def workspace_updates(flow):
+    for _ in range(100):
+        yield flow[0].get(BASE,headers=headers()).json()
+        time.sleep(.02)
+
+
 def refresh(flow,category=None,key=None):
     workspace,_,path=research(flow)
     return flow[0].post(path,headers=headers(key),json={'expected_version':workspace['current']['goal']['version'],
@@ -126,7 +132,7 @@ def saved_levels(flow):
     return flow[1].interview_research.find_one({'intelligence':{'$ne':None}},sort=[('version',-1)])['intelligence']['skill_levels']
 
 
-def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow):
+def test_a_full_run_sends_one_request_per_category(opportunity_flow):
     flow=opportunity_flow;assert ingest(flow).status_code==202
     workspace,result,path=research(flow)
     assert result['available'] and result['availability_issues']==[]
@@ -139,16 +145,20 @@ def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow)
         assert value['outcome']=='findings_found' and value['missing_fields']==[] and (value['searches'],value['model_calls'])==(1,1)
         assert {f['field'] for f in value['findings']}==set(FIELDS[category])
     assert result['summary']['overview_refs']
-    assert len(flow[3].requests)==1
+    assert len(flow[3].requests)==5
     body=flow[3].requests[0]
     assert body['model']==MODEL and 0 < body['max_output_tokens'] < 20_000 and body['max_tool_calls']==1
     assert body['tools']==[{'type':'web_search'}]
-    assert 'response_format' not in body and asked_fields(body)==list(FIELD_GUIDANCE)
-    assert 'intern pay range per month' in body['instructions'] and 'MyCareersFuture' in body['instructions']
+    assert all('response_format' not in request for request in flow[3].requests)
+    assert [set(asked_fields(request)) for request in flow[3].requests]==[set(FIELDS[key]) for key in CATEGORIES]
+    assert 'intern pay range per month' in flow[3].requests[1]['instructions'] and any('MyCareersFuture' in request['instructions'] for request in flow[3].requests)
+    assert [task['status'] for task in workspace['tasks']]==['done']*4
+    assert [task['id'] for task in workspace['tasks'][2]['subtasks']]==list(CATEGORIES)
+    assert workspace['tasks'][1]['detail']=='1 skills found'
     metrics=job_row(flow)['metrics']
     assert set(metrics)=={'research_search'}
-    assert {k:v for k,v in metrics['research_search'].items() if k!='latency_ms'}=={'prompt_tokens':13500,'completion_tokens':1400,
-        'total_tokens':14900,'cached_tokens':0,'reasoning_tokens':0,'model_calls':1,'searches':1}
+    assert {k:v for k,v in metrics['research_search'].items() if k!='latency_ms'}=={'prompt_tokens':67500,'completion_tokens':7000,
+        'total_tokens':74500,'cached_tokens':0,'reasoning_tokens':0,'model_calls':5,'searches':5}
     assert {'searching_interviews','searching_company','preparing_summary','research_complete'}<=set(workspace['activities'])
     record=saved_research(flow,workspace)
     assert (record['generation']['provider'],record['generation']['model'],record['generation']['prompt_version'])==('openai',MODEL,'opportunity-single-call-v3')
@@ -160,7 +170,7 @@ def test_a_full_run_sends_one_request_and_fills_every_category(opportunity_flow)
     assert '## Your career goal' in reply and '### Interview expectations' in reply
     assert 'Example interns report' in reply and 'https://example.test/intern-guide' in reply
     assert 'AI-written overview could not be prepared' not in reply
-    assert len(flow[3].requests)==1
+    assert len(flow[3].requests)==5
     assert {call.stage for call in flow[2].calls}=={'jd_scope','jd_extraction'}
     assert flow[0].get(path,headers=headers(other=True)).status_code==404
 
@@ -201,16 +211,16 @@ def test_the_request_holds_only_public_details_and_skill_names(opportunity_flow)
     (lambda body:httpx.Response(200,content=b'not json'),'source_unavailable','provider_failed'),
     (lambda body:httpx.Response(200,json={'error':{'code':502}}),'source_unavailable','provider_failed'),
 ])
-def test_a_run_never_sends_a_second_request_after_a_bad_answer_or_failure(opportunity_flow,reply,code,outcome):
+def test_each_category_records_a_bad_answer_or_failure_without_resending(opportunity_flow,reply,code,outcome):
     flow=opportunity_flow;flow[3].reply=reply;ingest(flow)
     workspace,result,_=research(flow)
     time.sleep(.2)
-    assert len(flow[3].requests)==1 and result['finished']
+    assert len(flow[3].requests)==5 and result['finished']
     assert result['status']=='failed' and workspace['phase']=='research_failed' and workspace['current']['goal']
     assert all((v['status'],v['error_code'],v['outcome'],v['findings'])==('failed',code,outcome,[]) for v in result['categories'].values())
 
 
-def test_an_answer_slower_than_the_deadline_fails_without_another_request(opportunity_flow):
+def test_each_answer_slower_than_the_deadline_fails_without_resending(opportunity_flow):
     flow=opportunity_flow;engine=flow[0].app.state.opportunities
     engine.settings=engine.settings.model_copy(update={'timeout_seconds':.05})
     async def slow(body):
@@ -218,7 +228,7 @@ def test_an_answer_slower_than_the_deadline_fails_without_another_request(opport
         return every_field(body)
     flow[3].reply=slow;ingest(flow)
     _,result,_=research(flow)
-    assert len(flow[3].requests)==1 and {v['error_code'] for v in result['categories'].values()}=={'source_timeout'}
+    assert len(flow[3].requests)==5 and {v['error_code'] for v in result['categories'].values()}=={'source_timeout'}
 
 
 def test_exhausted_research_finishes_without_sending_a_request(opportunity_flow):
@@ -234,26 +244,71 @@ def test_exhausted_research_finishes_without_sending_a_request(opportunity_flow)
     assert flow[3].requests==[]
 
 
-def test_a_provider_rate_limit_finishes_without_resending(opportunity_flow):
-    flow=opportunity_flow;flow[3].reply=lambda body:httpx.Response(429,headers={'retry-after':'1'})
-    ingest(flow);workspace,result,_=research(flow)
-    assert len(flow[3].requests)==1
-    assert result['status']=='failed' and workspace['phase']=='research_failed'
-    assert {v['error_code'] for v in result['categories'].values()}=={'source_rate_limited'}
+def test_a_rate_limited_category_stays_running_until_it_resumes(opportunity_flow):
+    flow=opportunity_flow
+    def temporarily_limited(body):
+        if len(flow[3].requests)==1:
+            return httpx.Response(429,headers={'retry-after':'1'})
+        return every_field(body)
+    flow[3].reply=temporarily_limited
+    ingest(flow)
+    pending=next(value for value in workspace_updates(flow) if value['phase']=='waiting_quota')
+    assert pending['tasks'][2]['status']=='running'
+    assert pending['tasks'][2]['subtasks'][0]['status']=='running'
+    assert pending['tasks'][3]['status']=='pending'
+    workspace,result,_=research(flow)
+    assert result['status']=='completed' and workspace['phase']=='ready' and len(flow[3].requests)==6
+    assert asked_fields(flow[3].requests[0])==asked_fields(flow[3].requests[1])
 
 
-def test_a_new_run_after_a_failure_can_ask_again(opportunity_flow):
-    flow=opportunity_flow;flow[3].reply=lambda body:httpx.Response(503);ingest(flow);research(flow)
+def test_retry_reuses_the_saved_goal_and_four_successful_categories(opportunity_flow):
+    flow=opportunity_flow
+    flow[3].reply=lambda body:httpx.Response(503) if set(asked_fields(body))==set(FIELDS['company_intelligence']) else every_field(body)
+    ingest(flow)
+    workspace,first,_=research(flow)
+    job=job_row(flow)
+    assert workspace['phase']=='research_failed'
+    tasks=workspace['tasks']
+    assert [task['status'] for task in tasks]==['done','done','failed','pending']
+    assert [task['status'] for task in tasks[2]['subtasks']]==['done','done','done','done','failed']
+    before=flow[0].get(BASE+'/progress',headers=headers()).json()
+    assert before['tasks']==tasks
     flow[3].reply=every_field
     assert flow[0].post(BASE+'/retry',headers=headers()).status_code==202
     workspace,result,_=research(flow)
-    assert result['status']=='completed' and workspace['phase']=='ready' and len(flow[3].requests)==2
+    assert result['status']=='completed' and workspace['phase']=='ready' and len(flow[3].requests)==6
+    assert set(asked_fields(flow[3].requests[-1]))==set(FIELDS['company_intelligence'])
+    assert job_row(flow)['run']==job['run'] and job_row(flow)['_id']==job['_id']
+    assert [call.stage for call in flow[2].calls]==['jd_scope','jd_extraction']
+    for key in CATEGORIES[:-1]:
+        assert result['categories'][key]==first['categories'][key]
+
+
+def test_retry_after_report_validation_keeps_all_category_results(opportunity_flow):
+    flow=opportunity_flow
+    engine=flow[0].app.state.opportunities
+    original=engine.store.research.finish
+    attempts=[]
+    def finish_once(*args,**kwargs):
+        attempts.append(True)
+        if len(attempts)==1:raise ValueError('Synthetic report validation error')
+        return original(*args,**kwargs)
+    engine.store.research.finish=finish_once
+    ingest(flow)
+    workspace,_,_=research(flow)
+    assert [task['status'] for task in workspace['tasks']]==['done','done','done','failed']
+    assert len(flow[3].requests)==5
+    assert flow[0].post(BASE+'/retry',headers=headers()).status_code==202
+    ready,_,_=research(flow)
+    assert [task['status'] for task in ready['tasks']]==['done','done','done','done']
+    assert len(attempts)==2 and len(flow[3].requests)==5
 
 
 def test_one_page_fills_several_categories_and_work_life_balance_reaches_both(opportunity_flow):
     flow=opportunity_flow
-    flow[3].reply=lambda body:[fact(1,'compensation','Example interns earn **SGD 4,000** monthly.'),fact(2,'company_culture','Example has a **collaborative** culture.'),
+    facts=[fact(1,'compensation','Example interns earn **SGD 4,000** monthly.'),fact(2,'company_culture','Example has a **collaborative** culture.'),
         fact(3,'work_life_balance','Example interns report **50 hours** a week.'),fact(4,'career_path','Example interns become **analysts**.')]
+    flow[3].reply=lambda body:[line for line in facts if line.split(' | ')[1] in asked_fields(body)]
     ingest(flow);_,result,_=research(flow)
     found={c:{f['field']:f for f in v['findings']} for c,v in result['categories'].items()}
     assert set(found['internship_insights'])=={'compensation','work_life_balance'}
@@ -264,7 +319,7 @@ def test_one_page_fills_several_categories_and_work_life_balance_reaches_both(op
     assert {sid for fields in found.values() for f in fields.values() for sid in f['source_ids']}=={result['sources'][0]['source_id']}
     for category in ('interview_intelligence','conversion_outcomes'):
         value=result['categories'][category]
-        assert (value['status'],value['outcome'],value['error_code'])==('completed','information_not_found',None)
+        assert (value['status'],value['outcome'],value['error_code'])==('completed','no_relevant_sources',None)
         assert value['missing_fields']==list(FIELDS[category]) and any('not found' in w for w in value['warnings'])
     assert result['status']=='completed'
 
@@ -299,7 +354,7 @@ def test_evidence_is_labelled_as_a_model_summary(opportunity_flow):
 def test_a_general_target_marks_every_finding_general_and_names_no_employer(opportunity_flow):
     flow=opportunity_flow;flow[2].company=None;ingest(flow)
     workspace,result,_=research(flow)
-    assert len(flow[3].requests)==1 and 'company:' not in flow[3].requests[0]['input']
+    assert len(flow[3].requests)==5 and 'company:' not in flow[3].requests[0]['input']
     assert saved_research(flow,workspace)['intelligence']['opportunity_id'] is None
     assert all(f['scope']=='general' and f['confidence']=='low' for c in result['categories'].values() for f in c['findings'])
 
@@ -307,7 +362,7 @@ def test_a_general_target_marks_every_finding_general_and_names_no_employer(oppo
 def test_an_empty_answer_is_completed_with_missing_fields_not_a_failure(opportunity_flow):
     flow=opportunity_flow;flow[3].reply=lambda body:[];ingest(flow)
     workspace,result,_=research(flow)
-    assert result['status']=='completed' and workspace['phase']=='ready' and len(flow[3].requests)==1
+    assert result['status']=='completed' and workspace['phase']=='ready' and len(flow[3].requests)==5
     for value in result['categories'].values():
         assert (value['status'],value['outcome'],value['error_code'],value['findings'])==('completed','no_relevant_sources',None,[])
         assert value['missing_fields'] and any('not found' in w for w in value['warnings'])
@@ -316,15 +371,15 @@ def test_an_empty_answer_is_completed_with_missing_fields_not_a_failure(opportun
 def test_an_equivalent_goal_reuses_saved_research_without_a_request(opportunity_flow):
     flow=opportunity_flow;ingest(flow);research(flow)
     ingest(flow,'SQL is required. Another source document.');_,result,_=research(flow)
-    assert result['status']=='completed' and len(flow[3].requests)==1
+    assert result['status']=='completed' and len(flow[3].requests)==5
 
 
 def test_a_category_refresh_asks_only_its_fields_and_keeps_the_skill_levels(opportunity_flow):
     flow=opportunity_flow;ingest(flow);_,first,path=research(flow);levels=saved_levels(flow)
     key=str(uuid4());assert refresh(flow,'company_intelligence',key).status_code==202
     workspace,second,_=research(flow)
-    assert len(flow[3].requests)==2
-    body=flow[3].requests[1]
+    assert len(flow[3].requests)==6
+    body=flow[3].requests[-1]
     assert set(asked_fields(body))==set(FIELDS['company_intelligence'])
     assert 'intern pay' not in body['instructions'] and 'S number' not in body['instructions'] and not asked_skills(body)
     assert second['categories']['internship_insights']['findings']==first['categories']['internship_insights']['findings']
@@ -332,7 +387,7 @@ def test_a_category_refresh_asks_only_its_fields_and_keeps_the_skill_levels(oppo
     replay={'expected_version':workspace['current']['goal']['version'],'expected_selection_version':workspace['current']['selection_version'],'refresh':True,'category':'company_intelligence'}
     assert flow[0].post(path,headers=headers(key),json=replay).status_code==202
     assert flow[0].post(path,headers=headers(key),json={**replay,'category':'internship_insights'}).status_code==409
-    assert len(flow[3].requests)==2
+    assert len(flow[3].requests)==6
 
 
 def test_a_refresh_adds_to_the_findings_already_saved(opportunity_flow):
@@ -355,14 +410,14 @@ def test_a_failed_refresh_keeps_previously_validated_findings(opportunity_flow,r
     assert value['status']=='partial' and value['outcome'] in ('provider_failed','validation_failed')
     assert value['findings']==first['categories']['company_intelligence']['findings']
     assert set(value['source_ids'])<={s['source_id'] for s in second['sources']}
-    assert second['status']=='partial' and len(flow[3].requests)==2 and saved_levels(flow)==levels
+    assert second['status']=='partial' and len(flow[3].requests)==6 and saved_levels(flow)==levels
 
 
 def test_an_expired_category_is_researched_again_without_the_fresh_ones(opportunity_flow):
     flow=opportunity_flow;ingest(flow);workspace,first,_=research(flow)
     flow[1].interview_research.update_one({'_id':ObjectId(workspace['research_id'])},{'$set':{'intelligence.categories.company_intelligence.expires_at':now()-timedelta(seconds=1)}})
     ingest(flow,'SQL is required. Equivalent new source.');_,second,_=research(flow)
-    assert len(flow[3].requests)==2 and set(asked_fields(flow[3].requests[1]))==set(FIELDS['company_intelligence'])
+    assert len(flow[3].requests)==6 and set(asked_fields(flow[3].requests[-1]))==set(FIELDS['company_intelligence'])
     assert second['categories']['internship_insights']['findings']==first['categories']['internship_insights']['findings']
 
 
@@ -385,10 +440,10 @@ def test_a_resumed_job_with_a_saved_answer_does_not_ask_again(opportunity_flow):
         raise RuntimeError('synthetic crash after the answer was saved')
     engine.category_result=crash
     ingest(flow);assert reached.wait(5)
-    job=job_row(flow);assert job['answer']['facts'] and not job['finished']
+    job=job_row(flow);assert job['answers']['interview_intelligence']['facts'] and not job['finished']
     restart(flow,job['_id'])
     workspace,result,_=research(flow)
-    assert result['status']=='completed' and workspace['phase']=='ready' and len(flow[3].requests)==1
+    assert result['status']=='completed' and workspace['phase']=='ready' and len(flow[3].requests)==5
     assert all(v['findings'] for v in result['categories'].values()) and saved_levels(flow)
 
 
@@ -400,8 +455,9 @@ def test_an_attempt_cut_off_before_its_answer_is_not_sent_again(opportunity_flow
     restart(flow,job_row(flow)['_id'])
     flow[3].hold=False
     workspace,result,_=research(flow)
-    assert result['status']=='failed' and workspace['phase']=='research_failed' and len(flow[3].requests)==1
-    assert {v['error_code'] for v in result['categories'].values()}=={'source_unavailable'}
+    assert result['status']=='partial' and workspace['phase']=='research_failed' and len(flow[3].requests)==5
+    assert result['categories']['interview_intelligence']['error_code']=='source_unavailable'
+    assert all(result['categories'][key]['status']=='completed' for key in CATEGORIES[1:])
 
 
 def test_an_unexpected_failure_reports_its_code_and_ends_the_workspace_spinner(opportunity_flow,caplog):
@@ -428,11 +484,12 @@ def test_saving_a_job_description_researches_nothing_before_the_goal_exists(oppo
         time.sleep(.2)
         operation=client.get(BASE+'/operations/'+response.json()['operation_id'],headers=headers()).json()
         assert operation['status']=='running' and {'identifying_job','extracting_requirements'}<=set(operation['activities'])
+        assert [task['status'] for task in operation['tasks']]==['done','running','pending','pending']
         assert client.get(BASE+'/operations/'+response.json()['operation_id'],headers=headers(other=True)).status_code==404
         assert db.career_goals.count_documents({})==0 and db.research_contexts.count_documents({})==0 and web.requests==[]
     finally:release.set()
     workspace,result,_=research(opportunity_flow)
-    assert workspace['current']['goal'] and result['status']=='completed' and len(web.requests)==1
+    assert workspace['current']['goal'] and result['status']=='completed' and len(web.requests)==5
 
 
 def test_reported_rounds_need_no_separate_title_request(opportunity_flow):

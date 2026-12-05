@@ -77,8 +77,7 @@ it('shows the Pip loading page instead of the old outcomes while the evaluation 
  serve({input_hash:'new',skill_levels:[{name:'SQL',canonical_skill_id:null,level:9,assessed_level:9,target:8}]},{result:{input_hash:'old',groups:[],job_skill_gaps:[{ref:'job:sql',match_status:'supported',demonstrated_score:9,required_score:8}]}});
  overview();
  const card=screen.getByRole('region',{name:'Updating your skills evaluation'});
- await waitFor(()=>expect(within(card).getByText('Getting your evidence ready')).toBeVisible());
- expect(within(card).getByRole('progressbar')).toBeVisible();
+ expect(within(card).getByRole('list',{name:'Updating your skills evaluation tasks'})).toBeVisible();
  expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
  expect(screen.queryByText('9')).not.toBeInTheDocument();
 });
@@ -250,10 +249,23 @@ it('links the three goal pages as tabs and keeps eligibility on About the role',
  expect(screen.getByRole('heading',{name:'About the role'})).toBeInTheDocument();
 });
 it('displays extracted categories while research is still running',async()=>{
- overview({...workspace,phase:'researching',research_id:null});expect(screen.getByText('SQL')).toBeVisible();
- expect(screen.getByRole('progressbar',{name:'Working out the skills needed'})).toHaveAttribute('aria-valuenow','63');
- expect(screen.getByRole('progressbar',{name:'Working out the skills needed'})).toBeVisible();
+ overview({...workspace,phase:'researching',research_id:null,tasks:[{id:'research',label:'Research the role',status:'running'}]});expect(screen.getByText('SQL')).toBeVisible();
+ expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Research the role, in progress');
  expect(screen.getByText(/You can leave this page while Pip keeps working/)).toBeVisible();
+});
+it('retries failed setup tasks from the skills overview',async()=>{
+ const result={...workspace,phase:'research_failed',tasks:[{
+  id:'research',label:'Research the role',status:'failed' as const,subtasks:[
+   {id:'company_intelligence',label:'Company culture',status:'failed' as const},
+  ],
+ }]};
+ const api=vi.mocked(careerApi);
+ api.mockResolvedValueOnce({...workspace,phase:'research_pending'} as never);
+ overview(result);
+ const card=screen.getByRole('region',{name:'Skills needed'});
+ expect(card).toHaveTextContent('Pip kept the finished work.');
+ fireEvent.click(within(card).getByRole('button',{name:'Retry 1 failed task'}));
+ await waitFor(()=>expect(api).toHaveBeenCalledWith('/workspace/retry','synthetic-token',{method:'POST'}));
 });
 it('restores the overview after reload instead of showing a new input form',async()=>{
  render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);
