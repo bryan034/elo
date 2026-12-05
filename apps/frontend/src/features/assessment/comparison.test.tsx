@@ -98,7 +98,7 @@ it('treats a goal refinement as updating even when the planning hash still match
  expect(screen.getByText('Result for Refined role')).toBeInTheDocument();
 });
 it('reports updating while an evaluation operation runs, without the saved result', async () => {
- serve({}, {operation:{id:'op',status:'running',stage:'skills_1'}, updating:true});
+ serve({}, {operation:{id:'op',status:'running'}, updating:true});
  render(<View/>);
  await waitFor(() => expect(phase()).toHaveTextContent('updating'));
  expect(screen.queryByText(/Result for/)).not.toBeInTheDocument();
@@ -115,10 +115,16 @@ it('reports blocked, not the old result, while the CV review is unfinished', asy
  expect(screen.queryByText(/Result for/)).not.toBeInTheDocument();
  expect(screen.getByTestId('levels')).toHaveTextContent('"level":7');
 });
-it('reports blocked after a failed evaluation of the current inputs', async () => {
- serve({input_hash:'h2'}, {operation:{id:'op',status:'failed',stage:'skills_1',error:{code:'model_unavailable',detail:'Down'}}});
+it('reports a failed evaluation as blocked and resubmits its saved command', async () => {
+ const operation = {id:'op',status:'failed',error:{code:'model_unavailable',detail:'Down'}};
+ const command = {expected_version:2,mutation_id:'op',allow_partial:true};
+ serve({input_hash:'h2'}, {operation});
+ const served = api.getMockImplementation()!;
+ api.mockImplementation((path, ...args) => path === '/operation' ? Promise.resolve({operation,retry_request:command}) : served(path, ...args));
  render(<View/>);
  await waitFor(() => expect(phase()).toHaveTextContent('blocked'));
+ fireEvent.click(screen.getByRole('button', {name:'Compare with my skills'}));
+ await waitFor(() => expect(api).toHaveBeenCalledWith('', 'synthetic', command, expect.any(AbortSignal)));
 });
 it('reports blocked when the server will not start a run for these inputs', async () => {
  serve({input_hash:'h2'}, {blocked_by:'retry_required'});

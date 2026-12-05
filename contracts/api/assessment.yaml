@@ -596,7 +596,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationCommand"
+                }
               }
             }
           },
@@ -707,7 +709,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRead"
+                }
               }
             }
           },
@@ -2454,9 +2458,6 @@
       },
       "Current": {
         "properties": {
-          "evaluation": {
-            "$ref": "#/components/schemas/EvaluationStatus"
-          },
           "version": {
             "type": "integer",
             "title": "Version"
@@ -2464,14 +2465,22 @@
           "operation": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/EvaluationOperation"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Operation"
+            ]
+          },
+          "evaluation": {
+            "$ref": "#/components/schemas/EvaluationStatus"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
           },
           "result": {
             "anyOf": [
@@ -2529,9 +2538,10 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "evaluation",
           "version",
           "operation",
+          "evaluation",
+          "tasks",
           "result",
           "stale",
           "ready",
@@ -2563,14 +2573,12 @@
           "operation": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/EvaluationOperation"
               },
               {
                 "type": "null"
               }
-            ],
-            "title": "Operation"
+            ]
           },
           "result": {
             "anyOf": [
@@ -2800,6 +2808,134 @@
           "requirement_refs"
         ],
         "title": "EvaluatedSkill"
+      },
+      "EvaluationCommand": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationOperation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "operation"
+        ],
+        "title": "EvaluationCommand"
+      },
+      "EvaluationOperation": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "tasks"
+        ],
+        "title": "EvaluationOperation"
+      },
+      "EvaluationRead": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationOperation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retry_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Generate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Result"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "operation",
+          "retry_request",
+          "result"
+        ],
+        "title": "EvaluationRead"
       },
       "EvaluationStatus": {
         "properties": {
@@ -3544,6 +3680,54 @@
         ],
         "title": "PractisedSkill",
         "description": "The points one skill earned from completed roadmap tasks."
+      },
+      "ProgressTask": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Subtasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "status"
+        ],
+        "title": "ProgressTask"
       },
       "RequirementsRefresh": {
         "properties": {

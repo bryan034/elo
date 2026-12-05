@@ -39,7 +39,7 @@ Current Opportunity reports are read from their interview category; archived `In
 
 Each accepted command has UUID mutation identity and expected workspace revision. Persist before model work; a per-owner leased CAS workspace fences replicas. Completed batch outputs and their captured inputs checkpoint durably, so quota/provider retries retain completed comparisons. Each requirement batch sends a compacted copy of the evidence: every evidence ref is kept, fields used only by local validation (provenance, excerpt lists) are dropped, and long texts are shortened step by step until the request fits a 124 KB budget. Model requests are capped at the shared 300 KB default. Validation and quotes are always checked against the full records. Model requests use a configured OpenAI-compatible endpoint (OpenRouter HTTPS by default), service-scoped model/key settings, schema validation and up to two schema repairs. When a batch leaves out a component the requirement needs (capability, proficiency, duration or qualification), that component is recorded as `uncertain` (not judged) instead of failing the evaluation; it can neither support the requirement nor prove a shortfall. Other rejected output gets one repair with feedback naming the requirement ref, component and fix. Provider quota errors expose safe retry delay; invalid output/failure cannot become successful uncertainty.
 
-A worker runs at most 210 seconds per execution, renewing its 240-second lease at checkpoints. Retry resumes completed batches while the captured inputs are unchanged; if the CV, goal, research or profile changed since the failure, the retry discards the old checkpoint and compares the latest inputs from the start. Inputs changing during a run still fail it (`inputs_changed`). Restart recovery occurs when an authenticated GET reconnects after a lease expires; no bearer is persisted. Revocable sessions and exact source revisions are checked before publishing. Immutable result insertion precedes pointer CAS; an interrupted pointer update recovers the same request-bound result, and older writers cannot replace newer pointers.
+A worker runs at most 210 seconds per execution, renewing its 240-second lease at checkpoints. Retry resumes completed batches while the captured inputs are unchanged; if the CV, goal, research or profile changed since the failure, it starts a new operation for the latest inputs. Inputs changing during a run still fail it (`inputs_changed`). Restart recovery occurs when an authenticated GET reconnects after a lease expires; no bearer is persisted. Revocable sessions and exact source revisions are checked before publishing. Immutable result insertion precedes pointer CAS; an interrupted pointer update recovers the same request-bound result, and older writers cannot replace newer pointers.
 
 Limits: 1 MiB upstream response, 120,000 UTF-8 bytes/model context, 512 KiB model response, 64 KiB request body, 4 MiB retained workspace and 1,000 mutation receipts. Excess is explicit; sources are not silently truncated. Private reads/errors use no-store; prompts, response prose, tokens and evidence are not logged. Authentication/ownership is enforced in the backend. Three concurrent executions per process; one active operation per owner.
 
@@ -127,12 +127,12 @@ rule reuse too. A saved judgement is kept, with no model call, when the fingerpr
 `evidence_refs` are moved to the current refs of the same content; a cited source that
 no longer exists sends the skill back to the model. New skills, changed skills and every
 skill of a `failed` profile or an older rubric are judged in `SkillBatch` batches
-(stage `skills_N`).
+during the scoring task.
 
 When the goal's job skills (refs, names, priorities, categories, targets, expectations,
 stated proficiency or duration), role or target type differ from the saved result, or the
 saved profile was `partial`, kept skills get a links-only pass in batches of at most 15
-(stage `links_N`). It returns `relevance` and `requirement_refs` per skill, validated like
+during the linking task. It returns `relevance` and `requirement_refs` per skill, validated like
 a full judgement and corrected once; `required_score` is derived from the linked
 requirements as for a full judgement. It never changes a level. A batch that still fails
 keeps its saved links that still exist and marks the profile `partial`. With an unchanged
@@ -188,6 +188,12 @@ converges. `GET /dashboard-source` and `/context` stay passive. `/current` repor
 `updating` (an evaluation is pending, running or starting) and `blocked_by`, the reason a
 needed evaluation waits: `sources_unavailable`, `inputs_missing`, `cv_review_required`,
 `research_pending`, `model_unavailable`, `model_quota` or `retry_required`.
+
+The task checklist is ordered by evidence capture, requirement comparison, skill
+scoring and skill linking. Requirement comparison reports completed and total
+requirements. Scoring and linking report batches separately. While Career Goal
+research is pending, the evidence task shows the dependency. A model repair
+keeps its task running and shows that the response is being refined.
 
 When the saved evaluation is current and complete, a run reuses it. Without requirement
 changes, it saves the same judgements stamped with the new inputs as a new result, with no

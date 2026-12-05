@@ -201,10 +201,27 @@ class Context(Contract):
     practice_digest:str|None=None
     skill_levels:list[SkillLevelView]|None=None
     model_available:bool
-class Current(Contract):
-    evaluation:EvaluationStatus
+class ProgressTask(Contract):
+    id:str
+    label:str
+    status:Literal['pending','running','done','failed']
+    detail:str|None=None
+    subtasks:list['ProgressTask']=Field(default_factory=list)
+class EvaluationOperation(Contract):
+    id:str
+    status:Literal['pending','running','succeeded','failed']
+    error:dict|None=None
+    retry_after:int|None=None
+    tasks:list[ProgressTask]
+class EvaluationCommand(Contract):
     version:int
-    operation:dict|None
+    operation:EvaluationOperation|None
+class EvaluationRead(EvaluationCommand):
+    retry_request:Generate|None
+    result:Result|None
+class Current(EvaluationCommand):
+    evaluation:EvaluationStatus
+    tasks:list[ProgressTask]
     result:Result|None
     stale:bool
     ready:bool
@@ -298,7 +315,7 @@ class DashboardSource(Contract):
     evaluation:EvaluationStatus
     version:int
     workspace_updated_at:str|None=None
-    operation:dict|None=None
+    operation:EvaluationOperation|None=None
     result:Result|None=None
     freshness:Literal['current','stale','missing','unavailable','not_ready','conflict']
     ready:bool|None=None

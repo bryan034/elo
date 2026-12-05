@@ -74,6 +74,13 @@ def test_blocked_inputs_never_start_an_evaluation(sources, model, reason):
         state = current(client)
         settled(app, store)
     assert state['blocked_by'] == reason and state['updating'] is False
+    if reason == 'research_pending':
+        assert state['operation'] is None
+        evidence, *later = state['tasks']
+        assert (evidence['id'], evidence['status'], evidence['detail']) == (
+            'evidence', 'running', 'Waiting for your Career Goal research',
+        )
+        assert all(task['status'] == 'pending' for task in later)
     assert store.load(OWNER)['version'] == 0 and model.calls == 0 and model.skill_calls == 0
 
 

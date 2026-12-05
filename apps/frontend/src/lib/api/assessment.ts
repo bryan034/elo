@@ -1,5 +1,6 @@
 import { browserRequest } from './browser-request';
-import type { Evaluation, EvaluatedSkill, Operation } from '@/features/roadmap/types';
+import type { Evaluation, EvaluatedSkill } from '@/features/roadmap/types';
+import type { ProgressTask } from '@/components/ui/processing-card';
 const base = '/api/v1';
 const statuses = ['supported', 'partial', 'uncertain', 'confirmed_shortfall'] as const;
 export type SkillMatch = typeof statuses[number] | 'covered';
@@ -75,8 +76,12 @@ export type GoalRequirementChange = { ref: string; name: string; change: 'added'
 export const refreshGoalRequirements = (token: string, version: number, signal?: AbortSignal) =>
  assessmentApi<{ version: number; result_id: string; refreshed: GoalRequirementChange[] }>('/requirements/refresh', token, { expected_version: version }, signal);
 
+export type EvaluationOperation = {
+ id: string; status: 'pending' | 'running' | 'succeeded' | 'failed';
+ error?: { code?: string; detail?: string } | null; retry_after?: number | null; tasks: ProgressTask[];
+};
 export type CurrentEvaluation = {
- evaluation?: EvaluationStatus; version: number; operation: Operation | null; result: Evaluation | null;
+ evaluation?: EvaluationStatus; version: number; operation: EvaluationOperation | null; result: Evaluation | null; tasks: ProgressTask[];
  stale: boolean; updating?: boolean; blocked_by?: 'sources_unavailable' | 'inputs_missing' | 'cv_review_required' | 'research_pending' | 'model_unavailable' | 'model_quota' | 'retry_required' | null; ready: boolean; issues: { message: string; href: string; source?: string }[];
 };
 
