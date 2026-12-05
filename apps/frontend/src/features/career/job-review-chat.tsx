@@ -11,12 +11,14 @@ import {careerOperation,type CareerOperation} from '@/lib/api/career-operation';
 import {retryCareerRead} from '@/lib/api/career-polling';
 import {CareerApiError,careerApi,refreshWorkspace,type OpportunityView,type CareerWorkspace} from '@/lib/api/career';
 import { errorText } from '@/lib/errors';
+import { takePipHandoff } from '@/lib/pip-handoff';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
 import { CareerSetupFooter } from './career-setup-footer';
 import { ProcessingCard, hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
 import '@/styles/goal.css';
 
+const CHAT_LIMIT=600;
 type QueuedMessage={id:string;input:string;key:string;body?:string;session?:string|null};
 function researchPending(workspace:CareerWorkspace){
  return ['research_pending','researching','waiting_quota'].includes(workspace.phase);
@@ -138,6 +140,12 @@ export function JobReviewChat(){
   setMessage(current=>current.trim()===input?'':current);
   setQueueRevision(value=>value+1);
  }
+ useEffect(()=>{
+  if(!token)return;
+  const handoff=takePipHandoff('career_goal_chat');
+  if(handoff&&handoff.length<=CHAT_LIMIT)send(handoff);
+  else if(handoff)setMessage(handoff);
+ },[token]);
  function choosePrompt(prompt:string){setMessage(prompt);requestAnimationFrame(()=>{const box=composer.current;if(box){box.focus();box.setSelectionRange(prompt.length,prompt.length);}});}
  function removeQueued(id:string){queue.current=queue.current.filter(item=>item.id!==id);failedJobs.current.delete(id);setTurns(current=>current.filter(turn=>turn.id!==id));setQueueRevision(value=>value+1);}
  const isQueued=(turn:{id:string;reply:string|null;failed?:boolean})=>turn.reply===null&&!turn.failed&&turn.id!==pendingTurn;
@@ -208,7 +216,7 @@ export function JobReviewChat(){
    </div>
    <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>
    {ready&&!refining.current&&<div className="agent-starter-prompts">{['What should I learn first?','How do I prepare for this interview?'].map(prompt=><button type="button" className="chip" key={prompt} onClick={()=>choosePrompt(prompt)}>{prompt}</button>)}</div>}
-   <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>{queuedTurns.length>0&&<ul className="agent-queue" aria-label="Queued messages">{queuedTurns.map(turn=><li key={turn.id} className="agent-queued"><span className="agent-queued-text">{turn.message}</span><span className="agent-queued-note">Sends when Pip finishes</span><button type="button" className="agent-queued-remove" aria-label={`Remove queued message: ${turn.message}`} onClick={()=>removeQueued(turn.id)}>×</button></li>)}</ul>}<div className="agent-compose-row"><textarea ref={composer} aria-label="Message Pip" placeholder="Ask a question or describe a change to your career goal…" value={message} maxLength={600} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={!token||!message.trim()}>↑</button></div><p className="small">Enter to send · Shift+Enter for a new line</p></form>
+   <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>{queuedTurns.length>0&&<ul className="agent-queue" aria-label="Queued messages">{queuedTurns.map(turn=><li key={turn.id} className="agent-queued"><span className="agent-queued-text">{turn.message}</span><span className="agent-queued-note">Sends when Pip finishes</span><button type="button" className="agent-queued-remove" aria-label={`Remove queued message: ${turn.message}`} onClick={()=>removeQueued(turn.id)}>×</button></li>)}</ul>}<div className="agent-compose-row"><textarea ref={composer} aria-label="Message Pip" placeholder="Ask a question or describe a change to your career goal…" value={message} maxLength={CHAT_LIMIT} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={!token||!message.trim()}>↑</button></div><p className="small">Enter to send · Shift+Enter for a new line</p></form>
    <p className="goal-chat-footnote">Your goal and research save automatically. You can return to this conversation from Career Goal.</p>
   </div>
  </section>;

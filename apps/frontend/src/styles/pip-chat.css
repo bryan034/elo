@@ -2,7 +2,7 @@
  --pip-portrait-size: clamp(34px, calc(20px + 5cqi), 48px);
 }
 
-:where(.agent-workspace, .cv-chat, .ws-drawer, .adviser-conversation, .workspace-pip-panel) {
+:where(.agent-workspace, .cv-chat, .ws-drawer, .adviser-conversation) {
  container-type: inline-size;
 }
 
@@ -166,62 +166,6 @@
  filter: drop-shadow(0 3px 4px var(--mint-line));
 }
 
-.workspace-pip-panel {
- position: fixed;
- pointer-events: auto;
- inset: auto var(--pip-edge) calc(var(--pip-bottom) + min(var(--pip-size), 96px)) auto;
- box-sizing: border-box;
- width: min(320px, calc(100% - var(--pip-edge) - 16px));
- max-height: calc(100dvh - var(--pip-bottom) - 80px);
- overflow: auto;
- margin: 0;
- padding: 16px;
- border: 1px solid var(--mint-line);
- border-radius: 18px;
- background: var(--white);
- color: var(--ink);
- box-shadow: var(--shadow);
-}
-
-.workspace-pip-panel header {
- display: flex;
- align-items: center;
- gap: 8px;
-}
-
-.workspace-pip-panel h2 {
- flex: 1;
- margin: 0;
- font-size: 16px;
-}
-
-.workspace-pip-panel p {
- margin: 12px 0 8px;
- font-size: 14px;
-}
-
-.workspace-pip-panel ul {
- display: grid;
- gap: 6px;
- margin: 0;
- padding: 0;
- list-style: none;
-}
-
-.workspace-pip-panel a {
- display: block;
- padding: 9px 12px;
- border-radius: 10px;
- background: var(--mint-mist);
- color: var(--ink);
- font-size: 14px;
- text-decoration: none;
-}
-
-.workspace-pip-panel a:hover {
- text-decoration: underline;
-}
-
 .workspace-pip :is(button, a):focus-visible {
  outline: 2px solid var(--forest);
  outline-offset: 2px;
@@ -232,8 +176,11 @@
  justify-content: space-between;
  align-items: center;
  gap: 12px;
- margin-top: 12px;
- font-size: 14px;
+ padding: 8px 18px;
+ border-top: 1px solid var(--line);
+ background: var(--white);
+ color: var(--mute);
+ font-size: 12px;
 }
 
 @media (max-width: 820px) {

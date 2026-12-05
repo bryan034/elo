@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, act } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RoadmapPlanner } from './roadmap-planner';
 import type { Workspace } from './types';
+import { storePipHandoff } from '@/lib/pip-handoff';
 import { planner, review, roadmap, runway } from '../../../tests/fixtures/roadmap-workspace';
 const session = vi.hoisted(() => ({ account: { id: 'owner-one' }, token: 'synthetic-token' }));
 const api = vi.hoisted(() => vi.fn());
@@ -116,4 +117,14 @@ it('distinguishes an unavailable source check from missing input and retains sav
  expect(screen.getByRole('button', { name: 'Retry source check' })).toBeVisible();
  expect(screen.queryByText('Bring your starting point and direction')).not.toBeInTheDocument();
  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+});
+it('pre-fills the adviser composer with a message handed off from Pip, once', async () => {
+ api.mockImplementation(() => Promise.resolve(state()));
+ storePipHandoff('roadmap_adviser_chat', 'I can only study on weekends.');
+ const view = render(<RoadmapPlanner />); await openHelper();
+ expect(await screen.findByRole('textbox', { name: 'Answer here' })).toHaveValue('I can only study on weekends.');
+ expect(api.mock.calls.some(call => call[0] === '/messages')).toBe(false);
+ expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ view.unmount(); render(<RoadmapPlanner />); await openHelper();
+ expect(await screen.findByRole('textbox', { name: 'Answer here' })).toHaveValue('');
 });

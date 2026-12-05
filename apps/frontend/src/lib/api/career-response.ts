@@ -102,6 +102,9 @@ const interviewPrep=shape({status:oneOf('ready','researching','missing'),suggest
 export const careerPreview=shape({kind:oneOf('url','document'),text:value=>nonempty(value)&&Array.from(value as string).length<=20_000,
  source_name:nonempty,source_url:optional(nullable(text)),notices:strings});
 
+const pipTarget=oneOf('dashboard','career_goal','interview_preparation','about_the_role','skills_profile','roadmap','jobs','chats_socials','calendar','profile','settings','billing','career_goal_chat','career_discovery_chat','roadmap_adviser_chat');
+const localHref:Check=value=>typeof value==='string'&&value.startsWith('/')&&!value.startsWith('//');
+const pipRoute=shape({reply:nonempty,destination:nullable(shape({kind:oneOf('chat','page'),target:pipTarget,href:localHref,label:nonempty}))});
 export function validCareerResponse(path:string,value:unknown):boolean{
  const route=path.split('?')[0];
  if(route.startsWith('/workspace/operations/'))return operation(value);
@@ -117,5 +120,6 @@ export function validCareerResponse(path:string,value:unknown):boolean{
  if(/^\/goals\/[^/]+\/opportunity-research\/progress$/.test(route))return researchProgress(value);
  if(/^\/goals\/[^/]+\/opportunity-research\/findings\/[^/]+\/evidence$/.test(route))return evidence(value);
  if(route==='/explorations/cv/document')return careerPreview(value);
+ if(route==='/pip/route')return pipRoute(value);
  return true;
 }

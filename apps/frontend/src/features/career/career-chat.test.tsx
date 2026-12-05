@@ -6,6 +6,7 @@ import {CareerSessionProvider,useCareerSession} from './career-session';
 import type {ProgressTask} from '@/components/ui/processing-card';
 import {ApiError} from '@/lib/api/profile';
 import {careerApi,refreshWorkspace,importExplorationCV,type CareerWorkspace,type GoalDraft,type OpportunityView} from '@/lib/api/career';
+import {storePipHandoff,takePipHandoff} from '@/lib/pip-handoff';
 const push=vi.fn(),replace=vi.fn(),search=new URLSearchParams();
 vi.mock('next/navigation',()=>({useRouter:()=>({push,replace}),useSearchParams:()=>search}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-session'})}));
@@ -944,4 +945,24 @@ it('reconnects to an existing answer operation after a gateway error without sub
   expect(api.mock.calls.filter(call=>call[0]==='/workspace/messages')).toHaveLength(1);
   expect(screen.queryByRole('alert')).toBeNull();
  }finally{view?.unmount();vi.useRealTimers();}
+});
+describe('Pip handoff',()=>{
+ it('sends a handed-off message once as the first goal chat message',async()=>{
+  storePipHandoff('career_goal_chat','How should I prepare for the coding exercise?');
+  await chat();
+  await screen.findByText('Practise Python for the reported coding exercise.');
+  const sent=vi.mocked(careerApi).mock.calls.filter(v=>v[0]==='/workspace/messages');
+  expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0][2]!.body as string)).toMatchObject({message:'How should I prepare for the coding exercise?'});
+  expect(takePipHandoff('career_goal_chat')).toBeNull();
+ });
+ it('pre-fills the exploration composer because sending needs consent',async()=>{
+  active=empty;
+  storePipHandoff('career_goal_chat','I am not sure which role suits me');
+  mount();
+  await screen.findByText(/Hi, I’m Pip, your career coach/);
+  await waitFor(()=>expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('I am not sure which role suits me'));
+  expect(vi.mocked(careerApi).mock.calls.some(v=>v[0].endsWith('/messages'))).toBe(false);
+  expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ });
 });

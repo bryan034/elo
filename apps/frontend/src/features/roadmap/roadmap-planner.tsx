@@ -5,6 +5,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { roadmapApi, RoadmapError } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
+import { takePipHandoff } from '@/lib/pip-handoff';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
@@ -58,6 +59,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const saving = useRef<Promise<void> | null>(null); const draftRef = useRef<PlannerConfig | null>(null); const unsafeDraft = useRef(false);
  draftRef.current = settings.draft; unsafeDraft.current = !!settings.previewError;
  useEffect(() => { mounted.current = true; return () => { mounted.current = false; sequence.current++; }; }, []);
+ useEffect(() => { const handoff = takePipHandoff('roadmap_adviser_chat'); if (handoff) setText(handoff); }, []);
  function receive(value: Workspace) {
   if (!mounted.current) return;
   const candidateId = value.planner.outline_candidate?.id || value.planner.candidate?.id;

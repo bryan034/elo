@@ -153,6 +153,12 @@ export type DiscoverySession={id:string;version:number;status:'conversation'|'re
  error_code:string|null;limit_scope:string|null;provider:string|null;retry_after:number|null};
 export type DiscoveryView={available:boolean;session:DiscoverySession|null;introduction?:string};
 
+export type PipTarget='dashboard'|'career_goal'|'interview_preparation'|'about_the_role'|'skills_profile'|'roadmap'|'jobs'|'chats_socials'|'calendar'|'profile'|'settings'|'billing'|'career_goal_chat'|'career_discovery_chat'|'roadmap_adviser_chat';
+export type PipDestination={kind:'chat'|'page';target:PipTarget;href:string;label:string};
+export type PipRoute={reply:string;destination:PipDestination|null};
+export function routePipMessage(message:string,token:string,signal?:AbortSignal):Promise<PipRoute>{
+ return careerApi<PipRoute>('/pip/route',token,{method:'POST',body:JSON.stringify({message}),signal});
+}
 export function isGoalLimit(cause: unknown): cause is CareerApiError {
  return cause instanceof CareerApiError && cause.code === 'career_monthly_allowance';
 }
