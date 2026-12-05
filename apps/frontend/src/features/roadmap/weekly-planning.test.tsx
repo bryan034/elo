@@ -104,6 +104,7 @@ it('shows the later week goal and offers Premium instead of generating it',async
  const locked=await screen.findByRole('group',{name:/Task breakdown for the week of/});
  expect(locked).toHaveTextContent('Week goal: Ship the service');
  expect(locked).toHaveTextContent('next Singapore calendar month');
+ expect(within(locked).getByRole('link',{name:'Buy an extra week'})).toHaveAttribute('href','/profile/buy-week');
  fireEvent.click(within(locked).getByRole('button',{name:'Plan next week'}));
  window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
  expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'roadmap'});

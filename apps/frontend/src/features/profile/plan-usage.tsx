@@ -25,7 +25,7 @@ function Meter({ used, limit }: { used: number; limit: number }) {
  return <div className="profile-usage-meter" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)} aria-label={`${Math.min(used, limit)} of ${limit} used`}><i style={{ width: `${share * 100}%` }} /></div>;
 }
 
-function Cell({ label, usage, empty, starterReset, children }: { label: string; usage: Usage<MonthlyAllowance>; empty: string; starterReset?: string; children?: React.ReactNode }) {
+function Cell({ label, usage, empty, starterReset, extra, children }: { label: string; usage: Usage<MonthlyAllowance>; empty: string; starterReset?: string; extra?: string; children?: React.ReactNode }) {
  return <div className="profile-usage-cell">
   <p className="k">{label}</p>
   {usage.state === 'loading' && <strong className="profile-usage-quiet">Checking…</strong>}
@@ -39,6 +39,7 @@ function Cell({ label, usage, empty, starterReset, children }: { label: string; 
    <strong>{Math.min(usage.allowance.used, usage.allowance.monthly_limit)} of {usage.allowance.monthly_limit} used</strong>
    <Meter used={usage.allowance.used} limit={usage.allowance.monthly_limit} />
   </>}
+  {extra && <p className="profile-usage-note">{extra}</p>}
   <div className="profile-usage-foot">
    <small>{!starterReset && usage.state === 'ready' && usage.allowance ? `Resets ${resetsOn(usage.allowance.resets_at)}` : ' '}</small>
    {children}
@@ -63,11 +64,13 @@ export function PlanUsage({ token, openBuyWeek }: { token: string; openBuyWeek: 
 
  const weeks = usage.weeks;
  const starterReset = weeks.state === 'ready' && weeks.allowance?.starter_month ? resetsOn(weeks.allowance.resets_at) : undefined;
+ const tokens = weeks.state === 'ready' ? weeks.allowance?.week_tokens ?? 0 : 0;
+ const extraWeeks = tokens > 0 ? `${tokens} extra ${tokens === 1 ? 'week' : 'weeks'} ready` : undefined;
  return <section className="profile-usage" aria-label="This month">
   <Cell label="Career goal" usage={usage.goal} empty="No limit" />
   <Cell label="CV uploads" usage={usage.cv} empty="No limit" />
-  <Cell label="Roadmap weeks" usage={weeks} empty="No roadmap yet" starterReset={starterReset}>
-   <BuyWeekDialog initiallyOpen={openBuyWeek} />
+  <Cell label="Roadmap weeks" usage={weeks} empty="No roadmap yet" starterReset={starterReset} extra={extraWeeks}>
+   <BuyWeekDialog initiallyOpen={openBuyWeek} token={token} />
   </Cell>
  </section>;
 }
