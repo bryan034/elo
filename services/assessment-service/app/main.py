@@ -19,12 +19,13 @@ from app.skills import evaluate_skills, reuse_plan, link_profile, find_skill, re
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks
-from app.freshness import automatic_evaluation, evaluation_status
+from app.freshness import automatic_evaluation, evaluation_status, skill_refreshing
 from app.dev_sample import respond as sample_answers
 from app.closing import assessment_hash, career_prep, close_gaps, plan_gaps
 from app.closing_store import closing_store
 
 AUTO_EVALUATION_DELAY=3.0
+SKILL_REFRESH_SECONDS=180
 PENDING_POLL_SECONDS=1.0
 PENDING_WAIT_SECONDS=300
 AUTO_EVALUATION_OWNERS=200
@@ -322,7 +323,8 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if not tasks and operation:tasks=operation['tasks']
         return {'version':row['version'],'operation':operation,'tasks':tasks,'result':result,'evaluation':evaluation,
             'stale':bool(result and evaluation['freshness']!='current'),'ready':snapshot['ready'],'issues':snapshot['issues'],
-            'updating':bool(row.get('pending')) or starting,'blocked_by':None if decision=='start' else decision}
+            'updating':bool(row.get('pending')) or starting,'blocked_by':None if decision=='start' else decision,
+            'skill_refreshing':skill_refreshing(row)}
 
     @app.get('/api/v1/assessments/dashboard-source',response_model=DashboardSource)
     async def dashboard_source(account=Depends(authenticated)):
@@ -412,7 +414,8 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         """Re-judge one skill after the person added evidence for it, and replace only that skill in the saved evaluation.
 
         Only this skill's evidence reaches the model. The saved evaluation moves to the new inputs only when the sole
-        change since it was made is evidence for this skill; otherwise a full evaluation is needed."""
+        change since it was made is evidence for this skill or a new as-of date; otherwise a full evaluation is needed.
+        While it runs, a claim on the workspace holds off automatic full evaluations; one refresh runs at a time."""
         if not app.state.model.configured:raise Problem('The skill helper is unavailable right now.',503,'model_unavailable')
         row=await thread(app.state.store.load,account['id'])
         if row.get('pending'):raise Problem('Wait for the current evaluation to finish.',409,'operation_pending')
@@ -425,13 +428,37 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         status=evaluation_status(row,snapshot);before=result['evidence'];now=snapshot['evidence']
         changed=[ref for ref in {*before,*now} if before.get(ref)!=now.get(ref)]
         mine={source['ref'] for source in skill['sources']}
-        if set(status['reasons'])-{'evidence_changed'} or any(ref not in mine or not ref.startswith('declaration:') for ref in changed):
+        if set(status['reasons'])-{'evidence_changed','date_changed'} or any(ref not in mine or not ref.startswith('declaration:') for ref in changed):
             raise Problem('Your inputs changed beyond this skill. Re-evaluate your skills to update your level.',409,'full_evaluation_required')
+        if skill_refreshing(row):raise Problem('Another skill is being re-evaluated. Try again shortly.',409,'skill_refresh_pending')
+        claim={'name':body.name,'token':str(uuid4()),'until':time.time()+SKILL_REFRESH_SECONDS}
+        try:row=await thread(app.state.store.cas,account['id'],row['version'],{**row,'skill_refresh':claim})
+        except Problem as error:
+            if error.code=='conflict':raise Problem('Your workspace changed. Try again.',409,'version_conflict') from None
+            raise
+        try:
+            return await refresh_skill(account,body,row,result,profile,snapshot,skill,now)
+        except BaseException:
+            await release_skill_refresh(account['id'],claim['token'])
+            raise
+
+    async def release_skill_refresh(owner,token):
+        """Best-effort removal of this request's skill-refresh claim, leaving any other write in place."""
+        try:
+            row=await thread(app.state.store.load,owner)
+            if (row.get('skill_refresh') or {}).get('token')!=token:return
+            row.pop('skill_refresh')
+            await thread(app.state.store.cas,owner,row['version'],row)
+        except Exception as error:
+            logging.getLogger('uvicorn.error').warning('Skill refresh claim was not released (%s)',getattr(error,'code',type(error).__name__))
+
+    async def refresh_skill(account,body,row,result,profile,snapshot,skill,now):
         try:
             judged=await reevaluate_skill(app.state.model,snapshot,result['job_skill_gaps'],skill)
         except OutputProblem as error:raise Problem('This skill could not be re-evaluated just now. Your answer is saved.',502,'assessment_output') from error
         fresh=await thread(app.state.store.load,account['id'])
         if fresh['version']!=row['version']:raise Problem('Your workspace changed. Try again.',409,'version_conflict')
+        row.pop('skill_refresh',None)
         key=skill_key(judged)
         before=next((item for item in profile['skills'] if skill_key(item)==key),None)
         skills=[judged if skill_key(item)==key else item for item in profile['skills']]

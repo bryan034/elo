@@ -3,6 +3,7 @@ import asyncio
 import time
 from types import SimpleNamespace as NS
 from uuid import uuid4
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem
@@ -440,3 +441,63 @@ def test_failed_scoring_batch_is_the_only_batch_retried():
     assert model.calls == 1 and len(model.attempted) == 3
     assert model.attempted[-1] == model.attempted[-2]
     assert len(store.results) == 1
+
+
+def _add_python(sources):
+    sources.source['declarations'].append(_declaration('d2', 'Python', 'Built a scraper on my own at a hackathon.'))
+    sources.source['declarations_version'] = 2
+
+
+def test_a_skill_refresh_holds_off_the_full_evaluation_and_leaves_nothing_to_evaluate():
+    sources = Sources()
+    seen = []
+    class Watcher(Recorder):
+        async def generate(self, schema, instructions, context):
+            if schema is SkillBatch and seen == [] and len(self.sent) == 1:
+                async with httpx.AsyncClient(transport=httpx.ASGITransport(app=client.app), base_url='http://assessment') as reader:
+                    seen.append((await reader.get('/api/v1/assessments/current', headers=H)).json())
+            return await super().generate(schema, instructions, context)
+    model = Watcher()
+    client = _evaluated(sources, model)
+    store = client.app.state.store
+    client.app.state.auto_delay = 0;client.app.state.pending_poll = .01
+    _add_python(sources)
+    response = client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H)
+    assert response.status_code == 200, response.text
+    assert seen[0]['skill_refreshing'] is True and seen[0]['updating'] is False and seen[0]['blocked_by'] is None
+    assert 'skill_refresh' not in store.load(OWNER)
+    calls = (model.calls, model.skill_calls, len(model.sent))
+    client.post('/internal/v1/assessments/inputs-changed', headers=H, json={'source': 'profile'})
+    for _ in range(300):
+        if not client.app.state.automatic:break
+        time.sleep(.01)
+    after = client.get('/api/v1/assessments/current', headers=H).json()
+    assert after['skill_refreshing'] is False and after['updating'] is False and after['blocked_by'] is None
+    assert after['evaluation']['freshness'] == 'current' and (model.calls, model.skill_calls, len(model.sent)) == calls
+
+
+def test_a_failed_skill_refresh_releases_its_claim():
+    class Failing(Recorder):
+        async def generate(self, schema, instructions, context):
+            if schema is SkillBatch and self.sent:raise OutputProblem('Synthetic invalid output.', 'Synthetic feedback.')
+            return await super().generate(schema, instructions, context)
+    sources, model = Sources(), Failing()
+    client = _evaluated(sources, model)
+    _add_python(sources)
+    response = client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H)
+    assert response.status_code == 502 and response.json()['code'] == 'assessment_output'
+    assert 'skill_refresh' not in client.app.state.store.load(OWNER)
+    assert client.get('/api/v1/assessments/current', headers=H).json()['skill_refreshing'] is False
+
+
+def test_only_one_skill_refresh_runs_at_a_time():
+    sources, model = Sources(), Recorder()
+    client = _evaluated(sources, model)
+    store = client.app.state.store
+    _add_python(sources)
+    row = store.load(OWNER)
+    store.cas(OWNER, row['version'], {**row, 'skill_refresh': {'name': 'Excel', 'token': 't', 'until': time.time() + 60}})
+    assert client.get('/api/v1/assessments/current', headers=H).json()['skill_refreshing'] is True
+    response = client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H)
+    assert response.status_code == 409 and response.json()['code'] == 'skill_refresh_pending'
+    assert len(model.sent) == 1

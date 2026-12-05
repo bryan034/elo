@@ -1,9 +1,11 @@
 """Saved evaluations are reusable only against the exact current evidence and goal."""
+import time
 from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem
-from app.freshness import evaluation_status
+from app.competence import RUBRIC_VERSION
+from app.freshness import automatic_evaluation, evaluation_status
 from app.main import create_app
 from tests.test_assessment import Sources, Interpreter, H, finish
 
@@ -77,3 +79,18 @@ def test_review_rating_change_during_evaluation_cannot_publish_an_old_snapshot()
         client.post('/api/v1/assessments',headers=H,json={'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True})
         state=finish(client)
     assert state['result'] is None and state['operation']['error']['code']=='inputs_changed'
+
+
+def test_a_new_as_of_date_alone_is_a_date_change_not_an_evidence_change():
+    inputs={'evidence_hash':'e','declarations_version':1,'profile_version':1,'as_of_date':'2026-12-04'}
+    row={'result':{'inputs':inputs,'input_hash':'old','skill_profile':{'status':'evaluated','rubric_version':RUBRIC_VERSION}}}
+    snapshot={'ready':True,'inputs':{**inputs,'as_of_date':'2026-12-05'},'input_hash':'new'}
+    assert evaluation_status(row,snapshot)['reasons']==['date_changed']
+
+
+def test_no_automatic_evaluation_starts_while_a_skill_refresh_claim_is_unexpired():
+    snapshot={'ready':True,'inputs':{},'input_hash':'new'}
+    claimed={'skill_refresh':{'name':'Python','token':'t','until':time.time()+60}}
+    assert automatic_evaluation(claimed,snapshot,True) is None
+    expired={'skill_refresh':{'name':'Python','token':'t','until':time.time()-1}}
+    assert automatic_evaluation(expired,snapshot,True)=='start'

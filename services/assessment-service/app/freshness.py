@@ -44,7 +44,8 @@ def evaluation_status(row, snapshot=None, unavailable=False):
             reasons.append('inputs_not_ready')
         for reason,fields in (
             ('cv_changed',('cv_id','cv_version','extraction_version','effective_version','cv_selection_version')),
-            ('evidence_changed',('evidence_hash','declarations_version','profile_version','as_of_date')),
+            ('evidence_changed',('evidence_hash','declarations_version','profile_version')),
+            ('date_changed',('as_of_date',)),
             ('goal_changed',GOAL_TARGET if targeted else LEGACY_GOAL),
             ('research_changed',('research_id','research_version','research_coverage')),
             ('registry_changed',('registry_version',))):
@@ -69,10 +70,16 @@ def needs_evaluation(row, snapshot):
     return 'evaluation_update_required' in evaluation_status(row,snapshot)['reasons']
 
 
+def skill_refreshing(row):
+    """An unexpired single-skill refresh claim is on the workspace."""
+    return ((row.get('skill_refresh') or {}).get('until') or 0)>time.time()
+
+
 def automatic_evaluation(row, snapshot, model_available):
-    """'start' when the server should evaluate these inputs now, None when nothing is needed or an evaluation is
-    already pending, otherwise why it waits. Inputs already attempted once wait for the person's explicit retry."""
-    if row.get('pending'):return None
+    """'start' when the server should evaluate these inputs now, None when nothing is needed, an evaluation is
+    already pending or a single-skill refresh is running, otherwise why it waits. Inputs already attempted once wait
+    for the person's explicit retry."""
+    if row.get('pending') or skill_refreshing(row):return None
     if not snapshot.get('ready'):return 'inputs_missing'
     if not needs_evaluation(row,snapshot):return None
     if snapshot.get('cv_reviewed') is False:return 'cv_review_required'
