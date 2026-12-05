@@ -327,6 +327,12 @@ it('shows the level of a goal skill the CV does not mention once roadmap tasks h
  expect(chip('Kubernetes')).toHaveClass('missing');
 });
 
+it('shows the goal’s target on a CV skill the goal needs when the evaluation gives it none',()=>{
+ const goal=ready({skills:[{name:'Python',priority:'required',competence_target:{level:6,explanation:'Ships a service.'}}]});
+ view(cv([skill('Python')]),null,null,judged([{relevance:'low',competence_score:5,required_score:null}]),goal);
+ expect(chip('Python')).toHaveTextContent('Python5/6');
+});
+
 it('keeps points for a skill from a previous goal visible in the profile',()=>{
  const goal=ready({skills:[{name:'Python',priority:'required'}]});
  view(cv([skill('Python')]),null,null,null,goal,[live('Kubernetes',{canonical_skill_id:'kubernetes',level:1.3,practice_points:0.3,next_step:{level:2,message:'Describe what Kubernetes is for.'}})]);
