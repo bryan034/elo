@@ -4,7 +4,9 @@ import type { BlackoutRule, PlanMilestone, PlannedRoadmap, Planner, PlannerConfi
 export const toMinutes = (clock: string) => { const [hour, minute] = clock.split(':').map(Number); return hour * 60 + minute; };
 export const toClock = (minutes: number) => { const value = Math.min(Math.max(minutes, 0), 1439); return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`; };
 export const shortLength = (minutes: number) => { const hours = Math.floor(minutes / 60), rest = Math.round(minutes % 60); return hours && rest ? `${hours}h ${rest}m` : hours ? `${hours}h` : `${rest}m`; };
-export const timeRange = (session: Pick<Session, 'start_time' | 'duration_minutes'>) => session.start_time ? `${session.start_time}–${toClock(toMinutes(session.start_time) + session.duration_minutes)}` : 'Anytime';
+export const clockText = (clock: string) => clock.replace(/^0(?=\d:)/, '');
+export const spanText = (start: number, end: number) => `${clockText(toClock(start))}–${end >= 1440 ? '24:00' : clockText(toClock(end))}`;
+export const timeRange = (session: Pick<Session, 'start_time' | 'duration_minutes'>) => session.start_time ? spanText(toMinutes(session.start_time), toMinutes(session.start_time) + session.duration_minutes) : 'Anytime';
 export const isDone = (session: Session) => session.status === 'completed';
 export const weekdayIndex = (day: string) => (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
 const sum = (items: Session[]) => items.reduce((total, item) => total + item.duration_minutes, 0);
@@ -26,13 +28,6 @@ export function planSessions(planner: Planner, plan: PlannedRoadmap, preview: bo
 
 export const listOrder = (a: Session, b: Session) => Number(isDone(a)) - Number(isDone(b)) || (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99') || a.title.localeCompare(b.title);
 export const onDay = (sessions: Session[], day: string) => sessions.filter(item => item.date === day);
-
-export function busyRanges(sessions: Session[]) {
- const timed = sessions.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes]).sort((a, b) => a[0] - b[0]);
- const merged: number[][] = [];
- for (const [start, end] of timed) { const last = merged[merged.length - 1]; if (last && start - last[1] <= 30) last[1] = Math.max(last[1], end); else merged.push([start, end]); }
- return merged.map(([start, end]) => `${toClock(start)}–${end >= 1440 ? '24:00' : toClock(end)}`);
-}
 
 export function studyBlocks(config: PlannerConfig, day: string) {
  const spans = config.blocks.filter(block => block.day === weekdayIndex(day) && (block.kind === 'preferred' || config.use_backup)).map(block => [toMinutes(block.start_time), toMinutes(block.start_time) + block.duration_minutes]).sort((a, b) => a[0] - b[0]);
@@ -65,17 +60,17 @@ export function nextFree(config: PlannerConfig, day: string, others: Session[], 
 }
 export const clashWith = (others: Session[], start: string | null, minutes: number) => start ? others.find(item => item.start_time && toMinutes(item.start_time) < toMinutes(start) + minutes && toMinutes(item.start_time) + item.duration_minutes > toMinutes(start)) : undefined;
 
-export function timelineLanes(sessions: Session[]) {
- const timed = sessions.filter(item => item.start_time).map(item => ({ session: item, start: toMinutes(item.start_time!), end: Math.min(toMinutes(item.start_time!) + item.duration_minutes, 1440) })).sort((a, b) => a.start - b.start);
- const ends: number[] = [];
- const items = timed.map(item => { let lane = ends.findIndex(end => end <= item.start); if (lane < 0) { lane = ends.length; ends.push(0); } ends[lane] = item.end; return { ...item, lane }; });
- return { items, lanes: Math.max(ends.length, 1) };
+/** The unfinished timed task running at `nowMinute` today, if any. */
+export function currentSession(sessions: Session[], today: string, nowMinute: number | null) {
+ if (nowMinute === null) return null;
+ return onDay(sessions, today).filter(item => !isDone(item) && item.start_time).sort(listOrder).find(item => toMinutes(item.start_time!) <= nowMinute && nowMinute < toMinutes(item.start_time!) + item.duration_minutes) ?? null;
 }
-export function hourWidths(base: number, hovered: number | null) {
- const widths = Array.from({ length: 24 }, (_, hour) => { if (hovered === null) return base; const distance = Math.abs(hour - hovered); return base * (distance === 0 ? 2.4 : distance === 1 ? 1.6 : distance === 2 ? 1.2 : 1); });
- const edges = [0]; widths.forEach((width, index) => edges.push(edges[index] + width));
- const x = (minute: number) => { const hour = Math.min(Math.floor(minute / 60), 23); return edges[hour] + (minute - hour * 60) / 60 * widths[hour]; };
- return { widths, edges, x, total: edges[24] };
+/** Back-to-back or overlapping timed tasks merged into the day's study blocks, as [start, end] minutes. */
+export function taskBlocks(sessions: Session[]) {
+ const spans = sessions.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes]).sort((a, b) => a[0] - b[0]);
+ const merged: number[][] = [];
+ for (const [start, end] of spans) { const last = merged[merged.length - 1]; if (last && start <= last[1]) last[1] = Math.max(last[1], end); else merged.push([start, end]); }
+ return merged;
 }
 
 export function weekSummary(sessions: Session[], day: string, today: string, goal: number, startDay = 0) {

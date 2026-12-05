@@ -122,6 +122,18 @@ def test_an_own_task_takes_done_when_skills_and_its_plan_milestone():
         assert call(client, '/sessions/add', state, session={'title': ' ', 'date': '2030-01-10', 'duration_minutes': 30}).status_code == 422
 
 
+def test_an_own_task_keeps_its_steps_as_a_numbered_description():
+    with client_for(Scripted([rich_draft()])) as client:
+        state = accepted(client)
+        state = save(client, '/sessions/add', state, session={'title': 'Practise joins', 'date': '2030-01-10', 'start_time': None, 'duration_minutes': 30,
+                     'steps': [' Read the join chapter ', 'Write three queries']})
+        own = next(r for r in sessions(state) if r['origin'] == 'user')
+        assert own['description'] == '1. Read the join chapter\n2. Write three queries'
+        state = save(client, '/sessions/add', state, session={'title': 'No steps', 'date': '2030-01-10', 'duration_minutes': 30})
+        assert next(r for r in sessions(state) if r['title'] == 'No steps')['description'] is None
+        assert call(client, '/sessions/add', state, session={'title': 'Blank step', 'date': '2030-01-10', 'duration_minutes': 30, 'steps': [' ']}).status_code == 422
+        assert call(client, '/sessions/add', state, session={'title': 'Too many', 'date': '2030-01-10', 'duration_minutes': 30, 'steps': ['Step'] * 13}).status_code == 422
+
 def missed_plan(client, clock, **changes):
     state = accepted(client, **changes)
     clock.now = NOW + timedelta(days=1)

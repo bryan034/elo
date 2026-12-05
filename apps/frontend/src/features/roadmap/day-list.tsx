@@ -1,10 +1,8 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { shortDate, weekdayName } from './roadmap-calendar';
-import { busyRanges, hourWidths, isDone, listOrder, nextFree, onDay, shortLength, studyBlocks, timeRange, timelineLanes, toClock } from './roadmap-day';
+import { useCallback, useEffect, useState } from 'react';
+import { isDone, listOrder, nextFree, onDay, shortLength, timeRange } from './roadmap-day';
 import { SkillTags } from './skill-gains';
-import { taskOrigin } from './closing-plans';
-import { TaskForm, UnsavedDialog, blankDraft, changedParts, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
+import { UnsavedDialog, blankDraft, changedParts, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
 import type { BacklogPlan, FreeTimes, NewSession, PlanMilestone, PlanReview, PlannedRoadmap, Session, SessionChanges } from './types';
 
 export type RoadmapActions = {
@@ -30,10 +28,9 @@ export function useNowMinute(timeZone: string) {
  useEffect(() => { setMinute(read()); const timer = setInterval(() => setMinute(read()), 60000); return () => clearInterval(timer); }, [read]);
  return minute;
 }
-export const dayPhrase = (day: string, today: string) => day === today ? 'today' : `on ${weekdayName(day)} ${shortDate(day)}`;
 
 type Editing = { id: string; draft: TaskDraft; base: TaskDraft };
-type Adding = { date: string; draft: TaskDraft; base: TaskDraft };
+type Adding = { draft: TaskDraft; base: TaskDraft };
 export function useTaskEditor(context: ViewContext) {
  const { sessions, actions, plan, today, nowMinute } = context;
  const [editing, setEditing] = useState<Editing | null>(null);
@@ -45,119 +42,72 @@ export function useTaskEditor(context: ViewContext) {
  useEffect(() => { if (editing && !session) setEditing(null); }, [editing, session]);
  const leave = (next: () => void) => { if (dirty) setPending(() => next); else next(); };
  const close = () => { setEditing(null); setProblem(''); };
- const scrollTo = (id: string) => setTimeout(() => document.getElementById(`row-${id}`)?.scrollIntoView?.({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }), 60);
- const open = (id: string, scroll = false) => {
-  if (editing?.id === id) { if (scroll) scrollTo(id); else leave(close); return; }
+ const open = (id: string) => {
+  if (editing?.id === id) return;
   const target = sessions.find(item => item.id === id); if (!target) return;
-  leave(() => { const base = draftOf(target); setAdding(null); setProblem(''); setEditing({ id, draft: base, base }); if (scroll) scrollTo(id); });
+  leave(() => { const base = draftOf(target); setAdding(null); setProblem(''); setEditing({ id, draft: base, base }); });
  };
  const startNew = (date: string) => leave(() => {
-  const base = blankDraft(nextFree(plan.config, date, onDay(sessions, date), 30, date === today ? nowMinute ?? 0 : 0));
-  setEditing(null); setProblem(''); setAdding({ date, draft: base, base });
+  const base = blankDraft(date, nextFree(plan.config, date, onDay(sessions, date), 30, date === today ? nowMinute ?? 0 : 0));
+  setEditing(null); setProblem(''); setAdding({ draft: base, base });
  });
  async function save(allowOverlap = false, then?: () => void) {
-  if (!editing || !session || busy) return;
+  if (!editing || !session || busy) return false;
   const changes = changesOf(editing.draft, editing.base, session);
   setBusy(true); setProblem('');
   const saved = Object.keys(changes).length ? await actions.saveSession(session.id, changes, allowOverlap) : true;
   setBusy(false);
-  if (!saved) { setPending(null); setProblem('This wasn’t saved. Your changes are still here, so you can try again.'); return; }
-  close(); setPending(null); then?.();
+  if (!saved) { setPending(null); setProblem('This wasn’t saved. Your changes are still here, so you can try again.'); return false; }
+  setPending(null);
+  if (then) { close(); then(); } else setEditing(current => current && { ...current, base: current.draft });
+  return true;
  }
  async function add(allowOverlap: boolean) {
   if (!adding || busy) return;
   setBusy(true); setProblem('');
-  const saved = await actions.addSession(newSessionOf(adding.draft, adding.date), allowOverlap);
+  const saved = await actions.addSession(newSessionOf(adding.draft), allowOverlap);
   setBusy(false);
   if (saved) setAdding(null); else setProblem('This task wasn’t added. Your details are still here, so you can try again.');
  }
+ const addingDirty = !!adding && isDirty(adding.draft, adding.base);
+ const leaveNew = (next: () => void) => { if (addingDirty) setPending(() => next); else next(); };
  const dialog = pending && editing && <UnsavedDialog text={`You changed ${changedParts(editing.draft, editing.base)} for “${editing.base.title}”. These changes haven’t been saved.`} canSave={!!editing.draft.title.trim() && !busy}
-  save={() => { const next = pending; void save(true, next); }} discard={() => { const next = pending; setPending(null); close(); next(); }} keep={() => setPending(null)} />;
- return { editing, adding, busy, problem, open, close, leave, startNew, save, add, dialog,
+  save={() => { const next = pending; void save(true, next); }} discard={() => { const next = pending; setPending(null); close(); next(); }} keep={() => setPending(null)} />
+  || pending && adding && <UnsavedDialog title="Discard this task?" text="You’ve started a new task. It hasn’t been added yet." canSave={false}
+  discard={() => { const next = pending; setPending(null); setAdding(null); setProblem(''); next(); }} keep={() => setPending(null)} />;
+ return { editing, session, adding, busy, problem, open, close, leave, leaveNew, startNew, save, add, dialog,
   change: (patch: Partial<TaskDraft>) => setEditing(current => current && { ...current, draft: { ...current.draft, ...patch } }),
   changeNew: (patch: Partial<TaskDraft>) => setAdding(current => current && { ...current, draft: { ...current.draft, ...patch } }),
   cancelNew: () => { setAdding(null); setProblem(''); } };
 }
 export type TaskEditor = ReturnType<typeof useTaskEditor>;
 
-export function BusyLabels({ sessions }: { sessions: Session[] }) {
- const ranges = busyRanges(sessions);
- if (!ranges.length) return null;
- return <span className="rv-busy"><span className="rv-vh">Busy times:</span>{ranges.map(range => <span className="rv-blk" key={range}><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>{range}</span>)}</span>;
-}
-
 const Tick = ({ size = 14 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>;
 export { Tick };
 
-export function TaskList({ day, items, context, editor, nextId = null, canAdd = true, addLabel = 'New task', readOnly = false }: { day: string; items: Session[]; context: ViewContext; editor: TaskEditor | null; nextId?: string | null; canAdd?: boolean; addLabel?: string; readOnly?: boolean }) {
- const { actions, frozen, today, sessions, plan, nowMinute, catalog } = context;
+export function TaskList({ items, context, editor, nextId = null, currentId = null, readOnly = false }: { items: Session[]; context: ViewContext; editor: TaskEditor | null; nextId?: string | null; currentId?: string | null; readOnly?: boolean }) {
+ const { actions, frozen } = context;
  const [ticking, setTicking] = useState<Record<string, boolean>>({});
  const tick = (session: Session, done: boolean) => { setTicking(current => ({ ...current, [session.id]: done })); void actions.setDone(session, done).finally(() => setTicking(current => { const next = { ...current }; delete next[session.id]; return next; })); };
  const shown = items.map(item => item.id in ticking ? { ...item, status: ticking[item.id] ? 'completed' as const : 'scheduled' as const } : item).sort(listOrder);
- const where = dayPhrase(day, today);
- const adding = editor?.adding?.date === day ? editor.adding : null;
  return <ul className="rv-list">
   {shown.map(session => {
-   const done = isDone(session); const open = editor?.editing?.id === session.id;
-   return [<li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}`}>
+   const done = isDone(session); const now = session.id === currentId && !done;
+   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}`}>
     {readOnly ? <span className="rv-ck static" aria-hidden="true" /> : <button type="button" className="rv-ck" aria-pressed={done} aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${session.title}`} disabled={frozen} onClick={() => tick(session, !done)}>{done && <Tick />}</button>}
     <div className="rv-task-body">
-     {editor ? <button type="button" className="rv-ttl" aria-expanded={open} onClick={() => editor.open(session.id)}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
+     {editor ? <button type="button" className="rv-ttl" aria-haspopup="dialog" onClick={() => editor.open(session.id)}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
      <div className="rv-task-meta"><span className="rv-task-time">{timeRange(session)}</span><span className="rv-tag">{shortLength(session.duration_minutes)}</span>
       {session.label && <span className="rv-tag">{session.label}</span>}
       <SkillTags skills={session.skills} gains={session.skill_gains} />
-      {session.id === nextId && !done && <span className="rv-tag quiet">Up next</span>}
+      {session.id === nextId && !done && !now && <span className="rv-tag quiet">Up next</span>}
       {session.kind === 'diagnostic' && <span className="rv-tag quiet">Diagnostic</span>}
       {session.moved_from_backlog && <span className="rv-tag quiet am">Moved from backlog</span>}
       {session.origin === 'user' && !session.moved_from_backlog && <span className="rv-tag quiet">Your task</span>}
      </div>
     </div>
-    {editor && <button className="rv-ico" type="button" aria-label={`Details for ${session.title}`} aria-expanded={open} onClick={() => editor.open(session.id)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h0" /></svg></button>}
-   </li>,
-   open && editor && <li key={`${session.id}-veil`} aria-hidden="true" style={{ listStyle: 'none' }}><button type="button" tabIndex={-1} className="rv-backdrop" onClick={() => editor.leave(editor.close)} /></li>,
-   open && editor && <li key={`${session.id}-details`} className="rv-det-wrap">
-    <TaskForm mode="edit" draft={editor.editing!.draft} base={editor.editing!.base} session={session} origin={taskOrigin(plan, session.task_id)} date={day} where={where} others={onDay(sessions, day).filter(item => item.id !== session.id)} config={plan.config} nowMinute={null}
-     catalog={catalog} disabled={frozen || editor.busy} problem={editor.problem} onChange={editor.change} onSubmit={allow => void editor.save(allow)} onCancel={editor.close} onEscape={() => editor.leave(editor.close)} />
-   </li>];
+    {now && <span className="rv-now">Now</span>}
+   </li>;
   })}
-  {editor && !readOnly && canAdd && !adding && <li style={{ listStyle: 'none' }}><button type="button" className="rv-addrow" disabled={frozen} onClick={() => editor.startNew(day)}><span className="rv-ring" aria-hidden="true" />{addLabel}</button></li>}
-  {editor && canAdd && adding && <li style={{ listStyle: 'none' }}><NewTaskForm day={day} context={context} editor={editor} /></li>}
  </ul>;
 }
-
-export function NewTaskForm({ day, context, editor }: { day: string; context: ViewContext; editor: TaskEditor }) {
- const { frozen, today, sessions, plan, nowMinute, catalog } = context;
- const adding = editor.adding?.date === day ? editor.adding : null;
- if (!adding) return null;
- return <TaskForm mode="new" draft={adding.draft} base={adding.base} date={day} where={dayPhrase(day, today)} others={onDay(sessions, day)} config={plan.config} nowMinute={day === today ? nowMinute : null}
-  catalog={catalog} disabled={frozen || editor.busy} problem={editor.problem} onChange={editor.changeNew} onSubmit={allow => void editor.add(allow)} onCancel={editor.cancelNew} onEscape={editor.cancelNew} />;
-}
-
-const HOUR = 60;
-export function DayTimeline({ day, items, context, editor }: { day: string; items: Session[]; context: ViewContext; editor: TaskEditor }) {
- const [hovered, setHovered] = useState<number | null>(null);
- const scroller = useRef<HTMLDivElement>(null);
- const { items: placed, lanes } = timelineLanes(items);
- const scale = hourWidths(HOUR, hovered);
- const blocks = studyBlocks(context.plan.config, day);
- const anytime = items.filter(item => !item.start_time);
- const first = placed[0]?.start ?? blocks[0]?.[0] ?? 19 * 60;
- useEffect(() => { const box = scroller.current; if (box) box.scrollLeft = Math.max(0, first / 60 * HOUR - box.clientWidth * 0.45); }, [day, first]);
- const label = placed.length ? `${placed.length} ${placed.length === 1 ? 'task' : 'tasks'} with a set time: ${placed.map(item => `${timeRange(item.session)} ${item.session.title}`).join('; ')}` : 'No tasks with a set time';
- return <section className="rv-dl" aria-label="Your day, 00:00 to 24:00">
-  <div className="rv-row-between" style={{ alignItems: 'baseline' }}><h3>Your day</h3><span className="rv-note" style={{ fontSize: 12 }}>Hover over an hour to zoom in. Scroll sideways for all 24 hours; choose a task to open it in the list.</span></div>
-  <div className="rv-dl-scroll" ref={scroller}>
-   <div className="rv-dl-track" role="group" aria-label={label} style={{ width: scale.total, height: 44 + lanes * 40 + 6 }}
-    onMouseMove={event => { const cell = (event.target as HTMLElement).closest?.('[data-h]'); const hour = cell ? Number(cell.getAttribute('data-h')) : null; if (hour !== hovered) setHovered(hour); }} onMouseLeave={() => setHovered(null)}>
-    {scale.widths.map((width, hour) => <span key={hour} className={`rv-dl-hour${hour === hovered ? ' hot' : ''}`} aria-hidden="true" data-h={hour} style={{ left: scale.edges[hour], width }}>{toClock(hour * 60)}</span>)}
-    {blocks.map(([start, end]) => <span key={start} className="rv-dl-study" aria-hidden="true" style={{ left: scale.x(start), width: scale.x(Math.min(end, 1439)) - scale.x(start) }}>Study block</span>)}
-    {day === context.today && context.nowMinute !== null && <span className="rv-dl-now" aria-hidden="true" style={{ left: scale.x(context.nowMinute) }}><b>Now</b></span>}
-    {placed.map(({ session, start, end, lane }) => <button key={session.id} type="button" data-h={Math.floor(start / 60)} className={`rv-dl-task${isDone(session) ? ' done' : ''}${editor.editing?.id === session.id ? ' open' : ''}`}
-     style={{ left: scale.x(start) + 1, width: Math.max(scale.x(Math.min(end, 1439)) - scale.x(start) - 2, 24), top: 44 + lane * 40 }} title={`${session.title} · ${timeRange(session)}`}
-     aria-label={`${session.title}, ${timeRange(session)}${isDone(session) ? ', done' : ''}. Open this task in the list.`} onFocus={() => setHovered(Math.floor(start / 60))} onBlur={() => setHovered(null)} onClick={() => editor.open(session.id, true)}>{session.title}</button>)}
-   </div>
-  </div>
-  {anytime.length > 0 && <div className="rv-dl-any">No set time: {anytime.map(session => <button key={session.id} className="rv-opt" type="button" onClick={() => editor.open(session.id, true)}>{session.title}</button>)}</div>}
- </section>;
-}
-

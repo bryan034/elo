@@ -25,11 +25,13 @@ function serve(state: Workspace, handlers: Record<string, (body: never) => unkno
   return Promise.resolve(state);
  });
 }
+const openMilestones = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Month' })); fireEvent.click(screen.getByRole('button', { name: 'Open milestones' })); };
 const calls = (path: string) => api.mock.calls.filter(call => call[0] === path);
 const withCandidate = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ candidate: plan, candidate_review: review(plan), ...overrides }) });
 const withActive = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ active: plan, active_review: review(plan), ...overrides }) });
 const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); if (!screen.queryByRole('button', { name: 'Chat with Pip' })) { const settings = await screen.findByRole('button', { name: /Plan settings/ }); fireEvent.click(settings); } fireEvent.click(await screen.findByRole('button', { name: 'Chat with Pip' })); };
 beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); });
+afterEach(() => vi.useRealTimers());
 
 it('asks for the device time zone so unsaved settings use local dates', async () => {
  serve(workspace()); render(<RoadmapPlanner />); await screen.findByRole('heading', { name: 'Your runway' });
@@ -593,7 +595,7 @@ it('shows reached milestone stops and the route to the goal', async () => {
  const base = roadmap().milestones[0];
  const plan = roadmap({ milestones: [{ ...base, outcome: { demonstrated: true, note: 'Shown.' } }, { ...base, id: 'm2', key: 'm2', title: 'Second' }] });
  serve(withActive(plan)); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
+ await openMilestones();
  const route = screen.getByRole('region', { name: 'Your route to Backend developer' });
  expect(route).toHaveTextContent('1 of 2 milestones reached');
  expect(route.querySelectorAll('.stop')).toHaveLength(3);
@@ -609,9 +611,11 @@ it('ticks a session off the to-do list, then adds what was produced', async () =
  fireEvent.click(await screen.findByRole('button', { name: taskName }));
  await screen.findByRole('button', { name: 'Mark not done: Write one tested Python endpoint.' });
  expect(calls('/planner/tasks/status')[0][2]).toMatchObject({ task_id: 'a1', status: 'completed' });
- expect(screen.getByText('Ticking a task adds its points to your skill levels. Unticking takes them away.')).toBeVisible();
+ expect(screen.queryByText('Ticking a task adds its points to your skill levels. Unticking takes them away.')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button', { name: 'Write one tested Python endpoint.' }));
- expect(screen.getByRole('textbox', { name: 'Notes for Write one tested Python endpoint.' })).toBeVisible();
+ const dialog = screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' });
+ expect(within(dialog).getByRole('textbox', { name: 'Notes for Write one tested Python endpoint.' })).toBeVisible();
+ expect(within(dialog).getByRole('radiogroup', { name: 'How difficult was it?' })).toBeVisible();
 });
 
 it('shows a tick at once and undoes it when saving fails', async () => {
@@ -702,9 +706,9 @@ it('adds a task to a later day from Week by opening that day in Today', async ()
  expect(screen.getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
  expect(window.location.search).toContain('view=day');
  expect(window.location.search).toContain('date=2030-01-11');
- const form = screen.getByRole('group', { name: 'New task' });
- expect(form).toHaveTextContent(/^New task for Fri 11 Jan/);
- expect(within(form).getByRole('textbox', { name: 'Task' })).toHaveFocus();
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(dialog).getByRole('button', { name: /^Date: Fri, 11 Jan/ })).toBeVisible();
+ expect(within(dialog).getByRole('textbox', { name: 'Task name' })).toHaveFocus();
 });
 
 it('picks another day from the week strip, including a past day', async () => {
@@ -724,14 +728,16 @@ it('picks another day from the week strip, including a past day', async () => {
  expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();
 });
 
-it('lists the next two days as checkable rows under day labels', async () => {
+it('lists only the chosen day, with a later task shown as up next beside it', async () => {
+ vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2030-01-09T12:30:00Z'));
  serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
  await screen.findByRole('button', { name: taskName });
- const ahead = screen.getByRole('region', { name: 'Next 2 days' });
- expect(within(ahead).getByRole('heading', { name: 'Tomorrow, 10 Jan' })).toBeVisible();
- expect(within(ahead).getByText('Nothing planned')).toBeVisible();
- expect(within(ahead).getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
- expect(within(ahead).getByRole('button', { name: 'Mark done: Add input validation.' })).toBeEnabled();
+ expect(screen.queryByRole('region', { name: 'Next 2 days' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('button', { name: 'Mark done: Add input validation.' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('region', { name: /^Your day/ })).not.toBeInTheDocument();
+ const next = screen.getByRole('region', { name: 'Up next' });
+ fireEvent.click(within(next).getByRole('button', { name: /^Add input validation\. Fri, 18:00–19:00/ }));
+ expect(screen.getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
 });
 
 it('opens a calendar day from Month in Today', async () => {
@@ -777,7 +783,7 @@ it('lists each skill the goal requires once, with plan coverage, gaps, levels an
  const goalPlanner = planner({ active: plan, active_review: review(plan) });
  goalPlanner.inputs.goal = { ...goalPlanner.inputs.goal!, skills: [{ name: 'python' }, { name: ' SQL ' }, { name: 'Kubernetes' }] };
  serve(workspace({ planner: goalPlanner })); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
+ await openMilestones();
  const section = screen.getByRole('region', { name: 'Skills required' });
  const rows = within(section).getAllByRole('listitem');
  expect(rows.map(row => within(row).getByRole('strong').textContent)).toEqual(['Python', 'Docker', 'SQL', 'Git', 'Kubernetes']);
@@ -793,24 +799,25 @@ it('says when the goal lists no required skills', async () => {
  const goalPlanner = planner({ active: plan, active_review: review(plan) });
  goalPlanner.inputs.goal = { ...goalPlanner.inputs.goal!, skills: [] };
  serve(workspace({ planner: goalPlanner })); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
+ await openMilestones();
  expect(screen.getByRole('region', { name: 'Skills required' })).toHaveTextContent('Your career goal doesn’t list required skills yet.');
 });
 
-it('shows the task editor on Today but not on Milestones', async () => {
+it('shows the task editor on Week but not on Today or Milestones', async () => {
  serve(withActive()); render(<RoadmapPlanner />);
- expect(await screen.findByRole('heading', { name: 'Edit tasks' })).toBeInTheDocument();
- fireEvent.click(screen.getByRole('button', { name: 'All milestones' }));
+ await screen.findByRole('button', { name: taskName });
+ expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+ expect(screen.getByRole('heading', { name: 'Edit tasks' })).toBeInTheDocument();
+ await openMilestones();
  expect(screen.getByRole('region', { name: 'Skills required' })).toBeInTheDocument();
  expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole('button', { name: 'Today' }));
- expect(screen.getByRole('heading', { name: 'Edit tasks' })).toBeInTheDocument();
 });
 
 
 it('records a demonstrated outcome with a note', async () => {
  serve(withActive(), { '/planner/milestones/outcome': () => withActive() }); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
+ await openMilestones();
  fireEvent.click(screen.getByRole('button', { name: 'Record how you showed it' }));
  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
  fireEvent.change(screen.getByRole('textbox', { name: /How did you show/ }), { target: { value: 'Showed a mentor.' } });
@@ -934,23 +941,48 @@ it('requires an explicit evaluation update before generating from outdated skill
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
 });
 
-it('adds an anytime task from Today with the saved workspace version', async () => {
+it('adds an anytime task with steps from Today with the saved workspace version', async () => {
  serve(withActive(), { '/planner/sessions/add': () => withActive() }); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Add a task' }));
- expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();
- const form = screen.getByRole('group', { name: 'New task' });
- fireEvent.change(within(form).getByRole('textbox', { name: 'Task' }), { target: { value: 'Review API tests' } });
- fireEvent.change(within(form).getByRole('textbox', { name: 'Done when' }), { target: { value: 'All tests pass' } });
- fireEvent.click(within(form).getByRole('button', { name: 'Anytime' }));
- fireEvent.click(within(form).getByRole('button', { name: 'Add task' }));
- await waitFor(() => expect(calls('/planner/sessions/add')[0][2]).toMatchObject({ expected_version: 0, session: { title: 'Review API tests', completion_criterion: 'All tests pass', date: '2030-01-09', start_time: null, duration_minutes: 30 } }));
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ fireEvent.change(within(dialog).getByRole('textbox', { name: 'Task name' }), { target: { value: 'Review API tests' } });
+ fireEvent.change(within(dialog).getByRole('textbox', { name: 'Done when optional' }), { target: { value: 'All tests pass' } });
+ fireEvent.change(within(dialog).getByRole('textbox', { name: 'Step 1' }), { target: { value: 'Read the failing test' } });
+ fireEvent.click(within(dialog).getByRole('button', { name: '+ Add step' }));
+ fireEvent.change(within(dialog).getByRole('textbox', { name: 'Step 2' }), { target: { value: '  ' } });
+ expect(within(dialog).queryByText(/Material/)).not.toBeInTheDocument();
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Time: / }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Anytime' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Duration: 30m/ }));
+ fireEvent.click(within(dialog).getByRole('button', { name: '45m' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Add task' }));
+ await waitFor(() => expect(calls('/planner/sessions/add')[0][2]).toMatchObject({ expected_version: 0, session: { title: 'Review API tests', completion_criterion: 'All tests pass', date: '2030-01-09', start_time: null, duration_minutes: 45, steps: ['Read the failing test'] } }));
+ await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New task' })).not.toBeInTheDocument());
+});
+
+it('keeps the new-task name to 11 words and asks before discarding a started task', async () => {
+ serve(withActive()); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Add a task' }));
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ fireEvent.change(within(dialog).getByRole('textbox', { name: 'Task name' }), { target: { value: Array(20).fill('word').join(' ') } });
+ expect(within(dialog).getByText('20 of 11 words')).toBeVisible();
+ expect(within(dialog).getByText('Use at most 11 words and 160 characters')).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: 'Add task' })).toBeDisabled();
+ fireEvent.keyDown(dialog, { key: 'Escape' });
+ const confirm = screen.getByRole('alertdialog', { name: 'Discard this task?' });
+ fireEvent.click(within(confirm).getByRole('button', { name: 'Keep editing' }));
+ expect(screen.getByRole('dialog', { name: 'New task' })).toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+ fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Discard this task?' })).getByRole('button', { name: 'Discard task' }));
+ expect(screen.queryByRole('dialog', { name: 'New task' })).not.toBeInTheDocument();
+ expect(calls('/planner/sessions/add')).toHaveLength(0);
 });
 
 it('records a generated checkpoint without recording the milestone outcome', async () => {
  const base = roadmap();
  const plan = roadmap({ milestones: [{ ...base.milestones[0], checkpoints: [{ key: 'runs', title: 'The API runs locally', date: '2030-01-10', reached_at: null }] }] });
  serve(withActive(plan), { '/planner/milestones/checkpoint': () => withActive(plan) }); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'All milestones' }));
+ await openMilestones();
  fireEvent.click(screen.getByRole('button', { name: 'Mark reached: The API runs locally' }));
  await waitFor(() => expect(calls('/planner/milestones/checkpoint')[0][2]).toMatchObject({ milestone_id: 'm1', checkpoint_key: 'runs', reached: true, expected_version: 0 }));
  expect(calls('/planner/milestones/outcome')).toHaveLength(0);
