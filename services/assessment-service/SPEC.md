@@ -165,16 +165,42 @@ and `after`. `GET /skills/chat` (`name`, optional `canonical_skill_id`) returns 
 turns oldest first, each with `role`, `text`, `evidence`, `level` and `created_at`.
 Development reset deletes them with the rest of the account's data.
 
-## Explicit evaluation and goal-skill competence
+## Automatic evaluation and goal-skill competence
 
-A comparison starts only from the versioned `POST` command. Career Goal and Skills
-Profile send it from the **Evaluate skills with career goal** banner. No read starts
-one: `GET /current` resumes a pending operation, and `GET /dashboard-source` and
-`/context` are passive. Changed inputs mark the saved result stale until the user
-evaluates again.
+Assessment starts an evaluation itself when the owner's inputs need one. Career, CV and
+Profile call `POST /internal/v1/assessments/inputs-changed` with the owner's bearer after
+saving something an evaluation reads. The route returns `202` without reading any input and
+schedules one background check per owner. Notifications within 3 seconds are coalesced into
+that check, and only the newest bearer is kept, in memory. The check waits (up to 5 minutes)
+for a pending evaluation to finish, captures the inputs and starts an evaluation through
+the same operation as the `POST` command (`allow_partial: true`) when all of these hold:
 
-`GET /context` reports what the banner needs to show either the evaluate action or
-the one setup step still open:
+- the inputs are ready, the selected CV is reviewed, research is not pending and the model
+  is configured;
+- there is no saved result, its `input_hash` is neither the current nor the legacy input
+  hash, or its skill profile must be evaluated again (old rubric or failed profile);
+- no evaluation was already attempted for this input hash (`attempted_input_hash`, saved on
+  the workspace by every run), and no provider wait (`retry_after`) is in force.
+
+So a failed run is not retried automatically for the same inputs; the explicit `POST` is the
+retry. `GET /current` runs the same check without the delay, so a lost notification still
+converges. `GET /dashboard-source` and `/context` stay passive. `/current` reports
+`updating` (an evaluation is pending, running or starting) and `blocked_by`, the reason a
+needed evaluation waits: `sources_unavailable`, `inputs_missing`, `cv_review_required`,
+`research_pending`, `model_unavailable`, `model_quota` or `retry_required`.
+
+When the saved evaluation is current and complete, a run reuses it. Without requirement
+changes, it saves the same judgements stamped with the new inputs as a new result, with no
+model call. With up to eight added or edited goal requirements, it compares only those, as
+`POST /requirements/refresh` does. Otherwise it runs the full comparison, reusing unchanged
+skill judgements.
+
+After a new result becomes current, and after `POST /requirements/refresh`, Assessment
+deletes the owner's older results unless they are current, referenced by a saved or running
+roadmap assessment (`evaluation_id`), or newer than the current one. A pruning failure is
+logged and never fails the evaluation.
+
+`GET /context` reports the setup state:
 
 - `ready` and `issues` (each with `source` `career` or `cv` and an `href`): whether a
   goal and a skills source exist;
@@ -183,12 +209,10 @@ the one setup step still open:
 - `research_pending`: goal research is still pending or processing;
 - `model_available`.
 
-`cv_reviewed` and `research_pending` are null until both sources exist. The client
-offers evaluation only when the inputs are ready, the review is finished and research
-has settled. Skill levels are judged only from a reviewed CV: the command and its worker
+`cv_reviewed` and `research_pending` are null until both sources exist. Skill levels are judged only from a reviewed CV: the command and its worker
 refuse a selected CV whose review is unfinished with `409 cv_review_required`. Profile-only
 evaluations without a CV count as reviewed. Each result is saved immutably in
-`skill_gap_analyses`. Roadmap reads it through `GET /current` and plans from its
+`skill_gap_analyses` until it is pruned. Roadmap reads it through `GET /current` and plans from its
 `job_skill_gaps`.
 
 Career supplies a whole-number `competence_target` for each job skill, with its
@@ -210,7 +234,7 @@ target), `score_confidence`, and role-relative `competence_score`:
 reaches 10/10. Profile skill scores remain absolute evidence levels, not this ratio.
 
 The input hash includes the scoring rubric version. A rubric change makes earlier
-comparisons stale and preserves their history. The Career Goal page shows current
+comparisons stale and starts a new evaluation. The Career Goal page shows current
 progress toward the whole-number role target.
 
 ## Current skill levels and Roadmap points
@@ -239,7 +263,7 @@ reviewed status and CV skill-level overlays. A rating or review change therefore
 an earlier evaluation even if extracted text and effective evidence versions did not change.
 CV selection/versions, declarations, profile, goal selection/versions, research coverage/versions,
 time-sensitive dates, skill registry and scoring rubric are also checked. Results lacking the
-current skill profile/rubric must be explicitly refreshed. No historical result is rewritten.
+current skill profile/rubric are evaluated again. No saved result is rewritten.
 
 Assessment reuses reviewed CV levels for goal comparisons and profile skill
 judgements. A declaration that explains the skill can change the level.

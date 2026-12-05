@@ -183,6 +183,9 @@ class Store:
         row=self.results_collection.find_one({'_id':identifier,'user_id':owner})
         if not row: raise Problem('This saved result was not found.',404,'not_found')
         return {k:v for k,v in row.items() if k not in ('_id','user_id')}
+    def prune_results(self, owner, keep, before):
+        """Delete the owner's results created before `before`, except the ids in `keep`."""
+        return self.results_collection.delete_many({'user_id':owner,'_id':{'$nin':sorted(keep)},'created_at':{'$lt':before}}).deleted_count
 
 class MemoryStore(Store):
     """Explicit test adapter only."""
@@ -208,6 +211,12 @@ class MemoryStore(Store):
     def result(self,owner,identifier):
         if (owner,identifier) not in self.results: raise Problem('This saved result was not found.',404,'not_found')
         return copy.deepcopy(self.results[(owner,identifier)])
+    def prune_results(self,owner,keep,before):
+        with self.lock:
+            doomed=[key for key,saved in self.results.items() if key[0]==owner and key[1] not in keep
+                    and isinstance(saved.get('created_at'),str) and saved['created_at']<before]
+            for key in doomed:del self.results[key]
+            return len(doomed)
 
 bearer=HTTPBearer(auto_error=False)
 async def authenticated(request:Request, credentials=Depends(bearer)):

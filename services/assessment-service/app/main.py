@@ -1,4 +1,7 @@
 import asyncio
+import logging
+import time
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from uuid import uuid4, uuid5, NAMESPACE_URL
 from typing import Annotated
@@ -7,18 +10,23 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
-from elo_shared.runtime import application, authenticated, Problem, begin, launch, operation_view, run_operation, stamp, digest
-from app.schemas import Generate, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
+from elo_shared.runtime import application, authenticated, Problem, begin, operation_view, run_operation, stamp, digest
+from app.schemas import Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence, ASSESSMENT_CONTEXT_BYTES
 from app.skills import evaluate_skills, reuse_plan, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
-from app.freshness import evaluation_status
+from app.freshness import automatic_evaluation, evaluation_status
 from app.dev_sample import respond as sample_answers
 from app.closing import assessment_hash, career_prep, close_gaps, plan_gaps
 from app.closing_store import closing_store
+
+AUTO_EVALUATION_DELAY=3.0
+PENDING_POLL_SECONDS=1.0
+PENDING_WAIT_SECONDS=300
+AUTO_EVALUATION_OWNERS=200
 
 def review_required():
     return Problem('Finish reviewing your selected CV before evaluating your skills.',409,'cv_review_required')
@@ -55,12 +63,28 @@ def summarize(outcomes):
         if o['kind']!='constraint' and o['ref'] not in satisfied_or and any(c['status']=='confirmed_shortfall' for c in o['components'])]
     return group_results,priorities
 
+def restamped(result,snapshot):
+    """The saved evaluation's judgements against the current inputs."""
+    return {**result,'inputs':snapshot['inputs'],'input_hash':snapshot['input_hash'],'planning_hash':snapshot['planning_hash'],
+        'source_snapshot':snapshot['source_snapshot'],'evidence':snapshot['evidence']}
+
 def evaluation_changed():
     return Problem('The evaluation changed or is out of date. Evaluate your skills again before planning.',409,'evaluation_changed')
 
 def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model,max_context_bytes=ASSESSMENT_CONTEXT_BYTES)
     app.state.chats=chats;app.state.practice=practice;app.state.closing=None
+    app.state.auto_delay=AUTO_EVALUATION_DELAY;app.state.pending_poll=PENDING_POLL_SECONDS;app.state.pending_wait=PENDING_WAIT_SECONDS
+    shared_lifespan=app.router.lifespan_context
+    @asynccontextmanager
+    async def lifespan(instance):
+        async with shared_lifespan(instance):
+            instance.state.automatic={}
+            yield
+            tasks=[entry['task'] for entry in instance.state.automatic.values()]
+            for task in tasks:task.cancel()
+            if tasks:await asyncio.gather(*tasks,return_exceptions=True)
+    app.router.lifespan_context=lifespan
     def saved_chats():
         if app.state.chats is None:app.state.chats=SkillChats(getattr(app.state.store,'database',None))
         return app.state.chats
@@ -75,12 +99,20 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     async def worker(row,account):
         snapshot=await capture(app.state.upstream,account)
         if not snapshot['ready']:raise Problem('Complete the selected CV and Career goal before assessment.',409,'inputs_missing')
+        if row.get('attempted_input_hash')!=snapshot['input_hash']:
+            row['attempted_input_hash']=snapshot['input_hash']
+            await thread(app.state.store.checkpoint,account['id'],row)
         if snapshot['cv_reviewed'] is False:raise review_required()
         if snapshot['research_coverage'] not in ('available','no_findings') and not row['pending']['body']['allow_partial']:
             raise Problem('Interview research is unavailable, incomplete or stale. Retry research or choose a labelled target-only analysis.',409,'research_partial')
         previous = evaluation_status(row, snapshot)
-        if previous['freshness'] == 'current' and previous['completeness'] == 'complete' and not previous['goal_changes']:
-            return row
+        if previous['freshness'] == 'current' and previous['completeness'] == 'complete':
+            if not previous['goal_changes'] and row['result']['input_hash']==snapshot['input_hash']:return row
+            kept=restamped(row['result'],snapshot) if not previous['goal_changes'] else await compare_changes(account,row['result'],snapshot,previous['goal_changes'])
+            if kept is not None:
+                identifier=str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':'+row['pending']['id']))
+                row['result']=await thread(app.state.store.save_result,account['id'],{**kept,'id':identifier,'request_hash':row['pending']['hash'],'created_at':stamp()})
+                return row
         checkpoint=row['pending'].get('checkpoint')
         if checkpoint and checkpoint.get('scoring_rubric')!=RUBRIC_VERSION and checkpoint['input_hash']==digest(snapshot['inputs']):
             checkpoint=None
@@ -127,6 +159,111 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         result=await thread(app.state.store.save_result,account['id'],result)
         row['result']=result;return row
 
+    async def compare_changes(account,result,snapshot,changes):
+        """The saved evaluation with only the changed goal requirements compared again and removed ones dropped, or None
+        when more than eight need comparing."""
+        requirements={r['ref']:r for r in snapshot['requirements']}
+        changed={c['ref'] for c in changes}
+        compare=[requirements[c['ref']] for c in changes if c['ref'] in requirements]
+        if len(compare)>8:return None
+        judged=await judge_requirements(app.state.model,compare,snapshot['evidence']) if compare else []
+        fresh=await capture(app.state.upstream,account)
+        if fresh.get('input_hash')!=snapshot['input_hash']:raise Problem('Your evidence or goal changed during the update. Refresh and retry.',409,'inputs_changed')
+        replaced={o['ref'] for o in judged}
+        order={ref:index for index,ref in enumerate(requirements)}
+        outcomes=[o for section in ('job_skill_gaps','interview_prep_gaps','constraints') for o in result[section] if o['ref'] not in changed]+judged
+        outcomes.sort(key=lambda o:order.get(o['ref'],len(order)))
+        profile=result.get('skill_profile')
+        if profile:
+            profile={**profile,'skills':[{**skill,'requirement_refs':[ref for ref in skill['requirement_refs'] if ref in requirements]} for skill in profile['skills']]}
+            link_profile([o for o in outcomes if o['ref'] in replaced],profile)
+        groups,priorities=summarize(outcomes)
+        return {**restamped(result,snapshot),
+            'job_skill_gaps':[o for o in outcomes if o['kind']=='job_skill'],'interview_prep_gaps':[o for o in outcomes if o['kind']=='interview_preparation'],
+            'constraints':[o for o in outcomes if o['kind']=='constraint'],'groups':groups,'priorities':priorities,'skill_profile':profile}
+
+    async def prune(owner):
+        """Delete the owner's older Evaluations that are neither current nor used by a saved or running roadmap assessment."""
+        try:
+            row=await thread(app.state.store.load,owner);result=row.get('result')
+            if not result or row.get('pending'):return
+            keep={result['id'],*await thread(saved_closing().evaluation_ids,owner)}
+            running=(await thread(saved_closing().load,owner)).get('pending')
+            if running:keep.add(running['body']['evaluation_id'])
+            await thread(app.state.store.prune_results,owner,keep,result['created_at'])
+        except Exception as error:
+            logging.getLogger('uvicorn.error').warning('Pruning old evaluations failed (%s)',type(error).__name__)
+
+    async def evaluate_and_prune(owner,token):
+        await run_operation(app,owner,token,worker)
+        await prune(owner)
+
+    def launch_evaluation(owner,token):
+        """Run or resume the owner's pending evaluation in the background, then prune unreferenced older Evaluations."""
+        existing=app.state.tasks.get(owner)
+        if (existing is not None and not existing.done()) or len(app.state.tasks)>=12:return
+        task=asyncio.create_task(evaluate_and_prune(owner,token));app.state.tasks[owner]=task
+        def completed(done):
+            if app.state.tasks.get(owner) is done:app.state.tasks.pop(owner,None)
+            if not done.cancelled():done.exception()
+        task.add_done_callback(completed)
+
+    async def start_if_needed(owner,token):
+        """Wait for a pending evaluation to finish, then start one when the owner's inputs need it."""
+        deadline=time.monotonic()+app.state.pending_wait
+        for _ in range(3):
+            row=await thread(app.state.store.load,owner)
+            while row.get('pending'):
+                launch_evaluation(owner,token)
+                if time.monotonic()>=deadline:return
+                await asyncio.sleep(app.state.pending_poll)
+                row=await thread(app.state.store.load,owner)
+            account=await app.state.upstream.account(token)
+            if account['id']!=owner:return
+            snapshot=await capture(app.state.upstream,account)
+            if automatic_evaluation(row,snapshot,app.state.model.configured)!='start':return
+            body=Generate(expected_version=row['version'],mutation_id=uuid4(),allow_partial=True)
+            try:started=await thread(begin,app.state.store,owner,body,'assessment')
+            except Problem as error:
+                if error.code=='conflict':continue
+                return
+            if started.get('pending'):launch_evaluation(owner,token)
+            return
+
+    async def automatic(owner,delay):
+        entry=app.state.automatic[owner]
+        try:
+            if delay:await asyncio.sleep(delay)
+            while True:
+                entry['again']=False;entry['checking']=True
+                try:await start_if_needed(owner,entry['token'])
+                except Exception as error:
+                    logging.getLogger('uvicorn.error').warning('Automatic evaluation check failed (%s)',getattr(error,'code',type(error).__name__))
+                if not entry['again']:return
+                entry['checking']=False
+                await asyncio.sleep(app.state.auto_delay)
+        finally:
+            if app.state.automatic.get(owner) is entry:app.state.automatic.pop(owner,None)
+
+    def schedule_evaluation(owner,token,delay):
+        """Start, or join, the owner's one automatic evaluation check. Only the latest token is kept, and only in memory."""
+        entry=app.state.automatic.get(owner)
+        if entry:
+            entry['token']=token
+            if entry['checking']:entry['again']=True
+            return True
+        if len(app.state.automatic)>=AUTO_EVALUATION_OWNERS:return False
+        entry=app.state.automatic[owner]={'token':token,'again':False,'checking':False}
+        entry['task']=asyncio.create_task(automatic(owner,delay))
+        return True
+
+    @app.post('/internal/v1/assessments/inputs-changed',status_code=202,response_model=InputsChangedAccepted)
+    async def inputs_changed(body:InputsChanged,account=Depends(authenticated)):
+        """Career, CV or Profile saved something the evaluation reads. Schedules one coalesced check that evaluates the
+        owner's inputs when they need it. Never routed by the gateway."""
+        schedule_evaluation(account['id'],account['token'],app.state.auto_delay)
+        return {'status':'scheduled'}
+
     @app.get('/api/v1/assessments/context',response_model=Context)
     async def context(account=Depends(authenticated)):
         """What an evaluation would read, and which setup step is still open. Never starts one."""
@@ -142,17 +279,22 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
 
     @app.get('/api/v1/assessments/current',response_model=Current)
     async def current(account=Depends(authenticated)):
-        """Read the saved comparison and resume a pending one. A new comparison starts only from the explicit command."""
+        """Read the saved comparison and resume a pending one. When the inputs need an evaluation that has not been
+        attempted for them, start it, so a missed change notification still converges. `updating` is true while an
+        evaluation is pending or starting; `blocked_by` says why a needed evaluation waits."""
         unavailable=False
         try:snapshot=await capture(app.state.upstream,account)
         except Problem as error:
             if error.status in (401,403):raise
             unavailable=True;snapshot={'ready':False,'issues':[]}
         row=await thread(app.state.store.load,account['id'])
-        if row.get('pending') and not unavailable:launch(app,account['id'],account['token'],worker)
+        if row.get('pending') and not unavailable:launch_evaluation(account['id'],account['token'])
+        decision='sources_unavailable' if unavailable else automatic_evaluation(row,snapshot,app.state.model.configured)
+        starting=decision=='start' and schedule_evaluation(account['id'],account['token'],0)
         result=practised_result(row.get('result'),await practice_points(account['id']));evaluation=evaluation_status(row,snapshot,unavailable)
         return {'version':row['version'],'operation':operation_view(row),'result':result,'evaluation':evaluation,
-            'stale':bool(result and evaluation['freshness']!='current'),'ready':snapshot['ready'],'issues':snapshot['issues']}
+            'stale':bool(result and evaluation['freshness']!='current'),'ready':snapshot['ready'],'issues':snapshot['issues'],
+            'updating':bool(row.get('pending')) or starting,'blocked_by':None if decision=='start' else decision}
 
     @app.get('/api/v1/assessments/dashboard-source',response_model=DashboardSource)
     async def dashboard_source(account=Depends(authenticated)):
@@ -189,14 +331,14 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     async def generate(body:Generate,account=Depends(authenticated)):
         if (await capture(app.state.upstream,account)).get('cv_reviewed') is False:raise review_required()
         row=await thread(begin,app.state.store,account['id'],body,'assessment')
-        if row.get('pending'):launch(app,account['id'],account['token'],worker)
+        if row.get('pending'):launch_evaluation(account['id'],account['token'])
         return {'version':row['version'],'operation':operation_view(row)}
 
     @app.get('/api/v1/assessments/operation')
     async def operation(account=Depends(authenticated)):
         row=await thread(app.state.store.progress,account['id'])
         if row.get('pending'):
-            launch(app,account['id'],account['token'],worker)
+            launch_evaluation(account['id'],account['token'])
             return {'version':row['version'],'operation':operation_view(row),'retry_request':None,'result':None}
         row=await thread(app.state.store.load,account['id'])
         return {'version':row['version'],'operation':operation_view(row),
@@ -280,34 +422,17 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if status['freshness']!='current':raise Problem('Your inputs changed beyond your goal skills. Re-evaluate your skills.',409,'full_evaluation_required')
         changes=status['goal_changes']
         if not changes:raise Problem('No goal skills changed since your last evaluation.',409,'nothing_to_refresh')
-        requirements={r['ref']:r for r in snapshot['requirements']}
-        changed={c['ref'] for c in changes}
-        compare=[requirements[c['ref']] for c in changes if c['ref'] in requirements]
-        if len(compare)>8:raise Problem('More than eight goal requirements changed. Re-evaluate all your skills.',409,'full_evaluation_required')
-        try:judged=await judge_requirements(app.state.model,compare,snapshot['evidence']) if compare else []
+        try:kept=await compare_changes(account,result,snapshot,changes)
         except OutputProblem as error:raise Problem('These skills could not be compared just now. Try again.',502,'assessment_output') from error
-        fresh=await capture(app.state.upstream,account)
-        if fresh.get('input_hash')!=snapshot['input_hash']:raise Problem('Your evidence or goal changed during the update. Refresh and retry.',409,'inputs_changed')
+        if kept is None:raise Problem('More than eight goal requirements changed. Re-evaluate all your skills.',409,'full_evaluation_required')
         latest=await thread(app.state.store.load,account['id'])
         if latest['version']!=row['version']:raise Problem('Your workspace changed. Try again.',409,'version_conflict')
-        replaced={o['ref']:o for o in judged}
-        order={ref:index for index,ref in enumerate(requirements)}
-        outcomes=[o for section in ('job_skill_gaps','interview_prep_gaps','constraints') for o in result[section] if o['ref'] not in changed]+judged
-        outcomes.sort(key=lambda o:order.get(o['ref'],len(order)))
-        profile=result.get('skill_profile')
-        if profile:
-            profile={**profile,'skills':[{**skill,'requirement_refs':[ref for ref in skill['requirement_refs'] if ref in requirements]} for skill in profile['skills']]}
-            link_profile([o for o in outcomes if o['ref'] in replaced],profile)
-        groups,priorities=summarize(outcomes)
-        refreshed={**result,'id':str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':refresh:'+result['id']+':'+str(row['version'])+':'+snapshot['input_hash'])),
-            'request_hash':digest({'refresh':result['id'],'input_hash':snapshot['input_hash']}),'created_at':stamp(),
-            'inputs':snapshot['inputs'],'input_hash':snapshot['input_hash'],'planning_hash':snapshot['planning_hash'],
-            'source_snapshot':snapshot['source_snapshot'],'evidence':snapshot['evidence'],
-            'job_skill_gaps':[o for o in outcomes if o['kind']=='job_skill'],'interview_prep_gaps':[o for o in outcomes if o['kind']=='interview_preparation'],
-            'constraints':[o for o in outcomes if o['kind']=='constraint'],'groups':groups,'priorities':priorities,'skill_profile':profile}
+        refreshed={**kept,'id':str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':refresh:'+result['id']+':'+str(row['version'])+':'+snapshot['input_hash'])),
+            'request_hash':digest({'refresh':result['id'],'input_hash':snapshot['input_hash']}),'created_at':stamp()}
         refreshed=await thread(app.state.store.save_result,account['id'],refreshed)
         row['result']=refreshed
         saved=await thread(app.state.store.cas,account['id'],row['version'],row)
+        await prune(account['id'])
         return {'version':saved['version'],'result_id':refreshed['id'],'refreshed':changes}
 
     @app.get('/api/v1/assessments/skills/chat',response_model=SkillChatHistory)
