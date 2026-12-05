@@ -645,7 +645,7 @@ it('opens on Today and shows each session and skill in Week', async () => {
  expect(within(week).getByText('Write one tested Python endpoint.')).toBeVisible();
  expect(within(week).getByText('Add input validation.')).toBeVisible();
  fireEvent.click(within(week).getByRole('button', { name: /^Add input validation\./ }));
- expect(within(screen.getByRole('region', { name: 'Add input validation.' })).getByText('Python')).toBeVisible();
+ expect(within(screen.getByRole('dialog', { name: 'Add input validation.' })).getByText('Python')).toBeVisible();
 });
 
 const weekOf = async (plan: PlannedRoadmap) => {
@@ -656,16 +656,38 @@ const weekOf = async (plan: PlannedRoadmap) => {
 };
 const column = (week: HTMLElement, name: string) => within(week).getByRole('group', { name });
 
-it('shows seven day columns with sessions, empty days and blocked-out days', async () => {
+it('shows seven day columns on a time grid, narrowing blocked-out days without tasks', async () => {
  const week = await weekOf(toDoPlan());
  expect(within(week).getAllByRole('group')).toHaveLength(7);
  expect(column(week, 'Mon 7 Jan')).toHaveTextContent('No sessions');
- expect(column(week, 'Wed 9 Jan, today')).toHaveTextContent('Write one tested Python endpoint.1h');
+ expect(column(week, 'Wed 9 Jan, today')).toHaveTextContent('Write one tested Python endpoint.19:00 · 1h');
  expect(column(week, 'Thu 10 Jan')).toHaveTextContent('Blocked out');
- expect(column(week, 'Sun 13 Jan')).toHaveTextContent('Blocked out');
- expect(within(column(week, 'Tue 8 Jan')).getByRole('button', { name: 'Read the framework guide., 18:00–19:00, 1h, done' })).toBeVisible();
- expect(within(column(week, 'Mon 7 Jan')).queryByRole('button', { name: /^Add a task/ })).not.toBeInTheDocument();
- expect(within(column(week, 'Fri 11 Jan')).getByRole('button', { name: 'Add a task to Fri 11 Jan' })).toBeVisible();
+ expect(column(week, 'Thu 10 Jan')).toHaveClass('strip');
+ expect(column(week, 'Sun 13 Jan')).toHaveClass('strip');
+ expect(column(week, 'Mon 7 Jan')).not.toHaveClass('strip');
+ expect(week.querySelector('.rv-week-sum')).toHaveTextContent('Tasks3Planned3hDone1');
+ const read = within(column(week, 'Tue 8 Jan')).getByRole('button', { name: 'Read the framework guide., 18:00–19:00, 1h, done' });
+ const write = within(column(week, 'Wed 9 Jan, today')).getByRole('button', { name: 'Write one tested Python endpoint., 19:00–20:00, 1h' });
+ expect(parseFloat(write.style.top) - parseFloat(read.style.top)).toBe(52);
+ expect(within(week).queryByRole('button', { name: /^Add a task to/ })).not.toBeInTheDocument();
+});
+
+it('keeps a blocked-out day that has a task at full width', async () => {
+ const base = toDoPlan();
+ const week = await weekOf(roadmap({ assignments: [...base.assignments, { ...base.assignments[0], id: 'a5', key: 'a5', date: '2030-01-10', start_time: '18:00', task: 'Review the notes.' }] }));
+ expect(column(week, 'Thu 10 Jan')).not.toHaveClass('strip');
+ expect(column(week, 'Thu 10 Jan')).toHaveTextContent('Blocked out');
+ expect(within(column(week, 'Thu 10 Jan')).getByRole('button', { name: /^Review the notes\./ })).toBeVisible();
+});
+
+it('lays overlapping week tasks side by side', async () => {
+ const base = toDoPlan();
+ const week = await weekOf(roadmap({ assignments: [...base.assignments, { ...base.assignments[0], id: 'a7', key: 'a7', date: '2030-01-11', start_time: '18:30', task: 'Pair on the tests.' }] }));
+ const friday = column(week, 'Fri 11 Jan');
+ const first = within(friday).getByRole('button', { name: /^Add input validation\./ });
+ const second = within(friday).getByRole('button', { name: /^Pair on the tests\./ });
+ expect(first.style.width).toBe('calc(50% - 6px)');
+ expect(second.style.left).toBe('calc(50% + 3px)');
 });
 
 it('marks a day blocked out by an all-day blackout even when it has study blocks', async () => {
@@ -675,20 +697,13 @@ it('marks a day blocked out by an all-day blackout even when it has study blocks
  expect(column(week, 'Mon 7 Jan')).toHaveTextContent('No sessions');
 });
 
-it('opens a week task’s details and marks it done', async () => {
+it('opens a week task in the task dialog and marks it done', async () => {
  const week = await weekOf(toDoPlan());
- const tile = within(week).getByRole('button', { name: 'Add input validation., 18:00–19:00, 1h' });
- expect(tile).toHaveAttribute('aria-pressed', 'false');
- fireEvent.click(tile);
- expect(tile).toHaveAttribute('aria-pressed', 'true');
- const details = screen.getByRole('region', { name: 'Add input validation.' });
- expect(within(details).getByText('Scheduled')).toBeVisible();
- fireEvent.click(within(details).getByRole('button', { name: 'Mark done' }));
+ fireEvent.click(within(week).getByRole('button', { name: 'Add input validation., 18:00–19:00, 1h' }));
+ const dialog = screen.getByRole('dialog', { name: 'Add input validation.' });
+ expect(within(dialog).getByText('Scheduled')).toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Mark done' }));
  await waitFor(() => expect(calls('/planner/tasks/status')[0][2]).toMatchObject({ task_id: 'a2', status: 'completed' }));
- fireEvent.click(within(week).getByRole('button', { name: /^Write one tested Python endpoint\./ }));
- expect(screen.queryByRole('region', { name: 'Add input validation.' })).not.toBeInTheDocument();
- fireEvent.click(within(screen.getByRole('region', { name: 'Write one tested Python endpoint.' })).getByRole('button', { name: 'Close task details' }));
- expect(screen.queryByRole('region', { name: 'Write one tested Python endpoint.' })).not.toBeInTheDocument();
 });
 
 it('names a missed week task as missed', async () => {
@@ -697,18 +712,47 @@ it('names a missed week task as missed', async () => {
  const tile = within(column(week, 'Tue 8 Jan')).getByRole('button', { name: 'Sketch the data model., 19:00–20:00, 1h, missed' });
  expect(tile).toHaveClass('missed');
  fireEvent.click(tile);
- expect(within(screen.getByRole('region', { name: 'Sketch the data model.' })).getByText('Missed')).toBeVisible();
+ expect(within(screen.getByRole('dialog', { name: 'Sketch the data model.' })).getByText('Missed')).toBeVisible();
 });
 
-it('adds a task to a later day from Week by opening that day in Today', async () => {
+it('opens the new task dialog for today from the add button on Week', async () => {
+ await weekOf(toDoPlan());
+ fireEvent.click(screen.getByRole('button', { name: 'Add a task' }));
+ expect(window.location.search).toContain('view=week');
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(dialog).getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
+ expect(within(dialog).getByRole('textbox', { name: 'Task name' })).toHaveFocus();
+});
+
+const body = (week: HTMLElement, name: string) => column(week, name).querySelector<HTMLElement>('.rv-cal-body');
+const press = (target: HTMLElement, type: 'pointerDown' | 'pointerMove' | 'pointerUp', clientY: number, pointerType = 'mouse') => fireEvent[type](target, { clientY, pointerId: 1, isPrimary: true, button: 0, pointerType });
+const hourTop = (week: HTMLElement, label: string) => parseFloat(within(week).getByText(label).style.top);
+
+it('drags over an empty slot to open the new task dialog with that time and length', async () => {
  const week = await weekOf(toDoPlan());
- fireEvent.click(within(column(week, 'Fri 11 Jan')).getByRole('button', { name: 'Add a task to Fri 11 Jan' }));
- expect(screen.getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
- expect(window.location.search).toContain('view=day');
- expect(window.location.search).toContain('date=2030-01-11');
+ const friday = body(week, 'Fri 11 Jan')!;
+ const seven = hourTop(week, '19:00');
+ press(friday, 'pointerDown', seven + 1);
+ press(friday, 'pointerMove', seven + 79);
+ expect(within(friday).getByText('New task')).toHaveTextContent('19:00–20:45');
+ press(friday, 'pointerUp', seven + 79);
  const dialog = screen.getByRole('dialog', { name: 'New task' });
  expect(within(dialog).getByRole('button', { name: /^Date: Fri, 11 Jan/ })).toBeVisible();
- expect(within(dialog).getByRole('textbox', { name: 'Task name' })).toHaveFocus();
+ expect(within(dialog).getByRole('button', { name: /^Time: 19:00–20:45/ })).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: 'Duration: 1h 45m. Change duration' })).toBeVisible();
+});
+
+it('opens a 30-minute task when a slot is tapped, and ignores past and blocked-out days', async () => {
+ const week = await weekOf(toDoPlan());
+ const seven = hourTop(week, '19:00');
+ press(body(week, 'Tue 8 Jan')!, 'pointerDown', seven + 1);
+ press(body(week, 'Tue 8 Jan')!, 'pointerUp', seven + 1);
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ expect(body(week, 'Thu 10 Jan')).toBeNull();
+ press(body(week, 'Fri 11 Jan')!, 'pointerDown', seven + 78 + 1, 'touch');
+ press(body(week, 'Fri 11 Jan')!, 'pointerUp', seven + 78 + 1, 'touch');
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(dialog).getByRole('button', { name: /^Time: 20:30–21:00/ })).toBeVisible();
 });
 
 it('picks another day from the week strip, including a past day', async () => {
@@ -803,11 +847,13 @@ it('says when the goal lists no required skills', async () => {
  expect(screen.getByRole('region', { name: 'Skills required' })).toHaveTextContent('Your career goal doesn’t list required skills yet.');
 });
 
-it('shows the task editor on Week but not on Today or Milestones', async () => {
+it('shows the task editor on Month but not on Today, Week or Milestones', async () => {
  serve(withActive()); render(<RoadmapPlanner />);
  await screen.findByRole('button', { name: taskName });
  expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+ expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Month' }));
  expect(screen.getByRole('heading', { name: 'Edit tasks' })).toBeInTheDocument();
  await openMilestones();
  expect(screen.getByRole('region', { name: 'Skills required' })).toBeInTheDocument();

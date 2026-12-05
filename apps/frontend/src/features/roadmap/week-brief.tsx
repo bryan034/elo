@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useState } from 'react';
-import { isDone, listOrder, shortLength } from './roadmap-day';
-import { weekdayName } from './roadmap-calendar';
-import type { FirstWeek, Planner, PlannedRoadmap, Session, WeeklyObjective } from './types';
+import { shortLength } from './roadmap-day';
+import type { FirstWeek, Planner, WeeklyObjective } from './types';
 
 export function weekBrief(planner: Planner, weekStart: string): WeeklyObjective | undefined {
  return planner.weeks?.find(week => week.week_start === weekStart) ?? planner.outline_active?.weeks?.find(week => week.week_start === weekStart);
@@ -19,35 +18,6 @@ export function WeekBrief({ week, planWeek, frozen = false }: { week: WeeklyObje
   <p className="rv-brief-total">Total: {shortLength(briefMinutes(week))}</p>
   <p className="rv-note">Detailed tasks are written when you plan this week.</p>
   {planWeek && <button type="button" className="rv-btn sm pri rv-brief-action" disabled={frozen} onClick={planWeek.run}>{planWeek.label}</button>}
- </section>;
-}
-
-type Group = { key: string; title: string; minutes: number | null; sessions: Session[] };
-/** Groups a planned week's sessions under the brief item their task carries out, or the task's label when it has none. */
-export function briefGroups(plan: PlannedRoadmap, week: WeeklyObjective | undefined, sessions: Session[]): Group[] {
- const groups = new Map<string, Group>();
- for (const session of [...sessions].sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b))) {
-  const task = plan.editable_tasks?.find(item => item.id === session.task_id);
-  const item = task?.brief_item_id ? week?.items?.find(entry => entry.id === task.brief_item_id) : undefined;
-  const label = session.label || task?.label || null;
-  const key = item ? `item:${item.id}` : label ? `label:${label}` : 'other';
-  const group = groups.get(key) ?? { key, title: item?.title ?? label ?? 'Other tasks', minutes: item?.minutes ?? null, sessions: [] };
-  group.sessions.push(session); groups.set(key, group);
- }
- return [...groups.values()];
-}
-
-export function BriefGroups({ plan, week, sessions }: { plan: PlannedRoadmap; week: WeeklyObjective | undefined; sessions: Session[] }) {
- const groups = briefGroups(plan, week, sessions);
- if (!groups.length) return null;
- const id = `plan-${week?.week_start ?? sessions[0].date}`;
- return <section className="rv-card rv-brief" aria-labelledby={id}>
-  <h2 id={id} className="rv-kicker">This week’s plan</h2>
-  {groups.map(group => <div key={group.key} className="rv-brief-group" role="group" aria-label={group.title}>
-   <h3>{group.title}{group.minutes !== null && <span>{shortLength(group.minutes)}</span>}</h3>
-   <ul className="rv-plan-tasks">{group.sessions.map(session => { const done = isDone(session);
-    return <li key={session.id} className={done ? 'done' : undefined}><span aria-hidden="true">{done ? '●' : '○'}</span><span>{session.title}<span className="rv-vh">{done ? ', done' : ', not done'}</span><small>{weekdayName(session.date)} · {shortLength(session.duration_minutes)}</small></span></li>; })}</ul>
-  </div>)}
  </section>;
 }
 

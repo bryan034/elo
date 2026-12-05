@@ -47,8 +47,8 @@ export function useTaskEditor(context: ViewContext) {
   const target = sessions.find(item => item.id === id); if (!target) return;
   leave(() => { const base = draftOf(target); setAdding(null); setProblem(''); setEditing({ id, draft: base, base }); });
  };
- const startNew = (date: string) => leave(() => {
-  const base = blankDraft(date, nextFree(plan.config, date, onDay(sessions, date), 30, date === today ? nowMinute ?? 0 : 0));
+ const startNew = (date: string, slot?: { time: string; minutes: number }) => leave(() => {
+  const base = slot ? { ...blankDraft(date, slot.time), minutes: slot.minutes } : blankDraft(date, nextFree(plan.config, date, onDay(sessions, date), 30, date === today ? nowMinute ?? 0 : 0));
   setEditing(null); setProblem(''); setAdding({ draft: base, base });
  });
  async function save(allowOverlap = false, then?: () => void) {

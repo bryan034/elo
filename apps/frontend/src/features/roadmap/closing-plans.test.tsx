@@ -85,22 +85,13 @@ it('no longer asks gap confirmation questions', async () => {
  expect(api.mock.calls.some(call => call[0] === '/planner/confirmations')).toBe(false);
 });
 
-it('groups a planned week’s tasks by brief item, falling back to the task label', async () => {
- await open('/roadmap?view=week&date=2030-01-09');
- const weekPlan = screen.getByRole('region', { name: 'This week’s plan' });
- expect(within(weekPlan).getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['Write the endpoint', 'Validation reading']);
- expect(within(weekPlan).getByRole('group', { name: 'Write the endpoint' })).toHaveTextContent('Write one tested Python endpoint.');
- expect(within(weekPlan).getByRole('group', { name: 'Validation reading' })).toHaveTextContent('Read the validation guide.');
- expect(screen.queryByText('Detailed tasks are written when you plan this week.')).toBeNull();
-});
-
 it('shows where an opened task comes from, and nothing for a task outside the closing plans', async () => {
  await open('/roadmap?view=week&date=2030-01-09');
  fireEvent.click(screen.getByRole('button', { name: /^Write one tested Python endpoint\., 19:00/ }));
- const details = screen.getByRole('region', { name: 'Write one tested Python endpoint.' });
- expect(details).toHaveTextContent('FromPython · Step 1 of 2, Build an endpointBaseline 2 → target 6');
+ expect(screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' })).toHaveTextContent('Python · Step 1 of 2, Build an endpoint · Baseline 2 → target 6');
+ fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
  fireEvent.click(screen.getByRole('button', { name: /^Read the validation guide\., 18:00/ }));
- expect(screen.getByRole('region', { name: 'Read the validation guide.' })).not.toHaveTextContent('From');
+ expect(screen.getByRole('dialog', { name: 'Read the validation guide.' })).not.toHaveTextContent('Step 1 of 2');
 });
 
 it('shows where a task comes from in its dialog on Today', async () => {
@@ -118,5 +109,10 @@ it('shows the brief for a week whose tasks are not written yet', async () => {
  expect(brief).toHaveTextContent('Total: 1h 45m');
  expect(brief).toHaveTextContent('Detailed tasks are written when you plan this week.');
  expect(within(brief).queryByRole('button')).toBeNull();
+});
+
+it('no longer lists the week’s plan under the planned week', async () => {
+ await open('/roadmap?view=week&date=2030-01-09');
+ expect(screen.getByRole('button', { name: /^Write one tested Python endpoint\., 19:00/ })).toBeVisible();
  expect(screen.queryByRole('region', { name: 'This week’s plan' })).toBeNull();
 });
