@@ -16,6 +16,7 @@ from app.planning.capacity import Capacity
 from app.planning.generator import PLANNING_SECONDS, set_stage
 from app.planning.placement import reservations, week_target
 from app.planning.practice import known_levels, known_skills
+from app.planning.preferences import learner_preferences
 from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
 from app.planning.tasks import ensure_tasks
 from app.planning.weeks import (MAX_WEEK_BYTES, accept_week, arrange, bounded_size, build_carryover, carry_limit, check_basis, check_week,
@@ -157,7 +158,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         request={**context,'validation_errors':errors}
         if errors:
             await set_stage(app,row,account['id'],'correcting');request['previous_output']=previous
-        draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS,request)
+        draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS+learner_preferences(config),request)
         previous=draft.model_dump(mode='json')
         link_items(draft,brief,outline)
         room,wanted=new_task_room(draft,pending,config,target,routines,scope,feedback)

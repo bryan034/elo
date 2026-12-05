@@ -18,6 +18,7 @@ from app.planning.briefs import check_briefs, derived_gaps
 from app.planning.generator import PLANNING_SECONDS, set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations
+from app.planning.preferences import learner_preferences
 from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.state import (progress_for_target, roadmap_operation_view, ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
     shape_digest, schedule_digest, with_periods, planning_source_changed)
@@ -283,7 +284,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
         request={**context,'attempt':attempt}
         if errors:
             await set_stage(app,row,owner,'correcting');request.update(validation_errors=errors,previous_output=previous)
-        written=await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS,request)
+        written=await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS+learner_preferences(config),request)
         draft,clamped=clamp_to_start(Outline.model_validate({**written.model_dump(mode='json'),'gaps':gaps}),capacity,completed)
         errors=validate_outline(draft,capacity,plans,set(permitted),completed,user_message,active,exclusions,require_weeks=True,brief_minutes=True)
         if not errors:break
