@@ -292,6 +292,13 @@ class assessment_skill_practice["elo_assessment.skill_practice"] {
     +Object[] skills [name, canonical skill ID, points, completed task count]
     +String updated_at
 }
+class assessment_comparison_snapshots["elo_assessment.comparison_snapshots"] {
+    <<operational>>
+    +String _id [owner UUID]
+    +String owner
+    +String saved_at
+    +Object captured [inputs, hashes, requirements and evidence from the last Current or Context read]
+}
 class roadmaps {
     +String _id [immutable plan revision UUID]
     +String user_id
@@ -328,6 +335,7 @@ class roadmap_workspaces["elo_roadmap.workspaces"] {
 users --> assessment_workspaces : owner API
 users --> assessment_skill_chats : owner API
 roadmap_workspaces --> assessment_skill_practice : private Assessment API
+users --> assessment_comparison_snapshots : owner API
 assessment_workspaces --> skill_gap_analyses : current immutable result
 users --> roadmap_workspaces : owner API
 roadmap_workspaces --> roadmaps : automatic or reviewed activation and history

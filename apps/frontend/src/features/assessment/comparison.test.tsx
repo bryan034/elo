@@ -183,3 +183,65 @@ it('scopes the evaluating screen to the page whose inputs drive the update', () 
  expect([goalEvaluationPending(scoped(['goal_changed', 'cv_changed'], {skill_refreshing: true})), skillsEvaluationPending(scoped(['cv_changed'], {skill_refreshing: true}))]).toEqual([false, false]);
  expect(goalEvaluationPending({...scoped([]), phase: 'loading'})).toBe(false);
 });
+
+const snapshotContext = {ready:true,model_available:true,cv_reviewed:true,research_pending:false,input_hash:'h1',planning_hash:'p1',skill_levels:levels,goal:{role:'Saved role'},evaluation:{freshness:'current',processing:'idle',reasons:[]}};
+function withSnapshot(saved: object, hold: (path: string) => boolean) {
+ const pending: Array<() => void> = [];
+ serve({});
+ const served = api.getMockImplementation()!;
+ api.mockImplementation((path, ...args) => path === '/snapshot' ? Promise.resolve(saved)
+  : hold(path) ? new Promise(resolve => {pending.push(() => resolve(served(path, ...args)));}) : served(path, ...args));
+ return () => act(async () => {pending.splice(0).forEach(release => release());});
+}
+
+it('shows the saved snapshot while the full reads are still pending, without polling from it', async () => {
+ withSnapshot({current:{...current,result:saved,updating:false,tasks:[]},context:snapshotContext,saved_at:'2026-12-01T00:00:00Z'}, path => path === '/current' || path === '/context');
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+ expect(screen.getByText('Result for Saved role')).toBeInTheDocument();
+ expect(screen.getByTestId('levels')).toHaveTextContent('"level":7');
+ expect(reads()).toBe(1);
+});
+it('replaces the snapshot with the full reads when they land', async () => {
+ const release = withSnapshot({current:{...current,result:{...saved,role:'Old role'},stale:false,tasks:[]},context:snapshotContext,saved_at:'2026-12-01T00:00:00Z'}, path => path === '/current');
+ render(<View/>);
+ await screen.findByText('Result for Old role');
+ await release();
+ await screen.findByText('Result for Saved role');
+ expect(screen.queryByText('Result for Old role')).not.toBeInTheDocument();
+});
+it('ignores a snapshot that arrives after the full reads', async () => {
+ let deliver!: () => void;
+ serve({});
+ const served = api.getMockImplementation()!;
+ api.mockImplementation((path, ...args) => path === '/snapshot'
+  ? new Promise(resolve => {deliver = () => resolve({current:{...current,result:{...saved,role:'Late role'},tasks:[]},context:snapshotContext,saved_at:'2026-12-01T00:00:00Z'});})
+  : served(path, ...args));
+ render(<View/>);
+ await screen.findByText('Result for Saved role');
+ await act(async () => deliver());
+ expect(screen.queryByText('Result for Late role')).not.toBeInTheDocument();
+ expect(screen.getByText('Result for Saved role')).toBeInTheDocument();
+});
+it('stays loading when no snapshot was saved yet', async () => {
+ withSnapshot({current:null,context:null,saved_at:null}, path => path === '/current');
+ render(<View/>);
+ await waitFor(() => expect(api.mock.calls.map(call => call[0])).toContain('/snapshot'));
+ await act(async () => {});
+ expect(phase()).toHaveTextContent('loading');
+});
+it('does not read the snapshot again after the full reads for the same account', async () => {
+ serve({});
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('current'));
+ act(() => {window.dispatchEvent(new Event('focus'));});
+ await waitFor(() => expect(reads()).toBe(2));
+ expect(api.mock.calls.filter(call => call[0] === '/snapshot')).toHaveLength(1);
+});
+it('never schedules a re-read from an updating snapshot alone', async () => {
+ withSnapshot({current:{...current,result:null,updating:true,operation:{id:'op',status:'running',tasks:[]},tasks:[]},context:snapshotContext,saved_at:'2026-12-01T00:00:00Z'}, path => path === '/current');
+ render(<View/>);
+ await waitFor(() => expect(phase()).toHaveTextContent('updating'));
+ await act(() => new Promise(resolve => setTimeout(resolve, 2300)));
+ expect(reads()).toBe(1);
+});
