@@ -24,10 +24,10 @@ Services retain their own successful-response limits, validation and retry polic
 Vendor extensions use `extra_body`; local requests omit Authorization.
 
 `persona.py` holds Pip's voice. `PIP_VOICE` (warm, concise, specific, confident,
-open about what it does not know) leads the system prompt of Career's chat stages,
-Assessment's skill chat and Roadmap's planner chat. CV conversations use the lighter
-`PIP_VOICE_LIGHT` so interview questions stay neutral. Both cover tone only; each
-prompt's own format, scope and evidence rules take precedence.
+open about what it does not know) leads the system prompt of every Pip chat: Career's
+chat stages, Assessment's skill chat, Roadmap's planner chat and CV conversations (review,
+manual skills intake and CV interview). CV adds its own rule that questions stay neutral.
+It covers tone only; each prompt's own format, scope and evidence rules take precedence.
 
 ## Model response errors
 

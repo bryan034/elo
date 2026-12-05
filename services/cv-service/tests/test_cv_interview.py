@@ -994,10 +994,10 @@ def test_real_provider_adapter_uses_the_typed_interview_protocol(monkeypatch, ta
     output, metadata = ConversationRouter().route(context)
     if task == 'cv_interview_interpret':
         assert output == result
-        assert metadata['prompt_version'] == 'cv-interview-21'
+        assert metadata['prompt_version'] == 'cv-interview-23'
     else:
         assert output.reply == result['reply']
-        assert metadata['prompt_version'] == 'cv-interview-22'
+        assert metadata['prompt_version'] == 'cv-interview-24'
     assert len(requests) == 1 and 'max_tokens' not in requests[0]
     assert 'untrusted' in requests[0]['messages'][0]['content'].lower()
     assert 'synthetic-secret-for-test' not in json.dumps(requests[0]['messages'])

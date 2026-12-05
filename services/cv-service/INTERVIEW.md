@@ -203,7 +203,7 @@ parent receipt’s private `_interview_planning` list (at most six events per at
 with a content-free log event. No reply, question, skill name, CV text, raw provider
 output or schema input is logged. Exhaustion returns a fixed explanation of its last
 rejection category. Earlier failures without diagnostics cannot be reconstructed
-from the generic saved error. Prompt provenance is `cv-interview-21` for interpretation and `cv-interview-22` for planning.
+from the generic saved error. Prompt provenance is `cv-interview-23` for interpretation and `cv-interview-24` for planning.
 
 Internal IDs remain in structured backend fields. Prompts prohibit IDs in visible
 replies/estimate explanations; the frontend also filters opaque source references
