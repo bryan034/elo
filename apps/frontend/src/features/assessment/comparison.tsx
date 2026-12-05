@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import { errorText } from '@/lib/errors';
+import type { Evaluation } from '@/features/roadmap/types';
 import { assessmentApi, refreshGoalRequirements, skillMatches, skillOutcomes, type CurrentEvaluation, type EvaluationOperation, type EvaluationStatus, type SkillLevel } from '@/lib/api/assessment';
 
 type Command = { expected_version: number; mutation_id: string; allow_partial: boolean };
@@ -92,14 +93,36 @@ export function useComparison(token: string | undefined, revision?: string) {
   }
  }
  const mine = !!token && owner.current === token && loadedFor === token;
- const phase: ComparisonPhase = error ? 'error' : !mine || !current || !context ? 'loading' : revision !== undefined && loadedRevision !== undefined && loadedRevision !== revision ? 'updating' : comparisonPhase(current, context);
- const saved = phase === 'current' ? current!.result : null;
+ const awaitingRevision = revision !== undefined && loadedRevision !== undefined && loadedRevision !== revision;
+ const phase: ComparisonPhase = error ? 'error' : !mine || !current || !context ? 'loading' : awaitingRevision ? 'updating' : comparisonPhase(current, context);
  const changed = new Set(current?.evaluation?.goal_changes?.map(change => change.ref));
- const result = saved && changed.size ? {...saved, job_skill_gaps: saved.job_skill_gaps.filter(skill => !changed.has(skill.ref))} : saved;
+ const withoutChanged = (saved: Evaluation | null) => saved && changed.size ? {...saved, job_skill_gaps: saved.job_skill_gaps.filter(skill => !changed.has(skill.ref))} : saved;
+ const result = withoutChanged(phase === 'current' ? current!.result : null);
+ const lastResult = withoutChanged(mine ? current?.result ?? null : null);
  const levelsShown = phase === 'current' || ((phase === 'blocked' || phase === 'empty') && context?.evaluation?.freshness !== 'current');
  const shownContext = mine && context ? (levelsShown ? context : {...context, skill_levels: null}) : null;
  return { phase, current: mine ? current : null, context: shownContext, result, matches: result ? skillMatches(result) : null, outcomes: result ? skillOutcomes(result) : null,
+  saved: { result: lastResult, skill_levels: mine ? context?.skill_levels ?? null : null }, awaitingRevision: mine && awaitingRevision,
   error, busy, compare, refreshRequirements, retry: () => setAttempt(value => value + 1) };
 }
-export const evaluationPending = (comparison: Pick<Comparison, 'phase'>) => comparison.phase === 'loading' || comparison.phase === 'updating';
 export type Comparison = ReturnType<typeof useComparison>;
+
+type Scoped = Pick<Comparison, 'phase' | 'current' | 'saved' | 'awaitingRevision'>;
+const GOAL_REASONS = ['goal_changed', 'research_changed'], SKILLS_REASONS = ['cv_changed', 'evidence_changed'];
+/** Shows the evaluating screen only when one of the page's own inputs drove the update; other updates refresh the saved data in place. */
+function scopedPending(comparison: Scoped, drivers: string[]) {
+ if (comparison.phase === 'loading') return true;
+ if (comparison.phase !== 'updating' || comparison.current?.skill_refreshing) return false;
+ if (!comparison.current?.result || comparison.awaitingRevision) return true;
+ return (comparison.current.evaluation?.reasons ?? []).some(reason => drivers.includes(reason));
+}
+export const goalEvaluationPending = (comparison: Scoped) => scopedPending(comparison, GOAL_REASONS);
+export const skillsEvaluationPending = (comparison: Scoped) => scopedPending(comparison, SKILLS_REASONS);
+
+/** While an update the page does not wait for is running, shows the last saved result and levels in place. */
+export function withSavedEvaluation(comparison: Comparison): Comparison {
+ if (comparison.phase !== 'updating') return comparison;
+ const result = comparison.saved.result;
+ return {...comparison, result, matches: result ? skillMatches(result) : null, outcomes: result ? skillOutcomes(result) : null,
+  context: comparison.context && {...comparison.context, skill_levels: comparison.context.skill_levels ?? comparison.saved.skill_levels}};
+}

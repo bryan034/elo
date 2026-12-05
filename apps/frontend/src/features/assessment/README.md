@@ -13,10 +13,15 @@ is pending or running (or `/current` sets `updating`) or when the result is out 
 nothing blocks a run, `blocked` when it is out of date but a setup step (unfinished CV
 review, missing model) or a failed run prevents one, `empty` when no evaluation exists and
 the inputs are not ready, and `error`. Only a `current` result, its matches, outcomes and
-skill levels are exposed. While `updating`, it re-reads `/current` every 2 seconds (10 while
-waiting for goal research). The frontend never starts an evaluation on its own: Assessment
-starts one when its inputs change. Home, Career Goal and Skills Profile reuse this result;
-Career Goal and Skills Profile show the Pip processing card while `loading` or `updating`.
+skill levels are exposed; `saved` keeps the last saved result and levels during an update.
+While `updating`, it re-reads `/current` every 2 seconds (10 while waiting for goal research).
+The frontend never starts an evaluation on its own: Assessment starts one when its inputs
+change. Home, Career Goal and Skills Profile reuse this result. Career Goal shows the Pip
+processing card only for `goalEvaluationPending` (first load, nothing saved yet, or the update's
+reasons include `goal_changed`/`research_changed`); Skills Profile only for
+`skillsEvaluationPending` (`cv_changed`/`evidence_changed`). Neither applies while
+`skill_refreshing` (a one-skill re-judge, shown only in the skill chat). Otherwise the page keeps
+the last saved data through `withSavedEvaluation` and updates in place when the run finishes.
 Selecting a CV, a new goal revision, finishing a CV review and starting an evaluation fire
 `elo:comparison-refresh`, so every comparison re-reads; focus re-reads too.
 

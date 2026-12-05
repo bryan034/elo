@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { useComparison } from './comparison';
+import { goalEvaluationPending, skillsEvaluationPending, useComparison } from './comparison';
 import { assessmentApi } from '@/lib/api/assessment';
 vi.mock('@/lib/api/assessment', async original => ({...await original<typeof import('@/lib/api/assessment')>(), assessmentApi: vi.fn()}));
 const api = vi.mocked(assessmentApi);
@@ -154,4 +154,15 @@ it('keeps the loaded result when the first revision arrives after the initial re
  await waitFor(() => expect(phase()).toHaveTextContent('current'));
  view.rerender(<View revision="a"/>);
  expect(phase()).toHaveTextContent('current');
+});
+
+it('scopes the evaluating screen to the page whose inputs drive the update', () => {
+ const scoped = (reasons: string[], extra: object = {}, result: object | null = saved) => ({phase: 'updating' as const, awaitingRevision: false, saved: {result: null, skill_levels: null}, current: {...current, tasks: [], result, evaluation: {freshness: 'outdated' as const, processing: 'evaluating' as const, completeness: null, evaluated_at: null, reasons}, ...extra}} as unknown as Parameters<typeof goalEvaluationPending>[0]);
+ expect([goalEvaluationPending(scoped(['goal_changed'])), skillsEvaluationPending(scoped(['goal_changed']))]).toEqual([true, false]);
+ expect([goalEvaluationPending(scoped(['research_changed'])), skillsEvaluationPending(scoped(['research_changed']))]).toEqual([true, false]);
+ expect([goalEvaluationPending(scoped(['cv_changed'])), skillsEvaluationPending(scoped(['evidence_changed']))]).toEqual([false, true]);
+ for (const reason of ['date_changed', 'registry_changed', 'evaluation_update_required']) expect([goalEvaluationPending(scoped([reason])), skillsEvaluationPending(scoped([reason]))]).toEqual([false, false]);
+ expect([goalEvaluationPending(scoped([], {}, null)), skillsEvaluationPending(scoped([], {}, null))]).toEqual([true, true]);
+ expect([goalEvaluationPending(scoped(['goal_changed', 'cv_changed'], {skill_refreshing: true})), skillsEvaluationPending(scoped(['cv_changed'], {skill_refreshing: true}))]).toEqual([false, false]);
+ expect(goalEvaluationPending({...scoped([]), phase: 'loading'})).toBe(true);
 });

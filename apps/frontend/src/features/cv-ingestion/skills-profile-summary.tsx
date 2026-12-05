@@ -1,5 +1,5 @@
 "use client";
-import { announceInputsChanged, evaluationPending, type Comparison } from '@/features/assessment/comparison';
+import { announceInputsChanged, skillsEvaluationPending, withSavedEvaluation, type Comparison } from '@/features/assessment/comparison';
 import { EvaluationProcessing } from '@/features/assessment/evaluation-progress';
 import { skillOutcomes } from '@/lib/api/assessment';
 import { skillLevelOf } from '@/features/assessment/levels';
@@ -21,7 +21,7 @@ import { friendlyOperationError } from '@/lib/errors';
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
 const readable = (value: string) => value.replaceAll('_', ' ');
 
-export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison, error, upload, uploadLocked=false, review, retry, save, saving, saveCv, savingCv, pending, firstUpload=false, activeCvId=null, cvPicker, shownCv, uploadPanel, onSkillsChanged}: {
+export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison: evaluation, error, upload, uploadLocked=false, review, retry, save, saving, saveCv, savingCv, pending, firstUpload=false, activeCvId=null, cvPicker, shownCv, uploadPanel, onSkillsChanged}: {
  uploadPanel?: ReactNode; cvPicker?: ReactNode; shownCv?: CvDetail | null; onSkillsChanged?: () => void;
  firstUpload?: boolean; activeCvId?: string|null; token?: string; title?: ReactNode; profile: SkillsProfile | null; cv: CvDetail | null; declarations: Declarations | null; error: string;
  recentReview?: CvSummary; comparison: Comparison;
@@ -30,6 +30,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  saveCv: () => void; savingCv: boolean;
  pending: boolean;
 }) {
+ const evaluating = skillsEvaluationPending(evaluation), comparison = evaluating ? evaluation : withSavedEvaluation(evaluation);
  const goalSection = useSection(loadGoal, token);
  const cvId = cv?.id;
  const cvVersion = cv?.status === 'ready' ? cv.version : undefined;
@@ -83,7 +84,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
   <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
- if (evaluationPending(comparison)) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Pip is checking your skills against {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p></div></header>
+ if (evaluating) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Pip is checking your skills against {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p></div></header>
   <EvaluationProcessing comparison={comparison} title="Pip is evaluating your skills" footer={<p>You can leave this page and come back. Your skill levels will be here when Pip is done.</p>}/></div>;
  const evaluationFailed = comparison.current?.evaluation?.processing === 'failed';
  const saveDraft = profile?.status === 'draft';

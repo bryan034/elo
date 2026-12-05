@@ -14,7 +14,7 @@ const cv:CvDetail={...savedCv('reviewed'),profile_reviewed_effective_version:1};
 const comparison=(processing:'idle'|'evaluating',stage='skills_1')=>({
  phase:processing==='evaluating'?'updating':'current',
  current:{evaluation:{freshness:processing==='evaluating'?'outdated':'current',processing,reasons:[]},version:2,operation:processing==='evaluating'?{id:'op',status:'running',stage,tasks:[{id:'evidence',label:'Gather your evidence',status:'done'},{id:'score',label:'Score your skills',status:'running'},{id:'link',label:'Link your skills to your goal',status:'pending'}]}:null,result:null,stale:false,ready:true,issues:[]},
- context:{ready:true,model_available:true,goal:{role:'Data analyst'}},result:null,matches:null,outcomes:null,error:'',busy:false,
+ context:{ready:true,model_available:true,goal:{role:'Data analyst'}},result:null,matches:null,outcomes:null,saved:{result:null,skill_levels:null},awaitingRevision:false,error:'',busy:false,
  compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
 }) as unknown as Comparison;
 const page=(value:Comparison)=>render(<SkillsProfileSummary token="synthetic-token" title={<h1>Skills Profile</h1>} profile={profile} cv={cv} declarations={emptyDeclarations} comparison={value} error=""
@@ -53,7 +53,7 @@ it('shows the Pip loading page while the first evaluation read is in flight',()=
 const settled=(freshness:'current'|'outdated'|'missing',processing:'idle'|'failed',context:Record<string,unknown>={})=>({
  phase:processing==='failed'||context.ready===false?'blocked':'updating',
  current:{evaluation:{freshness,processing,reasons:[]},version:2,blocked_by:context.research_pending?'research_pending':null,operation:processing==='failed'?{id:'op',status:'failed',error:{code:'model_unavailable'}}:null,result:null,stale:freshness!=='current',ready:true,issues:[]},
- context:{ready:true,model_available:true,cv_reviewed:true,goal:{role:'Data analyst'},...context},result:null,matches:null,outcomes:null,error:'',busy:false,
+ context:{ready:true,model_available:true,cv_reviewed:true,goal:{role:'Data analyst'},...context},result:null,matches:null,outcomes:null,saved:{result:null,skill_levels:null},awaitingRevision:false,error:'',busy:false,
  compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
 }) as unknown as Comparison;
 
@@ -82,4 +82,30 @@ it('offers to evaluate again when the evaluation failed',async()=>{
  expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
  screen.getByRole('button',{name:'Evaluate again'}).click();
  expect(value.compare).toHaveBeenCalled();
+});
+
+const savedResult={input_hash:'old',groups:[],priorities:[],job_skill_gaps:[]};
+const updatingFor=(reasons:string[],current:Record<string,unknown>={})=>({
+ phase:'updating',
+ current:{evaluation:{freshness:'outdated',processing:'evaluating',reasons},version:2,updating:true,operation:{id:'op',status:'running',tasks:[]},result:savedResult,stale:false,ready:true,issues:[],...current},
+ context:{ready:true,model_available:true,cv_reviewed:true,goal:{role:'Data analyst'},skill_levels:null},result:null,matches:null,outcomes:null,
+ saved:{result:savedResult,skill_levels:[{name:'SQL',canonical_skill_id:null,level:6}]},awaitingRevision:false,error:'',busy:false,
+ compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
+}) as unknown as Comparison;
+
+it('keeps the saved profile in place while a goal change is evaluated',async()=>{
+ page(updatingFor(['goal_changed']));
+ expect(await screen.findAllByText('SQL')).not.toHaveLength(0);
+ expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
+});
+
+it('shows the Pip loading page while a CV change is evaluated',()=>{
+ page(updatingFor(['cv_changed']));
+ expect(screen.getByRole('region',{name:'Pip is evaluating your skills'})).toBeInTheDocument();
+});
+
+it('keeps the saved profile in place while one skill is refreshed',async()=>{
+ page(updatingFor(['evidence_changed'],{skill_refreshing:true}));
+ expect(await screen.findAllByText('SQL')).not.toHaveLength(0);
+ expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
 });
