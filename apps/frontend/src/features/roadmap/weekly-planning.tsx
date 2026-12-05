@@ -15,7 +15,7 @@ export function PartialOutlineNotice({outline}: {outline?: Outline | null}) {
 }
 const FREE_DETAIL_WEEKS = 2;
 export function detailLocked(planner: Planner, premium: boolean, weekStart: string) {
- return !premium && !planner.free_week_available && !(planner.outline_active?.weeks || []).map(week => week.week_start).sort().slice(0, FREE_DETAIL_WEEKS).includes(weekStart);
+ return !premium && !planner.free_week_available && !(planner.week_tokens ?? 0) && !(planner.outline_active?.weeks || []).map(week => week.week_start).sort().slice(0, FREE_DETAIL_WEEKS).includes(weekStart);
 }
 export function LockedWeek({ weekStart, objective, action = 'Plan this week' }: { weekStart: string; objective?: WeeklyObjective; action?: string }) {
  return <div className="locked-week" role="group" aria-label={`Task breakdown for the week of ${longDate(weekStart)}`}>

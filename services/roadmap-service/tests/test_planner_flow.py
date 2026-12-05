@@ -920,7 +920,7 @@ def test_a_bought_week_lets_a_free_account_plan_after_the_monthly_week_is_used()
         denied=request(client,'/weeks/generate',discarded,week_start='2030-01-21')
         assert denied.status_code==429 and denied.json()['code']=='roadmap_monthly_allowance'
         sources.week_tokens=1
-        assert allowance(client)['week_tokens']==1
+        assert allowance(client)['week_tokens']==1 and read(client)['planner']['week_tokens']==1
         bought=plan_week(client,read(client),'2030-01-21')
         assert bought['operation']['status']=='succeeded',bought['operation']
         assert sources.spends==['roadmap-week:'+bought['planner']['week_candidate']['id']] and sources.week_tokens==0

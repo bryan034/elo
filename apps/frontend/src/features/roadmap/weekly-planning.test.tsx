@@ -116,6 +116,12 @@ it('lets Free accounts request a later week with a monthly allowance',async()=>{
  fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
 });
+it('lets Free accounts request a later week with a bought extra week',async()=>{
+ const state=thirdWeek();
+ serve({...state,planner:{...state.planner,week_tokens:1}});render(<RoadmapPlanner/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
+});
 it('shows the locked task breakdown beside a later week in the week view only',async()=>{
  serve(thirdWeek());render(<RoadmapPlanner/>);
  fireEvent.click(await screen.findByRole('button',{name:'Week'}));

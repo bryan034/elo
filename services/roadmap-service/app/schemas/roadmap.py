@@ -711,6 +711,7 @@ class PlannerView(Contract):
     confirmations:dict[str,ConfirmationRecord]
     signals:list[Signal]
     free_week_available:bool=False
+    week_tokens:int=Field(default=0,description='Extra weeks bought and not yet used.')
     outline_generated:bool=Field(default=False,description='Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.')
 
 class SessionChanges(Contract):
