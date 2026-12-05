@@ -284,7 +284,7 @@ it('retries failed setup tasks from the skills overview',async()=>{
  const api=vi.mocked(careerApi);
  api.mockResolvedValueOnce({...workspace,phase:'research_pending'} as never);
  overview(result);
- const card=screen.getByRole('region',{name:'Skills needed'});
+ const card=screen.getAllByRole('region',{name:'Skills needed'}).find(region=>region.classList.contains('processing-card'))!;
  expect(card).toHaveTextContent('Pip kept the finished work.');
  fireEvent.click(within(card).getByRole('button',{name:'Retry 1 failed task'}));
  await waitFor(()=>expect(api).toHaveBeenCalledWith('/workspace/retry','synthetic-token',{method:'POST'}));

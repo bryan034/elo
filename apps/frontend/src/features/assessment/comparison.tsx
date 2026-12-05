@@ -32,21 +32,27 @@ export function useComparison(token: string | undefined, revision?: string) {
  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0);
  const owner = useRef(token);
  const sourceRevision = useRef(revision);
+ const [reload, setReload] = useState(0);
  const command = useRef<Command | null>(null), sending = useRef(false);
  const lifetime = useRef(new AbortController());
  useEffect(() => {
+  const previous = sourceRevision.current; sourceRevision.current = revision;
+  if (previous !== undefined && previous !== revision) { lifetime.current.abort(); command.current = null; setReload(value => value + 1); }
+ }, [revision]);
+ useEffect(() => {
   const abort = new AbortController(); lifetime.current = abort; sending.current = false;
   if (owner.current !== token) { owner.current = token; command.current = null; setCurrent(null); setContext(null); setLoadedFor(undefined); }
-  if (sourceRevision.current !== revision) { sourceRevision.current = revision; command.current = null; }
   setError(''); setBusy(false);
   if (!token) return () => abort.abort();
   let timer: ReturnType<typeof setTimeout>; let sequence = 0;
   async function load() {
    const order = ++sequence;
    try {
-    const value = await assessmentApi<Current>('/current', token!, undefined, abort.signal);
+    const [value, source] = await Promise.all([
+     assessmentApi<Current>('/current', token!, undefined, abort.signal),
+     assessmentApi<Context>('/context', token!, undefined, abort.signal),
+    ]);
     if (!Number.isInteger(value.version) || typeof value.stale !== 'boolean') throw new Error('Your comparison could not be read. Try again.');
-    const source = await assessmentApi<Context>('/context', token!, undefined, abort.signal);
     if (abort.signal.aborted || order !== sequence) return;
     if (value.operation?.status === 'failed') {
      const operation = await assessmentApi<{operation: EvaluationOperation | null; retry_request: Command | null}>('/operation', token!, undefined, abort.signal);
@@ -54,7 +60,7 @@ export function useComparison(token: string | undefined, revision?: string) {
      command.current = operation.operation?.id === value.operation.id && value.operation.error?.code !== 'inputs_changed' ? operation.retry_request : null;
     }
     const next = {...value, evaluation: source.evaluation ?? value.evaluation};
-    setCurrent(next); setContext(source); setLoadedFor(token); setLoadedRevision(revision); setError('');
+    setCurrent(next); setContext(source); setLoadedFor(token); setLoadedRevision(sourceRevision.current); setError('');
     const phase = comparisonPhase(next, source);
     if (phase === 'updating') timer = setTimeout(load, source.research_pending && !running(value.operation) ? 10000 : 2000);
     else if (value.operation?.retry_after) timer = setTimeout(load, Math.min(value.operation.retry_after, 60) * 1000);
@@ -64,7 +70,7 @@ export function useComparison(token: string | undefined, revision?: string) {
   const refresh = () => { clearTimeout(timer); void load(); };
   window.addEventListener('focus', refresh); window.addEventListener(COMPARISON_REFRESH, refresh);
   return () => { abort.abort(); clearTimeout(timer); window.removeEventListener('focus', refresh); window.removeEventListener(COMPARISON_REFRESH, refresh); };
- }, [token, attempt, revision]);
+ }, [token, attempt, reload]);
  async function compare() {
   if (!token || !current || sending.current) return;
   const signal = lifetime.current.signal;
@@ -111,7 +117,6 @@ type Scoped = Pick<Comparison, 'phase' | 'current' | 'saved' | 'awaitingRevision
 const GOAL_REASONS = ['goal_changed', 'research_changed'], SKILLS_REASONS = ['cv_changed', 'evidence_changed'];
 /** Shows the evaluating screen only when one of the page's own inputs drove the update; other updates refresh the saved data in place. */
 function scopedPending(comparison: Scoped, drivers: string[]) {
- if (comparison.phase === 'loading') return true;
  if (comparison.phase !== 'updating' || comparison.current?.skill_refreshing) return false;
  if (!comparison.current?.result || comparison.awaitingRevision) return true;
  return (comparison.current.evaluation?.reasons ?? []).some(reason => drivers.includes(reason));

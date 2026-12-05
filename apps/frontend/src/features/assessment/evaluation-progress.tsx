@@ -11,11 +11,10 @@ export function evaluationRetryLabel(operation: EvaluationOperation | null | und
  return count ? `Retry ${count} failed ${count === 1 ? 'task' : 'tasks'}` : null;
 }
 
-export function EvaluationProcessing({ comparison, title, footer }: { comparison: Pick<Comparison, 'phase' | 'current'>; title: string; footer: ReactNode }) {
+export function EvaluationProcessing({ comparison, title, footer }: { comparison: Pick<Comparison, 'current'>; title: string; footer: ReactNode }) {
  const current = comparison.current;
  const saved = current?.tasks ?? current?.operation?.tasks;
  const tasks = saved?.length ? saved
-  : comparison.phase === 'loading' ? starting('Checking your skills evaluation')
   : starting('Gather your evidence', current?.blocked_by === 'research_pending' ? 'Waiting for your Career Goal research' : undefined);
  return <ProcessingCard title={title} tasks={tasks} footer={footer}/>;
 }

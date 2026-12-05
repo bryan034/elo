@@ -43,11 +43,10 @@ it('shows the skills overview once the evaluation is idle',async()=>{
  expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
 });
 
-it('shows the Pip loading page while the first evaluation read is in flight',()=>{
+it('shows the skills page without the Pip loading page while the first evaluation read is in flight',async()=>{
  page({...comparison('idle'),phase:'loading'} as Comparison);
- const card=screen.getByRole('region',{name:'Pip is evaluating your skills'});
- expect(within(card).getByText('Checking your skills evaluation')).toBeInTheDocument();
- expect(screen.queryByText('SQL')).not.toBeInTheDocument();
+ expect(await screen.findAllByText('SQL')).not.toHaveLength(0);
+ expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
 });
 
 const settled=(freshness:'current'|'outdated'|'missing',processing:'idle'|'failed',context:Record<string,unknown>={})=>({
