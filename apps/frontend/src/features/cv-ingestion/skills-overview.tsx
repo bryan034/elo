@@ -52,7 +52,8 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
  };
  const entries = skills.map((skill): Entry => {
   const status = skillStatus(skill, assessment);
-  return { ...shown(skill, status), skill, status, target: goalRelevant(status.relevance) ? status.need ?? null : null, parent: parentOf(skill) };
+  const parent = parentOf(skill), goalTarget = parent && parent.priority !== 'conflicting' ? parent.competence_target?.level ?? null : null;
+  return { ...shown(skill, status), skill, status, target: (goalRelevant(status.relevance) ? status.need ?? null : null) ?? goalTarget, parent };
  });
  const placeholder = (key: string, name: string, label: string, canonicalId: string | null = null): Skill => ({ key, name, canonicalId, label, established: false, sources: [], details: [] });
  const active = activeGoalSkills(goalSkills);
