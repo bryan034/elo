@@ -1,7 +1,7 @@
 import {render,screen,waitFor,within} from '@testing-library/react';
 import {beforeEach,expect,it,vi} from 'vitest';
 import {SkillsProfileSummary} from './skills-profile-summary';
-import {evaluationProgress} from './skills-states';
+import {evaluationProgress} from '@/features/assessment/evaluation-progress';
 import {cvApi} from '@/lib/api/cv';
 import type {Comparison} from '@/features/assessment/comparison';
 import {emptySkillList,emptyDeclarations,savedCv} from '../../../tests/fixtures/cv';
@@ -13,6 +13,7 @@ vi.mock('@/lib/api/career',async original=>({...await original<typeof import('@/
 const profile:SkillsProfile={version:1,status:'saved',saved_at:'2026-11-02T00:00:00Z',areas:{},entries:[]};
 const cv:CvDetail={...savedCv('reviewed'),profile_reviewed_effective_version:1};
 const comparison=(processing:'idle'|'evaluating',stage='skills_1')=>({
+ phase:processing==='evaluating'?'updating':'current',
  current:{evaluation:{freshness:processing==='evaluating'?'outdated':'current',processing,reasons:[]},version:2,operation:processing==='evaluating'?{id:'op',status:'running',stage}:null,result:null,stale:false,ready:true,issues:[]},
  context:{ready:true,model_available:true,goal:{role:'Data analyst'}},result:null,matches:null,outcomes:null,error:'',busy:false,
  compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
@@ -43,6 +44,13 @@ it('shows the skills overview once the evaluation is idle',async()=>{
  expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
 });
 
+it('shows the Pip loading page while the first evaluation read is in flight',()=>{
+ page({...comparison('idle'),phase:'loading'} as Comparison);
+ const card=screen.getByRole('region',{name:'Pip is evaluating your skills'});
+ expect(within(card).getByText('Checking your skills evaluation')).toBeInTheDocument();
+ expect(screen.queryByText('SQL')).not.toBeInTheDocument();
+});
+
 it('maps evaluation stages to a rising floor',()=>{
  const floors=['preparing','assessed_0','assessed_30','skills_0','skills_9','links_0','links_9'].map(stage=>evaluationProgress(stage).percent);
  expect(floors).toEqual([5,15,50,55,75,80,88]);
@@ -50,6 +58,7 @@ it('maps evaluation stages to a rising floor',()=>{
 });
 
 const settled=(freshness:'current'|'outdated'|'missing',processing:'idle'|'failed',context:Record<string,unknown>={})=>({
+ phase:processing==='failed'||context.ready===false?'blocked':'updating',waitingForResearch:!!context.research_pending,
  current:{evaluation:{freshness,processing,reasons:[]},version:2,operation:processing==='failed'?{id:'op',status:'failed',error:{code:'model_unavailable'}}:null,result:null,stale:freshness!=='current',ready:true,issues:[]},
  context:{ready:true,model_available:true,cv_reviewed:true,goal:{role:'Data analyst'},...context},result:null,matches:null,outcomes:null,error:'',busy:false,
  compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
