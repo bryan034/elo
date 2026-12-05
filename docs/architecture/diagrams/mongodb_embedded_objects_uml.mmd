@@ -799,6 +799,7 @@ class EditableRoadmapTask {
     +String id
     +String title [new_titles_max_11_words]
     +String description? [steps_and_completion_guidance]
+    +String[] materials?
     +String instructions
     +String completion_outcome
     +Integer estimated_minutes
@@ -859,7 +860,7 @@ RoadmapOutline *-- RoutineRule
 note for RoadmapOutline "The Roadmap workspace retains preview, accepted revision and accepted outline history; accepted week blocks refer to its revision. Each outline contains projected weekly objectives; previews contain carry decisions, target explanations and reviewed objective changes. Legacy accepted month blocks remain readable."
 note for WeeklyTaskBlock "Weekly previews and accepted block metadata are owned by the workspace; accepted tasks use canonical editable tasks."
 note for RoadmapAssignment "Compatibility projection of scheduled milestone-linked tasks. Completion is not proficiency."
-note for EditableRoadmapTask "Canonical task data includes unscheduled work, student edits and removal history. Protected work survives revisions; ambiguous regenerated work needs review."
+note for EditableRoadmapTask "Canonical task data includes unscheduled work, student edits and removal history. Protected work survives revisions; ambiguous regenerated work needs review. Materials store resource names. Linked resources append an em dash with a space on each side, followed by the HTTPS URL."
 
 class JobApplicationSnapshot {
     +String title

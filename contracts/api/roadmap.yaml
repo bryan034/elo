@@ -7327,6 +7327,15 @@
             "maxItems": 12,
             "title": "Steps",
             "description": "Steps to follow, in order. Saved as the task description."
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/SessionMaterial"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Materials",
+            "description": "Named resources with optional HTTPS links."
           }
         },
         "additionalProperties": false,
@@ -11052,6 +11061,37 @@
         "title": "SessionChanges",
         "description": "Only the fields sent are changed. A null start_time makes the task anytime on its day."
       },
+      "SessionMaterial": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2083,
+                "minLength": 1,
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "Optional HTTPS URL."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SessionMaterial"
+      },
       "SessionMove": {
         "properties": {
           "session_id": {
@@ -11149,7 +11189,7 @@
             },
             "type": "array",
             "title": "Materials",
-            "description": "Named resources for the task."
+            "description": "Resource names or linked resources in the form `name — https://…`."
           },
           "completion_criterion": {
             "type": "string",

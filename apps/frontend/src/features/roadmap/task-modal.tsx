@@ -5,16 +5,17 @@ import { formatLevel } from '@/features/assessment/levels';
 import type { SkillLevel } from '@/lib/api/assessment';
 import { NotesEditor } from './notes-editor';
 import { levelRange, originText, taskOrigin } from './closing-plans';
-import { addDays, shortDate, weekdayName } from './roadmap-calendar';
-import { clashWith, clockText, currentSession, isDone, onDay, shortLength, timeRange, toClock, toMinutes } from './roadmap-day';
-import { DURATIONS, MaterialText, RatingScale, SkillPicker, isDirty, parseSteps, titleFits, titleWords, type TaskDraft } from './task-form';
+import { addDays, weekdayName } from './roadmap-calendar';
+import { clashWith, currentSession, isDone, onDay, toMinutes } from './roadmap-day';
+import { MaterialText, RatingScale, SkillPicker, isDirty, parseSteps, resourceUrl, titleFits, titleWords } from './task-form';
+import { TimingBar } from './task-timing';
 import type { TaskEditor, ViewContext } from './day-list';
-import type { Session, TaskSkillGain } from './types';
+import type { Session, TaskResource, TaskSkillGain } from './types';
 
 const Close = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>;
-const dayLabel = (date: string) => `${weekdayName(date)}, ${shortDate(date)}`;
 const MAX_STEPS = 12;
-const STARTS = Array.from({ length: 96 }, (_, index) => toClock(index * 15));
+const MAX_RESOURCES = 8;
+const validResource = ({ name, url }: TaskResource) => !url?.trim() || (!!name.trim() && !!resourceUrl(url.trim()));
 
 /** Days a task can be moved to: today up to the plan's target date (at least eight weeks ahead), plus the task's own day. */
 function dayChoices(context: ViewContext, current: string) {
@@ -58,52 +59,46 @@ function Shell({ label, onClose, bar, children, foot }: { label: string; onClose
  </div>, document.body);
 }
 
-type Field = 'date' | 'time' | 'minutes';
-function TimingBar({ lead, status, draft, others, days, locked, onChange, onClose }: { lead: string; status?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; locked: boolean; onChange: (patch: Partial<TaskDraft>) => void; onClose: () => void }) {
- const [open, setOpen] = useState<Field | null>(null);
- const id = useId();
- const clash = clashWith(others, draft.time, draft.minutes);
- const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
- const durations = DURATIONS.includes(draft.minutes) ? DURATIONS : [...DURATIONS, draft.minutes].sort((a, b) => a - b);
- const chip = (field: Field, name: string, text: string) => <button type="button" className="tm-chip" disabled={locked} aria-expanded={open === field} aria-controls={`${id}-edit`}
-  aria-label={`${name}: ${text}. Change ${name.toLowerCase()}`} onClick={() => setOpen(open === field ? null : field)}>{text}</button>;
- return <div className="tm-head">
-  <div className="tm-bar">
-   <span className="tm-lead">{lead}</span>
-   {chip('date', 'Date', dayLabel(draft.date))}
-   {chip('time', 'Time', timeRange({ start_time: draft.time, duration_minutes: draft.minutes }))}
-   {chip('minutes', 'Duration', shortLength(draft.minutes))}
-   {status}
-   <button className="rv-ico tm-x" type="button" aria-label="Close" onClick={onClose}><Close /></button>
-  </div>
-  {open && <div id={`${id}-edit`} className="tm-edit">
-   {open === 'date' && <label className="tm-field">Date<select className="rv-input" autoFocus value={draft.date} onChange={event => onChange({ date: event.target.value })}>{days.map(day => <option key={day} value={day}>{dayLabel(day)}</option>)}</select></label>}
-   {open === 'time' && <>
-    <button type="button" className="rv-opt" aria-pressed={draft.time === null} onClick={() => onChange({ time: null })}>Anytime</button>
-    <label className="tm-field">Start time<select className="rv-input" autoFocus value={draft.time ?? ''} onChange={event => onChange({ time: event.target.value || null })}>
-     {draft.time === null && <option value="">Choose a time</option>}
-     {(draft.time && !STARTS.includes(draft.time) ? [...STARTS, draft.time].sort() : STARTS).map(start => <option key={start} value={start}>{clockText(start)}</option>)}
-    </select></label>
-   </>}
-   {open === 'minutes' && <div className="rv-chips" role="group" aria-label="Duration">{durations.map(value => <button key={value} type="button" className="rv-opt" aria-pressed={draft.minutes === value} onClick={() => onChange({ minutes: value })}>{shortLength(value)}</button>)}</div>}
-   <button type="button" className="rv-link tm-done" onClick={() => setOpen(null)}>Done</button>
-  </div>}
-  {clash && !tooLate && <p className="rv-clash tm-warn">Overlaps “{clash.title}” ({timeRange(clash)}). You can still keep it.</p>}
-  {tooLate && <p className="rv-clash tm-warn" role="alert">A task must end by midnight. Choose an earlier start or a shorter duration.</p>}
+function Gains({ gains, levels, done }: { gains?: TaskSkillGain[] | null; levels?: SkillLevel[] | null; done: boolean }) {
+ if (!gains?.length) return null;
+ return <div className="tm-gains" aria-label={done ? 'Added to your skills' : 'Finishing this adds'} role="group">
+  {gains.map(gain => {
+   const skill = levels?.find(level => gain.canonical_skill_id && level.canonical_skill_id
+    ? level.canonical_skill_id === gain.canonical_skill_id
+    : level.name.trim().toLowerCase() === gain.name.trim().toLowerCase());
+   const level = skill?.level ?? null;
+   const target = skill?.target ?? null;
+   const scale = target && target > 0 ? target : 10;
+   const current = level === null ? 0 : Math.min(level / scale, 1);
+   const projected = Math.min(gain.points / scale, 1 - current);
+   const points = formatLevel(gain.points);
+   return <div key={gain.canonical_skill_id ?? gain.name} className="tm-gain">
+    <span><strong>{gain.name}</strong>{level !== null && <> {formatLevel(level)}</>}
+     {(!done || level === null) && <> <b>+{points}</b></>}{target !== null && <> / {formatLevel(target)} role target</>}
+    </span>
+    {level !== null && <span className="tm-gain-bar" role="img"
+     aria-label={`${gain.name}, level ${formatLevel(level)} of ${formatLevel(scale)}${target !== null ? ' role target' : ''}${done ? '' : `, adds ${points} on completion`}`}>
+     <i style={{ width: `${current * 100}%` }} />{!done && <span style={{ left: `${current * 100}%`, width: `${projected * 100}%` }} />}
+    </span>}
+   </div>;
+  })}
  </div>;
 }
 
-function Gains({ gains, levels, done }: { gains?: TaskSkillGain[] | null; levels?: SkillLevel[] | null; done: boolean }) {
- if (!gains?.length) return <span />;
- const levelOf = (gain: TaskSkillGain) => levels?.find(level => gain.canonical_skill_id && level.canonical_skill_id ? level.canonical_skill_id === gain.canonical_skill_id : level.name.trim().toLowerCase() === gain.name.trim().toLowerCase())?.level ?? null;
- return <div className="tm-gains" aria-label={done ? 'Added to your skills' : 'Finishing this adds'} role="group">
-  <span className="tm-gains-lead">{done ? 'Added' : 'Adds'}</span>
-  {gains.map(gain => { const level = levelOf(gain); const before = level === null ? 0 : Math.min(Math.max(done ? level - gain.points : level, 0), 10);
-   return <div key={gain.name} className="tm-gain">
-    <span>{gain.name} <b>+{formatLevel(gain.points)}</b></span>
-    {level !== null && <span className="tm-gain-bar" aria-hidden="true"><i style={{ width: `${before * 10}%` }} /><u style={{ left: `${before * 10}%`, width: `${Math.min(gain.points, 10 - before) * 10}%` }} /></span>}
-   </div>; })}
- </div>;
+function ResourceFields({ resources, onChange }: { resources: TaskResource[]; onChange: (resources: TaskResource[]) => void }) {
+ const change = (index: number, patch: Partial<TaskResource>) => onChange(resources.map((resource, at) => at === index ? { ...resource, ...patch } : resource));
+ return <fieldset className="tm-section tm-step-edit">
+  <legend className="tm-lab">Resources <span className="tm-optional">optional</span></legend>
+  {resources.map((resource, index) => <div key={index} className="tm-resource">
+   <input type="text" className="rv-input" aria-label={`Resource name ${index + 1}`} placeholder="Name, e.g. LeetCode #1 · Two Sum"
+    maxLength={200} value={resource.name} onChange={event => change(index, { name: event.target.value })} />
+   <input type="url" className="rv-input" aria-label={`Resource link ${index + 1}`} placeholder="https://… (optional)"
+    maxLength={2083} value={resource.url ?? ''} onChange={event => change(index, { url: event.target.value })} aria-invalid={!validResource(resource)} />
+   <button type="button" className="rv-ico" aria-label={`Remove resource ${index + 1}`} onClick={() => onChange(resources.filter((_, at) => at !== index))}><Close /></button>
+   {!validResource(resource) && <p className="rv-clash">Enter a resource name and a valid HTTPS link.</p>}
+  </div>)}
+  {resources.length < MAX_RESOURCES && <button type="button" className="rv-link" onClick={() => onChange([...resources, { name: '' }])}>+ Add resource</button>}
+ </fieldset>;
 }
 
 function Steps({ session }: { session: Session }) {
@@ -115,8 +110,8 @@ function Steps({ session }: { session: Session }) {
   {steps.length > 0 && <ol className="tm-steps">{steps.map((step, index) => <li key={index}><span className="tm-n" aria-hidden="true">{index + 1}</span><p>{step}</p></li>)}</ol>}
   {!intro && !fallback && !steps.length && <p className="rv-note">No steps were written for this task.</p>}
   {!!session.materials?.length && <>
-   <h3 className="tm-lab sub">What you’ll need</h3>
-   <ul className="tm-mats">{session.materials.map(item => <li key={item}><MaterialText text={item} /></li>)}</ul>
+   <h3 className="tm-lab sub">Resources</h3>
+   <ul className="tm-mats">{session.materials.map((item, index) => <li key={index}><MaterialText text={item} search={session.origin === 'generated'} /></li>)}</ul>
   </>}
  </section>;
 }
@@ -158,7 +153,7 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
   </div>
  </>;
  return <Shell label={session.title} onClose={close} foot={foot}
-  bar={<TimingBar lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} draft={draft} others={others} days={dayChoices(context, session.date)} locked={done || busy} onChange={editor.change} onClose={close} />}>
+  bar={<TimingBar lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
   <div className="tm-main">
    <h2 className="tm-title">{session.title}</h2>
    {origin && <p className="tm-from">{originText(origin)} · {levelRange(origin.plan)}</p>}
@@ -188,8 +183,9 @@ function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor
  const clash = clashWith(others, draft.time, draft.minutes);
  const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
  const words = titleWords(draft.title);
- const ready = titleFits(draft.title) && !tooLate && !frozen && !editor.busy;
- const status = !words ? 'Give the task a name to add it' : !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : tooLate ? 'Choose a time that ends by midnight' : 'Ready to add';
+ const resourcesValid = draft.resources.every(validResource);
+ const ready = titleFits(draft.title) && !tooLate && resourcesValid && !frozen && !editor.busy;
+ const status = !words ? 'Give the task a name to add it' : !titleFits(draft.title) ? 'Use at most 11 words and 160 characters' : tooLate ? 'Choose a time that ends by midnight' : !resourcesValid ? 'Check your resource links' : 'Ready to add';
  const close = () => editor.leaveNew(editor.cancelNew);
  const setStep = (index: number, value: string) => change({ steps: draft.steps.map((step, at) => at === index ? value : step) });
  const foot = <>
@@ -201,7 +197,7 @@ function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor
   </div>
  </>;
  return <Shell label="New task" onClose={close} foot={foot}
-  bar={<TimingBar lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
+  bar={<TimingBar lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
   <div className="tm-main">
    <label htmlFor={`${id}-title`} className="tm-lab">Task name</label>
    <input id={`${id}-title`} type="text" className="rv-input tm-name" maxLength={160} autoFocus placeholder="What will you do?" aria-describedby={`${id}-words`} value={draft.title}
@@ -217,6 +213,7 @@ function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor
     </li>)}</ol>
     {draft.steps.length < MAX_STEPS && <button type="button" className="rv-link" onClick={() => change({ steps: [...draft.steps, ''] })}>+ Add step</button>}
    </fieldset>
+   <ResourceFields resources={draft.resources} onChange={resources => change({ resources })} />
    <div className="tm-section"><label htmlFor={`${id}-done`} className="tm-lab">Done when <span className="tm-optional">optional</span></label>
     <textarea id={`${id}-done`} className="rv-input" maxLength={4000} placeholder="How you’ll know it’s finished" value={draft.doneWhen} onChange={event => change({ doneWhen: event.target.value })} /></div>
   </div>

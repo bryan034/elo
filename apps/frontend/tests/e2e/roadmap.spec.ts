@@ -48,6 +48,37 @@ test('creates an active roadmap without review, keeps progress and settings, and
  expect(requests.some(p=>p.includes('/months')||p==='/planner/generate'||p==='/planner/roll-forward')).toBe(false);
 });
 
+test('opens Now on mobile and saves notes written with the bullet shortcut', async ({ page }) => {
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.clock.setFixedTime(new Date('2030-01-09T11:15:00Z'));
+ await signIn(page);
+ const plan = roadmap();
+ const state = workspace({ planner: { ...initial().planner, active: plan, active_review: review(plan) } });
+ await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
+ await page.goto('/roadmap');
+ await page.getByRole('button', { name: /Now Write one tested Python endpoint.*45m left/ }).click();
+ const dialog = page.getByRole('dialog', { name: 'Write one tested Python endpoint.' });
+ await dialog.getByRole('button', { name: /^Date:/ }).click();
+ await expect(dialog.getByRole('button', { name: 'Wed, 9 Jan 2030' })).toHaveAttribute('aria-pressed', 'true');
+ await expect(dialog.getByRole('button', { name: 'Thu, 10 Jan 2030' })).toBeVisible();
+ expect(await noOverflow(page)).toBe(true);
+ await page.keyboard.press('Escape');
+
+ const notes = dialog.getByRole('textbox', { name: 'Notes for Write one tested Python endpoint.' });
+ await notes.pressSequentially('- ');
+ await expect(notes.getByRole('listitem')).toHaveCount(1);
+ await notes.pressSequentially('Check the status code.');
+ await notes.press('Enter');
+ await notes.pressSequentially('Try an invalid input.');
+ await expect(notes.getByRole('listitem')).toHaveText(['Check the status code.', 'Try an invalid input.']);
+ const request = page.waitForRequest(req => req.url().endsWith('/planner/sessions/save') && req.method() === 'POST');
+ await dialog.getByRole('button', { name: 'Save changes' }).click();
+ expect((await request).postDataJSON().changes.notes.blocks).toEqual([
+  { type: 'bullet', runs: [{ text: 'Check the status code.' }] },
+  { type: 'bullet', runs: [{ text: 'Try an invalid input.' }] },
+ ]);
+});
+
 test('a date field stays inside its border while editing, and a date problem shows only the field', async ({ page }) => {
  await page.setViewportSize({ width: 1280, height: 900 });
  await signIn(page);

@@ -1,11 +1,10 @@
 "use client";
 import { useId, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import type { NewSession, NotesDocument, Session, SessionChanges } from './types';
+import type { NewSession, NotesDocument, Session, SessionChanges, TaskResource } from './types';
 
-export type TaskDraft = { title: string; doneWhen: string; skills: string[]; date: string; time: string | null; minutes: number; steps: string[]; notes: NotesDocument; confidence: number | null; difficulty: number | null };
+export type TaskDraft = { title: string; doneWhen: string; skills: string[]; date: string; time: string | null; minutes: number; steps: string[]; resources: TaskResource[]; notes: NotesDocument; confidence: number | null; difficulty: number | null };
 export type SkillOption = { name: string; group: string };
-export const DURATIONS = [15, 30, 45, 60, 90, 120, 150];
 const emptyNotes = (): NotesDocument => ({ blocks: [] });
 
 export function TaskGuide({ description, materials }: { description?: string | null; materials?: string[] }) {
@@ -15,8 +14,8 @@ export function TaskGuide({ description, materials }: { description?: string | n
  </>;
 }
 
-export const draftOf = (session: Session): TaskDraft => ({ title: session.title, doneWhen: session.completion_criterion, skills: session.skills.map(skill => skill.name), date: session.date, time: session.start_time, steps: [], minutes: session.duration_minutes, notes: session.notes ?? emptyNotes(), confidence: session.confidence ?? null, difficulty: session.difficulty ?? null });
-export const blankDraft = (date: string, time: string | null): TaskDraft => ({ title: '', doneWhen: '', skills: [], date, time, steps: [''], minutes: 30, notes: emptyNotes(), confidence: null, difficulty: null });
+export const draftOf = (session: Session): TaskDraft => ({ title: session.title, doneWhen: session.completion_criterion, skills: session.skills.map(skill => skill.name), date: session.date, time: session.start_time, steps: [], resources: [], minutes: session.duration_minutes, notes: session.notes ?? emptyNotes(), confidence: session.confidence ?? null, difficulty: session.difficulty ?? null });
+export const blankDraft = (date: string, time: string | null): TaskDraft => ({ title: '', doneWhen: '', skills: [], date, time, steps: [''], resources: [], minutes: 30, notes: emptyNotes(), confidence: null, difficulty: null });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export const isDirty = (draft: TaskDraft, base: TaskDraft) => !same(draft, base);
 
@@ -45,7 +44,19 @@ export function changesOf(draft: TaskDraft, base: TaskDraft, session: Session): 
  if (draft.difficulty !== base.difficulty) changes.difficulty = draft.difficulty;
  return changes;
 }
-export const newSessionOf = (draft: TaskDraft): NewSession => { const steps = draft.steps.map(step => step.trim()).filter(Boolean); return { title: draft.title.trim(), completion_criterion: draft.doneWhen.trim(), skills: draft.skills, date: draft.date, start_time: draft.time, duration_minutes: draft.minutes, ...(steps.length ? { steps } : {}), ...(draft.notes.blocks.length ? { notes: draft.notes } : {}) }; };
+export function newSessionOf(draft: TaskDraft): NewSession {
+ const steps = draft.steps.map(step => step.trim()).filter(Boolean);
+ const materials = draft.resources.flatMap(resource => {
+  const name = resource.name.trim(), url = resource.url?.trim();
+  return name ? [{ name, ...(url ? { url } : {}) }] : [];
+ });
+ return {
+  title: draft.title.trim(), completion_criterion: draft.doneWhen.trim(), skills: draft.skills,
+  date: draft.date, start_time: draft.time, duration_minutes: draft.minutes,
+  ...(steps.length ? { steps } : {}), ...(materials.length ? { materials } : {}),
+  ...(draft.notes.blocks.length ? { notes: draft.notes } : {}),
+ };
+}
 export const titleWords = (title: string) => title.trim() ? title.trim().split(/\s+/u).length : 0;
 export const titleFits = (title: string) => titleWords(title) > 0 && titleWords(title) <= 11 && Array.from(title.trim()).length <= 160;
 
@@ -58,10 +69,25 @@ export function parseSteps(description?: string | null) {
  return { intro: text.slice(0, marks[0].at).trim(), steps: marks.map((mark, index) => text.slice(mark.end, marks[index + 1]?.at ?? text.length).trim()).filter(Boolean) };
 }
 
-/** A material's text with any https links in it made clickable. */
-export function MaterialText({ text }: { text: string }) {
- const parts = text.split(/(https:\/\/[^\s)]+)/g);
- return <>{parts.map((part, index) => index % 2 ? <a key={index} href={part} target="_blank" rel="noopener noreferrer">{part.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, '')}</a> : part)}</>;
+export function resourceUrl(value: string) {
+ try {
+  const url = new URL(value);
+  return /^https:\/\//i.test(value) && url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+ } catch { return null; }
+}
+
+export function MaterialText({ text, search = false }: { text: string; search?: boolean }) {
+ const named = /^(.*?) — (https:\/\/\S+)$/i.exec(text);
+ const direct = named && resourceUrl(named[2]);
+ if (direct) return <a href={direct} target="_blank" rel="noopener noreferrer">{named[1]}</a>;
+ const parts = text.split(/(https:\/\/[^\s)]+)/gi);
+ if (parts.length > 1) return <>{parts.map((part, index) => {
+  const url = index % 2 ? resourceUrl(part) : null;
+  return url ? <a key={index} href={url} target="_blank" rel="noopener noreferrer">{part.replace(/^https:\/\/(www\.)?/i, '').replace(/\/$/, '')}</a> : part;
+ })}</>;
+ if (!search || /^(suggested|optional)\b/i.test(text)) return <>{text}</>;
+ const query = /\bleetcode\b/i.test(text) ? 'site:leetcode.com/problems ' + text : text;
+ return <>{text}{' '}<a href={'https://www.google.com/search?q=' + encodeURIComponent(query)} target="_blank" rel="noopener noreferrer" aria-label={'Find ' + text}>Find resource</a></>;
 }
 
 export function SkillPicker({ id, value, catalog, onChange }: { id: string; value: string[]; catalog: SkillOption[]; onChange: (skills: string[]) => void }) {
