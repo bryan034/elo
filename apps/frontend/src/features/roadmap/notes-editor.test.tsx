@@ -31,30 +31,80 @@ it('reduces unknown markup to paragraphs with only bold, italic and underline', 
  expect(read.blocks).toEqual([{ type: 'paragraph', runs: [{ text: 'Loud', bold: true }, { text: ' link' }] }, { type: 'paragraph', runs: [{ text: 'cell' }] }]);
 });
 
-it('offers a toolbar at the top that inserts a checkbox and a choice, then saves the document', async () => {
+it('preserves edited legacy notes and their saved selections without interactive controls', async () => {
  vi.useFakeTimers();
- const save = vi.fn(async () => true);
- render(<NotesEditor label="Notes for Unit tests" value={null} onSave={save}/>);
+ const save = vi.fn(async (_notes: NotesDocument) => true);
+ render(<NotesEditor label="Notes for Unit tests" value={doc} onSave={save}/>);
+ const page = screen.getByRole('textbox', { name: 'Notes for Unit tests' });
  const toolbar = screen.getByRole('toolbar', { name: 'Format Notes for Unit tests' });
- for (const name of ['Bold', 'Italic', 'Underline', 'Heading', 'Bulleted list', 'Numbered list', 'Insert checkbox', 'Insert choice']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
- expect(toolbar.compareDocumentPosition(screen.getByRole('textbox', { name: 'Notes for Unit tests' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
- fireEvent.click(screen.getByRole('button', { name: 'Insert checkbox' }));
- fireEvent.click(screen.getByRole('button', { name: 'Insert choice' }));
+ for (const name of ['Bold', 'Italic', 'Underline', 'Heading', 'Bulleted list', 'Numbered list']) {
+  expect(screen.getByRole('button', { name })).toBeInTheDocument();
+ }
+ expect(toolbar.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+ expect(screen.queryAllByRole('button', { name: /insert checkbox|insert choice/i })).toHaveLength(0);
+ expect(page.querySelector('input')).toBeNull();
+ expect(page).toHaveTextContent('Install pytest');
+ expect(page).toHaveTextContent('How did it go?');
+ expect(page).toHaveTextContent('Easy');
+ expect(page).toHaveTextContent('Hard');
+ const question = screen.getByText('How did it go?');
+ question.textContent = 'How was the setup?';
+ const checked = screen.getByText('Install pytest');
+ checked.textContent = 'Install Vitest';
+ const option = screen.getByText('Hard');
+ option.textContent = 'Challenging';
+ fireEvent.input(page);
  expect(screen.getByRole('status')).toHaveTextContent('Unsaved changes');
  await act(async () => { vi.advanceTimersByTime(1000); });
- expect(save).toHaveBeenCalledOnce();
- const saved = (save.mock.calls[0] as unknown as [NotesDocument])[0];
- expect(saved.blocks.map(block => block.type)).toEqual(['checkbox', 'choice']);
- const choice = saved.blocks[1] as Extract<NotesDocument['blocks'][number], { type: 'choice' }>;
- expect(choice.options.map(option => option.text)).toEqual(['Easy', 'About right', 'Hard']);
+ expect(save).toHaveBeenCalledExactlyOnceWith({ blocks: [
+  ...doc.blocks.slice(0, 4),
+  { type: 'checkbox', checked: true, runs: [{ text: 'Install Vitest' }] },
+  { type: 'choice', id: 'feel', question: 'How was the setup?', options: [{ id: 'easy', text: 'Easy' }, { id: 'hard', text: 'Challenging' }], selected: 'hard' },
+ ] });
  expect(screen.getByRole('status')).toHaveTextContent('All changes saved');
+});
+
+function typeSpace(page: HTMLElement, block: Element, offset: number) {
+ const selection = window.getSelection();
+ const text = block.firstChild;
+ if (!selection || !text) throw new Error('Expected an editable text node');
+ selection.collapse(text, offset);
+ fireEvent(page, new InputEvent('input', { bubbles: true, inputType: 'insertText', data: ' ' }));
+}
+
+it.each(['-', '*', '•'])('turns %s followed by a space into a bullet and places the caret inside it', marker => {
+ const draft = vi.fn();
+ render(<NotesEditor label="Notes" value={null} onDraft={draft}/>);
+ const page = screen.getByRole('textbox', { name: 'Notes' });
+ page.innerHTML = `<p>${marker}\u00a0</p>`;
+ typeSpace(page, page.children[0], 2);
+ const item = screen.getByRole('listitem');
+ expect(item.parentElement?.tagName).toBe('UL');
+ expect(item).toHaveTextContent('');
+ expect(window.getSelection()?.anchorNode).toBe(item);
+ expect(draft).toHaveBeenCalledExactlyOnceWith({ blocks: [{ type: 'bullet', runs: [] }] });
+});
+
+it('preserves text and formatting after the marker and leaves mid-paragraph markers alone', () => {
+ const draft = vi.fn();
+ render(<NotesEditor label="Notes" value={null} onDraft={draft}/>);
+ const page = screen.getByRole('textbox', { name: 'Notes' });
+ page.innerHTML = '<p>Read - this</p><div>- <b>the docs</b></div>';
+ typeSpace(page, page.children[0], 7);
+ expect(screen.queryByRole('list')).not.toBeInTheDocument();
+ typeSpace(page, page.children[1], 2);
+ expect(draft).toHaveBeenLastCalledWith({ blocks: [
+  { type: 'paragraph', runs: [{ text: 'Read - this' }] },
+  { type: 'bullet', runs: [{ text: 'the docs', bold: true }] },
+ ] });
 });
 
 it('keeps the text and offers a retry when saving fails', async () => {
  const save = vi.fn(async () => false);
  render(<NotesEditor label="Notes" value={doc} onSave={save}/>);
  const page = screen.getByRole('textbox', { name: 'Notes' });
- fireEvent.click(page.querySelector('input[type="radio"]')!);
+ screen.getByText('Set up', { exact: false }).append(' Edited.');
+ fireEvent.input(page);
  fireEvent.blur(page);
  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Not saved'));
  expect(page).toHaveTextContent('Set up pytest today.');

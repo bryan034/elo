@@ -3,10 +3,10 @@ from datetime import date
 import json
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from pydantic import ConfigDict, Field, StringConstraints, model_validator
+from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_validator
 from .base import Contract, Mutation, Text
 from .notes import NotesDocument
-from .tasks import EditableTask, GoalAlignment, RevisionReview, SavedTaskSlot, TaskReadiness, TaskSkill, TaskSkillGain, TaskTitle, TaskWarning
+from .tasks import EditableTask, GoalAlignment, Material, RevisionReview, SavedTaskSlot, TaskReadiness, TaskSkill, TaskSkillGain, TaskTitle, TaskWarning
 
 Day=date
 Clock=Annotated[str,StringConstraints(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
@@ -507,7 +507,7 @@ class SessionView(Contract):
     instructions:str
     description:Text|None=Field(default=None,description='Detailed task steps and completion guidance; null for older tasks.')
     label:str|None=Field(default=None,description='What the task is for, such as a project or problem set; null for older or user tasks.')
-    materials:list[str]=Field(default_factory=list,description='Named resources for the task.')
+    materials:list[str]=Field(default_factory=list,description='Resource names or linked resources in the form `name — https://…`.')
     completion_criterion:str
     date:str
     start_time:str|None=Field(description='Null when the task can be done at any time that day.')
@@ -736,6 +736,10 @@ class SaveSession(Mutation):
     session_id:str=Field(min_length=1,max_length=80)
     changes:SessionChanges
     allow_overlap:bool=False
+class SessionMaterial(Contract):
+    name:Material
+    url:Annotated[AnyUrl,UrlConstraints(max_length=2083,allowed_schemes=['https'],host_required=True)]|None=Field(
+        default=None,description='Optional HTTPS URL.')
 class NewSession(Contract):
     title:TaskTitle
     completion_criterion:str=Field(default='',max_length=4000)
@@ -745,6 +749,7 @@ class NewSession(Contract):
     duration_minutes:int=Field(strict=True,ge=5,le=480)
     notes:NotesDocument|None=None
     steps:list[StepText]=Field(default_factory=list,max_length=12,description='Steps to follow, in order. Saved as the task description.')
+    materials:list[SessionMaterial]=Field(default_factory=list,max_length=8,description='Named resources with optional HTTPS links.')
 class AddSession(Mutation):
     session:NewSession
     allow_overlap:bool=False

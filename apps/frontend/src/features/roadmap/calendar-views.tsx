@@ -18,8 +18,9 @@ export function planBounds({ plan, sessions, today }: ViewContext) {
  const edges = [plan.config.start_date, plan.config.target_date, today, ...sessions.map(item => item.date), ...plan.milestones.flatMap(item => [item.projected_start, item.projected_end])].filter((value): value is string => !!value).sort();
  return { first: edges[0], last: edges[edges.length - 1] };
 }
-export function upNext({ sessions, today, nowMinute }: ViewContext) {
- return [...sessions].sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b)).find(item => !isDone(item) && !!item.start_time && (item.date > today || (item.date === today && toMinutes(item.start_time) + item.duration_minutes > (nowMinute ?? 0))))?.id ?? null;
+function upcoming(sessions: Session[], day: string, after: number) {
+ return sessions.filter(item => !isDone(item) && item.start_time && (item.date > day || (item.date === day && toMinutes(item.start_time) >= after)))
+  .sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b))[0] ?? null;
 }
 
 const Plus = ({ size = 16 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
@@ -61,14 +62,11 @@ function scrollToRow(id: string) {
  row?.querySelector<HTMLElement>('.rv-ttl')?.focus({ preventScroll: true });
 }
 
-function DayRail({ context, day, items, currentId }: { context: ViewContext; day: string; items: Session[]; currentId: string | null }) {
- const { sessions, today, nowMinute } = context;
+function DayRail({ context, day, items, next, showNext }: { context: ViewContext; day: string; items: Session[]; next: Session | null; showNext: boolean }) {
+ const { today } = context;
  const isToday = day === today;
  const done = items.filter(isDone).length;
  const percent = items.length ? Math.round(done / items.length * 100) : 0;
- const current = items.find(item => item.id === currentId) ?? null;
- const after = isToday ? nowMinute ?? 0 : 0;
- const next = day >= today ? [...sessions].filter(item => !isDone(item) && item.start_time && item.id !== currentId && (item.date > day || (item.date === day && toMinutes(item.start_time) >= after))).sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b))[0] ?? null : null;
  const blocks = taskBlocks(items);
  const anytime = minutesOf(items.filter(item => !item.start_time));
  const name = isToday ? 'today' : `on ${weekdayName(day)}`;
@@ -78,13 +76,7 @@ function DayRail({ context, day, items, currentId }: { context: ViewContext; day
    <p className="rv-big">{done}<span> / {items.length} {items.length === 1 ? 'task' : 'tasks'}</span></p>
    <div className="rv-bar thin ink" role="progressbar" aria-label={`Tasks done ${name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{ width: `${percent}%` }} /></div>
   </section>
-  {isToday && <section className={`rv-card rv-glance${current ? ' rv-current' : ''}`} aria-labelledby="cur-h">
-   <h2 id="cur-h" className="rv-lab">Current task</h2>
-   {current ? <button type="button" className="rv-rail-task" onClick={() => scrollToRow(current.id)}>
-    <strong>{current.title}</strong>{' '}<span>{timeRange(current)} · {shortLength(toMinutes(current.start_time!) + current.duration_minutes - (nowMinute ?? 0))} left</span>
-   </button> : <p className="rv-note">Nothing scheduled right now.</p>}
-  </section>}
-  {day >= today && <section className="rv-card rv-glance" aria-labelledby="next-h">
+  {showNext && <section className="rv-card rv-glance" aria-labelledby="next-h">
    <h2 id="next-h" className="rv-lab">Up next</h2>
    {next ? <button type="button" className="rv-rail-task" onClick={() => next.date === day ? scrollToRow(next.id) : context.go('day', next.date)}>
     <strong>{next.title}</strong>{' '}<span>{next.date === day ? '' : `${next.date === addDays(today, 1) ? 'Tomorrow' : weekdayName(next.date)}, `}{timeRange(next)} · {shortLength(next.duration_minutes)}</span>
@@ -102,22 +94,31 @@ function DayRail({ context, day, items, currentId }: { context: ViewContext; day
 }
 
 export function TodayView({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
- const { sessions, today, frozen, nowMinute } = context;
+ const { sessions, today, frozen, nowMinute, go } = context;
  const items = onDay(sessions, day);
  const isToday = day === today;
- const next = upNext(context);
- const currentId = isToday ? currentSession(sessions, today, nowMinute)?.id ?? null : null;
+ const current = isToday ? currentSession(items, today, nowMinute) : null;
+ const next = day >= today ? upcoming(sessions.filter(item => item.id !== current?.id), day, isToday ? nowMinute ?? 0 : 0) : null;
+ const focus = isToday ? current ?? next : null;
+ const remaining = current?.start_time && nowMinute !== null ? toMinutes(current.start_time) + current.duration_minutes - nowMinute : null;
  return <div className="rv-cols">
   <section className="rv-card wide rv-main rv-today" aria-labelledby="day-title">
    <h2 id="day-title" className="rv-title">{isToday ? 'Today' : dayTitle(day)}</h2>
+   {focus && <button type="button" className="rv-focus" aria-haspopup={focus.date === today ? 'dialog' : undefined}
+    onClick={() => focus.date === today ? editor.open(focus.id) : go('day', focus.date)}>
+    <span className="rv-focus-status">{current ? 'Now' : 'Up next'}</span>{' '}
+    <strong>{focus.title}</strong>{' '}
+    <span className="rv-focus-time">{focus.date !== today && `${focus.date === addDays(today, 1) ? 'Tomorrow' : dayTitle(focus.date)}, `}
+     {timeRange(focus)}{remaining !== null && ` · ${shortLength(remaining)} left`}</span>
+   </button>}
    <WeekStrip context={context} day={day} editor={editor} />
    {day < today && <p className="rv-note">This day has passed. You can still tick or untick tasks; anything left unticked goes to your backlog.</p>}
    {isToday && <Backlog context={context} />}
-   <TaskList items={items} context={context} editor={editor} nextId={next} currentId={currentId} />
+   <TaskList items={items} context={context} editor={editor} nextId={next?.id} currentId={current?.id} />
    {!items.length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
    {day >= today && <button type="button" className="rv-btn rv-add" disabled={frozen} aria-haspopup="dialog" onClick={() => editor.startNew(day)}><Plus />Add a task</button>}
   </section>
-  <DayRail context={context} day={day} items={items} currentId={currentId} />
+  <DayRail context={context} day={day} items={items} next={next} showNext={day > today || !!current} />
  </div>;
 }
 

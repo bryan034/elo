@@ -7,7 +7,7 @@ import { roadmapApi } from '@/lib/api/roadmap';
 import { BlockedTimeEditor, blockedHours, blockedOn, blockedRepeat, dailyBlackout, describeBlackout, newBlockedTime } from './blackout-rules';
 import { fullDate, monthName, monthsBetween } from './roadmap-calendar';
 import type { BlackoutRule, Duration, LearningFocus, PlannerConfig, Runway, StudyBlock, Workspace } from './types';
-import { emptyPlanFields } from './plan-fields';
+import { emptyPlanFields, SESSION_LENGTH_PRESETS } from './plan-fields';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
 import { formatDate, formatDuration, formatRunwaySpan } from '@/lib/format';
@@ -188,7 +188,7 @@ function Road({ index, travelled }: { index: number; travelled: boolean }) {
 
 type StopSpec = { name: string; filled: boolean; required: boolean; content: ReactNode; todo?: string; codes?: string[] };
 const restatedCodes = new Set(['missing_target', 'no_budget', 'no_blocks']);
-const sessionPresets = [30, 45, 60, 90, 120], breakPresets = [0, 5, 10, 15];
+const breakPresets = [0, 5, 10, 15];
 type Blocker = { text: string; action?: ReactNode };
 
 export type AutosaveState = 'idle' | 'saving' | 'saved' | 'failed';
@@ -236,7 +236,7 @@ export function SettingsPanel({ workspace, settings, evaluation, frozen, generat
    <p className="road-clause">I can study <DailyHours minutes={config.weekly_minutes} onChange={weekly_minutes => update({ weekly_minutes })} /> hours a day</p>
    {config.weekly_minutes == null && defaults.weekly_hours != null && <div className="settings-suggestions"><button type="button" className="chip sm" onClick={() => update({ weekly_minutes: Math.round(defaults.weekly_hours! * 60) })}>Use saved {shownHours(Math.round(defaults.weekly_hours * 60))} hours a day</button></div>}
   </> },
-  { name: 'Session length', required: true, filled: config.preferred_session_minutes > 0, todo: 'Choose a session length.', content: <p className="road-clause">in <Segmented name="Preferred session in minutes" customName="Custom session minutes" presets={sessionPresets} min={15} max={480} step={5} value={config.preferred_session_minutes} onChange={preferred_session_minutes => update({ preferred_session_minutes })} /> minute sessions,</p> },
+  { name: 'Session length', required: true, filled: config.preferred_session_minutes > 0, todo: 'Choose a session length.', content: <p className="road-clause">in <Segmented name="Preferred session in minutes" customName="Custom session minutes" presets={SESSION_LENGTH_PRESETS} min={15} max={480} step={5} value={config.preferred_session_minutes} onChange={preferred_session_minutes => update({ preferred_session_minutes })} /> minute sessions,</p> },
   { name: 'Breaks', required: false, filled: true, content: <>
    <p className="road-clause">resting <Segmented name="Break minutes each hour" customName="Custom break minutes" presets={breakPresets} min={0} max={30} step={1} value={config.break_minutes_per_hour ?? 10} onChange={break_minutes_per_hour => update({ break_minutes_per_hour })} /> minutes each hour of study,</p>
    <p className="small road-hint">Breaks don’t count towards study hours.</p>

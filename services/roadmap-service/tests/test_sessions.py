@@ -91,6 +91,7 @@ def test_times_are_checked_and_a_task_can_be_anytime():
         state = save(client, '/sessions/add', state, session={'title': 'Read the docs', 'date': '2030-01-09', 'start_time': '20:00', 'duration_minutes': 30})
         own = next(r for r in sessions(state) if r['origin'] == 'user')
         assert own['completion_criterion'] == 'You finished “Read the docs”.' and own['milestone_key'] is None and own['skills'] == []
+        assert own['materials'] == []
         overlap = call(client, '/sessions/save', state, session_id=row['id'], changes={'duration_minutes': 90})
         assert overlap.status_code == 409 and overlap.json()['code'] == 'overlap' and 'Read the docs' in overlap.json()['detail']
         state = save(client, '/sessions/save', state, session_id=row['id'], changes={'duration_minutes': 90}, allow_overlap=True)
@@ -133,6 +134,43 @@ def test_an_own_task_keeps_its_steps_as_a_numbered_description():
         assert next(r for r in sessions(state) if r['title'] == 'No steps')['description'] is None
         assert call(client, '/sessions/add', state, session={'title': 'Blank step', 'date': '2030-01-10', 'duration_minutes': 30, 'steps': [' ']}).status_code == 422
         assert call(client, '/sessions/add', state, session={'title': 'Too many', 'date': '2030-01-10', 'duration_minutes': 30, 'steps': ['Step'] * 13}).status_code == 422
+
+def test_manual_session_materials_survive_reload_and_rescheduling():
+    with client_for(Scripted([rich_draft()])) as client:
+        state = save(client, '/sessions/add', accepted(client), session={
+            'title': 'Practise joins', 'date': '2030-01-10', 'duration_minutes': 30,
+            'materials': [{'name': ' Read chapter 3 '}, {'name': 'Join reference', 'url': 'https://example.com/joins'}],
+        })
+        materials = ['Read chapter 3', 'Join reference — https://example.com/joins']
+        own = next(r for r in sessions(state) if r['origin'] == 'user')
+        assert own['materials'] == materials
+        reloaded = next(r for r in sessions(read(client)) if r['id'] == own['id'])
+        assert reloaded['materials'] == materials
+        save(client, '/sessions/move', state, moves=[{
+            'session_id': own['id'], 'date': '2030-01-14', 'start_time': '19:00',
+        }])
+        moved = next(r for r in sessions(read(client)) if r['origin'] == 'user')
+        assert (moved['date'], moved['start_time'], moved['materials']) == ('2030-01-14', '19:00', materials)
+
+
+@pytest.mark.parametrize('materials', [
+    [{'name': ' '}],
+    [{'name': 'a' * 201}],
+    [{'name': 'Reference', 'url': 'http://example.com/joins'}],
+    [{'name': 'Reference', 'url': '/joins'}],
+    [{'name': 'Reference', 'url': 'https://'}],
+    [{'name': 'Reference', 'url': 'https://example.com/' + 'a' * 2083}],
+    [{'name': 'Reference'}] * 9,
+])
+def test_manual_session_rejects_invalid_materials(materials):
+    with client_for(Scripted([rich_draft()])) as client:
+        state = accepted(client)
+        response = call(client, '/sessions/add', state, session={
+            'title': 'Practise joins', 'date': '2030-01-10', 'duration_minutes': 30, 'materials': materials,
+        })
+        assert response.status_code == 422
+        assert response.json()['code'] == 'validation'
+
 
 def missed_plan(client, clock, **changes):
     state = accepted(client, **changes)

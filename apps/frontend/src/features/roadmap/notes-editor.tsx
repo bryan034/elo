@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { NoteBlock, NoteRun, NotesDocument } from './types';
 
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
-const uid = () => Math.random().toString(36).slice(2, 10);
 const MAX_TEXT = 20000;
 
 function runsHtml(runs: NoteRun[]) {
@@ -24,10 +23,16 @@ export function toHtml(doc: NotesDocument | null | undefined) {
   close();
   if (block.type === 'heading') html += `<h3>${runsHtml(block.runs)}</h3>`;
   else if (block.type === 'paragraph') html += `<p>${runsHtml(block.runs)}</p>`;
-  else if (block.type === 'checkbox') html += `<div class="note-check" data-note="checkbox"><input type="checkbox" contenteditable="false" aria-label="Done"${block.checked ? ' checked' : ''}><span>${runsHtml(block.runs)}</span></div>`;
-  else if (block.type === 'choice') html += `<fieldset class="note-choice" data-note="choice" data-id="${escape(block.id)}"><legend>${escape(block.question) || '<br>'}</legend>${block.options.map(option => `<label data-id="${escape(option.id)}"><input type="radio" contenteditable="false" name="choice-${escape(block.id)}"${block.selected === option.id ? ' checked' : ''}><span>${escape(option.text) || '<br>'}</span></label>`).join('')}</fieldset>`;
+  else if (block.type === 'checkbox') {
+   html += `<div data-note="checkbox" data-checked="${block.checked}"><div>${runsHtml(block.runs)}</div></div>`;
+  } else if (block.type === 'choice') {
+   const options = block.options.map(option => `<div data-note-option="${escape(option.id)}"><div>${escape(option.text) || '<br>'}</div></div>`).join('');
+   html += `<div data-note="choice" data-id="${escape(block.id)}"${block.selected === null ? '' : ` data-selected="${escape(block.selected)}"`}><div data-note-question><div>${escape(block.question) || '<br>'}</div></div>${options}</div>`;
+  }
  }
  close();
+ const last = blocks.at(-1);
+ if (last?.type === 'checkbox' || last?.type === 'choice') html += '<p><br></p>';
  return html;
 }
 
@@ -60,10 +65,17 @@ export function fromElement(root: HTMLElement): NotesDocument {
   if (node.nodeType === Node.TEXT_NODE) { if (node.textContent?.trim()) blocks.push({ type: 'paragraph', runs: tidy(runsOf(node)) }); return; }
   if (!(node instanceof HTMLElement)) return;
   const kind = node.dataset.note, tag = node.tagName;
-  if (kind === 'checkbox') { const box = node.querySelector('input'); blocks.push({ type: 'checkbox', checked: !!box?.checked, runs: tidy(runsOf(node.querySelector('span') ?? node)) }); return; }
-  if (kind === 'choice') {
-   const options = [...node.querySelectorAll('label')].map(label => ({ id: label.dataset.id || uid(), text: (label.textContent ?? '').trim().slice(0, 200), checked: !!label.querySelector('input')?.checked }));
-   if (options.length >= 2) blocks.push({ type: 'choice', id: node.dataset.id || uid(), question: (node.querySelector('legend')?.textContent ?? '').trim().slice(0, 500), options: options.slice(0, 8).map(({ id, text }) => ({ id, text })), selected: options.find(option => option.checked)?.id ?? null });
+  if (kind === 'checkbox') { blocks.push({ type: 'checkbox', checked: node.dataset.checked === 'true', runs: tidy(runsOf(node)) }); return; }
+  if (kind === 'choice' && node.dataset.id !== undefined) {
+   const options = [...node.querySelectorAll<HTMLElement>('[data-note-option]')].flatMap(option => {
+    const id = option.dataset.noteOption;
+    return id === undefined ? [] : [{ id, text: (option.textContent ?? '').slice(0, 200) }];
+   }).slice(0, 8);
+   if (options.length >= 2) {
+    const question = (node.querySelector('[data-note-question]')?.textContent ?? '').slice(0, 500);
+    const selected = options.find(option => option.id === node.dataset.selected)?.id ?? null;
+    blocks.push({ type: 'choice', id: node.dataset.id, question, options, selected });
+   }
    return;
   }
   if (tag === 'UL' || tag === 'OL') { for (const item of node.children) if (item.tagName === 'LI') blocks.push({ type: tag === 'UL' ? 'bullet' : 'numbered', runs: tidy(runsOf(item)) }); return; }
@@ -84,19 +96,36 @@ export function fromElement(root: HTMLElement): NotesDocument {
 
 const textLength = (doc: NotesDocument) => doc.blocks.reduce((total, block) => total + ('runs' in block ? block.runs.reduce((n, run) => n + run.text.length, 0) : block.question.length + block.options.reduce((n, option) => n + option.text.length, 0)), 0);
 
-function insertAtCaret(root: HTMLElement, html: string) {
+function convertBullet(root: HTMLElement) {
  const selection = window.getSelection();
- const range = selection && selection.rangeCount && root.contains(selection.getRangeAt(0).commonAncestorContainer) ? selection.getRangeAt(0) : null;
- const holder = document.createElement('div'); holder.innerHTML = html;
- const nodes = [...holder.childNodes];
- if (!range) { nodes.forEach(node => root.appendChild(node)); return; }
- let block: Node | null = range.startContainer;
- while (block && block.parentNode !== root) block = block.parentNode;
- const anchor = block?.nextSibling ?? null;
- nodes.forEach(node => root.insertBefore(node, anchor));
+ if (!selection?.rangeCount || !selection.isCollapsed) return;
+ const caret = selection.getRangeAt(0);
+ const { startContainer } = caret;
+ if (startContainer === root || !root.contains(startContainer)) return;
+ let paragraph = startContainer;
+ while (paragraph.parentNode && paragraph.parentNode !== root) paragraph = paragraph.parentNode;
+ if (paragraph instanceof HTMLElement && (!paragraph.matches('p, div:not([data-note])') || paragraph.querySelector('p, div, ul, ol, h3'))) return;
+ const prefix = caret.cloneRange();
+ prefix.setStart(paragraph, 0);
+ if (!/^[-*•][ \u00a0]$/.test(prefix.toString()) || prefix.cloneContents().querySelector('br')) return;
+ prefix.deleteContents();
+ const item = document.createElement('li');
+ if (paragraph instanceof HTMLElement) item.append(...paragraph.childNodes);
+ else if (paragraph.textContent) item.append(paragraph.textContent);
+ if (!item.textContent && !item.querySelector('br')) item.append(document.createElement('br'));
+ const previous = paragraph.previousSibling;
+ if (previous instanceof HTMLUListElement) {
+  previous.append(item);
+  root.removeChild(paragraph);
+ } else {
+  const list = document.createElement('ul');
+  list.append(item);
+  root.replaceChild(list, paragraph);
+ }
+ selection.collapse(item, 0);
 }
 
-type Tool = { label: string; text: string; run: () => void; pressed?: string };
+type Tool = { label: string; text: string; run: () => void };
 
 export function NotesEditor({ value, label, disabled = false, onSave, onDraft }: { value: NotesDocument | null | undefined; label: string; disabled?: boolean; onSave?: (doc: NotesDocument) => Promise<unknown>; onDraft?: (doc: NotesDocument) => void }) {
  const editor = useRef<HTMLDivElement>(null);
@@ -120,12 +149,9 @@ export function NotesEditor({ value, label, disabled = false, onSave, onDraft }:
   setState('unsaved'); clearTimeout(timer.current); timer.current = setTimeout(() => void save(), 900);
  };
  const command = (name: string, arg?: string) => { editor.current?.focus(); document.execCommand(name, false, arg); changed(); };
- const insert = (html: string) => { if (!editor.current) return; editor.current.focus(); insertAtCaret(editor.current, html); changed(); };
  const tools: Tool[][] = [
-  [{ label: 'Bold', text: 'B', run: () => command('bold'), pressed: 'bold' }, { label: 'Italic', text: 'I', run: () => command('italic'), pressed: 'italic' }, { label: 'Underline', text: 'U', run: () => command('underline'), pressed: 'underline' }],
+  [{ label: 'Bold', text: 'B', run: () => command('bold') }, { label: 'Italic', text: 'I', run: () => command('italic') }, { label: 'Underline', text: 'U', run: () => command('underline') }],
   [{ label: 'Heading', text: 'Heading', run: () => command('formatBlock', 'h3') }, { label: 'Bulleted list', text: '• List', run: () => command('insertUnorderedList') }, { label: 'Numbered list', text: '1. List', run: () => command('insertOrderedList') }],
-  [{ label: 'Insert checkbox', text: '☐ Checkbox', run: () => insert(toHtml({ blocks: [{ type: 'checkbox', checked: false, runs: [] }] })) },
-   { label: 'Insert choice', text: '◉ Choice', run: () => insert(toHtml({ blocks: [{ type: 'choice', id: uid(), question: 'How did it go?', options: [{ id: uid(), text: 'Easy' }, { id: uid(), text: 'About right' }, { id: uid(), text: 'Hard' }], selected: null }] })) }],
  ];
  const status = { saved: 'All changes saved', saving: 'Saving…', unsaved: 'Unsaved changes', failed: 'Not saved. Keep typing or try again.', too_long: `Notes can hold up to ${MAX_TEXT.toLocaleString('en-GB')} characters.` }[state];
  return <div className="notes-editor">
@@ -134,8 +160,12 @@ export function NotesEditor({ value, label, disabled = false, onSave, onDraft }:
    {state === 'failed' && <button type="button" className="btn ghost sm" onClick={() => void save()}>Try again</button>}
   </div>
   <div ref={editor} className="notes-page" role="textbox" aria-multiline="true" aria-label={label} contentEditable={!disabled} suppressContentEditableWarning
-   onInput={changed} onBlur={() => { if (onDraft) return; clearTimeout(timer.current); void save(); }}
-   onClick={event => { if ((event.target as HTMLElement).tagName === 'INPUT') changed(); }}
+   onInput={event => {
+    const input = event.nativeEvent;
+    if (input instanceof InputEvent && input.inputType === 'insertText' && input.data === ' ' && !input.isComposing) convertBullet(event.currentTarget);
+    changed();
+   }}
+   onBlur={() => { if (onDraft) return; clearTimeout(timer.current); void save(); }}
    onPaste={event => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain')); }}/>
   {(!onDraft || state === 'too_long') && <p className="small notes-status" role="status">{status}</p>}
  </div>;

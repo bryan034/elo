@@ -16,3 +16,5 @@ export function emptyPlanFields(config: PlannerConfig, runway: Runway | null): P
  };
  return (Object.keys(empty) as PlanField[]).filter(field => empty[field]);
 }
+
+export const SESSION_LENGTH_PRESETS = [30, 45, 60, 90, 120];

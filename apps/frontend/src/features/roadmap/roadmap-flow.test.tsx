@@ -779,8 +779,7 @@ it('lists only the chosen day, with a later task shown as up next beside it', as
  expect(screen.queryByRole('region', { name: 'Next 2 days' })).not.toBeInTheDocument();
  expect(screen.queryByRole('button', { name: 'Mark done: Add input validation.' })).not.toBeInTheDocument();
  expect(screen.queryByRole('region', { name: /^Your day/ })).not.toBeInTheDocument();
- const next = screen.getByRole('region', { name: 'Up next' });
- fireEvent.click(within(next).getByRole('button', { name: /^Add input validation\. Fri, 18:00–19:00/ }));
+ fireEvent.click(screen.getByRole('button', { name: /^Up next Add input validation\. Fri, 11 Jan, 18:00–19:00/ }));
  expect(screen.getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
 });
 
@@ -996,11 +995,11 @@ it('adds an anytime task with steps from Today with the saved workspace version'
  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Step 1' }), { target: { value: 'Read the failing test' } });
  fireEvent.click(within(dialog).getByRole('button', { name: '+ Add step' }));
  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Step 2' }), { target: { value: '  ' } });
- expect(within(dialog).queryByText(/Material/)).not.toBeInTheDocument();
+ expect(within(dialog).getByRole('group', { name: 'Resources optional' })).toBeVisible();
  fireEvent.click(within(dialog).getByRole('button', { name: /^Time: / }));
  fireEvent.click(within(dialog).getByRole('button', { name: 'Anytime' }));
  fireEvent.click(within(dialog).getByRole('button', { name: /^Duration: 30m/ }));
- fireEvent.click(within(dialog).getByRole('button', { name: '45m' }));
+ fireEvent.click(within(dialog).getByRole('radio', { name: '45' }));
  fireEvent.click(within(dialog).getByRole('button', { name: 'Add task' }));
  await waitFor(() => expect(calls('/planner/sessions/add')[0][2]).toMatchObject({ expected_version: 0, session: { title: 'Review API tests', completion_criterion: 'All tests pass', date: '2030-01-09', start_time: null, duration_minutes: 45, steps: ['Read the failing test'] } }));
  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New task' })).not.toBeInTheDocument());
