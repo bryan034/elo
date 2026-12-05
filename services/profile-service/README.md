@@ -34,7 +34,10 @@ changes. Writes use body `expected_version` and `mutation_id`; repeated input wi
 the same key replays safely. Same-name matches require an explicit attach/distinct
 choice. CV attachments validate the exact owner-visible item/version through
 `CV_SERVICE_URL` (default `http://cv-service:8000`). Plain additions need no CV
-service. Matching uses effective skill evidence from projects, work, education or
+service. After a write that changes the declarations version (including a
+confirmed Skills Profile save), Profile tells Assessment in the background through
+`ASSESSMENT_SERVICE_URL` (default `http://assessment-service:8000`), forwarding the
+owner's bearer; a failed notification never fails the write. Matching uses effective skill evidence from projects, work, education or
 standalone skills. Team-only, observed or denied support cannot establish that
 source link. Attachments retain an item fingerprint when available; unknown older
 fingerprints stay unverified. An unchanged source fingerprint is not invalidated

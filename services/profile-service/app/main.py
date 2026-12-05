@@ -3,7 +3,7 @@ import os
 from anyio import CapacityLimiter
 from contextlib import asynccontextmanager
 from typing import Annotated
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from elo_shared.dev_reset import dev_reset_enabled
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -14,6 +14,7 @@ from app.api.v1.profile import router
 from app.core.auth import auth_settings, current_owner
 from app.api.v1.accounts import router as account_router
 from app.api.v1.billing import router as billing_router
+from app.clients.assessment import notify_inputs_changed
 from app.clients.stripe_billing import BillingProviderError, StripeBilling
 from app.core.billing import stripe_settings
 from app.domain.subscriptions import BillingService
@@ -69,7 +70,7 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
 
     if dev_reset_enabled():
         @app.post("/api/v1/profile/dev/reset", include_in_schema=False)
-        def dev_reset(request: Request, owner: Annotated[str, Depends(current_owner)]):
+        def dev_reset(request: Request, background: BackgroundTasks, owner: Annotated[str, Depends(current_owner)]):
             capabilities = request.app.state.capabilities
             if capabilities is None:
                 raise HTTPException(503, "Account storage unavailable. Please retry.")
@@ -78,6 +79,8 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
                 "capability_declarations": "", "declarations_version": "", "capability_last_mutation": "",
                 "skills_profile": "", "skills_profile_last_mutation": ""}})
             deleted = capabilities.receipts.delete_many({"user_id": account["id"]}).deleted_count
+            if account.get("capability_declarations") or account.get("declarations_version"):
+                background.add_task(notify_inputs_changed, request.headers.get("Authorization", ""))
             return {"deleted": {"capability_mutations": deleted} if deleted else {}}
 
         @app.put("/api/v1/profile/dev/account-type", include_in_schema=False)
