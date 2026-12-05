@@ -1,100 +1,40 @@
-import {act, render, screen} from '@testing-library/react';
-import {afterEach, describe, expect, it, vi} from 'vitest';
-import {CvProcessingProgress} from './cv-processing-progress';
+import {render, screen, within} from '@testing-library/react';
+import {expect, it} from 'vitest';
+import {CvProcessingProgress, retryCvTasksLabel} from './cv-processing-progress';
+import type {CvSummary} from './types';
 import {savedCv} from '../../../tests/fixtures/cv';
 
-const extracting = () => ({...savedCv(), status: 'processing' as const, processing_progress: {stage: 'model_request' as const, percent: 45, message: 'Identifying your experience and skills.'}});
-afterEach(() => {vi.useRealTimers(); vi.unstubAllGlobals();});
+const extracting: CvSummary = {...savedCv(), status: 'processing', tasks: [
+ {id: 'read_file', label: 'Read your saved file', status: 'done'},
+ {id: 'extract', label: 'Identify your experience and skills', status: 'running', detail: 'Refining the response…'},
+ {id: 'check', label: 'Check facts against your CV', status: 'pending'},
+ {id: 'save', label: 'Save your CV review', status: 'pending'},
+]};
 
-describe('CV preparation progress', () => {
- it('adds one percentage point every 1500 ms while a stage is pending, stops below the next stage, and does not restart on polling', () => {
-  vi.useFakeTimers();
-  const cv = extracting();
-  const view = render(<CvProcessingProgress cv={cv}/>);
-  const bar = screen.getByRole('progressbar', {name: 'CV preparation progress'});
-  expect(bar).toHaveAttribute('aria-valuenow', '45');
-  act(() => vi.advanceTimersByTime(4500));
-  expect(bar).toHaveAttribute('aria-valuenow', '48');
-  view.rerender(<CvProcessingProgress cv={{...cv, processing_progress: {...cv.processing_progress}}}/>);
-  expect(bar).toHaveAttribute('aria-valuenow', '48');
-  act(() => vi.advanceTimersByTime(4500));
-  expect(bar).toHaveAttribute('aria-valuenow', '51');
-  act(() => vi.advanceTimersByTime(60000));
-  expect(bar).toHaveAttribute('aria-valuenow', '74');
-  expect(screen.getByText(/Estimated progress/)).toBeVisible();
-  expect(screen.getByRole('status')).toHaveTextContent(cv.processing_progress.message);
-  expect(document.querySelector('.pip-working')).toBeInTheDocument();
-  expect(screen.getByText(/You can leave this page\. Pip keeps preparing your review/)).toBeVisible();
- });
- it('honors observed stages and reserves 100 percent for backend readiness', () => {
-  vi.useFakeTimers();
-  const cv = extracting();
-  const view = render(<CvProcessingProgress cv={cv}/>);
-  act(() => vi.advanceTimersByTime(60000));
-  view.rerender(<CvProcessingProgress cv={{...cv, processing_progress: {stage: 'extraction_validation', percent: 75, message: 'Checking extracted facts and source evidence.'}}}/>);
-  const bar = screen.getByRole('progressbar');
-  expect(bar).toHaveAttribute('aria-valuenow', '75');
-  expect(screen.getByRole('status')).toHaveTextContent('Checking extracted facts and source evidence.');
-  view.rerender(<CvProcessingProgress cv={{...cv, processing_progress: {stage: 'publication', percent: 95, message: 'Saving your CV review.'}}}/>);
-  act(() => vi.advanceTimersByTime(600000));
-  expect(Number(bar.getAttribute('aria-valuenow'))).toBeLessThanOrEqual(99);
-  expect(bar).toHaveClass('is-active');
-  view.rerender(<CvProcessingProgress cv={{...cv, status: 'ready', processing_progress: {stage: 'ready', percent: 100, message: 'Your CV is ready for review.'}}}/>);
-  expect(bar).toHaveAttribute('aria-valuenow', '100');
-  expect(bar).not.toHaveClass('is-active');
- });
- it('announces an error and the retry while the job waits and while it runs again', () => {
-  const cv = extracting();
-  const view = render(<CvProcessingProgress cv={{...cv, status: 'queued', processing_progress: {stage: 'queued', percent: 0, message: 'Hit an error: the model took too long to respond. Retrying shortly (retry 1 of 2).'}}}/>);
-  expect(screen.getByRole('status')).toHaveTextContent('Hit an error: the model took too long to respond. Retrying shortly (retry 1 of 2).');
-  expect(screen.getByRole('progressbar')).toHaveClass('is-active');
-  view.rerender(<CvProcessingProgress cv={{...cv, processing_progress: {...cv.processing_progress, message: 'Retry 1 of 2: Identifying your experience and skills.'}}}/>);
-  expect(screen.getByRole('status')).toHaveTextContent('Retry 1 of 2: Identifying your experience and skills.');
- });
- it('stops estimated progress and activity animation when processing fails', () => {
-  vi.useFakeTimers();
-  const cv = extracting();
-  const view = render(<CvProcessingProgress cv={cv}/>);
-  act(() => vi.advanceTimersByTime(20000));
-  view.rerender(<CvProcessingProgress cv={{...cv, status: 'failed'}}/>);
-  const bar = screen.getByRole('progressbar');
-  const paused = bar.getAttribute('aria-valuenow');
-  act(() => vi.advanceTimersByTime(60000));
-  expect(bar).toHaveAttribute('aria-valuenow', paused);
-  expect(bar).not.toHaveClass('is-active');
-  expect(document.querySelector('.pip-working')).not.toBeInTheDocument();
-  expect(screen.queryByText(/You can leave this page/)).not.toBeInTheDocument();
- });
- it('resets display estimates for a different saved upload', () => {
-  vi.useFakeTimers();
-  const cv = extracting();
-  const view = render(<CvProcessingProgress cv={cv}/>);
-  act(() => vi.advanceTimersByTime(60000));
-  view.rerender(<CvProcessingProgress cv={{...cv, id: 'another-cv'}}/>);
-  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45');
- });
- it('starts a fresh estimate for an explicit retry of the same saved operation', () => {
-  vi.useFakeTimers();
-  const cv = extracting();
-  const view = render(<CvProcessingProgress cv={cv}/>);
-  act(() => vi.advanceTimersByTime(60000));
-  view.rerender(<CvProcessingProgress cv={{...cv, status: 'failed'}}/>);
-  view.rerender(<CvProcessingProgress cv={{...cv, status: 'queued', processing_progress: {stage: 'queued', percent: 0, message: 'Upload saved. Waiting to start.'}}}/>);
-  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
-  view.rerender(<CvProcessingProgress cv={cv}/>);
-  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45');
- });
- it('keeps observed milestones without estimated motion when reduced motion is requested', () => {
-  vi.useFakeTimers();
-  vi.stubGlobal('matchMedia', () => ({matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn()}));
-  render(<CvProcessingProgress cv={extracting()}/>);
-  act(() => vi.advanceTimersByTime(60000));
-  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45');
- });
- it('uses indeterminate progress for older servers without stage data', () => {
-  render(<CvProcessingProgress cv={{...savedCv(), status: 'processing'}}/>);
-  expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
-  expect(screen.getByRole('progressbar')).toHaveClass('is-indeterminate');
-  expect(screen.getByText('In progress')).toBeVisible();
- });
+it('shows the backend checklist and updates its current step when the saved status changes', () => {
+ const view = render(<CvProcessingProgress cv={extracting}/>);
+ const checklist = screen.getByRole('list', {name: 'Preparing your review tasks'});
+ expect(within(checklist).getAllByRole('listitem')).toHaveLength(4);
+ expect(screen.getByRole('status')).toHaveTextContent('Step 2 of 4: Identify your experience and skills');
+ expect(screen.getByText('Refining the response…')).toBeVisible();
+ expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+ expect(document.querySelector('.pip-working')).toBeInTheDocument();
+ view.rerender(<CvProcessingProgress cv={{...extracting, tasks: extracting.tasks?.map(task =>
+  task.id === 'extract' ? {...task, status: 'done', detail: null} :
+  task.id === 'check' ? {...task, status: 'running'} : task
+ )}}/>);
+ expect(screen.getByRole('status')).toHaveTextContent('Step 3 of 4: Check facts against your CV');
+ expect(screen.queryByText('Refining the response…')).not.toBeInTheDocument();
+});
+
+it('preserves the task checklist and uses static Pip on failure', () => {
+ const failed: CvSummary = {...extracting, status: 'failed',
+  error: {code: 'extraction_failed', message: 'Retry this saved upload.', retryable: true},
+  tasks: extracting.tasks?.map(task => task.id === 'extract' ? {...task, status: 'failed', detail: null} : task),
+ };
+ const {container} = render(<CvProcessingProgress cv={failed} footer={<button>{retryCvTasksLabel(failed)}</button>}/>);
+ expect(screen.getByRole('status')).toHaveTextContent('A task failed.');
+ expect(screen.getByText('Retry this saved upload.')).toBeVisible();
+ expect(screen.getByRole('button', {name: 'Retry 1 failed task'})).toBeVisible();
+ expect(container.querySelector('.pip-working img')).toHaveAttribute('src', '/brand/pip-the-sprout.svg');
 });

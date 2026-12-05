@@ -7,7 +7,7 @@ import { cvApi, CvApiError } from '@/lib/api/cv';
 import { CvDrafts, type DraftState } from './draft-state';
 import { ExtractedResults } from './extracted-results';
 import { CvConversationPanel } from './cv-conversation';
-import { CvProcessingProgress } from './cv-processing-progress';
+import { CvProcessingProgress, retryCvTasksLabel } from './cv-processing-progress';
 import { CvPicker } from './cv-picker';
 import { SkillsProfileSummary } from './skills-profile-summary';
 import { FirstUploadNextSteps, SkillsProcessing } from './skills-states';
@@ -306,7 +306,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
     {detail.notices?.map((text,index)=><p className="cv-warning" key={index}>{text}</p>)}
    </ExtractedResults>:<section className="card pad" role={processing(detail.status)?'status':undefined}>
     <button type="button" className="btn ghost sm" onClick={()=>closeResults()}>Back to Skills Profile</button>
-    {processing(detail.status)?<><h2>Processing {detail.file_name}</h2><p className="small">Your upload is saved. Your previous active CV stays in use.</p><CvProcessingProgress cv={detail} destination="results"/></>:<><h2>Processing failed: {detail.file_name}</h2><p className="cv-error">{detail.error?.message??'This CV could not be processed.'}</p>{detail.source_available&&detail.error?.retryable?<button className="btn pri sm" disabled={Boolean(busy)||uploadLocked} onClick={()=>void retry()}>Retry processing</button>:<><p className="small">Re-upload the exact source file to retry. A changed document should be uploaded as a new CV.</p><button type="button" className="btn ghost sm" disabled={Boolean(busy)||uploadLocked} onClick={()=>{closeResults();reupload(detail);}}>Re-upload this source</button></>}</>}
+    {processing(detail.status)?<><h2>Processing {detail.file_name}</h2><p className="small">Your upload is saved. Your previous active CV stays in use.</p><CvProcessingProgress cv={detail} destination="results"/></>:<><h2>Processing failed: {detail.file_name}</h2><CvProcessingProgress cv={detail} destination="results" footer={detail.source_available&&detail.error?.retryable?<button className="btn pri sm processing-retry" disabled={Boolean(busy)||uploadLocked} onClick={()=>void retry()}>{retryCvTasksLabel(detail)}</button>:<><p className="small">Re-upload the exact source file to retry. A changed document should be uploaded as a new CV.</p><button type="button" className="btn ghost sm" disabled={Boolean(busy)||uploadLocked} onClick={()=>{closeResults();reupload(detail);}}>Re-upload this source</button></>}/></>}
    </section>)}
   </section>}
   {chatCvId!==undefined&&<div hidden={!chatOpen}>
@@ -317,8 +317,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
     </header>
     <div className="cv-chat-messages">
      {detailError?<div role="alert" className="cv-error"><p>{detailError}</p><button type="button" className="btn ghost sm" onClick={()=>void getDetail(chatCvId)}>Retry loading CV</button></div>:detail?.id===chatCvId&&detail.status==='failed'?<div role="alert">
-      <h3>We couldn’t process this CV</h3><p className="cv-error">{detail.error?.message??'Return to Skills Profile to retry this upload.'}</p>
-      {detail.source_available&&detail.error?.retryable&&<button type="button" className="btn pri" disabled={Boolean(busy)} onClick={()=>void retry()}>Retry processing</button>}
+      <CvProcessingProgress cv={detail} footer={detail.source_available&&detail.error?.retryable&&<button type="button" className="btn pri processing-retry" disabled={Boolean(busy)} onClick={()=>void retry()}>{retryCvTasksLabel(detail)}</button>}/>
      </div>:<div className="cv-chat-welcome" role="status">
       <h3>Preparing your CV for review</h3>
       {detail?.id===chatCvId?<><p>Your upload is saved.</p><CvProcessingProgress cv={detail}/></>:<p>Checking the saved status of this CV.</p>}

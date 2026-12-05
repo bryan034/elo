@@ -17,30 +17,6 @@ _GUIDANCE = {
 }
 
 
-_USER_REASONS = {
-    'schema_validation': "the model's answer didn't pass our checks",
-    'evidence_validation': "the model's answer didn't pass our checks",
-    'invalid_json': "the model's answer couldn't be read",
-    'invalid_response': "the model's answer couldn't be read",
-    'incomplete_output': "the model's answer was cut off",
-    'response_too_large': "the model's answer was too long",
-    'timeout': 'the model took too long to respond',
-    'connection_error': 'the connection to the model dropped',
-    'transport_error': 'the connection to the model dropped',
-    'provider_http_error': 'the model service is busy or unavailable',
-    'model_admission': 'the model is busy with other requests',
-}
-
-
-def waiting_message(operation):
-    reason = _USER_REASONS.get(operation.get('retry_reason'), 'something went wrong')
-    return f"Hit an error: {reason}. Retrying shortly (retry {operation.get('auto_retries', 1)} of {operation.get('auto_retry_limit', 2)})."
-
-
-def retrying_message(operation, message):
-    return f"Retry {operation['auto_retries']} of {operation.get('auto_retry_limit', 2)}: {message}"
-
-
 def should_auto_retry(error):
     category = error.get('failure_category')
     if category == 'provider_http_error':

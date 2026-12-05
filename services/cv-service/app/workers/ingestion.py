@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from pydantic import ValidationError
 from app.domain.capabilities import effective_fingerprint
 from app.domain.errors import Conflict, CvError
-from app.domain.service import bump, now, PROCESSING_STAGES
+from app.domain.service import bump, now
 from app.domain.storage import UploadCapacity
 from app.domain.model_usage import ModelUsage, ModelAdmissionError
 from app.domain.extraction_errors import ExtractionFailure, StaleExtraction
@@ -32,7 +32,6 @@ _ERROR_TYPES = frozenset({'missing', 'extra_forbidden', 'literal_error', 'model_
     'bool_type', 'int_type', 'float_type', 'greater_than_equal', 'less_than_equal',
     'finite_number', 'too_short', 'too_long', 'value_error'})
 _MAX_DIAGNOSTIC_ERRORS = 16
-_RESTART_AFTER = frozenset({'unexpected_error'})
 _OPERATION_MODEL_CALL_LIMIT = 6
 
 
@@ -87,10 +86,9 @@ class IngestionWorker:
             bump(document, operational=True)
             try: self.repository.replace(candidate, document)
             except Conflict: pass
-            self.repository.extraction_states.discard(document['_id'])
             return None
         operation.pop('retry_at', None)
-        operation.update(status='processing', stage='source_read', attempt=operation['attempt'] + 1,
+        operation.update(status='processing', attempt=operation['attempt'] + 1,
                          lease_token=str(uuid4()), lease_until=now() + self.settings.lease_seconds, error=None)
         bump(document, operational=True)
         try: return self.repository.replace(candidate, document)
@@ -98,7 +96,7 @@ class IngestionWorker:
 
     def process(self, claimed):
         token = claimed['operation']['lease_token']
-        stage = 'source_read'
+        stage = claimed['operation'].get('stage', 'source_read')
         harness = None
         deadline = time.monotonic() + max(0, claimed['operation']['lease_until'] - now())
         previous_failure = claimed['operation'].get('last_failure')
@@ -114,8 +112,7 @@ class IngestionWorker:
                         or current['operation']['status'] != 'processing'
                         or current['operation']['lease_until'] <= now()):
                     raise StaleExtraction()
-                previous = current['operation'].get('stage', 'source_read')
-                if PROCESSING_STAGES[previous][0] >= PROCESSING_STAGES[value][0]: return
+                if current['operation'].get('stage') == value: return
                 updated = deepcopy(current)
                 updated['operation']['stage'] = value
                 bump(updated, operational=True)
@@ -127,7 +124,8 @@ class IngestionWorker:
 
         def holds_lease():
             current = self.repository.get(claimed['user_id'], claimed['_id'])
-            return bool(current and current['operation']['lease_token'] == token and current['operation']['status'] == 'processing')
+            return bool(current and current['operation']['lease_token'] == token
+                        and current['operation']['status'] == 'processing' and current['operation']['lease_until'] > now())
 
         def remaining_time():
             current = self.repository.get(claimed['user_id'], claimed['_id'])
@@ -181,21 +179,25 @@ class IngestionWorker:
             return self.model_usage.run(claimed['user_id'], invoke,
                 configured=getattr(self.extractor, 'configured', True))
 
-        auto_retry_allowed = True
-        try:
-            remaining_time()
+        def parse_original():
+            observe('source_read')
             if not claimed['original_available'] or not self.files.exists(claimed['_id']):
                 raise ValueError('The private original has expired. Reupload the same file to preserve its corrections.')
             original = self.files.read(claimed['_id'])
-            harness = ExtractionHarness(claimed['_id'],
-                lambda data: self.parser(data, '.' + claimed['file_type'], self.settings.max_file_bytes),
+            observe('document_parse')
+            return self.parser(original, '.' + claimed['file_type'], self.settings.max_file_bytes)
+
+        auto_retry_allowed = True
+        try:
+            remaining_time()
+            harness = ExtractionHarness(claimed['_id'], parse_original,
                 call_model, observe, verify_evidence=verify_evidence,
                 checkpointer=LatestStateSaver(self.repository.extraction_states, claimed['_id'], claimed['user_id'], holds_lease),
                 thread_id=f"{claimed['operation']['id']}:{WORKFLOW_VERSION}",
-                rewind_rejected=bool(previous_failure and previous_failure['category'] in REJECTED_OUTPUT),
+                rewind_rejected=bool(stage == 'model_request' and previous_failure and previous_failure['category'] in REJECTED_OUTPUT),
                 allow_partial=True)
             with operation_scope(claimed['operation']['id']):
-                result = harness.run(original)
+                result = harness.run()
             parsed, items, metadata = result['parsed'], result['items'], result['metadata']
             parsed = {**parsed, 'notices': [*parsed.get('notices', []), *result.get('partial_notices', [])]}
             observe('publication')
@@ -237,8 +239,6 @@ class IngestionWorker:
         current = self.repository.get(claimed['user_id'], claimed['_id'])
         if not current or current['operation']['lease_token'] != token or current['operation']['status'] != 'processing' or current['operation']['lease_until'] <= now():
             return False
-        if error and error.get('failure_category') in _RESTART_AFTER:
-            self.repository.extraction_states.discard(claimed['_id'])
         document = deepcopy(current)
         operation = document['operation']
         if not error:
@@ -271,8 +271,6 @@ class IngestionWorker:
             if auto_retry_allowed and should_auto_retry(error) and used < self.settings.extraction_auto_retries:
                 delays = self.settings.extraction_retry_delays
                 operation.update(status='queued', error=None, attempt=0, auto_retries=used + 1,
-                                 auto_retry_limit=self.settings.extraction_auto_retries,
-                                 retry_reason=error.get('failure_category'),
                                  retry_at=now() + delays[min(used, len(delays) - 1)])
             else:
                 operation.update(status='failed', error=error)

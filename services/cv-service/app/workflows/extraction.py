@@ -30,7 +30,6 @@ class ExtractionHarness:
     def __init__(self, cv_id, parse, call_model, observe, *, checkpointer, thread_id, verify_evidence=None, rewind_rejected=False, allow_partial=False):
         self.cv_id, self.parse, self.call_model, self.observe = cv_id, parse, call_model, observe
         self.thread_id, self.rewind_rejected, self.allow_partial = thread_id, rewind_rejected, allow_partial
-        self.original = None
         self.verify_evidence = verify_evidence
         self.repair_attempted = False
         graph = StateGraph(ExtractionState)
@@ -48,8 +47,7 @@ class ExtractionHarness:
         self.graph = graph.compile(checkpointer=checkpointer)
 
     def _parse(self, state):
-        self.observe('document_parse')
-        return {'parsed': self.parse(self.original)}
+        return {'parsed': self.parse()}
 
     def _extract(self, state):
         self.observe('model_request')
@@ -89,8 +87,7 @@ class ExtractionHarness:
         return {'candidate': candidate, 'metadata': metadata, 'repair_attempts': 1,
                 'needs_repair': False, 'feedback': []}
 
-    def run(self, original):
-        self.original = original
+    def run(self):
         config = {'configurable': {'thread_id': self.thread_id}, 'recursion_limit': 8, 'callbacks': []}
         with tracing_context(enabled=False):
             saved = self.graph.get_state(config)
