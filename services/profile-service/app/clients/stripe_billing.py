@@ -1,15 +1,24 @@
+from dataclasses import dataclass
+from threading import Lock
+from time import monotonic
 from urllib.parse import urlsplit
 
-from stripe import RequestsClient, SignatureVerificationError, StripeClient
+from stripe import RequestsClient, SignatureVerificationError, StripeClient, StripeError
 
 from app.core.billing import StripeSettings
-from app.domain.billing import CheckoutAttempt, SubscriptionState
+from app.domain.billing import CheckoutAttempt, PendingWeekCheckout, SubscriptionState, WeekCheckout
+from app.schemas.billing import WeekPrice
 
 ACCOUNT_METADATA = 'elo_account_id'
 PRICE_METADATA = 'elo_premium_price_id'
+PURCHASE_METADATA = 'elo_purchase'
+WEEK_PURCHASE = 'roadmap_weeks'
+WEEK_PRICE_CACHE_SECONDS = 10 * 60
+WEEK_CHECKOUT_EVENTS = {'checkout.session.completed', 'checkout.session.async_payment_succeeded'}
 TERMINAL_SUBSCRIPTIONS = {'canceled', 'incomplete_expired'}
 WEBHOOK_EVENTS = {
     'checkout.session.completed',
+    'checkout.session.async_payment_succeeded',
     'customer.subscription.created',
     'customer.subscription.updated',
     'customer.subscription.deleted',
@@ -18,6 +27,12 @@ WEBHOOK_EVENTS = {
     'invoice.paid',
     'invoice.payment_failed',
 }
+
+
+@dataclass(frozen=True)
+class WebhookTarget:
+    customer: str
+    week_checkout: str | None = None
 
 
 class InvalidWebhook(ValueError):
@@ -43,6 +58,25 @@ class StripeBilling:
     def __init__(self, settings: StripeSettings):
         self.settings = settings
         self.client = StripeClient(settings.secret_key, http_client=RequestsClient(timeout=(3, 6)))
+        self.week_price_lock = Lock()
+        self.cached_week_price: tuple[float, WeekPrice | None] | None = None
+
+    def week_price(self) -> WeekPrice | None:
+        price_id = self.settings.week_price_id
+        if not price_id:
+            return None
+        with self.week_price_lock:
+            if self.cached_week_price and monotonic() - self.cached_week_price[0] < WEEK_PRICE_CACHE_SECONDS:
+                return self.cached_week_price[1]
+            try:
+                price = self.client.v1.prices.retrieve(price_id)
+            except StripeError:
+                return None
+            sellable = (price.id == price_id and price.active and price.type == 'one_time'
+                        and isinstance(price.unit_amount, int) and price.unit_amount > 0 and isinstance(price.currency, str))
+            result = WeekPrice(unit_amount=price.unit_amount, currency=price.currency.lower()) if sellable else None
+            self.cached_week_price = (monotonic(), result)
+            return result
 
     def create_customer(self, account_id: str, email: str) -> str:
         customer = self.client.v1.customers.create(
@@ -63,6 +97,41 @@ class StripeBilling:
             'cancel_url': attempt.return_url + '?checkout=cancelled',
         }, options={'idempotency_key': f'elo-checkout-{attempt.key}'})
         return session.id, hosted_url(session.url, 'checkout.stripe.com')
+
+    def create_week_checkout(self, customer: str, account_id: str, price_id: str, quantity: int,
+                             key: str) -> tuple[PendingWeekCheckout, str]:
+        metadata = {ACCOUNT_METADATA: account_id, PURCHASE_METADATA: WEEK_PURCHASE}
+        session = self.client.v1.checkout.sessions.create({
+            'mode': 'payment',
+            'customer': customer,
+            'allowed_payment_method_types': ['card'],
+            'line_items': [{'price': price_id, 'quantity': quantity}],
+            'metadata': metadata,
+            'payment_intent_data': {'metadata': metadata},
+            'success_url': self.settings.app_origin + '/profile?weeks=complete',
+            'cancel_url': self.settings.app_origin + '/profile/buy-week',
+        }, options={'idempotency_key': f'elo-weeks-{key}'})
+        return PendingWeekCheckout(session.id, price_id, quantity), hosted_url(session.url, 'checkout.stripe.com')
+
+    def week_checkout(self, checkout: PendingWeekCheckout, customer: str, account_id: str) -> WeekCheckout:
+        session = self.client.v1.checkout.sessions.retrieve(
+            checkout.session_id, {'expand': ['line_items', 'payment_intent']}).to_dict()
+        if session.get('status') == 'expired':
+            return WeekCheckout(settled=True)
+        if session.get('status') != 'complete':
+            return WeekCheckout(settled=False)
+        if session.get('payment_status') != 'paid':
+            intent = session.get('payment_intent')
+            processing = isinstance(intent, dict) and intent.get('status') == 'processing'
+            return WeekCheckout(settled=not processing)
+        items = (session.get('line_items') or {}).get('data') or []
+        valid = (session.get('id') == checkout.session_id and session.get('mode') == 'payment'
+                 and session.get('customer') == customer
+                 and (session.get('metadata') or {}).get(ACCOUNT_METADATA) == account_id
+                 and (session.get('metadata') or {}).get(PURCHASE_METADATA) == WEEK_PURCHASE
+                 and len(items) == 1 and (items[0].get('price') or {}).get('id') == checkout.price_id
+                 and items[0].get('quantity') == checkout.quantity)
+        return WeekCheckout(settled=True, quantity=checkout.quantity if valid else 0)
 
     def open_checkout(self, session_id: str) -> str | None:
         session = self.client.v1.checkout.sessions.retrieve(session_id)
@@ -96,7 +165,7 @@ class StripeBilling:
                 state = 'payment_required'
         return state
 
-    def webhook_customer(self, body: bytes, signature: str | None) -> str | None:
+    def webhook_target(self, body: bytes, signature: str | None) -> WebhookTarget | None:
         try:
             event = self.client.construct_event(body, signature, self.settings.webhook_secret).to_dict()
         except (SignatureVerificationError, ValueError, TypeError, AttributeError) as exc:
@@ -110,6 +179,11 @@ class StripeBilling:
         if not isinstance(obj, dict):
             raise InvalidWebhook
         customer = obj.get('customer')
-        if isinstance(customer, str) and customer.startswith('cus_'):
-            return customer
-        return None
+        if not isinstance(customer, str) or not customer.startswith('cus_'):
+            return None
+        if obj.get('object') == 'checkout.session' and obj.get('mode') == 'payment':
+            session = obj.get('id')
+            if event['type'] in WEEK_CHECKOUT_EVENTS and isinstance(session, str) and session.startswith('cs_'):
+                return WebhookTarget(customer, session)
+            return None
+        return WebhookTarget(customer)

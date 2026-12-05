@@ -14,6 +14,7 @@ from app.api.v1.profile import router
 from app.core.auth import auth_settings, current_owner
 from app.api.v1.accounts import router as account_router
 from app.api.v1.billing import router as billing_router
+from app.api.v1.week_tokens import router as week_token_router
 from app.clients.assessment import notify_inputs_changed
 from app.clients.stripe_billing import BillingProviderError, StripeBilling
 from app.core.billing import stripe_settings
@@ -65,6 +66,7 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
     app.include_router(router)
     app.include_router(account_router)
     app.include_router(billing_router)
+    app.include_router(week_token_router)
     app.include_router(capability_router)
     app.include_router(skills_profile_router)
 

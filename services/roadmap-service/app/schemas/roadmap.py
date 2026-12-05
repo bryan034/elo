@@ -432,6 +432,7 @@ class WeekAllowance(Contract):
     used:int
     resets_at:str
     starter_month:bool=Field(description='True in the Singapore month the first weekly outline was made, when only the starter weeks are open.')
+    week_tokens:int=Field(description='Extra weeks bought and not yet used.')
 class LearningPlan(Contract):
     has_roadmap:bool
     roadmap_id:str|None
@@ -715,6 +716,7 @@ class PlannerView(Contract):
     confirmations:dict[str,ConfirmationRecord]
     signals:list[Signal]
     free_week_available:bool=False
+    week_tokens:int=Field(default=0,description='Extra weeks bought and not yet used.')
     outline_generated:bool=Field(default=False,description='Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.')
 
 class SessionChanges(Contract):

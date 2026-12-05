@@ -45,7 +45,7 @@ def preview_sessions(state,now):
     project_assignments(plan)
     return [row for row in session_views(plan,now) if row['task_id'] in shown and candidate['start_date']<=row['date']<candidate['end_exclusive']]
 
-def planner_view(row,source,now,default_zone=None,*,free=False):
+def planner_view(row,source,now,default_zone=None,*,free=False,week_tokens=0):
     state=planner_state(row)
     active=copy.deepcopy(state['active'])
     if active is not None:
@@ -58,7 +58,7 @@ def planner_view(row,source,now,default_zone=None,*,free=False):
         'active':active,'goal_alignment':goal_alignment(active,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
         'outline_candidate':copy.deepcopy(state['outline_candidate']),'outline_active':copy.deepcopy(state['outline_active']),
         'week_candidate':copy.deepcopy(state['week_candidate']),'week_blocks':copy.deepcopy(state['week_blocks']),'month_blocks':copy.deepcopy(state['month_blocks']),
-        'weeks':week_overview(state,config,now),'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'preview_sessions':preview_sessions(state,now),
+        'weeks':week_overview(state,config,now),'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now),
         'task_warnings':schedule_warnings(active,now) if active else [],
         'active_sessions':session_views(active,now) if active else [],'confirmations':state['confirmations'],
         'signals':revision_signals(state,source),'outline_generated':outline_generated(state),

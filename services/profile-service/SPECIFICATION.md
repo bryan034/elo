@@ -36,6 +36,38 @@ checkouts until the user resolves or ends it. Each account keeps its existing
 manual `account_type` grant independently. Ordinary session reads use MongoDB,
 so other Elo services do not call Stripe.
 
+### Extra roadmap weeks
+
+Free accounts can buy 1–24 extra roadmap weeks at once with the optional
+one-time `STRIPE_WEEK_PRICE_ID` Price. Stripe owns the amount; the billing view
+reads the Price once and caches it in the process for ten minutes, and reports
+`week_price` only for an active one-time Price. A Stripe failure hides the price
+without failing the view. Premium accounts get 409, and billing or a missing
+Price gives 503.
+
+`POST /billing/weeks` reuses the account's Stripe Customer and creates a
+`payment` Checkout Session with the week Price, the requested quantity and the
+account UUID in session and payment metadata. Profile stores the session ID,
+price ID, and quantity in `accounts.billing.week_checkouts` before returning the
+link. When 20 checkouts are pending, new checkouts wait until a slot clears.
+
+Signed `checkout.session.completed` and
+`checkout.session.async_payment_succeeded` events for payment sessions, and every
+authenticated read of the billing view, settle pending week checkouts. Profile
+retrieves the session from Stripe and credits only a paid payment session for the
+account's customer and UUID with the original price and quantity. One atomic
+update removes the pending ID and adds the quantity to
+`accounts.week_tokens.balance`, so replays and concurrent reads credit once.
+Expired sessions, and completed sessions that are unpaid with no processing
+payment, are removed without credit. Stripe errors leave the ID pending.
+
+Roadmap spends one week through the internal
+`POST /internal/v1/profile/week-tokens/spend` with the owner's bearer and a
+`key` (1–120 of letters, digits, `:`, `_`, `-`). A key already in
+`week_tokens.receipts` (latest 200) returns the current balance again. Otherwise
+one atomic update decrements a positive balance and records the key; with no
+balance the route returns 409 "No extra weeks are available."
+
 ## Manual capabilities — C07
 
 - The logical `users` authority is the existing `accounts` record. Its server-owned

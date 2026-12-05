@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
-from app.domain.billing import effective_account_type
+from app.domain.billing import effective_account_type, week_token_balance
 from app.core.mail import normalize_email
 from app.core.passwords import hasher, password_matches
 from app.core.security import digest, keyed, now
@@ -254,6 +254,7 @@ class AccountRepository:
         if session.get('credential_hash') != account.get('password_hash'):
             raise HTTPException(401, 'Your password changed. Please sign in again.')
         return {**account, 'account_type': effective_account_type(account, self.billing_livemode),
+                'week_tokens': week_token_balance(account),
                 'expires_at': session['expires_at'].replace(tzinfo=now().tzinfo)}
 
     def logout(self, token):

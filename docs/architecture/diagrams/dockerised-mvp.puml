@@ -24,7 +24,7 @@ node "Docker Compose — elo-profile" {
     node "Next.js frontend\nReact / TypeScript\nPage routes and assets" as Web
   }
   package "backend network — service-to-service HTTP" {
-    node "Profile\n/api/v1/profile\nAccounts, Premium access, background and declarations" as Profile
+    node "Profile\n/api/v1/profile\nAccounts, Premium access, extra weeks, background and declarations" as Profile
     node "CV\n/api/v1/cv\nEvidence, extraction, review and conversations" as CV
     node "Career\n/api/v1/career\nCanonical goal, discovery and public research" as Career
     node "Assessment\n/api/v1/assessments\nEvaluations and roadmap closing plans" as Assessment
@@ -69,6 +69,7 @@ Assessment --> AssessmentDB
 Roadmap --> RoadmapDB
 Assessment --> Career : Goal expectations, interview research and interview-prep suggestions
 Roadmap --> Assessment : Evaluation freshness, internal closing plans and completed task skill points
+Roadmap --> Profile : Session, planning inputs, practice evidence and paid week spends
 Profile --> Assessment : Internal evaluation-inputs-changed notice
 CV --> Assessment : Internal evaluation-inputs-changed notice
 Career --> Assessment : Internal evaluation-inputs-changed notice

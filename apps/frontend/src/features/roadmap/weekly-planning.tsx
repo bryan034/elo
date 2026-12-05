@@ -1,4 +1,5 @@
 "use client";
+import Link from 'next/link';
 import { OutlineEditor } from './outline-editor';
 import { useState } from 'react';
 import type { Outline, Planner, WeeklyObjective } from './types';
@@ -14,12 +15,12 @@ export function PartialOutlineNotice({outline}: {outline?: Outline | null}) {
 }
 const FREE_DETAIL_WEEKS = 2;
 export function detailLocked(planner: Planner, premium: boolean, weekStart: string) {
- return !premium && !planner.free_week_available && !(planner.outline_active?.weeks || []).map(week => week.week_start).sort().slice(0, FREE_DETAIL_WEEKS).includes(weekStart);
+ return !premium && !planner.free_week_available && !(planner.week_tokens ?? 0) && !(planner.outline_active?.weeks || []).map(week => week.week_start).sort().slice(0, FREE_DETAIL_WEEKS).includes(weekStart);
 }
 export function LockedWeek({ weekStart, objective, action = 'Plan this week' }: { weekStart: string; objective?: WeeklyObjective; action?: string }) {
  return <div className="locked-week" role="group" aria-label={`Task breakdown for the week of ${longDate(weekStart)}`}>
   {objective && <p><strong>Week goal:</strong> {objective.objective}</p>}
-  <p className="small">You can generate another week of task details next Singapore calendar month. You can add your own tasks now.</p>
+  <p className="small">You can generate another week of task details next Singapore calendar month. You can add your own tasks now. <Link className="text-link" href="/profile/buy-week">Buy an extra week</Link></p>
   <button type="button" className="btn primary" onClick={() => openPremium('roadmap')}>{action}</button>
  </div>;
 }

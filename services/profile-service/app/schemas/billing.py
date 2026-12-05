@@ -1,7 +1,16 @@
-from pydantic import BaseModel
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from elo_shared.plans import AccountType
 from app.domain.billing import SubscriptionState
+
+MAX_WEEK_QUANTITY = 24
+
+
+class WeekPrice(BaseModel):
+    unit_amount: int
+    currency: str
 
 
 class BillingView(BaseModel):
@@ -9,7 +18,24 @@ class BillingView(BaseModel):
     account_type: AccountType
     subscription_state: SubscriptionState
     can_manage: bool
+    week_tokens: int
+    week_price: WeekPrice | None
 
 
 class BillingRedirect(BaseModel):
     url: str
+
+
+class WeekPurchase(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    quantity: Annotated[int, Field(ge=1, le=MAX_WEEK_QUANTITY, strict=True)]
+
+
+class WeekTokenSpend(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    key: Annotated[str, Field(min_length=1, max_length=120, pattern=r'^[A-Za-z0-9:_-]+$')]
+
+
+class WeekTokenReceipt(BaseModel):
+    spent: Literal[True]
+    week_tokens: int

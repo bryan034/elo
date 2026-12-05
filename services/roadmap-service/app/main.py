@@ -21,6 +21,7 @@ from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals
 from app.planning.routes import register_planner
 from app.planning.state import planner_state,retry_body,roadmap_operation_view,with_periods
+from app.planning.weeks import week_tokens
 from app.planning.state import plan_review, planning_source_changed
 from app.planning.tasks import ensure_tasks,project_assignments,task_readiness
 from app.planning.views import planner_view
@@ -117,7 +118,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             'assessment':row.get('assessment'),'operation':roadmap_operation_view(row),'context':{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},
             'stale':bool(row.get('active') and source.get('input_hash') and row['active']['assessment_hash']!=source['input_hash']),
             'tasks':generation_tasks(row),
-            'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium')}
+            'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium',week_tokens=week_tokens(account))}
 
     @app.get('/api/v1/roadmaps/workspace',response_model=Workspace)
     async def workspace(request:Request,time_zone:str|None=None,account=Depends(authenticated)):

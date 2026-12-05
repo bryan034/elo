@@ -1,13 +1,19 @@
+import logging
 from time import time
 from uuid import uuid4
 
 from fastapi import HTTPException
+from stripe import StripeError
 
 from elo_shared.plans import account_type
-from app.clients.stripe_billing import StripeBilling
-from app.domain.billing import CheckoutAttempt, effective_account_type
+from app.clients.stripe_billing import BillingProviderError, StripeBilling
+from app.domain.billing import (
+    MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, effective_account_type, week_token_balance,
+)
 from app.repositories.billing import BillingRepository
 from app.schemas.billing import BillingView
+
+logger = logging.getLogger(__name__)
 
 CHECKOUT_RETRY_WINDOW = 5 * 60
 
@@ -34,16 +40,59 @@ class BillingService:
         state = self.stripe.subscription_state(customer, account['id'])
         return self.repository.save_subscription(account, state) or self.repository.by_customer(customer, livemode)
 
+    def credit_week_checkout(self, account, checkout: PendingWeekCheckout):
+        outcome = self.stripe.week_checkout(checkout, account['billing']['customer_id'], account['id'])
+        if outcome.settled:
+            self.repository.settle_week_checkout(account['id'], checkout.session_id, outcome.quantity)
+
+    def credit_customer_week_checkout(self, customer: str, session_id: str):
+        account = self.repository.by_customer(customer, self.stripe.settings.livemode)
+        if account:
+            checkout = next((entry for entry in account['billing'].get('week_checkouts', [])
+                             if entry['session_id'] == session_id), None)
+            if checkout:
+                self.credit_week_checkout(account, PendingWeekCheckout(**checkout))
+
+    def reconcile_week_checkouts(self, account):
+        for checkout in account.get('billing', {}).get('week_checkouts', []):
+            try:
+                self.credit_week_checkout(account, PendingWeekCheckout(**checkout))
+            except (StripeError, BillingProviderError) as exc:
+                logger.warning('Extra week checkout reconcile failed (%s).', type(exc).__name__)
+
     def status(self, owner: str) -> BillingView:
         account = self.account(owner)
         billing = account.get('billing', {})
         if billing:
+            self.reconcile_week_checkouts(account)
             account = self.sync(billing['customer_id'])
             if account is None:
                 raise HTTPException(401, 'Your account is unavailable. Sign in again.')
             billing = account['billing']
         return BillingView(enabled=True, account_type=effective_account_type(account, self.stripe.settings.livemode),
-                           subscription_state=billing.get('subscription_state', 'none'), can_manage=bool(billing))
+                           subscription_state=billing.get('subscription_state', 'none'), can_manage=bool(billing),
+                           week_tokens=week_token_balance(account), week_price=self.stripe.week_price())
+
+    def buy_weeks(self, owner: str, quantity: int) -> str:
+        price_id = self.stripe.settings.week_price_id
+        if not price_id or self.stripe.week_price() is None:
+            raise HTTPException(503, 'Extra roadmap weeks are unavailable right now.')
+        for _ in range(3):
+            account = self.account(owner)
+            if effective_account_type(account, self.stripe.settings.livemode) == 'premium':
+                raise HTTPException(409, 'Premium already includes every roadmap week.')
+            billing = account.get('billing')
+            if not billing:
+                customer = self.stripe.create_customer(account['id'], account['email'])
+                self.repository.link_customer(account['id'], customer, self.stripe.settings.livemode)
+                continue
+            if len(billing.get('week_checkouts', [])) >= MAX_PENDING_WEEK_CHECKOUTS:
+                raise HTTPException(503, 'Too many extra week checkouts are pending. Complete an existing checkout or wait for it to expire.')
+            customer = billing['customer_id']
+            checkout, url = self.stripe.create_week_checkout(customer, account['id'], price_id, quantity, uuid4().hex)
+            if self.repository.add_week_checkout(account['id'], customer, checkout):
+                return url
+        raise HTTPException(503, 'Checkout changed during the request. Try again.')
 
     def checkout(self, owner: str) -> str:
         for _ in range(5):

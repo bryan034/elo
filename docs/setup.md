@@ -183,7 +183,7 @@ no API key or download.
 ## Stripe Premium billing
 
 Use a Stripe sandbox and a separate elo database to try the full flow. Leave
-all four `STRIPE_*` values blank to run elo with billing disabled.
+all `STRIPE_*` values blank to run elo with billing disabled.
 
 If Profile logs `Set all four Stripe billing variables to enable Premium subscriptions`,
 Profile cannot start and the account screens show "elo is temporarily unavailable."
@@ -200,8 +200,9 @@ curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/ap
 Use your configured gateway port in the last command.
 
 1. In Stripe, create an elo Premium product with a positive, fixed recurring
-   Price. Choose the amount, currency and billing interval in Stripe. Enable
-   card payments for Checkout.
+   Price of SGD 7.99 monthly. Enable card payments for Checkout. To sell extra
+   roadmap weeks to Free accounts, also create a product with a one-time Price
+   of SGD 2.49 for one extra roadmap week.
 2. Enable the Stripe customer portal. Allow payment method updates, invoice
    history and cancellation. Keep subscription and quantity changes disabled
    for the single Premium plan. [Configure the Stripe customer portal](https://docs.stripe.com/customer-management/configure-portal)
@@ -210,7 +211,7 @@ Use your configured gateway port in the last command.
 
    ```sh
    stripe listen \
-     --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.paused,customer.subscription.resumed,invoice.paid,invoice.payment_failed \
+     --events checkout.session.completed,checkout.session.async_payment_succeeded,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.paused,customer.subscription.resumed,invoice.paid,invoice.payment_failed \
      --forward-to http://127.0.0.1:8080/api/v1/profile/billing/webhook
    ```
 
@@ -222,24 +223,28 @@ Use your configured gateway port in the last command.
    | `STRIPE_WEBHOOK_SECRET` | Signing secret printed by `stripe listen`. |
    | `STRIPE_PREMIUM_PRICE_ID` | Recurring Price ID beginning with `price_`. |
    | `STRIPE_APP_ORIGIN` | The exact browser origin, such as `http://127.0.0.1:8080`. Use the configured gateway port. |
+   | `STRIPE_WEEK_PRICE_ID` | Optional. One-time Price ID for an extra roadmap week. Leave blank to disable week purchases. |
 
-5. Build and recreate Profile and the frontend. Reload the gateway to apply its
-   new billing routes. With the rest of the stack running, use your usual Compose
-   command. For the development override use:
+5. Build and recreate Profile, Roadmap, and the frontend. Restart the gateway to
+   load the billing routes. For the development override, run the commands below.
 
    ```sh
    source infrastructure/docker/dev-shell.sh
-   dc up -d --build profile-service frontend
+   dc up -d --build profile-service roadmap-service frontend
    dc restart gateway
    ```
 
 6. Sign in to a Free account and open **My profile**, then **Plan and billing**.
-   Complete Stripe Checkout with test card `4242 4242 4242 4242`, any future
-   expiration date and any three-digit CVC. Confirm that the plan shows
-   **Premium**. Open **Manage billing**, cancel the subscription and verify that
+   Select **Buy a week** and check the price and quantity in Stripe Checkout.
+   Complete payment with test card `4242 4242 4242 4242`, any future expiration
+   date, and any three-digit CVC. Confirm that **Plan usage** shows the bought
+   weeks. Generate an eligible roadmap week after using the Free allowance and
+   check that the balance drops by one.
+7. Use the same test card to subscribe to **Premium** and confirm that the plan
+   changes. Open **Manage billing**, cancel the subscription, and verify that
    Free access returns when cancellation takes effect. [Stripe test payment methods](https://docs.stripe.com/testing)
 
-For production, use the live API key, live recurring Price and public HTTPS
+For production, use the live API key, live Prices and public HTTPS
 origin. In Stripe Workbench create a snapshot webhook for events from your
 account. Subscribe to the same events as the CLI command and use the public
 `/api/v1/profile/billing/webhook` endpoint. Set `STRIPE_WEBHOOK_SECRET` to that

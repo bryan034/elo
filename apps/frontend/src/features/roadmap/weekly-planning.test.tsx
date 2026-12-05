@@ -104,6 +104,7 @@ it('shows the later week goal and offers Premium instead of generating it',async
  const locked=await screen.findByRole('group',{name:/Task breakdown for the week of/});
  expect(locked).toHaveTextContent('Week goal: Ship the service');
  expect(locked).toHaveTextContent('next Singapore calendar month');
+ expect(within(locked).getByRole('link',{name:'Buy an extra week'})).toHaveAttribute('href','/profile/buy-week');
  fireEvent.click(within(locked).getByRole('button',{name:'Plan next week'}));
  window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
  expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'roadmap'});
@@ -112,6 +113,12 @@ it('shows the later week goal and offers Premium instead of generating it',async
 it('lets Free accounts request a later week with a monthly allowance',async()=>{
  const state=thirdWeek();
  serve({...state,planner:{...state.planner,free_week_available:true}});render(<RoadmapPlanner/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
+});
+it('lets Free accounts request a later week with a bought extra week',async()=>{
+ const state=thirdWeek();
+ serve({...state,planner:{...state.planner,week_tokens:1}});render(<RoadmapPlanner/>);
  fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
 });

@@ -5,9 +5,10 @@ from starlette.concurrency import run_in_threadpool
 
 from app.clients.stripe_billing import InvalidWebhook
 from app.core.auth import current_account, current_owner
+from app.domain.billing import week_token_balance
 from app.domain.subscriptions import BillingService
 from app.schemas.accounts import Done
-from app.schemas.billing import BillingRedirect, BillingView
+from app.schemas.billing import BillingRedirect, BillingView, WeekPurchase
 
 router = APIRouter(prefix='/api/v1/profile/billing', tags=['Premium billing'])
 MAX_WEBHOOK_BYTES = 256 * 1024
@@ -29,7 +30,8 @@ def enabled_billing(request: Request) -> BillingService:
 def billing_status(request: Request, account: Annotated[dict, Depends(current_account)]):
     billing = request.app.state.billing
     if billing is None:
-        return BillingView(enabled=False, account_type=account['account_type'], subscription_state='none', can_manage=False)
+        return BillingView(enabled=False, account_type=account['account_type'], subscription_state='none', can_manage=False,
+                           week_tokens=week_token_balance(account), week_price=None)
     return billing.status(account['owner'])
 
 
@@ -37,6 +39,15 @@ def billing_status(request: Request, account: Annotated[dict, Depends(current_ac
 def billing_checkout(owner: Annotated[str, Depends(current_owner)],
                      billing: Annotated[BillingService, Depends(enabled_billing)]):
     return BillingRedirect(url=billing.checkout(owner))
+
+
+@router.post('/weeks', response_model=BillingRedirect, responses={
+    **REDIRECT_RESPONSES, 409: {'description': 'Premium accounts already include every roadmap week.'},
+    503: {'description': 'Stripe billing, the extra week price or account storage is unavailable.'},
+})
+def billing_weeks(purchase: WeekPurchase, owner: Annotated[str, Depends(current_owner)],
+                  billing: Annotated[BillingService, Depends(enabled_billing)]):
+    return BillingRedirect(url=billing.buy_weeks(owner, purchase.quantity))
 
 
 @router.post('/portal', response_model=BillingRedirect, responses=REDIRECT_RESPONSES)
@@ -58,9 +69,11 @@ async def stripe_webhook(request: Request, billing: Annotated[BillingService, De
             raise HTTPException(413, 'Stripe webhook exceeds 256 KiB.')
         body.extend(chunk)
     try:
-        customer = billing.stripe.webhook_customer(bytes(body), signature)
+        target = billing.stripe.webhook_target(bytes(body), signature)
     except InvalidWebhook as exc:
         raise HTTPException(400, 'Invalid Stripe signature or webhook event.') from exc
-    if customer:
-        await run_in_threadpool(billing.sync, customer)
+    if target and target.week_checkout:
+        await run_in_threadpool(billing.credit_customer_week_checkout, target.customer, target.week_checkout)
+    elif target:
+        await run_in_threadpool(billing.sync, target.customer)
     return Done(ok=True)

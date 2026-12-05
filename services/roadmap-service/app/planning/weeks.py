@@ -63,12 +63,24 @@ def week_allowance(account, state, now):
     year, number = map(int, month.split('-'))
     following = f'{year + number // 12}-{number % 12 + 1:02d}'
     return {'monthly_limit': 1, 'used': int(state.get('extra_week_month', '') >= month),
-            'resets_at': singapore_month_start(following).isoformat(), 'starter_month': first_outline_month(state, month) >= month}
+            'resets_at': singapore_month_start(following).isoformat(), 'starter_month': first_outline_month(state, month) >= month,
+            'week_tokens': week_tokens(account)}
+
+
+WEEK_ALLOWANCE_USED = 'Your next Free week of task details is available next Singapore calendar month, or buy an extra week.'
+
+
+def week_tokens(account):
+    return max(0, int(account.get('week_tokens') or 0))
+
+
+def limited_week(account, outline, week):
+    return account_type(account) != 'premium' and week.isoformat() not in starter_weeks(outline)
 
 
 def check_week_allowance(account, state, outline, week, now):
-    if account_type(account) != 'premium' and week.isoformat() not in starter_weeks(outline) and not free_week_available(state, now):
-        raise Problem('Your next Free week of task details is available next Singapore calendar month.', 429, 'roadmap_monthly_allowance')
+    if limited_week(account, outline, week) and not free_week_available(state, now) and not week_tokens(account):
+        raise Problem(WEEK_ALLOWANCE_USED, 429, 'roadmap_monthly_allowance')
 
 
 def week_interval(week_start,config,now):
@@ -526,7 +538,10 @@ def register_week_routes(app,context,mutate,worker):
         responses={429:{'model':ErrorView,'description':'The free calendar-month week allowance is unavailable.'}})
     async def generate(body:GenerateWeek,request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
-        repeated=any(r['id']==str(body.mutation_id) for r in row['receipts']) or (row.get('pending') or {}).get('id')==str(body.mutation_id)
+        key=str(body.mutation_id)
+        failed=row.get('last_operation') or {}
+        retry=failed.get('id')==key and failed.get('kind')=='week_generate' and failed.get('status')=='failed'
+        repeated=retry or any(r['id']==key for r in row['receipts']) or (row.get('pending') or {}).get('id')==key
         if not repeated:
             outline=state.get('outline_active');source=await context(account,plan=outline)
             check_basis(state,source,outline)
