@@ -25,27 +25,24 @@ const active = (plan: PlannedRoadmap, week: FirstWeek | null, operation: Operati
 
 beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); window.localStorage.clear(); });
 
-it('keeps generating across both operations and opens week 1 only when the week agent has planned it', async () => {
+it('keeps generating across both operations and opens the roadmap after the first week publishes', async () => {
+ const outlineRunning = workspace({ operation: { id: 'outline', status: 'running', stage: 'writing', kind: 'outline_generate' },
+  tasks: [{ id: 'outline', label: 'Plan each week at a high level', status: 'running' }] });
+ const queued = { ...active(unplanned(), firstWeek('queued'), null, 1), tasks: [
+  { id: 'first_week', label: 'Build your first week’s tasks', status: 'pending' },
+ ] } satisfies Workspace;
+ const scheduling = { ...active(unplanned(), firstWeek('running'), { id: 'week', status: 'running', stage: 'scheduling', kind: 'week_generate' }, 2),
+  tasks: [{ id: 'first_week', label: 'Build your first week’s tasks', status: 'running', detail: 'Scheduling week 1' }] } satisfies Workspace;
+ const done = active(roadmap(), firstWeek('planned'), { id: 'week', status: 'succeeded', stage: 'complete' }, 3);
  let phase = 0;
- const outlineRunning = workspace({ version: 0, operation: { id: 'outline', status: 'running', stage: 'writing' } });
- const outlineDone = active(unplanned(), firstWeek('queued'), { id: 'outline', status: 'succeeded', stage: 'complete' }, 1);
- const weekDone = active(roadmap(), firstWeek('planned'), { id: 'week', status: 'succeeded', stage: 'complete' }, 3);
  api.mockImplementation(async (path: string) => {
-  if (path.startsWith('/workspace')) return [outlineRunning, outlineDone, outlineDone, weekDone][phase];
-  if (path === '/progress') {
-   phase += 1;
-   if (phase === 1) return { version: 1, operation: outlineDone.operation };
-   if (phase === 2) return { version: 2, operation: { id: 'week', status: 'running', stage: 'scheduling' } };
-   return { version: 3, operation: weekDone.operation };
-  }
-  return outlineRunning;
+  if (path === '/progress') phase = Math.min(phase + 1, 3);
+  return [outlineRunning, queued, scheduling, done][phase];
  });
  render(<RoadmapPlanner />);
- expect(await screen.findByRole('progressbar', { name: 'Planning each week at a high level' })).toBeVisible();
- await waitFor(() => expect(screen.getByText('Building your first week’s tasks', { selector: 'li' })).toHaveAttribute('aria-current', 'step'), generating);
- expect(screen.getByRole('progressbar', { name: 'Waiting to start week 1' })).toBeVisible();
- expect(screen.queryByRole('navigation', { name: 'Roadmap views' })).toBeNull();
- expect(await screen.findByRole('progressbar', { name: 'Scheduling week 1' }, generating)).toBeVisible();
+ expect(await screen.findByText('Plan each week at a high level')).toBeVisible();
+ expect(await screen.findByText('Build your first week’s tasks', { exact: false, selector: '.task-text' }, generating)).toHaveTextContent('not started');
+ expect(await screen.findByText('Scheduling week 1', {}, generating)).toBeVisible();
  expect(screen.queryByRole('navigation', { name: 'Roadmap views' })).toBeNull();
  expect(await screen.findByRole('navigation', { name: 'Roadmap views' }, generating)).toBeVisible();
  expect(screen.queryByRole('region', { name: 'Generating your roadmap' })).toBeNull();
@@ -53,22 +50,39 @@ it('keeps generating across both operations and opens week 1 only when the week 
  expect(screen.queryByRole('alertdialog')).toBeNull();
 }, 20000);
 
-it('keeps polling with a back-off when one progress request fails', async () => {
+it('keeps polling with a back-off when a progress read fails', async () => {
  let reads = 0;
- const running = workspace({ version: 0, operation: { id: 'outline', status: 'running', stage: 'checking' } });
+ const running = workspace({ operation: { id: 'outline', status: 'running', stage: 'checking', kind: 'outline_generate' },
+  tasks: [{ id: 'check', label: 'Check your evaluation', status: 'running' }] });
  const done = active(roadmap(), firstWeek('planned'), { id: 'week', status: 'succeeded', stage: 'complete' }, 2);
  api.mockImplementation(async (path: string) => {
-  if (path.startsWith('/workspace')) return reads > 1 ? done : running;
-  if (path === '/progress') { reads += 1; if (reads === 1) throw new Error('Connection lost.'); return { version: 2, operation: done.operation }; }
-  return running;
+  if (path === '/progress') {
+   reads += 1;
+   if (reads === 1) throw new Error('Connection lost.');
+  }
+  return reads > 1 ? done : running;
  });
  render(<RoadmapPlanner />);
- expect(await screen.findByRole('progressbar', { name: 'Checking your evaluation' })).toBeVisible();
+ expect(await screen.findByText('Check your evaluation')).toBeVisible();
  await waitFor(() => expect(reads).toBe(1), generating);
  expect(screen.queryByRole('alert')).toBeNull();
  expect(await screen.findByRole('navigation', { name: 'Roadmap views' }, { timeout: 8000 })).toBeVisible();
  expect(reads).toBe(2);
 }, 20000);
+
+it('retries only the first-week task after the outline is saved', async () => {
+ const failed = { ...active(unplanned(), firstWeek('failed')), tasks: [
+  { id: 'outline', label: 'Plan each week at a high level', status: 'done' },
+  { id: 'first_week', label: 'Build your first week’s tasks', status: 'failed' },
+ ] } satisfies Workspace;
+ api.mockResolvedValue(failed);
+ render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Retry 1 failed task' }));
+ await waitFor(() => expect(api.mock.calls.find(call => call[0] === '/planner/weeks/generate')?.[2]).toMatchObject({
+  week_start: '2030-01-07', retry_first_week: true,
+ }));
+ expect(api.mock.calls.some(call => call[0] === '/planner/outlines/generate')).toBe(false);
+});
 
 it('opens the roadmap with a dismissible notice and a Plan week 1 brief when the first week failed', async () => {
  const plan = unplanned();
