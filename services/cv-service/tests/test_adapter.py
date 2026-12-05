@@ -2,7 +2,8 @@ import json
 import httpx
 import pytest
 from app.clients.extractor import Extractor
-from app.clients.conversation import ConversationRouter
+from elo_shared.persona import PIP_VOICE
+from app.clients.conversation import NEUTRAL_QUESTIONS, ConversationRouter
 from app.clients.interpretation import Interpreter
 
 
@@ -230,6 +231,22 @@ def test_json_object_requests_name_json_in_the_system_prompt(monkeypatch, call):
     assert len(captured) == 1
     assert captured[0]['response_format'] == {'type': 'json_object'}
     assert 'json' in captured[0]['messages'][0]['content'].lower()
+
+
+
+@pytest.mark.parametrize('call', ['route', 'skills_intake', 'skills_question', 'cv_review_question',
+                                  'cv_interview_interpret', 'cv_interview_plan'])
+def test_cv_chats_speak_in_pips_voice_with_neutral_questions(monkeypatch, call):
+    configure(monkeypatch)
+    captured = []
+    def transport(request):
+        captured.append(json.loads(request.content))
+        return httpx.Response(503, json={'error': {'message': 'synthetic outage'}})
+    original = httpx.Client
+    monkeypatch.setattr('app.clients.conversation.Client', lambda **kwargs: original(transport=httpx.MockTransport(transport), **kwargs))
+    with pytest.raises(ValueError):
+        JSON_OBJECT_CALLS[call]()
+    assert captured[0]['messages'][0]['content'].startswith(PIP_VOICE + NEUTRAL_QUESTIONS)
 
 
 STRICT_KEYWORDS = frozenset({'$ref', 'additionalProperties', 'anyOf', 'description', 'enum', 'items', 'maxItems',
