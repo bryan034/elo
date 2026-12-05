@@ -530,6 +530,10 @@ def register_week_routes(app,context,mutate,worker):
         if not repeated:
             outline=state.get('outline_active');source=await context(account,plan=outline)
             check_basis(state,source,outline)
+            first=state.get('first_week') or {}
+            if body.retry_first_week and (body.revision or body.feedback or first.get('status')!='failed'
+                    or first.get('week_start')!=body.week_start.isoformat() or first.get('outline_id')!=outline['id']):
+                raise Problem('There is no failed first week to retry for this outline.',409,'week_not_found')
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
             week_interval(body.week_start,config,now)
             check_week_allowance(account,state,outline,body.week_start,now)

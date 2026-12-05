@@ -54,13 +54,13 @@ Each extraction, repair and semantic verification call takes a per-account concu
 
 Each graph state change is saved before the next step starts, in the private `cv_extraction_states` collection, with one record per CV. A new save replaces the previous one, and the finished state stays until a later run replaces it or the CV is deleted. The record holds the parsed text, model candidate, repair feedback and validated items, but never the original file or exception text. Approval sets from semantic checks are not saved.
 
-An interrupted worker, expired lease or retried failure continues from the first unfinished step, so finished steps are not repeated or paid for again. A run that finished but was not published returns its saved result without a model call. Saved state only applies to the same operation and workflow version, so a reupload or new workflow version starts again and replaces it. If output is still rejected after repair, eligible partial results are retained or the run ends with an explicit recovery path rather than restarting the full extraction automatically. If processing fails unexpectedly or interruptions reach the attempt limit, the state is marked discarded and the next retry starts from the document. Workers only save while they hold the lease. Deleting a CV erases its state, including a save that lands after deletion. Saved state outlives the 24-hour original retention, and resuming still requires the original file to be available.
+An interrupted worker, expired lease or retried failure continues from the first unfinished step, so finished steps are not repeated or paid for again. A run that finished but was not published returns its saved result without a model call. Saved state only applies to the same operation and workflow version, so a reupload or new workflow version starts again and replaces it. If output is still rejected after repair, eligible partial results are retained or the run ends with an explicit recovery path rather than restarting the full extraction automatically. Unexpected failures and exhausted worker attempts preserve the last saved checkpoint for explicit retry. A rejected candidate after repair requires a fresh extraction from the saved parsed text. A retry only reads the original when no usable parse checkpoint exists. Workers only save while they hold the lease. Deleting a CV erases its state, including a save that lands after deletion. Saved state outlives the 24-hour original retention, and explicit retry still requires the private original to be available.
 
 There is no state streaming or external tracing; LangSmith tracing and inherited callbacks are disabled during invocation. Successful metadata adds `workflow_version=cv-extraction-6`, `response_mode` and `repair_attempts` (0 or 1). Terminal errors add `repair_attempted`, indicating the repair branch was entered even if local budget/time checks prevented a provider call; older records without these fields return null. The graph never writes another service or starts an assessment/roadmap.
 
 ### Automatic retries
 
-A transient failure may return to the queue twice automatically, after 20 and then 40 seconds. While it waits, the status is `queued`, `processing_progress.message` explains the delay and workers skip it until `operation.retry_at`. During a retry, the normal stage message identifies the retry. Each run resumes from saved graph state and all calls count against the daily budget. Extraction, repair and semantic verification share a durable six-attempt operation budget, including attempts whose response was lost. It survives worker interruptions and automatic retries; an explicit retry starts a new allowance. This limits call count, not provider token usage. A reservation is charged before dispatch, so an interrupted attempt may count even when no response was received.
+A transient failure may return to the queue twice automatically, after 20 and then 40 seconds. Workers skip the queued operation until `operation.retry_at`. The checklist keeps the active task running during the delay. Each run resumes from saved graph state and all calls count against the daily budget. Extraction, repair and semantic verification share a durable six-attempt operation budget, including attempts whose response was lost. It survives worker interruptions and automatic retries; an explicit retry starts a new allowance. This limits call count, not provider token usage. A reservation is charged before dispatch, so an interrupted attempt may count even when no response was received.
 
 Retried automatically: timeouts, connection errors, HTTP 429, provider 5xx responses and busy model slots. Rejected output after its one repair, invalid or incomplete responses and oversized responses stop with an explicit recovery path rather than restarting an extraction/repair cycle. Also not retried automatically: authentication, permission, schema or other HTTP 4xx rejections, missing configuration, reached daily budgets, unreadable documents, unexpected errors, changed source identities and history capacity.
 
@@ -344,14 +344,14 @@ the authenticated, explicit selection API or automatically regenerate analysis.
 
 ### Upload processing progress
 
-Saved CV detail/list/operation responses include additive `processing_progress`
-(stage, percent, message). The worker saves allowlisted stage milestones under its
-current lease with CAS retries, without advancing evidence versions. Percent is a
-stage estimate (0 queued, 10 source read, 25 parsing, 45 extraction, 75 validation,
-85 optional repair, 95 publication, 100 ready), not time or token completion.
-Repair revalidation does not decrease progress within an attempt; explicit retries
-start a new attempt. Failed operations retain their last milestone and a paused
-message. Public messages are fixed application text, never provider reasoning.
+Saved CV detail, list and operation responses include `tasks`, an ordered
+checklist for reading the saved file, identifying experience and skills, checking
+facts against the CV, and saving the review. Each task has a status of pending,
+running, done or failed. The worker saves its current step under the lease with
+CAS retries, without advancing evidence versions. During repair, extraction
+shows “Refining the response…” until evidence checks resume. A failure marks the
+active task and preserves completed steps. Publication becomes done when the
+result is saved.
 
 ### Interview topic completion
 

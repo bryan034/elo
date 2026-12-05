@@ -154,15 +154,15 @@ def test_the_harness_keeps_a_partial_extraction_only_when_allowed():
         def model(blocks, candidate, feedback):
             calls.append(feedback)
             return {'items': [education(), project(), skill()]}, {'provider': 'synthetic', 'model': 'fixture', 'prompt_version': '1', 'schema_version': '1'}
-        harness = ExtractionHarness('synthetic-cv', lambda _: {'blocks': BLOCKS}, model, lambda _: None, checkpointer=saver(),
+        harness = ExtractionHarness('synthetic-cv', lambda: {'blocks': BLOCKS}, model, lambda _: None, checkpointer=saver(),
                                     thread_id='operation:1', verify_evidence=lambda _, refs: frozenset(), allow_partial=allow)
         return harness, calls
     strict, calls = build(False)
     with pytest.raises(EvidenceValidationError):
-        strict.run(b'synthetic')
+        strict.run()
     assert len(calls) == 2
     lenient, calls = build(True)
-    result = lenient.run(b'synthetic')
+    result = lenient.run()
     assert len(calls) == 2 and len(result['items']) == 3
     assert [i['kind'] for i in result['items'] if i.get('validation_issue')] == ['project']
     assert result['partial_notices']

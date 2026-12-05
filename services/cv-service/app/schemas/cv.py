@@ -397,10 +397,12 @@ class ExtractionMetadata(BaseModel):
     repair_attempts: int | None = Field(default=None, ge=0, le=1)
 
 
-class ProcessingProgress(BaseModel):
-    stage: Literal['queued', 'source_read', 'document_parse', 'model_request', 'extraction_validation', 'model_repair', 'publication', 'ready']
-    percent: int = Field(ge=0, le=100)
-    message: str
+class ProgressTask(BaseModel):
+    id: str
+    label: str
+    status: Literal['pending', 'running', 'done', 'failed']
+    detail: str | None = None
+    subtasks: list['ProgressTask'] = Field(default_factory=list)
 
 
 class ReviewProgress(BaseModel):
@@ -411,7 +413,7 @@ class ReviewProgress(BaseModel):
 class CvSummary(BaseModel):
     # Topics covered so far in the guided review; null until a review has started.
     review_progress: ReviewProgress | None = None
-    processing_progress: ProcessingProgress | None = None
+    tasks: list[ProgressTask] = Field(default_factory=list)
     profile_reviewed_effective_version: int | None = None
     id: str
     file_name: str

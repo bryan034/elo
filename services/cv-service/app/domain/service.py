@@ -4,7 +4,7 @@ import hashlib
 from uuid import NAMESPACE_URL, uuid4, uuid5
 from bson import BSON
 from app.domain.capabilities import digest, effective_items, effective_fingerprint, skills_for, skill_id, normalized_name
-from app.domain.extraction_retry import retrying_message, waiting_message
+from app.domain.extraction_retry import REJECTED_OUTPUT
 from app.domain.errors import Conflict, CvError, Missing, PremiumRequired
 from app.schemas.cv import validate_item_dates
 from app.domain.attachments import source_fingerprint
@@ -41,34 +41,42 @@ def bump(document, visible=True, *, operational=False):
         raise CvError(CAPACITY_MESSAGE, 409)
 
 
-PROCESSING_STAGES = {
-    'queued': (0, 'Upload saved. Waiting to start.'),
-    'source_read': (10, 'Reading your saved file.'),
-    'document_parse': (25, 'Reading the document text.'),
-    'model_request': (45, 'Identifying your experience and skills.'),
-    'extraction_validation': (75, 'Checking extracted facts and source evidence.'),
-    'model_repair': (85, 'Refining details that need another check.'),
-    'publication': (95, 'Saving your CV review.'),
-    'ready': (100, 'Your CV is ready for review.'),
+PROCESSING_TASKS = (
+    ('read_file', 'Read your saved file'),
+    ('extract', 'Identify your experience and skills'),
+    ('check', 'Check facts against your CV'),
+    ('save', 'Save your CV review'),
+)
+_TASK_BY_STAGE = {
+    'source_read': 0, 'document_parse': 0, 'model_request': 1,
+    'model_repair': 1, 'extraction_validation': 2, 'publication': 3,
 }
 
 
-def processing_progress(operation):
+def processing_tasks(operation):
     status = operation['status']
-    stage = status if status in {'queued', 'ready'} else operation.get('stage', 'source_read')
-    percent, message = PROCESSING_STAGES.get(stage, PROCESSING_STAGES['source_read'])
-    if status == 'queued' and operation.get('retry_at'):
-        message = waiting_message(operation)
-    elif status == 'processing' and operation.get('auto_retries'):
-        message = retrying_message(operation, message)
-    return {'stage': stage, 'percent': percent,
-            'message': 'Processing paused. Retry to continue.' if status == 'failed' else message}
+    stage = operation.get('stage')
+    if status == 'failed':
+        failure_stage = (operation.get('error') or {}).get('failure_stage')
+        stage = stage or (failure_stage if failure_stage in _TASK_BY_STAGE else 'source_read')
+    active = len(PROCESSING_TASKS) if status == 'ready' else _TASK_BY_STAGE.get(stage, -1)
+    active_status = 'pending'
+    if status == 'failed':
+        active_status = 'failed'
+    elif status == 'processing' or operation.get('retry_at') is not None:
+        active_status = 'running'
+    return [
+        {'id': identifier, 'label': label,
+         'status': 'done' if index < active else active_status if index == active else 'pending',
+         'detail': 'Refining the response…' if index == active and stage == 'model_repair' and active_status == 'running' else None}
+        for index, (identifier, label) in enumerate(PROCESSING_TASKS)
+    ]
 
 
 def summary(document):
     operation = document['operation']
     return {'id': document['_id'], 'file_name': document['file_name'], 'display_name': document.get('display_name'), 'file_type': document['file_type'],
-        'processing_progress': processing_progress(operation),
+        'tasks': processing_tasks(operation),
         'status': operation['status'], 'operation_id': operation['id'], 'version': document['version'],
         'extraction_version': document['extraction_version'], 'effective_version': document['effective_version'],
         'profile_version': document['profile_version'],
@@ -331,6 +339,8 @@ class CvService:
             raise CvError('The private original has expired. Reupload the same file to this CV to preserve its corrections.', 409)
         document = deepcopy(previous)
         document['operation'].update(status='queued', attempt=0, lease_until=0, lease_token=None, error=None, auto_retries=0)
+        if (previous['operation'].get('error') or {}).get('failure_category') in REJECTED_OUTPUT:
+            document['operation']['stage'] = 'model_request'
         document['operation'].pop('retry_at', None)
         document['operation'].pop('retry_reason', None)
         document['operation'].pop('model_call_attempts', None)

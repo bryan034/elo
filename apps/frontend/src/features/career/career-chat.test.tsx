@@ -3,6 +3,7 @@ import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {CareerChat} from './career-chat';
 import {CareerSessionProvider,useCareerSession} from './career-session';
+import type {ProgressTask} from '@/components/ui/processing-card';
 import {ApiError} from '@/lib/api/profile';
 import {careerApi,refreshWorkspace,importExplorationCV,type CareerWorkspace,type GoalDraft,type OpportunityView} from '@/lib/api/career';
 const push=vi.fn(),replace=vi.fn(),search=new URLSearchParams();
@@ -11,7 +12,13 @@ vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synt
 vi.mock('@/lib/api/career',async importOriginal=>({...await importOriginal<typeof import('@/lib/api/career')>(),careerApi:vi.fn(),importExplorationCV:vi.fn(),refreshWorkspace:vi.fn(async()=>active)}));
 const draft:GoalDraft={_id:'000000000000000000000001',version:1,answers:{},turns:[],interests:[],preferences:[],suggestions:[],next_question:'aspirations',question_text:'What would you like to achieve?',context_complete:false,cv:{mode:'none',filename:null,cv_id:null,version:null,extraction_version:null}};
 const goal={_id:'000000000000000000000081',version:1,target_type:'specific_job' as const,role:'Engineer',field:'Software',company:null,location:'Singapore',seniority_level:'Junior',job_url:null,summary:'Build backend services.',responsibilities:['Build APIs'],non_skill_requirements:[],skills:[{item_id:'python',name:'Python',category:'Technical',priority:'required' as const,origin:'employer' as const,evidence:'Python required.'}],interests:[],preferences:[],readiness:'pending' as const,exploration_draft_id:null,exploration_draft_version:null};
-function initial():CareerWorkspace{return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',current:{selection_version:1,goal:{...goal},dependent_results_need_review:false},research_id:'000000000000000000000091',research_version:1,coverage:[],error:null,retry_after:null,expires_at:null,exploration_id:null};}
+function setupTask(id:string,label:string,status:ProgressTask['status']='running',detail?:string):ProgressTask[]{
+ return [{id,label,status,detail}];
+}
+const extractionTasks=setupTask('read_jd','Read the job description');
+const researchTasks=setupTask('research','Research the role');
+const summaryTasks=setupTask('summary','Prepare your summary');
+function initial():CareerWorkspace{return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',tasks:summaryTasks,current:{selection_version:1,goal:{...goal},dependent_results_need_review:false},research_id:'000000000000000000000091',research_version:1,coverage:[],error:null,retry_after:null,expires_at:null,exploration_id:null};}
 function report():OpportunityView{return {available:true,job_id:'job',career_target_id:goal._id,research_id:'000000000000000000000091',status:'completed',finished:true,error_code:null,categories:{interview_intelligence:{status:'completed',findings:[{finding_id:'f0000000000000001',field:'recruitment_stages',value:'Technical interview and Coding exercise',confidence:'medium',evidence_type:'candidate_reported',source_ids:['s1'],scope:'exact',conflict_group:null,last_verified_at:'2026-01-01T00:00:00Z'}],missing_fields:[],warnings:[],error_code:null,researched_at:null,expires_at:null,searches:1,model_calls:1,latency_ms:1,estimated_cost_usd:null}},sources:[{source_id:'s1',platform:'other',url:'https://example.test/interview',title:'Interview report',published_date:null,reported_date:null,role_match:'unknown',reliability:'anecdotal',report_group:null}]};}
 let research:OpportunityView;
 let active:CareerWorkspace,empty:CareerWorkspace,failChat=false;
@@ -52,15 +59,15 @@ it('shows summary progress and automatically replaces it with the completed answ
  try{
   const api=vi.mocked(careerApi),original=api.getMockImplementation()!;let polls=0;
   api.mockImplementation(async(path,token,options)=>{
-   if(path==='/workspace/summary')return {operation_id:'a'.repeat(32),status:'running',activities:['preparing_summary'],result:null} as never;
+   if(path==='/workspace/summary')return {operation_id:'a'.repeat(32),status:'running',tasks:summaryTasks,activities:['preparing_summary'],result:null} as never;
    if(path.startsWith('/workspace/operations/'))return ++polls===1?
-    {operation_id:'a'.repeat(32),status:'repairing',activities:['preparing_summary'],result:null} as never:
+    {operation_id:'a'.repeat(32),status:'repairing',tasks:setupTask('summary','Prepare your summary','running','Refining the response…'),activities:['preparing_summary'],result:null} as never:
     {operation_id:'a'.repeat(32),status:'succeeded',result:{reply:'Your automatic career summary.'}} as never;
    return original(path,token,options);
   });
   await act(async()=>{view=mount();});
-  expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Preparing your summary');
-  expect(screen.getByRole('progressbar',{name:'Preparing your summary'})).toHaveAttribute('aria-valuenow','88');
+  expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Prepare your summary');
+  expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Prepare your summary, in progress');
   expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Refining the response');
@@ -145,8 +152,8 @@ describe('single career conversation',()=>{
   expect(body).toMatchObject({session_id:active.session_id,expected_version:1});expect(body).not.toHaveProperty('context');expect(body).not.toHaveProperty('text');
  });
  it('shows the processing screen instead of the composer while interview research waits',async()=>{
-  active={...active,phase:'waiting_quota',research_id:null,retry_after:60};mount();
-  await screen.findByText(/Waiting for the research service to resume/);
+  active={...active,phase:'waiting_quota',tasks:researchTasks,research_id:null,retry_after:60};mount();
+  expect(await screen.findByRole('list',{name:'Skills needed tasks'})).not.toHaveTextContent(/Waiting for|Resuming/);
   expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   expect(screen.queryByText(/Let’s look at Engineer/)).toBeNull();
   expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
@@ -238,7 +245,7 @@ describe('single career conversation',()=>{
 it('waits for the quota retry time instead of polling every two seconds',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
-  active={...active,phase:'waiting_quota',research_id:null,retry_after:60};
+  active={...active,phase:'waiting_quota',tasks:researchTasks,research_id:null,retry_after:60};
   await act(async()=>{view=mount();});
   const calls=()=>vi.mocked(careerApi).mock.calls.filter(v=>v[0]==='/workspace').length+vi.mocked(refreshWorkspace).mock.calls.length;
   const initialCalls=calls();expect(initialCalls).toBeGreaterThan(0);
@@ -304,10 +311,10 @@ it('shows Pip thinking inside the pending reply and replaces it with formatted o
 it('shows initial research activity in the chat and replaces it when research is ready',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
-  active={...active,phase:'researching',research_id:null};
+  active={...active,phase:'researching',tasks:researchTasks,research_id:null};
   await act(async()=>{view=mount();});
   const card=screen.getByRole('region',{name:'Skills needed'});
-  expect(card).toHaveTextContent('Researching the role');
+  expect(card).toHaveTextContent('Research the role');
   expect(card).not.toHaveTextContent('OpenRouter');
   expect(screen.getByRole('heading',{name:'Engineer'})).toBeVisible();
   expect(screen.queryByRole('log')).toBeNull();
@@ -334,6 +341,22 @@ it('keeps background research diagnostics out of the UI and offers resume',async
  expect(screen.queryByRole('alert')).toBeNull();
 });
 
+it('offers retry for the failed research category and keeps saved work visible',async()=>{
+ const subtasks:ProgressTask[]=[
+  {id:'interview_intelligence',label:'Interview expectations',status:'done'},
+  {id:'company_intelligence',label:'Company culture',status:'failed'},
+ ];
+ active={...active,phase:'research_failed',tasks:[{...researchTasks[0],status:'failed',subtasks}],research_id:null};
+ const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
+ api.mockImplementation(async(path,token,options)=>path==='/workspace/retry'?{...active,phase:'researching',tasks:researchTasks} as never:original(path,token,options));
+ mount();
+ const retry=await screen.findByRole('button',{name:'Retry 1 failed task'});
+ expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Interview expectations, done');
+ fireEvent.click(retry);
+ await waitFor(()=>expect(api.mock.calls.some(([path])=>path==='/workspace/retry')).toBe(true));
+ expect(screen.queryByRole('button',{name:'Retry 1 failed task'})).toBeNull();
+});
+
 it('shows background input-token limits but not other failure details',async()=>{
  active={...active,phase:'research_failed',research_id:null,error_code:'input_limit',error:'The AI input exceeds 4,000 tokens.'};
  mount();expect(await screen.findByRole('alert')).toHaveTextContent('4,000 tokens');
@@ -344,14 +367,14 @@ it('automatically resumes initial JD extraction after a quota wait without anoth
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation(async(path,token,options)=>{
   if(path.includes('/opportunity-research'))return research as never;
-  if(path==='/workspace/jd')return {operation_id:'a'.repeat(32),status:'waiting_quota',retry_after:3,result:null} as never;
+  if(path==='/workspace/jd')return {operation_id:'a'.repeat(32),status:'waiting_quota',tasks:extractionTasks,retry_after:3,result:null} as never;
   if(path.startsWith('/workspace/operations/'))return {operation_id:'a'.repeat(32),status:'succeeded',retry_after:null,result:active} as never;
   return original(path,token,options);
  });
  try{
   view=render(<CareerSessionProvider><Import/></CareerSessionProvider>);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Import test JD'}));});
-  expect(screen.getByRole('status')).toHaveTextContent('Waiting for the research service to resume');
+  expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Read the job description, in progress');
   expect(screen.queryByRole('button',{name:'Retry'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2999);});
   expect(api.mock.calls.filter(c=>c[0].startsWith('/workspace/operations/'))).toHaveLength(0);
@@ -369,13 +392,13 @@ it('keeps the JD receipt across chat remounts and reconnects to its pending oper
   return <><button onClick={()=>{if(!session.jd)session.chooseJD({text:'Synthetic SQL JD',kind:'text',name:'Pasted description'});setOpened(true);}}>Open extraction</button><button onClick={()=>setOpened(false)}>Leave extraction</button>{opened&&<CareerChat/>}</>;
  }
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
- api.mockImplementation(async(path,token,options)=>path==='/workspace/jd'?{operation_id:'d'.repeat(32),status:'waiting_quota',retry_after:600,result:null} as never:original(path,token,options));
+ api.mockImplementation(async(path,token,options)=>path==='/workspace/jd'?{operation_id:'d'.repeat(32),status:'waiting_quota',tasks:extractionTasks,retry_after:600,result:null} as never:original(path,token,options));
  const view=render(<CareerSessionProvider><Journey/></CareerSessionProvider>);
  fireEvent.click(screen.getByRole('button',{name:'Open extraction'}));
- await screen.findByText(/Waiting for the research service to resume/);
+ await screen.findByText('Read the job description');
  fireEvent.click(screen.getByRole('button',{name:'Leave extraction'}));
  fireEvent.click(screen.getByRole('button',{name:'Open extraction'}));
- await screen.findByText(/Waiting for the research service to resume/);
+ await screen.findByText('Read the job description');
  const calls=api.mock.calls.filter(call=>call[0]==='/workspace/jd');
  expect(calls).toHaveLength(2);
  expect(calls[0][2]?.headers).toEqual(calls[1][2]?.headers);
@@ -462,19 +485,19 @@ it.each([0,1,3])('shows assessed source coverage honestly for %i useful sources'
 });
 
 
-it('shows a progress bar during JD extraction without exposing provider names',async()=>{
+it('shows a checklist during JD extraction without exposing provider names',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation(async(path,token,options)=>{
   if(path.includes('/opportunity-research'))return research as never;
-  if(path==='/workspace/jd')return {operation_id:'b'.repeat(32),status:'running',activities:['identifying_job','extracting_requirements','searching_interviews'],retry_after:null,result:null} as never;
+  if(path==='/workspace/jd')return {operation_id:'b'.repeat(32),status:'running',tasks:extractionTasks,activities:['identifying_job','extracting_requirements','searching_interviews'],retry_after:null,result:null} as never;
   if(path.startsWith('/workspace/operations/'))return {operation_id:'b'.repeat(32),status:'succeeded',retry_after:null,result:active} as never;
   return original(path,token,options);
  });
  try{
   view=render(<CareerSessionProvider><Import/></CareerSessionProvider>);
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'Import test JD'}));});
-  expect(screen.getByRole('progressbar',{name:'Reading the job description'})).toHaveAttribute('aria-valuenow','13');
+  expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Read the job description, in progress');
   expect(screen.getByRole('region',{name:'Skills needed'})).not.toHaveTextContent(/OpenRouter|API/);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
@@ -486,7 +509,7 @@ it('shows a progress bar during JD extraction without exposing provider names',a
 it('publishes no initial JD text until the completed research snapshot arrives, then uses one assistant message',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
-  active={...active,phase:'researching',research_id:null};
+  active={...active,phase:'researching',tasks:researchTasks,research_id:null};
   await act(async()=>{view=mount();});
   expect(screen.queryByRole('log')).toBeNull();
   expect(screen.queryByRole('heading',{name:'Your career goal'})).toBeNull();
@@ -556,7 +579,7 @@ it('waits for the generated overview and sends its exact saved snapshot',async()
   return original(path,token,options);
  });
  mount();await waitFor(()=>expect(api.mock.calls.some(([path])=>path==='/workspace/summary')).toBe(true));
- expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Preparing your summary');
+ expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Prepare your summary');
  expect(screen.queryByText(/Let’s look at Engineer/)).toBeNull();
  expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
  const call=api.mock.calls.find(([path])=>path==='/workspace/summary')!;
@@ -779,7 +802,7 @@ it('shows no composer during initial JD extraction and opens the chat once the g
  api.mockImplementation((path,token,options)=>path==='/workspace/jd'?new Promise(resolve=>{finish=resolve;}):original(path,token,options));
  render(<CareerSessionProvider><Import/></CareerSessionProvider>);
  fireEvent.click(screen.getByRole('button',{name:'Import test JD'}));
- expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Reading the job description');
+ expect(screen.getByRole('list',{name:'Skills needed tasks'})).toBeEmptyDOMElement();
  expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
  expect(api.mock.calls.some(([path])=>path==='/workspace/messages')).toBe(false);
  await act(async()=>finish({...initial()} as never));
@@ -865,7 +888,7 @@ it('retains the summary, earlier replies and failed questions through errors and
 it('recovers interrupted JD progress polling and shows completion without a refresh or another submission',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
-  active={...initial(),phase:'researching',research_id:null};
+  active={...initial(),phase:'researching',tasks:researchTasks,research_id:null};
   const working={...active,activities:['extracting_requirements','checking_sources']};
   vi.mocked(refreshWorkspace).mockRejectedValueOnce(new ApiError('Gateway unavailable',502)).mockResolvedValueOnce(working).mockImplementation(async()=>active);
   await act(async()=>{view=render(<CareerSessionProvider><Import/></CareerSessionProvider>);});
@@ -873,7 +896,7 @@ it('recovers interrupted JD progress polling and shows completion without a refr
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Reconnecting to task updates');
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  expect(screen.getByRole('progressbar',{name:'Researching the role'})).toHaveAttribute('aria-valuenow','63');
+  expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Research the role, in progress');
   expect(screen.queryByText(/Reconnecting to task updates/)).toBeNull();
   active=initial();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});

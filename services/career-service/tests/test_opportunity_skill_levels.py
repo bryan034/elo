@@ -1,6 +1,7 @@
 """The research request also sorts each goal skill into a tier; a missing rating never blocks research."""
 from tests.test_opportunity import DEPTH, every_field, opportunity_flow, refresh, research, saved_levels  # noqa: F401 (fixture)
 from tests.test_workspace import ingest
+from app.schemas.opportunity import CATEGORIES
 
 
 def targets(workspace):
@@ -46,7 +47,7 @@ def test_a_missing_rating_keeps_the_research_and_the_weighted_reference_target(o
     flow = opportunity_flow; flow[3].reply = without_ratings
     assert ingest(flow).status_code == 202
     workspace, result, _ = research(flow)
-    assert result['status'] == 'completed' and len(flow[3].requests) == 1 and saved_levels(flow) == []
+    assert result['status'] == 'completed' and len(flow[3].requests) == len(CATEGORIES) and saved_levels(flow) == []
     assert targets(workspace)['SQL']['basis'] in ('job_description', 'inferred')
 
 
@@ -61,4 +62,4 @@ def test_a_full_refresh_replaces_the_saved_levels(opportunity_flow):
     flow[3].reply = without_ratings
     assert refresh(flow).status_code == 202
     research(flow)
-    assert saved_levels(flow) == [] and len(flow[3].requests) == 3
+    assert saved_levels(flow) == [] and len(flow[3].requests) == 3 * len(CATEGORIES)

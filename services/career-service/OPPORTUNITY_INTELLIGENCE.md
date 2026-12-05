@@ -9,29 +9,28 @@ field and rates the goal's skills. CV upload and personal gap analysis are outsi
 
 ```mermaid
 flowchart LR
-  A[load_context] --> B[research: one request] --> C[summarize] --> D[validate_persist]
+  A[load_context] --> B[research categories] --> C[summarize] --> D[validate_persist]
 ```
 
 1. **Load.** The durable job holds the public opportunity, the requested categories and the goal's
    skill names. Research starts only after the goal is saved. Saving a JD makes no research request.
-2. **Research.** `SourceAPIs.cited_answer` sends one OpenAI Responses API request to
-   `CAREER_RESEARCH_MODEL` with the native `web_search` tool, `max_tool_calls=1` and the remaining 20,000-token research budget.
+2. **Research.** `SourceAPIs.cited_answer` sends one OpenAI Responses API request per category. It uses
+   `CAREER_RESEARCH_MODEL`, the native `web_search` tool and `max_tool_calls=1`.
+   Each category has a 20,000-token budget per explicit attempt.
 3. **Summarize.** Python picks overview references from the saved findings. No model call is made.
    Career chat also formats its overview from this report's saved goal and cited findings.
 4. **Validate and persist.** Python validates the report and saves it as an immutable
    `interview_research` revision, then attaches it to the goal if the goal is still current.
 
-The parsed answer is saved on the job before results are built, so a resumed worker that already has
-an answer builds results from it. The job is also marked before the request is sent. A worker that
-was cut off before saving an answer ends the run as failed instead of sending the request again,
-because it may have been billed. Starting a new run or refresh is the way to ask again.
+The worker records dispatch before sending a request. It saves the parsed answer before it builds the category result. On recovery, it uses a saved answer to finish the category. If dispatch was recorded without an answer, the category fails so an explicit retry can decide whether to ask again. A provider rate limit delays the active category until the provider’s retry time.
+
+Retry keeps the same run and reopens its failed categories. Completed categories, citations and skill ratings stay saved. Once the remaining categories finish, Career prepares and attaches a new report revision.
 
 ## The request
 
 The system message and the parser are in `app/ai/opportunity_contracts.py`. It lists only the
 requested fields and the search topics for the requested categories. The user message holds the
-employer, role, field, location, seniority, employment type, recruitment year and, for a run of all
-five categories, up to 20 goal skill names (required first, then preferred, then the rest), each
+employer, role, field, location, seniority, employment type, recruitment year and, for interview research, up to 20 goal skill names (required first, then preferred, then the rest), each
 followed by up to four of its learning-item names in brackets as hints. It never holds the JD text,
 the job URL, employer wording about a skill, learning reasons, CV data or user text.
 
@@ -109,12 +108,11 @@ skills and keeps the saved tiers and expectations.
 | Result of the request | Category status | `outcome` / `error_code` |
 |---|---|---|
 | Facts for the category | `completed` | `findings_found` |
-| Facts only for other categories | `completed` | `information_not_found` |
 | An answer without any lines | `completed` | `no_relevant_sources` |
 | Text without an accepted fact | `failed` | `validation_failed` / `invalid_output` |
 | Timeout | `failed` | `provider_failed` / `source_timeout` |
 | Any other failure | `failed` | `provider_failed` / `source_unavailable` |
-| OpenAI HTTP 429 rate limit | `failed` | `provider_failed` / `source_rate_limited` |
+| OpenAI HTTP 429 rate limit | `running` | Retries after the provider cooldown |
 | Research budget exhausted | `failed` | `provider_failed` and `research_budget_exhausted` |
 
 A category with earlier findings keeps them and reports `partial`. A global failure ends the run with
@@ -171,13 +169,13 @@ ignored.
 | Setting | Default | Meaning |
 |---|---:|---|
 | `OPPORTUNITY_ENABLED` | true | Enables this research |
-| `OPPORTUNITY_TIMEOUT_SECONDS` | 60 | Deadline of the one request (1–120) |
+| `OPPORTUNITY_TIMEOUT_SECONDS` | 60 | Deadline of each category request (1–120) |
 | `OPPORTUNITY_FRESHNESS_HOURS` | 168 | Freshness of complete categories |
 | `OPPORTUNITY_INCOMPLETE_HOURS` | 1 | Freshness of categories with missing fields or errors |
 | `OPPORTUNITY_RUN_SECONDS` | 300 | Deadline of one worker attempt (60–600) |
 
 It also needs `AI_ENABLED`, MongoDB, an OpenAI key and a
-search model (`gpt-6-luna` by default) with OpenAI's native web search. Each run uses one request from its research budget. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
+search model (`gpt-6-luna` by default) with OpenAI's native web search. A fresh run can make five requests. A retry sends requests only for categories that still need work. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
 `CAREER_RESEARCH_TIMEOUT_SECONDS` and `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` apply
 to other research only.
 

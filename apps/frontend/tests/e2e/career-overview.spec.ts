@@ -1,4 +1,4 @@
-import {careerFixture,test} from './career-fixture';
+import {careerFixture,jdTasks,test} from './career-fixture';
 import {mockEmptyConversation} from '../fixtures/cv-ui';
 import {policy,emptyDeclarations} from '../fixtures/cv';
 import {expect} from '@playwright/test';
@@ -32,7 +32,7 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
   if(path.endsWith('/context/assessment'))return route.fulfill({json:careerFixture(route.request().url(),{status:'no_cv',cv_uploaded:false,skills_evaluated:false})});
   if(path.endsWith('/workspace/jd')){extractions++;currentRole='Data Engineer';return route.fulfill({json:careerFixture(route.request().url(),state())});}
   if(path.endsWith('/workspace/messages')){edits++;return route.fulfill({json:careerFixture(route.request().url(),{reply:edits===1?'Which part would you like to change: your role, skills or location?':'Your goal has been updated.',edit_status:'clarifying'})});}
-  return route.fulfill({json:careerFixture(route.request().url(),state())});
+  return route.fulfill({json:careerFixture(route.request().url(),{...state(),tasks:researching?jdTasks('research'):[]})});
  });
  await page.goto('/career-goal');
  await expect(page.getByRole('heading',{level:1,name:'Backend Software Engineer'})).toBeVisible();
@@ -43,7 +43,8 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await expect(page.getByText('Python',{exact:true})).toBeVisible();
  await page.getByText('Teamwork',{exact:true}).click();
  await expect(page.locator('.ws-sk-more:visible').getByText('This skill hasn’t been compared with your Skills Profile yet.',{exact:true})).toBeVisible();
- await expect(page.getByRole('status').filter({hasText:'Pip keeps working'})).toBeVisible();
+ const checklist=page.getByRole('list',{name:'Skills needed tasks'});
+ await expect(checklist.getByRole('listitem').filter({hasText:'Research the role, in progress'})).toHaveAttribute('aria-current','step');
  await expect(page.locator('.evaluate-banner')).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Job description'})).toHaveCount(0);
  await expect(page.getByRole('complementary',{name:'Your starting point'})).toHaveCount(0);

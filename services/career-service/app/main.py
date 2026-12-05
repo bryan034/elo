@@ -163,7 +163,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
 
     @app.exception_handler(GoalError)
     async def goal_error(request, error):
-        return JSONResponse({'detail':error.message,**({'code':error.code} if isinstance(error,(OperationConflict,CareerScopeError,MonthlyGoalLimit,ResearchLimit)) else {})},error.status)
+        return JSONResponse({'detail':error.message,**getattr(request.state,'operation_failure',{}),**({'code':error.code} if isinstance(error,(OperationConflict,CareerScopeError,MonthlyGoalLimit,ResearchLimit)) else {})},error.status)
 
     @app.exception_handler(PyMongoError)
     async def storage_error(request, error):
@@ -188,7 +188,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
                   'input_limit':f'This request contains {error.input_count} estimated input tokens; this request leaves insufficient output space within the configured model context. Shorten the description or conversation and retry. Your saved progress is unchanged.',
                   'context_limit':'This request exceeds the configured model or token allowance. Shorten the description/chat context or check the configured model context window. Saved progress is unchanged.'}
         detail=messages.get(error.code,'The assistant could not complete this turn. Your saved progress is unchanged; retry shortly.')
-        payload={'detail':detail,'code':error.code}
+        payload={'detail':detail,'code':error.code,**getattr(request.state,'operation_failure',{})}
         if error.provider_error:payload['provider_error']=error.provider_error
         if error.code == 'rate_limited':
             payload['limit_scope'] = error.limit_scope

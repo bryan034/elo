@@ -30,16 +30,17 @@ JD inputs are capped at 8,000 characters. Temporary CV files are capped at 2 MiB
 
 ## Canonical goal and chat — J02–J05 / J09
 
-- `GET /api/v1/career/workspace` returns one owner-scoped saved workspace, with `current.skill_groups` mapping each goal skill to its display category; `/workspace/progress` supports lightweight polling.
+- `GET /api/v1/career/workspace` returns one owner-scoped saved workspace, with `current.skill_groups` mapping each goal skill to its display category. Both the workspace and its lightweight `/workspace/progress` response include setup tasks.
 - `POST /api/v1/career/workspace/jd` starts or reconnects to versioned JD intake. A validated identity precedes full extraction. Successful extraction saves the goal, then research starts; combined chat output waits for extraction and research to complete.
-- `POST /api/v1/career/workspace/summary` presents the saved goal and finished revision-linked research, including partial reports with explicit limitations. It formats single-call reports directly from saved findings. Older reports can still use the AI overview. The endpoint supports owner-scoped background operations and snapshot retries.
+- `POST /api/v1/career/workspace/summary` presents the saved goal and finished revision-linked research, including partial reports with explicit limitations. It formats current Opportunity Intelligence reports directly from saved findings. Older reports can still use the AI overview. The endpoint supports owner-scoped background operations and snapshot retries.
+- `POST /api/v1/career/workspace/retry` resumes failed categories in the same research run. Saved goal data and completed categories are reused.
 - `POST /api/v1/career/workspace/messages` asks scoped questions or refines the current goal. Ambiguous edits retain a private pending question; valid edits save with owner/version checks and retry receipts. While an edit is pending, clarification answers take precedence over direct public-question shortcuts; unrelated task execution remains refused. With `mode=refine`, questions are answered first (edit requests fall through to the guided edit flow) and general career questions, including exploring new career paths, are allowed via the `career_guidance` route: unverified general guidance with no citations, never saved to the goal. `mode=question` stays limited to the saved goal.
 - `GET /api/v1/career/goals/current` returns the current goal and its version, plus `goal_allowance` for Free accounts (`monthly_limit`, `used` this Singapore calendar month, `resets_at`; deleting a goal does not restore it) or null for Premium.
 - `DELETE /api/v1/career/goals/current` requires the current goal ID, the expected selection version, and an idempotency key. It removes the current goal and its chat from the workspace. Earlier snapshots remain available to their owning services.
 
-Observed progress describes completed/running stages, never hidden model reasoning. Temporary chat/workflow context and 24-hour checkpoints are distinct from persistent goals and immutable research.
+The setup checklist tracks saved goal inputs, skills, role research and summary preparation. The async JD and summary operations expose the checklist while their work runs. A response refinement keeps the task running with a detail message. Provider cooldowns keep the active task running.
 
-After extraction and research finish, chat automatically loads the saved report and presents a concise overview with section headings and bold topic labels (for example, **Field:** and **Required skills:**), with a “Find out more” link to the Interview preparation or About the role tab after the research topics it covers, ending with “Ask me anything about this goal set!” Finished partial reports retain explicit limitations. Failed reports produce a local digest of category failures and any retained cited findings without another model call, with Resume research available. `finished` means processing stopped, not that research succeeded. Progress distinguishes completed, partial and failed runs. Saved goal cards are available immediately after extraction, while the composer remains open during research, summary generation and failures.
+Once research completes, chat loads the saved report and presents an overview with links to the Interview preparation and About the role tabs. If a category fails, the checklist offers a retry. Saved goal cards and available research findings remain accessible on their own pages. The summary endpoint also supports partial reports and can format a failure digest for a saved report.
 
 Inference uses the OpenAI Python SDK with Pydantic-derived JSON schemas.
 Schema compaction preserves field descriptions, including exact date wording and
@@ -144,9 +145,7 @@ attachment's limitations. Choosing a direction automatically makes it current.
 - `GET /api/v1/career/goals/{id}/role-summary` — Saved About the role digest for the current goal version and research revision (`ready`, `missing` or `researching`).
 - `POST /api/v1/career/goals/{id}/role-summary` — Generate it with `expected_version` and optional `refresh`; 409 while research is still running. Each sourced card (eligibility, work, then one per researched role topic) gets a 2–6 word `headline` and one to three short bullets (at most 12 words, up to three key terms in `**bold**`) in `cards`; every bullet cites refs from its own card and may not introduce numbers its card does not state. Every card or role topic with no source is written by the model in `generated` (a headline and one to three hedged bullets, no refs) and marked AI-made by the frontend. Summaries saved in an older `format` are regenerated.
 
-Research starts after the goal is saved. One request to the configured OpenAI search model
-searches once, returns cited facts for all five categories and rates the goal's skills.
-Python checks each fact against the links the provider attested. A provider error ends the run.
+Research starts after the goal is saved. Each requested category uses its own call to the configured OpenAI search model. The interview request can also rate the goal’s skills. Career validates each fact against the provider’s citations and saves each category separately.
 It needs `OPPORTUNITY_ENABLED`, `AI_ENABLED` and OpenAI web search.
 Availability responses name the missing capability without exposing configuration.
 The research tabs only read saved results. Existing results remain available if the provider

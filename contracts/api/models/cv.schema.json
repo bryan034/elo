@@ -1024,39 +1024,52 @@
       "title": "NextStep",
       "type": "object"
     },
-    "ProcessingProgress": {
+    "ProgressTask": {
       "properties": {
-        "stage": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "status": {
           "enum": [
-            "queued",
-            "source_read",
-            "document_parse",
-            "model_request",
-            "extraction_validation",
-            "model_repair",
-            "publication",
-            "ready"
+            "pending",
+            "running",
+            "done",
+            "failed"
           ],
-          "title": "Stage",
+          "title": "Status",
           "type": "string"
         },
-        "percent": {
-          "maximum": 100,
-          "minimum": 0,
-          "title": "Percent",
-          "type": "integer"
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
         },
-        "message": {
-          "title": "Message",
-          "type": "string"
+        "subtasks": {
+          "items": {
+            "$ref": "#/$defs/ProgressTask"
+          },
+          "title": "Subtasks",
+          "type": "array"
         }
       },
       "required": [
-        "stage",
-        "percent",
-        "message"
+        "id",
+        "label",
+        "status"
       ],
-      "title": "ProcessingProgress",
+      "title": "ProgressTask",
       "type": "object"
     },
     "ReviewFact": {
@@ -1725,16 +1738,12 @@
       ],
       "default": null
     },
-    "processing_progress": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/ProcessingProgress"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "default": null
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/ProgressTask"
+      },
+      "title": "Tasks",
+      "type": "array"
     },
     "profile_reviewed_effective_version": {
       "anyOf": [

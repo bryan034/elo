@@ -1,3 +1,4 @@
+import type { ProgressTask } from '@/components/ui/processing-card';
 type Check=(value:unknown)=>boolean;
 type RecordValue=Record<string,unknown>;
 export const record=(value:unknown):value is RecordValue=>typeof value==='object'&&value!==null&&!Array.isArray(value);
@@ -44,12 +45,22 @@ const retryAfter=optional(nullable(integer));
 const errorFields={error:nullable(text),error_code:optional(nullable(text)),retry_after:retryAfter,
  limit_scope:optional(nullable(oneOf('user','provider'))),provider:optional(nullable(text))};
 const coverage=shape({platform:text,status:text,useful_sources:optional(nullable(integer)),target_sources:optional(nullable(integer))});
-const workspace=shape({session_id:nullable(text),revision:integer,kind:nullable(oneOf('jd','exploration')),phase,current,
+const taskStatus=oneOf('pending','running','done','failed');
+const taskDetail=optional(nullable(text));
+function progressTask(value:unknown,depth:number):value is ProgressTask{
+ return depth<=4&&record(value)&&nonempty(value.id)&&nonempty(value.label)&&taskStatus(value.status)&&
+  taskDetail(value.detail)&&(value.subtasks===undefined||array(task=>progressTask(task,depth+1),200)(value.subtasks));
+}
+export function progressTasks(value:unknown):value is ProgressTask[]{
+ return array(task=>progressTask(task,0),200)(value);
+}
+const tasks=optional(progressTasks);
+const workspace=shape({tasks,session_id:nullable(text),revision:integer,kind:nullable(oneOf('jd','exploration')),phase,current,
  research_id:nullable(text),research_version:nullable(positive),coverage:array(coverage,6),activities:optional(strings),
  expires_at:nullable(text),exploration_id:nullable(text),edit_question:optional(nullable(text)),...errorFields});
-const progress=shape({session_id:nullable(text),revision:integer,goal_id:nullable(text),selection_version:integer,phase,
+const progress=shape({tasks,session_id:nullable(text),revision:integer,goal_id:nullable(text),selection_version:integer,phase,
  research_id:nullable(text),activities:strings,result_version:nullable(text),edit_question:optional(nullable(text)),...errorFields});
-const operation=shape({operation_id:value=>typeof value==='string'&&/^[0-9a-f]{32}$/.test(value),
+const operation=shape({tasks,operation_id:value=>typeof value==='string'&&/^[0-9a-f]{32}$/.test(value),
  status:oneOf('running','repairing','waiting_quota','succeeded'),activities:optional(strings),retry_after:retryAfter,
  result:nullable(value=>record(value)),
 });

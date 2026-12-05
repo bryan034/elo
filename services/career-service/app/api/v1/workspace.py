@@ -15,9 +15,11 @@ from app.repositories.goals import GoalError,fingerprint,stable_id,now
 from app.schemas.analysis import Contract, CareerGoal
 from app.schemas.jd import JDSource, SaveReview, ChatText, JDExtraction
 from app.schemas.opportunity import SEARCH_ALLOWANCE_WAIT
-from app.schemas.workspace import WorkspaceView,OperationView,OperationError,WorkspaceChatReply,WorkspaceProgress
+from app.schemas.workspace import WorkspaceView,OperationView,OperationError,WorkspaceChatReply,WorkspaceProgress,ProgressTask
 from app.schemas.preview import MONTHLY_GOAL_RESPONSE
 from app.workflows.goal_summary import summarize
+from app.workflows.setup_tasks import workspace_tasks
+from app.workflows.operations import extraction_steps
 from app.workflows.chat import focused_chat, edit_goal
 from app.domain.goal_edits import apply_changes
 from app.domain.competence import calibrated_goal
@@ -41,16 +43,17 @@ async def state(request,account):
         record=await thread(research_store.read,account,current['goal'].id,current=True,goal_version=current['goal'].version) if research_store else None
         current['goal']=calibrated_goal(current['goal'],record)
     research_version=await thread(repo.research_version,w['research_id']) if w.get('research_id') else None
-    activities=[];waiting_job=None
+    activities=[];waiting_job=None;job=None
     opportunities=getattr(request.app.state,'opportunities',None)
     if opportunities and current['goal']:
-        job=await thread(opportunities.store.latest,account,current['goal'].id)
-        if job and job.get('run')==w.get('run_id'):
+        job=await thread(opportunities.store.run_job,account,current['goal'].id,w.get('run_id'))
+        if job:
             activities=job.get('activities',[])[-12:]
             if not job['finished'] and job.get('next_attempt_at',now())>now() and job.get('error_code')=='source_rate_limited':waiting_job=job
     expired=bool(w and w.get('expires_at',now())<=now())
+    phase='expired' if expired else 'waiting_quota' if waiting_job else w.get('phase','empty')
     return jsonable_encoder({'session_id':w.get('session_id'),'revision':w.get('revision',0),'kind':w.get('kind'),
-        'activities':activities,'phase':'expired' if expired else 'waiting_quota' if waiting_job else w.get('phase','empty'),
+        'activities':activities,'phase':phase,'tasks':workspace_tasks(current['goal'],w,job,phase),
         'current':current,'research_id':w['research_id'] if research_version is not None else None,'research_version':research_version,'coverage':w.get('coverage',[]),
         'error':SEARCH_ALLOWANCE_WAIT if waiting_job and waiting_job.get('limit_scope')=='user' else w.get('error'),
         'error_code':waiting_job['error_code'] if waiting_job else w.get('error_code'),
@@ -61,12 +64,14 @@ async def progress(request:Request,account=Depends(owner)):
     repo=store(request);row=await thread(repo.row,account);w=row.get('workspace',{})
     opportunities=getattr(request.app.state,'opportunities',None)
     job=await thread(opportunities.store.run_job,account,str(row.get('goal_id')),w.get('run_id')) if opportunities else None
-    goal_version=await thread(repo.goals.goal_version,account,row['goal_id']) if row.get('goal_id') else None
     workflow=getattr(request.app.state,'workflow',None)
     if workflow and w.get('phase') in ('research_pending','researching','waiting_quota'):workflow.launch(account)
     cooling=bool(job and not job['finished'] and job.get('error_code') in ('source_rate_limited','rate_limited') and job['next_attempt_at']>now())
-    return jsonable_encoder({'session_id':w.get('session_id'),'phase':'expired' if w and w.get('expires_at',now())<=now() else 'waiting_quota' if cooling else w.get('phase','empty'),
-        'revision':goal_version if goal_version is not None else 0,'goal_id':str(row['goal_id']) if goal_version is not None else None,'selection_version':row.get('version',0),
+    phase='expired' if w and w.get('expires_at',now())<=now() else 'waiting_quota' if cooling else w.get('phase','empty')
+    current=await thread(repo.goals.current,account)
+    goal=current['goal']
+    return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':workspace_tasks(goal,w,job,phase),
+        'revision':goal.version if goal else 0,'goal_id':goal.id if goal else None,'selection_version':current['selection_version'],
         'activities':(job or {}).get('activities',[])[-12:],
         'categories':(job or {}).get('categories',{}),'research_id':w.get('research_id'),'result_version':(job or {}).get('updated_at'),
         'error':SEARCH_ALLOWANCE_WAIT if cooling and job.get('limit_scope')=='user' else w.get('error'),
@@ -94,7 +99,11 @@ async def ingest_jd(body,request,account,key,digest,account_type):
     repo=store(request)
     if not await thread(repo.claim_input,account,key,digest,account_type):return await state(request,account)
     try:
-        result=await request.app.state.workflow.extract(body,account,key)
+        steps=extraction_steps.get()
+        result=steps.get('requirements') if steps is not None else None
+        if result is None:
+            result=await request.app.state.workflow.extract(body,account,key)
+            if steps is not None:steps['requirements']=result
         review=await thread(repo.reviews.create,account,key,digest,result.data,result.generation,'url' if body.source_url else body.source_kind)
         activity('saving_goal')
         await thread(repo.activate,account,stable_id(account,key,'workspace'),review,input_key=key,digest=digest,
@@ -141,8 +150,10 @@ async def summary(body:SummaryRequest,request:Request,response:Response,account=
                   key=Depends(request_key),prefer:str|None=Header(default=None,alias='Prefer')):
     if prefer=='respond-async':
         response.status_code=202
+        workspace=await state(request,account)
+        tasks=tuple(ProgressTask.model_validate(task) for task in workspace['tasks'])
         return request.app.state.operations.submit(account,key,fingerprint(body.model_dump(mode='json')),'summary',
-            lambda:summarize(request,account,body))
+            lambda:summarize(request,account,body),setup=tasks)
     return await summarize(request,account,body)
 
 @router.post('/messages',response_model=WorkspaceChatReply|OperationView,responses={202:{'model':OperationView},**MONTHLY_GOAL_RESPONSE})
@@ -157,7 +168,9 @@ async def message(body:Chat,request:Request,response:Response,account=Depends(ow
 @router.get('/operations/{operation_id}',response_model=OperationView,responses={
     **MONTHLY_GOAL_RESPONSE,503:{'model':OperationError,'description':'Failed AI operation with its ID and safe validation diagnostics.'}})
 async def operation(operation_id:str,request:Request,account=Depends(owner)):
-    return request.app.state.operations.read(account,operation_id)
+    def failed(tasks):
+        if tasks:request.state.operation_failure={'operation_id':operation_id,'tasks':jsonable_encoder(tasks)}
+    return request.app.state.operations.read(account,operation_id,failed)
 
 async def answer_message(body,request,account,key,account_type=None):
     repo=store(request);digest=fingerprint(body.model_dump(mode='json'))
@@ -202,9 +215,14 @@ async def retry(request:Request,account=Depends(owner)):
     repo=store(request);row=await thread(repo.row,account);w=row.get('workspace',{})
     if not w.get('review_id'):raise GoalError('No saved career goal is available.',404)
     restarted=False
-    if w.get('phase') not in ('research_pending','researching','waiting_quota') or w.get('expires_at',now())<=now():
+    opportunity=getattr(request.app.state,'opportunities',None)
+    job=await thread(opportunity.store.run_job,account,str(row['goal_id']),w['run_id'],full=True) if opportunity else None
+    if job and job['finished'] and w.get('phase') in ('research_failed','ready'):
+        await thread(opportunity.store.retry,job)
+        await thread(repo.retry_phase,account,w)
+    elif not job and (w.get('phase') not in ('research_pending','researching','waiting_quota') or w.get('expires_at',now())<=now()):
         restarted=True
-        await thread(repo.phase,account,w['session_id'],w['run_id'],'research_pending',run_id=str(ObjectId()),error=None,retry_after=None)
+        await thread(repo.retry_phase,account,w,rotate=True)
     await thread(repo.touch,account,w['session_id'])
     request.app.state.workflow.launch(account,replace=restarted)
     return await state(request,account)

@@ -4668,15 +4668,12 @@
               }
             ]
           },
-          "processing_progress": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProcessingProgress"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
           },
           "profile_reviewed_effective_version": {
             "anyOf": [
@@ -5267,15 +5264,12 @@
               }
             ]
           },
-          "processing_progress": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ProcessingProgress"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
           },
           "profile_reviewed_effective_version": {
             "anyOf": [
@@ -6265,40 +6259,52 @@
         ],
         "title": "PrepareMutation"
       },
-      "ProcessingProgress": {
+      "ProgressTask": {
         "properties": {
-          "stage": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "status": {
             "type": "string",
             "enum": [
-              "queued",
-              "source_read",
-              "document_parse",
-              "model_request",
-              "extraction_validation",
-              "model_repair",
-              "publication",
-              "ready"
+              "pending",
+              "running",
+              "done",
+              "failed"
             ],
-            "title": "Stage"
+            "title": "Status"
           },
-          "percent": {
-            "type": "integer",
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Percent"
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
           },
-          "message": {
-            "type": "string",
-            "title": "Message"
+          "subtasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Subtasks"
           }
         },
         "type": "object",
         "required": [
-          "stage",
-          "percent",
-          "message"
+          "id",
+          "label",
+          "status"
         ],
-        "title": "ProcessingProgress"
+        "title": "ProgressTask"
       },
       "QuestionEnvelope": {
         "properties": {

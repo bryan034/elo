@@ -8,6 +8,8 @@ from app.repositories.research import ResearchStore
 from app.schemas.opportunity import CATEGORIES, CategoryResult, MAX_CATEGORY_SOURCES
 from .domain import public_opportunity,rating_skills
 
+CATEGORY_PROGRESS={f'categories.{key}.{field}':1 for key in CATEGORIES for field in ('status','error_code')}
+
 
 def same_target(target_revision):
     """Job rows researched for this target revision; rows saved before revisions count as the first."""
@@ -78,6 +80,19 @@ class OpportunityStore:
         if target_revision is not None:query['$or']=same_target(target_revision)
         return self.rows.find_one(query,sort=[('created_at',-1)])
 
+    def retry(self,job):
+        categories={key:{**value,'status':'pending','error_code':None,'outcome':None}
+            for key,value in job['categories'].items() if value['status'] in ('failed','partial','running')}
+        values={f'categories.{key}':value for key,value in categories.items()}
+        values.update(finished=False,status='pending',summary={},error_code=None,limit_scope=None,provider=None,
+            next_attempt_at=now(),updated_at=now(),activities=[])
+        try:
+            return self.rows.update_one({'_id':job['_id'],'finished':True,'updated_at':job['updated_at']},
+                {'$set':values,'$unset':{'asked':'','answer':'','answers':'','dispatched':'','worker_until':'','worker_token':''},
+                 '$inc':{'attempt':1}}).modified_count
+        except DuplicateKeyError:
+            return False
+
     def claim(self,identifier,token):
         return self.rows.find_one_and_update({'_id':identifier,'finished':False,'next_attempt_at':{'$lte':now()},
              '$or':[{'worker_until':{'$exists':False}},{'worker_until':{'$lte':now()}}]},
@@ -100,8 +115,8 @@ class OpportunityStore:
 
     def latest_job(self,owner,goal_id,target_revision):
         return self.rows.find_one({'kind':'opportunity_job','owner':owner,'goal_id':goal_id,'$or':same_target(target_revision)},
-            {'status':1,'finished':1,'categories.status':1,'categories.error_code':1,'updated_at':1,'research_id':1,'next_attempt_at':1},sort=[('created_at',-1)])
+            {**CATEGORY_PROGRESS,'status':1,'finished':1,'updated_at':1,'research_id':1,'next_attempt_at':1},sort=[('created_at',-1)])
 
-    def run_job(self,owner,goal_id,run):
+    def run_job(self,owner,goal_id,run,*,full=False):
         return self.rows.find_one({'kind':'opportunity_job','owner':owner,'goal_id':goal_id,'run':run},
-            {'categories.status':1,'categories.error_code':1,'updated_at':1,'research_id':1,'activities':1,'finished':1,'error_code':1,'next_attempt_at':1,'provider':1,'limit_scope':1})
+            None if full else {**CATEGORY_PROGRESS,'updated_at':1,'research_id':1,'activities':1,'finished':1,'error_code':1,'next_attempt_at':1,'provider':1,'limit_scope':1},sort=[('created_at',-1)])

@@ -156,20 +156,9 @@
 .skills-run-file p{margin:0;font-size:12px;color:var(--slate)}
 .skills-run-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
 .skills-run-body{padding:22px 24px 24px}
-.skills-run-meter{margin-bottom:22px}
-.skills-run-meter>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
-.skills-run-meter p{margin:0;font-weight:600}
-.skills-run-meter .skills-run-percent{font-size:22px;letter-spacing:-.01em}
-.skills-run-percent span{font-size:13px;font-weight:500;color:var(--slate)}
-.skills-run-track{height:12px;border-radius:6px;background:var(--haze);overflow:hidden}
-.skills-run-track span{display:block;height:100%;border-radius:6px;background:var(--ready-ink,#116149);transition:width 250ms linear}
-.skills-run-track.is-indeterminate span{animation:skills-slide 1.8s ease-in-out infinite alternate}
 .skills-run-pip{display:grid;justify-items:center;gap:10px;margin-top:20px;text-align:center}
 .skills-run-pip p{margin:0;max-width:52ch}
-.skills-run-meter+.skills-run-pip{margin-top:0}
 .skills-run-note{color:var(--slate)}
-@keyframes skills-slide{from{transform:translateX(-100%)}to{transform:translateX(185%)}}
-@media (prefers-reduced-motion:reduce){.skills-run-track.is-indeterminate span{animation:none}}
 @media (max-width:700px){.skills-run-body{padding:18px}}
 
 .cv-workspace .skills-hero-copy.is-stacked{grid-template-columns:minmax(0,1fr)}

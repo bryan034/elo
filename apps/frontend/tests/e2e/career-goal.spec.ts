@@ -1,4 +1,4 @@
-import {careerFixture,test} from './career-fixture';
+import {careerFixture,jdTasks,test} from './career-fixture';
 import {expect,type Page} from '@playwright/test';
 async function workspace(page:Page){
  let sessionChecks=0;
@@ -83,7 +83,7 @@ function prepared(){
 
 test('a paused JD extraction shows the processing screen at once, survives navigation and reaches the saved goal without a 409 loop',async({page})=>{
  await workspace(page);let complete=false;const keys:string[]=[];
- const operation={operation_id:'e'.repeat(32),status:'waiting_quota',retry_after:1,result:null};
+ const operation={operation_id:'e'.repeat(32),status:'waiting_quota',retry_after:1,result:null,tasks:jdTasks('read_jd')};
  await page.route('**/api/v1/career/**',route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/workspace/jd')){
@@ -98,20 +98,23 @@ test('a paused JD extraction shows the processing screen at once, survives navig
  await page.goto('/career-goal/job-description');
  await page.getByRole('textbox',{name:'Job description',exact:true}).fill('Synthetic analyst position. SQL is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();
- await expect(page.getByRole('region',{name:'Skills needed'})).toBeVisible();
+ const card=page.getByRole('region',{name:'Skills needed'});
+ const activeTask=card.getByRole('listitem').filter({hasText:'Read the job description, in progress'});
+ await expect(card).toBeVisible();
  await expect(page.getByRole('heading',{name:'Working out your career goal'})).toBeVisible();
- await expect(page.getByRole('status')).toContainText('Waiting for the research service to resume');
- await expect(page.getByText('You can leave this page in the meantime.')).toBeVisible();
+ await expect(activeTask).toHaveAttribute('aria-current','step');
+ await expect(card).toContainText('You can leave this page while Pip keeps working.');
+ await expect(card).not.toContainText(/quota|waiting for the research service/i);
  await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
  await expect(page.getByRole('region',{name:'Skills needed'})).toBeVisible();
- await expect(page.getByRole('status')).toContainText('Waiting for the research service to resume');
+ await expect(activeTask).toHaveAttribute('aria-current','step');
  await expect.poll(()=>keys.length).toBeGreaterThan(1);expect(new Set(keys).size).toBe(1);
  page.on('dialog',dialog=>{throw new Error(`Unexpected dialog: ${dialog.message()}`);});
  await page.goto('/profile');
  await page.goto('/career-goal');
  await expect(page.getByRole('region',{name:'Skills needed'})).toBeVisible();
- await expect(page.getByRole('status')).toContainText('Waiting for the research service to resume');
+ await expect(activeTask).toHaveAttribute('aria-current','step');
  expect(keys.length).toBeGreaterThan(1);expect(new Set(keys).size).toBe(1);
  await page.setViewportSize({width:390,height:844});
  await page.screenshot({path:test.info().outputPath('paused-extraction-mobile.png'),fullPage:true});
@@ -181,7 +184,7 @@ test('switching tabs and healthy revalidation preserve JD drafts after five minu
 
 test('JD extraction shows Pip and progress before opening the goal chat',async({page})=>{
  await workspace(page);let complete=false;
- const operation={operation_id:'f'.repeat(32),status:'running',retry_after:null,result:null,activities:['identifying_job','extracting_requirements','searching_interviews','PRIVATE search tool output']};
+ const operation={operation_id:'f'.repeat(32),status:'running',retry_after:null,result:null,tasks:jdTasks('skills'),activities:['identifying_job','extracting_requirements','searching_interviews','PRIVATE search tool output']};
  await page.route('**/api/v1/career/**',route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.endsWith('/workspace/jd'))return route.fulfill({status:202,json:careerFixture(route.request().url(),operation)});
@@ -195,7 +198,9 @@ test('JD extraction shows Pip and progress before opening the goal chat',async({
  await page.getByRole('textbox',{name:'Job description',exact:true}).fill('Analyst in Singapore. SQL is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();
  const card=page.getByRole('region',{name:'Skills needed'});
- await expect(card.getByRole('progressbar',{name:'Reading the job description'})).toHaveAttribute('aria-valuenow','13');
+ await expect(card.getByRole('listitem').filter({hasText:'Read the job description, done'})).toBeVisible();
+ await expect(card.getByRole('listitem').filter({hasText:'Work out the skills needed, in progress'})).toHaveAttribute('aria-current','step');
+ await expect(card.getByRole('listitem').filter({hasText:'Research the role, not started'})).toBeVisible();
  const pip=card.locator('img[src$="#working"]');
  await expect(pip).toBeVisible();
  await expect.poll(()=>pip.evaluate(element=>element instanceof HTMLImageElement&&element.naturalWidth>0)).toBe(true);
