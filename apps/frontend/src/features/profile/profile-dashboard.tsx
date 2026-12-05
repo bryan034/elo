@@ -29,6 +29,12 @@ export function ProfileDashboard({ openBuyWeek = false }: { openBuyWeek?: boolea
   const occupation = statuses.find(s => s.id === profile.occupational_status)?.label || 'Not added';
   const year = student && !profile.education_review_required && profile.current_study_year && profile.school_category
     ? studyYearLabel(profile.school_category, profile.current_study_year) : null;
+  const billingTile = <>
+    <span className="profile-tile-icon" aria-hidden="true">$</span>
+    <b>Plan and billing</b>
+    <small>{premium ? 'Premium · manage your subscription in Stripe' : 'Free plan · see Premium upgrade options'}</small>
+    <span className="profile-tile-arrow" aria-hidden="true">→</span>
+  </>;
   return <section className="page on profile-dashboard">
     {saved && <p className="success" role="status">Profile updated.</p>}
     <div className="profile-hero">
@@ -66,12 +72,9 @@ export function ProfileDashboard({ openBuyWeek = false }: { openBuyWeek?: boolea
       </section>}
     </div>
     <nav className="profile-tiles" aria-label="Account settings">
-      <Link className="profile-tile profile-tile-billing" href="/profile/billing">
-        <span className="profile-tile-icon"><Icon name="money" /></span>
-        <b>Plan and billing</b>
-        <small>{premium ? 'Premium · manage your subscription in Stripe' : 'Free plan · upgrade or manage your subscription in Stripe'}</small>
-        <span className="profile-tile-arrow" aria-hidden="true">→</span>
-      </Link>
+      {premium
+        ? <Link className="profile-tile profile-tile-billing" href="/profile/billing">{billingTile}</Link>
+        : <button type="button" className="profile-tile profile-tile-billing" onClick={() => openPremium('plan')}>{billingTile}</button>}
       <Link className="profile-tile profile-tile-password" href="/forgot-password">
         <span className="profile-tile-icon"><Icon name="lock" /></span>
         <b>Change password</b>

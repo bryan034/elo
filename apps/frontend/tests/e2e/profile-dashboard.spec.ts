@@ -25,11 +25,11 @@ test('production profile is a summary and direct onboarding preview stays unavai
   await popup.getByRole('button', { name: 'Remove one week' }).click();
   await expect(popup.getByRole('button', { name: 'Buy 1 week' })).toBeDisabled();
   await expect(popup.getByRole('button', { name: 'Remove one week' })).toBeDisabled();
-  for (let week = 1; week < 4; week++) {
+  for (let week = 1; week < 24; week++) {
     await popup.getByRole('button', { name: 'Add one week' }).click();
   }
   await expect(popup.getByRole('button', { name: 'Add one week' })).toBeDisabled();
-  await expect(popup.getByRole('button', { name: 'Buy 4 weeks' })).toBeDisabled();
+  await expect(popup.getByRole('button', { name: 'Buy 24 weeks' })).toBeDisabled();
   await page.keyboard.press('Escape');
   await expect(popup).toBeHidden();
   await expect(buyWeek).toBeFocused();

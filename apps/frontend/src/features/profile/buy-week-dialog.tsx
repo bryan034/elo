@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { openPremium } from '@/lib/api/premium';
 
+const MAX_WEEKS = 24;
+
 const benefits = [
   'A full task breakdown for any week',
   'Weeks stay until you use them',
@@ -37,7 +39,7 @@ export function BuyWeekDialog({ initiallyOpen }: { initiallyOpen: boolean }) {
         <div className="buy-week-stepper" role="group" aria-label="Number of weeks">
           <button type="button" aria-label="Remove one week" disabled={quantity === 1} onClick={() => setQuantity(quantity - 1)}>−</button>
           <output aria-label="Selected weeks">{quantity}</output>
-          <button type="button" aria-label="Add one week" disabled={quantity === 4} onClick={() => setQuantity(quantity + 1)}>+</button>
+          <button type="button" aria-label="Add one week" disabled={quantity === MAX_WEEKS} onClick={() => setQuantity(quantity + 1)}>+</button>
         </div>
       </div>
 

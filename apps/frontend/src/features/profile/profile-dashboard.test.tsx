@@ -106,14 +106,14 @@ test('a Free account opens the upgrade dialog from its plan and sees this monthâ
   const plan = within(screen.getByRole('complementary', { name: 'Your plan' }));
   expect(plan.getByText('Free')).toBeInTheDocument();
   fireEvent.click(plan.getByRole('button', { name: /Upgrade to Premium/ }));
-  expect(heard).toEqual([{ feature: 'plan' }]);
+  fireEvent.click(screen.getByRole('button', { name: /Plan and billing/ }));
+  expect(heard).toEqual([{ feature: 'plan' }, { feature: 'plan' }]);
   window.removeEventListener('elo:premium-required', listen);
   const usage = within(screen.getByRole('region', { name: 'This month' }));
   expect(await usage.findAllByText('1 of 1 used')).toHaveLength(2);
   expect(usage.getByText('0 of 1 used')).toBeInTheDocument();
   expect(usage.getAllByText('Resets 1 Feb')).toHaveLength(3);
   expect(usage.getByRole('button', { name: '+ Buy a week' })).toBeEnabled();
-  expect(screen.getByRole('link', { name: /Plan and billing/ })).toHaveAttribute('href', '/profile/billing');
   expect(screen.getByRole('link', { name: /Change password/ })).toHaveAttribute('href', '/forgot-password');
   expect(screen.queryByText('Planning preferences')).not.toBeInTheDocument();
 });
@@ -141,6 +141,7 @@ test('a Premium account manages billing and loads no Free usage', () => {
   expect(plan.getByText('Premium')).toBeInTheDocument();
   expect(plan.getByRole('link', { name: /Manage billing/ })).toHaveAttribute('href', '/profile/billing');
   expect(plan.queryByRole('button', { name: /Upgrade/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /Plan and billing/ })).toHaveAttribute('href', '/profile/billing');
   expect(screen.queryByRole('region', { name: 'This month' })).not.toBeInTheDocument();
   expect(usageReads()).toHaveLength(0);
 });

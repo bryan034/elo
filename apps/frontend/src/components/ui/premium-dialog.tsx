@@ -127,7 +127,7 @@ export function PremiumDialog() {
       <span className="premium-mark yes"><Tick /></span><span><b>{row.premium}</b><small>{row.area}</small></span>
      </li>)}</ul>
      <p className="premium-plan-all"><span className="premium-mark"><Tick /></span>Plus everything in Free</p>
-     <Image className="premium-plan-pip" src="/brand/pip-the-sprout.svg?pose=cheer#cheer" alt="" width={92} height={92} unoptimized draggable={false} />
+     <Image className="premium-plan-pip" src="/brand/pip-the-sprout.svg?pose=gentle-wave#gentle-wave" alt="" width={92} height={92} unoptimized draggable={false} />
     </section>
    </div>
    {error && <p className="premium-dialog-error" role="alert">{error}</p>}
