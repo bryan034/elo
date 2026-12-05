@@ -133,7 +133,7 @@ it('shows a finishing state once every topic is reviewed or skipped, then the pr
  vi.mocked(cvApi.conversation).mockResolvedValue({...chat,id:'now',cv_id:'done',purpose:'skills_profile',interview:{status:'reviewing',reviewed_items:2,total_items:2,estimates:[],topics:[{id:'a',title:'First job',status:'reviewed'},{id:'b',title:'Side project',status:'deferred'}]}});
  render(<ResumePreview/>);
  expect(await screen.findByText('Finishing your review')).toBeVisible();
- const finishing=screen.getByRole('progressbar',{name:'Finishing your review'}).closest('section')!;
+ const finishing=screen.getByRole('list',{name:'Review progress'}).closest('section')!;
  expect(finishing.querySelector('.pip-working')).toBeInTheDocument();
  expect(within(finishing).getByRole('status')).toHaveTextContent('You can leave this page. Pip keeps applying your answers');
  expect(screen.queryByText('Review not finished')).not.toBeInTheDocument();

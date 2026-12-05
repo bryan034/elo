@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/icon';
 import { PipWorking } from '@/components/ui/pip-chat';
 import { formatDate } from '@/lib/format';
 import { useComparison } from '@/features/assessment/comparison';
-import { currentTask } from '@/components/ui/processing-card';
+import { currentTask, TaskChecklist } from '@/components/ui/processing-card';
 import type { CvDetail, CvSummary } from './types';
 
 const Tick = ({size = 11, color = 'currentColor'}: {size?: number; color?: string}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>;
@@ -107,10 +107,7 @@ export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}
    <div><h2 id="skills-finishing-title">{cv.display_name ?? cv.file_name}</h2><p>Every topic is reviewed or skipped</p></div>
   </div>
   <div className="skills-run-body">
-   <div className="skills-run-meter">
-    <div><p id="skills-finishing-label">Finishing your review</p><p className="skills-run-percent"><span>In progress</span></p></div>
-    <div className="skills-run-track is-indeterminate" role="progressbar" aria-labelledby="skills-finishing-label" aria-valuemin={0} aria-valuemax={100} aria-valuetext="In progress"><span style={{width: '35%'}}/></div>
-   </div>
+   <TaskChecklist label="Review progress" tasks={[{id: 'apply', label: 'Finishing your review', detail: 'Applying your answers', status: 'running'}]}/>
    <div className="skills-run-pip">
     <PipWorking/>
     <p role="status" className="skills-run-note">{slow ? 'This is taking longer than usual. An answer may need attention. You can leave this page and return to check your review.' : 'You can leave this page. Pip keeps applying your answers, and your skills will be here when it’s done.'}</p>

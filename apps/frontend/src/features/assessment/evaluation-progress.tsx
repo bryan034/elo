@@ -4,7 +4,7 @@ import { failedTaskCount, ProcessingCard, type ProgressTask } from '@/components
 import type { EvaluationOperation } from '@/lib/api/assessment';
 import type { Comparison } from './comparison';
 
-const checking: ProgressTask[] = [{ id: 'checking', label: 'Checking your skills evaluation', status: 'running' }];
+const starting = (label: string, detail?: string): ProgressTask[] => [{ id: 'starting', label, status: 'running', detail }];
 
 export function evaluationRetryLabel(operation: EvaluationOperation | null | undefined) {
  const count = operation?.status === 'failed' && operation.error?.code !== 'inputs_changed' ? failedTaskCount(operation.tasks ?? []) : 0;
@@ -13,6 +13,9 @@ export function evaluationRetryLabel(operation: EvaluationOperation | null | und
 
 export function EvaluationProcessing({ comparison, title, footer }: { comparison: Pick<Comparison, 'phase' | 'current'>; title: string; footer: ReactNode }) {
  const current = comparison.current;
- const tasks = current?.tasks ?? current?.operation?.tasks ?? (comparison.phase === 'loading' ? checking : []);
+ const saved = current?.tasks ?? current?.operation?.tasks;
+ const tasks = saved?.length ? saved
+  : comparison.phase === 'loading' ? starting('Checking your skills evaluation')
+  : starting('Gather your evidence', current?.blocked_by === 'research_pending' ? 'Waiting for your Career Goal research' : undefined);
  return <ProcessingCard title={title} tasks={tasks} footer={footer}/>;
 }

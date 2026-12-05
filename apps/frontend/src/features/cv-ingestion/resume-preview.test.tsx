@@ -51,7 +51,7 @@ describe('saved CV workspace',()=>{
   try {
    renderWorkspace();
    const card = await screen.findByRole('region', { name: 'Pip is evaluating your skills' });
-   await waitFor(() => expect(within(card).getByText('Getting your evidence ready')).toBeVisible());
+   await waitFor(() => expect(within(card).getByText('Gather your evidence')).toBeVisible());
    await waitFor(() => expect(assessment.mock.calls.filter(call => call[0] === '/context').length).toBeGreaterThan(0));
    expect(screen.queryByRole('button', { name: /Level 1\.25/ })).not.toBeInTheDocument();
   } finally {
