@@ -195,7 +195,7 @@ describe('saved CV workspace',()=>{
    const input=await screen.findByRole('textbox',{name:'Message Pip'});await waitFor(()=>expect(input).toBeEnabled());
    fireEvent.change(input,{target:{value:'My old unsent experience.'}});fireEvent.click(screen.getByRole('button',{name:'Save and review later'}));
    fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});
-   fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));
+   fireEvent.click(await screen.findByRole('button',{name:'Analyse CV'}));
    await waitFor(()=>expect(cvApi.upload).toHaveBeenCalledTimes(1));
    await waitFor(()=>expect(cvApi.openConversation).toHaveBeenLastCalledWith(expect.objectContaining({cv_id:'new-cv',purpose:'skills_profile'}),'synthetic-session',expect.any(AbortSignal)));
    expect(confirm).toHaveBeenCalledTimes(2);expect(cvApi.select).not.toHaveBeenCalled();
