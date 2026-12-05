@@ -1,14 +1,8 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
-import Link from 'next/link';
 import Image from 'next/image';
-import { PipAvatar } from '@/components/ui/pip-chat';
-
-const conversations = [
- { href: '/career-goal/chat', label: 'Discuss your career goal' },
- { href: '/roadmap?chat=1', label: 'Plan your roadmap' },
-];
+import { PipHelperChat } from './pip-helper-chat';
 
 const sizes = ['small', 'medium', 'large'] as const;
 type PipSize = (typeof sizes)[number];
@@ -73,7 +67,6 @@ function readPreferences(): Preferences {
 }
 
 export function WorkspacePip() {
- const panel = useRef<HTMLElement>(null);
  const area = useRef<HTMLDivElement>(null);
  const toggle = useRef<HTMLButtonElement>(null);
  const drag = useRef<{ id: number; start: Position; position: Position; moved: boolean } | null>(null);
@@ -89,8 +82,8 @@ export function WorkspacePip() {
  const reducedMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion, serverReducedMotion);
  const pose = hovering && !dragging ? 'wave' : 'idle';
  const imageSource = reducedMotion ? '/brand/pip-the-sprout.svg' : `/brand/pip-the-sprout.svg?pose=${pose}#${pose}`;
- const panelId = useId();
- const titleId = useId();
+ const chatId = useId();
+ const [chatOpen, setChatOpen] = useState(false);
 
  const [settled, setSettled] = useState(false);
  useEffect(() => {
@@ -155,6 +148,11 @@ export function WorkspacePip() {
   else setPreferences(current => ({ ...current, position: active.position }));
  }
 
+ function closeChat(returnFocus: boolean) {
+  setChatOpen(false);
+  if (returnFocus) requestAnimationFrame(() => toggle.current?.focus());
+ }
+
  function moveWithKeys(event: KeyboardEvent<HTMLButtonElement>) {
   const dx = event.key === 'ArrowLeft' ? -24 : event.key === 'ArrowRight' ? 24 : 0;
   const dy = event.key === 'ArrowUp' ? -24 : event.key === 'ArrowDown' ? 24 : 0;
@@ -168,37 +166,28 @@ export function WorkspacePip() {
   '--pip-y': position.y,
  };
 
- return <div className="workspace-pip" ref={area} data-size={preferences.size} data-docked={dock === 'no-room' ? 'no-room' : docked ? 'beside' : undefined} style={style}>
-  <button ref={toggle} type="button" className="workspace-pip-toggle" aria-label="Open Pip"
-   aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" popoverTarget={panelId}
-   onPointerEnter={event => { if (event.pointerType !== 'touch') setHovering(true); }}
-   onPointerLeave={() => setHovering(false)}
-   data-dragging={dragging} data-settled={settled} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
-   onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} onKeyDown={moveWithKeys}
-   onClick={event => { if (event.detail && suppressClick.current) event.preventDefault(); }}
-  >
-   <Image src={imageSource} alt="" width={152} height={152} unoptimized draggable={false} />
-  </button>
-  <section ref={panel} id={panelId} popover="auto" className="workspace-pip-panel" aria-labelledby={titleId}>
-   <header>
-    <PipAvatar />
-    <h2 id={titleId}>Chat with Pip</h2>
-    <button className="btn ghost sm" type="button" popoverTarget={panelId} popoverTargetAction="hide" aria-label="Close Pip">Close</button>
-   </header>
-   <p>What would you like to work on?</p>
-   <ul>{conversations.map(({ href, label }) =>
-    <li key={href}><Link href={href} onNavigate={() => panel.current?.hidePopover()}>{label}</Link></li>
-   )}</ul>
-   <label className="workspace-pip-size">Mascot size
-    <select value={preferences.size} onChange={event => {
-     const size = sizes.find(option => option === event.target.value);
-     if (size) save({ ...preferences, size });
-    }}>
-     <option value="small">Small</option>
-     <option value="medium">Medium</option>
-     <option value="large">Large</option>
-    </select>
-   </label>
-  </section>
- </div>;
+ return <>
+  <div className="workspace-pip" ref={area} data-size={preferences.size} data-docked={dock === 'no-room' ? 'no-room' : docked ? 'beside' : undefined} style={style}>
+   <button ref={toggle} type="button" className="workspace-pip-toggle" aria-label="Chat with Pip"
+    aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-expanded={chatOpen} aria-controls={chatOpen ? chatId : undefined}
+    onPointerEnter={event => { if (event.pointerType !== 'touch') setHovering(true); }}
+    onPointerLeave={() => setHovering(false)}
+    data-dragging={dragging} data-settled={settled} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
+    onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} onKeyDown={moveWithKeys}
+    onClick={event => { if (!(event.detail && suppressClick.current)) setChatOpen(open => !open); }}
+   >
+    <Image src={imageSource} alt="" width={152} height={152} unoptimized draggable={false} />
+   </button>
+  </div>
+  {chatOpen && <PipHelperChat id={chatId} onClose={closeChat} footer={<label className="workspace-pip-size">Mascot size
+   <select value={preferences.size} onChange={event => {
+    const size = sizes.find(option => option === event.target.value);
+    if (size) save({ ...preferences, size });
+   }}>
+    <option value="small">Small</option>
+    <option value="medium">Medium</option>
+    <option value="large">Large</option>
+   </select>
+  </label>} />}
+ </>;
 }

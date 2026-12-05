@@ -18,7 +18,7 @@ class DiscoveryHistoryMessage(Message):
 
 
 class AIInput(Contract):
-    stage: Literal['goal_summary', 'interview_prep', 'role_summary', 'role_brief', 'interview_brief', 'interview_round_titles', 'jd_scope', 'exploration', 'jd_extraction', 'passage_scope', 'role_guidance', 'interview_synthesis', 'workspace_chat', 'question_route', 'focused_answer', 'goal_edit', 'context_route', 'context_answer', 'career_guidance', 'research_plan', 'research_assess', 'discovery_turn','discovery_directions','discovery_plan','discovery_assess','discovery_extract','discovery_summary']
+    stage: Literal['goal_summary', 'interview_prep', 'role_summary', 'role_brief', 'interview_brief', 'interview_round_titles', 'jd_scope', 'exploration', 'jd_extraction', 'passage_scope', 'role_guidance', 'interview_synthesis', 'workspace_chat', 'question_route', 'focused_answer', 'goal_edit', 'context_route', 'context_answer', 'career_guidance', 'research_plan', 'research_assess', 'discovery_turn','discovery_directions','discovery_plan','discovery_assess','discovery_extract','discovery_summary','pip_route']
     source_text: str | None = Field(default=None, min_length=1, max_length=8000, repr=False)
     conversation: list[Message | DiscoveryHistoryMessage] = Field(default_factory=list, max_length=30, repr=False)
     context: str = Field(default='', repr=False)
