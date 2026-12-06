@@ -18,9 +18,11 @@ const origin=oneOf('employer','generated_guidance','user_declaration','market_re
 const group=oneOf('all','any');
 const subSkill=shape({item_id:nonempty,name:nonempty,canonical_skill_id:nullable(nonempty),
  importance:oneOf('essential','important','supporting'),
+ weight:optional(nullable(value=>typeof value==='number'&&value>=0&&value<=1)),
  competence_target:optional(nullable(shape({level:value=>positive(value)&&Number(value)<=10,explanation:optional(text)}))),
 });
 const skill=shape({name:nonempty,category:nonempty,priority,origin,
+ importance_points:optional(nullable(oneOf(1,2,3))),
  item_id:optional(nullable(text)),skill_id:optional(nullable(text)),group_id:optional(nullable(text)),group_operator:optional(group),
  evidence:optional(nullable(text)),context:optional(nullable(text)),priority_evidence:optional(nullable(text)),priority_origin:optional(nullable(origin)),
  source_urls:optional(strings),required_proficiency:optional(nullable(oneOf('beginner','intermediate','advanced','expert'))),

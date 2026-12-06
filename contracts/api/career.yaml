@@ -7482,6 +7482,17 @@
             ],
             "title": "Priority"
           },
+          "importance_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Points"
+          },
           "priority_evidence": {
             "anyOf": [
               {
@@ -8209,6 +8220,19 @@
             ],
             "title": "Importance"
           },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          },
           "competence_target": {
             "anyOf": [
               {
@@ -8548,6 +8572,17 @@
               "suggested"
             ],
             "title": "Priority"
+          },
+          "importance_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Points"
           },
           "priority_evidence": {
             "anyOf": [

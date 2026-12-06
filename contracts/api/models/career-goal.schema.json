@@ -756,6 +756,20 @@
           "title": "Importance",
           "type": "string"
         },
+        "weight": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weight"
+        },
         "competence_target": {
           "anyOf": [
             {
@@ -951,6 +965,18 @@
           ],
           "title": "Priority",
           "type": "string"
+        },
+        "importance_points": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Importance Points"
         },
         "priority_evidence": {
           "anyOf": [

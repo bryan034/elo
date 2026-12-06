@@ -5,7 +5,7 @@ at the API boundary.
 """
 from __future__ import annotations
 from elo_shared.skills import resolve, normalize, MAPPING_VERSION
-from elo_shared.skill_tree import MAX_SUB_SKILLS
+from elo_shared.skill_tree import MAX_SUB_SKILLS, priority_points, weights
 from elo_shared.skill_groups import skill_groups
 from elo_shared.dates import JobDate
 import hashlib
@@ -201,6 +201,7 @@ class SubSkill(Contract):
     name: Text
     canonical_skill_id: str | None = None
     importance: SubSkillImportance
+    weight: Annotated[float | None, Field(ge=0, le=1), BeforeValidator(lambda _: None)] = None
     competence_target: CompetenceTarget | None = None
 
     @model_validator(mode='after')
@@ -221,7 +222,7 @@ def sub_skill_keys(name):
     return {('name', normalize(name)), *([('id', canonical)] if canonical else [])}
 
 
-def distinct_sub_skills(sub_skills):
+def validate_sub_skills(sub_skills):
     ids, taken = set(), set()
     for sub in sub_skills:
         keys = sub_skill_keys(sub.name)
@@ -229,10 +230,14 @@ def distinct_sub_skills(sub_skills):
             raise ValueError('Sub-skills must be distinct within a skill.')
         ids.add(sub.item_id)
         taken |= keys
+    shares = weights([sub.importance for sub in sub_skills])
+    for sub, share in zip(sub_skills, shares, strict=True):
+        object.__setattr__(sub, 'weight', share)
     return sub_skills
 
 
-SubSkills = Annotated[list[SubSkill], Field(max_length=MAX_SUB_SKILLS), AfterValidator(distinct_sub_skills)]
+SubSkills = Annotated[list[SubSkill], Field(max_length=MAX_SUB_SKILLS), AfterValidator(validate_sub_skills)]
+SkillImportancePoints = Annotated[int | None, BeforeValidator(lambda _: None)]
 
 
 class TargetSkill(Contract):
@@ -247,6 +252,7 @@ class TargetSkill(Contract):
     def canonical_identity(self):
         object.__setattr__(self, 'canonical_skill_id', resolve(self.name, self.category))
         object.__setattr__(self, 'skill_registry_version', MAPPING_VERSION)
+        object.__setattr__(self, 'importance_points', priority_points(self.priority))
         return self
     skill_id: SkillId | None = None
     item_id: Text | None = None
@@ -256,6 +262,7 @@ class TargetSkill(Contract):
     name: Text
     category: Text
     priority: Priority
+    importance_points: SkillImportancePoints = None
     priority_evidence: Evidence | None = None
     priority_origin: Literal['employer', 'generated_guidance', 'user_declaration', 'market_research'] | None = None
     required_proficiency: Proficiency | None = None

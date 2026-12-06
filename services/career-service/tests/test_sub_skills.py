@@ -15,7 +15,7 @@ from app.schemas.analysis import CareerGoal, SubSkill, TargetSkill
 from app.schemas.jd import JDExtraction, ReviewSkill
 from app.workflows.opportunity.domain import rating_skills
 from app.ai.opportunity_contracts import research_question, research_prompt
-from elo_shared.skill_tree import MAX_SUB_SKILLS
+from elo_shared.skill_tree import MAX_SUB_SKILLS, priority_points, weights
 
 OWNER = '11111111-1111-4111-8111-111111111111'
 PYTHON_SUBS = [{'name': 'Functions', 'importance': 'essential'}, {'name': 'OOP', 'importance': 'important'},
@@ -58,6 +58,27 @@ def test_provider_sub_skills_get_numbered_ids_canonical_ids_and_targets_from_the
     assert python.sub_skills[0].competence_target.explanation == 'Essential part of Python for this role, so it targets the role’s level.'
     assert python.sub_skills[1].competence_target.explanation == 'Important part of Python for this role, so it targets one level below.'
     assert python.sub_skills[3].competence_target.explanation == 'Supporting part of Python for this role, so it targets two levels below.'
+
+
+@pytest.mark.parametrize('supplied', [False, True])
+def test_goal_derives_weights_when_loading_legacy_or_supplied_values(supplied):
+    goal = stored_goal(prepared(extracted(sub_skills=PYTHON_SUBS)))
+    data = goal.model_dump(by_alias=True)
+    skill = data['skills'][0]
+    skill.pop('importance_points')
+    for sub in skill['sub_skills']:
+        sub.pop('weight')
+    if supplied:
+        skill['importance_points'] = 'client value'
+        for sub in skill['sub_skills']:
+            sub['weight'] = 2
+
+    expected = weights([sub['importance'] for sub in skill['sub_skills']])
+    for parsed in (CareerGoal.model_validate(data).skills[0], ReviewSkill.model_validate(skill)):
+        actual = [sub.weight for sub in parsed.sub_skills]
+        assert actual == expected
+        assert sum(actual) == pytest.approx(1, abs=0.0002)
+        assert parsed.importance_points == priority_points(parsed.priority)
 
 
 def test_canonical_ids_resolve_from_the_registry_and_otherwise_stay_unset():
@@ -183,6 +204,15 @@ def test_versioning_keeps_sub_skill_ids_by_name_and_ignores_recomputed_targets()
     python = revised.skills[0]
     assert {s.name: s.item_id for s in python.sub_skills} == {'OOP': 'sub-2', 'Functions': 'sub-1', 'Typing': 'sub-5'}
     assert python.version == 2 and revised.changes[-1].skills[0].fields == ['sub_skills']
+
+
+def test_priority_changes_track_priority_without_the_derived_points():
+    previous = revise(None, stored_goal(prepared(extracted(sub_skills=PYTHON_SUBS))), 'jd', now())[0]
+    data = previous.model_dump(by_alias=True)
+    data['skills'][0]['priority'] = 'preferred'
+    revised, _ = revise(previous, CareerGoal.model_validate(data), 'review', now())
+    assert revised.skills[0].importance_points == 2
+    assert revised.changes[-1].skills[0].fields == ['priority']
 
 
 def instructions(**request):

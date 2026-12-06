@@ -64,6 +64,7 @@ class TargetSkill {
     +String name
     +String category
     +String priority [required|preferred|unspecified|conflicting|suggested]
+    +Number importance_points [derived_from_priority]
     +String priority_evidence?
     +String priority_origin?
     +String required_proficiency?
@@ -79,6 +80,7 @@ class SubSkill {
     +String name
     +String canonical_skill_id?
     +String importance [essential|important|supporting]
+    +Number weight [derived_within_parent_skill]
     +CompetenceTarget competence_target?
 }
 TargetSkill *-- SubSkill
