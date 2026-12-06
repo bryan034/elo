@@ -16,6 +16,17 @@ it('accepts the backend-validated canonical workspace and preserves unknown valu
  expect(result.current.goal?.skills[0].required_proficiency).toBeNull();
 });
 
+it('preserves valid sub-skills and rejects malformed goal targets before rendering',async()=>{
+ const value=workspace();
+ const subSkill={item_id:'joins',name:'Joins',canonical_skill_id:null,importance:'essential',competence_target:{level:6}};
+ Object.assign(value.current.goal.skills[0],{sub_skills:[subSkill]});
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify(value))));
+ const result=await careerApi<CareerWorkspace>('/workspace','synthetic');
+ expect(result.current.goal?.skills[0].sub_skills).toEqual([subSkill]);
+ subSkill.competence_target.level=11;
+ expect(validCareerResponse('/workspace',value)).toBe(false);
+});
+
 it.each(['skills','skill-priority','skill-origin','conditions','dates','goal','selection','phase','coverage','null'])('rejects malformed %s before rendering',async(defect)=>{
  const value=workspace();
  if(defect==='skills')Object.assign(value.current.goal,{skills:{name:'PRIVATE malformed'}});
