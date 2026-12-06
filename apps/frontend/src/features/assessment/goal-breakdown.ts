@@ -36,7 +36,7 @@ export function goalSubSkills(skill: ReviewSkill, outcome?: Requirement): Displa
  }
  return (skill.sub_skills ?? []).map(item => ({
   id: item.item_id, name: item.name, canonicalId: item.canonical_skill_id, importance: item.importance,
-  level: null, target: item.competence_target?.level ?? null, weight: null, evidence: [],
+  level: null, target: item.competence_target?.level ?? null, weight: item.weight ?? null, evidence: [],
   explanation: item.competence_target?.explanation,
  }));
 }

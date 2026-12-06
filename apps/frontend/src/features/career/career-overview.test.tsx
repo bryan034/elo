@@ -425,9 +425,15 @@ it('opens the sub-skill table in outcome order and keeps rating reasons',()=>{
  expect(screen.getByText('You use joins independently.')).toBeVisible();
 });
 
-it('uses goal targets, dashed bars and name-only chips before any comparison',()=>{
- render(<SkillsNeeded skills={[layeredSql]}/>);
+it('uses goal weights, group shares and targets before any comparison',()=>{
+ const goalSkill={...layeredSql,importance_points:3,sub_skills:layeredSql.sub_skills.map((sub,index)=>({
+  ...sub,weight:[.4286,.2857,.1429,.1429][index],
+ }))};
+ const teammate={...extraction.skills[1],importance_points:2};
+ render(<SkillsNeeded skills={[goalSkill,teammate]} categories={{SQL:'Data',Teamwork:'Data'}}/>);
  const skillRow=row('SQL');
+ expect(within(skillRow).getByText('60% of Data')).toBeVisible();
+ expect(within(row('Teamwork')).getByText('40% of Data')).toBeVisible();
  expect(skillRow.querySelector('.ws-score')).toHaveTextContent('Not rated / 8');
  expect(skillRow.querySelector('.ws-lvlbar')).toHaveClass('unrated');
  expect(skillRow.querySelector('.target')).toHaveStyle({left:'80%'});
@@ -440,5 +446,5 @@ it('uses goal targets, dashed bars and name-only chips before any comparison',()
  const joins=within(screen.getByRole('row',{name:/Joins/}));
  expect(joins.getByText('Essential')).toBeVisible();
  expect(joins.getByText('– / 8')).toBeVisible();
- expect(joins.getAllByRole('cell').at(-1)).toBeEmptyDOMElement();
+ expect(joins.getByText('42.86%')).toBeVisible();
 });

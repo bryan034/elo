@@ -7482,6 +7482,17 @@
             ],
             "title": "Priority"
           },
+          "importance_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Points"
+          },
           "priority_evidence": {
             "anyOf": [
               {
@@ -7541,6 +7552,22 @@
               }
             ],
             "title": "Required Experience Months"
+          },
+          "centrality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "core",
+                  "supporting",
+                  "peripheral"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centrality"
           },
           "context": {
             "anyOf": [
@@ -8193,6 +8220,19 @@
             ],
             "title": "Importance"
           },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          },
           "competence_target": {
             "anyOf": [
               {
@@ -8533,6 +8573,17 @@
             ],
             "title": "Priority"
           },
+          "importance_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Points"
+          },
           "priority_evidence": {
             "anyOf": [
               {
@@ -8592,6 +8643,22 @@
               }
             ],
             "title": "Required Experience Months"
+          },
+          "centrality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "core",
+                  "supporting",
+                  "peripheral"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centrality"
           },
           "context": {
             "anyOf": [
