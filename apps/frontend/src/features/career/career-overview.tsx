@@ -200,7 +200,7 @@ function SkillRow({row,group,groupPoints,evidence,talk,awaitingProfile}:{row:Row
   <div className="ws-sk-more" id={id} hidden={!open}>
    {open&&row.subSkills.length>0&&<SubSkillTable row={row}/>}
    {status==='unrated'
-    ?<p className="ws-skill-comparison">{row.outcome?'Pip didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.':awaitingProfile?'This skill hasn’t been compared with your Skills Profile yet.':null}</p>
+    ?row.outcome||awaitingProfile?<p className="ws-skill-comparison">{row.outcome?'Pip didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.':'This skill hasn’t been compared with your Skills Profile yet.'}</p>:null
     :<p className="ws-skill-comparison"><b>{LEVEL_LABELS[status]}.</b> {status==='ready'?'You’ve met the target for this role.':short!=null?`${short} more to reach the target of ${target} for this ${importance.toLowerCase()} skill.`:'The role’s target for this skill isn’t set yet.'}</p>}
    <RatingReasons row={row}/>
    <NextStepNote step={row.nextStep} points={row.practicePoints}/>
