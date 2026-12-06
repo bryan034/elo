@@ -8156,6 +8156,12 @@
             "type": "integer",
             "title": "Available Minutes"
           },
+          "blocked_minutes": {
+            "type": "integer",
+            "title": "Blocked Minutes",
+            "description": "The part of the user's daily hours up to the target date that blocked-out times, session length and breaks leave no room for.",
+            "default": 0
+          },
           "shortfall_minutes": {
             "type": "integer",
             "title": "Shortfall Minutes"
@@ -9484,7 +9490,7 @@
               }
             ],
             "title": "Plan Day",
-            "description": "Weekday on which next week can be planned. Null means the last day of the week."
+            "description": "Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it."
           },
           "rest_days_per_week": {
             "type": "integer",
@@ -9721,7 +9727,7 @@
               }
             ],
             "title": "Plan Day",
-            "description": "Weekday on which next week can be planned. Null means the last day of the week."
+            "description": "Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it."
           },
           "rest_days_per_week": {
             "type": "integer",
@@ -10806,6 +10812,17 @@
           "usable_minutes": {
             "type": "integer",
             "title": "Usable Minutes"
+          },
+          "budget_minutes": {
+            "type": "integer",
+            "title": "Budget Minutes",
+            "default": 0
+          },
+          "shortfall_minutes": {
+            "type": "integer",
+            "title": "Shortfall Minutes",
+            "description": "Budgeted study across the runway that cannot be placed.",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -10842,6 +10859,18 @@
           "usable_minutes": {
             "type": "integer",
             "title": "Usable Minutes"
+          },
+          "budget_minutes": {
+            "type": "integer",
+            "title": "Budget Minutes",
+            "description": "The user's daily hours on each remaining date of the week, within the week's hours.",
+            "default": 0
+          },
+          "shortfall_minutes": {
+            "type": "integer",
+            "title": "Shortfall Minutes",
+            "description": "Budgeted study that cannot be placed: blocked-out time, session length and breaks leave no room for it.",
+            "default": 0
           },
           "partial": {
             "type": "boolean",
@@ -14354,6 +14383,28 @@
             "type": "string",
             "title": "Plan Day"
           },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
           "week_done": {
             "type": "boolean",
             "title": "Week Done"
@@ -14437,7 +14488,7 @@
           "reason"
         ],
         "title": "WeekPlanning",
-        "description": "Which week can be planned now. `available` is false while next week is still waiting for the planning day."
+        "description": "Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.\n\n`week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates."
       },
       "WeekTarget": {
         "properties": {
@@ -14449,6 +14500,18 @@
             "type": "integer",
             "title": "Weekly Minutes"
           },
+          "budget_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Minutes",
+            "description": "The user's daily hours on every remaining date of this planning window, within each week's hours."
+          },
           "target_minutes": {
             "type": "integer",
             "title": "Target Minutes"
@@ -14456,6 +14519,7 @@
           "shortfall_minutes": {
             "type": "integer",
             "title": "Shortfall Minutes",
+            "description": "Budgeted study that does not fit; it is left unscheduled, never overbooked.",
             "default": 0
           },
           "reasons": {
@@ -14474,7 +14538,7 @@
           "target_minutes"
         ],
         "title": "WeekTarget",
-        "description": "How much study the week should hold and why it differs from the agreed weekly hours."
+        "description": "How much study the planning window should hold and why it differs from the user's daily hours."
       },
       "Workspace": {
         "properties": {

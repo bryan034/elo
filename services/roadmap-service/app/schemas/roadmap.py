@@ -68,7 +68,7 @@ class PlannerConfig(Contract):
     max_daily_minutes:int|None=Field(default=None,strict=True,ge=15,le=1440)
     lead_minutes:int=Field(default=0,strict=True,ge=0,le=1440,description='Notice needed before a newly planned session can start.')
     week_start_day:int=Field(default=0,strict=True,ge=0,le=6)
-    plan_day:int|None=Field(default=None,strict=True,ge=0,le=6,description='Weekday on which next week can be planned. Null means the last day of the week.')
+    plan_day:int|None=Field(default=None,strict=True,ge=0,le=6,description='Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it.')
     rest_days_per_week:int=Field(default=0,strict=True,ge=0,le=6)
     apply_reduced_periods:bool=True
     reduced_periods:list[ReducedPeriod]=Field(default_factory=list,max_length=100,description='Set by the service from Profile; values sent by a client are replaced.')
@@ -315,6 +315,8 @@ class RunwayWeek(Contract):
     preferred_minutes:int
     overflow_minutes:int
     usable_minutes:int
+    budget_minutes:int=Field(default=0,description="The user's daily hours on each remaining date of the week, within the week's hours.")
+    shortfall_minutes:int=Field(default=0,description='Budgeted study that cannot be placed: blocked-out time, session length and breaks leave no room for it.')
     partial:bool
     reduced:bool=False
 class RunwayCalendar(Contract):
@@ -327,6 +329,8 @@ class RunwayStudy(Contract):
     preferred_minutes:int
     overflow_minutes:int
     usable_minutes:int
+    budget_minutes:int=0
+    shortfall_minutes:int=Field(default=0,description='Budgeted study across the runway that cannot be placed.')
 class RunwayResolved(Contract):
     today:str
     start_date:str
@@ -624,11 +628,12 @@ class SavedMonth(SavedRecord):
     end_exclusive:str
     task_ids:list[str]|None=None
 class WeekTarget(SavedRecord):
-    """How much study the week should hold and why it differs from the agreed weekly hours."""
+    """How much study the planning window should hold and why it differs from the user's daily hours."""
     week_start:str
     weekly_minutes:int
+    budget_minutes:int|None=Field(default=None,description="The user's daily hours on every remaining date of this planning window, within each week's hours.")
     target_minutes:int
-    shortfall_minutes:int=0
+    shortfall_minutes:int=Field(default=0,description='Budgeted study that does not fit; it is left unscheduled, never overbooked.')
     reasons:list[RunwayIssue]=Field(default_factory=list)
 class CarryoverEntry(SavedRecord):
     """One unfinished task and what the preview does with it. Nothing changes until the week is accepted."""
@@ -682,9 +687,14 @@ class RetryWeek(Mutation):
     feedback:WeekFeedback|None=None
     replan_request:ReplanRequest|None=Field(default=None,exclude_if=lambda value:not value)
 class WeekPlanning(Contract):
-    """Which week can be planned now. `available` is false while next week is still waiting for the planning day."""
+    """Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.
+
+    `week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates.
+    """
     current_week_start:str
     plan_day:str
+    start_date:str|None=None
+    end_date:str|None=None
     week_done:bool
     action:Literal['plan_this','plan_next','review']|None
     week_start:str|None
@@ -738,6 +748,7 @@ class OverviewTime(Contract):
     budget_minutes_per_week:int
     needed_minutes:int
     available_minutes:int
+    blocked_minutes:int=Field(default=0,description="The part of the user's daily hours up to the target date that blocked-out times, session length and breaks leave no room for.")
     shortfall_minutes:int
     extra_minutes_per_week:int|None=Field(description='Extra weekly time that would cover the shortfall, rounded up to 15 minutes; null with no shortfall or no way to estimate it.')
     recommended_minutes_per_week:int|None

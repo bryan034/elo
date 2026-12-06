@@ -83,25 +83,76 @@ def check_week_allowance(account, state, outline, week, now):
         raise Problem(WEEK_ALLOWANCE_USED, 429, 'roadmap_monthly_allowance')
 
 
-def week_interval(week_start,config,now):
-    """The inclusive first and exclusive last local date of a week, clipped to today and the roadmap."""
+def reset_day(config):
+    return config.plan_day if config.plan_day is not None else (config.week_start_day+6)%7
+
+def window_end(start,config,premium):
+    """The exclusive end of a planning window opening on start: seven days on Free; on Premium, through the first reset day at least seven days out."""
+    last=start+timedelta(days=6)
+    return last+timedelta(days=1+((reset_day(config)-last.weekday())%7 if premium else 0))
+
+def accepted_spans(state):
+    return sorted(((day_of(b['start_date']),day_of(b['end_exclusive']),b) for b in [*state.get('week_blocks',[]),*state.get('month_blocks',[])] if b.get('status')=='accepted'),key=lambda span:span[:2])
+
+def brief_day(week,capacity):
+    """The date that decides which window plans a weekly brief: the middle of the part of its week inside the roadmap."""
+    first=max(week,capacity.start_date);last=min(week+timedelta(days=6),capacity.target or week+timedelta(days=6))
+    return first+timedelta(days=max(0,(last-first).days)//2)
+
+def windows(state,config,now,*,premium):
+    """The planning windows from the roadmap's first remaining date to its target date.
+
+    Accepted weeks and months keep their dates. Each open window begins where the one before
+    ends and runs for `window_end`, stopping short of the next accepted week. A window plans
+    the weekly briefs whose week overlaps it and whose middle date falls before its end, unless
+    an earlier window took them; it is named by the first of them, or by its first date.
+    """
+    capacity=Capacity(config,now)
+    if not capacity.target:return
+    spans=accepted_spans(state);keys={block.get('week_start') for _,_,block in spans}
+    briefs=sorted(((state.get('outline_active') or {}).get('weeks') or []),key=lambda w:w['week_start'])
+    middle={w['week_start']:brief_day(day_of(w['week_start']),capacity) for w in briefs}
+    taken={key for key,day in middle.items() if key in keys or any(low<=day<high for low,high,_ in spans)}
+    day=capacity.start
+    while day<=capacity.target:
+        span=next((span for span in spans if span[0]<=day<span[1]),None)
+        if span:
+            low,high,block=span
+            yield {'key':block.get('week_start') or low.isoformat(),'start':low,'end':high,'block':block,
+                'briefs':[w for w in briefs if w['week_start']==block.get('week_start') or low<=middle[w['week_start']]<high]}
+            day=high;continue
+        end=min([window_end(day,config,premium),capacity.target+timedelta(days=1),*(low for low,_,_ in spans if low>day)])
+        chosen=[w for w in briefs if w['week_start'] not in taken and middle[w['week_start']]<end and day_of(w['week_start'])+timedelta(days=7)>day]
+        taken.update(w['week_start'] for w in chosen)
+        yield {'key':chosen[0]['week_start'] if chosen else day.isoformat(),'start':day,'end':end,'block':None,'briefs':chosen}
+        day=end
+
+def find_window(state,config,now,key,*,premium,accepted=False):
+    """The open window, or with `accepted` the accepted window, named by key; dates before today are left out."""
     capacity=Capacity(config,now)
     if not capacity.target:raise Problem('Choose a target date before planning a week.',409,'generation_blocked')
-    if capacity.week(week_start)!=week_start:raise Problem('Choose the first day of a week.',422,'invalid_week')
-    start=max(week_start,capacity.start_date,capacity.today)
-    end=min(week_start+timedelta(days=7),capacity.target+timedelta(days=1))
-    if start>=end:raise Problem('This week has no remaining dates within the roadmap.',409,'week_outside_roadmap')
-    return start,end
+    for window in windows(state,config,now,premium=premium):
+        if window['key']==key and bool(window['block'])==accepted:
+            return {**window,'start':max(window['start'],capacity.start)}
+    if capacity.start<=day_of(key)+timedelta(days=6) and day_of(key)<=capacity.target:raise Problem('Choose a planning window from your roadmap.',422,'invalid_week')
+    raise Problem('This week has no remaining dates within the roadmap.',409,'week_outside_roadmap')
+
+def block_on(state,day):
+    """The accepted week whose dates include day."""
+    return next((block for low,high,block in accepted_spans(state) if low<=day<high and block in state.get('week_blocks',[])),None)
 
 def week_block(state,week):
     return next((b for b in state.get('week_blocks',[]) if b['week_start']==week.isoformat() and b.get('status')=='accepted'),None)
 
 def week_is_planned(state,week,config,now):
-    """Accepted for this week, or covered by a month accepted before weekly planning. A week outside the roadmap needs no plan."""
-    try:start,end=week_interval(week,config,now)
-    except Problem:return True
-    if week_block(state,week):return True
-    return any(b.get('status')=='accepted' and b['start_date']<=start.isoformat() and b['end_exclusive']>=end.isoformat() for b in state.get('month_blocks',[]))
+    """Every remaining roadmap date of this week lies in an accepted week or month. A week outside the roadmap needs no plan."""
+    capacity=Capacity(config,now)
+    if not capacity.target:return True
+    spans=accepted_spans(state);day=max(week,capacity.start);last=min(week+timedelta(days=6),capacity.target)
+    while day<=last:
+        if not any(low<=day<high for low,high,_ in spans):return False
+        day+=timedelta(days=1)
+    return True
 
 def slot_passed(slot,capacity):
     day=day_of(slot['date'])
@@ -120,28 +171,35 @@ def unfinished(plan,capacity):
     return result
 
 def planning(state,now,config=None,ignore_candidate=False,*,free=False):
-    """Which week can be planned now, and why."""
+    """Which window can be planned now, and why. Next week opens on its planning day: the reset day on Premium, the window's last day on Free."""
     outline=state.get('outline_active');active=state.get('active')
     if not outline or not active:return None
     config=config or saved_config(state);capacity=Capacity(config,now)
     if not capacity.target or capacity.target<capacity.today:return None
-    today=capacity.today;current=capacity.week(today);base=max(current,capacity.week(capacity.start))
+    chain=windows(state,config,now,premium=not free)
+    current=next(chain,None);following=next(chain,None)
+    if not current:return None
+    today=capacity.today;base,end=current['start'],current['end']
+    inside=lambda value:base<=day_of(value)<end
     tasks=[t for t in ensure_tasks(copy.deepcopy(active)) if not t.get('removed')]
-    this_week=[t for t in tasks if any(base<=day_of(s['date'])<base+timedelta(days=7) for s in t.get('schedule',[])) or t.get('anytime_date') and base<=day_of(t['anytime_date'])<base+timedelta(days=7)]
+    this_week=[t for t in tasks if any(inside(s['date']) for s in t.get('schedule',[])) or t.get('anytime_date') and inside(t['anytime_date'])]
     done=bool(this_week) and all(t['status']=='completed' for t in this_week)
-    last=base+timedelta(days=6);following=base+timedelta(days=7)
-    plan_date=base+timedelta(days=(config.plan_day-config.week_start_day)%7) if config.plan_day is not None else last
-    result={'current_week_start':base.isoformat(),'plan_day':plan_date.isoformat(),'week_done':done,'action':None,'week_start':None,
+    plan_date=end-timedelta(days=1)
+    if not free:
+        while plan_date>base and plan_date.weekday()!=reset_day(config):plan_date-=timedelta(days=1)
+        if plan_date.weekday()!=reset_day(config):plan_date=end-timedelta(days=1)
+    result={'current_week_start':base.isoformat(),'plan_day':plan_date.isoformat(),'week_done':done,'action':None,'week_start':None,'start_date':None,'end_date':None,
         'available':False,'reason':None,'unfinished_count':len(unfinished(active,capacity)),'notice':state.get('week_notice')}
+    dates=lambda window:{'week_start':window['key'],'start_date':max(window['start'],capacity.start).isoformat(),'end_date':(window['end']-timedelta(days=1)).isoformat()}
     candidate=state.get('week_candidate')
     if candidate and not ignore_candidate:
-        result.update(action='review',week_start=candidate['week_start'],available=True,reason='preview_ready')
-    elif not week_is_planned(state,base,config,now):
-        result.update(action='plan_this',week_start=base.isoformat(),available=True,reason='week_unplanned')
-    elif not week_is_planned(state,following,config,now):
-        starter=free and following.isoformat() in starter_weeks(outline)[1:]
+        result.update(action='review',week_start=candidate['week_start'],start_date=candidate['start_date'],end_date=(day_of(candidate['end_exclusive'])-timedelta(days=1)).isoformat(),available=True,reason='preview_ready')
+    elif not current['block']:
+        result.update(action='plan_this',**dates(current),available=True,reason='week_unplanned')
+    elif following and not following['block']:
+        starter=free and following['key'] in starter_weeks(outline)[1:]
         opened=starter or done or today>=plan_date
-        result.update(action='plan_next',week_start=following.isoformat(),available=opened,reason='starter_week' if starter else 'week_done' if done else 'plan_day' if opened else 'waiting')
+        result.update(action='plan_next',**dates(following),available=opened,reason='starter_week' if starter else 'week_done' if done else 'plan_day' if opened else 'waiting')
     return result
 
 def check_basis(state,source,outline,accepted=True):
@@ -255,6 +313,12 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks):
         else:unplaced.append({**task,'schedule':[]})
     return placed,unplaced
 
+def planned_dates(candidate,config,now):
+    """A preview's dates from today: its own window, never moved to a new one."""
+    capacity=Capacity(config,now);start=max(day_of(candidate['start_date']),capacity.start);end=day_of(candidate['end_exclusive'])
+    if start>=end:raise Problem('This week has no remaining dates within the roadmap. Generate a fresh preview.',409,'week_stale')
+    return start,end
+
 def week_opening(week,config):
     """Start of the planned week, for validating later projected capacity."""
     return datetime.combine(day_of(week),datetime.min.time(),tzinfo=ZoneInfo(config.time_zone))
@@ -344,10 +408,10 @@ def unnumbered_practice(item):
 def snapshot(task):
     return {key:copy.deepcopy(task.get(key)) for key in ('id','status','removed','schedule','anytime_date','estimated_minutes','title','instructions','description','completion_outcome','milestone_key','prerequisites','requirement_refs','overrides','history','notes','self_rating','definition_review_required')}
 
-def week_basis(outline,existing,week,pending):
-    """What a preview depends on: the outline, the target week's saved tasks and the unfinished work it moves."""
+def week_basis(outline,existing,start,end,pending):
+    """What a preview depends on: the outline, the window's saved tasks and the unfinished work it moves."""
     tasks=ensure_tasks(copy.deepcopy(existing)) if existing else []
-    inside=[snapshot(t) for t in tasks if any(week<=day_of(s['date'])<week+timedelta(days=7) for s in t.get('schedule',[])) or t.get('anytime_date') and week<=day_of(t['anytime_date'])<week+timedelta(days=7)]
+    inside=[snapshot(t) for t in tasks if any(start<=day_of(s['date'])<end for s in t.get('schedule',[])) or t.get('anytime_date') and start<=day_of(t['anytime_date'])<end]
     return digest({'outline':[outline['id'],outline['revision']],'week':sorted(inside,key=lambda t:t['id']),'pending':sorted([snapshot(t) for t in pending],key=lambda t:t['id'])})
 
 def last_week_summary(existing,week):
@@ -361,19 +425,13 @@ def last_week_summary(existing,week):
     return {'tasks_planned':len(members),'tasks_completed':len(done),'minutes_planned':sum(minutes(t) for t in members),
         'minutes_completed':sum(minutes(t) for t in done),'average_difficulty':mean('difficulty'),'average_confidence':mean('confidence')}
 
-def first_open_week(state,outline,config,now):
-    """The week a new outline should open with: the current roadmap week when it still needs sessions."""
-    capacity=Capacity(config,now)
-    if not capacity.target:return None
-    base=max(capacity.week(capacity.today),capacity.week(capacity.start))
-    week=base
-    while week<=capacity.target:
-        candidate_week=week;week+=timedelta(days=7)
-        if any(item['kind']=='week' and item['id']==candidate_week.isoformat() for item in (outline.get('partial_review') or {}).get('omitted_items',[])):continue
-        if week_is_planned(state,candidate_week,config,now):continue
-        try:start,end=week_interval(candidate_week,config,now)
-        except Problem:continue
-        if week_target(config,now,reservations(state.get('active')),start,end)['target_minutes']:return candidate_week
+def first_open_week(state,outline,config,now,*,premium=False):
+    """The window a new outline should open with: the first open window from today that can hold study, named as `windows` names it."""
+    omitted={item['id'] for item in (outline.get('partial_review') or {}).get('omitted_items',[]) if item['kind']=='week'}
+    reserved=reservations(state.get('active'))
+    for window in windows({**state,'outline_active':outline},config,now,premium=premium):
+        if window['block'] or window['briefs'] and all(w['week_start'] in omitted for w in window['briefs']):continue
+        if week_target(config,now,reserved,window['start'],window['end'])['target_minutes']:return day_of(window['key'])
     return None
 
 def log_rejection(operation_id,attempt,draft,target,errors):
@@ -410,8 +468,8 @@ def review_carryover(state,identifier,decisions,now,source=None):
     if schedule_digest(config)!=candidate['schedule_hash']:raise Problem('Your settings changed. Generate a fresh preview.',409,'week_stale')
     block=week_block(state,week)
     existing,_=revision_basis(state['active'],block,now,config) if block else (state['active'],[])
-    if candidate['basis']!=week_basis(state['outline_candidate'] or state['outline_active'],existing,week,unfinished(existing,Capacity(config,now))):raise Problem('Your saved work changed. Generate a fresh preview.',409,'week_stale')
-    start,end=week_interval(week,config,now)
+    start,end=planned_dates(candidate,config,now)
+    if candidate['basis']!=week_basis(state['outline_candidate'] or state['outline_active'],existing,day_of(candidate['start_date']),day_of(candidate['end_exclusive']),unfinished(existing,Capacity(config,now))):raise Problem('Your saved work changed. Generate a fresh preview.',409,'week_stale')
     routines=[t for t in candidate['tasks'] if t['id'] in candidate.get('routine_task_ids',[])]
     drafts=[{**t,'schedule':[]} for t in [*candidate['tasks'],*candidate.get('unplaced',[])] if t['id'] not in candidate.get('routine_task_ids',[])]
     placed,unplaced=arrange(config,now,existing,start,end,routines,candidate['carryover'],drafts)
@@ -465,9 +523,9 @@ def accept_week(state,source,identifier,now):
     if replaced!=candidate.get('replaced_task_ids',[]):raise stale('A session in this week has passed or changed.')
     capacity=Capacity(config,now)
     pending=unfinished(base,capacity);moved={entry['task_id'] for entry in candidate['carryover']}
-    if candidate['basis']!=week_basis(outline,base,week,pending) or moved!={t['id'] for t in pending}:raise stale('Your progress on this week or on its unfinished work changed.')
+    if candidate['basis']!=week_basis(outline,base,day_of(candidate['start_date']),day_of(candidate['end_exclusive']),pending) or moved!={t['id'] for t in pending}:raise stale('Your progress on this week or on its unfinished work changed.')
     if candidate.get('unplaced'):raise Problem('Some tasks no longer fit this week. Change a carry-over choice or generate a fresh preview.',409,'week_unplaced')
-    start,end=week_interval(week,config,now)
+    start,end=planned_dates(candidate,config,now)
     placer=Placer(config,now,reservations(base),start,end)
     proposed=[slot for task in candidate['tasks'] for slot in task['schedule']]+[slot for entry in candidate['carryover'] if entry['action'] in ('carry','split') for slot in entry['schedule']]
     for slot in sorted(proposed,key=lambda slot:(slot['date'],slot['start_time'])):
@@ -531,9 +589,9 @@ def accept_week(state,source,identifier,now):
     first=state.get('first_week')
     if first and first.get('week_start')==candidate['week_start']:first.update(status='planned',error=None)
 
-def queue_first_week(state,config,now):
-    """Hand the first open week of a newly accepted outline to the week agent, which plans it on the next roadmap read."""
-    outline=state['outline_active'];week=first_open_week(state,outline,config,now)
+def queue_first_week(state,config,now,*,premium):
+    """Hand the first open window of a newly accepted outline to the week agent, which plans it on the next roadmap read."""
+    outline=state['outline_active'];week=first_open_week(state,outline,config,now,premium=premium)
     state['first_week']={'outline_id':outline['id'],'week_start':week.isoformat(),'status':'queued','attempts':0,'error':None,'sample':SAMPLE.get()} if week else None
 
 def register_week_routes(app,context,mutate,worker):
@@ -554,7 +612,7 @@ def register_week_routes(app,context,mutate,worker):
                     or first.get('week_start')!=body.week_start.isoformat() or first.get('outline_id')!=outline['id']):
                 raise Problem('There is no failed first week to retry for this outline.',409,'week_not_found')
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
-            week_interval(body.week_start,config,now)
+            window=find_window(state,config,now,body.week_start.isoformat(),premium=account_type(account)=='premium',accepted=bool(block))
             check_week_allowance(account,state,outline,body.week_start,now)
             if body.replan_request and not body.revision:raise Problem('A task can only be re-planned by revising its accepted week.',422,'validation')
             if body.revision:
@@ -569,7 +627,7 @@ def register_week_routes(app,context,mutate,worker):
             candidate_base,_=revision_basis(state['active'],block,now,config) if body.revision else (state['active'],[])
             candidate=state.get('week_candidate') or {}
             if candidate.get('week_start')==body.week_start.isoformat() and bool(candidate.get('replaces_block_id'))==body.revision and candidate.get('outline_id')==outline['id'] \
-                    and candidate.get('basis')==week_basis(outline,candidate_base,body.week_start,unfinished(candidate_base,Capacity(config,now))) and candidate.get('schedule_hash')==schedule_digest(config) and candidate.get('feedback')==(body.feedback.model_dump(mode='json') if body.feedback else None):
+                    and candidate.get('basis')==week_basis(outline,candidate_base,window['start'],window['end'],unfinished(candidate_base,Capacity(config,now))) and candidate.get('schedule_hash')==schedule_digest(config) and candidate.get('feedback')==(body.feedback.model_dump(mode='json') if body.feedback else None):
                 raise Problem('A preview for this week is already available to review.',409,'week_preview_exists')
         row=await thread(begin,app.state.store,account['id'],body,'week_generate',UNBOUNDED,True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)

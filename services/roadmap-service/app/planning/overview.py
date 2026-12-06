@@ -77,8 +77,11 @@ def expectations_for(source,tasks,available):
             'needed_minutes':total-finished,'beyond_minutes':outside})
     return rows
 
-def time_for(rows,budget,available):
-    """Remaining plan time against the study time the current settings leave, and the extra weekly time that would close the difference."""
+def time_for(rows,budget,available,blocked=0):
+    """Remaining plan time against the study time the current settings leave, and the extra weekly time that would close the difference.
+
+    `blocked` is the part of the user's daily hours that blocked-out times, session length and breaks leave no room for.
+    """
     needed=sum(r['needed_minutes'] for r in rows);outside=sum(r['beyond_minutes'] for r in rows)
     shortfall=min(needed,max(needed-available,outside))
     extra=recommended=None;short=[r['name'] for r in rows if not r['closes']]
@@ -89,7 +92,7 @@ def time_for(rows,budget,available):
     text=None
     if extra:
         text=f"About {duration_text(extra)} more a week, {duration_text(recommended)} in all, would let you reach the target in {names_text(short)}."
-    return {'budget_minutes_per_week':budget or 0,'needed_minutes':needed,'available_minutes':available,'shortfall_minutes':shortfall,
+    return {'budget_minutes_per_week':budget or 0,'needed_minutes':needed,'available_minutes':available,'blocked_minutes':blocked,'shortfall_minutes':shortfall,
         'extra_minutes_per_week':extra,'recommended_minutes_per_week':recommended,'short_gap_names':short,'recommendation':text}
 
 def milestone_status(milestone,tasks,today):
@@ -139,9 +142,9 @@ def overview_view(plan,outline,config,runway,weeks):
     source=plan or outline
     if not source:return None
     tasks=[t for t in (plan or {}).get('editable_tasks') or [] if not t.get('removed')]
-    available=(runway.get('study') or {}).get('usable_minutes',0)
+    study=runway.get('study') or {};available=study.get('usable_minutes',0)
     rows=expectations_for(source,tasks,available)
-    time=time_for(rows,config.weekly_minutes,available)
+    time=time_for(rows,config.weekly_minutes,available,study.get('shortfall_minutes',0))
     resolved=runway.get('resolved') or {};target=resolved.get('target_date');today=resolved.get('today') or ''
     names={g['id']:g['name'] for g in source.get('gaps') or []}
     deadline=source.get('deadline_outcome') or {}

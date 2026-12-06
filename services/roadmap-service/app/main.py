@@ -8,6 +8,7 @@ from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
+from elo_shared.plans import account_type
 from elo_shared.runtime import UNBOUNDED,application,authenticated,Problem,begin,launch,stamp,digest
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
 from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
@@ -25,7 +26,7 @@ from app.planning.weeks import week_tokens
 from app.planning.state import plan_review, planning_source_changed
 from app.planning.tasks import ensure_tasks,project_assignments,task_readiness
 from app.planning.views import planner_view
-from app.planning.week_agent import plan_week, publish_first_week, resume_first_week
+from app.planning.week_agent import plan_week, publish_first_week, resume_first_week, resume_next_window
 from app.schemas.roadmap import DashboardSource
 
 ROADMAP_CONTEXT_BYTES=250000
@@ -81,7 +82,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
             latest=await app.state.upstream.account(account['token'])
             if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
             source=await context(latest,plan=state['active'])
-            accept_outline(state,source,state['outline_candidate']['id'],app.state.clock())
+            accept_outline(state,source,state['outline_candidate']['id'],app.state.clock(),premium=account_type(latest)=='premium')
             latest=await app.state.upstream.account(account['token'])
             if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
             fresh=await context(latest)
@@ -125,13 +126,13 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         row=await thread(app.state.store.load,account['id'])
         source=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        else:row=await resume_first_week(app,account,row,worker)
+        else:row=await resume_next_window(app,account,await resume_first_week(app,account,row,worker),worker)
         return visible(row,await sync_saved_practice(account,row,source),account,time_zone)
     @app.get('/api/v1/roadmaps/progress',response_model=OperationAccepted)
     async def progress(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.progress,account['id'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        else:row=await resume_first_week(app,account,await thread(app.state.store.load,account['id']),worker)
+        else:row=await resume_next_window(app,account,await resume_first_week(app,account,await thread(app.state.store.load,account['id']),worker),worker)
         return {'version':row['version'],'operation':roadmap_operation_view(row)}
 
     @app.get('/api/v1/roadmaps/dashboard-source',response_model=DashboardSource)

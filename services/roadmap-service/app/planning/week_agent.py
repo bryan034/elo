@@ -2,14 +2,15 @@
 
 The same agent plans a new roadmap's first week, the next week and a revision. A new
 roadmap's first week is queued when its outline is accepted and runs on the next roadmap
-read, so it publishes without a separate review.
+read, so it publishes without a separate review. On Premium, the next planning window is
+started the same way on the first read on or after its reset day, and waits for review.
 """
 import copy
 from datetime import date, timedelta
 from uuid import NAMESPACE_URL, uuid5
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_sample import SAMPLE
-from elo_shared.plans import singapore_month
+from elo_shared.plans import account_type, singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
 from app.planning.briefs import gap_ids, item_errors
 from app.planning.capacity import Capacity
@@ -21,8 +22,8 @@ from app.planning.state import planner_state, planning_source_changed, saved_con
 from app.planning.tasks import ensure_tasks
 from app.planning.week_tasks import in_dependency_order, link_errors, new_task_id, other_weeks, record_fields, repeat_errors, replan_view, step_errors
 from app.planning.weeks import (MAX_WEEK_BYTES, accept_week, arrange, bounded_size, build_carryover, carry_limit, check_basis, check_week,
-    WEEK_ALLOWANCE_USED, day_of, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, remaining_scope, revision_basis, routine_occurrences,
-    task_record, unfinished, week_basis, week_block, week_interval)
+    WEEK_ALLOWANCE_USED, day_of, find_window, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
+    task_record, unfinished, week_basis, week_block)
 from app.schemas.weeks import WeekDraft, WeekHandoff
 
 WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
@@ -79,12 +80,31 @@ def handoff_plans(plans,items):
         for plan in plans if plan['ref'] in wanted]
 
 def availability(config,now,reserved,start,end):
+    """Each date of the window that can take study, with the most it can hold: its free time, within the user's daily hours."""
     capacity=Capacity(config,now,reserved);days=[];day=start
     while day<end:
-        free=sum(high-low for low,high,_ in capacity.eligible(day) or []) if day in capacity.days else 0
+        free=min(capacity.day_budget(day),sum(high-low for low,high,_ in capacity.eligible(day) or [])) if day in capacity.days else 0
         if free:days.append({'date':day.isoformat(),'free_minutes':free})
         day+=timedelta(days=1)
     return days
+
+def window_brief(briefs,start,end,minutes):
+    """One brief for the window. A window that is not exactly one brief's week gets its briefs merged, with item minutes scaled to the time left for new work."""
+    if not briefs:return None
+    if len(briefs)==1 and day_of(briefs[0]['week_start'])==start and (end-start).days==7:return briefs[0]
+    merged=copy.deepcopy(briefs[0]);seen={item['id'] for item in merged['items']}
+    for extra in briefs[1:]:
+        merged['objective']+=' Then: '+extra['objective']
+        merged['expected_outcome']+=' '+extra['expected_outcome']
+        merged['gap_ids']=list(dict.fromkeys(merged['gap_ids']+extra['gap_ids']))
+        if extra.get('planner_notes'):merged['planner_notes']=' '.join(filter(None,(merged.get('planner_notes'),extra['planner_notes'])))
+        for item in copy.deepcopy(extra['items']):
+            if item['id'] in seen:item['id']=f"{extra['week_start']}-{item['id']}"
+            seen.add(item['id']);merged['items'].append(item)
+    total=sum(item['minutes'] for item in merged['items'])
+    for item in merged['items']:item['minutes']=round(item['minutes']*minutes/total) if total else 0
+    merged['estimated_minutes']=sum(item['minutes'] for item in merged['items'])
+    return merged
 
 def brief_errors(draft,brief,outline,pending,room):
     """Every task names an item of this week's brief, every item is done, carried or moved to a later week, and each item's tasks fit its share of the time left for new work."""
@@ -139,7 +159,8 @@ async def plan_week(app,row,account,read_context,*,mode):
     block=week_block(state,week)
     if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
     if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
-    start,end=week_interval(week,config,now)
+    window=find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=revise)
+    start,end=window['start'],window['end']
     existing,replaced=revision_basis(active,block,now,config) if revise else (active,[])
     pending=unfinished(existing,Capacity(config,now))
     routines=routine_occurrences(outline,config,start,end,now,existing)
@@ -154,10 +175,11 @@ async def plan_week(app,row,account,read_context,*,mode):
     summary=lambda t:{'task_id':t['id'],'title':t['title'],'label':t.get('label'),'milestone_key':t.get('milestone_key'),'brief_item_id':t.get('brief_item_id'),'status':t['status'],'estimated_minutes':t['estimated_minutes'],
         'difficulty':(t.get('self_rating') or {}).get('difficulty'),'confidence':(t.get('self_rating') or {}).get('confidence'),'feel':(t.get('self_rating') or {}).get('feel')}
     briefs=sorted(outline.get('weeks',[]),key=lambda w:w['week_start'])
-    brief=next((w for w in briefs if w['week_start']==week.isoformat()),None)
     routine_minutes=sum(t['estimated_minutes'] for t in routines);catalog=known_skills(outline,source)
+    brief=window_brief(window['briefs'],start,end,max(0,target['target_minutes']-routine_minutes))
+    last_brief=max([w['week_start'] for w in window['briefs']],default=week.isoformat())
     context=WeekHandoff(week_start=week.isoformat(),start_date=start.isoformat(),end_exclusive=end.isoformat(),time_zone=config.time_zone,goal=source.get('goal'),
-        brief=brief,next_briefs=[w for w in briefs if w['week_start']>week.isoformat()][:2],closing_plans=handoff_plans(plans,(brief or {}).get('items',[])),
+        brief=brief,next_briefs=[w for w in briefs if w['week_start']>last_brief][:2],closing_plans=handoff_plans(plans,(brief or {}).get('items',[])),
         milestones=[m for m in outline['milestones'] if m['key'] in scope],gaps=[{k:g.get(k) for k in ('id','name','requirement_ref','status')} for g in outline['gaps']],
         remaining_scope=scope,target_minutes=target['target_minutes'],new_task_minutes=max(0,target['target_minutes']-routine_minutes),
         carry_limit_minutes=carry_limit(config),session_minutes=config.preferred_session_minutes,availability=availability(config,now,reserved,start,end),
@@ -209,7 +231,7 @@ async def plan_week(app,row,account,read_context,*,mode):
     changes=[{**change.model_dump(mode='json'),'previous':copy.deepcopy(current.get(change.week_start.isoformat()))} for change in draft.objective_changes]
     candidate={'id':str(uuid5(NAMESPACE_URL,operation_id+':week')),'week_start':week.isoformat(),'status':'preview',
         'outline_id':outline['id'],'outline_revision':outline['revision'],'start_date':start.isoformat(),'end_exclusive':end.isoformat(),
-        'time_zone':config.time_zone,'basis':week_basis(outline,existing,week,pending),'schedule_hash':schedule_digest(config),
+        'time_zone':config.time_zone,'basis':week_basis(outline,existing,start,end,pending),'schedule_hash':schedule_digest(config),
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
         'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
@@ -220,6 +242,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         if free_week_available(state,published_at):state['extra_week_month']=singapore_month(published_at)
         else:await spend_week_token(app,latest['token'],candidate['id'])
     state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
+    if mode=='next':state['next_window']={'outline_id':outline['id'],'week_start':week.isoformat()}
     return candidate
 
 async def publish_first_week(app,row,account,read_context):
@@ -276,4 +299,38 @@ async def resume_first_week(app,account,row,worker):
         marker=SAMPLE.set(bool(entry.get('sample')))
         try:launch(app,account['id'],account['token'],worker)
         finally:SAMPLE.reset(marker)
+    return saved
+
+def next_window_due(row,now):
+    """The key of the next planning window to start automatically for a Premium account, or None.
+
+    It is due on or after its reset day, when no preview is waiting and this window of this outline has not been planned before, automatically or by the user.
+    """
+    state=planner_state(copy.deepcopy(row));outline=state.get('outline_active')
+    if not outline or state.get('week_candidate') or (state.get('first_week') or {}).get('status') in ('queued','running'):return None
+    try:
+        config=saved_config(state);result=planning(state,now,config)
+    except Problem:return None
+    if not result or result['action']!='plan_next' or not result['available'] or result['plan_day']>Capacity(config,now).today.isoformat():return None
+    started=state.get('next_window') or {};failed=row.get('last_operation') or {}
+    if (started.get('outline_id'),started.get('week_start'))==(outline['id'],result['week_start']):return None
+    if failed.get('kind')=='week_generate' and (failed.get('body') or {}).get('week_start')==result['week_start']:return None
+    return result['week_start']
+
+async def resume_next_window(app,account,row,worker):
+    """On a roadmap read with no operation running, start the week agent for a Premium account's next window once its reset day has come.
+
+    The window is recorded before the agent starts, so it runs at most once per window; the version check lets only one of several concurrent reads start it. Returns the row as saved.
+    """
+    if row.get('pending') or account_type(account)!='premium':return row
+    key=next_window_due(row,app.state.clock())
+    if not key:return row
+    updated=copy.deepcopy(row);state=planner_state(updated);outline=state['outline_active']
+    body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,outline['id']+':next-window:'+key)),'week_start':key,'revision':False,'feedback':None}
+    updated['pending']={'id':body['mutation_id'],'body':body,'kind':'week_generate','hash':digest({'kind':'week_generate','payload':body}),
+        'status':'pending','stage':'preparing','lease':0,'unbounded':True}
+    state['next_window']={'outline_id':outline['id'],'week_start':key,'operation_id':body['mutation_id']}
+    try:saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
+    except Problem:return await thread(app.state.store.load,account['id'])
+    launch(app,account['id'],account['token'],worker)
     return saved

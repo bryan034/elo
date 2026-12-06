@@ -65,8 +65,8 @@ def test_a_batch_cannot_move_two_sessions_into_the_same_time():
     with client_for(model) as client:
         state=accepted(client,break_minutes_per_hour=0)
         first,second=state['planner']['active_sessions']
-        response=request(client,'/sessions/move',state,moves=[{'session_id':first['id'],'date':'2030-01-14','start_time':'19:00'},
-            {'session_id':second['id'],'date':'2030-01-14','start_time':'19:30'}])
+        response=request(client,'/sessions/move',state,moves=[{'session_id':first['id'],'date':'2030-01-16','start_time':'19:00'},
+            {'session_id':second['id'],'date':'2030-01-16','start_time':'19:30'}])
         assert response.status_code==409 and response.json()['code']=='slot_taken',response.text
 
 

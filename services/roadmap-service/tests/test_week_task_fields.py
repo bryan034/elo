@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 from planner_fixtures import assignment
 from app.schemas.weeks import WeekTask
-from test_planner_flow import (H, PREFIX, SUNDAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, finish, free_extra_week, long_draft, plan_third_week,
+from test_planner_flow import (H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, finish, free_extra_week, long_draft, next_window, plan_third_week,
     plan_week, post, read, request, task, week_draft)
 
 STEPS=[{'text':'Open the exercise and read what it asks.','minutes':10},{'text':'Write the solution and run its tests.','minutes':35},{'text':'Compare your result with the expected output.','minutes':15}]
@@ -51,8 +51,7 @@ def test_new_task_fields_reach_the_preview_the_accepted_task_and_its_session_row
     with client_for(model,clock=clock) as client:
         state=accepted(client);first=state['planner']['active']['editable_tasks'][0]
         assert first['category'] is None and first['steps'] is None and first['check_questions']==[] and first['prerequisites']==[]
-        clock.now=SUNDAY
-        state=plan_week(client,read(client),'2030-01-14')
+        state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
         preview={t['generated_key']:t for t in state['planner']['week_candidate']['tasks']}
         assert (preview['b1']['category'],preview['b2']['category'],preview['b3']['category'])==('learn','project','practice')
@@ -94,8 +93,7 @@ def test_prerequisites_are_put_before_the_tasks_that_need_them():
     weeks=[second_week({'prerequisites':['b3']},{},{})]
     model,clock=run(weeks)
     with client_for(model,clock=clock) as client:
-        accepted(client);clock.now=SUNDAY
-        state=plan_week(client,read(client),'2030-01-14')
+        accepted(client);state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
         keys=[t['generated_key'] for t in state['planner']['week_candidate']['tasks']]
         assert keys.index('b3')<keys.index('b1') and sorted(keys)==['b1','b2','b3','b4']
@@ -116,8 +114,7 @@ def test_a_week_with_invalid_links_is_sent_back_with_the_reason_and_then_accepte
     changes=change if isinstance(change,list) else [change]
     model,clock=run([second_week(*changes),second_week()])
     with client_for(model,clock=clock) as client:
-        accepted(client);clock.now=SUNDAY
-        state=plan_week(client,read(client),'2030-01-14')
+        accepted(client);state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
         sent=model.sent('WeekDraft')
         assert len(sent)==3 and sent[-2]['validation_errors']==[] and any(message in error for error in sent[-1]['validation_errors']),sent[-1]['validation_errors']
@@ -130,7 +127,7 @@ def test_a_repeat_is_allowed_only_when_progress_shows_the_earlier_task_was_not_d
         state=accepted(client);first=state['planner']['active']['editable_tasks'][0];session=state['planner']['active_sessions'][0]
         state=post(client,'/tasks/status',state,task_id=first['id'],status='completed',evidence_note='Tests pass.')
         state=post(client,'/sessions/save',state,session_id=session['id'],changes={'confidence':9,'feel':'right'})
-        clock.now=SUNDAY
+        clock.now=RESET_DAY
         done_well=plan_week(client,state,'2030-01-14')
         errors=model.sent('WeekDraft')[-1]['validation_errors']
         assert done_well['operation']['status']=='failed' and any('was done properly' in error for error in errors),errors
@@ -150,7 +147,7 @@ def test_the_agent_is_told_about_other_weeks_and_how_each_task_felt():
     with client_for(model,clock=clock) as client:
         state=accepted(client);first=state['planner']['active']['editable_tasks'][0]
         state=post(client,'/sessions/save',state,session_id=state['planner']['active_sessions'][0]['id'],changes={'confidence':3,'feel':'too_hard'})
-        clock.now=SUNDAY
+        clock.now=RESET_DAY
         state=accept_week(client,plan_week(client,state,'2030-01-14'))
         sent=model.sent('WeekDraft')
         assert [t['task_id'] for t in sent[0]['other_weeks']['earlier']]==[] and sent[0]['replan_request'] is None
@@ -158,7 +155,7 @@ def test_the_agent_is_told_about_other_weeks_and_how_each_task_felt():
         assert (entry['task_id'],entry['title'],entry['week_start'],entry['status'],entry['feel'],entry['confidence'],entry['has_evidence'],entry['prerequisites'])==(first['id'],first['title'],'2030-01-07','not_started','too_hard',3,False,[])
         assert sent[1]['other_weeks']['this_week']==[] and sent[1]['other_weeks']['later']==[]
         assert [(t['task_id'],t['feel']) for t in sent[1]['progress']['unfinished']]==[(first['id'],'too_hard')]
-        clock.now=SUNDAY-timedelta(days=7)
+        clock.now=RESET_DAY-timedelta(days=7)
         assert request(client,'/weeks/generate',read(client),week_start='2030-01-07',revision=True).status_code==202
         finish(client)
         later=model.sent('WeekDraft')[-1]['other_weeks']

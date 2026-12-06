@@ -1861,7 +1861,7 @@
             }
           ],
           "default": null,
-          "description": "Weekday on which next week can be planned. Null means the last day of the week.",
+          "description": "Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it.",
           "title": "Plan Day"
         },
         "rest_days_per_week": {

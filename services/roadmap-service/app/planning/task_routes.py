@@ -4,14 +4,14 @@ from datetime import date
 from uuid import NAMESPACE_URL, uuid5
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.plans import account_type
 from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, launch, stamp
-from app.planning.capacity import Capacity
 from app.planning.sessions import locate
 from app.planning.state import planner_state, roadmap_operation_view, saved_config
 from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.tasks import change_session_status, change_status, ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, task_readiness, validate_links
-from app.planning.weeks import check_basis, check_week_allowance, week_block, week_interval
+from app.planning.weeks import block_on, check_basis, check_week_allowance, find_window, week_block
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted
 from app.schemas.tasks import AddTask, EditTask, RemoveTask, ChangeTaskStatus, ReplanRequest, ReplanTask, SaveTaskNotes, TaskList
@@ -143,14 +143,16 @@ def register_task_routes(app,context,mutate,worker):
             if task['status']=='completed':raise Problem('A finished task cannot be re-planned.',409,'session_completed')
             days=[str(slot['date']) for slot in task.get('schedule') or []]+([str(task['anytime_date'])] if task.get('anytime_date') else [])
             if not days:raise Problem('This task is not planned in a week yet.',409,'week_not_found')
-            week=Capacity(saved_config(state),now).week(date.fromisoformat(min(days)))
+            block=block_on(state,date.fromisoformat(min(days)))
+            if not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
+            week=date.fromisoformat(block['week_start'])
         if not started and not any(r['id']==key for r in row['receipts']):
             if row['version']!=body.expected_version:raise Problem('Your workspace changed. Reload before continuing.')
             if row.get('pending'):raise Problem('Finish or retry the current operation before starting another.')
             outline=state.get('outline_active');source=await context(account,plan=outline);check_basis(state,source,outline)
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'))
-            week_interval(week,config,now)
             if not week_block(state,week):raise Problem('There is no accepted week to revise.',409,'week_not_found')
+            find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=True)
             if state.get('week_candidate'):raise Problem('A preview for this week is already available to review.',409,'week_preview_exists')
             check_week_allowance(account,state,outline,week,now)
             find_task(plan,body.task_id).setdefault('history',[]).append({'at':stamp(),'event':'replan_requested',**reason})

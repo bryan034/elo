@@ -11,14 +11,14 @@ def plan(ref,name,priority,steps,baseline=3.0,target=6.0):
 def source(plans,**changes):
     gaps=[gap(p['ref'].split(':')[1],name=p['name'],requirement_ref=p['ref'],priority=p['priority']) for p in plans]
     return {'gaps':gaps,'closing_plans':plans,'milestones':[],'exclusions':[],'beyond_deadline':[],'deadline_outcome':{'summary':'A working API.','achievable_by_target':['A working API'],'fits_in_runway':True},**changes}
-def runway(usable,today='2030-01-09',target='2030-02-06'):
-    return {'study':{'usable_minutes':usable},'resolved':{'today':today,'target_date':target}}
+def runway(usable,today='2030-01-09',target='2030-02-06',blocked=0):
+    return {'study':{'usable_minutes':usable,'shortfall_minutes':blocked},'resolved':{'today':today,'target_date':target}}
 def week(start,status='projected',planned_minutes=0,tasks_total=0,**changes):
     return {'week_start':start,'start_date':start,'end_date':start,'objective':'Advance the API','expected_outcome':'An endpoint runs.','estimated_minutes':120,
         'milestone_key':'m1','gap_ids':['python'],'items':[],'status':status,'tasks_total':tasks_total,'tasks_completed':0,'planned_minutes':planned_minutes,**changes}
-def overview(src,usable,budget=300,weeks=(),active=None):
+def overview(src,usable,budget=300,weeks=(),active=None,blocked=0):
     config=PlannerConfig(weekly_minutes=budget)
-    return overview_view(active,src,config,runway(usable),list(weeks))
+    return overview_view(active,src,config,runway(usable,blocked=blocked),list(weeks))
 
 PYTHON=[step('a',120,4.0),step('b',120),step('c',120)]
 SQL=[step('d',240)]
@@ -129,3 +129,10 @@ def test_the_planner_workspace_carries_the_overview_after_the_first_week():
         assert [e['name'] for e in overview_data['expectations']]==['Python']
         assert overview_data['expectations'][0]['projected']<=overview_data['expectations'][0]['target']
         assert overview_data['time']['budget_minutes_per_week']==300
+
+def test_the_time_block_reports_the_daily_hours_that_blocked_out_time_leaves_no_room_for():
+    plans=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL,baseline=2.0,target=5.0)])
+    assert overview(plans,usable=480)['time']['blocked_minutes']==0
+    time=overview(plans,usable=480,blocked=300)['time']
+    assert (time['available_minutes'],time['blocked_minutes'],time['shortfall_minutes'])==(480,300,120)
+    assert PlanOverview.model_validate(overview(plans,usable=480,blocked=300))

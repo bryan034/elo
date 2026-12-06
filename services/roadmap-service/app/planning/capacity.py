@@ -1,7 +1,8 @@
 """Runway, study-capacity arithmetic and deterministic session placement.
 
-Times are wall-clock minutes on real local dates. A date is available only inside its
-configured blocks, so overlapping blocks merge and repeated daylight-saving hours count once.
+Times are wall-clock minutes on real local dates. Every date that is not blocked out is open:
+study blocks first, then the extra-time window around them. Overlapping blocks merge and
+repeated daylight-saving hours count once. No date holds more than the user's daily hours.
 """
 from calendar import monthrange
 from datetime import date, datetime, timedelta, timezone
@@ -25,6 +26,13 @@ def session_break(minutes,config):
     return -(-minutes*config.break_minutes_per_hour//300)*5
 def shortest_session(config):
     return min(config.min_session_minutes,config.preferred_session_minutes)
+def daily_minutes(config):
+    """The most study one date may hold: the daily limit when one is set, otherwise the daily hours behind the weekly budget, rounded up to five minutes.
+
+    The settings ask for hours a day and save them as a weekly budget of seven such days.
+    """
+    if config.max_daily_minutes is not None:return config.max_daily_minutes
+    return -(-(config.weekly_minutes or 0)//(7*STEP))*STEP
 def add_duration(start,duration):
     if duration.unit=='weeks':return start+timedelta(weeks=duration.value)
     index=start.month-1+duration.value
@@ -96,8 +104,8 @@ class Capacity:
     """Eligible study time for one configuration, from now until the target date.
 
     Every path that places or checks a session reads its windows from here: study blocks
-    first, then the 09:00–23:00 extra-time window around them. Blackouts, elapsed time, saved
-    work and zero-hour reduced periods are already removed.
+    first, then the 09:00–23:00 extra-time window around them on every date, with or without
+    blocks. Blackouts, elapsed time, saved work and zero-hour reduced periods are already removed.
     """
     def __init__(self,config,now,completed=()):
         self.config=config
@@ -109,6 +117,7 @@ class Capacity:
         self.start_date,self.target=resolve_dates(config,self.today)
         self.start=max(self.start_date,self.today)
         self.cap=config.weekly_minutes or 0
+        self.day_cap=daily_minutes(config)
         self.first=config.week_start_day
         self.reduced=list(config.reduced_periods) if config.apply_reduced_periods else []
         self.completed_by_date={}
@@ -163,6 +172,19 @@ class Capacity:
         return windows is not None and any(low<=begin and end<=high for low,high,_ in windows)
     def week_left(self,week):
         return max(0,self.cap_for(week)-self.completed_by_week.get(week,0))
+    def day_budget(self,day):
+        """The study the user's daily hours ask of one roadmap date: less saved work, and less the part of today that has passed."""
+        if day not in self.days:return 0
+        left=max(0,self.day_cap-self.busy_minutes.get(day,0))
+        return min(left,1440-self.now_minute) if day==self.today else left
+    def budget(self,first,last):
+        """The study the user asked for from first to last, inclusive: their daily hours on each date, within each week's hours."""
+        weeks={}
+        day=first
+        while day<=last:
+            weeks[self.week(day)]=weeks.get(self.week(day),0)+self.day_budget(day)
+            day+=timedelta(days=1)
+        return sum(min(self.week_left(week),minutes) for week,minutes in weeks.items())
     def _week_minutes(self,first,last):
         """Use the session placer for breaks, saved commitments, rest days and limits."""
         key=(first,last)
@@ -187,8 +209,10 @@ class Capacity:
         while week<=self.target:
             preferred,overflow=rows.get(week,(0,0))
             left=self.week_left(week);usable=min(left,preferred+overflow)
+            asked=self.budget(max(week,self.start),min(week+timedelta(days=6),self.target))
             result.append({'week_start':week.isoformat(),'weekly_cap':self.cap_for(week),'completed_minutes':self.completed_by_week.get(week,0),
                 'preferred_minutes':min(left,preferred),'overflow_minutes':usable-min(left,preferred),'usable_minutes':usable,
+                'budget_minutes':asked,'shortfall_minutes':max(0,asked-usable),
                 'partial':week<self.start or week+timedelta(days=6)>self.target,'reduced':bool(self.reduced_for(week))})
             week+=timedelta(days=7)
         return result
@@ -217,15 +241,13 @@ class Capacity:
             problem=blackout_problem(rule)
             if problem:add('blackout_invalid',f'Blackout {number} {problem}.')
         weeks=self.weeks() if dates_valid else []
-        study={'preferred_minutes':sum(w['preferred_minutes'] for w in weeks),
-            'overflow_minutes':sum(w['overflow_minutes'] for w in weeks),
-            'usable_minutes':sum(w['usable_minutes'] for w in weeks)}
+        study={key:sum(w[key] for w in weeks) for key in ('preferred_minutes','overflow_minutes','usable_minutes','budget_minutes','shortfall_minutes')}
         if dates_valid and config.weekly_minutes and not study['usable_minutes']:
             add('no_usable_time','No usable study time remains between these dates.')
-        short=[w for w in weeks if not w['partial'] and w['usable_minutes']<w['weekly_cap']-w['completed_minutes']]
+        short=[w for w in weeks if not w['partial'] and w['shortfall_minutes']]
         if short and study['usable_minutes']:
             least=min(w['usable_minutes'] for w in short)
-            notices.append({'code':'windows_below_target','message':f"{len(short)} of your weeks can hold less than your weekly hours (as little as {least//60}h {least%60:02d}m) once session length, breaks and blocked-out times are counted. Add study time or lower your weekly hours."})
+            notices.append({'code':'windows_below_target','message':f"{len(short)} of your weeks can hold less than your daily hours ask for (as little as {least//60}h {least%60:02d}m) once session length, breaks and blocked-out times are counted. Unblock some time or add study blocks to reach them."})
         if any(w['reduced'] for w in weeks):
             notices.append({'code':'reduced_periods','message':'Weeks that overlap a reduced-availability period in your Profile use its lower weekly hours.'})
         calendar=None
@@ -258,14 +280,15 @@ class Placer:
     The model decides what to study and for how long; the placer alone decides when. It
     splits work into sessions no longer than the configured session length, leaves the
     configured break after each one, and keeps every session inside a free window from
-    `Capacity`. Study blocks are filled first, in date order; extra time is used only when
-    they are full, and is spread across the least busy days. After `spread`, each day takes
-    about an even share of the week's work, so the whole week is used.
+    `Capacity`. No date takes more than the daily hours. Study blocks are filled first, in
+    date order; extra time is used only when they are full, and is spread across the least
+    busy days. After `spread`, each day takes about an even share of the work: across the
+    days with study blocks when the blocks can hold it all, otherwise across every open day.
     """
     def __init__(self,config,now,reserved,start,end):
         self.config=config;self.start=start;self.end=end
         self.capacity=Capacity(config,now,reserved)
-        self.busy={};self.day_used={};self.week_used={};self.share=None
+        self.busy={};self.day_used={};self.week_used={};self.share=None;self.blocks_only=False
         for slot in reserved:
             day=date.fromisoformat(str(slot['date']))
             if slot.get('start_time') is not None:
@@ -286,8 +309,7 @@ class Placer:
     def allowed(self,day,minutes):
         week=self.capacity.week(day)
         if self.week_used.get(week,0)+minutes>self.capacity.week_left(week):return False
-        limit=self.config.max_daily_minutes
-        if limit is not None and self.day_used.get(day,0)+minutes>limit:return False
+        if self.day_used.get(day,0)+minutes>self.capacity.day_cap:return False
         if self.share and self.day_used.get(day,0)+minutes>self.share:return False
         if self.config.rest_days_per_week and not self.day_used.get(day):
             used=sum(1 for offset in range(7) if self.day_used.get(week+timedelta(days=offset)))
@@ -306,7 +328,8 @@ class Placer:
                 begin=-(-max([begin+STEP,*conflicts])//STEP)*STEP
         return None
     def find(self,minutes,only=None,kind=None):
-        """The next session time: the earliest study block, otherwise extra time on the least busy day."""
+        """The next session time: the earliest study block, otherwise extra time on the least busy day. After `spread` finds the blocks can hold the work, only blocks."""
+        kind=kind or ('preferred' if self.blocks_only else None)
         days=[only] if only else list(self.days())
         for day in days if kind!='overflow' else []:
             begin=self.slot(day,minutes,'preferred')
@@ -330,19 +353,32 @@ class Placer:
             and shortest_session(self.config)<=minutes<=self.config.preferred_session_minutes
             and self.allowed(day,minutes) and self.capacity.fits(day,begin,begin+minutes)
             and self.clear(day,begin,minutes))
+    def block_room(self,day):
+        """Minutes of study blocks this date can still take within its daily hours."""
+        inside=sum(high-low for low,high,_ in self.capacity.eligible(day,overflow=False) or [])
+        return min(inside,max(0,self.capacity.day_cap-self.day_used.get(day,0)))
     def spread(self,minutes):
-        """Share `minutes` of new work, plus saved work, evenly across the days with study time."""
+        """Set the most each day should hold so `minutes` of new work spreads evenly: over the study-block days when their blocks can hold it all, otherwise over every open day."""
         days=[day for day in self.days() if self.capacity.eligible(day)]
-        if not days:self.share=None;return
-        total=sum(self.day_used.get(day,0) for day in days)+minutes
-        self.share=max(self.config.preferred_session_minutes,-(-total//len(days)//STEP)*STEP)
+        if not days:self.share=None;self.blocks_only=False;return
+        room={day:self.block_room(day) for day in days}
+        self.blocks_only=sum(room.values())>=minutes
+        if not self.blocks_only:
+            total=sum(self.day_used.get(day,0) for day in days)+minutes
+            self.share=max(self.config.preferred_session_minutes,-(-total//len(days)//STEP)*STEP);return
+        level=self.config.preferred_session_minutes
+        while sum(min(room[day],max(0,level-self.day_used.get(day,0))) for day in days)<minutes:level+=STEP
+        self.share=level
     def place_spread(self,minutes):
-        """Place whole sessions within each day's share, or anywhere the rules allow when the shares are full."""
-        schedule=self.place(minutes,fragment=False)
-        if schedule or not self.share:return schedule
-        share,self.share=self.share,None
-        try:return self.place(minutes)
-        finally:self.share=share
+        """Place whole sessions within each day's share; when the shares are full, in study blocks before extra time, anywhere the rules allow."""
+        saved=(self.share,self.blocks_only)
+        try:
+            for share,blocks_only,fragment in dict.fromkeys(((*saved,False),(None,saved[1],True),(None,False,True))):
+                self.share,self.blocks_only=share,blocks_only
+                schedule=self.place(minutes,fragment=fragment)
+                if schedule:return schedule
+            return None
+        finally:self.share,self.blocks_only=saved
     def place(self,minutes,only=None,fragment=True):
         """Place all of a task, splitting further when shorter windows require it and `fragment` allows."""
         minimum=shortest_session(self.config)
@@ -386,8 +422,7 @@ class Placer:
         for day in days:
             spans=self.capacity.eligible(day) or []
             available=sum(high-low for low,high,_ in spans)
-            if self.config.max_daily_minutes is not None:
-                available=min(available,max(0,self.config.max_daily_minutes-self.day_used.get(day,0)))
+            available=min(available,max(0,self.capacity.day_cap-self.day_used.get(day,0)))
             longest=max(longest,min(available,max((high-low for low,high,_ in spans),default=0)))
             by_week.setdefault(self.capacity.week(day),[]).append((day,available))
         ceiling=0

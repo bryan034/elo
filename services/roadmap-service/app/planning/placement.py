@@ -1,6 +1,6 @@
 """Saved-time reservations and weekly targets for session placement (see `capacity.Placer`)."""
 import copy
-from datetime import timedelta
+from datetime import date, timedelta
 from app.planning.capacity import Placer
 from app.planning.tasks import ensure_tasks
 
@@ -10,21 +10,22 @@ def reservations(plan):
     return [dict(slot) for task in ensure_tasks(copy.deepcopy(plan)) if not task.get('removed') for slot in (task.get('schedule') or ([{'date':task['anytime_date'],'start_time':None,'duration_minutes':task['estimated_minutes']}] if task.get('anytime_date') else []))]
 
 def week_target(config,now,reserved,start,end):
-    """How much study this week should hold, with the reasons it differs from the weekly hours.
+    """How much study a planning window should hold, with the reasons it differs from what the user asked for.
 
-    The target is the agreed weekly hours unless less can be placed: a partial week, a
-    reduced-availability period, saved work already using the time, or too few free windows.
+    budget_minutes is the user's daily hours on every remaining date of the window, within each
+    week's hours. target_minutes is what can be placed; shortfall_minutes is the study the budget
+    asks for that does not fit, so it is never booked.
     """
     placer=Placer(config,now,reserved,start,end)
-    capacity=placer.capacity;week=capacity.week(start)
-    agreed=config.weekly_minutes or 0;cap=capacity.cap_for(week);left=capacity.week_left(week)
-    room=placer.room();reasons=[]
+    capacity=placer.capacity;dates=[start+timedelta(days=n) for n in range((end-start).days)]
+    agreed=config.weekly_minutes or 0;budget=capacity.budget(start,end-timedelta(days=1))
+    room=min(placer.room(),budget);reasons=[]
     add=lambda code,message:reasons.append({'code':code,'message':message})
     hours=lambda minutes:f'{minutes//60}h {minutes%60:02d}m' if minutes%60 else f'{minutes//60}h'
-    if cap<agreed:add('reduced_availability',f'A reduced-availability period lowers this week to {hours(cap)}.')
-    if left<cap:add('saved_work',f'{hours(cap-left)} of this week is already scheduled.')
-    if room<left:
-        partial=start>week or end<week+timedelta(days=7)
-        if partial:add('partial_week',f'Part of this week has passed or falls outside your roadmap, so {hours(room)} fits.')
-        else:add('limited_time',f'Your study times, session length, breaks and blocked-out times leave room for {hours(room)}. Add study time to reach {hours(left)}.')
-    return {'weekly_minutes':agreed,'target_minutes':room,'shortfall_minutes':max(0,left-room),'reasons':reasons}
+    lowest=min([agreed,*(capacity.cap_for(capacity.week(day)) for day in dates)])
+    if lowest<agreed:add('reduced_availability',f'A reduced-availability period lowers this week to {hours(lowest)}.')
+    saved=sum(slot['duration_minutes'] for slot in reserved if start<=date.fromisoformat(str(slot['date']))<end)
+    if saved:add('saved_work',f'{hours(saved)} of this week is already scheduled.')
+    if sum(day in capacity.days for day in dates)<7:add('partial_week',f'Part of this week has passed or falls outside your roadmap, so your daily hours ask for {hours(budget)}.')
+    if room<budget:add('limited_time',f'Your blocked-out times, session length and breaks leave room for {hours(room)} of the {hours(budget)} your daily hours ask for. Unblock some time to reach it.')
+    return {'weekly_minutes':agreed,'budget_minutes':budget,'target_minutes':room,'shortfall_minutes':budget-room,'reasons':reasons}

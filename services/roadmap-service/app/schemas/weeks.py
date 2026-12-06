@@ -94,7 +94,7 @@ class WeekHandoff(Contract):
     end_exclusive:str
     time_zone:str
     goal:dict|None
-    brief:SavedWeekObjective|None
+    brief:dict|None=Field(description="The window's brief: one saved weekly brief, or the briefs it plans merged into one with item minutes scaled to the window.")
     next_briefs:list[SavedWeekObjective]
     closing_plans:list[HandoffPlan]
     milestones:list[dict]

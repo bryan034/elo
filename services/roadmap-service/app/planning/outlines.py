@@ -314,7 +314,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     state['week_candidate']=None
     row['assessment']={k:result.get(k) for k in ASSESSMENT_FIELDS}
 
-def accept_outline(state,source,identifier,now):
+def accept_outline(state,source,identifier,now,*,premium):
     """Publish the outline and queue its first week for the week agent."""
     candidate=state['outline_candidate'];active=state['outline_active']
     if not candidate or candidate['id']!=identifier:raise Problem('This outline preview was not found.',404,'not_found')
@@ -359,7 +359,7 @@ def accept_outline(state,source,identifier,now):
         state['week_blocks']=[];state['month_blocks']=[]
     state['active']=publish_outline(candidate,progress)
     mark_plan_membership_changes(progress,state['active'])
-    queue_first_week(state,current_config,now)
+    queue_first_week(state,current_config,now,premium=premium)
 
 def register_outline_routes(app,context,mutate,worker,evaluate):
     prefix='/api/v1/roadmaps/planner/outlines'
@@ -407,7 +407,7 @@ def register_outline_routes(app,context,mutate,worker,evaluate):
     @app.post(prefix+'/{identifier}/accept',response_model=Workspace)
     async def accept(identifier:str,body:Mutation,request:Request,account=Depends(authenticated)):
         def apply(row,source):
-            accept_outline(planner_state(row),source,identifier,app.state.clock());return row
+            accept_outline(planner_state(row),source,identifier,app.state.clock(),premium=account_type(account)=='premium');return row
         return await mutate(body,account,apply,allow_goal_replacement=True,operation='outline.accept:'+identifier,mark_baseline=True)
     @app.post(prefix+'/{identifier}/discard',response_model=Workspace)
     async def discard(identifier:str,body:Mutation,request:Request,account=Depends(authenticated)):

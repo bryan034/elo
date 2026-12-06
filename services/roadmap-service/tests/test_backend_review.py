@@ -10,7 +10,7 @@ import pytest
 from elo_shared.runtime import Problem
 from planner_fixtures import NOW, OWNER, assignment, draft, extra_time_blackouts, settings
 from test_planner_flow import (Clock, Scripted, Sources, H, accepted, accept_week, client_for,
-    generate, long_draft, plan_week, post, read, request, task, week_draft, SUNDAY)
+    generate, long_draft, next_window, plan_week, post, read, request, task, week_draft, RESET_DAY)
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
 from app.planning.outlines import validate_outline
@@ -36,7 +36,7 @@ def saved_task(id='old', **changes):
 def outline_data():
     value=long_draft();value.pop('assignments');value['routine_rules']=[]
     value['weeks']=[{'week_start':s,'objective':'Implement an API','expected_outcome':'A test passes','estimated_minutes':m,'milestone_key':'m1','gap_ids':['python']}
-        for s,m in [('2030-01-07',60),('2030-01-14',300),('2030-01-21',240)]]
+        for s,m in [('2030-01-07',60),('2030-01-14',300),('2030-01-21',180)]]
     return value
 
 def week_errors(output, pending=(), config=CONFIG, existing=None):
@@ -54,32 +54,32 @@ def test_omitted_carry_choices_still_count_towards_the_target():
 
 def test_excess_unfinished_work_fails_explicitly_instead_of_being_silently_omitted():
     with pytest.raises(Problem,match='no work was omitted'):
-        unfinished({'editable_tasks':[saved_task(str(i)) for i in range(41)]},Capacity(CONFIG,SUNDAY))
+        unfinished({'editable_tasks':[saved_task(str(i)) for i in range(41)]},Capacity(CONFIG,RESET_DAY))
 
 def test_completed_work_is_subtracted_from_total_milestone_scope_and_never_repeated():
     outline=outline_data();outline['created_at']='2031-01-01T00:00:00Z'
     done=saved_task(status='completed',completed_at='2030-01-01T00:00:00Z')
     existing={'editable_tasks':[done]}
-    assert remaining_scope(outline,existing,[],END)=={'m1':540}
+    assert remaining_scope(outline,existing,[],END)=={'m1':480}
     errors=week_errors(week_draft([task('duplicate',done['title'])]),existing=existing)
     assert any('repeats' in e for e in errors)
 
 def test_first_week_can_be_later_than_the_next_two_weeks():
     config=CONFIG.model_copy(update={'blackouts':[], 'blocks':[],
         'reduced_periods':[], 'start_date':date(2030,1,9)})
-    config=PlannerConfig.model_validate({**config.model_dump(mode='json'),'blackouts':[{'frequency':'daily','start_date':'2030-01-09','end_date':'2030-01-20'}]})
+    config=PlannerConfig.model_validate({**config.model_dump(mode='json'),'blackouts':[{'frequency':'daily','start_date':'2030-01-09','end_date':'2030-01-22'}]})
     assert first_open_week({'active':None,'week_blocks':[]},outline_data(),config,NOW)==date(2030,1,21)
 
-def test_unplanned_sunday_is_available_for_current_week_recovery():
+def test_an_unplanned_reset_day_opens_a_fresh_window_from_today():
     state={'outline_active':{'id':'outline'},'active':{'editable_tasks':[]},'week_blocks':[],'config':CONFIG.model_dump(mode='json')}
-    result=planning(state,SUNDAY)
-    assert result['action']=='plan_this' and result['week_start']=='2030-01-07'
+    result=planning(state,RESET_DAY)
+    assert (result['action'],result['week_start'],result['start_date'],result['end_date'])==('plan_this','2030-01-15','2030-01-15','2030-01-22')
 
 def test_anytime_work_participates_in_week_completion_and_unfinished_analytics():
     item=saved_task(schedule=[],anytime_date='2030-01-09')
     plan={'editable_tasks':[item]}
-    assert [t['id'] for t in unfinished(plan,Capacity(CONFIG,SUNDAY))]==['old']
-    state={'outline_active':{'id':'outline'},'active':plan,'week_blocks':[{'week_start':'2030-01-07','status':'accepted'}], 'config':CONFIG.model_dump(mode='json')}
+    assert [t['id'] for t in unfinished(plan,Capacity(CONFIG,RESET_DAY))]==['old']
+    state={'outline_active':{'id':'outline'},'active':plan,'week_blocks':[{'week_start':'2030-01-07','start_date':'2030-01-09','end_exclusive':'2030-01-16','status':'accepted'}], 'config':CONFIG.model_dump(mode='json')}
     assert not planning(state,NOW)['week_done']
     item['status']='completed'
     assert planning(state,NOW)['week_done']
@@ -99,14 +99,14 @@ def test_work_splits_into_shorter_windows_instead_of_failing_placement():
     assert [s['duration_minutes'] for s in slots]==[40,40]
 
 def test_runway_and_week_target_share_breaks_around_saved_commitments_and_rest_days():
-    reserved=[{'date':'2030-01-14','start_time':'19:00','duration_minutes':60}]
+    reserved=[{'date':'2030-01-15','start_time':'19:00','duration_minutes':60}]
     config=EXTRA.model_copy(update={'rest_days_per_week':6,'weekly_minutes':120})
     capacity=Capacity(config,NOW,reserved)
     row=next(w for w in capacity.weeks() if w['week_start']=='2030-01-14')
     target=week_target(config,NOW,reserved,START,END)
     assert row['usable_minutes']==target['target_minutes']==60
     placer=Placer(config,NOW,reserved,START,END)
-    assert placer.place(60)[0]['date']=='2030-01-14'
+    assert placer.place(60)[0]['date']=='2030-01-15'
 
 def test_irregular_minute_targets_are_not_rounded_down_to_five_minutes():
     config=EXTRA.model_copy(update={'weekly_minutes':99})
@@ -128,7 +128,7 @@ def test_outline_routines_can_split_and_combined_break_conflicts_are_rejected():
 @pytest.mark.parametrize('field,value', [('title','Changed title'),('completion_outcome','Changed definition'),('milestone_key','m2'),('self_rating',{'difficulty':9}),('notes',{'blocks':[]})])
 def test_preview_basis_detects_edits_to_carried_work(field,value):
     outline={'id':'outline','revision':1};old=saved_task();new={**old,field:value}
-    assert week_basis(outline,{'editable_tasks':[old]},START,[old])!=week_basis(outline,{'editable_tasks':[new]},START,[new])
+    assert week_basis(outline,{'editable_tasks':[old]},START,END,[old])!=week_basis(outline,{'editable_tasks':[new]},START,END,[new])
 
 def test_future_objectives_respect_reduced_capacity_and_milestone_scope():
     output=week_draft(objective_changes=[{**outline_data()['weeks'][2],'estimated_minutes':300,'reason':'Adjust pace.'}])
@@ -154,9 +154,9 @@ def test_acceptance_rechecks_current_profile_reduced_periods():
 
 def test_week_acceptance_rechecks_current_profile_availability():
     clock=Clock();sources=Sources()
-    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([task('new','Add validation',240)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
+    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([task('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
     with client_for(model,sources,clock) as client:
-        state=accepted(client);clock.now=SUNDAY;state=plan_week(client,read(client),'2030-01-14')
+        state=accepted(client);state=next_window(client,clock)
         sources.periods=[{'start_date':'2030-01-14','end_date':'2030-01-20','weekly_hours':0}]
         response=request(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
         assert response.status_code==409 and response.json()['code']=='week_stale'
@@ -212,7 +212,7 @@ def test_splitting_preserves_notes_and_requires_the_remainder_before_dependants(
     def next_week(ctx):
         first=next(t for t in ctx['progress']['unfinished'] if t['title']=='First')
         other=next(t for t in ctx['progress']['unfinished'] if t['title']=='Dependent')
-        return week_draft([task('new','Add request validation',240)],carryover=[
+        return week_draft([task('new','Add request validation',270)],carryover=[
             {'task_id':first['task_id'],'action':'split','minutes':30,'reason':'Divide the work.'},
             {'task_id':other['task_id'],'action':'defer','reason':'Finish the prerequisite first.'}])
     initial=draft(milestones=long_draft()['milestones'],assignments=[task('first','First',60),task('dep','Dependent',30)])
@@ -224,8 +224,7 @@ def test_splitting_preserves_notes_and_requires_the_remainder_before_dependants(
         notes={'blocks':[{'type':'paragraph','runs':[{'text':'Keep this note.'}]}]}
         state=post(client,'/tasks/notes',state,task_id=first['id'],notes=notes)
         state=post(client,'/tasks/edit',state,task_id=dependent['id'],changes={'prerequisites':[first['id']]})
-        clock.now=SUNDAY
-        state=accept_week(client,plan_week(client,read(client),'2030-01-14'))
+        state=accept_week(client,next_window(client,clock))
         tasks={t['id']:t for t in state['planner']['active']['editable_tasks']}
         remainder=next(t for t in tasks.values() if any(h.get('event')=='split_remainder' for h in t['history']))
         assert tasks[first['id']]['notes']['blocks'][0]['runs'][0]['text']=='Keep this note.'
@@ -251,10 +250,10 @@ def test_split_sessions_obey_the_configured_minimum_as_well_as_maximum():
 
 def test_changed_work_rejects_carry_review_without_rearranging_stale_tasks():
     clock=Clock()
-    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([task('new','Add validation',240)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
+    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([task('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
     with client_for(model,clock=clock) as client:
         state=accepted(client);old=state['planner']['active']['editable_tasks'][0]
-        clock.now=SUNDAY;state=plan_week(client,read(client),'2030-01-14')
+        state=next_window(client,clock)
         identifier=state['planner']['week_candidate']['id']
         state=post(client,'/tasks/edit',state,task_id=old['id'],changes={'completion_outcome':'A revised completion definition.'})
         before=state['planner']['week_candidate']
@@ -265,12 +264,11 @@ def test_changed_work_rejects_carry_review_without_rearranging_stale_tasks():
 def test_ready_week_revision_is_not_generated_twice():
     clock=Clock()
     initial=week_draft([assignment()])
-    future=lambda ctx:week_draft([task('new','Add validation',240)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])
-    revision=week_draft([task('revised','Write request validation',240)])
+    future=lambda ctx:week_draft([task('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])
+    revision=week_draft([task('revised','Write request validation',220)])
     model=Scripted([long_draft()],weeks=[initial,future,revision])
     with client_for(model,clock=clock) as client:
-        state=accepted(client);clock.now=SUNDAY
-        state=accept_week(client,plan_week(client,read(client),'2030-01-14'))
+        state=accepted(client);state=accept_week(client,next_window(client,clock))
         state=plan_week(client,state,'2030-01-14',revision=True)
         assert state['planner']['week_candidate'] is not None,state['operation']
         count=len(model.sent('WeekDraft'))
@@ -282,7 +280,7 @@ def test_accepted_future_week_is_marked_for_review_when_its_objective_changes():
     import copy
     clock=Clock()
     change={'week_start':'2030-01-21','objective':'Review validation errors','expected_outcome':'Invalid inputs covered','estimated_minutes':220,'milestone_key':'m1','gap_ids':['python'],'reason':'Adapt to progress.'}
-    next_week=lambda ctx:week_draft([task('new','Add validation',240)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}],objective_changes=[change])
+    next_week=lambda ctx:week_draft([task('new','Add validation',120)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}],objective_changes=[change])
     model=Scripted([long_draft()],weeks=[week_draft([assignment()]),next_week])
     with client_for(model,clock=clock) as client:
         state=accepted(client)
@@ -290,8 +288,7 @@ def test_accepted_future_week_is_marked_for_review_when_its_objective_changes():
         block=copy.deepcopy(store.data[OWNER]['planner']['week_blocks'][0])
         block.update(id='future-week',week_start='2030-01-21',start_date='2030-01-21',end_exclusive='2030-01-28',task_ids=[])
         store.data[OWNER]['planner']['week_blocks'].append(block)
-        clock.now=SUNDAY
-        state=accept_week(client,plan_week(client,read(client),'2030-01-14'))
+        state=accept_week(client,next_window(client,clock))
         future=next(b for b in state['planner']['week_blocks'] if b['id']=='future-week')
         assert future['needs_review'] is True
         assert state['planner']['outline_active']['weeks'][2]['objective']==change['objective']
@@ -318,9 +315,9 @@ def test_moving_an_anytime_task_releases_its_old_effort_reservation_once():
     model=Scripted([draft()])
     with client_for(model) as client:
         state=accepted(client)
-        state=post(client,'/sessions/add',state,session={'title':'Review responses','date':'2030-01-14','duration_minutes':60,'skills':[]})
+        state=post(client,'/sessions/add',state,session={'title':'Review responses','date':'2030-01-16','duration_minutes':60,'skills':[]})
         own=next(t for t in state['planner']['active']['editable_tasks'] if t['origin']=='user')
-        state=post(client,'/sessions/move',state,moves=[{'session_id':own['id'],'date':'2030-01-14','start_time':'19:00'}])
+        state=post(client,'/sessions/move',state,moves=[{'session_id':own['id'],'date':'2030-01-16','start_time':'19:00'}])
         moved=next(t for t in state['planner']['active']['editable_tasks'] if t['id']==own['id'])
         assert moved['estimated_minutes']==60 and moved['anytime_date'] is None
 
