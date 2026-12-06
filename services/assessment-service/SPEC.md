@@ -249,6 +249,20 @@ target), `score_confidence`, and role-relative `competence_score`:
 6.2/10. Only actually meeting/exceeding the role target
 reaches 10/10. Profile skill scores remain absolute evidence levels, not this ratio.
 
+A goal skill uses the weighted average of rated Skills Profile skills that share
+its identity, match a listed learning item, or have an Evaluation link to it.
+An exact match has weight 2. Other matches have weight 1. Each skill contributes
+once. If no linked skill has a rating, the goal skill uses its direct evidence
+estimate. The average supplies the demonstrated level and the role target
+supplies the denominator for the progress score.
+
+A single-skill review recalculates the goal levels from the updated Skills
+Profile in the same workspace write. Earlier Evaluations use the same
+calculation in live views. Their historical snapshots keep the levels they
+originally published. Live goal levels use the same weights after applying
+practice points to the rated contributors. Points earned directly for a goal
+skill apply once.
+
 The input hash includes the scoring rubric version. A rubric change makes earlier
 comparisons stale and starts a new evaluation. The Career Goal page shows current
 progress toward the whole-number role target.

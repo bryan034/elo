@@ -19,6 +19,10 @@ def planning_hash(vector):
     """Changes with every input except a refinement of the same goal target."""
     return digest({'inputs':{k:v for k,v in vector.items() if k not in GOAL_REFINEMENTS},'scoring_rubric':RUBRIC_VERSION})
 
+def goal_skill_requirements(goal):
+    return [{**skill, 'ref': 'job:' + str(skill.get('item_id') or index), 'kind': 'job_skill',
+             **identity(skill['name'], skill.get('category'))} for index, skill in enumerate(goal['skills'])]
+
 async def capture(upstream,account):
     token=account['token']
     career,listing,manual=await asyncio.gather(
@@ -86,10 +90,7 @@ async def capture(upstream,account):
         import json
         evidence['profile:education']={'ref':'profile:education','kind':'education','name':'Declared education',
             'text':json.dumps(education,ensure_ascii=False),'attribution':'personal','support_uncertain':False}
-    requirements=[]
-    for index,skill in enumerate(goal['skills']):
-        ref='job:'+str(skill.get('item_id') or index)
-        requirements.append({**skill,'ref':ref,'kind':'job_skill','name':skill['name'],**identity(skill['name'],skill.get('category'))})
+    requirements=goal_skill_requirements(goal)
     for condition in goal.get('non_skill_requirements',[]):
         requirements.append({**condition,'ref':'condition:'+condition['requirement_id'],'kind':'constraint','name':condition['description']})
     if research and coverage in ('available','partial'):

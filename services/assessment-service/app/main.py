@@ -12,10 +12,10 @@ from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
 from elo_shared.runtime import application, authenticated, Problem, begin, run_operation, stamp, digest
 from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
-from app.inputs import GOAL_REFINEMENTS, capture, input_hash, legacy_input_hash, planning_hash
+from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence
-from app.skills import evaluate_skills, reuse_plan, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
+from app.skills import current_goal_scores, evaluate_skills, reuse_plan, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks
@@ -164,7 +164,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             checkpoint['skill_plan']=reuse_plan(snapshot,None if checkpoint.get('skill_batches') else row.get('result'))
         skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,checkpoint,progress.update)
         await progress.update('link','running')
-        link_profile(outcomes,skill_profile)
+        link_profile(outcomes,skill_profile,requirements)
         group_results,priorities=summarize(outcomes)
         current_account=await app.state.upstream.account(account['token'])
         if current_account['id']!=account['id']:raise Problem('Your account changed during assessment.',401,'session')
@@ -211,7 +211,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         profile=result.get('skill_profile')
         if profile:
             profile={**profile,'skills':[{**skill,'requirement_refs':[ref for ref in skill['requirement_refs'] if ref in requirements]} for skill in profile['skills']]}
-            link_profile([o for o in outcomes if o['ref'] in replaced],profile)
+            link_profile([o for o in outcomes if o['ref'] in replaced],profile,compare)
         groups,priorities=summarize(outcomes)
         return {**restamped(result,snapshot),
             'job_skill_gaps':[o for o in outcomes if o['kind']=='job_skill'],'interview_prep_gaps':[o for o in outcomes if o['kind']=='interview_preparation'],
@@ -496,8 +496,11 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         skills=[judged if skill_key(item)==key else item for item in profile['skills']]
         if judged not in skills:skills.append(judged)
         inputs={**snapshot['inputs'],**{k:result['inputs'][k] for k in GOAL_REFINEMENTS if k in result['inputs']}}
-        row['result']={**result,'skill_profile':{**profile,'skills':skills},'evidence':now,'inputs':inputs,'input_hash':input_hash(inputs),
-            'planning_hash':planning_hash(inputs),'source_snapshot':snapshot['source_snapshot']}
+        updated_profile={**profile,'skills':skills}
+        saved_goal=result['source_snapshot']['goal']
+        outcomes=link_profile(result['job_skill_gaps'],updated_profile,goal_skill_requirements(saved_goal))
+        row['result']={**result,'skill_profile':updated_profile,'job_skill_gaps':outcomes,'evidence':now,'inputs':inputs,'input_hash':input_hash(inputs),
+            'planning_hash':planning_hash(inputs),'source_snapshot':{**snapshot['source_snapshot'],'goal':saved_goal}}
         saved=await thread(app.state.store.cas,account['id'],row['version'],row)
         points=await practice_points(account['id']);after=practised_skill(judged,points)
         await thread(saved_chats().append,account['id'],chat_key(body.name,body.canonical_skill_id),body.name,
@@ -558,7 +561,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
 
     @app.get('/api/v1/assessments/{identifier}',response_model=Result)
     async def history(identifier:str,account=Depends(authenticated)):
-        return practised_result(await thread(app.state.store.result,account['id'],identifier),{})
+        return practised_result(await thread(app.state.store.result,account['id'],identifier),{},historical=True)
 
     @app.post('/internal/v1/assessments/skill-practice',response_model=SkillPracticeSaved)
     async def save_practice(body:SkillPracticeInput,account=Depends(authenticated)):
@@ -572,7 +575,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if not result or result['id']!=evaluation_id or result['input_hash']!=evaluation_input_hash:raise evaluation_changed()
         status=evaluation_status(row,await capture(app.state.upstream,account))
         if status['freshness']!='current' or status['goal_changes']:raise evaluation_changed()
-        return result
+        return current_goal_scores(result)
 
     async def gaps_to_plan(account,evaluation):
         gaps=plan_gaps(evaluation,await career_prep(app.state.upstream,account['token'],evaluation['inputs'].get('goal_id')))

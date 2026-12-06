@@ -8,6 +8,7 @@ from app.domain import OutputProblem, validate_batch
 from app.main import create_app
 from app.schemas import Batch
 from app.skills import link_profile
+from app.practice import practised_result
 from tests.test_assessment import H, Interpreter, Sources, until, workspace_version
 
 REQUIREMENT = {'ref': 'job:req1', 'kind': 'job_skill', 'name': 'Python', 'priority': 'required'}
@@ -56,23 +57,52 @@ def test_levels_are_ignored_outside_job_skills():
     assert outcome['competence_score'] is None
 
 
-def test_goal_skills_link_to_profile_skills_and_borrow_their_estimate_only_when_unscored():
+def test_goal_skills_use_rated_profile_links_and_restore_direct_scores_when_links_disappear():
     profile = {'skills': [
-        {'name': 'pytest', 'canonical_skill_id': None, 'category': 'Technical coding', 'competence_score': 4, 'required_score': 8,
-         'explanation': 'You wrote unit tests.', 'requirement_refs': ['job:testing']},
-        {'name': 'Python', 'canonical_skill_id': 'language.python', 'category': 'Technical coding', 'competence_score': 7, 'required_score': 8,
-         'explanation': 'Built an API.', 'requirement_refs': ['job:python']}]}
-    outcomes = [{'ref': 'job:testing', 'kind': 'job_skill', 'competence_score': None, 'required_score': None},
-                {'ref': 'job:python', 'kind': 'job_skill', 'competence_score': 9, 'required_score': 8, 'scoring_rubric_version': 'llm-ratio-v1'},
-                {'ref': 'job:docker', 'kind': 'job_skill', 'competence_score': None, 'required_score': None},
+        {'name': 'pytest', 'canonical_skill_id': None, 'category': 'Technical coding', 'competence_score': 4,
+         'required_score': 8, 'requirement_refs': ['job:testing']},
+        {'name': 'Python', 'canonical_skill_id': 'language.python', 'category': 'Technical coding', 'competence_score': 7,
+         'required_score': 8, 'requirement_refs': []},
+        {'name': 'FastAPI', 'canonical_skill_id': None, 'category': 'Technical coding', 'competence_score': 3,
+         'required_score': 8, 'requirement_refs': ['job:python']},
+        {'name': 'Pydantic', 'canonical_skill_id': None, 'category': 'Technical coding', 'competence_score': None,
+         'required_score': 8, 'requirement_refs': ['job:python']}]}
+    outcomes = [{'ref': 'job:testing', 'name': 'Testing', 'kind': 'job_skill', 'competence_score': None, 'required_score': 8},
+                {'ref': 'job:python', 'name': 'Python', 'canonical_skill_id': 'language.python', 'kind': 'job_skill',
+                 'competence_score': 1.2, 'demonstrated_score': 1, 'required_score': 8, 'score_explanation': 'Direct evidence.'},
+                {'ref': 'job:docker', 'name': 'Docker', 'kind': 'job_skill', 'competence_score': None, 'required_score': None},
                 {'ref': 'interview:1', 'kind': 'interview_preparation'}]
-    testing, python, docker, interview = link_profile(outcomes, profile)
-    assert [s['name'] for s in testing['profile_skills']] == ['pytest'] and testing['competence_score'] == 5
-    assert testing['scoring_rubric_version'] == 'evidence-role-v6' and 'pytest' in testing['score_explanation']
-    assert python['competence_score'] == 9 and python['scoring_rubric_version'] == 'llm-ratio-v1'
-    assert python['profile_skills'][0]['name'] == 'Python'
+    requirements = [{'ref': 'job:python', 'learning_items': [{'name': 'pytest'}]}]
+    testing, python, docker, interview = link_profile(outcomes, profile, requirements)
+    assert testing['demonstrated_score'] == 4 and testing['competence_score'] == 5
+    assert [skill['name'] for skill in python['profile_skills']] == ['pytest', 'Python', 'FastAPI', 'Pydantic']
+    assert python['demonstrated_score'] == 5.25 and python['competence_score'] == 6.5
+    assert 'Python (7/10)' in python['score_explanation']
     assert docker['profile_skills'] == [] and docker['competence_score'] is None
     assert 'profile_skills' not in interview
+
+    link_profile(outcomes, profile, requirements)
+    assert python['demonstrated_score'] == 5.25
+    link_profile(outcomes, {'skills': []})
+    assert python['demonstrated_score'] == 1 and python['competence_score'] == 1.2
+    assert python['score_explanation'] == 'Direct evidence.'
+
+
+def test_live_legacy_goals_and_practice_use_weighted_levels_while_history_keeps_the_original_score():
+    goal = {'name': 'Python', 'canonical_skill_id': 'language.python', 'item_id': 'python'}
+    skills = [
+        {'name': 'Python', 'canonical_skill_id': 'language.python', 'category': 'Technical coding',
+         'competence_score': 4, 'required_score': 6, 'requirement_refs': ['job:python']},
+        {'name': 'FastAPI', 'canonical_skill_id': None, 'category': 'Technical coding',
+         'competence_score': 1, 'required_score': 6, 'requirement_refs': ['job:python']}]
+    outcome = {**goal, 'ref': 'job:python', 'kind': 'job_skill', 'demonstrated_score': 1, 'required_score': 6}
+    result = {'source_snapshot': {'goal': {'skills': [goal]}}, 'job_skill_gaps': [outcome],
+              'skill_profile': {'skills': skills}}
+
+    [live] = practised_result(result, {'language.python': 1.5})['job_skill_gaps']
+    assert (live['assessed_score'], live['practice_points'], live['demonstrated_score']) == (3, 1, 4)
+    [history] = practised_result(result, {}, historical=True)['job_skill_gaps']
+    assert history['demonstrated_score'] == 1
 
 
 class Reviewed(Sources):
