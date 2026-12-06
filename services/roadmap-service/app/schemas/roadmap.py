@@ -709,6 +709,70 @@ class FirstWeek(Contract):
     outline_id:str
     error:OperationError|None=None
 
+class OverviewMilestone(Contract):
+    key:str
+    name:str
+    start_date:str
+    target_date:str
+    outcome:str
+    gap_names:list[str]
+    estimated_minutes:int
+    status:Literal['completed','in_progress','upcoming','overdue']
+    tasks_total:int
+    tasks_completed:int
+class OverviewExpectation(Contract):
+    """What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0–10 scale; null when it gave none."""
+    gap_id:str
+    name:str
+    priority:int
+    baseline:float|None
+    projected:float|None=Field(description='Never above the target level.')
+    target:float|None
+    baseline_summary:str
+    target_summary:str
+    coverage:float=Field(description='Share of the closing plan the study time is expected to cover, 0 to 1.')
+    closes:bool
+    needed_minutes:int=Field(description='Plan time still to do for this skill.')
+    beyond_minutes:int=Field(description='Plan time the outline puts beyond the target date.')
+class OverviewTime(Contract):
+    budget_minutes_per_week:int
+    needed_minutes:int
+    available_minutes:int
+    shortfall_minutes:int
+    extra_minutes_per_week:int|None=Field(description='Extra weekly time that would cover the shortfall, rounded up to 15 minutes; null with no shortfall or no way to estimate it.')
+    recommended_minutes_per_week:int|None
+    short_gap_names:list[str]
+    recommendation:str|None
+class OverviewBeyond(Contract):
+    title:str
+    reason:str
+    gap_names:list[str]
+    estimated_minutes:int
+class OverviewWeek(Contract):
+    week_start:str
+    start_date:str
+    end_date:str
+    objective:str
+    expected_outcome:str
+    minutes:int
+    planned:bool=Field(description='False while the week is only an outline objective.')
+    status:Literal['past','planned','open','projected']
+    milestone_key:str
+    milestone_name:str|None
+    gap_names:list[str]
+    tasks_total:int
+    tasks_completed:int
+class PlanOverview(Contract):
+    """A deterministic summary of the active roadmap, computed from saved data with no model call."""
+    target_date:str|None
+    summary:str
+    achievable_by_target:list[str]
+    beyond_deadline:list[OverviewBeyond]
+    milestones:list[OverviewMilestone]
+    expectations:list[OverviewExpectation]
+    time:OverviewTime
+    weeks:list[OverviewWeek]
+
 class PlannerView(Contract):
     goal_alignment:GoalAlignment
     refreshable_sessions:int=0
@@ -736,6 +800,7 @@ class PlannerView(Contract):
     free_week_available:bool=False
     week_tokens:int=Field(default=0,description='Extra weeks bought and not yet used.')
     outline_generated:bool=Field(default=False,description='Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.')
+    overview:PlanOverview|None=Field(default=None,description='Milestones, realistic skill outcomes, time needed and the week-by-week outline of the active roadmap; null before one exists.')
 
 class SessionChanges(Contract):
     """Only the fields sent are changed. A null start_time makes the task anytime on its day."""

@@ -2,6 +2,7 @@
 import copy
 from datetime import timedelta
 from app.planning.goal_alignment import goal_alignment
+from app.planning.overview import overview_view
 from app.planning.capacity import Capacity
 from app.planning.practice import split_gains
 from app.planning.session_refresh import count_session_changes
@@ -53,13 +54,16 @@ def planner_view(row,source,now,default_zone=None,*,free=False,week_tokens=0):
         project_assignments(active)
     config=saved_config(state,default_zone,(source.get('planning_defaults') or {}).get('availability_periods'))
     capacity=Capacity(config,now,completed_sessions(active))
+    runway=capacity.report(allow_past_start=bool(active or state['outline_active']))
+    weeks=week_overview(state,config,now)
+    active_weeks=week_overview({**state,'outline_candidate':None},config,now) if state['outline_candidate'] else weeks
     return {'config':config.model_dump(mode='json'),'config_saved':state['config'] is not None,
-        'runway':capacity.report(allow_past_start=bool(active or state['outline_active'])),'inputs':plan_inputs(source),
+        'runway':runway,'inputs':plan_inputs(source),
         'active':active,'goal_alignment':goal_alignment(active,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
         'outline_candidate':copy.deepcopy(state['outline_candidate']),'outline_active':copy.deepcopy(state['outline_active']),
         'week_candidate':copy.deepcopy(state['week_candidate']),'week_blocks':copy.deepcopy(state['week_blocks']),'month_blocks':copy.deepcopy(state['month_blocks']),
-        'weeks':week_overview(state,config,now),'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now),
+        'weeks':weeks,'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now),
         'task_warnings':schedule_warnings(active,now) if active else [],
         'active_sessions':session_views(active,now) if active else [],'confirmations':state['confirmations'],
-        'signals':revision_signals(state,source),'outline_generated':outline_generated(state),
+        'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview_view(active,state['outline_active'],config,runway,active_weeks),
         'retry_outline':retry_body(row,'outline_generate'),'retry_week':retry_body(row,'week_generate')}

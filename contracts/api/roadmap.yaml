@@ -7947,6 +7947,366 @@
         "title": "Outline",
         "description": "An outline with its gaps, as saved and edited."
       },
+      "OverviewBeyond": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "gap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gap Names"
+          },
+          "estimated_minutes": {
+            "type": "integer",
+            "title": "Estimated Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "reason",
+          "gap_names",
+          "estimated_minutes"
+        ],
+        "title": "OverviewBeyond"
+      },
+      "OverviewExpectation": {
+        "properties": {
+          "gap_id": {
+            "type": "string",
+            "title": "Gap Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "projected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projected",
+            "description": "Never above the target level."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "baseline_summary": {
+            "type": "string",
+            "title": "Baseline Summary"
+          },
+          "target_summary": {
+            "type": "string",
+            "title": "Target Summary"
+          },
+          "coverage": {
+            "type": "number",
+            "title": "Coverage",
+            "description": "Share of the closing plan the study time is expected to cover, 0 to 1."
+          },
+          "closes": {
+            "type": "boolean",
+            "title": "Closes"
+          },
+          "needed_minutes": {
+            "type": "integer",
+            "title": "Needed Minutes",
+            "description": "Plan time still to do for this skill."
+          },
+          "beyond_minutes": {
+            "type": "integer",
+            "title": "Beyond Minutes",
+            "description": "Plan time the outline puts beyond the target date."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gap_id",
+          "name",
+          "priority",
+          "baseline",
+          "projected",
+          "target",
+          "baseline_summary",
+          "target_summary",
+          "coverage",
+          "closes",
+          "needed_minutes",
+          "beyond_minutes"
+        ],
+        "title": "OverviewExpectation",
+        "description": "What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0\u201310 scale; null when it gave none."
+      },
+      "OverviewMilestone": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "gap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gap Names"
+          },
+          "estimated_minutes": {
+            "type": "integer",
+            "title": "Estimated Minutes"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "in_progress",
+              "upcoming",
+              "overdue"
+            ],
+            "title": "Status"
+          },
+          "tasks_total": {
+            "type": "integer",
+            "title": "Tasks Total"
+          },
+          "tasks_completed": {
+            "type": "integer",
+            "title": "Tasks Completed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "start_date",
+          "target_date",
+          "outcome",
+          "gap_names",
+          "estimated_minutes",
+          "status",
+          "tasks_total",
+          "tasks_completed"
+        ],
+        "title": "OverviewMilestone"
+      },
+      "OverviewTime": {
+        "properties": {
+          "budget_minutes_per_week": {
+            "type": "integer",
+            "title": "Budget Minutes Per Week"
+          },
+          "needed_minutes": {
+            "type": "integer",
+            "title": "Needed Minutes"
+          },
+          "available_minutes": {
+            "type": "integer",
+            "title": "Available Minutes"
+          },
+          "shortfall_minutes": {
+            "type": "integer",
+            "title": "Shortfall Minutes"
+          },
+          "extra_minutes_per_week": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Minutes Per Week",
+            "description": "Extra weekly time that would cover the shortfall, rounded up to 15 minutes; null with no shortfall or no way to estimate it."
+          },
+          "recommended_minutes_per_week": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Minutes Per Week"
+          },
+          "short_gap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Short Gap Names"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "budget_minutes_per_week",
+          "needed_minutes",
+          "available_minutes",
+          "shortfall_minutes",
+          "extra_minutes_per_week",
+          "recommended_minutes_per_week",
+          "short_gap_names",
+          "recommendation"
+        ],
+        "title": "OverviewTime"
+      },
+      "OverviewWeek": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "title": "Week Start"
+          },
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "title": "End Date"
+          },
+          "objective": {
+            "type": "string",
+            "title": "Objective"
+          },
+          "expected_outcome": {
+            "type": "string",
+            "title": "Expected Outcome"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "planned": {
+            "type": "boolean",
+            "title": "Planned",
+            "description": "False while the week is only an outline objective."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "past",
+              "planned",
+              "open",
+              "projected"
+            ],
+            "title": "Status"
+          },
+          "milestone_key": {
+            "type": "string",
+            "title": "Milestone Key"
+          },
+          "milestone_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Milestone Name"
+          },
+          "gap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gap Names"
+          },
+          "tasks_total": {
+            "type": "integer",
+            "title": "Tasks Total"
+          },
+          "tasks_completed": {
+            "type": "integer",
+            "title": "Tasks Completed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "week_start",
+          "start_date",
+          "end_date",
+          "objective",
+          "expected_outcome",
+          "minutes",
+          "planned",
+          "status",
+          "milestone_key",
+          "milestone_name",
+          "gap_names",
+          "tasks_total",
+          "tasks_completed"
+        ],
+        "title": "OverviewWeek"
+      },
       "PartialOutlineReview": {
         "properties": {
           "omitted_items": {
@@ -8622,6 +8982,77 @@
           "outcome"
         ],
         "title": "PlanMilestone"
+      },
+      "PlanOverview": {
+        "properties": {
+          "target_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "achievable_by_target": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Achievable By Target"
+          },
+          "beyond_deadline": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewBeyond"
+            },
+            "type": "array",
+            "title": "Beyond Deadline"
+          },
+          "milestones": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewMilestone"
+            },
+            "type": "array",
+            "title": "Milestones"
+          },
+          "expectations": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewExpectation"
+            },
+            "type": "array",
+            "title": "Expectations"
+          },
+          "time": {
+            "$ref": "#/components/schemas/OverviewTime"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewWeek"
+            },
+            "type": "array",
+            "title": "Weeks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_date",
+          "summary",
+          "achievable_by_target",
+          "beyond_deadline",
+          "milestones",
+          "expectations",
+          "time",
+          "weeks"
+        ],
+        "title": "PlanOverview",
+        "description": "A deterministic summary of the active roadmap, computed from saved data with no model call."
       },
       "PlanReview": {
         "properties": {
@@ -9579,6 +10010,17 @@
             "title": "Outline Generated",
             "description": "Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.",
             "default": false
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanOverview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Milestones, realistic skill outcomes, time needed and the week-by-week outline of the active roadmap; null before one exists."
           }
         },
         "additionalProperties": false,

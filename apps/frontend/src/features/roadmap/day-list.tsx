@@ -17,7 +17,7 @@ export type RoadmapActions = {
  recordOutcome: (milestone: PlanMilestone, demonstrated: boolean, note: string) => void;
  reachCheckpoint: (milestone: PlanMilestone, key: string, reached: boolean) => void;
 };
-export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress' | 'backlog';
+export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress' | 'backlog' | 'overview';
 export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; actions: RoadmapActions; go: (view: ViewName, date?: string) => void };
 
 export function useNowMinute(timeZone: string) {
