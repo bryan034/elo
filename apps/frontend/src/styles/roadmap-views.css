@@ -141,7 +141,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-week-sum dt{text-transform:lowercase}
 .rv-week-sum dd{margin:0;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .rv-week-scroll{min-width:0;max-height:max(420px,calc(100vh - 230px));overflow-y:auto;border-radius:20px;overscroll-behavior:contain}
-.rv-cal{--rv-now:#e5484d;display:grid;background:var(--white);border:1px solid var(--line);border-radius:20px;overflow:clip}
+.rv-cal{display:grid;background:var(--white);border:1px solid var(--line);border-radius:20px;overflow:clip}
 .rv-cal-gutter,.rv-cal-day{display:flex;flex-direction:column;min-width:0}
 .rv-cal-day{position:relative;border-left:1px solid var(--rv-hair)}
 .rv-cal-head{position:sticky;top:0;z-index:6;background:var(--white);box-sizing:border-box;height:58px;margin:0;padding:10px 8px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:15px;font-weight:600;white-space:nowrap}
@@ -159,6 +159,11 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cal-blackout{position:absolute;inset-inline:0;pointer-events:none}
 .rv-cal-day.blocked .rv-cal-body,.rv-cal-blackout{background:repeating-linear-gradient(135deg,var(--white) 0 6px,var(--cloud) 6px 12px)}
 .rv-cal-ev{position:absolute;display:flex;flex-direction:column;gap:2px;padding:5px 7px;box-sizing:border-box;border:0;border-left:3px solid var(--mint);border-radius:8px;background:var(--mint-mist);color:var(--ink);font:inherit;font-size:12px;line-height:1.3;text-align:left;overflow:hidden;cursor:pointer}
+.rv-cal-ev{cursor:grab}
+.rv-cal-ev.lifted{opacity:.35}
+.rv-week-scroll.moving{user-select:none;-webkit-user-select:none;cursor:grabbing}
+.rv-week-scroll.moving .rv-cal-ev{cursor:grabbing}
+.rv-cal-ghost.bad{border-color:var(--build-ink);background:var(--build-bg);color:var(--build-ink)}
 .rv-cal-ev.short{justify-content:center;padding:2px 7px}
 .rv-cal-ev-title{font-weight:600;overflow-wrap:anywhere}
 .rv-cal-ev.short .rv-cal-ev-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -172,8 +177,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cal-ev.missed .rv-cal-ev-time{color:var(--build-ink)}
 .rv-cal-ev.missed:hover,.rv-cal-chip.missed:hover{background:color-mix(in srgb,var(--build-ink) 10%,var(--build-bg))}
 .rv-cal-ev:focus-visible,.rv-cal-chip:focus-visible{outline:2px solid var(--ink);outline-offset:1px;z-index:2}
-.rv-cal-now{position:absolute;left:0;right:0;height:2px;background:var(--rv-now);pointer-events:none;z-index:4}
-.rv-cal-now b{position:absolute;right:calc(100% - 4px);top:-9px;padding:1px 6px;border-radius:999px;background:var(--rv-now);color:var(--white);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;line-height:16px}
+.rv-cal-now{position:absolute;left:0;right:0;height:2px;background:var(--ink);pointer-events:none;z-index:4}
 .rv-cal-ghost{position:absolute;left:3px;right:3px;box-sizing:border-box;padding:4px 7px;border:2px dashed var(--ink);border-radius:8px;background:color-mix(in srgb,var(--mint) 25%,var(--white));font-size:12px;font-weight:600;overflow:hidden;pointer-events:none;z-index:3}
 .rv-cal-ghost span{display:block;font-size:11px;font-weight:400;color:var(--slate)}
 @media (max-width:900px){.rv-week-scroll{overflow-x:auto;padding:3px;margin:-3px}.rv-cal{min-width:760px}}
