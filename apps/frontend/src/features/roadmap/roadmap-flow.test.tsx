@@ -745,6 +745,63 @@ it('names a missed week task as missed', async () => {
  expect(within(screen.getByRole('dialog', { name: 'Sketch the data model.' })).getByText('Missed')).toBeVisible();
 });
 
+it('draws one unlabelled line at the current time across every day of the current week', async () => {
+ const week = await weekOf(toDoPlan());
+ const lines = week.querySelectorAll('.rv-cal-now');
+ expect(lines).toHaveLength(7);
+ expect(new Set([...lines].map(line => (line as HTMLElement).style.top)).size).toBe(1);
+ lines.forEach(line => expect(line).toBeEmptyDOMElement());
+});
+
+const dragBoxes = (week: HTMLElement) => {
+ const dates = [...week.querySelectorAll<HTMLElement>('.rv-cal-body')].map(element => element.dataset.date);
+ return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+  const at = this.classList.contains('rv-cal-body') ? dates.indexOf(this.dataset.date) * 100 : 0;
+  return { left: at, right: at + 100, top: 0, bottom: 0, width: 100, height: 0, x: at, y: 0, toJSON: () => ({}) };
+ });
+};
+const dayIndex = (week: HTMLElement, date: string) => [...week.querySelectorAll<HTMLElement>('.rv-cal-body')].findIndex(element => element.dataset.date === date);
+
+it('holds a task and drags it to another day and time', async () => {
+ serve(withActive(toDoPlan()), { '/planner/sessions/save': () => withActive(toDoPlan()) });
+ const week = await weekOf(toDoPlan());
+ const boxes = dragBoxes(week);
+ const tile = within(column(week, 'Wed 9 Jan, today')).getByRole('button', { name: /^Write one tested Python endpoint\./ });
+ const x = dayIndex(week, '2030-01-10') * 100 + 50;
+ fireEvent.pointerDown(tile, { clientX: 250, clientY: 0, pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse' });
+ await holdSlot();
+ fireEvent.pointerMove(tile, { clientX: x, clientY: hourTop(week, '17:00') + 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' });
+ expect(within(column(week, 'Thu 10 Jan')).getByText('Write one tested Python endpoint.', { selector: '.rv-cal-ghost' })).toHaveTextContent('17:00–18:00');
+ fireEvent.pointerUp(tile, { clientX: x, clientY: hourTop(week, '17:00') + 1, pointerId: 1, isPrimary: true, pointerType: 'mouse' });
+ fireEvent.click(tile);
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ await waitFor(() => expect(calls('/planner/sessions/save')).toHaveLength(1));
+ expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ changes: { date: '2030-01-10', start_time: '17:00' }, allow_overlap: false });
+ boxes.mockRestore();
+});
+
+it('does not move a task dropped on a past day or onto another task, and a quick click still opens it', async () => {
+ serve(withActive(toDoPlan()));
+ const week = await weekOf(toDoPlan());
+ const boxes = dragBoxes(week);
+ const tile = within(column(week, 'Wed 9 Jan, today')).getByRole('button', { name: /^Write one tested Python endpoint\./ });
+ const drop = async (date: string, y: number) => {
+  fireEvent.pointerDown(tile, { clientX: 250, clientY: 0, pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse' });
+  await holdSlot();
+  fireEvent.pointerMove(tile, { clientX: dayIndex(week, date) * 100 + 50, clientY: y, pointerId: 1, isPrimary: true, pointerType: 'mouse' });
+  fireEvent.pointerUp(tile, { clientX: dayIndex(week, date) * 100 + 50, clientY: y, pointerId: 1, isPrimary: true, pointerType: 'mouse' });
+  fireEvent.click(tile);
+ };
+ await drop('2030-01-08', hourTop(week, '17:00'));
+ await drop('2030-01-11', hourTop(week, '18:00') + 20);
+ expect(calls('/planner/sessions/save')).toHaveLength(0);
+ fireEvent.pointerDown(tile, { clientX: 250, clientY: 0, pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse' });
+ fireEvent.pointerUp(tile, { clientX: 250, clientY: 0, pointerId: 1, isPrimary: true, pointerType: 'mouse' });
+ fireEvent.click(tile);
+ expect(screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' })).toBeVisible();
+ boxes.mockRestore();
+});
+
 it('has no floating add button on Week', async () => {
  await weekOf(toDoPlan());
  expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();

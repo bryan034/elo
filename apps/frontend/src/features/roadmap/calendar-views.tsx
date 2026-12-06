@@ -1,10 +1,10 @@
 "use client";
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import { openPremium } from '@/lib/api/premium';
 import { Backlog } from './backlog';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
-import { blackoutOn, blockedOutDay, clockText, currentSession, isDone, listOrder, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
+import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, isDone, listOrder, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
 import { categoryLabels } from './task-copy';
 import { WeekBrief } from './week-brief';
 import type { Session, WeeklyObjective } from './types';
@@ -158,7 +158,7 @@ function placeTimed(list: Session[]): Placed[] {
 }
 
 type Drag = { date: string; pointer: number; anchor: number; current: number; moved: boolean; touch: boolean; y: number };
-const HOLD_MS = 400;
+const HOLD_MS = 100;
 const HOLD_SLOP = 6;
 /** Starts a new task only after the pointer is held on an empty slot, then lets the user drag to size it. */
 function useSlotDrag(range: { start: number; end: number }, pick: (date: string, slot: { time: string; minutes: number }) => void) {
@@ -197,6 +197,55 @@ function useSlotDrag(range: { start: number; end: number }, pick: (date: string,
  return { drag: drag && !drag.touch ? { date: drag.date, ...span(drag) } : null, handlers };
 }
 
+type Moving = { id: string; grab: number; minutes: number; date: string; start: number };
+/** Lets a timed task be held and dragged to another time slot or day; the drop is committed on release. */
+function useTileMove(scroller: RefObject<HTMLDivElement | null>, draggable: (session: Session) => boolean, commit: (session: Session, date: string, start: number) => void) {
+ const [moving, setMoving] = useState<Moving | null>(null);
+ const hold = useRef<{ timer: ReturnType<typeof setTimeout>; pointer: number; x: number; y: number } | null>(null);
+ const swallow = useRef(false);
+ const cancelHold = () => { if (hold.current) { clearTimeout(hold.current.timer); hold.current = null; } };
+ useEffect(() => cancelHold, []);
+ const locate = (x: number, y: number, grab: number, minutes: number) => {
+  for (const body of scroller.current?.querySelectorAll<HTMLElement>('.rv-cal-body[data-date]') ?? []) {
+   const box = body.getBoundingClientRect();
+   if (x >= box.left && x < box.right) return { date: body.dataset.date!, start: Math.min(DAY_RANGE.end - minutes, Math.max(DAY_RANGE.start, snapDown((y - box.top) / HOUR * 60 - grab))) };
+  }
+  return null;
+ };
+ const handlers = (session: Session) => ({
+  onPointerDown: (event: PointerEvent<HTMLElement>) => {
+   if (!event.isPrimary || event.button !== 0 || event.pointerType === 'touch' || !draggable(session)) return;
+   swallow.current = false;
+   cancelHold();
+   const element = event.currentTarget, pointer = event.pointerId;
+   const grab = (event.clientY - element.getBoundingClientRect().top) / HOUR * 60;
+   element.setPointerCapture?.(pointer);
+   hold.current = { pointer, x: event.clientX, y: event.clientY, timer: setTimeout(() => {
+    hold.current = null;
+    setMoving({ id: session.id, grab, minutes: session.duration_minutes, date: session.date, start: toMinutes(session.start_time!) });
+   }, HOLD_MS) };
+  },
+  onPointerMove: (event: PointerEvent<HTMLElement>) => {
+   if (hold.current?.pointer === event.pointerId) { if (Math.hypot(event.clientX - hold.current.x, event.clientY - hold.current.y) > HOLD_SLOP) cancelHold(); return; }
+   if (!moving || moving.id !== session.id) return;
+   const box = scroller.current?.getBoundingClientRect();
+   if (box && scroller.current) { if (event.clientY < box.top + 40) scroller.current.scrollTop -= 14; else if (event.clientY > box.bottom - 40) scroller.current.scrollTop += 14; }
+   const at = locate(event.clientX, event.clientY, moving.grab, moving.minutes);
+   if (at && (at.date !== moving.date || at.start !== moving.start)) setMoving({ ...moving, ...at });
+  },
+  onPointerUp: () => {
+   if (hold.current) { cancelHold(); return; }
+   if (!moving || moving.id !== session.id) return;
+   swallow.current = true;
+   setMoving(null);
+   commit(session, moving.date, moving.start);
+  },
+  onPointerCancel: () => { cancelHold(); setMoving(null); },
+  click: (open: () => void) => { if (swallow.current) { swallow.current = false; return; } open(); },
+ });
+ return { moving, handlers };
+}
+
 export function WeekView({ context, day, editor, brief, planWeek }: { context: ViewContext; day: string; editor: TaskEditor; brief?: WeeklyObjective; planWeek?: { label: string; run: () => void } | null }) {
  const { sessions, today, plan, frozen, go, nowMinute } = context;
  const dates = weekDates(day, plan.config.week_start_day);
@@ -211,6 +260,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  }));
  const range = DAY_RANGE;
  const focus = weekFocus(plan.config, dates, items, days.flatMap(entry => entry.blackouts));
+ const weekHasToday = dates.includes(today);
  const scroller = useRef<HTMLDivElement>(null);
  useEffect(() => { if (scroller.current) scroller.current.scrollTop = (focus - range.start) / 60 * HOUR; }, [dates[0], focus, range.start]);
  const height = (range.end - range.start) / 60 * HOUR;
@@ -218,6 +268,12 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const anyRows = Math.max(1, ...days.map(entry => entry.list.filter(item => !item.start_time).length));
  const planned = minutesOf(items);
  const { drag, handlers } = useSlotDrag(range, (date, slot) => editor.startNew(date, slot));
+ const dropOpen = (date: string) => date >= today && !blockedOutDay(plan.config, date) && !frozen;
+ const dropClash = (session: Session, date: string, start: number) => clashWith(onDay(sessions, date).filter(item => item.id !== session.id), toClock(start), session.duration_minutes);
+ const { moving, handlers: tile } = useTileMove(scroller, session => !!session.start_time && !isDone(session) && dropOpen(session.date),
+  (session, date, start) => { if ((date === session.date && toClock(start) === session.start_time) || !dropOpen(date) || dropClash(session, date, start)) return; void context.actions.saveSession(session.id, { date, start_time: toClock(start) }, false); });
+ const tileEvents = (item: Session) => { const { click: _click, ...events } = tile(item); return events; };
+ const movingSession = moving ? sessions.find(item => item.id === moving.id) : undefined;
  const move = (to: string) => editor.leave(() => { editor.cancelNew(); go('week', to); });
  const hours = Array.from({ length: (range.end - range.start) / 60 - 1 }, (_, index) => range.start + (index + 1) * 60);
  const label = (item: Session) => { const state = tileState(item); return `${item.title}, ${item.start_time ? timeRange(item) : 'any time'}, ${shortLength(item.duration_minutes)}${state ? `, ${state}` : ''}`; };
@@ -232,7 +288,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
    </div>
    <dl className="rv-week-sum"><div><dt>Tasks</dt><dd>{items.length}</dd></div><div><dt>Planned</dt><dd>{shortLength(planned)}</dd></div><div><dt>Done</dt><dd>{items.filter(isDone).length}</dd></div></dl>
   </div>
-  <div ref={scroller} className="rv-week-scroll"><div className="rv-cal" style={{ gridTemplateColumns: '48px repeat(7, minmax(0, 1fr))', '--rv-any': `${anyRows * ANY_ROW + 10}px` } as CSSProperties}>
+  <div ref={scroller} className={`rv-week-scroll${moving ? ' moving' : ''}`}><div className="rv-cal" style={{ gridTemplateColumns: '48px repeat(7, minmax(0, 1fr))', '--rv-any': `${anyRows * ANY_ROW + 10}px` } as CSSProperties}>
    <div className="rv-cal-gutter" aria-hidden="true">
     <div className="rv-cal-head" /><div className="rv-cal-any">all-day</div>
     <div className="rv-cal-hours" style={{ height }}>{hours.map(minute => <span key={minute} style={{ top: top(minute) }}>{clockText(toClock(minute))}</span>)}</div>
@@ -242,15 +298,16 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
     return <div key={date} className={`rv-cal-day${isToday ? ' today' : ''}${blocked ? ' blocked' : ''}`} role="group" aria-label={`${weekdayName(date)} ${shortDate(date)}${isToday ? ', today' : ''}`}>
      <h3 className="rv-cal-head"><span className="rv-cal-name">{weekdayName(date)} <b>{dayOfMonth(date)}</b></span><small>{blocked ? 'Blocked out' : dayMinutes ? shortLength(dayMinutes) : ' '}</small></h3>
      <div className="rv-cal-any">{list.filter(item => !item.start_time).map(item => <button key={item.id} type="button" className={`rv-cal-chip ${tileState(item)}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} onClick={() => editor.open(item.id)}>{isDone(item) && <Tick size={11} />}{item.title}</button>)}</div>
-     <div className={`rv-cal-body${open ? ' open' : ''}`} style={{ height }} {...(open ? handlers(date) : {})}>
+     <div className={`rv-cal-body${open ? ' open' : ''}`} data-date={date} style={{ height }} {...(open ? handlers(date) : {})}>
       {!blocked && blackouts.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {placeTimed(list).map(({ session: item, start, end, lane, lanes }) => { const short = end - start < 30;
-       return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${short ? ' short' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title}
-        style={{ top: top(start) + 1, height: Math.max((end - start) / 60 * HOUR - 3, 18), left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }} onClick={() => editor.open(item.id)}>
+       return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${short ? ' short' : ''}${moving?.id === item.id ? ' lifted' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} {...tileEvents(item)} onClick={() => tile(item).click(() => editor.open(item.id))}
+        style={{ top: top(start) + 1, height: Math.max((end - start) / 60 * HOUR - 3, 18), left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}>
         <span className="rv-cal-ev-title">{isDone(item) && <Tick size={11} />}{item.title}</span>
         {!short && item.category && <span className="rv-cal-ev-time">{categoryLabels[item.category]}</span>}
        </button>; })}
-      {isToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className="rv-cal-now" style={{ top: top(nowMinute) }} aria-hidden="true"><b>{clockText(toClock(nowMinute))}</b></i>}
+      {weekHasToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className="rv-cal-now" style={{ top: top(nowMinute) }} aria-hidden="true" />}
+      {moving?.date === date && movingSession && <div className={`rv-cal-ghost${!dropOpen(date) || dropClash(movingSession, date, moving.start) ? ' bad' : ''}`} aria-hidden="true" style={{ top: top(moving.start) + 1, height: moving.minutes / 60 * HOUR - 3 }}>{movingSession.title}<span>{spanText(moving.start, moving.start + moving.minutes)}</span></div>}
       {drag?.date === date && <div className="rv-cal-ghost" aria-hidden="true" style={{ top: top(drag.start) + 1, height: (drag.end - drag.start) / 60 * HOUR - 3 }}>New task<span>{spanText(drag.start, drag.end)}</span></div>}
      </div>
      {!list.length && <span className="rv-vh">No sessions</span>}
