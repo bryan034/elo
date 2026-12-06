@@ -1,6 +1,6 @@
 "use client";
 import { announceInputsChanged, skillsEvaluationPending, withSavedEvaluation, type Comparison } from '@/features/assessment/comparison';
-import { EvaluationHandoff, evaluationHandoffFailed } from '@/features/assessment/evaluation-progress';
+import { EvaluationHandoff } from '@/features/assessment/evaluation-progress';
 import { skillOutcomes } from '@/lib/api/assessment';
 import { skillLevelOf } from '@/features/assessment/levels';
 import {skillCardGroups, skillCards} from './skill-cards';
@@ -85,7 +85,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
   <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
- if (evaluating || (reviewed && cv?.id === activeCvId && evaluationHandoffFailed(evaluation))) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}</div></header>
+ if (evaluating) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}</div></header>
   <EvaluationHandoff dark comparison={comparison} title="Pip is evaluating your skills" footer={<p>Your skill levels will be ready when Pip finishes comparing them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}. You can leave this page and come back.</p>}/></div>;
  if (token && !error && (!profile || evaluation.phase === 'loading' || skillSection.state.status === 'loading' || goalSection.state.status === 'loading')) return <div className="ws-page">
   <ReviewComplete cv={cv && reviewed && cv.status === 'ready' && evaluation.phase !== 'loading' ? cv : null}/>
