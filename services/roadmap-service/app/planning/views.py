@@ -10,6 +10,7 @@ from app.planning.sessions import session_views
 from app.planning.state import completed_sessions, outline_generated, plan_inputs, plan_review, planner_state, retry_body, revision_signals, saved_config
 from app.planning.tasks import ensure_tasks, project_assignments, schedule_warnings
 from app.planning.week_agent import first_week_view
+from app.planning.week_summary import week_summary
 from app.planning.weeks import free_week_available, day_of, planning, publish_outline, week_is_planned
 
 def week_overview(state,config,now):
@@ -66,4 +67,5 @@ def planner_view(row,source,now,default_zone=None,*,free=False,week_tokens=0):
         'task_warnings':schedule_warnings(active,now) if active else [],
         'active_sessions':session_views(active,now) if active else [],'confirmations':state['confirmations'],
         'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview_view(active,state['outline_active'],config,runway,active_weeks),
-        'retry_outline':retry_body(row,'outline_generate'),'retry_week':retry_body(row,'week_generate')}
+        'retry_outline':retry_body(row,'outline_generate'),'retry_week':retry_body(row,'week_generate'),
+        'week_summary':week_summary(state,config,active,source,now)}
