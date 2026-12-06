@@ -121,8 +121,14 @@ class WorkspaceStore:
 
     def phase(self,owner,session,expected_run,phase,**changes):
         values={'workspace.phase':phase,'workspace.updated_at':now(),**{'workspace.'+k:v for k,v in changes.items()}}
-        if not self.rows.update_one({'_id':owner,'workspace.session_id':session,'workspace.run_id':expected_run},{'$set':values}).matched_count:
+        previous=self.rows.find_one_and_update({'_id':owner,'workspace.session_id':session,'workspace.run_id':expected_run},
+            {'$set':values},projection={'workspace.phase':1,'workspace.research_id':1})
+        if previous is None:
             raise GoalError('A newer career goal replaced this work.')
+        workspace=previous['workspace']
+        if phase in ('ready','research_failed') and (
+                phase!=workspace.get('phase') or 'research_id' in changes and changes['research_id']!=workspace.get('research_id')):
+            inputs_changed()
 
     def retry_phase(self,owner,workspace,*,rotate=False):
         query={'_id':owner,'workspace.session_id':workspace['session_id'],'workspace.run_id':workspace['run_id'],

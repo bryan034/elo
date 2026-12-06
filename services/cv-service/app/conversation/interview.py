@@ -719,7 +719,7 @@ class InterviewHarness:
         """
         owner = account['id']
         async with self.service.skill_rating_lock(owner, conversation['cv_id']):
-            await self.rate_pending_skill_levels(owner, conversation)
+            return await self.rate_pending_skill_levels(owner, conversation)
 
     async def rate_pending_skill_levels(self, owner, conversation):
         service = self.service
@@ -727,6 +727,9 @@ class InterviewHarness:
             memory = conversation.get('interview_memory') or {}
             document = service.cv.get(owner, conversation['cv_id'])
             if document['operation']['status'] != 'ready' or document.get('candidate'): return
+            if any(q.get('interpretation_status') in {'pending', 'failed'} and not q.get('reconciliation_required')
+                   for q in document['clarifications']):
+                return
             finished = memory.get('status') in {'reviewed', 'reviewed_with_gaps'}
             statuses = {item_id: value['status'] for item_id, value in memory.get('coverage', {}).items()}
             skip_reasons = {item_id: value['user_reason'] for item_id, value in memory.get('deferred_topics', {}).items()
@@ -740,28 +743,28 @@ class InterviewHarness:
                 try:
                     rated = await run_in_threadpool(service.rate_skill_levels, owner,
                         {'task': 'cv_skill_levels', 'sources': [source['model'] for source in batch]})
-                    if rated is None: return
+                    if rated is None: break
                     reviews = validate_level_review(rated[0], batch)
                 except Exception:
-                    current = service.cv.get(owner, document['_id'])
                     at = now()
                     def record_failure(target):
                         saved = target.setdefault('skill_level_failures', {})
                         for source in batch:
                             saved[source['item_id']] = rating_failure(source, saved.get(source['item_id'], {}), at)
-                    await run_in_threadpool(service.cv.mutate, owner, document['_id'],
-                        Mutation(expected_version=current['version'], mutation_id=uuid5(NAMESPACE_URL,
+                    document = await run_in_threadpool(service.cv.mutate, owner, document['_id'],
+                        Mutation(expected_version=document['version'], mutation_id=uuid5(NAMESPACE_URL,
                             'elo:skill-level-failure:' + digest([source['fingerprint'] for source in batch]) + ':' + str(at))),
                         'skill-level-failure', record_failure, record_history=False)
-                    return
-                current = service.cv.get(owner, document['_id'])
+                    break
                 def store(target):
                     target.setdefault('skill_level_reviews', {}).update(deepcopy(reviews))
                     for item_id in reviews: target.get('skill_level_failures', {}).pop(item_id, None)
-                await run_in_threadpool(service.cv.mutate, owner, document['_id'],
-                    Mutation(expected_version=current['version'],
+                document = await run_in_threadpool(service.cv.mutate, owner, document['_id'],
+                    Mutation(expected_version=document['version'],
                              mutation_id=uuid5(NAMESPACE_URL, 'elo:skill-levels:' + digest(reviews))),
                     'skill-levels', store, record_history=False)
+            if finished:
+                return await run_in_threadpool(service.cv.complete_review, owner, document, conversation)
         except Exception as exc:
             logger.warning('CV skill level evaluation skipped reason=%s', type(exc).__name__)
 
@@ -828,6 +831,4 @@ class InterviewHarness:
             if active: current['last_item_id'] = active['item_id']
         saved = await run_in_threadpool(self.service.update, account['id'], identifier, save)
         await self.rate_skill_levels(account, saved)
-        if memory.get('status') in {'reviewed', 'reviewed_with_gaps'}:
-            await run_in_threadpool(self.service.cv.complete_review, account['id'], saved['cv_id'])
         return saved

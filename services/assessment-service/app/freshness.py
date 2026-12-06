@@ -87,5 +87,6 @@ def automatic_evaluation(row, snapshot, model_available):
     if not model_available:return 'model_unavailable'
     last=row.get('last_operation') or {}
     if (last.get('retry_at') or 0)>time.time() and (last.get('error') or {}).get('code')!='model_daily_allowance':return 'model_quota'
-    if row.get('attempted_input_hash')==snapshot['input_hash']:return 'retry_required'
+    if (row.get('attempted_input_hash')==snapshot['input_hash']
+            and (last.get('error') or {}).get('code')!='inputs_changed'):return 'retry_required'
     return 'start'

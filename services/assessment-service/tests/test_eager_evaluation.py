@@ -61,10 +61,21 @@ class Unconfigured(Interpreter):
     configured = False
 
 
+class Setup(Reviewed):
+    research_pending = True
+
+    async def read(self, service, path, token, params=None):
+        value = await super().read(service, path, token, params)
+        if service == 'career':
+            return {**value, 'research_pending': self.research_pending}
+        return value
+
+
 @pytest.mark.parametrize('sources,model,reason', [
     (NotReady(), Interpreter(), 'inputs_missing'),
     (Reviewed(reviewed=False), Interpreter(), 'cv_review_required'),
     (Reviewed(research={'_id': 'r1', 'version': 1, 'research_status': 'processing'}), Interpreter(), 'research_pending'),
+    (Setup(), Interpreter(), 'research_pending'),
     (Reviewed(), Unconfigured(), 'model_unavailable')])
 def test_blocked_inputs_never_start_an_evaluation(sources, model, reason):
     app, store = started(sources, model)
@@ -82,6 +93,74 @@ def test_blocked_inputs_never_start_an_evaluation(sources, model, reason):
         )
         assert all(task['status'] == 'pending' for task in later)
     assert store.load(OWNER)['version'] == 0 and model.calls == 0 and model.skill_calls == 0
+
+
+@pytest.mark.parametrize('first', ['career', 'cv'])
+def test_the_last_ready_producer_starts_one_evaluation_without_a_read(first):
+    sources, model = Setup(reviewed=False), Interpreter()
+    app, store = started(sources, model)
+
+    def finish(source):
+        if source == 'career':
+            sources.research = FINDINGS
+            sources.research_pending = False
+        else:
+            sources.reviewed = True
+            sources.source['cv_version'] += 1
+
+    with TestClient(app) as client:
+        finish(first)
+        notify(client, first)
+        assert settled(app, store)['version'] == 0 and model.calls == 0
+        last = 'cv' if first == 'career' else 'career'
+        finish(last)
+        notify(client, last)
+        row = settled(app, store)
+    assert model.calls == 1 and row['result']['analysis_status'] == 'succeeded'
+    assert (row['result']['inputs']['cv_version'], row['result']['inputs']['research_id']) == (2, 'r1')
+
+
+def test_a_notice_that_races_input_publication_retries_the_live_read():
+    class Conflicting(Setup):
+        conflicts = 1
+
+        async def read(self, service, path, token, params=None):
+            if service == 'career' and self.conflicts:
+                self.conflicts -= 1
+                raise Problem('Synthetic publication race.', 409, 'inputs_changed')
+            return await super().read(service, path, token, params)
+
+    sources, model = Conflicting(research=FINDINGS), Interpreter()
+    sources.research_pending = False
+    app, store = started(sources, model)
+    with TestClient(app) as client:
+        notify(client, 'career')
+        assert settled(app, store)['result']['inputs']['research_id'] == 'r1'
+    assert model.calls == 1
+
+
+def test_reopened_research_during_an_evaluation_prevents_publishing_the_old_inputs():
+    sources = Setup(research=FINDINGS)
+    sources.research_pending = False
+
+    class OpensResearch(Interpreter):
+        async def generate(self, schema, instructions, context):
+            result = await super().generate(schema, instructions, context)
+            if self.calls == 1 and 'requirements' in context:
+                sources.research_pending = True
+            return result
+
+    model = OpensResearch()
+    app, store = started(sources, model)
+    with TestClient(app) as client:
+        notify(client, 'cv')
+        withdrawn = settled(app, store)
+        assert not withdrawn.get('result') and not store.results
+        assert withdrawn['last_operation']['error']['code'] == 'inputs_changed'
+        sources.research_pending = False
+        notify(client, 'career')
+        completed = settled(app, store)
+    assert completed['result']['inputs']['research_id'] == 'r1' and model.calls == 2
 
 
 def test_a_current_evaluation_is_not_run_again_but_changed_inputs_are():

@@ -130,28 +130,17 @@ class CvService:
             document['profile_reviewed_effective_version'] = document['effective_version']
         return self.mutate(owner, identifier, mutation, 'profile-review', transform)
 
-    def complete_review(self, owner, identifier, current=None):
-        """Mark the CV reviewed once its guided review has finished and no saved interpretation is still open.
-
-        Called when the interview finishes and again whenever an interpretation settles, so an answer that was
-        still being interpreted at the end of the review does not leave the CV unreviewed.
-        """
-        current = current or self.get(owner, identifier)
-        for _ in range(3):
-            if current.get('profile_reviewed_effective_version') == current['effective_version']: return current
-            if current['operation']['status'] != 'ready' or current.get('candidate'): return current
-            if any(q.get('interpretation_status') in {'pending', 'failed'} and not q.get('reconciliation_required')
-                   for q in current['clarifications']):
-                return current
-            conversation = self.repository.conversations.latest(owner, identifier)
-            memory = (conversation or {}).get('interview_memory') or {}
-            if conversation is None or conversation.get('purpose') != 'skills_profile' or memory.get('status') not in REVIEW_FINISHED:
-                return current
-            mutation_id = uuid5(NAMESPACE_URL, f"elo:review-complete:{identifier}:{current['version']}")
-            try: return self.mark_profile_reviewed(owner, identifier, Mutation(expected_version=current['version'], mutation_id=mutation_id))
-            except Conflict:
-                current = self.get(owner, identifier)
-        return current
+    def complete_review(self, owner, document, conversation):
+        if document.get('profile_reviewed_effective_version') == document['effective_version']: return document
+        identifier = document['_id']
+        latest = self.repository.conversations.latest(owner, identifier)
+        if (latest is None or latest['_id'] != conversation['_id'] or latest['revision'] != conversation['revision']
+                or latest.get('purpose') != 'skills_profile'
+                or (latest.get('interview_memory') or {}).get('status') not in REVIEW_FINISHED):
+            return document
+        mutation = Mutation(expected_version=document['version'],
+            mutation_id=uuid5(NAMESPACE_URL, f"elo:review-complete:{identifier}:{document['version']}"))
+        return self.mark_profile_reviewed(owner, identifier, mutation)
 
     def reopen_topic_skips(self, owner, identifier, item_id, mutation_id):
         """Let a skipped topic be reviewed again. The skipped questions stay in history but stop closing its targets."""
