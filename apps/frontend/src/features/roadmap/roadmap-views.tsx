@@ -12,7 +12,7 @@ import type { SkillOption } from './task-form';
 import { FirstWeekFailed, weekBrief } from './week-brief';
 import { TaskModal } from './task-modal';
 import type { SkillLevel } from '@/lib/api/assessment';
-import type { PlanReview, PlannedRoadmap, Planner } from './types';
+import type { PlanReview, PlannedRoadmap, Planner, StudyTimeChange } from './types';
 import '@/styles/roadmap-views.css';
 
 const tabs: [ViewName, string][] = [['day', 'Today'], ['week', 'Week'], ['month', 'Month'], ['progress', 'Progress'], ['backlog', 'Backlog'], ['overview', 'Overview']];
@@ -37,7 +37,7 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
 }
 
 export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, premium = false, skillLevels, planWeek, showFirstWeekFailed = true }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void; showFirstWeekFailed?: boolean;
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void; showFirstWeekFailed?: boolean;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -69,7 +69,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
    <div><h1>Roadmap</h1>
     <p className="rv-meta"><span className="rv-tag sk goal">{goal}</span>{target && left !== null && left >= 0 && <span><strong>{left === 0 ? 'Today' : `${left} ${left === 1 ? 'day' : 'days'}`}</strong>{left === 0 ? ' is your target date' : ` to ${fullDate(target)}`}</span>}{list.length > 0 && <span>Milestone {index + 1} of {list.length}</span>}</p>
    </div>
-   <button type="button" className="rv-btn" onClick={() => editor.leave(openSettings)} aria-label={updates ? `Plan settings, ${updates} ${updates === 1 ? 'update' : 'updates'}` : undefined}>
+   <button type="button" className="rv-btn" onClick={() => editor.leave(() => openSettings())} aria-label={updates ? `Plan settings, ${updates} ${updates === 1 ? 'update' : 'updates'}` : undefined}>
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></svg>Plan settings{updates > 0 && <span className="rv-badge" aria-hidden="true">{updates}</span>}
    </button>
   </header>
@@ -82,7 +82,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
-  {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={() => editor.leave(openSettings)} />}
+  {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={change => editor.leave(() => openSettings(change))} />}
   <TaskModal context={context} editor={editor} levels={skillLevels} />
   {editor.dialog}
   {showFirstWeekFailed && <FirstWeekFailed firstWeek={firstWeek} />}

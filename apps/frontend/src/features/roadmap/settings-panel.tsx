@@ -7,7 +7,7 @@ import { openPremium } from '@/lib/api/premium';
 import { roadmapApi } from '@/lib/api/roadmap';
 import { BlockedTimeEditor, blockedHours, blockedOn, blockedRepeat, dailyBlackout, describeBlackout, newBlockedTime } from './blackout-rules';
 import { fullDate, monthName, monthsBetween } from './roadmap-calendar';
-import type { BlackoutRule, Duration, LearningFocus, PlannerConfig, Runway, StudyBlock, Workspace } from './types';
+import type { BlackoutRule, Duration, LearningFocus, PlannerConfig, Runway, StudyBlock, StudyTimeChange, Workspace } from './types';
 import { emptyPlanFields, SESSION_LENGTH_PRESETS } from './plan-fields';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
@@ -58,17 +58,18 @@ function DateToken({ name, value, shown, warn, required, onChange }: { name: str
 
 const WEEK_MINUTES_PER_DAILY_HOUR = 7 * 60;
 const shownHours = (minutes: number | null) => minutes == null ? '' : String(Number((minutes / WEEK_MINUTES_PER_DAILY_HOUR).toFixed(2)));
+export const weeklyMinutesFromDailyHours = (hours: number) => Math.round(Math.min(24, Math.max(0, hours)) * WEEK_MINUTES_PER_DAILY_HOUR);
 const weeklyMinutesOf = (text: string) => {
  if (!text.trim()) return null;
  const value = Number(text);
- return Number.isFinite(value) && value >= 0 && value <= 24 ? Math.round(value * WEEK_MINUTES_PER_DAILY_HOUR) : undefined;
+ return Number.isFinite(value) && value >= 0 && value <= 24 ? weeklyMinutesFromDailyHours(value) : undefined;
 };
 
 function DailyHours({ minutes, onChange }: { minutes: number | null; onChange: (minutes: number | null) => void }) {
  const [typed, setTyped] = useState(shownHours(minutes));
  useEffect(() => setTyped(text => weeklyMinutesOf(text) === minutes ? text : shownHours(minutes)), [minutes]);
  const daily = minutes == null ? 0 : minutes / WEEK_MINUTES_PER_DAILY_HOUR;
- const step = (next: number) => { const value = Math.min(24, Math.max(0, next)); setTyped(String(value)); onChange(Math.round(value * WEEK_MINUTES_PER_DAILY_HOUR)); };
+ const step = (next: number) => { const value = Math.min(24, Math.max(0, next)); setTyped(String(value)); onChange(weeklyMinutesFromDailyHours(value)); };
  return <span className="stepper">
   <button type="button" aria-label="Decrease daily hours" disabled={!minutes} onClick={() => step(Math.ceil(daily * 2 - 1e-9) / 2 - 0.5)}>−</button>
   <input type="text" inputMode="decimal" aria-label="Daily study hours" placeholder="0" aria-invalid={weeklyMinutesOf(typed) === undefined} value={typed} onChange={event => { const text = event.target.value; setTyped(text); const next = weeklyMinutesOf(text); if (next !== undefined) onChange(next); }} onBlur={() => setTyped(shownHours(minutes))} />
@@ -187,15 +188,17 @@ function Road({ index, travelled }: { index: number; travelled: boolean }) {
  </svg>;
 }
 
-type StopSpec = { name: string; filled: boolean; required: boolean; content: ReactNode; todo?: string; codes?: string[] };
+type StopSpec = { name: string; filled: boolean; required: boolean; content: ReactNode; todo?: string; codes?: string[]; flag?: string };
+export type StudyChange = StudyTimeChange & { dismissed: boolean };
+const windowsShort = (runway: Runway) => !!runway.notices?.some(notice => notice.code === 'windows_below_target') || (runway.study.shortfall_minutes ?? 0) > 0;
 const restatedCodes = new Set(['missing_target', 'no_budget', 'no_blocks']);
 const breakPresets = [0, 5, 10, 15];
 type Blocker = { text: string; action?: ReactNode };
 
 export type AutosaveState = 'idle' | 'saving' | 'saved' | 'failed';
-export function SettingsPanel({ workspace, settings, evaluation, premium, frozen, generate, save, autosave, returnToReview }: {
+export function SettingsPanel({ workspace, settings, evaluation, premium, frozen, generate, save, autosave, returnToReview, studyChange = null, dismissStudyChange }: {
  workspace: Workspace; settings: ReturnType<typeof useSettingsDraft>; evaluation: Comparison; premium: boolean; frozen: boolean;
- generate: () => void; save: () => void; autosave: AutosaveState; returnToReview: (() => void) | null;
+ generate: () => void; save: () => void; autosave: AutosaveState; returnToReview: (() => void) | null; studyChange?: StudyChange | null; dismissStudyChange?: () => void;
 }) {
  const { context, planner } = workspace;
  const { config, runway, update } = settings;
@@ -225,6 +228,9 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
 
  const cvReviewed = evaluation.context?.cv_reviewed;
  const lastDay = ((config.week_start_day ?? 0) + 6) % 7;
+ const needsRoom = !!studyChange && windowsShort(runway);
+ const interviewIssue = runway.issues.find(issue => issue.code === 'interview_outside_runway');
+ const interviewAt = runway.resolved.interview_date || target;
  const stops: StopSpec[] = [
   { name: 'Start', required: true, filled: !empty.has('start_date'), todo: 'Choose a start date of today or later.', codes: ['start_in_past'], content: <p className="road-clause">I’ll start on <DateToken name="Start date" required value={start} shown={fullDate(start)} warn={issues.has('start_in_past')} onChange={value => { if (value) update({ start_date: value }); }} /></p> },
   { name: 'Finish', required: true, filled: !empty.has('target_date'), todo: 'Choose a target date.', codes: ['missing_target', 'target_before_start', 'target_elapsed', 'runway_too_long'], content: <>
@@ -233,7 +239,15 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
    </p>
    {(defaults.application_date || jobDates.length > 0) && <div className="settings-suggestions">{defaults.application_date && <button type="button" className="chip sm" onClick={() => update({ target_date: defaults.application_date, duration: null })}>Use saved application date ({defaults.application_date})</button>}{jobDates.map(date => <button type="button" className="chip sm" key={`${date.kind}${date.date}`} onClick={() => update({ target_date: date.date, duration: null })}>Use {date.kind.replaceAll('_', ' ')} ({date.date})</button>)}</div>}
   </> },
-  { name: 'Daily study time', required: true, filled: !empty.has('weekly_minutes'), todo: 'Set how many hours you can study a day.', codes: ['no_budget'], content: <>
+  { name: 'Interview date', required: false, filled: !empty.has('interview_date'), codes: ['interview_outside_runway'], content: <>
+   {config.interview_date_unsure
+    ? <p className="road-clause">I’m not sure when my interview is.</p>
+    : <p className="road-clause">My interview is on <DateToken name="Interview date" value={config.interview_date || ''} shown={config.interview_date ? longDate(config.interview_date) : 'choose a date'} warn={!!interviewIssue} onChange={value => update({ interview_date: value || null, interview_date_unsure: false })} />.</p>}
+   <label className="road-check"><input type="checkbox" checked={!!config.interview_date_unsure} onChange={event => update(event.target.checked ? { interview_date_unsure: true, interview_date: null } : { interview_date_unsure: false })} />Not sure</label>
+   {config.interview_date_unsure && <p className="small road-hint">We’ll plan as if your interview is at the end of your roadmap{interviewAt ? ` (${longDate(interviewAt)})` : ''}.</p>}
+   {interviewIssue && <p className="small road-note road-problem" role="alert">{interviewIssue.message}</p>}
+  </> },
+  { name: 'Daily study time', required: true, filled: !empty.has('weekly_minutes'), todo: 'Set how many hours you can study a day.', codes: ['no_budget'], flag: needsRoom ? 'Your study blocks can’t hold this many hours yet.' : undefined, content: <>
    <p className="road-clause">I can study <DailyHours minutes={config.weekly_minutes} onChange={weekly_minutes => update({ weekly_minutes })} /> hours a day</p>
    {config.weekly_minutes == null && defaults.weekly_hours != null && <div className="settings-suggestions"><button type="button" className="chip sm" onClick={() => update({ weekly_minutes: Math.round(defaults.weekly_hours! * 60) })}>Use saved {shownHours(Math.round(defaults.weekly_hours * 60))} hours a day</button></div>}
   </> },
@@ -254,7 +268,7 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
    </>}
    {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
-  { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], content: <>
+  { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? (config.blackouts.length ? 'Add study times or unblock some time so the extra hours fit.' : 'Add study times so the extra hours fit.') : undefined, content: <>
    <p className="road-clause">mostly at these times each week:</p>
    <p className="small road-hint">Pip plans in these times first. When they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, never more than your hours a day. If your plan needs more than that, the Overview recommends more study time.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
@@ -290,6 +304,10 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
  const blocked = blockers.length > 0 || settings.calculating;
 
  return <div className="roadmap-settings">
+  {studyChange && !studyChange.dismissed && <div className="roadmap-notice study-change-notice" role="status">
+   <p>Your daily study time is now {hours(studyChange.dailyMinutes)}. Add more study times in your day so the extra time fits — the highlighted parts below need a change.</p>
+   <button type="button" className="btn ghost" onClick={dismissStudyChange}>Dismiss</button>
+  </div>}
   <section className="planner-uses" aria-label="Roadmap inputs">
    <InputTile label="Career goal" title={planner.inputs.goal?.role} empty="No career goal yet" href="/career" changeLabel="Change career goal">{planner.inputs.goal?.company && <p className="small">{planner.inputs.goal.company}</p>}</InputTile>
    <InputTile label="Active CV" title={planner.inputs.cv?.name} empty="No CV selected" href="/cv" changeLabel="Change active CV">
@@ -302,11 +320,12 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
   <ol className="plan-road">
    {stops.map((stop, index) => {
     const state = index === reached ? 'current' : index < reached ? 'passed' : 'ahead';
-    return <li key={stop.name} className={`road-stop ${state}${stop.filled ? ' filled' : ''}`} aria-current={index === reached ? 'step' : undefined}>
+    return <li key={stop.name} className={`road-stop ${state}${stop.filled ? ' filled' : ''}${stop.flag ? ' flagged' : ''}`} aria-current={index === reached ? 'step' : undefined}>
      <div className="road-rail"><Road index={index} travelled={index < reached} /><i className="road-dot" style={{ left: `${lane(index)}%` }} aria-hidden="true" /></div>
      <fieldset className="road-content" aria-label={stop.name} disabled={frozen}>
       <span className="visually-hidden">{stop.filled ? 'Done: ' : stop.required ? 'Required: ' : 'Optional: '}</span>
       {stop.content}
+      {stop.flag && <p className="road-flag"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.5l6.8 12H1.2L8 1.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M8 6.5v3.2M8 11.6v.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg><strong>Needs a change.</strong> {stop.flag}</p>}
      </fieldset>
     </li>;
    })}
