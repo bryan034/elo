@@ -82,7 +82,7 @@ function Syllabus({ overview, today }: { overview: PlanOverview; today: string }
     <div className="ov-gantt" style={{ '--ov-weeks': weeks.length } as CSSProperties}>
      <div className="ov-g-line ov-g-head" aria-hidden="true">
       <span />
-      {weeks.map((week, index) => <span key={week.week_start} className={index === nowIndex ? 'now' : undefined} title={`${shortDate(week.start_date)} – ${shortDate(week.end_date)}`}>{index === interview ? '◆' : `W${index + 1}`}</span>)}
+      {weeks.map((week, index) => <span key={week.week_start} className={index === nowIndex ? 'now' : undefined} title={`${shortDate(week.start_date)} – ${shortDate(week.end_date)}`}>W{index + 1}{index === interview && ' ◆'}</span>)}
      </div>
      <ul className="ov-g-rows">{rows.map(row => <GanttRow key={row.gap_id} row={row} weeks={weeks} nowIndex={nowIndex} interview={interview} />)}</ul>
     </div>
