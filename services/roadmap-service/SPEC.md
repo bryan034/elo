@@ -49,7 +49,7 @@ The service derives the outline's gaps from the closing plans, one per plan (`ap
 the id is a slug of the plan ref, the status is `unknown` with a diagnostic when the plan has no
 baseline level and `confirmed_gap` otherwise. The model writes milestones, the deadline outcome,
 beyond-deadline work, requested routines and one brief per capacity week: an objective, expected
-outcome, an optional short `topic` (a syllabus label of at most 32 characters), milestone, gaps, `planner_notes` and `items`, each part of one closing-plan step with its
+outcome, an optional short `topic` (a syllabus label of at most 32 characters), up to three short `focus` points, milestone, gaps, `planner_notes` and `items`, each part of one closing-plan step with its
 task ids, minutes, done-when check and a `deliverable`: a short imperative naming a concrete,
 countable result tied to the goal (for example "Solve 12 LeetCode easy array problems"), with
 optional `quantity` and `unit` that the text must state. Deliverables are sized to the week's

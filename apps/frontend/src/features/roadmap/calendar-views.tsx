@@ -208,7 +208,9 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const move = (to: string) => editor.leave(() => { editor.cancelNew(); go('week', to); });
  const hours = Array.from({ length: (range.end - range.start) / 60 - 1 }, (_, index) => range.start + (index + 1) * 60);
  const label = (item: Session) => { const state = tileState(item); return `${item.title}, ${item.start_time ? timeRange(item) : 'any time'}, ${shortLength(item.duration_minutes)}${state ? `, ${state}` : ''}`; };
- return <section className="rv-week" aria-labelledby="wk-title">
+ return <>
+ {brief && dates[6] >= today && <WeekBrief week={brief} planWeek={planWeek} frozen={frozen} />}
+ <section className="rv-week" aria-labelledby="wk-title">
   <div className="rv-week-head">
    <div className="rv-nav">
     <h2 id="wk-title" className="rv-week-title">Week of {fullDate(dates[0])}</h2>
@@ -241,9 +243,10 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
      {!list.length && <span className="rv-vh">No sessions</span>}
     </div>; })}
   </div></div>
-  {!items.length && (brief && dates[6] >= today ? <WeekBrief week={brief} planWeek={planWeek} frozen={frozen} /> : <p className="rv-empty">{dates[6] < today ? 'No sessions were planned for this week.' : 'Sessions for this week aren’t planned yet. Plan the next week from your milestone outline.'}</p>)}
+  {!items.length && !(brief && dates[6] >= today) && <p className="rv-empty">{dates[6] < today ? 'No sessions were planned for this week.' : 'Sessions for this week aren’t planned yet. Plan the next week from your milestone outline.'}</p>}
   <button type="button" className="rv-fab" aria-label="Add a task" aria-haspopup="dialog" disabled={frozen} onClick={() => editor.startNew(addDay)}><Plus size={26} /></button>
- </section>;
+ </section>
+ </>;
 }
 
 const Flag = ({ size = 11 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h11l-2 4 2 4H5" fill="currentColor" /></svg>;
