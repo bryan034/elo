@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.plans import AccountType, account_type
 
 SubscriptionState = Literal['none', 'active', 'incomplete', 'payment_required']
@@ -15,7 +16,18 @@ class CheckoutAttempt:
     session_id: str | None = None
 
 
+def dev_account_type_override(account: dict) -> AccountType | None:
+    if dev_reset_enabled():
+        override = account.get('dev_account_type_override')
+        if override in ('free', 'premium'):
+            return override
+    return None
+
+
 def effective_account_type(account: dict, livemode: bool | None) -> AccountType:
+    override = dev_account_type_override(account)
+    if override is not None:
+        return override
     billing = account.get('billing', {})
     if billing.get('subscription_state') == 'active' and (livemode is None or billing.get('livemode') is livemode):
         return 'premium'

@@ -263,6 +263,34 @@ def test_stripe_lifecycle_reconciles_current_subscription_on_replays_and_preserv
     assert session_plan(client, headers) == 'premium'
 
 
+def test_development_plan_switch_takes_precedence_over_stripe(billing):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    customer = accounts.find_one({'id': account})['billing']['customer_id']
+    stripe.subscription(customer, account, 'active')
+    assert deliver(client, 'invoice.paid', customer).status_code == 200
+    assert session_plan(client, headers) == 'premium'
+
+    switched = client.put(BASE + '/dev/account-type', headers=headers, json={'account_type': 'free'})
+    assert switched.status_code == 200
+    assert deliver(client, 'invoice.paid', customer).status_code == 200
+    assert session_plan(client, headers) == 'free'
+    status = client.get(BASE + '/billing', headers=headers).json()
+    assert (status['account_type'], status['subscription_state']) == ('free', 'active')
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 409
+
+    stripe.subscription(customer, account, 'canceled')
+    switched = client.put(BASE + '/dev/account-type', headers=headers, json={'account_type': 'premium'})
+    assert switched.status_code == 200
+    assert deliver(client, 'customer.subscription.deleted', customer).status_code == 200
+    assert session_plan(client, headers) == 'premium'
+    status = client.get(BASE + '/billing', headers=headers).json()
+    assert (status['account_type'], status['subscription_state']) == ('premium', 'none')
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 409
+    assert accounts.find_one({'id': account})['account_type'] == 'free'
+
+
 def test_checkout_recovers_a_lost_stripe_response_and_only_replaces_a_closed_session(billing):
     client, stripe, _, mail = billing
     headers, _ = register(client, mail)
