@@ -126,17 +126,17 @@ function TargetReasons({target}:{target:NonNullable<ReviewSkill['competence_targ
  const examples=(target.reported_examples??[]).filter(item=>item.text.trim());
  return <>
   {target.employer_demand?.trim()&&<p><b>What the employer expects.</b> {target.employer_demand}</p>}
-  {examples.length>0&&<><p><b>What people report.</b></p><ul>{examples.map((item,index)=>{const link=item.source_url?sourceLink(item.source_url):null;
-   return <li key={index}>{item.text}{link&&<> <a href={link.url} target="_blank" rel="noopener noreferrer">{link.domain} ↗</a></>}</li>;})}</ul></>}
   <p><b>Why Pip rated it {target.level}.</b> {target.rating_reason?.trim()||target.explanation.replace('elo weighed it from the role', 'Pip weighed it from the role')} <small>{TARGET_BASIS[target.basis]}</small></p>
+  {examples.length>0&&<><p><b>What people report.</b></p><ul className="ws-target-reports">{examples.map((item,index)=>{const link=item.source_url?sourceLink(item.source_url):null;
+   return <li key={index}>{item.text}{link&&<> <a href={link.url} target="_blank" rel="noopener noreferrer">{link.domain} ↗</a></>}</li>;})}</ul></>}
  </>;
 }
 function ExpectedDepth({expectation}:{expectation:NonNullable<ReviewSkill['expectation']>}){
- return <>
-  <p>{expectation.depth}</p>
-  <ul>{expectation.examples.map((item,index)=>{const link=item.source_url?sourceLink(item.source_url):null;
-   return <li key={index}>{link?<a href={link.url} target="_blank" rel="noopener noreferrer">{item.name} ↗</a>:item.name}</li>;})}</ul>
- </>;
+ return <ul>
+  <li>{expectation.depth}</li>
+  {expectation.examples.slice(0,2).map((item,index)=>{const link=item.source_url?sourceLink(item.source_url):null;
+   return <li key={index}>{link?<a href={link.url} target="_blank" rel="noopener noreferrer">{item.name} ↗</a>:item.name}</li>;})}
+ </ul>;
 }
 function RatingReasons({row}:{row:Row}){
  const {skill,outcome,level,target,status}=row,goal=skill.competence_target;
@@ -149,8 +149,8 @@ function RatingReasons({row}:{row:Row}){
   {expectation
    ?<div><dt>What the role expects you to understand</dt><dd><ExpectedDepth expectation={expectation}/></dd></div>
    :context&&<div><dt>What the role expects</dt><dd>{context}</dd></div>}
-  {targetReason&&<div><dt>Why the target is {target} / 10</dt><dd><TargetReasons target={targetReason}/></dd></div>}
-  {levelReason&&level!=null&&<div><dt>{row.assessedLevel!=null&&row.assessedLevel!==level?`Assessed at ${formatLevel(row.assessedLevel)} / 10`:`Why you’re at ${formatLevel(level)} / 10`}</dt><dd>{ratingExplanation(levelReason)}</dd></div>}
+  {targetReason&&<div><dt>Why the target is <strong>{formatLevel(targetReason.level)} / 10</strong></dt><dd><TargetReasons target={targetReason}/></dd></div>}
+  {levelReason&&level!=null&&<div className="ws-why-rated"><dt>{row.assessedLevel!=null&&row.assessedLevel!==level?`Assessed at ${formatLevel(row.assessedLevel)} / 10`:`Why you’re at ${formatLevel(level)} / 10`}</dt><dd>{ratingExplanation(levelReason)}</dd></div>}
  </dl>;
 }
 function LevelBar({level,target,status}:{level:number|null;target:number|null;status:LevelStatus}){
@@ -161,18 +161,22 @@ function LevelBar({level,target,status}:{level:number|null;target:number|null;st
 }
 
 const weightPercent=new Intl.NumberFormat('en',{style:'percent',maximumFractionDigits:2});
+const importanceSegments={essential:3,important:2,supporting:1} satisfies Record<Row['subSkills'][number]['importance'],number>;
 
 function SubSkillTable({row}:{row:Row}){
  return <div className="ws-subskills-detail">
   <table aria-label={`${row.skill.name} sub-skill levels`}>
-   <thead><tr><th scope="col">Sub-skill</th><th scope="col">Level vs target</th><th scope="col">Level / target</th><th scope="col">Weight</th></tr></thead>
+   <thead><tr><th scope="col">Sub-skill</th><th scope="col">Level vs target</th><th scope="col">Level / target</th><th scope="col">Importance to goal</th></tr></thead>
    <tbody>{row.subSkills.map(item=><tr key={item.id}>
-    <th scope="row"><span>{item.name}</span><small className={`ws-subskill-tag ${item.importance}`}>{sentence(item.importance)}</small></th>
+    <th scope="row">{item.name}</th>
     <td><LevelBar level={item.level} target={item.target} status={levelStatus(item.level,item.target)}/></td>
     <td>{item.level==null
      ?(!row.outcome?.sub_skills?.length&&item.target!=null?`– / ${formatLevel(item.target)}`:'Not rated')
      :`${formatLevel(item.level)} / ${item.target==null?'–':formatLevel(item.target)}`}</td>
-    <td>{item.weight!=null&&weightPercent.format(item.weight)}</td>
+    <td><span className="ws-subskill-importance">
+     <span className="ws-importance-meter" aria-hidden="true">{[1,2,3].map(segment=><i key={segment} className={segment<=importanceSegments[item.importance]?'on':undefined}/>)}</span>
+     <span>{sentence(item.importance)}{item.weight!=null&&<> · {weightPercent.format(item.weight)}</>}</span>
+    </span></td>
    </tr>)}</tbody>
   </table>
  </div>;
@@ -181,6 +185,7 @@ function SubSkillTable({row}:{row:Row}){
 function SkillRow({row,group,groupPoints,evidence,talk,awaitingProfile}:{row:Row;group:string;groupPoints:number;awaitingProfile:boolean;evidence?:Record<string,{name?:string;text:string}>;talk:(row:Row,mode:'talk'|'build')=>void}){
  const [open,setOpen]=useState(false),[showEvidence,setShowEvidence]=useState(false),id=useId();
  const {skill,level,target,status}=row,importance=importanceLabels[skillImportance(skill)];
+ const importancePoints=row.outcome?.importance_points??skill.importance_points;
  const short=level!=null&&target!=null?formatLevel(target-level):null;
  return <li className={`ws-skill${open?' open':''}${status==='unrated'?' unrated':''}`}>
   <button className="ws-sk-row" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(value=>!value)}>
@@ -188,16 +193,15 @@ function SkillRow({row,group,groupPoints,evidence,talk,awaitingProfile}:{row:Row
    <LevelBar level={level} target={target} status={status}/>
    <span className="ws-score">
     {level==null?<>Not rated{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level)} <small>/ {target??10}</small></>}
-    {row.outcome?.importance_points!=null&&groupPoints>0&&<span className="ws-score-share">{Math.round(row.outcome.importance_points/groupPoints*100)}% of {group}</span>}
+    {importancePoints!=null&&groupPoints>0&&<span className="ws-score-share">{Math.round(importancePoints/groupPoints*100)}% of {group}</span>}
    </span>
    <svg className="ws-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
   </button>
   <div className="ws-sk-more" id={id} hidden={!open}>
    {open&&row.subSkills.length>0&&<SubSkillTable row={row}/>}
    {status==='unrated'
-    ?row.outcome?<p>Pip didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.</p>
-     :awaitingProfile?<p>This skill hasn’t been compared with your Skills Profile yet.</p>:null
-    :<p><b>{LEVEL_LABELS[status]}.</b> {status==='ready'?'You’ve met the target for this role.':short!=null?`${short} more to reach the target of ${target} for this ${importance.toLowerCase()} skill.`:'The role’s target for this skill isn’t set yet.'}</p>}
+    ?<p className="ws-skill-comparison">{row.outcome?'Pip didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.':awaitingProfile?'This skill hasn’t been compared with your Skills Profile yet.':null}</p>
+    :<p className="ws-skill-comparison"><b>{LEVEL_LABELS[status]}.</b> {status==='ready'?'You’ve met the target for this role.':short!=null?`${short} more to reach the target of ${target} for this ${importance.toLowerCase()} skill.`:'The role’s target for this skill isn’t set yet.'}</p>}
    <RatingReasons row={row}/>
    <NextStepNote step={row.nextStep} points={row.practicePoints}/>
    {row.subSkills.length===0&&<>
@@ -243,7 +247,7 @@ export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLeve
  const best=(items:Row[])=>Math.min(...items.map(row=>priorityRank[row.skill.priority]));
  const groups=groupSkills(ordered,row=>row.skill.name,categories).sort((a,b)=>Number(a.name===OTHER_SKILLS)-Number(b.name===OTHER_SKILLS)||best(a.items)-best(b.items));
  const hasComparison=rows.some(row=>row.outcome||row.level!=null);
- const groupPoints=new Map(groupSkills(rows,row=>row.skill.name,categories).map(group=>[group.name,group.items.reduce((sum,row)=>sum+(row.outcome?.importance_points??0),0)]));
+ const groupPoints=new Map(groupSkills(rows,row=>row.skill.name,categories).map(group=>[group.name,group.items.reduce((sum,row)=>sum+(row.outcome?.importance_points??row.skill.importance_points??0),0)]));
  return <section id="priorities" className="ws-panel" aria-labelledby="priorities-title">
   <h2 id="priorities-title">Skills needed</h2>
   <p className="ws-lead">Where you stand on each skill for this role. The tick marks the level the role needs. Open a skill and chat with <b>Pip</b> to update your level or get a task that raises it.</p>

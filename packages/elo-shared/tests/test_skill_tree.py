@@ -11,7 +11,7 @@ def test_skill_priority_sets_its_share_of_the_group():
     assert [priority_points(p) for p in ('required', 'preferred', 'suggested', 'unspecified', None)] == [3, 2, 1, 1, 1]
 
 
-@pytest.mark.parametrize('target, importance, expected', [(6, 'essential', 6), (6, 'important', 5), (6, 'supporting', 4), (2, 'supporting', 1), (10, 'essential', 10)])
+@pytest.mark.parametrize('target, importance, expected', [(6, 'essential', 6), (6, 'important', 5), (6, 'supporting', 4), (4, 'supporting', 3), (3, 'important', 3), (3, 'supporting', 3), (2, 'supporting', 2), (1, 'supporting', 1), (10, 'essential', 10)])
 def test_sub_skill_targets_step_down_by_importance(target, importance, expected):
     assert sub_skill_target(target, importance) == expected
 

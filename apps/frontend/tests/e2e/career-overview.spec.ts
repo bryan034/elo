@@ -97,12 +97,24 @@ test('the grouped skill list supports keyboard disclosure, long lists, confirmed
  });
  let count=9;
  const longTitle='Ability to learn quickly, investigate failure modes, and iterate based on evidence and user feedback';
+ const researchedSkill={
+  competence_target:{level:8,basis:'research',explanation:'Interviews test how candidates assess research evidence.',source_urls:[]},
+  sub_skills:[
+   {item_id:'interviews',name:'User interviews',importance:'essential',canonical_skill_id:null,competence_target:{level:8}},
+   {item_id:'synthesis',name:'Feedback synthesis',importance:'important',canonical_skill_id:null,competence_target:{level:8}},
+  ],
+  expectation:{
+   depth:'Use qualitative evidence to guide product decisions.',
+   examples:[{name:'Run focused user interviews'},{name:'Identify patterns in feedback'},{name:'Plan diary studies'}],
+   research_id:'111111111111111111111112',written_at:'2026-12-01T00:00:00Z',
+  },
+ };
  await page.route('**/api/v1/career/**',route=>{
   const path=new URL(route.request().url()).pathname;
   if(path.includes('/v2/'))return route.fulfill({json:{status:'missing',brief:null}});
   if(path.endsWith('/context/assessment'))return route.fulfill({json:{status:'not_evaluated',cv_uploaded:true,skills_evaluated:false}});
   if(path.endsWith('/cv-confirmation'))return route.fulfill({json:{goal_id:'111111111111111111111111',goal_version:1,selection_version:1,confirmed:true,context:{id:'111111111111111111111111',version:1,selection_version:1,confirmed:true},reason:null}});
-  const goal={_id:'111111111111111111111111',version:1,role:'Product Manager',field:'Product',target_type:'specific_job',skills:Array.from({length:count},(_,i)=>({item_id:`skill-${i}`,name:i===0?longTitle:`Product skill ${i}`,category:i%2?'AI':'Product Management',priority:i<6?'required':'preferred',origin:'employer',context:'Investigate product outcomes using evidence.',evidence:'Learn from user feedback.'}))};
+  const goal={_id:'111111111111111111111111',version:1,role:'Product Manager',field:'Product',target_type:'specific_job',skills:Array.from({length:count},(_,i)=>({item_id:`skill-${i}`,name:i===0?longTitle:`Product skill ${i}`,category:i%2?'AI':'Product Management',priority:i<6?'required':'preferred',origin:'employer',context:'Investigate product outcomes using evidence.',evidence:'Learn from user feedback.',...(i===0?researchedSkill:{})}))};
   return route.fulfill({json:careerFixture(route.request().url(),{phase:'ready',current:{selection_version:1,goal}})});
  });
  await page.setViewportSize({width:1440,height:1000});await page.goto('/career-goal');
@@ -114,11 +126,40 @@ test('the grouped skill list supports keyboard disclosure, long lists, confirmed
  await expect(page.getByRole('img',{name:'9 skills: 9 essential'})).toBeVisible();
  const first=await rows.nth(0).boundingBox(),second=await rows.nth(1).boundingBox();
  expect(second!.x).toBe(first!.x);expect(second!.y).toBeGreaterThan(first!.y);
+ const chips=rows.first().getByRole('list',{name:`${longTitle} sub-skills`});
+ await expect(chips.getByRole('listitem')).toHaveCount(2);
+ const chip=await chips.getByRole('listitem').last().boundingBox();
+ expect(second!.y-(chip!.y+chip!.height)).toBeGreaterThanOrEqual(8);
  await page.screenshot({path:test.info().outputPath('learning-focus-desktop.png'),fullPage:true});
  const toggle=page.getByRole('button',{name:new RegExp('^'+longTitle)});await toggle.focus();await page.keyboard.press('Enter');
  await expect(toggle).toHaveAttribute('aria-expanded','true');
  await expect(page.locator(`#${await toggle.getAttribute('aria-controls')}`)).toBeVisible();
+ const expanded=rows.first();
+ const table=expanded.getByRole('table',{name:`${longTitle} sub-skill levels`});
+ const importanceHeading=table.getByRole('columnheader',{name:'Importance to goal'});
+ await expect(importanceHeading).toBeVisible();
+ const expectations=expanded.getByRole('list').filter({hasText:researchedSkill.expectation.depth});
+ await expect(expectations.getByRole('listitem')).toHaveText([
+  researchedSkill.expectation.depth,'Run focused user interviews','Identify patterns in feedback',
+ ]);
+ await expect(expectations).toHaveCSS('list-style-type','disc');
+ const expectationsCard=expanded.getByText('What the role expects you to understand',{exact:true}).locator('..');
+ const targetCard=expanded.getByText('Why the target is 8 / 10',{exact:true}).locator('..');
+ const desktopExpectations=await expectationsCard.boundingBox(),desktopTarget=await targetCard.boundingBox();
+ expect(desktopExpectations!.width).toBeLessThan(desktopTarget!.width);
+ expect(desktopExpectations!.y).toBe(desktopTarget!.y);
  expect((await rows.nth(1).boundingBox())!.height).toBe(second!.height);
+ await expanded.screenshot({path:test.info().outputPath('skill-details-desktop.png')});
+ await page.setViewportSize({width:360,height:844});
+ await expect(table).toBeVisible();
+ expect(await table.evaluate(element=>element.clientWidth<=element.parentElement!.clientWidth)).toBe(true);
+ const mobileImportance=await importanceHeading.boundingBox();
+ expect(mobileImportance!.x+mobileImportance!.width).toBeLessThanOrEqual(360);
+ await expect(expectations).toBeVisible();
+ const mobileExpectations=await expectationsCard.boundingBox(),mobileTarget=await targetCard.boundingBox();
+ expect(mobileTarget!.y).toBeGreaterThanOrEqual(mobileExpectations!.y+mobileExpectations!.height);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await expanded.screenshot({path:test.info().outputPath('skill-details-mobile.png')});
  await page.keyboard.press('Space');await expect(toggle).toHaveAttribute('aria-expanded','false');
  for(const width of [360,390,768]){
   await page.setViewportSize({width,height:844});

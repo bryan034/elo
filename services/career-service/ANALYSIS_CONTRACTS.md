@@ -175,15 +175,16 @@ Pydantic rejects extra fields and bounds text, arrays and documents (512 KiB).
 Evidence is at most 600 characters per item; do not disguise a full JD as split evidence.
 Employer interpretations, generated suggestions and user declarations stay distinct.
 `priority_evidence` and `priority_origin` retain importance wording and provenance.
-Required/preferred/unspecified/conflicting/suggested are supported; essential normalizes
-to required. A JD extraction always has at least three important skills when it has
-skills to rate: where the JD does not state importance, the model marks the skills it judges
-most important as required with `priority_origin=generated_guidance` and no
-`priority_evidence`, and may add the role's missing important skills as generated guidance.
-If it returns fewer, the first unspecified or suggested skills in its order are promoted the
-same way. Stated employer importance is never rewritten. AND/OR scope, negation, ranges and
-conditions remain explicit. Conflicting
-importance, unknown mappings or unfinished context keep analysis readiness pending.
+The service supports `required`, `preferred`, `unspecified`, `conflicting`, and `suggested`.
+It normalizes `essential` to `required`. JD extraction preserves stated employer importance
+and rates each skill's `centrality` from the duties. If the employer states no skill importance,
+the service marks named core skills `required` with `priority_origin=generated_guidance` and
+no `priority_evidence`. It keeps up to eight inferred skills in model order when they include
+the duty they support. These skills have `origin=generated_guidance` and `priority=suggested`.
+Proficiency comes from explicit level wording scoped to the individual skill. AND/OR scope,
+negation, ranges, and conditions remain explicit. Goal chat edits preserve the skill's
+centrality. A centrality change recomputes the skill's competence target.
+Conflicting importance, unknown mappings, or unfinished context keep analysis readiness pending.
 Valid pending-context edits still become the current goal; a review acknowledgement
 is about requirement readiness, not a separate goal-confirmation step. Invalid empty
 role/field saves are rejected before changing the draft.

@@ -42,6 +42,19 @@ def test_category_is_only_a_fallback():
     assert skill_group('Basket weaving', None) == OTHER_SKILLS
 
 
+@pytest.mark.parametrize('name, expected', [
+    ('Microsoft Office', 'Business & finance'), ('MS Office', 'Business & finance'),
+    ('Office suite', 'Business & finance'), ('PowerPoint', 'Business & finance'),
+    ('Microsoft Word', 'Business & finance'), ('Outlook', 'Business & finance'),
+    ('Google Workspace', 'Business & finance'), ('Google Docs', 'Business & finance'),
+    ('Google Sheets', 'Business & finance'), ('Google Slides', 'Business & finance'),
+    ('Spreadsheet', 'Business & finance'), ('Spreadsheets', 'Business & finance'),
+    ('Excel', 'Data & analytics'),
+])
+def test_productivity_tools_override_category_hint(name, expected):
+    assert skill_group(name, 'Technical') == expected
+
+
 def test_every_registry_skill_has_a_real_group():
     ungrouped = [name for entry in REGISTRY['skills'] for name in entry['names'] if skill_group(name) == OTHER_SKILLS]
     assert ungrouped == []
