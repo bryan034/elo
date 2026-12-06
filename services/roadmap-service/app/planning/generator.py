@@ -49,6 +49,7 @@ def generation_tasks(row):
     for task in tasks[:3]:
         task['status']='done'
     assess['subtasks']=[{'id':plan['ref'],'label':plan['name'],'status':'done'} for plan in saved.get('closing_plans',[])]
+    outline['subtasks']=[{'id':f'week-{number}','label':f'Week {number}','detail':week.get('objective'),'status':'done'} for number,week in enumerate(saved.get('weeks',[]),1)]
     if first.get('outline_id')!=saved['id']:
         return tasks
     week['status']={'running':'running','failed':'failed','planned':'done'}.get(first['status'],'pending')
