@@ -30,6 +30,7 @@ it('starts with an upload-first screen without a chat alternative',async()=>{
  expect(screen.queryByRole('button',{name:'Review details and corrections'})).not.toBeInTheDocument();
  expect(screen.getByRole('heading',{name:'What happens next'})).toBeVisible();
  expect(screen.getByText(/Until you add a CV, Pip can’t generate a roadmap/)).toBeVisible();
+ expect(screen.queryByRole('heading',{name:'Your skills'})).not.toBeInTheDocument();
  expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
  expect(cvApi.openConversation).not.toHaveBeenCalled();
  expect(cvApi.sendMessage).not.toHaveBeenCalled();

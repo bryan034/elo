@@ -3,11 +3,10 @@ import {beforeEach, expect, it, vi} from 'vitest';
 import {SkillsOverview,targetGap} from './skills-overview';
 import {evaluatedSkill, skillCards, skillCardGroups, skillStatus} from './skill-cards';
 import type {Comparison} from '@/features/assessment/comparison';
-import {rateSkill, reevaluateSkill, skillChat, skillChatHistory, skillRatings, type SkillLevel} from '@/lib/api/assessment';
+import {rateSkill, reevaluateSkill, skillChat, skillChatHistory, skillRatings, type Evaluation, type SkillLevel} from '@/lib/api/assessment';
 
 vi.mock('@/lib/api/assessment', async original => ({...await original<typeof import('@/lib/api/assessment')>(), skillRatings: vi.fn(), rateSkill: vi.fn(), reevaluateSkill: vi.fn(), skillChat: vi.fn(), skillChatHistory: vi.fn()}));
 import type {CvDetail, CvSkill, ListedSkill, SkillEstimate, SkillList} from './types';
-import type {Evaluation} from '@/features/roadmap/types';
 
 const skill = (name: string, category = 'unspecified', item = 'project-one'): CvSkill => ({skill_id: name.toLowerCase(), name, category, proficiency: null, experience_months: null, context: null, evidence: [], evidence_type: 'explicit', explicit: true, item_ids: [item],
  sources: [{item_id: item, evidence_type: 'explicit', explicit: true, support_uncertain: false, attribution: 'personal', assistance: 'assisted', proficiency: null, experience_months: null, evidence: [{id: 'evidence-one', excerpt: `Used ${name} on a synthetic project.`, location: 'Page 1'}]}]});
@@ -381,4 +380,60 @@ it('keeps focus in the message box when the page re-renders while the helper is 
  rerender(page());
  await new Promise(resolve=>setTimeout(resolve,100));
  expect(box).toHaveFocus();
+});
+
+
+it('groups layered goal skills, uses sub-skill badges and hides renamed profile evidence',async()=>{
+ const goal=ready({skills:[
+  {item_id:'py',name:'Python',priority:'required',sub_skills:[
+   {item_id:'api',name:'API development',canonical_skill_id:'api-development',importance:'essential',competence_target:{level:8}},
+   {item_id:'types',name:'Type annotations',canonical_skill_id:null,importance:'important',competence_target:{level:7}},
+   {item_id:'async',name:'Async programming',canonical_skill_id:null,importance:'supporting',competence_target:{level:5}},
+  ]},
+  {item_id:'sql',name:'SQL',priority:'preferred',competence_target:{level:6}},
+ ]});
+ const assessment=comparison([outcome({
+  ref:'job:py',name:'Python',demonstrated_score:6.4,required_score:7.2,sub_skills:[
+   {item_id:'api',ref:'job:py:api',name:'API development',canonical_skill_id:'api-development',importance:'essential',required_score:8,demonstrated_score:6,weight:.5,gap_priority:1,profile_skills:[{name:'Fast API',canonical_skill_id:'fastapi',competence_score:6}]},
+   {item_id:'types',ref:'job:py:types',name:'Type annotations',canonical_skill_id:null,importance:'important',required_score:7,demonstrated_score:7,weight:.375,gap_priority:0,profile_skills:[]},
+   {item_id:'async',ref:'job:py:async',name:'Async programming',canonical_skill_id:null,importance:'supporting',required_score:5,demonstrated_score:null,weight:.125,gap_priority:2,profile_skills:[]},
+  ],
+ })]);
+ view(cv([skill('Python'),{...skill('FastAPI'),canonical_skill_id:'fastapi'},skill('SQL'),skill('pytest','Technical coding'),skill('Docker','Cloud & DevOps')],
+  [estimate('pytest','independent_application')]),null,null,assessment,goal,[
+   live('Fast API',{canonical_skill_id:'fastapi',level:6,practice_points:0.2}),
+   live('pytest',{level:4,target:7}),
+  ]);
+ const coding=within(screen.getByRole('region',{name:'Technical coding'}));
+ expect(coding.getByRole('heading',{name:/^Python/})).toHaveTextContent('6.4 / 7.2');
+ const layer=within(coding.getByRole('list',{name:'Python sub-skills'}));
+ const api=layer.getByRole('button',{name:/^API development,/});
+ expect(api).toHaveClass('ws-sc','important');
+ expect(api).toHaveTextContent('API development6/8');
+ expect(api.querySelector('.lv')).toHaveClass('near');
+ expect(chip('Type annotations')).toHaveClass('important');
+ expect(chip('Type annotations').querySelector('.lv')).toHaveClass('met');
+ expect(chip('Async programming')).toHaveClass('missing','nice');
+ expect(chip('Async programming')).toHaveTextContent('Async programming–/5');
+ expect(chip('Async programming').querySelector('.lv')).toHaveClass('unrated');
+ expect(chip('SQL')).toHaveClass('ws-sc','important');
+ expect(chip('SQL')).toHaveTextContent('SQL?/6');
+ expect(screen.getByText('Expected by your goal, not in your skills yet')).toBeVisible();
+ expect(screen.queryByRole('button',{name:/^(Fast\s?API|Python),/i})).not.toBeInTheDocument();
+ expect(screen.queryByText('Not in your goal')).not.toBeInTheDocument();
+
+ fireEvent.click(api);
+ expect(dialog('API development')).toBeVisible();
+ await waitFor(()=>expect(skillChatHistory).toHaveBeenCalledWith('synthetic',{name:'API development',canonical_skill_id:'api-development'},expect.any(AbortSignal)));
+ fireEvent.click(within(dialog('API development')).getByRole('button',{name:'Close chat with Pip'}));
+
+ fireEvent.click(screen.getByRole('button',{name:'Show all skills (2 more)'}));
+ expect(coding.getByRole('heading',{name:/^Other/})).toHaveTextContent('Not in your goal');
+ const other=within(coding.getByRole('list',{name:'Other skills in Technical coding'}));
+ expect(other.getByRole('button',{name:/^pytest,/})).toHaveClass('minor');
+ expect(chip('pytest')).toHaveTextContent(/^pytest4$/);
+ expect(within(screen.getByRole('region',{name:'Cloud & DevOps'})).getByRole('list',{name:'Other skills in Cloud & DevOps'})).toContainElement(chip('Docker'));
+ expect(screen.queryByRole('button',{name:/^Fast\s?API,/i})).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Show fewer'}));
+ expect(screen.queryByText('Not in your goal')).not.toBeInTheDocument();
 });

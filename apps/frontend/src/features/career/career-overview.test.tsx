@@ -1,6 +1,7 @@
 import {cleanup,act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {CareerGoalHome,CareerGoalOverview,SkillsNeeded,goalSkillLevel} from './career-overview';
+import type {Requirement, SubSkillOutcome} from '@/lib/api/assessment';
 import {CareerSessionProvider} from './career-session';
 import {careerApi,deleteCareerGoal,refreshWorkspace,type CareerWorkspace} from '@/lib/api/career';
 const push=vi.fn(),params=new URLSearchParams();
@@ -25,8 +26,8 @@ it('shows the role header, skills under their category, and keeps refinement and
  expect(screen.getByRole('heading',{name:'Skills needed'})).toBeVisible();
  expect(screen.getByRole('link',{name:'Refine goal'})).toHaveAttribute('href','/career-goal/chat?refine=1');
  fireEvent.click(screen.getByRole('button',{name:/Set a new goal/}));expect(push).toHaveBeenCalledWith('/career-goal?new=1');
- expect(row('SQL').closest('section')!.querySelector('h3')).toHaveTextContent('Data & analytics');expect(within(row('SQL')).getByText('Essential')).toBeVisible();
- expect(row('Teamwork').closest('section')!.querySelector('h3')).toHaveTextContent('Communication & leadership');expect(within(row('Teamwork')).getByText('Essential')).toBeVisible();
+ expect(row('SQL').closest('section')!.querySelector('h3')).toHaveTextContent('Data & analytics');expect(within(row('SQL')).queryByText('Essential')).not.toBeInTheDocument();
+ expect(row('Teamwork').closest('section')!.querySelector('h3')).toHaveTextContent('Communication & leadership');expect(within(row('Teamwork')).queryByText('Essential')).not.toBeInTheDocument();
  expect(screen.getByRole('navigation',{name:'How the pages connect'})).toHaveTextContent('Career Goal→Skills Profile→Roadmap');
  expect(vi.mocked(careerApi).mock.calls.every(call=>!call[2]?.method)).toBe(true);
 });
@@ -115,7 +116,9 @@ it('keeps provenance and safe sources, and shows the job’s own words only as e
  expect(screen.getByText(/Alternative requirement/)).toBeVisible();
  expect(screen.getByRole('link',{name:/example\.test/})).toHaveAttribute('href','https://example.test/job');
  expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
- expect(within(row('Teamwork')).getByText(/Nice to have · inferred by Pip/)).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:/^Teamwork/}));
+ fireEvent.click(within(row('Teamwork')).getByRole('button',{name:'See evidence'}));
+ expect(within(row('Teamwork')).getByText('Nice to have. The job description doesn’t say, so Pip inferred this from the description and research.')).toBeVisible();
 });
 it('handles a goal with no skills',async()=>{
  overview({...workspace,current:{...workspace.current,goal:{...workspace.current.goal!,skills:[],responsibilities:[],non_skill_requirements:[],summary:null}}});await settled();
@@ -124,9 +127,13 @@ it('handles a goal with no skills',async()=>{
 });
 it('labels advisory or unknown importance without relabelling it as required',()=>{
  render(<SkillsNeeded skills={[{...extraction.skills[0],priority:'suggested'},{...extraction.skills[1],priority:'conflicting'}]}/>);
- expect(within(row('SQL')).getByText('Nice to have')).toBeVisible();
- expect(within(row('Teamwork')).getByText('Conflicting requirements')).toBeVisible();
- expect(screen.queryByText('Essential')).not.toBeInTheDocument();
+ for(const name of ['SQL','Teamwork']){
+  fireEvent.click(screen.getByRole('button',{name:new RegExp(`^${name}`)}));
+  fireEvent.click(within(row(name)).getByRole('button',{name:'See evidence'}));
+ }
+ expect(within(row('SQL')).getByText(/^Nice to have\./)).toBeVisible();
+ expect(within(row('Teamwork')).getByText(/^Conflicting requirements\./)).toBeVisible();
+ expect(screen.queryByText(/^Essential\./)).not.toBeInTheDocument();
 });
 it('groups by the categories the backend sent, most important first, with Other last',()=>{
  const skills=[{...extraction.skills[1],name:'Docker',item_id:'docker',priority:'unspecified' as const},{...extraction.skills[0],name:'Python',item_id:'python'},{...extraction.skills[0],name:'Mystery',item_id:'mystery'}];
@@ -360,4 +367,78 @@ it('warns Free users before deleting the current goal',async()=>{
   await waitFor(()=>expect(onDeleted).toHaveBeenCalledOnce());
   expect(deleteCareerGoal).toHaveBeenCalledWith('synthetic-token','goal',1,expect.any(String));
  }finally{confirm.mockRestore();}
+});
+
+const querySubSkills: SubSkillOutcome[] = [
+ {item_id:'joins',ref:'job:sql:joins',name:'Joins',canonical_skill_id:'joins',importance:'essential',demonstrated_score:8,required_score:8,weight:.375,gap_priority:0,profile_skills:[]},
+ {item_id:'windows',ref:'job:sql:windows',name:'Window functions',canonical_skill_id:null,importance:'important',demonstrated_score:6,required_score:8,weight:.375,gap_priority:1,profile_skills:[]},
+ {item_id:'indexes',ref:'job:sql:indexes',name:'Indexes',canonical_skill_id:null,importance:'supporting',demonstrated_score:3,required_score:6,weight:.125,gap_priority:2,profile_skills:[]},
+ {item_id:'plans',ref:'job:sql:plans',name:'Query plans',canonical_skill_id:null,importance:'supporting',demonstrated_score:null,required_score:5,weight:.125,gap_priority:3,profile_skills:[]},
+];
+const layeredSql = {...sql,sub_skills:querySubSkills.map(item=>({
+ item_id:item.item_id,name:item.name,canonical_skill_id:item.canonical_skill_id,importance:item.importance,
+ competence_target:item.required_score==null?null:{level:item.required_score},
+}))};
+
+it('shows the rolled-up score, group share and collapsed sub-skill status chips',()=>{
+ const outcomes: Record<string, Requirement> = {
+  sql:{...outcome(),importance_points:3,demonstrated_score:6,required_score:8,sub_skills:querySubSkills,
+   profile_skills:[{name:'MySQL',competence_score:8,required_score:8}]},
+  team:{...outcome(),ref:'job:team',name:'Teamwork',importance_points:1,demonstrated_score:8,required_score:8},
+ };
+ render(<SkillsNeeded skills={[layeredSql,extraction.skills[1],{...sql,name:'Legacy',item_id:'legacy'}]} categories={{SQL:'Data',Teamwork:'Data',Legacy:'Data'}} outcomes={outcomes} profileSkills={[{name:'MySQL',level:8}]}/>);
+ expect(within(row('SQL')).getByText('75% of Data')).toBeVisible();
+ expect(within(row('Teamwork')).getByText('25% of Data')).toBeVisible();
+ expect(within(row('Legacy')).queryByText(/% of Data/)).not.toBeInTheDocument();
+ expect(within(screen.getByRole('button',{name:/^SQL/})).queryByText('Essential')).not.toBeInTheDocument();
+ expect(screen.queryByRole('list',{name:'Your skills that count towards SQL'})).not.toBeInTheDocument();
+ const chips=within(screen.getByRole('list',{name:'SQL sub-skills'})).getAllByRole('listitem');
+ expect(chips.map(chip=>chip.textContent)).toEqual(['Joins8/10','Window functions6/10','Indexes3/10','Query plans']);
+ expect(chips[0]).toHaveClass('ready');
+ expect(chips[1]).toHaveClass('getting');
+ expect(chips[2]).toHaveClass('build');
+ expect(chips[3]).toHaveClass('unrated');
+ expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('6 / 8');
+ fireEvent.click(screen.getByRole('button',{name:/1 Getting there/}));
+ expect(within(row('SQL')).getByText('100% of Data')).toBeVisible();
+});
+
+it('opens the sub-skill table in outcome order and keeps rating reasons',()=>{
+ const outcomes: Record<string, Requirement> = {
+  sql:{...outcome(),demonstrated_score:6,required_score:8,sub_skills:querySubSkills,score_explanation:'You use joins independently.'},
+ };
+ render(<SkillsNeeded skills={[layeredSql]} outcomes={outcomes}/>);
+ fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
+ const table=within(screen.getByRole('table',{name:'SQL sub-skill levels'}));
+ expect(table.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Sub-skill','Level vs target','Level / target','Weight']);
+ expect(table.getAllByRole('rowheader').map(cell=>cell.textContent)).toEqual(['JoinsEssential','Window functionsImportant','IndexesSupporting','Query plansSupporting']);
+ const joins=within(table.getByRole('row',{name:/Joins/}));
+ expect(joins.getByText('Essential')).toHaveClass('essential');
+ expect(joins.getByText('37.5%')).toBeVisible();
+ expect(joins.getByText('8 / 8')).toBeVisible();
+ expect(joins.getByRole('img').querySelector('.target')).toHaveStyle({left:'80%'});
+ expect(table.getByText('Not rated')).toBeVisible();
+ expect(screen.queryByRole('list',{name:'SQL sub-skills'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:/Chat with Pip|See evidence|Plan practice with Pip/})).not.toBeInTheDocument();
+ expect(screen.queryByText(/weighted average|how.*weight/i)).not.toBeInTheDocument();
+ expect(screen.getByText('Why the target is 8 / 10')).toBeVisible();
+ expect(screen.getByText('You use joins independently.')).toBeVisible();
+});
+
+it('uses goal targets, dashed bars and name-only chips before any comparison',()=>{
+ render(<SkillsNeeded skills={[layeredSql]}/>);
+ const skillRow=row('SQL');
+ expect(skillRow.querySelector('.ws-score')).toHaveTextContent('Not rated / 8');
+ expect(skillRow.querySelector('.ws-lvlbar')).toHaveClass('unrated');
+ expect(skillRow.querySelector('.target')).toHaveStyle({left:'80%'});
+ expect(screen.getByText('Not rated',{selector:'.ws-key span'})).toBeVisible();
+ expect(screen.queryByText('Getting there',{selector:'.ws-key span'})).not.toBeInTheDocument();
+ const chips=within(screen.getByRole('list',{name:'SQL sub-skills'})).getAllByRole('listitem');
+ expect(chips.map(chip=>chip.textContent)).toEqual(['Joins','Window functions','Indexes','Query plans']);
+ for(const chip of chips)expect(chip).toHaveClass('unrated');
+ fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
+ const joins=within(screen.getByRole('row',{name:/Joins/}));
+ expect(joins.getByText('Essential')).toBeVisible();
+ expect(joins.getByText('– / 8')).toBeVisible();
+ expect(joins.getAllByRole('cell').at(-1)).toBeEmptyDOMElement();
 });
