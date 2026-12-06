@@ -30,6 +30,7 @@ from app.clients.search_sources import SourceAPIs
 from app.repositories.workspace import WorkspaceStore
 from app.workflows.career import CareerWorkflow
 from app.workflows.opportunity.engine import OpportunityEngine
+from app.workflows.sub_skill_fill import SubSkillFiller
 from app.ai.opportunity_config import OpportunitySettings
 from app.api.v1.opportunity import router as opportunity_router
 from app.api.v1.interview_prep import router as interview_prep_router
@@ -107,12 +108,17 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             app.state.opportunities=OpportunityEngine(app,db,opportunity_settings,opportunity_ai) if db is not None else None
             app.state.discovery=DiscoveryEngine(app,db,opportunity_ai,app.state.opportunities.source) if db is not None else None
             app.state.chat_ai=opportunity_ai if getattr(opportunity_ai,'context_enabled',False) else app.state.ai
+            app.state.sub_skills=SubSkillFiller(app,db) if db is not None else None
+            if app.state.sub_skills is not None:app.state.goal_store.after_save=app.state.sub_skills.notify_threadsafe
             async with httpx.AsyncClient(base_url=os.getenv('CV_SERVICE_URL','http://cv-service:8000'),
                     timeout=5, trust_env=False, follow_redirects=False) as cv_http:
                 app.state.cv = cv_client or CvClient(cv_http)
                 try:
                     async with profile_lifespan(app), assessment_lifespan(app): yield
                 finally:
+                    if app.state.sub_skills is not None:
+                        app.state.goal_store.after_save=None
+                        await app.state.sub_skills.close()
                     if app.state.discovery is not None:await app.state.discovery.close()
                     if app.state.opportunities is not None:await app.state.opportunities.close()
                     await app.state.operations.close()
