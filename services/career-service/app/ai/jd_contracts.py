@@ -19,10 +19,9 @@ class ExtractedJobDate(Contract):
 
 
 SUB_SKILLS_DESCRIPTION = (
-    "The smaller concrete skills that make up this skill for this role, each with an importance: essential "
-    "(the role cannot be done without it), important, or supporting. Give 2 to 8 for a broad skill such as a "
-    "language or framework and none for a skill that is already atomic. Reuse one name for the same concept "
-    "across skills and never list a near-synonym twice, such as 'Python functions' and 'Functions'.")
+    "Concepts someone can explain or techniques they can demonstrate. Give each an importance of essential, "
+    "important, or supporting. Give 2 to 8 for a broad skill and none for an atomic skill. List each concept "
+    "only once across goal skills and sub-skills, including near-synonyms.")
 
 
 CENTRALITY_DESCRIPTION = (
