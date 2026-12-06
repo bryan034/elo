@@ -43,3 +43,5 @@ work/
 
 playwright-report/
 test-results/
+
+.playwright-mcp/
