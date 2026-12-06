@@ -11,7 +11,7 @@ from elo_shared.skills import normalize, resolve
 from planner_fixtures import NOW, OWNER, assessment, assignment, closing_plan, draft
 from test_backend_review import saved_task, week_errors
 from test_planner_flow import (H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_outline, accept_week, accepted, configure, finish, generate,
-    learning_plan, long_draft, next_window, plan_week, post, read, request, task, week_draft)
+    learning_plan, long_draft, next_window, parts, plan_week, post, read, request, task, week_draft)
 from app.main import create_app
 from app.planning.practice import practice_totals
 from app.schemas.weeks import WeekTask
@@ -83,10 +83,12 @@ def test_one_operation_creation_saves_the_gains():
         assert gains_of(saved(state))==[('Python',PYTHON,0.2),('Git',GIT,0.05)]
 
 def test_a_task_split_into_sessions_shows_its_total_on_each_and_counts_once():
-    sources=Assessment();_,client=harness(sources,draft(assignments=[gained(duration_minutes=80)]))
+    sources=Assessment();_,client=harness(sources,draft(assignments=[gained(duration_minutes=40),assignment('a2',title='Read the docs',task='Read.',duration_minutes=30,skill_gains=[{'skill':'Python','points':0.1}])]))
     with client:
         state=accepted(client,preferred_session_minutes=40,break_minutes_per_hour=0)
-        rows=state['planner']['active_sessions']
+        state=post(client,'/tasks/edit',state,task_id=saved(state,'Write one tested endpoint')['id'],changes={'estimated_minutes':80,'schedule':[
+            {'date':'2030-01-10','start_time':'19:00','duration_minutes':40},{'date':'2030-01-11','start_time':'19:00','duration_minutes':40}]})
+        rows=[row for row in state['planner']['active_sessions'] if row['title']=='Write one tested endpoint']
         assert len(rows)==2 and all(gains_of(row)==[('Python',PYTHON,0.2),('Git',GIT,0.05)] for row in rows)
         tick(client,state)
         assert sources.practice==sorted([total('Python',0.2),total('Git',0.05)],key=lambda s:s['canonical_skill_id'])
@@ -292,32 +294,32 @@ def test_changing_what_done_means_holds_the_points_until_it_is_confirmed_again()
 
 def test_a_split_task_divides_its_planned_points_by_minutes():
     clock=Clock();first=gained([{'skill':'Python','points':0.3},{'skill':'Git','points':0.01}],duration_minutes=60)
-    split=lambda context:week_draft([task('b1','Add a second endpoint',260)],carryover=[{'task_id':context['progress']['unfinished'][0]['task_id'],'action':'split','minutes':25,'reason':'Finish the first part.'}])
+    split=lambda context:week_draft([*parts('b1','Add a second endpoint',260)],carryover=[{'task_id':context['progress']['unfinished'][0]['task_id'],'action':'split','minutes':25,'reason':'Finish the first part.'}])
     sources=Assessment();_,client=harness(sources,long_draft(assignments=[first]),weeks=[week_draft([first]),split],clock=clock)
     with client:
         accepted(client);state=next_window(client,clock);assert state['operation']['status']=='succeeded',state['operation']
         preview=[row for row in state['planner']['preview_sessions'] if row['title']==first['title']]
         assert [gains_of(row) for row in preview]==[[('Python',PYTHON,0.12)]]
         state=accept_week(client,state)
-        parts=sorted((t for t in state['planner']['active']['editable_tasks'] if t['title']==first['title']),key=lambda t:t['estimated_minutes'])
-        assert [(t['estimated_minutes'],gains_of(t)) for t in parts]==[(25,[('Python',PYTHON,0.12),('Git',GIT,0)]),(35,[('Python',PYTHON,0.18),('Git',GIT,0.01)])]
-        state=tick(client,state,parts[0])
+        pieces=sorted((t for t in state['planner']['active']['editable_tasks'] if t['title']==first['title']),key=lambda t:t['estimated_minutes'])
+        assert [(t['estimated_minutes'],gains_of(t)) for t in pieces]==[(25,[('Python',PYTHON,0.12),('Git',GIT,0)]),(35,[('Python',PYTHON,0.18),('Git',GIT,0.01)])]
+        state=tick(client,state,pieces[0])
         assert {s['name']:s['points'] for s in sources.practice}=={'Python':0.12}
-        tick(client,state,parts[1])
+        tick(client,state,pieces[1])
         assert {s['name']:s['points'] for s in sources.practice}=={'Python':0.3,'Git':0.01}
 
 def test_a_revised_week_replaces_untouched_tasks_with_the_new_gains():
     clock=Clock();sources=Assessment()
-    weeks=[week_draft([assignment()]),lambda context:week_draft([task('b1','Add validation',220,skill_gains=GAINS)],carryover=[{'task_id':t['task_id'],'action':'carry','reason':'Continue.'} for t in context['progress']['unfinished']]),
-        week_draft([task('c1','Write request validation',220,skill_gains=[{'skill':'Git','points':0.4}])])]
+    weeks=[week_draft([assignment()]),lambda context:week_draft([*parts('b1','Add validation',220,skill_gains=GAINS)],carryover=[{'task_id':t['task_id'],'action':'carry','reason':'Continue.'} for t in context['progress']['unfinished']]),
+        week_draft([*parts('c1','Write request validation',220,skill_gains=[{'skill':'Git','points':0.4}])])]
     _,client=harness(sources,long_draft(),weeks=weeks,clock=clock)
     with client:
         accepted(client);state=accept_week(client,next_window(client,clock))
-        assert gains_of(saved(state,'Add validation'))==[('Python',PYTHON,0.2),('Git',GIT,0.05)]
+        assert gains_of(saved(state,'Add validation (Part 1 of 4)'))==[('Python',PYTHON,0.2),('Git',GIT,0.05)]
         state=plan_week(client,state,'2030-01-14',revision=True);assert state['operation']['status']=='succeeded',state['operation']
         state=accept_week(client,state)
-        assert gains_of(saved(state,'Write request validation'))==[('Git',GIT,0.4)]
-        assert all(t['title']!='Add validation' for t in state['planner']['active']['editable_tasks'])
+        assert gains_of(saved(state,'Write request validation (Part 1 of 4)'))==[('Git',GIT,0.4)]
+        assert all(not t['title'].startswith('Add validation') for t in state['planner']['active']['editable_tasks'])
 
 def drafted(gains,**changes):
     return week_draft([task('a','Build the expense API',280,skill_gains=gains,**changes)])

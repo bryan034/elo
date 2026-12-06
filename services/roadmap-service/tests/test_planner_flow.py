@@ -85,7 +85,7 @@ def week_draft(tasks=(),**changes):
         'instructions':t.get('task') or t['instructions'],'completion_outcome':t.get('completion_criterion') or t['completion_outcome'],
         'duration_minutes':t['duration_minutes'],'kind':t.get('kind','study'),'gap_id':t.get('gap_id'),'materials':t.get('materials',[]),
         'skill_gains':t.get('skill_gains',[] if t.get('kind')=='diagnostic' else [{'skill':'Python','points':0.1}]),
-        **({'brief_item_id':t['brief_item_id']} if 'brief_item_id' in t else {})} for t in tasks],'carryover':[],'objective_changes':[],**changes}
+        **({'brief_item_id':t['brief_item_id']} if 'brief_item_id' in t else {}),**({'prerequisites':t['prerequisites']} if 'prerequisites' in t else {})} for t in tasks],'carryover':[],'objective_changes':[],**changes}
 class Scripted:
     """Returns each supplied outline once; a callable outline is called with the model context. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
     configured=True
@@ -161,6 +161,10 @@ def accepted(client,**changes):
 RESET_DAY=NOW+timedelta(days=6)
 def task(key,title,minutes=60,**changes):
     return assignment(key,title=title,task=title+'.',duration_minutes=minutes,**changes)
+def parts(key,title,minutes,size=60,**changes):
+    """One piece of work too large for a slot, written as tasks titled by part, each later part needing the one before."""
+    count=-(-minutes//size);lengths=[minutes//count+(1 if index<minutes%count else 0) for index in range(count)]
+    return [task(f'{key}{index}',f'{title} (Part {index} of {count})',length,**({'prerequisites':[f'{key}{index-1}']} if index>1 else {}),**changes) for index,length in enumerate(lengths,1)]
 def long_draft(**changes):
     """A milestone that runs to the target date, so all three weeks have an objective."""
     return draft(milestones=[milestone(estimated_minutes=540,projected_end='2030-01-27')],**changes)
@@ -276,7 +280,7 @@ def test_next_week_opens_on_the_planning_day_or_once_every_task_is_done():
         state=post(client,'/tasks/status',state,task_id=state['planner']['active']['editable_tasks'][0]['id'],status='completed')
         planning=state['planner']['week_planning']
         assert (planning['available'],planning['reason'],planning['week_done'])==(True,'week_done',True)
-    with client_for(Scripted([long_draft()],weeks=[week_draft([task('a1','First',50,brief_item_id='i1'),task('a2','Second',30,brief_item_id='2030-01-14-i1'),task('a3','Third',80,brief_item_id='2030-01-14-i1')])]),clock=clock) as client:
+    with client_for(Scripted([long_draft()],weeks=[week_draft([task('a1','First',50,brief_item_id='i1'),task('a2','Second',30,brief_item_id='2030-01-14-i1'),task('a3','Third',60,brief_item_id='2030-01-14-i1')])]),clock=clock) as client:
         clock.now=NOW
         state=accepted(client,plan_day=4)
         assert state['planner']['week_planning']['plan_day']=='2030-01-18' and not state['planner']['week_planning']['available']
@@ -356,7 +360,7 @@ def test_each_unfinished_task_gets_a_reviewed_decision_that_the_user_can_change(
 def test_splitting_and_dropping_unfinished_work_keep_their_history():
     clock=Clock()
     two=draft(assignments=[task('a1','First',45),task('a2','Second',45)])
-    decide=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',120)],carryover=[
+    decide=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),*parts('b4','Tidy the README',120)],carryover=[
         {'task_id':context['progress']['unfinished'][0]['task_id'],'action':'split','minutes':25,'reason':'Finish the first half.'},
         {'task_id':context['progress']['unfinished'][1]['task_id'],'action':'drop','reason':'No longer needed.'}])
     with client_for(Scripted([two],weeks=[week_draft(two['assignments']),decide]),clock=clock) as client:
@@ -479,7 +483,7 @@ def test_a_week_queued_before_a_plan_change_is_not_detailed_for_a_free_account()
 
 def test_a_missed_planning_window_plans_a_full_window_from_today():
     clock=Clock()
-    late=lambda context:week_draft([task('b1','Add a second endpoint',80),task('b2','Validate request bodies',110),task('b3','Return clear errors',110)],carryover=carry_all('defer')(context))
+    late=lambda context:week_draft([task('b1','Add a second endpoint',55),task('b11','Document the endpoints',25),task('b2','Validate request bodies',55),task('b21','Add request logging',55),task('b3','Return clear errors',55),task('b31','Add health checks',55)],carryover=carry_all('defer')(context))
     with client_for(Scripted([long_draft()],weeks=[week_draft([assignment()]),late]),clock=clock) as client:
         state=accepted(client)
         clock.now=NOW+timedelta(days=7)

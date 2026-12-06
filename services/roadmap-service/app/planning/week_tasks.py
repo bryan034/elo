@@ -1,5 +1,6 @@
 """What the week agent sees of the other weeks' tasks, and the checks on how new tasks link to them."""
 import copy
+import re
 from datetime import date
 from uuid import NAMESPACE_URL, uuid5
 from elo_shared.runtime import Problem
@@ -8,6 +9,9 @@ from app.planning.tasks import ensure_tasks, validate_links
 EARLIER_LIMIT=60
 LATER_LIMIT=30
 LOW_CONFIDENCE=4
+STEP_TOLERANCE_MINUTES=5
+STEP_TOLERANCE_SHARE=0.1
+PART=re.compile(r'\(\s*part\s+(?P<part>\d+)\s+of\s+(?P<total>\d+)\s*\)\s*$',re.IGNORECASE)
 
 def new_task_id(operation_id,key):
     return str(uuid5(NAMESPACE_URL,operation_id+':week-task:'+key))
@@ -43,12 +47,57 @@ def record_fields(item,prerequisites):
     return fields
 
 def step_errors(draft):
+    """Steps are the guideline for finishing the task in its time, so their minutes add up to its duration."""
     errors=[]
     for item in draft.tasks:
-        label=f"Task '{item.key}'"
         total=sum(step.minutes for step in item.steps)
-        if item.steps and abs(total-item.duration_minutes)>max(10,item.duration_minutes*0.25):
-            errors.append(f"{label} has steps totalling {total} minutes against duration_minutes {item.duration_minutes}. Make the step minutes add up to about the task's duration.")
+        allowed=max(STEP_TOLERANCE_MINUTES,item.duration_minutes*STEP_TOLERANCE_SHARE)
+        if item.steps and abs(total-item.duration_minutes)>allowed:
+            direction='more than' if total>item.duration_minutes else 'less than'
+            errors.append(f"Task '{item.key}' has steps totalling {total} minutes, {direction} its duration_minutes {item.duration_minutes}. Make the step minutes add up to {item.duration_minutes}: shorter, concrete steps that fit the task's time.")
+    return errors
+
+def normal_title(text):
+    return ' '.join(text.casefold().split())
+
+def length_errors(draft,longest,shortest):
+    """Every task fits one study slot: no longer than the longest slot of the week and no shorter than the shortest session."""
+    errors=[]
+    for item in draft.tasks:
+        if item.duration_minutes>longest:
+            errors.append(f"Task '{item.key}' takes {item.duration_minutes} minutes, but one study slot holds at most {longest}. Make it at most {longest} minutes, and split larger work into separate tasks titled 'Name (Part 1 of N)', each fitting one slot, each later part listing the previous part as a prerequisite.")
+        elif item.duration_minutes<shortest:
+            errors.append(f"Task '{item.key}' takes {item.duration_minutes} minutes, below the shortest session of {shortest}. Make it at least {shortest} minutes or merge it into a related task.")
+    return errors
+
+def part_of(title):
+    found=PART.search(title)
+    return (normal_title(title[:found.start()]),int(found['part']),int(found['total'])) if found else None
+
+def duplicate_errors(draft):
+    """The same task never appears twice in a week, and each later part of a split task lists the part before it."""
+    errors=[];titles={};parts={}
+    for item in draft.tasks:
+        title=normal_title(item.title)
+        if title in titles:errors.append(f"Tasks '{titles[title]}' and '{item.key}' have the same title. Never repeat a task; split large work into 'Part 1 of N', 'Part 2 of N' tasks instead.")
+        titles.setdefault(title,item.key)
+        part=part_of(item.title)
+        if part:parts[(part[0],part[1])]=item
+    for (base,number),item in parts.items():
+        previous=parts.get((base,number-1))
+        if number>1 and previous and previous.key not in item.prerequisites:
+            errors.append(f"Task '{item.key}' is part {number}, so it must list '{previous.key}' (part {number-1}) in its prerequisites.")
+    return errors
+
+def schedule_order_errors(tasks):
+    """Every prerequisite session ends before the session of the task that needs it."""
+    by_id={task['id']:task for task in tasks if task.get('schedule')};errors=[]
+    for task in by_id.values():
+        first=min((slot['date'],slot['start_time']) for slot in task['schedule'])
+        for ident in task.get('prerequisites') or []:
+            needed=by_id.get(ident)
+            if needed and max((slot['date'],slot['start_time']) for slot in needed['schedule'])>=first:
+                errors.append(f"Task '{task['generated_key']}' is scheduled before its prerequisite '{needed['generated_key']}'.")
     return errors
 
 def link_errors(draft,existing,end,ids):

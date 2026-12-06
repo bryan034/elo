@@ -4,13 +4,14 @@ from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem
 from app.main import create_app
 from planner_fixtures import assignment, draft, milestone, NOW
-from test_planner_flow import Scripted, Sources, configure, finish, read, H, PREFIX, week_draft, task
+from test_planner_flow import Scripted, Sources, configure, finish, read, H, PREFIX, parts, week_draft, task
 from test_automatic_creation import create
 
 
 def test_r2_update_with_all_weeks_scheduled_preserves_tasks_and_activates_outline():
     short=draft(milestones=[milestone(estimated_minutes=155,projected_end='2030-01-13')],
-        assignments=[assignment(),assignment('a2',title='Document the endpoint',task='Document the endpoint.',duration_minutes=95)])
+        assignments=[assignment(),assignment('a2',title='Document the endpoint (Part 1 of 2)',task='Document the endpoint.',duration_minutes=50),
+            assignment('a3',title='Document the endpoint (Part 2 of 2)',task='Document the endpoint.',duration_minutes=45,prerequisites=['a2'])])
     updated={**short,'summary':'Updated outline with the existing scheduled work.'}
     model=Scripted([short,updated])
     with TestClient(create_app(MemoryStore(),Sources(),model,clock=lambda:NOW)) as client:
