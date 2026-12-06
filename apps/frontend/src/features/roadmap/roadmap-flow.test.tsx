@@ -1161,7 +1161,9 @@ it('adds an anytime task with steps from Today with the saved workspace version'
  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Step 2' }), { target: { value: '  ' } });
  expect(within(dialog).getByRole('group', { name: 'Resources optional' })).toBeVisible();
  fireEvent.click(within(dialog).getByRole('button', { name: /^Time: / }));
- fireEvent.click(within(dialog).getByRole('button', { name: 'Anytime' }));
+ const anytime = within(dialog).getByRole('button', { name: 'Anytime' });
+ if (anytime.getAttribute('aria-pressed') !== 'true') fireEvent.click(anytime);
+ expect(anytime).toHaveAttribute('aria-pressed', 'true');
  fireEvent.click(within(dialog).getByRole('button', { name: /^Duration: 30m/ }));
  fireEvent.click(within(dialog).getByRole('radio', { name: '45' }));
  fireEvent.click(within(dialog).getByRole('button', { name: 'Add task' }));

@@ -32,6 +32,7 @@ export const clockRange = (start: string, minutes: number) => {
 };
 export const dayOfMonth = (value: string) => Number(value.slice(8));
 export const weekdayName = (value: string) => format(value, { weekday: 'short' });
+export const longWeekday = (value: string) => format(value, { weekday: 'long' });
 export const shortDate = (value: string) => format(value, { day: 'numeric', month: 'short' });
 export const fullDate = (value: string) => formatDate(value);
 export const monthName = (value: string) => format(value, { month: 'short' });

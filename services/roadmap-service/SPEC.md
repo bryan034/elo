@@ -139,6 +139,10 @@ completing the first portion cannot discard the rest. Notes and edits stay on th
 original task; split history links the remainder. Future objective changes are shown
 with previous values and applied only on acceptance, retaining outline history.
 
+The week summary (`planner.week_summary`) describes only the latest accepted week and is recomputed on every read from saved tasks and their history; nothing is stored. A task is planned in a week when a slot of its schedule lies in it or a history event's previous schedule did. It is completed in the week when completed with its schedule there, rescheduled when planned there, not completed and moved out (carried, split, deferred or any recorded schedule change), and not done when it is still there, past and unfinished, or removed. Tasks carried or split into the week by its own acceptance are carried; the rest are new. Sub-skill gains add to their skill's gain by the sub-skill's assessed weight, as the Assessment roll-up weights levels. Weeks are seven-day buckets before `week_start`; shares are in hundredths and sum to 1.
+
+The week agent receives the same figures for the seven days before the planned week, with the seven before those as trend, in `week_stats`: completion and reschedule rates, minutes completed, skill points per skill, tasks carried into that week, days over the daily limit, the longest session and recent weekly shares. `WEEK_INSTRUCTIONS` tells it to lower the load after a low completion or high reschedule rate, spread work after over-limit days, keep or raise difficulty after high completion and give more time to skills that gained little; the service still fixes the week's minutes. No extra model call is made.
+
 Mutation receipts and workspace CAS protect retries and concurrent writes. A week
 preview depends on its outline, scheduling settings, target-week tasks and unfinished
 work; unrelated progress leaves it valid. Accepted future week revisions replace only

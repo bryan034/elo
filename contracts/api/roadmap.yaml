@@ -10701,6 +10701,17 @@
               }
             ],
             "description": "Milestones, realistic skill outcomes, time needed and the week-by-week outline of the active roadmap; null before one exists."
+          },
+          "week_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest accepted week; null before one is accepted."
           }
         },
         "additionalProperties": false,
@@ -14901,6 +14912,58 @@
         ],
         "title": "TextBlock"
       },
+      "Tracked": {
+        "properties": {
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous",
+            "description": "The same figure for the week before; null when that week had no tasks."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "Tracked"
+      },
+      "TrackedCount": {
+        "properties": {
+          "value": {
+            "type": "integer",
+            "title": "Value"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous",
+            "description": "The same figure for the week before; null when that week had no tasks."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "TrackedCount"
+      },
       "WeekAllowance": {
         "properties": {
           "monthly_limit": {
@@ -15346,6 +15409,533 @@
         ],
         "title": "WeekPlanning",
         "description": "Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.\n\n`week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates."
+      },
+      "WeekSummary": {
+        "properties": {
+          "block_id": {
+            "type": "string",
+            "title": "Block Id"
+          },
+          "week_start": {
+            "type": "string",
+            "title": "Week Start"
+          },
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "title": "End Date",
+            "description": "Inclusive."
+          },
+          "focus": {
+            "type": "string",
+            "title": "Focus",
+            "description": "The first sentence of the weekly brief's expected outcome."
+          },
+          "skills": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skills"
+          },
+          "planned_minutes": {
+            "type": "integer",
+            "title": "Planned Minutes"
+          },
+          "budget_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Minutes"
+          },
+          "tasks_total": {
+            "type": "integer",
+            "title": "Tasks Total"
+          },
+          "study_days": {
+            "type": "integer",
+            "title": "Study Days"
+          },
+          "rest_days": {
+            "type": "integer",
+            "title": "Rest Days"
+          },
+          "last_week": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekSummaryLastWeek"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the week before had no tasks."
+          },
+          "skills_projection": {
+            "items": {
+              "$ref": "#/components/schemas/WeekSummarySkill"
+            },
+            "type": "array",
+            "title": "Skills Projection"
+          },
+          "priorities": {
+            "items": {
+              "$ref": "#/components/schemas/WeekSummaryPriority"
+            },
+            "type": "array",
+            "title": "Priorities"
+          },
+          "carried": {
+            "$ref": "#/components/schemas/WeekSummaryCarried"
+          },
+          "added": {
+            "$ref": "#/components/schemas/WeekSummaryAdded"
+          },
+          "daily_limit_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Limit Minutes"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/WeekSummaryDay"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "trackers": {
+            "$ref": "#/components/schemas/WeekSummaryTrackers"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/WeekSummaryHistory"
+            },
+            "type": "array",
+            "title": "History",
+            "description": "Up to eight recent weeks that had planned tasks, oldest first, ending with this week. Shares sum to 1."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "block_id",
+          "week_start",
+          "start_date",
+          "end_date",
+          "focus",
+          "skills",
+          "planned_minutes",
+          "tasks_total",
+          "study_days",
+          "rest_days",
+          "skills_projection",
+          "priorities",
+          "carried",
+          "added",
+          "days",
+          "trackers",
+          "history"
+        ],
+        "title": "WeekSummary",
+        "description": "The latest accepted week, computed from saved tasks on every read; nothing is stored."
+      },
+      "WeekSummaryAdded": {
+        "properties": {
+          "tasks": {
+            "type": "integer",
+            "title": "Tasks"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/WeekSummaryCategory"
+            },
+            "type": "array",
+            "title": "Categories"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tasks",
+          "minutes",
+          "categories"
+        ],
+        "title": "WeekSummaryAdded"
+      },
+      "WeekSummaryCarried": {
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/WeekSummaryTask"
+            },
+            "type": "array",
+            "title": "Tasks",
+            "description": "Tasks carried or split into this week, prerequisites before the tasks that need them."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "minutes",
+          "tasks"
+        ],
+        "title": "WeekSummaryCarried"
+      },
+      "WeekSummaryCategory": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "practice",
+              "learn",
+              "review",
+              "project",
+              "interview_prep",
+              "other"
+            ],
+            "title": "Category"
+          },
+          "tasks": {
+            "type": "integer",
+            "title": "Tasks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "category",
+          "tasks"
+        ],
+        "title": "WeekSummaryCategory"
+      },
+      "WeekSummaryDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "new_minutes": {
+            "type": "integer",
+            "title": "New Minutes"
+          },
+          "carried_minutes": {
+            "type": "integer",
+            "title": "Carried Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "new_minutes",
+          "carried_minutes"
+        ],
+        "title": "WeekSummaryDay"
+      },
+      "WeekSummaryHistory": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "title": "Week Start"
+          },
+          "tasks": {
+            "type": "integer",
+            "title": "Tasks"
+          },
+          "completed": {
+            "type": "number",
+            "title": "Completed"
+          },
+          "rescheduled": {
+            "type": "number",
+            "title": "Rescheduled"
+          },
+          "not_done": {
+            "type": "number",
+            "title": "Not Done"
+          },
+          "to_do": {
+            "type": "number",
+            "title": "To Do"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "week_start",
+          "tasks",
+          "completed",
+          "rescheduled",
+          "not_done",
+          "to_do",
+          "current"
+        ],
+        "title": "WeekSummaryHistory"
+      },
+      "WeekSummaryLastWeek": {
+        "properties": {
+          "tasks_completed_rate": {
+            "$ref": "#/components/schemas/Tracked",
+            "description": "Completed tasks as a share of the tasks planned in the week, 0 to 1."
+          },
+          "minutes_completed": {
+            "$ref": "#/components/schemas/TrackedCount"
+          },
+          "skill_points": {
+            "$ref": "#/components/schemas/Tracked",
+            "description": "Points of the skill gains of the tasks completed in the week."
+          },
+          "rescheduled_rate": {
+            "$ref": "#/components/schemas/Tracked",
+            "description": "Tasks moved out of the week without being completed, as a share of the tasks planned in it, 0 to 1."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "tasks_completed_rate",
+          "minutes_completed",
+          "skill_points",
+          "rescheduled_rate"
+        ],
+        "title": "WeekSummaryLastWeek",
+        "description": "How the seven days before the week went, against the seven before those."
+      },
+      "WeekSummaryPriority": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "job_skill",
+                  "interview_preparation"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "new_minutes": {
+            "type": "integer",
+            "title": "New Minutes"
+          },
+          "carried_minutes": {
+            "type": "integer",
+            "title": "Carried Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "priority",
+          "new_minutes",
+          "carried_minutes"
+        ],
+        "title": "WeekSummaryPriority"
+      },
+      "WeekSummarySkill": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "gap_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Id"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "gain": {
+            "type": "number",
+            "title": "Gain",
+            "description": "Points this week's tasks add to the skill if all are finished, with sub-skill gains rolled up by weight."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "sub_skills": {
+            "items": {
+              "$ref": "#/components/schemas/WeekSummarySubSkill"
+            },
+            "type": "array",
+            "title": "Sub Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "gain"
+        ],
+        "title": "WeekSummarySkill"
+      },
+      "WeekSummarySubSkill": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
+          },
+          "gain": {
+            "type": "number",
+            "title": "Gain",
+            "description": "Points this week's tasks add to the sub-skill if all are finished."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "gain"
+        ],
+        "title": "WeekSummarySubSkill"
+      },
+      "WeekSummaryTask": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "title"
+        ],
+        "title": "WeekSummaryTask"
+      },
+      "WeekSummaryTrackers": {
+        "properties": {
+          "longest_session_minutes": {
+            "$ref": "#/components/schemas/TrackedCount"
+          },
+          "days_over_limit": {
+            "$ref": "#/components/schemas/TrackedCount",
+            "description": "Days whose scheduled minutes exceed the daily limit."
+          },
+          "new_tasks": {
+            "$ref": "#/components/schemas/TrackedCount",
+            "description": "Tasks scheduled in the week that were not carried into it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "longest_session_minutes",
+          "days_over_limit",
+          "new_tasks"
+        ],
+        "title": "WeekSummaryTrackers"
       },
       "WeekTarget": {
         "properties": {
