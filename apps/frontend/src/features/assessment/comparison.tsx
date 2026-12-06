@@ -27,7 +27,7 @@ export function comparisonPhase(value: Current, source: Context): Exclude<Compar
 
 export const COMPARISON_REFRESH = 'elo:comparison-refresh';
 export function announceInputsChanged() { if (typeof window !== 'undefined') window.dispatchEvent(new Event(COMPARISON_REFRESH)); }
-export function useComparison(token: string | undefined, revision?: string) {
+export function useComparison(token: string | undefined, revision?: string, { liveOnly = false } = {}) {
  const [current, setCurrent] = useState<Current | null>(null), [context, setContext] = useState<Context | null>(null);
  const [loadedFor, setLoadedFor] = useState<string | undefined>(undefined), [loadedRevision, setLoadedRevision] = useState<string | undefined>(undefined);
  const [error, setError] = useState(''), [busy, setBusy] = useState(false), [attempt, setAttempt] = useState(0);
@@ -77,12 +77,12 @@ export function useComparison(token: string | undefined, revision?: string) {
     else if (value.operation?.retry_after) timer = setTimeout(load, Math.min(value.operation.retry_after, 60) * 1000);
    } catch (cause) { if (!abort.signal.aborted && order === sequence) setError(errorText(cause, 'Your comparison could not be loaded. Try again.')); }
   }
-  if (shownFor.current !== token) void preview();
+  if (!liveOnly && shownFor.current !== token) void preview();
   void load();
   const refresh = () => { clearTimeout(timer); void load(); };
   window.addEventListener('focus', refresh); window.addEventListener(COMPARISON_REFRESH, refresh);
   return () => { abort.abort(); clearTimeout(timer); window.removeEventListener('focus', refresh); window.removeEventListener(COMPARISON_REFRESH, refresh); };
- }, [token, attempt, reload]);
+ }, [token, attempt, reload, liveOnly]);
  async function compare() {
   if (!token || !current || sending.current) return;
   const signal = lifetime.current.signal;

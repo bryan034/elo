@@ -10,12 +10,13 @@ import { CvConversationPanel } from './cv-conversation';
 import { CvProcessingProgress, retryCvTasksLabel } from './cv-processing-progress';
 import { CvPicker } from './cv-picker';
 import { SkillsProfileSummary } from './skills-profile-summary';
-import { FirstUploadNextSteps, SkillsProcessing } from './skills-states';
+import { FirstUploadNextSteps, ReviewFinishing, SkillsProcessing } from './skills-states';
 import type { CvDetail, CvList, CvPolicy, CvSummary, Declarations, SkillsProfile } from './types';
 import { errorText } from '@/lib/errors';
 import { isPremiumRequired, openPremium } from '@/lib/api/premium';
 import { billingRedirect } from '@/lib/api/billing';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
+import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
 
 const processing=(status:string)=>status==='queued'||status==='processing';
 const mergeCvs=(first:CvList['cvs'],next:CvList['cvs'])=>[...new Map([...first,...next].map(cv=>[cv.id,cv])).values()];
@@ -242,7 +243,17 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const recentReview=list?.cvs.find(cv=>cv.id===reviewLaterId)??(detail?.id===reviewLaterId?detail:undefined)??list?.cvs.find(cv=>cv.status!=='failed');
  const summaryCv=detail??selectedCv,unfinished=Boolean(summaryCv&&summaryCv.status==='ready'&&summaryCv.profile_reviewed_effective_version!==summaryCv.effective_version);
  const inSummary=!(shownCv&&!firstUpload)&&!firstUpload&&!unfinished&&(!chatOpen||waitingProcessing);
- const comparison = useComparison(token, initialized ? `${summaryCv?.id}:${summaryCv?.effective_version}:${skillsProfile?.version}:${declarations?.version}` : undefined);
+ const activeCv = detail?.id === list?.selection.cv_id ? detail : selectedCv;
+ const comparison = useComparison(token, initialized ? `${list?.selection.version}:${activeCv?.id}:${activeCv?.version}:${activeCv?.profile_reviewed_effective_version}:${skillsProfile?.version}:${declarations?.version}` : undefined);
+ const refreshReview = useCallback(() => {
+  if (chatCvId) void getDetail(chatCvId);
+ }, [chatCvId, getDetail]);
+ const activeReview = chatOpen && chatCvId && activeCv?.id === chatCvId ? activeCv : null;
+ const reviewProcessing = activeReview && (activeReview.profile_reviewed_effective_version !== activeReview.effective_version
+  ? <ReviewFinishing cv={activeReview} refresh={refreshReview}/>
+  : evaluationHandoffPending(comparison) ? <EvaluationHandoff dark comparison={comparison} title="Pip is evaluating your skills"
+   footer={<p>Your skill levels will be ready when Pip finishes comparing them with your Career Goal.</p>}/>
+   : null);
  const reviewLevels = detail && comparison.context?.inputs?.cv_id === detail.id ? comparison.context.skill_levels : null;
  const previewTarget=previewId&&previewId!==summaryCv?.id&&list?.cvs.some(cv=>cv.id===previewId)?previewId:null;
  const previewVersion=list?.cvs.find(cv=>cv.id===previewTarget)?.version;
@@ -324,7 +335,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
      {error&&<p role="alert" className="cv-error">{error}</p>}
     </div>
    </section>}
-   {(!waitingForCv||mountedReviewId===chatCvId)&&<CvConversationPanel key={chatCvId??'manual'} hidden={waitingForCv} cvId={chatCvId} detail={detail?.id===chatCvId?detail:selectedCv?.id===chatCvId?selectedCv:null} token={token} draft={chatDraft} onDraftChange={setChatDraft} unavailable={Boolean(busy)||waitingForCv} purpose="skills_profile" autoReview={chatOpen&&!waitingForCv} onActivityChanged={setChatWorking} onChanged={refresh} onOpenSummary={closeReview} onReviewLater={reviewLater}/>}
+   {(!waitingForCv||mountedReviewId===chatCvId)&&<CvConversationPanel key={chatCvId??'manual'} hidden={waitingForCv} cvId={chatCvId} detail={detail?.id===chatCvId?detail:selectedCv?.id===chatCvId?selectedCv:null} token={token} draft={chatDraft} onDraftChange={setChatDraft} unavailable={Boolean(busy)||waitingForCv} purpose="skills_profile" autoReview={chatOpen&&!waitingForCv} onActivityChanged={setChatWorking} onChanged={refresh} onOpenSummary={closeReview} onReviewLater={reviewLater} reviewProcessing={reviewProcessing}/>}
   </div>}
  </section></CvDrafts.Provider>;
 }

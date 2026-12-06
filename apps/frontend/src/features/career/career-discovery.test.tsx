@@ -7,6 +7,9 @@ const profileState=vi.hoisted(()=>({token:'synthetic'}));
 vi.mock('next/navigation',()=>({useRouter:()=>({push}),useSearchParams:()=>new URLSearchParams()}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>profileState}));
 vi.mock('@/lib/api/career',async importOriginal=>({...await importOriginal<typeof import('@/lib/api/career')>(),careerApi:vi.fn()}));
+vi.mock('@/lib/api/assessment',async importOriginal=>({...await importOriginal<typeof import('@/lib/api/assessment')>(),
+ assessmentApi:vi.fn(async (path:string)=>path==='/context'?{ready:false,model_available:true}:{version:0,stale:false,result:null,operation:null,ready:false,issues:[]}),
+}));
 const introduction='Welcome to Career Discovery. Tell me a field, role or work you enjoy.';
 const scope={field:'Software Engineering',area:'Software Engineering',specificity:'field',career_stage:'entry_level',location:'Singapore'};
 const decision={scope,reply:'You can keep Software Engineering broad.',action:'START_RESEARCH',question:null,recommendations:[]};
@@ -405,7 +408,7 @@ it('links to the saved goal once research completes',async()=>{
  saved({...suggested,status:'confirmed',stage:null,selected_direction:'Product Analyst'});
  render(<CareerDiscovery/>);await resume();
  const rail=screen.getByRole('complementary',{name:'What Pip knows'});
- expect(within(rail).getByText('Saved as your goal')).toBeInTheDocument();
+ expect(await within(rail).findByText('Saved as your goal')).toBeInTheDocument();
  expect(within(rail).getByRole('link',{name:'Open Career Goal'})).toHaveAttribute('href','/career-goal');
 });
 

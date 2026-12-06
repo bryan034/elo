@@ -72,8 +72,8 @@ function AnswerHints({hints}: {hints?: string[]}) {
  return <div className="cv-answer-hints"><p>Your answer can cover</p><ul>{hints.map(hint => <li key={hint}>{hint}</li>)}</ul></div>;
 }
 
-export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSummary, onReviewLater = onOpenSummary, unavailable = false, hidden = false, purpose, autoReview = false, onActivityChanged, draft: persistedDraft, onDraftChange}: {
- cvId: string | null; detail: CvDetail | null; token: string; onChanged: () => Promise<void>; onOpenSummary: () => void; unavailable?: boolean; hidden?: boolean; purpose?: 'skills_profile'; autoReview?: boolean; onActivityChanged?: (active: boolean) => void; draft?: string; onDraftChange?: Dispatch<SetStateAction<string>>;
+export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSummary, onReviewLater = onOpenSummary, unavailable = false, hidden = false, purpose, autoReview = false, onActivityChanged, draft: persistedDraft, onDraftChange, reviewProcessing}: {
+ cvId: string | null; detail: CvDetail | null; token: string; onChanged: () => Promise<void>; onOpenSummary: () => void; unavailable?: boolean; hidden?: boolean; purpose?: 'skills_profile'; autoReview?: boolean; onActivityChanged?: (active: boolean) => void; draft?: string; onDraftChange?: Dispatch<SetStateAction<string>>; reviewProcessing?: React.ReactNode;
  onReviewLater?: (unconfirmed: boolean) => void;
 }) {
  const uploadedReview = Boolean(cvId && purpose === 'skills_profile');
@@ -316,6 +316,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
  const progress = conversation?.interview;
  const unverifiedTopics = progress?.topics?.filter(topic => topic.validation === 'unverified') ?? [];
  const question = conversation?.active_question;
+ const finishingReview = reviewComplete && Boolean(reviewProcessing);
  const reviewPercent = reviewComplete ? 100 : progress?.total_items ? Math.round(100 * progress.reviewed_items / progress.total_items) : 0;
  const count = Array.from(draft).length, limit = conversation?.limits.max_message_chars;
  const overLimit = limit !== undefined && count > limit;
@@ -331,7 +332,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
   {progress.total_items>0&&<div className="cv-review-segments" role="progressbar" aria-label="Review progress" aria-valuemin={0} aria-valuemax={progress.total_items} aria-valuenow={progress.reviewed_items} aria-valuetext={`${progress.reviewed_items} of ${progress.total_items} topics covered${skippedCount?`, ${skippedCount} skipped`:''}`}>
    {Array.from({length:progress.total_items},(_,index)=>{const topic=progress.topics?.[index];const done=topic?covered(topic.status):index<progress.reviewed_items;return <span key={topic?.id??index} title={topic?`${topic.title}: ${topicStatus(topic, question)}`:undefined} className={topic?.status==='deferred'?'skipped':done?'covered':topic?.status==='current'?'current':''}/>;})}
   </div>}
-  <p className="cv-review-percent">{`${reviewPercent}% of your experience reviewed`}{reviewComplete?' · Review complete':progress.status==='paused'?' · Paused':''}</p>
+  <p className="cv-review-percent">{`${reviewPercent}% of your experience reviewed`}{reviewComplete&&!finishingReview?' · Review complete':progress.status==='paused'?' · Paused':''}</p>
  </div>;
  const confirmSkip = (title: string, body: string, action: string, onConfirm: () => void) => <div className="cv-skip-confirm" role="group" aria-label={title}><p><strong>{title}</strong></p><p>{body}</p><div><button type="button" className="btn pri sm" disabled={!canSkip} onClick={onConfirm}>{action}</button><button type="button" className="btn sm" onClick={() => setSkipping(null)}>Keep reviewing</button></div></div>;
  const topicsBlock = progress?.topics ? <div className="cv-topic-checklist" role="group" aria-label="Review topics">
@@ -373,7 +374,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
    </>}
    {thinking && <div className="cv-chat-message cv-chat-message-assistant" role="status" aria-label="Pip is thinking"><span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span><div className="cv-chat-speaker">Pip</div><div className="cv-chat-bubble"><PipThinkingLabel/></div></div>}
    <div className="cv-chat-inline-actions">
-   {conversation?.interview&&conversation.interview.status!=='reviewing'&&conversation.interview.status!=='reviewed'&&<p className="small" role="status">{conversation.interview.status==='paused'?'Review paused. Continue whenever you’re ready.':conversation.interview.status==='reviewed_with_gaps'?'Review complete with some details still uncertain.':'Experience review complete.'}</p>}
+   {!finishingReview&&conversation?.interview&&conversation.interview.status!=='reviewing'&&conversation.interview.status!=='reviewed'&&<p className="small" role="status">{conversation.interview.status==='paused'?'Review paused. Continue whenever you’re ready.':conversation.interview.status==='reviewed_with_gaps'?'Review complete with some details still uncertain.':'Experience review complete.'}</p>}
    {uploadedReview && question && !historical && !busy && !pending && !lastAssistant?.status_only && lastAssistant?.question_id !== question.id && <section aria-label="Current question" className="cv-chat-message cv-chat-message-assistant is-question"><span className="cv-chat-avatar" aria-hidden="true"><PipAvatar/></span><div className="cv-chat-speaker">Pip</div><div className="cv-chat-bubble"><QuestionLabel question={question}/><p>{humaniseText(question.question)}</p><AnswerHints hints={question.hints}/></div></section>}
    {question && !historical && !working && !thinking && <div className="cv-chat-quick-actions">
     <button type="button" disabled={blocked} onClick={() => void send('Skip this question.', 'skip')}>Skip this question</button>
@@ -384,11 +385,11 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
    {uploadedReview && conversation && !question && !blocked && !loading && !reviewComplete && !unfinished && conversation.purpose !== null && (hasReviewHistory || !autoReview || Boolean(error)) && <div className="cv-chat-quick-actions"><button type="button" onClick={() => void send(hasReviewHistory ? 'Continue reviewing my CV.' : 'Review my CV.', hasReviewHistory ? 'continue' : 'review')}>{hasReviewHistory ? 'Continue review' : 'Start review'}</button></div>}
    {purpose && cvId && conversation && !conversation.active_question && !historical && conversation.interview?.topics?.some(topic=>topic.status==='current') && conversation.messages.some(message=>message.actions.some(action=>action.kind==='route'&&action.status==='failed'&&action.error_code === 'no_valid_next_step')) && <div className="cv-chat-quick-actions"><button type="button" disabled={blocked} onClick={()=>void send('Skip remaining questions for this experience.', 'skip')}>Skip and continue</button></div>}
    {!purpose && conversation && !conversation.active_question && conversation.messages.length > 0 && (cvId || purpose) && !historical && !conversation.read_only && <div className="cv-chat-quick-actions"><button type="button" disabled={blocked} onClick={() => void send(cvId?(started ? 'Continue reviewing my CV.' : 'Review my CV with me.'):'Continue building my skills profile.', started ? 'continue' : 'review')}>{started ? 'Continue review' : 'Review with me'}</button></div>}
-   {purpose&&reviewComplete&&!historical&&<section className="cv-chat-done" aria-labelledby="cv-done-title">
+   {purpose&&reviewComplete&&!historical&&(reviewProcessing ?? <section className="cv-chat-done" aria-labelledby="cv-done-title">
     <div className="cv-chat-done-head"><span aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5 9-10"/></svg></span><div><h3 id="cv-done-title">Your CV review is complete</h3><p>{detail?.review_summary ? `You answered ${detail.review_summary.answered_questions} questions.` : 'Your review is saved.'}</p></div></div>
     {changes.some(([, items]) => items.length) && <div className="cv-chat-done-changes">{changes.filter(([, items]) => items.length).map(([label, items, out]) => <div key={label}><p>{label} ({items.length})</p><p>{items.map((item, index) => <span key={`${item}:${index}`} className={`cv-chat-pill${out ? ' is-out' : ''}`}>{item}</span>)}</p></div>)}</div>}
     <div className="cv-chat-done-actions"><button className="btn pri" type="button" disabled={exitBlocked} onClick={onOpenSummary}>View Skills Profile</button><Link className="btn" href="/roadmap">Generate roadmap</Link></div>
-   </section>}
+   </section>)}
 
    </div>
   </div>

@@ -6,7 +6,8 @@ import {useProfile} from '@/features/profile/profile-provider';
 import {careerApi,isGoalLimit,type CurrentGoal,type DiscoveryDirection,type DiscoverySession,type DiscoveryTopic,type DiscoveryUnderstanding,type DiscoveryView} from '@/lib/api/career';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { takePipHandoff } from '@/lib/pip-handoff';
-import { announceInputsChanged } from '@/features/assessment/comparison';
+import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
+import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
 import {AgentActivity,AgentMarkdown,AgentReply} from './agent-message';
 import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
@@ -211,11 +212,7 @@ function KnowledgeRail({topics,covered,session}:{topics:TopicState[];covered:num
 }
 
 function ResearchCard({session}:{session:DiscoverySession|null}){
- if(researched(session))return <section className="discovery-research done" aria-label="Research">
-  <strong>Saved as your goal</strong>
-  <p>{session!.selected_direction} is now your Career Goal.</p>
-  <Link className="btn sm" href="/career-goal">Open Career Goal</Link>
- </section>;
+ if(session && researched(session))return <DiscoveryGoalCompletion session={session}/>;
  if(researching(session)){
   const paused=session!.status==='waiting';
   const coverage=session!.location_coverage??[];
@@ -229,6 +226,18 @@ function ResearchCard({session}:{session:DiscoverySession|null}){
  if(session?.status==='failed')return <section className="discovery-research idle" aria-label="Research"><strong>Research could not finish</strong><p>Choose a direction again to retry. Your answers are kept.</p></section>;
  if(session?.stage==='awaiting_direction')return <section className="discovery-research idle" aria-label="Research"><strong>No research yet</strong><p>Choose a direction to start full research. Pip only did a quick scan to suggest these three.</p></section>;
  return <section className="discovery-research idle" aria-label="Research"><strong>Research starts later</strong><p>Once all seven topics are covered, Pip suggests three directions. Research starts when you choose one.</p></section>;
+}
+
+function DiscoveryGoalCompletion({session}:{session:DiscoverySession}){
+ const {token}=useProfile();
+ const comparison=useComparison(token,`${session.id}:${session.version}`,{liveOnly:true});
+ if(evaluationHandoffPending(comparison))return <EvaluationHandoff comparison={comparison} title="Updating your skills evaluation"
+  footer={<p>Pip is comparing your skills with your new Career Goal.</p>}/>;
+ return <section className="discovery-research done" aria-label="Research">
+  <strong>Saved as your goal</strong>
+  <p>{session.selected_direction} is now your Career Goal.</p>
+  <Link className="btn sm" href="/career-goal">Open Career Goal</Link>
+ </section>;
 }
 
 function RestartDialog({busy,error,onCancel,onConfirm}:{busy:boolean;error:string;onCancel:()=>void;onConfirm:()=>void}){

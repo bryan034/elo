@@ -91,9 +91,14 @@ export function reviewFinishing(review: {topics: InterviewTopic[] | null; status
  return Boolean(review.topics?.length && review.topics.every(topic => coveredTopic(topic.status)));
 }
 
-export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}) {
+export function ReviewFinishing({cv, review, refresh}: {cv: CvDetail; review?: () => void; refresh?: () => void}) {
  const [slow, setSlow] = useState(false);
  useEffect(() => { const timer = setTimeout(() => setSlow(true), 30000); return () => clearTimeout(timer); }, []);
+ useEffect(() => {
+  if (!refresh) return;
+  const timer = setInterval(refresh, 3000);
+  return () => clearInterval(timer);
+ }, [refresh]);
  return <section className="card skills-run-card" aria-labelledby="skills-finishing-title" aria-busy="true">
   <div className="skills-run-file">
    <Icon name="doc"/>
@@ -104,7 +109,7 @@ export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}
    <div className="skills-run-pip">
     <PipWorking/>
     <p role="status" className="skills-run-note">{slow ? 'This is taking longer than usual. An answer may need attention. You can leave this page and return to check your review.' : 'You can leave this page. Pip keeps applying your answers, and your skills will be here when it’s done.'}</p>
-    {slow && <button type="button" className="btn ghost sm" onClick={review}>Open review</button>}
+    {slow && review && <button type="button" className="btn ghost sm" onClick={review}>Open review</button>}
    </div>
   </div>
  </section>;

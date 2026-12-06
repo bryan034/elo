@@ -16,6 +16,8 @@ import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
 import { CareerSetupFooter } from './career-setup-footer';
 import { ProcessingCard, hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
+import { useComparison } from '@/features/assessment/comparison';
+import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
 import '@/styles/goal.css';
 
 const CHAT_LIMIT=600;
@@ -77,6 +79,8 @@ export function JobReviewChat(){
  const loadingResearch=!!goal&&!!workspace?.research_id&&(!matchingResearch||!!research&&reportPending(research));
  const summaryKey=JSON.stringify([workspace?.session_id,goal?.version,workspace?.research_id]);
  const ready=researchReady&&summary?.key===summaryKey;
+ const evaluation=useComparison(ready&&!refining.current?token:undefined,summaryKey,{liveOnly:true});
+ const awaitingEvaluation=ready&&!refining.current&&evaluationHandoffPending(evaluation);
  const activeOperation=pendingTurn?operation:summaryOperation||operation;
  useEffect(()=>{
   if(!token||!researchReady||!workspace?.session_id||!goal||!workspace.research_id)return;
@@ -173,19 +177,21 @@ export function JobReviewChat(){
   else if(researchReady)setSummaryRetry(value=>value+1);
   else void retry();
  }
- if(processing){
+ if(processing||awaitingEvaluation){
   return <section className="page on goal-overview career-briefing" aria-busy={!setupFailed}>
    <section className="briefing-target goal-header" aria-label="Your target role">
     <div className="briefing-target-copy"><p className="briefing-eyebrow">Working towards</p><h1>{goal?.role||'Working out your career goal'}</h1></div>
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>router.push('/career-goal')}>← Career Goal</button></div>
    </section>
-   <ProcessingCard dark title="Skills needed" tasks={tasks}
+   {awaitingEvaluation?<EvaluationHandoff dark comparison={evaluation} title="Updating your skills evaluation"
+    footer={<p>Your goal conversation will open when Pip finishes comparing your skills.</p>}/>
+   :<ProcessingCard dark title="Skills needed" tasks={tasks}
     footer={<CareerSetupFooter tasks={tasks} busy={busy||(!setupFailed&&hasFailedTask(tasks))} onRetry={retrySetup}>
      {connectionIssue&&<p>Connection interrupted. Reconnecting to task updates…</p>}
      <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
     </CareerSetupFooter>}>
     {setupFailed&&error&&<p role="alert">{error}</p>}
-   </ProcessingCard>
+   </ProcessingCard>}
   </section>;
  }
  return <section className="page on career-agent-page goal-chat-screen">

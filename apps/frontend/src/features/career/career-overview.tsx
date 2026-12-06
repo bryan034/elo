@@ -17,7 +17,7 @@ import {OTHER_SKILLS,groupSkills,type SkillGroupMap} from '@/lib/skill-groups';
 import '@/styles/goal.css';
 import '@/styles/workspace-pages.css';
 import { announceInputsChanged, goalEvaluationPending, useComparison, withSavedEvaluation } from '@/features/assessment/comparison';
-import { EvaluationProcessing } from '@/features/assessment/evaluation-progress';
+import { EvaluationHandoff, evaluationHandoffFailed } from '@/features/assessment/evaluation-progress';
 import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, namesSkill, ratingExplanation, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
 import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
@@ -182,7 +182,7 @@ function SubSkillTable({row}:{row:Row}){
  </div>;
 }
 
-function SkillRow({row,group,groupPoints,evidence,talk}:{row:Row;group:string;groupPoints:number;evidence?:Record<string,{name?:string;text:string}>;talk:(row:Row,mode:'talk'|'build')=>void}){
+function SkillRow({row,group,groupPoints,evidence,talk,awaitingProfile}:{row:Row;group:string;groupPoints:number;awaitingProfile:boolean;evidence?:Record<string,{name?:string;text:string}>;talk:(row:Row,mode:'talk'|'build')=>void}){
  const [open,setOpen]=useState(false),[showEvidence,setShowEvidence]=useState(false),id=useId();
  const {skill,level,target,status}=row,importance=importanceLabels[skillImportance(skill)];
  const importancePoints=row.outcome?.importance_points??skill.importance_points;
@@ -200,7 +200,7 @@ function SkillRow({row,group,groupPoints,evidence,talk}:{row:Row;group:string;gr
   <div className="ws-sk-more" id={id} hidden={!open}>
    {open&&row.subSkills.length>0&&<SubSkillTable row={row}/>}
    {status==='unrated'
-    ?<p className="ws-skill-comparison">{row.outcome?'Pip didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.':'This skill hasn’t been compared with your Skills Profile yet.'}</p>
+    ?row.outcome||awaitingProfile?<p className="ws-skill-comparison">{row.outcome?'Pip didn’t find enough in your CV to rate this yet. Explain what you know about it and it will be rated.':'This skill hasn’t been compared with your Skills Profile yet.'}</p>:null
     :<p className="ws-skill-comparison"><b>{LEVEL_LABELS[status]}.</b> {status==='ready'?'You’ve met the target for this role.':short!=null?`${short} more to reach the target of ${target} for this ${importance.toLowerCase()} skill.`:'The role’s target for this skill isn’t set yet.'}</p>}
    <RatingReasons row={row}/>
    <NextStepNote step={row.nextStep} points={row.practicePoints}/>
@@ -233,7 +233,7 @@ function SkillBreakdown({row}:{row:Row}){
 const ratedStatuses=['ready','getting','build'] satisfies LevelStatus[];
 const statuses:LevelStatus[]=[...ratedStatuses,'unrated'];
 const filters:{key:'all'|LevelStatus;label:string}[]=[{key:'all',label:'All'},...statuses.map(key=>({key,label:LEVEL_LABELS[key]}))];
-export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLevels,profileSkills=profileLevels??[],evidence,pending=()=>false,talk=()=>{}}:{skills:ReviewSkill[];categories?:SkillGroupMap;outcomes?:Record<string,Requirement>|null;profileLevels?:ProfileLevel[];skillLevels?:SkillLevel[]|null;profileSkills?:ProfileSkillRef[];evidence?:Record<string,{name?:string;text:string}>;pending?:(skill:ReviewSkill)=>boolean;talk?:(row:Row,mode:'talk'|'build')=>void}){
+export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLevels,profileSkills=profileLevels??[],evidence,pending=()=>false,talk=()=>{},awaitingProfile=false}:{skills:ReviewSkill[];categories?:SkillGroupMap;outcomes?:Record<string,Requirement>|null;profileLevels?:ProfileLevel[];skillLevels?:SkillLevel[]|null;profileSkills?:ProfileSkillRef[];awaitingProfile?:boolean;evidence?:Record<string,{name?:string;text:string}>;pending?:(skill:ReviewSkill)=>boolean;talk?:(row:Row,mode:'talk'|'build')=>void}){
  const [filter,setFilter]=useState<'all'|LevelStatus>('all');
  const rows=skills.map((skill):Row=>{
   const outcome=skill.item_id?outcomes?.[skill.item_id]:undefined,shown=goalSkillLevel(skill,outcome,profileLevels,skillLevels);
@@ -258,7 +258,7 @@ export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLeve
     {hasComparison&&ratedStatuses.map(status=><span key={status}><i className="ws-level-key" style={{background:LEVEL_COLORS[status]}}/>{LEVEL_LABELS[status]}</span>)}
     <span><i className="ws-level-key unrated"/>Not rated</span>
    </div>
-   {groups.map(group=><section key={group.name} aria-label={group.name}><h3 className="ws-cat">{group.name}</h3><ul>{group.items.map(row=><SkillRow key={row.key} row={row} group={group.name} groupPoints={groupPoints.get(group.name)??0} evidence={evidence} talk={talk}/>)}</ul></section>)}
+   {groups.map(group=><section key={group.name} aria-label={group.name}><h3 className="ws-cat">{group.name}</h3><ul>{group.items.map(row=><SkillRow key={row.key} row={row} group={group.name} groupPoints={groupPoints.get(group.name)??0} evidence={evidence} talk={talk} awaitingProfile={awaitingProfile}/>)}</ul></section>)}
    {!groups.length&&<p className="ws-empty">No skills here yet. Keep working through your roadmap.</p>}
   </>}
   {!skills.length&&<p className="ws-empty">No skills are listed for this goal yet. Refine your goal to add or clarify them.</p>}
@@ -287,8 +287,8 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const deletionKey=useRef<string>(null);
  const [talking,setTalking]=useState<{key:string;mode:'talk'|'build'}|null>(null);
  const saved=workspace.current.goal!;
- const evaluation=useComparison(token, `${saved._id}:${saved.version}`);
- const evaluating=goalEvaluationPending(evaluation),comparison=evaluating?evaluation:withSavedEvaluation(evaluation);
+ const evaluation=useComparison(token, `${saved._id}:${saved.version}:${workspace.phase}:${workspace.research_version}`);
+ const evaluating=goalEvaluationPending(evaluation)||evaluationHandoffFailed(evaluation),comparison=evaluating?evaluation:withSavedEvaluation(evaluation);
  const roadmap=useSection(loadRoadmap,token),profile=useSection(loadSkills,token);
  const savedRevision=useRef(`${saved._id}:${saved.version}`);
  useEffect(()=>{const revision=`${saved._id}:${saved.version}`;if(savedRevision.current!==revision){savedRevision.current=revision;announceInputsChanged();}},[saved._id,saved.version]);
@@ -362,9 +362,9 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
    </CareerSetupFooter>}>
    {retryError&&<p role="alert">{retryError}</p>}
   </ProcessingCard>}
-  {view==='skills'&&!working&&!setupFailed&&evaluating&&<EvaluationProcessing comparison={comparison} title="Updating your skills evaluation" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
+  {view==='skills'&&!working&&!setupFailed&&evaluating&&<EvaluationHandoff dark comparison={comparison} title="Updating your skills evaluation" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
   {view==='skills'&&(working||!evaluating)&&<>
-   <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
+   <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} awaitingProfile={evaluation.phase==='empty'||(evaluation.phase==='blocked'&&evaluation.current?.blocked_by==='cv_review_required')} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
    <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>
   </>}
   {view!=='skills'&&research(view)}

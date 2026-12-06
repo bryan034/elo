@@ -7,10 +7,12 @@ import type {ProgressTask} from '@/components/ui/processing-card';
 import {ApiError} from '@/lib/api/profile';
 import {careerApi,refreshWorkspace,importExplorationCV,type CareerWorkspace,type GoalDraft,type OpportunityView} from '@/lib/api/career';
 import {storePipHandoff,takePipHandoff} from '@/lib/pip-handoff';
+import {assessmentApi} from '@/lib/api/assessment';
 const push=vi.fn(),replace=vi.fn(),search=new URLSearchParams();
 vi.mock('next/navigation',()=>({useRouter:()=>({push,replace}),useSearchParams:()=>search}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-session'})}));
 vi.mock('@/lib/api/career',async importOriginal=>({...await importOriginal<typeof import('@/lib/api/career')>(),careerApi:vi.fn(),importExplorationCV:vi.fn(),refreshWorkspace:vi.fn(async()=>active)}));
+vi.mock('@/lib/api/assessment',async importOriginal=>({...await importOriginal<typeof import('@/lib/api/assessment')>(),assessmentApi:vi.fn()}));
 const draft:GoalDraft={_id:'000000000000000000000001',version:1,answers:{},turns:[],interests:[],preferences:[],suggestions:[],next_question:'aspirations',question_text:'What would you like to achieve?',context_complete:false,cv:{mode:'none',filename:null,cv_id:null,version:null,extraction_version:null}};
 const goal={_id:'000000000000000000000081',version:1,target_type:'specific_job' as const,role:'Engineer',field:'Software',company:null,location:'Singapore',seniority_level:'Junior',job_url:null,summary:'Build backend services.',responsibilities:['Build APIs'],non_skill_requirements:[],skills:[{item_id:'python',name:'Python',category:'Technical',priority:'required' as const,origin:'employer' as const,evidence:'Python required.'}],interests:[],preferences:[],readiness:'pending' as const,exploration_draft_id:null,exploration_draft_version:null};
 function setupTask(id:string,label:string,status:ProgressTask['status']='running',detail?:string):ProgressTask[]{
@@ -25,6 +27,7 @@ let research:OpportunityView;
 let active:CareerWorkspace,empty:CareerWorkspace,failChat=false;
 beforeEach(()=>{
  vi.resetAllMocks();Object.defineProperty(window,'matchMedia',{configurable:true,value:()=>({matches:true,addEventListener(){},removeEventListener(){}})});search.forEach((_,key)=>search.delete(key));active=initial();research=report();empty={...active,session_id:null,kind:null,phase:'empty',current:{...active.current,goal:null},research_id:null};failChat=false;
+ vi.mocked(assessmentApi).mockImplementation(async path=>path==='/context'?{ready:false,model_available:true}:{version:0,stale:false,result:null,operation:null,ready:false,issues:[]});
  vi.mocked(careerApi).mockImplementation(async(path,_token,options)=>{
   if(path.includes('/opportunity-research'))return research as never;
   if(path==='/workspace/jd')return active as never;
@@ -55,6 +58,23 @@ beforeEach(()=>{
 });
 function Import(){const session=useCareerSession(),[show,setShow]=useState(false);return show?<CareerChat/>:<button onClick={()=>{session.chooseJD({text:'Private synthetic Python JD',kind:'text',name:'Pasted description'});setShow(true);}}>Import test JD</button>;}
 function mount(){return render(<CareerSessionProvider><CareerChat/></CareerSessionProvider>);}
+it('keeps processing after the career agent finishes until Evaluation uses the reviewed CV and saved goal',async()=>{
+ let evaluated=false;
+ const tasks=setupTask('score','Score your skills');
+ vi.mocked(assessmentApi).mockImplementation(async path=>{
+  if(path==='/context')return {ready:true,model_available:true,cv_reviewed:true,research_pending:false,input_hash:'finished-sources'};
+  return {version:1,stale:false,ready:true,issues:[],tasks,updating:!evaluated,
+   result:evaluated?{input_hash:'finished-sources',groups:[],job_skill_gaps:[]}:null,operation:null};
+ });
+ mount();
+ const progress=await screen.findByRole('region',{name:'Updating your skills evaluation'});
+ await within(progress).findByText('Score your skills');
+ expect(screen.queryByRole('log',{name:'Career agent conversation'})).not.toBeInTheDocument();
+ evaluated=true;
+ fireEvent(window,new Event('focus'));
+ expect(await screen.findByRole('log',{name:'Career agent conversation'})).toBeVisible();
+ expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument();
+});
 it('shows summary progress and automatically replaces it with the completed answer',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
