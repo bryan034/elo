@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { categoryLabels, taskMarkdown } from './task-copy';
 import { MaterialText, parseSteps, type TaskDraft } from './task-form';
+import { TaskQuiz } from './task-quiz';
+import type { RoadmapActions } from './day-list';
 import type { Session } from './types';
 
 type Feel = NonNullable<Session['feel']>;
@@ -69,17 +71,15 @@ export function DoneWhen({ session }: { session: Session }) {
  </section>;
 }
 
-export function CheckYourself({ session }: { session: Session }) {
- const [answers, setAnswers] = useState<string[]>([]);
- if (!session.check_questions?.length) return null;
- return <section className="tm-side-block" aria-labelledby={`check-${session.id}`}>
-  <h3 id={`check-${session.id}`} className="tm-lab">Check yourself</h3>
-  <ol className="tm-checks">{session.check_questions.map((question, index) => <li key={index}>
-   <p>{question}</p>
-   <textarea className="rv-input tm-recall" rows={2} placeholder="Answer from memory" aria-label={`Your answer to question ${index + 1}`} value={answers[index] ?? ''}
-    onChange={event => setAnswers(current => { const next = [...current]; next[index] = event.target.value; return next; })} />
-  </li>)}</ol>
- </section>;
+export function CheckYourself({ session, actions }: { session: Session; actions: RoadmapActions }) {
+ const [open, setOpen] = useState(false);
+ const button = useRef<HTMLButtonElement>(null);
+ const close = () => { setOpen(false); button.current?.focus(); };
+ return <div className="tm-side-block">
+  <button ref={button} type="button" className="rv-btn sm tm-check" aria-expanded={open} onClick={() => setOpen(true)}>Check yourself</button>
+  <p className="tm-hint">Pip asks three questions on this task and reviews your answers.</p>
+  {open && <TaskQuiz session={session} actions={actions} onClose={close} />}
+ </div>;
 }
 
 export function Replan({ session, disabled, onReplan }: { session: Session; disabled: boolean; onReplan: (reasons: string[], note: string) => Promise<boolean> }) {
