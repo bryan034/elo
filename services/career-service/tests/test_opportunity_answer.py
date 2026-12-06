@@ -9,7 +9,7 @@ from app.ai.metrics import usage_observer
 from app.ai.opportunity_contracts import FIELD_GUIDANCE,parse_answer,research_prompt,research_question
 from app.clients import search_sources
 from app.clients.search_sources import SUMMARY_LABEL,CitedLine,SearchBackendError,SourceAPIs,SourceRateLimit
-from app.schemas.opportunity import CATEGORIES,FIELDS,CategoryResult,OpportunityReport
+from app.schemas.opportunity import CATEGORIES,FIELDS,CategoryResult,ExpectedDepth,OpportunityReport
 from app.workflows.opportunity.domain import answer_findings,dedupe_findings,rated_skills,rating_skills,summary_input
 from app.repositories.goals import now
 from tests.test_opportunity import completion,fact
@@ -106,7 +106,8 @@ def test_provider_usage_is_observed_and_metered_search_requires_a_run():
 
 def test_the_prompt_lists_only_the_requested_fields_and_drops_the_skill_part_without_skills():
     full=research_prompt(CATEGORIES,[{'name':'SQL'}])
-    assert all(f'\n{field}: {text}\n' in full for field,text in FIELD_GUIDANCE.items()) and 'S number | depth | example; example; example | tier' in full
+    assert all(f'\n{field}: {text}\n' in full for field,text in FIELD_GUIDANCE.items()) and 'S number | depth | example; example | tier' in full
+    assert 'one concise sentence' in full and 'exactly two distinct, role-specific things' in full
     assert full.index('\ndepth:')<full.index('\nexamples:')<full.index('\ntier:') and 'trade-offs' in full and 'internals' in full
     assert 'core: the role is defined by it' in full and 'reference level' not in full and '1 to 10' not in full
     assert set(FIELD_GUIDANCE)=={f for fields in FIELDS.values() for f in fields}
@@ -191,14 +192,26 @@ def test_skill_lines_rate_listed_skills_from_accepted_facts():
     assert [r.model_dump() for r in answer.ratings]==[
         {'skill':'SQL','depth':'Explain basic queries.','examples':[{'name':'Pivot tables','fact':None},{'name':'VLOOKUP','fact':None}],
          'tier':'peripheral','facts':[],'rationale':'Light use in reports.'},
-        {'skill':'Python','depth':DEPTH,'examples':[{'name':'Generators','fact':3},{'name':'Decorators','fact':None},{'name':'Async code','fact':None},{'name':'Type hints','fact':4}],
+        {'skill':'Python','depth':DEPTH,'examples':[{'name':'Generators','fact':3},{'name':'Decorators','fact':None}],
          'tier':'core','facts':[1,3],'rationale':'Probed in interviews.'}]
+
+
+def test_model_overrun_keeps_the_first_two_examples_and_their_accepted_facts():
+    answer = parsed(GOOD, rating(1, 'core', examples='**Generators** [F1]; Decorators [F1]; A; B; C; D; ' + 'x'*81))
+    assert [(example.name, example.fact) for example in answer.ratings[0].examples] == [
+        ('Generators', 1), ('Decorators', 1),
+    ]
+
+
+def test_saved_expectations_can_still_hold_five_examples():
+    examples = [{'name': name, 'finding_id': 'source'} for name in ['Joins', 'CTEs', 'Indexes', 'Aggregates', 'Window functions']]
+    assert ExpectedDepth.model_validate({'depth': DEPTH, 'examples': examples}).model_dump()['examples'] == examples
 
 
 @pytest.mark.parametrize('bad',['S1 | 8 | - | A level, not a tier.',rating(1,'8'),rating(1,'central'),rating(1,'high'),rating(3,'core'),
     'S1 | core | - | Old layout without an expectation.',rating(1,'core',reason=''),rating(1,'core',reason='x'*301),rating(1,'core')+' | Extra column.',
     rating(1,'core',depth='-'),rating(1,'core',depth=''),rating(1,'core',depth='x'*301),rating(1,'core',examples='Only one'),rating(1,'core',examples='-'),
-    rating(1,'core',examples='A; B; C; D; E; F'),rating(1,'core',examples='Pivot tables; '+'x'*81)])
+    rating(1,'core',examples='Pivot tables; '+'x'*81+'; VLOOKUP')])
 def test_an_invalid_skill_line_drops_only_that_skill(bad):
     answer=parsed(GOOD,bad,rating(2,'supporting','F1'),rating(2,'core','F1',reason='Repeated.'))
     assert [(r.skill,r.tier) for r in answer.ratings]==[('SQL','supporting')] and answer.rejected==0
@@ -273,7 +286,7 @@ def test_skill_levels_cite_saved_findings_and_take_the_employer_demand_from_the_
     topic=findings['interview_intelligence'][0];hours=findings['internship_insights'][0]
     assert python=={'skill':'Python','tier':'core','employer_demand':'Build data pipelines.','rationale':'Interviews probe it.','finding_ids':[topic.finding_id,hours.finding_id],
         'reported_examples':[{'text':'Interviews test Python generators.','finding_id':topic.finding_id},{'text':'Interns write Python for 50 hours.','finding_id':hours.finding_id}],
-        'expectation':{'depth':DEPTH,'examples':[{'name':'Generators','finding_id':topic.finding_id},{'name':'Decorators','finding_id':None},{'name':'Context managers','finding_id':None}]}}
+        'expectation':{'depth':DEPTH,'examples':[{'name':'Generators','finding_id':topic.finding_id},{'name':'Decorators','finding_id':None}]}}
     assert sql=={'skill':'SQL','tier':'supporting','employer_demand':None,'reported_examples':[],'rationale':'Judged from the role.','finding_ids':[],
         'expectation':{'depth':DEPTH,'examples':[{'name':'Pivot tables','finding_id':None},{'name':'VLOOKUP','finding_id':None}]}}
 

@@ -48,7 +48,7 @@ Native OpenAI web search rejects JSON mode, so the answer is one line per fact o
 
 ```text
 F1 | field | scope | origin | confidence | round | conflict | fact ([site](https://page))
-S1 | depth | example [F1]; example; example | tier | F1, F3 | reason
+S1 | depth | example [F1]; example | tier | F1, F3 | reason
 ```
 
 - The provider annotates each distinct URL once. A fact counts only when its link equals an
@@ -61,9 +61,9 @@ S1 | depth | example [F1]; example; example | tier | F1, F3 | reason
   next round) per round, numbering every stage the pages
   describe in hiring order, so the interview tab can show each round separately.
 - A skill line writes the expectation before the tier: a plain-text depth of understanding of at
-  most 300 characters (explain concepts, weigh trade-offs, handle edge cases or know internals; no
-  number) and 2–5 semicolon-separated example names of at most 80 characters. An example ending in
-  an accepted fact such as `[F3]` keeps that fact; any other example has none. The line also needs a
+  most 300 characters and two distinct semicolon-separated example names of at most 80 characters.
+  The parser keeps the first two examples in model order. Saved expectations can hold two to five
+  examples. An example ending in an accepted fact such as `[F3]` keeps that fact. The line also needs a
   listed skill, a tier (`core`, `supporting` or `peripheral`) and a reason of at most 300
   characters, and cites up to two accepted facts. An invalid line drops only that skill, which then
   counts as supporting with no expectation.
