@@ -1,5 +1,6 @@
 """Review-time skill levels: rated by the model per skill, including skipped topics, from conclusive evidence."""
 import asyncio
+import time
 import pytest
 from elo_shared.competence_scale import SCALE_VERSION
 from app.conversation import interview
@@ -204,6 +205,9 @@ def test_rating_failure_never_loses_the_turn(harness):
     assert coverage(detail(stored)['items'])['share'] >= 0.9
     assert pending_sources(stored, detail(stored)['items'])
     conversation = app.state.conversations.get('owner-a', chat['id'])
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and app.state.conversations.skill_rating_lock('owner-a', cv['id']).locked():
+        time.sleep(.01)
     asyncio.run(interview.InterviewHarness(app.state.conversations).rate_skill_levels({'id': 'owner-a'}, conversation))
     assert len(rater.calls) == 1
 
