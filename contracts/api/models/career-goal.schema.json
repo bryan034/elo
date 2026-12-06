@@ -1016,6 +1016,23 @@
           "default": null,
           "title": "Required Experience Months"
         },
+        "centrality": {
+          "anyOf": [
+            {
+              "enum": [
+                "core",
+                "supporting",
+                "peripheral"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Centrality"
+        },
         "context": {
           "anyOf": [
             {

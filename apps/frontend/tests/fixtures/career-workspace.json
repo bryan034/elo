@@ -47,6 +47,7 @@
           "priority_origin": null,
           "required_proficiency": null,
           "required_experience_months": null,
+          "centrality": null,
           "context": null,
           "evidence": "SQL is required.",
           "origin": "employer",

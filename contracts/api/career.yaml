@@ -7542,6 +7542,22 @@
             ],
             "title": "Required Experience Months"
           },
+          "centrality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "core",
+                  "supporting",
+                  "peripheral"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centrality"
+          },
           "context": {
             "anyOf": [
               {
@@ -8592,6 +8608,22 @@
               }
             ],
             "title": "Required Experience Months"
+          },
+          "centrality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "core",
+                  "supporting",
+                  "peripheral"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centrality"
           },
           "context": {
             "anyOf": [

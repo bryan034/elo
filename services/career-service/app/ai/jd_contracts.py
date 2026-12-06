@@ -1,7 +1,7 @@
 """Small provider contracts, independent of persistence/API document metadata."""
 from elo_shared.skill_tree import MAX_SUB_SKILLS
 from app.domain.sub_skills import settle
-from app.schemas.analysis import EmploymentType, Contract, Text, Evidence, Proficiency, Count, Priority, LearningItem, ExtractedSubSkill
+from app.schemas.analysis import EmploymentType, Contract, Text, Evidence, Proficiency, Centrality, Count, Priority, LearningItem, ExtractedSubSkill
 from typing import Literal
 from pydantic import Field
 from app.schemas.jd import ChatText, JDExtraction, ReviewSkill
@@ -25,6 +25,12 @@ SUB_SKILLS_DESCRIPTION = (
     "across skills and never list a near-synonym twice, such as 'Python functions' and 'Functions'.")
 
 
+CENTRALITY_DESCRIPTION = (
+    "How central the skill is to the role's main duties, judged from what the work requires rather than from "
+    "where or how often the skill is listed: core if a main duty cannot be done without it, supporting if it "
+    "helps with some duties or is a general qualification, peripheral if it is occasional or incidental.")
+
+
 class ExtractedSkill(Contract):
     sub_skills: list[ExtractedSubSkill] = Field(default_factory=list,max_length=MAX_SUB_SKILLS,description=SUB_SKILLS_DESCRIPTION)
     learning_items: list[LearningItem] = Field(default_factory=list,max_length=12,description="Concrete things to learn, such as pytest unit tests, formed from this skill's sub-skills with essential ones first. Keep stated items grounded in exact source evidence. Mark inferred preparation as inferred with a reason; never invent employer criteria.")
@@ -39,6 +45,7 @@ class ExtractedSkill(Contract):
     group_operator: Literal['all', 'any'] = 'all'
     required_proficiency: Proficiency | None = None
     required_experience_months: Count | None = None
+    centrality: Centrality = Field(default='supporting', description=CENTRALITY_DESCRIPTION)
     context: Evidence | None = None
     evidence: Evidence | None = None
 

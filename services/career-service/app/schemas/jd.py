@@ -1,7 +1,7 @@
 """Transient JD review contracts; candidates are not canonical analysis skills."""
 from elo_shared.dates import JobDate
 from elo_shared.skills import resolve, MAPPING_VERSION
-from app.schemas.analysis import EmploymentType, DiscoveryEvidence, LearningItem, CompetenceTarget, SkillExpectation, Contract, Text, Evidence, SourceUrl, Proficiency, Count, Generation, NonSkillRequirement, Document, AccountId, DomainId, SkillId, Version, Priority, SubSkills
+from app.schemas.analysis import EmploymentType, DiscoveryEvidence, LearningItem, CompetenceTarget, SkillExpectation, Contract, Text, Evidence, SourceUrl, Proficiency, Centrality, Count, Generation, NonSkillRequirement, Document, AccountId, DomainId, SkillId, Version, Priority, SubSkills
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
@@ -33,6 +33,7 @@ class ReviewSkill(Contract):
     priority_origin: Literal['employer','generated_guidance','user_declaration','market_research'] | None = None
     required_proficiency: Proficiency | None = None
     required_experience_months: Count | None = None
+    centrality: Centrality | None = None
     context: Evidence | None = None
     evidence: Evidence | None = None
     origin: Literal['employer','generated_guidance','user_declaration','market_research']

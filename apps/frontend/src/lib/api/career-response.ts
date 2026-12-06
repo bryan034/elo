@@ -24,7 +24,7 @@ const skill=shape({name:nonempty,category:nonempty,priority,origin,
  item_id:optional(nullable(text)),skill_id:optional(nullable(text)),group_id:optional(nullable(text)),group_operator:optional(group),
  evidence:optional(nullable(text)),context:optional(nullable(text)),priority_evidence:optional(nullable(text)),priority_origin:optional(nullable(origin)),
  source_urls:optional(strings),required_proficiency:optional(nullable(oneOf('beginner','intermediate','advanced','expert'))),
- required_experience_months:optional(nullable(integer)),sub_skills:optional(array(subSkill)),
+ required_experience_months:optional(nullable(integer)),centrality:optional(nullable(oneOf('core','supporting','peripheral'))),sub_skills:optional(array(subSkill)),
 });
 const condition=shape({requirement_id:nonempty,category:oneOf('qualification','experience','eligibility','location','work_condition','other'),
  description:nonempty,priority,evidence:text,group_id:nullable(text),group_operator:group,

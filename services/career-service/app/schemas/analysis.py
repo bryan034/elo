@@ -32,6 +32,7 @@ SkillId = Annotated[str, StringConstraints(pattern=r'^[a-z][a-z0-9_-]*(\.[a-z0-9
 Count = Annotated[int, Field(strict=True, ge=0, le=1200)]
 Version = Annotated[int, Field(strict=True, ge=1)]
 Proficiency = Literal['beginner', 'intermediate', 'advanced', 'expert']
+Centrality = Literal['core', 'supporting', 'peripheral']
 Priority = Annotated[Literal['required', 'preferred', 'unspecified', 'conflicting', 'suggested'], BeforeValidator(lambda value: 'required' if value == 'essential' else value)]
 
 
@@ -259,6 +260,7 @@ class TargetSkill(Contract):
     priority_origin: Literal['employer', 'generated_guidance', 'user_declaration', 'market_research'] | None = None
     required_proficiency: Proficiency | None = None
     required_experience_months: Count | None = None
+    centrality: Centrality | None = None
     context: Evidence | None = None
     evidence: Evidence | None = None
     origin: Literal['employer', 'generated_guidance', 'user_declaration', 'market_research']
