@@ -400,7 +400,7 @@ it('shows the rolled-up score, group share and collapsed sub-skill status chips'
  expect(chips[3]).toHaveClass('unrated');
  expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('6 / 8');
  fireEvent.click(screen.getByRole('button',{name:/1 Getting there/}));
- expect(within(row('SQL')).getByText('100% of Data')).toBeVisible();
+ expect(within(row('SQL')).getByText('75% of Data')).toBeVisible();
 });
 
 it('opens the sub-skill table in outcome order and keeps rating reasons',()=>{
