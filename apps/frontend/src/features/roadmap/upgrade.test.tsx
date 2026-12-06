@@ -31,15 +31,16 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 it('unlocks a later week when session re-validation shows the account upgraded', async () => {
  render(<ProfileProvider><RoadmapPlanner/></ProfileProvider>);
- expect(await screen.findByRole('group', { name: /Task breakdown for the week of/ })).toHaveTextContent('Week goal: Ship the service');
+ const lock = async () => (await screen.findByRole('button', { name: 'Plan next week' })).querySelector('svg');
+ expect(await lock()).not.toBeNull();
  plan = 'premium';
  act(() => { document.dispatchEvent(new Event('visibilitychange')); });
- expect(await screen.findByRole('button', { name: 'Plan next week' })).toBeEnabled();
- expect(screen.queryByRole('group', { name: /Task breakdown for the week of/ })).toBeNull();
+ await waitFor(async () => expect(await lock()).toBeNull());
+ expect(screen.getByRole('button', { name: 'Plan next week' })).toBeEnabled();
 });
 it('re-checks the session when a premium limit is reached and closes the dialog after an upgrade', async () => {
  render(<ProfileProvider><RoadmapPlanner/><PremiumDialog/></ProfileProvider>);
- await screen.findByRole('group', { name: /Task breakdown for the week of/ });
+ await screen.findByRole('button', { name: 'Plan next week' });
  const before = sessions; plan = 'premium';
  act(() => openPremium('roadmap'));
  expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Changing your roadmap is Premium');
@@ -49,7 +50,7 @@ it('re-checks the session when a premium limit is reached and closes the dialog 
 });
 it('keeps the dialog open when the re-check still shows a free account', async () => {
  render(<ProfileProvider><RoadmapPlanner/><PremiumDialog/></ProfileProvider>);
- await screen.findByRole('group', { name: /Task breakdown for the week of/ });
+ await screen.findByRole('button', { name: 'Plan next week' });
  const before = sessions;
  act(() => openPremium('roadmap'));
  await waitFor(() => expect(sessions).toBe(before + 1));

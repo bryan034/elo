@@ -25,11 +25,21 @@ export function LockedWeek({ weekStart, objective, action = 'Plan this week' }: 
   <button type="button" className="btn primary" onClick={() => openPremium('roadmap')}>{action}</button>
  </div>;
 }
-export function WeeklyPlanning({ planner, frozen, change, settings, acceptBlocked, premium = false }: {planner: Planner; frozen: boolean; change: Change; settings: () => void; acceptBlocked?: boolean; premium?: boolean}) {
+const PLAN_STEPS = ["This week's performance", 'Reschedule unfinished work', 'Recalibrated workload & difficulty'];
+type PlanFailure = { message: string; retry: () => void; disabled?: boolean };
+function Lock() {
+ return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>;
+}
+export function WeeklyPlanning({ planner, frozen, change, settings, acceptBlocked, premium = false, generating = false, failure = null }: {planner: Planner; frozen: boolean; change: Change; settings: () => void; acceptBlocked?: boolean; premium?: boolean; generating?: boolean; failure?: PlanFailure | null}) {
  const [editingOutlineId, setEditingOutlineId] = useState<string | null>(null);
+ const [viewingWeek, setViewingWeek] = useState(false);
  const [workload, setWorkload] = useState(''); const [difficulty, setDifficulty] = useState(''); const [note, setNote] = useState('');
  const outline = planner.outline_candidate; const week = planner.week_candidate; const next = planner.week_planning;
  const outlineEditing = !!outline && editingOutlineId === outline.id;
+ if (week && !outline && !viewingWeek) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
+  <div className="plan-next-top"><div><h2><span className="plan-next-done" aria-hidden="true">✓</span>Done</h2><p className="plan-next-sub">Week of {longDate(week.week_start)} is planned</p></div>
+   <button type="button" className="btn primary" onClick={() => setViewingWeek(true)}>View week</button></div>
+ </section>;
  if (outline || week) return <section className="review-card review-section weekly-review" aria-label="Review roadmap preview">
   <PartialOutlineNotice outline={outline || planner.outline_active}/><h2>{outline ? 'Review your roadmap' : 'Review your week'}</h2><p>{outline?.summary || week?.summary}</p>
   {outline && <><p>{outline.deadline_outcome.summary}</p>{outline.beyond_deadline.length > 0 && <details className="weekly-task"><summary>Beyond this roadmap</summary><ul>{outline.beyond_deadline.map(item => <li key={item.title}>{item.title} · {hours(item.estimated_minutes)}<p>{item.reason}</p></li>)}</ul><p className="small">Adjust scope, study time or the deadline if you want to include this work.</p></details>}{outlineEditing ? <OutlineEditor key={outline.id} outline={outline} frozen={frozen} change={change} finishEditing={() => setEditingOutlineId(null)}/> : <button className="btn ghost" disabled={frozen} onClick={() => setEditingOutlineId(outline.id)}>Edit outline</button>}{outline.first_week_error && <p role="alert">{outline.first_week_error}</p>}</>}
@@ -45,10 +55,20 @@ export function WeeklyPlanning({ planner, frozen, change, settings, acceptBlocke
  </section>;
  const revisions = (planner.week_blocks || []).filter(b => b.week_start > planner.runway.resolved.today);
  if (!next?.action && !revisions.length) return null;
- return <section className="weekly-continuation review-card" aria-label="Weekly planning"><h2>{next?.action === 'plan_this' ? 'Plan this week' : 'Plan next week'}</h2>
-  <p>Use this week's progress and your feedback to curate the next plan. Review the schedule and unfinished work before accepting.</p>
+ const planThis = next?.action === 'plan_this';
+ const title = planThis ? 'Plan this week' : 'Plan next week';
+ const locked = !!next?.week_start && detailLocked(planner, premium, next.week_start);
+ const open = !!next?.available && !locked;
+ if (generating) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning" aria-busy="true"><div><h2>Planning {planThis ? 'this' : 'next'} week…</h2><p className="plan-next-sub">Reading your week, rescheduling and recalibrating</p></div><div className="plan-next-bar" aria-hidden="true"><i /></div></section>;
+ return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
+  {next && <div className="plan-next-top"><div><h2>{title}</h2>
+   <p className="plan-next-sub">{open || locked ? `Week of ${longDate(next.week_start ?? next.plan_day)}` : `Opens ${longDate(next.plan_day)}, or when this week is done`}</p>
+   {(open || locked) && <p className="plan-next-caption">Let Pip personalise your {planThis ? 'this' : 'next'} week's plan!</p>}</div>
+   <button type="button" className="btn primary plan-next-action" disabled={!locked && (frozen || !open)} onClick={() => locked ? openPremium('roadmap') : void change('/planner/weeks/generate', {week_start: next.week_start, feedback: {workload: workload || null, difficulty: difficulty || null, note}})}>{locked && <Lock />}{title}</button></div>}
   {next?.notice && <p role="status">{next.notice}</p>}
-  {!next ? null : next.week_start && detailLocked(planner, premium, next.week_start) ? <LockedWeek weekStart={next.week_start} objective={planner.outline_active?.weeks?.find(week => week.week_start === next.week_start)} action={next.action === 'plan_this' ? 'Plan this week' : 'Plan next week'}/> : !next.available ? <p className="small">Available on {longDate(next.plan_day)}, or when all this week's tasks are complete.</p> : <><p className="small">{next.unfinished_count} unfinished tasks to review. No progress yet? You can still plan a lighter week and review what to carry.</p><div className="weekly-feedback"><label>Workload <select value={workload} onChange={e => setWorkload(e.target.value)}><option value="">Optional</option><option value="too_much">Too much</option><option value="about_right">About right</option><option value="too_light">Too light</option></select></label><label>Difficulty <select value={difficulty} onChange={e => setDifficulty(e.target.value)}><option value="">Optional</option><option value="too_hard">Too hard</option><option value="about_right">About right</option><option value="too_easy">Too easy</option></select></label><label>Anything to adjust? <textarea maxLength={500} value={note} onChange={e => setNote(e.target.value)}/></label></div><button className="btn primary" disabled={frozen} onClick={() => void change('/planner/weeks/generate', {week_start: next.week_start, feedback: {workload: workload || null, difficulty: difficulty || null, note}})}>{next?.action === 'plan_this' ? 'Plan this week' : 'Plan next week'}</button></>}
+  {next && (open || locked) && <ol className="plan-next-steps">{PLAN_STEPS.map((step, index) => <li key={step}><span className="plan-next-num" aria-hidden="true">{index + 1}</span>{step}</li>)}</ol>}
+  {failure && <div className="plan-next-error" role="alert"><p>{failure.message}</p><button type="button" className="btn" disabled={frozen || failure.disabled} onClick={failure.retry}>Try again</button></div>}
+  {open && <details className="plan-next-feedback"><summary>Add feedback (optional)</summary><div className="weekly-feedback"><label>Workload <select value={workload} onChange={e => setWorkload(e.target.value)}><option value="">Optional</option><option value="too_much">Too much</option><option value="about_right">About right</option><option value="too_light">Too light</option></select></label><label>Difficulty <select value={difficulty} onChange={e => setDifficulty(e.target.value)}><option value="">Optional</option><option value="too_hard">Too hard</option><option value="about_right">About right</option><option value="too_easy">Too easy</option></select></label><label>Anything to adjust? <textarea maxLength={500} value={note} onChange={e => setNote(e.target.value)}/></label></div></details>}
   {revisions.map(block => <div key={block.id} className="plan-actions"><button className="btn ghost" disabled={frozen} onClick={() => detailLocked(planner, premium, block.week_start) ? openPremium('roadmap') : void change('/planner/weeks/generate', {week_start:block.week_start,revision:true})}>Review revised week of {longDate(block.week_start)}</button></div>)}
   {!!planner.week_blocks?.some(b => b.needs_review) && <p className="small">Your outline changed. Review affected accepted weeks before replacing future tasks.</p>}
  </section>;

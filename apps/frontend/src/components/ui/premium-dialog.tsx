@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import { billingRedirect } from '@/lib/api/billing';
+import Link from 'next/link';
+import { billingRedirect, billingStatus, formatPrice, type WeekPrice } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { errorText } from '@/lib/errors';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -42,6 +43,7 @@ export function PremiumDialog() {
  const [open, setOpen] = useState<{ feature: PremiumFeature; premium: boolean } | null>(null);
  const [opening, setOpening] = useState(false);
  const [error, setError] = useState('');
+ const [weekPrice, setWeekPrice] = useState<WeekPrice | null>(null);
  const dialog = useRef<HTMLDivElement>(null);
  const close = useRef<HTMLButtonElement>(null);
  const returnTo = useRef<HTMLElement | null>(null);
@@ -77,6 +79,13 @@ export function PremiumDialog() {
   returnTo.current = null;
  };
  useEffect(() => { if (open && premium && !open.premium) dismiss(); }, [open, premium]);
+ const buyWeek = !!open && !open.premium && (open.feature === 'roadmap' || open.feature === 'plan');
+ useEffect(() => {
+  if (!buyWeek || !token) { setWeekPrice(null); return; }
+  const controller = new AbortController();
+  billingStatus(token, controller.signal).then(view => { if (!controller.signal.aborted) setWeekPrice(view.enabled ? view.week_price : null); }).catch(() => undefined);
+  return () => controller.abort();
+ }, [buyWeek, token]);
 
  async function upgrade() {
   if (!token || navigation.current) return;
@@ -101,7 +110,7 @@ export function PremiumDialog() {
    onKeyDown={event => {
     if (event.key === 'Escape') { event.preventDefault(); dismiss(); }
     if (event.key === 'Tab') {
-     const focusable = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []);
+     const focusable = Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]') ?? []);
      if (!focusable.length) return;
      event.preventDefault();
      const index = focusable.indexOf(document.activeElement as HTMLElement);
@@ -140,6 +149,14 @@ export function PremiumDialog() {
      {opening ? 'Opening Stripe…' : 'Upgrade to Premium'}<span aria-hidden="true">→</span>
     </button>
    </div>
+   {buyWeek && weekPrice && <>
+    <p className="premium-dialog-or" aria-hidden="true"><span>or</span></p>
+    <div className="premium-week">
+     <div><h3>Just this week</h3><p>Unlock one extra week of tasks. One-time, no subscription.</p></div>
+     <div className="premium-week-buy"><strong>{formatPrice(weekPrice.unit_amount, weekPrice.currency)}</strong>
+      <Link className="premium-dialog-upgrade" href="/profile/buy-week" onClick={dismiss}>Buy a week<span aria-hidden="true">→</span></Link></div>
+    </div>
+   </>}
   </div>
  </div>;
 }
