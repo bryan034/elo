@@ -8,8 +8,9 @@ evidence is unchanged is kept without a model call.
 from elo_shared.competence_scale import GRADING_TEXT, NEXT_STEP_TEXT, SCALE_TEXT
 from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import digest
-from elo_shared.skills import normalize
-from app.domain import OutputProblem
+from elo_shared.skills import normalize, resolve
+from app.domain import OutputProblem, ratio
+from app.inputs import goal_skill_requirements
 from app.schemas import SkillBatch, SkillRelevanceBatch
 from app.competence import cv_level, evidence_level, level_change, level_kept, next_message, role_level, usable_records, RUBRIC_VERSION
 
@@ -322,29 +323,61 @@ async def evaluate_skills(model, snapshot, outcomes, progress, update):
     return {'status': status, 'rubric_version': RUBRIC_VERSION, 'skills': evaluated}
 
 
-def link_profile(outcomes, profile):
-    """Attach the Skills Profile skills judged to serve each goal skill.
+def weighted_skill_level(outcome, skills):
+    weighted_total = total_weight = 0
+    for skill in skills:
+        level = skill['competence_score']
+        if level is None:
+            continue
+        weight = 2 if _skill_identity(skill) == _skill_identity(outcome) else 1
+        weighted_total += weight * level
+        total_weight += weight
+    return round(weighted_total / total_weight, 2) if total_weight else None
 
-    A goal skill the requirement comparison could not score takes its estimate from the
-    strongest linked profile skill, whose score already passed personal-evidence checks.
-    """
-    from app.domain import ratio
+
+def link_profile(outcomes, profile, requirements=()):
+    """Recalculate goal levels from rated profile skills while retaining the direct estimate as a fallback."""
+    learning_items = {
+        requirement['ref']: {_identity(item['name'], resolve(item['name'])) for item in requirement.get('learning_items', [])}
+        for requirement in requirements
+    }
     for outcome in outcomes:
         if outcome.get('kind') != 'job_skill':
             continue
-        linked = [skill for skill in profile.get('skills', []) if outcome['ref'] in skill['requirement_refs']]
+        identities = {_skill_identity(outcome)} | learning_items.get(outcome['ref'], set())
+        linked = [skill for skill in profile.get('skills', []) if outcome['ref'] in skill['requirement_refs']
+                  or _skill_identity(skill) in identities]
         outcome['profile_skills'] = [{k: skill[k] for k in ('name', 'canonical_skill_id', 'category', 'competence_score', 'required_score')} for skill in linked]
-        scored = [skill for skill in linked if skill['competence_score']]
-        if outcome.get('competence_score') is not None or not scored:
+        direct = outcome.pop('direct_skill_score', None)
+        if direct is not None:
+            outcome.update(direct)
+        elif (outcome.get('score_explanation') or '').startswith('From your Skills Profile:'):
+            outcome.update(competence_score=None, demonstrated_score=None, score_status='insufficient_evidence',
+                           score_confidence='low', score_explanation='The supplied evidence does not establish a personal skill level.')
+        level = weighted_skill_level(outcome, linked)
+        if level is None:
             continue
-        best = max(scored, key=lambda skill: skill['competence_score'])
-        need = outcome.get('required_score') or best['required_score'] or 5
-        if not need:
-            continue
-        outcome.update({'competence_score': ratio(best['competence_score'], need), 'demonstrated_score': best['competence_score'],
-                        'required_score': need, 'score_status': 'estimated', 'scoring_rubric_version': RUBRIC_VERSION,
-                        'score_explanation': f"From your Skills Profile: {best['name']} is at about {best['competence_score']:g}/10 and this role needs about {need}/10. {best['explanation']}"})
+        score_fields = ('competence_score', 'demonstrated_score', 'required_score', 'score_status',
+                        'score_confidence', 'score_explanation', 'scoring_rubric_version')
+        outcome['direct_skill_score'] = {key: outcome[key] for key in score_fields if key in outcome}
+        need = outcome.get('required_score') or role_level(outcome)
+        rated = [skill for skill in linked if skill['competence_score'] is not None]
+        breakdown = ', '.join(f"{skill['name']} ({skill['competence_score']:g}/10)" for skill in rated)
+        outcome.update(competence_score=ratio(level, need), demonstrated_score=level, required_score=need,
+                       score_status='estimated', score_confidence=None, scoring_rubric_version=RUBRIC_VERSION,
+                       score_explanation=f"Your Skills Profile gives an estimated level of {level:g}/10 from {breakdown}. "
+                                         f"An exact skill match counts twice. This role targets {need:g}/10.")
     return outcomes
+
+
+def current_goal_scores(result):
+    if not result or not result.get('skill_profile'):
+        return result
+    goal = result['source_snapshot']['goal']
+    outcomes = [dict(outcome) for outcome in result['job_skill_gaps']]
+    link_profile([outcome for outcome in outcomes if 'direct_skill_score' not in outcome],
+                 result['skill_profile'], goal_skill_requirements(goal))
+    return {**result, 'job_skill_gaps': outcomes}
 
 
 def _identity(name, canonical):

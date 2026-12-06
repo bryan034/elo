@@ -4,7 +4,7 @@ from elo_shared.runtime import MemoryStore, Problem, digest, stamp
 from elo_shared.skills import normalize
 from pymongo.errors import DuplicateKeyError
 from app.competence import cv_level, evidence_level, goal_score, role_level, usable_records
-from app.skills import profile_skills
+from app.skills import current_goal_scores, profile_skills, weighted_skill_level
 
 
 def skill_key(skill):
@@ -87,6 +87,16 @@ def _outcome_level(outcome, skills, points):
     key, linked = skill_key(outcome), {skill_key(skill) for skill in outcome.get('profile_skills') or []}
     source = max((skill for skill in skills if skill_key(skill) in linked),
                  key=lambda skill: (skill_key(skill) == key, skill.get('competence_score') or 0), default={})
+    if 'direct_skill_score' in outcome:
+        rated = [skill for skill in outcome['profile_skills'] if skill['competence_score'] is not None]
+        practised = [{**skill, 'competence_score': _skill_level(skill, points)['level']} for skill in rated]
+        assessed = outcome['demonstrated_score']
+        level = weighted_skill_level(outcome, practised)
+        direct_points = points.get(key, 0) if not any(skill_key(skill) == key for skill in rated) else 0
+        if direct_points:
+            level = practised_level(level, direct_points)
+        return {'level': level, 'assessed_level': assessed, 'practice_points': round(level - assessed, 2),
+                'next_step': next_step(level, source.get('next_step_message'), source.get('competence_score'))}
     gained = points.get(key) or max((points.get(match, 0) for match in linked), default=0)
     return _level(outcome.get('demonstrated_score'), gained, source.get('next_step_message'), source.get('competence_score'))
 
@@ -105,13 +115,15 @@ def _practised_outcome(outcome, skills, points):
         changes = {'demonstrated_score': view['level'], 'required_score': need, 'competence_score': goal_score(view['level'], need), 'score_status': 'estimated'}
     linked = [{**skill, 'competence_score': _skill_level(skill, points)['level']}
               for skill in outcome.get('profile_skills') or []]
-    return {**outcome, **changes, 'profile_skills': linked, 'assessed_score': view['assessed_level'],
+    return {**{key: value for key, value in outcome.items() if key != 'direct_skill_score'}, **changes, 'profile_skills': linked, 'assessed_score': view['assessed_level'],
             'practice_points': view['practice_points'], 'next_step': view['next_step']}
 
 
-def practised_result(result, points):
+def practised_result(result, points, *, historical=False):
     if not result:
         return result
+    if not historical:
+        result = current_goal_scores(result)
     profile = result.get('skill_profile')
     skills = profile['skills'] if profile else []
     return {**result, 'job_skill_gaps': [_practised_outcome(outcome, skills, points) for outcome in result['job_skill_gaps']],
@@ -119,6 +131,7 @@ def practised_result(result, points):
 
 
 def skill_levels(snapshot, result, practice):
+    result = current_goal_scores(result)
     points, evidence = earned(practice), snapshot['evidence']
     judged = {skill_key(skill): skill for skill in ((result or {}).get('skill_profile') or {}).get('skills', [])}
     outcomes = {outcome['ref']: outcome for outcome in (result or {}).get('job_skill_gaps', [])}

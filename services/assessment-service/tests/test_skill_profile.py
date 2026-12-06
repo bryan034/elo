@@ -233,8 +233,23 @@ def _evaluated(sources, model, chats=None):
     return client
 
 
-def test_reevaluating_one_skill_sends_only_that_skill_and_replaces_only_its_judgement():
-    sources, model = Sources(), Recorder()
+def test_reevaluating_one_skill_updates_the_weighted_goal_score_without_judging_other_skills():
+    class RevisedScore(Recorder):
+        async def generate(self, schema, instructions, context):
+            output = await super().generate(schema, instructions, context)
+            if schema is SkillBatch:
+                by_key = {skill['key']: skill['name'] for skill in context['skills']}
+                for item in output.skills:
+                    item.competence_score = (5 if len(self.sent) == 1 else 2) if by_key[item.skill_key] == 'Python' else 3
+            else:
+                for outcome in output.outcomes:
+                    if outcome.requirement_ref == 'job:scripting':
+                        outcome.mapping_method = 'semantic'
+            return output
+
+    sources, model = Sources(), RevisedScore()
+    sources.goal['skills'].append({**sources.goal['skills'][0], 'item_id': 'scripting', 'name': 'Scripting',
+                                    'learning_items': [{'name': 'Python'}]})
     client = _evaluated(sources, model)
     before = client.get('/api/v1/assessments/current', headers=H).json()
     assert sorted(model.sent[0]) == ['Excel', 'Python']
@@ -248,8 +263,16 @@ def test_reevaluating_one_skill_sends_only_that_skill_and_replaces_only_its_judg
     assert after['stale'] is False and after['evaluation']['freshness'] == 'current'
     skills = {skill['name']: skill for skill in after['result']['skill_profile']['skills']}
     assert skills['Excel'] == excel and skills['Python'] == response.json()['skill']
+    [before_goal, before_scripting], [after_goal, after_scripting] = before['result']['job_skill_gaps'], after['result']['job_skill_gaps']
+    assert before_goal['demonstrated_score'] == 4.33 and after_goal['demonstrated_score'] == 2.33
+    assert after_goal['competence_score'] == 4.6 and after_goal['required_score'] == before_goal['required_score'] == 5
+    assert before_scripting['demonstrated_score'] == 5 and after_scripting['demonstrated_score'] == 2
+    assert after_goal['components'] == before_goal['components']
+    assert {skill['name']: skill['competence_score'] for skill in after_goal['profile_skills']} == {'Excel': 3, 'Python': 2}
     assert after['result']['id'] == before['result']['id']
-    assert client.get('/api/v1/assessments/' + before['result']['id'], headers=H).json()['input_hash'] == before['result']['input_hash']
+    history = client.get('/api/v1/assessments/' + before['result']['id'], headers=H).json()
+    assert history['input_hash'] == before['result']['input_hash']
+    assert history['job_skill_gaps'][0]['demonstrated_score'] == before_goal['demonstrated_score']
 
 
 def test_reevaluating_a_skill_needs_a_finished_evaluation_and_no_other_changed_input():

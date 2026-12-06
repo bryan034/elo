@@ -49,7 +49,8 @@ def skill(item_id, name):
 
 def sources(*names):
     data = Sources()
-    data.goal['skills'] = [{**data.goal['skills'][0], 'expectation': skill('req1', 'Python')['expectation']}]
+    data.goal['skills'] = [{**data.goal['skills'][0], 'expectation': skill('req1', 'Python')['expectation'],
+                            'competence_target': {'level': 7}}]
     data.goal['skills'] += [skill('req' + str(index + 2), name) for index, name in enumerate(names)]
     return data
 

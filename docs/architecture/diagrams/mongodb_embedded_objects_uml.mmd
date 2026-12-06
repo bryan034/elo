@@ -568,6 +568,7 @@ class RequirementOutcome {
     +String score_explanation?
     +String scoring_rubric_version?
     +LinkedProfileSkill[] profile_skills
+    +Object direct_skill_score? [fallback fields before weighted scoring]
 }
 skill_gap_analyses *-- RequirementOutcome : Evaluation outcomes (assessment-v1)
 RequirementOutcome *-- AssessmentComponent

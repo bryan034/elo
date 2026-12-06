@@ -436,7 +436,7 @@ def test_manual_only_assessment_publishes_a_versioned_result_without_cv():
         assert not state['stale']
         assert state['result']['inputs']['cv_id'] is None
         python=state['result']['job_skill_gaps'][0]
-        assert python['scoring_rubric_version']=='evidence-role-v6' and python['competence_score']==6
+        assert python['scoring_rubric_version']=='evidence-role-v6' and python['competence_score']==10
         assert python['profile_skills'][0]['name']=='Python'
 
 
@@ -498,7 +498,8 @@ def test_retry_discards_pre_v2_scores_only_when_source_revisions_still_match():
         client.post('/api/v1/assessments',headers=H,json=body)
         current=finish(client)
         assert current['operation']['status']=='succeeded'
-        assert current['result']['job_skill_gaps'][0]['competence_score']==6
+        assert current['result']['job_skill_gaps'][0]['demonstrated_score']==6
+        assert store.load(OWNER)['result']['job_skill_gaps'][0]['direct_skill_score']['competence_score']==6
         assert model.calls==2
 
 
