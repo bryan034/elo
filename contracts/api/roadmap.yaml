@@ -4899,6 +4899,48 @@
             "maxLength": 400,
             "minLength": 1,
             "title": "Done When"
+          },
+          "deliverable": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliverable",
+            "description": "What the user produces with this item's minutes, as a short imperative with its amount, such as 'Solve 12 LeetCode easy array problems'. Absent on outlines saved before deliverables; read it as the title."
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity",
+            "description": "How many units the deliverable asks for, when it is countable."
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit",
+            "description": "What quantity counts, such as 'problems' or 'pages'."
           }
         },
         "additionalProperties": false,
@@ -8072,7 +8114,7 @@
           "beyond_minutes"
         ],
         "title": "OverviewExpectation",
-        "description": "What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0\u201310 scale; null when it gave none."
+        "description": "What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0–10 scale; null when it gave none."
       },
       "OverviewMilestone": {
         "properties": {
@@ -12112,7 +12154,7 @@
             },
             "type": "array",
             "title": "Materials",
-            "description": "Resource names or linked resources in the form `name \u2014 https://\u2026`."
+            "description": "Resource names or linked resources in the form `name — https://…`."
           },
           "category": {
             "anyOf": [

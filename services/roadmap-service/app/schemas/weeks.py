@@ -84,9 +84,14 @@ class HandoffPlan(Contract):
     baseline:PlanLevel
     target:PlanLevel
     steps:list[ClosingStep]
+class StudySlot(Contract):
+    start:str
+    end:str
+    kind:Literal['preferred','overflow']=Field(description='preferred is one of the days study blocks; overflow is extra time outside them.')
 class StudyDay(Contract):
     date:str
-    free_minutes:int
+    free_minutes:int=Field(description="The most this date can take: its free study time, within the user's daily hours less saved work.")
+    slots:list[StudySlot]=Field(default_factory=list,description='The free windows of this date where study sessions can be placed.')
 class WeekHandoff(Contract):
     """Everything the week agent sees: the brief, the plans it draws on, the time available and how last week went."""
     week_start:str
@@ -105,6 +110,7 @@ class WeekHandoff(Contract):
     carry_limit_minutes:int
     session_minutes:int=Field(description='The longest study slot this week. Every task fits within it.')
     min_task_minutes:int=Field(description='The shortest task the service can place.')
+    daily_limit_minutes:int=Field(description='The most study the user commits to on one day. No date takes more.')
     availability:list[StudyDay]
     routines:list[dict]
     diagnostics_needed:list[str]

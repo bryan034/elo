@@ -14,7 +14,7 @@ export function WeekBrief({ week, planWeek, frozen = false }: { week: WeeklyObje
   <h2 id={id} className="rv-kicker">This week’s brief</h2>
   <p className="rv-glance-title">{week.objective}</p>
   {week.expected_outcome && <p className="rv-brief-outcome"><span className="rv-lab">Expected outcome</span>{week.expected_outcome}</p>}
-  {!!week.items?.length && <ul className="rv-brief-items" aria-label="What this week covers">{week.items.map(item => <li key={item.id}><span>{item.title}</span><strong>{shortLength(item.minutes)}</strong></li>)}</ul>}
+  {!!week.items?.length && <ul className="rv-brief-items" aria-label="What this week covers">{week.items.map(item => <li key={item.id}><span>{item.deliverable ?? item.title}</span><strong>{shortLength(item.minutes)}</strong></li>)}</ul>}
   <p className="rv-brief-total">Total: {shortLength(briefMinutes(week))}</p>
   <p className="rv-note">Detailed tasks are written when you plan this week.</p>
   {planWeek && <button type="button" className="rv-btn sm pri rv-brief-action" disabled={frozen} onClick={planWeek.run}>{planWeek.label}</button>}

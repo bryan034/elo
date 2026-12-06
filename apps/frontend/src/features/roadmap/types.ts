@@ -27,7 +27,7 @@ export type ClosingStep = { id: string; title: string; done_when: string; diagno
 export type PlanLevel = { level: number | null; summary: string };
 /** Assessment's plan for closing one gap: the evaluated baseline, what the goal expects, and ordered steps between them. `ref` equals its gap's `requirement_ref`. */
 export type ClosingPlan = { ref: string; kind: 'job_skill' | 'interview_preparation'; name: string; canonical_skill_id: string | null; priority: number; baseline: PlanLevel; target: PlanLevel; steps: ClosingStep[]; input_hash: string };
-export type BriefItem = { id: string; title: string; plan_ref: string; step_id: string; task_ids: string[]; minutes: number; done_when: string };
+export type BriefItem = { id: string; title: string; plan_ref: string; step_id: string; task_ids: string[]; minutes: number; done_when: string; deliverable?: string | null; quantity?: number | null; unit?: string | null };
 export type FirstWeek = { week_start: string | null; status: 'queued' | 'running' | 'planned' | 'failed'; attempts: number; outline_id: string; error?: { detail: string; code: string } | null };
 export type PlanGap = { id: string; name: string; requirement_ref: string | null; source: 'stated' | 'inferred'; inference_reason: string | null; status: 'confirmed_gap' | 'unknown'; priority: number; plan_impact: 'material' | 'minor'; resolution: 'diagnostic' | 'confirm_experience' | null; confirmation_question: string | null; rationale: string };
 export type MilestoneOutcome = { demonstrated: boolean; note?: string | null; recorded_at?: string | null; source?: 'self_reported' | null };

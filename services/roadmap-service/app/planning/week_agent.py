@@ -12,10 +12,10 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.plans import account_type, singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
-from app.planning.briefs import gap_ids, item_errors
+from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
-from app.planning.capacity import shortest_session
+from app.planning.capacity import daily_minutes, shortest_session, to_clock
 from app.planning.placement import reservations, slot_limit, week_target
 from app.planning.practice import known_levels, known_skills
 from app.planning.preferences import learner_preferences
@@ -31,9 +31,9 @@ WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
 
 WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. Write only this week's tasks; the service schedules them, so never give dates or times.
 
-The brief. brief says what this week is for: its objective, expected_outcome, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly. Give every item at least one task, and size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item down by the same share. Follow planner_notes. next_briefs shows the next two weeks, so leave their work to them.
+The brief. brief says what this week is for: its objective, expected_outcome, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Each item has a deliverable, the concrete result the user must have by the end of the week, with its quantity and unit when countable. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly, and trace to its deliverable. Break each deliverable into slot-sized tasks that together cover all of it, such as 12 problems split across several sessions, and give every item at least one task. Size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item and its deliverable quantity down by the same share, and keep the deliverable's meaning. Follow planner_notes. next_briefs shows the next two weeks, so leave their work to them.
 
-Filling the week. New tasks must total new_task_minutes, within a few minutes, so the user's weekly hours are used in full. The service spreads sessions across every day that has study time (see availability), so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Never write the same task twice in a week. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
+Filling the week. New tasks must total new_task_minutes, within a few minutes, so the user's weekly hours are used in full. availability lists every date that can take study, with free_minutes (the most that date can hold) and its slots (free windows). daily_limit_minutes is the most the user commits to one day, and no date takes more than its free_minutes. Size tasks so they fit those slots and spread across days within those limits, putting prerequisites on earlier dates. The service spreads sessions across every day that has study time, so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Never write the same task twice in a week. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
 
 Tasks. Each task has:
 - title: short and actionable, at most 11 whitespace-separated words, starting with a verb. It summarises the action and does not hold the instructions.
@@ -86,14 +86,16 @@ def availability(config,now,reserved,start,end):
     """Each date of the window that can take study, with the most it can hold: its free time, within the user's daily hours."""
     capacity=Capacity(config,now,reserved);days=[];day=start
     while day<end:
-        free=min(capacity.day_budget(day),sum(high-low for low,high,_ in capacity.eligible(day) or [])) if day in capacity.days else 0
-        if free:days.append({'date':day.isoformat(),'free_minutes':free})
+        windows=capacity.eligible(day) or [] if day in capacity.days else []
+        free=min(capacity.day_budget(day),sum(high-low for low,high,_ in windows))
+        if free:days.append({'date':day.isoformat(),'free_minutes':free,'slots':[{'start':to_clock(low),'end':to_clock(high),'kind':kind} for low,high,kind in windows]})
         day+=timedelta(days=1)
     return days
 
 def window_brief(briefs,start,end,minutes):
     """One brief for the window. A window that is not exactly one brief's week gets its briefs merged, with item minutes scaled to the time left for new work."""
     if not briefs:return None
+    briefs=[{**brief,'items':[{**item,'deliverable':deliverable_of(item)} for item in brief['items']]} for brief in briefs]
     if len(briefs)==1 and day_of(briefs[0]['week_start'])==start and (end-start).days==7:return briefs[0]
     merged=copy.deepcopy(briefs[0]);seen={item['id'] for item in merged['items']}
     for extra in briefs[1:]:
@@ -120,7 +122,7 @@ def brief_errors(draft,brief,outline,pending,room):
         label=f'Objective change for {change.week_start}';milestone=milestones.get(change.milestone_key)
         ids=[item.id for item in change.items]
         if len(ids)!=len(set(ids)):errors.append(f'{label} repeats an item id.')
-        for item in change.items:errors.extend(found['message'] for found in item_errors(label,item,plans,gap_of,set(change.gap_ids),set(milestone['gap_ids']) if milestone else None))
+        for item in change.items:errors.extend(found['message'] for found in deliverable_errors(label,item)+item_errors(label,item,plans,gap_of,set(change.gap_ids),set(milestone['gap_ids']) if milestone else None))
     if not items:return errors
     worked={}
     for task in draft.tasks:
@@ -186,7 +188,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         brief=brief,next_briefs=[w for w in briefs if w['week_start']>last_brief][:2],closing_plans=handoff_plans(plans,(brief or {}).get('items',[])),
         milestones=[m for m in outline['milestones'] if m['key'] in scope],gaps=[{k:g.get(k) for k in ('id','name','requirement_ref','status')} for g in outline['gaps']],
         remaining_scope=scope,target_minutes=target['target_minutes'],new_task_minutes=max(0,target['target_minutes']-routine_minutes),
-        carry_limit_minutes=carry_limit(config),session_minutes=longest,min_task_minutes=shortest_session(config),availability=availability(config,now,reserved,start,end),
+        carry_limit_minutes=carry_limit(config),session_minutes=longest,min_task_minutes=shortest_session(config),daily_limit_minutes=daily_minutes(config),availability=availability(config,now,reserved,start,end),
         routines=[{'title':t['title'],'minutes':t['estimated_minutes']} for t in routines],diagnostics_needed=diagnostics,
         skills=[skill['name'] for skill in catalog.values()],skill_levels=known_levels(catalog,source),
         progress={'completed':[summary(t) for t in tasks if t['status']=='completed'][-40:],'in_progress':[summary(t) for t in tasks if t['status']=='in_progress'],
@@ -239,7 +241,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
         'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
-        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v5'}}
+        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v6'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
     if limited_week(latest,outline,week):
