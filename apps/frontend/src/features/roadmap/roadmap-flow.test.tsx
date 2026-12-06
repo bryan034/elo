@@ -615,7 +615,7 @@ it('ticks a session off the to-do list, then adds what was produced', async () =
  fireEvent.click(screen.getByRole('button', { name: 'Write one tested Python endpoint.' }));
  const dialog = screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' });
  expect(within(dialog).getByRole('textbox', { name: 'Notes for Write one tested Python endpoint.' })).toBeVisible();
- expect(within(dialog).getByRole('radiogroup', { name: 'How difficult was it?' })).toBeVisible();
+ expect(within(dialog).getByRole('radiogroup', { name: 'How did it feel?' })).toBeVisible();
 });
 
 it('shows a tick at once and undoes it when saving fails', async () => {

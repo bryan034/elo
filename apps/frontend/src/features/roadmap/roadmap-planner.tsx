@@ -260,6 +260,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   addSession: (session, allowOverlap) => change('/planner/sessions/add', { session, allow_overlap: allowOverlap }),
   move: moves => change('/planner/sessions/move', { moves }),
   skip: id => change('/planner/sessions/skip', { session_id: id }),
+  replan: (session, reasons, note) => change('/planner/tasks/replan', { task_id: session.task_id, session_id: session.id, reasons, note: note.trim() || null }),
   freeTimes: (minutes, sessionId) => roadmapApi<FreeTimes>('/planner/sessions/free-times', token, { duration_minutes: minutes, ...(sessionId ? { session_id: sessionId } : {}) }).catch(() => null),
   backlogPlan: sessionIds => roadmapApi<BacklogPlan>('/planner/sessions/backlog-plan', token, sessionIds ? { session_ids: sessionIds } : {}).catch(() => null),
   recordOutcome: (milestone, demonstrated, note) => void change('/planner/milestones/outcome', { milestone_id: milestone.id, demonstrated, note: note || null }),

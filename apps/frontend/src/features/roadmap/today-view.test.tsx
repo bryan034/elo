@@ -160,7 +160,7 @@ it('opens a task as a dialog with its steps, linked materials, skills and what f
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-it('marks a task done from the dialog, then saves confidence and difficulty out of 10', async () => {
+it('marks a task done from the dialog, then saves confidence out of 10 and how it felt', async () => {
  showDay(day, state => ({ ...state, planner: { ...state.planner, active_sessions: day.map(item => item.id === 's1' ? { ...item, status: 'completed' as const } : item) } }));
  fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
  const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
@@ -170,12 +170,12 @@ it('marks a task done from the dialog, then saves confidence and difficulty out 
  const confidence = within(dialog).getByRole('radiogroup', { name: 'How confident are you that you could do this again on your own?' });
  expect(within(confidence).getAllByRole('radio')).toHaveLength(10);
  fireEvent.click(within(confidence).getByRole('radio', { name: '7 out of 10' }));
- const difficulty = within(dialog).getByRole('radiogroup', { name: 'How difficult was it?' });
- fireEvent.click(within(difficulty).getByRole('radio', { name: '3 out of 10' }));
- fireEvent.keyDown(within(difficulty).getByRole('radio', { name: '3 out of 10' }), { key: 'ArrowRight' });
- expect(within(difficulty).getByRole('radio', { name: '4 out of 10' })).toHaveAttribute('aria-checked', 'true');
+ const feel = within(dialog).getByRole('radiogroup', { name: 'How did it feel?' });
+ expect(within(dialog).queryByRole('radiogroup', { name: 'How difficult was it?' })).not.toBeInTheDocument();
+ fireEvent.click(within(feel).getByRole('radio', { name: 'Too hard' }));
+ expect(within(feel).getByRole('radio', { name: 'Too hard' })).toHaveAttribute('aria-checked', 'true');
  fireEvent.click(within(dialog).getByRole('button', { name: 'Save ratings' }));
- await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { confidence: 7, difficulty: 4 } }));
+ await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { confidence: 7, feel: 'too_hard' } }));
 });
 
 it('changes the date, start and length from the dialog’s top bar', async () => {
