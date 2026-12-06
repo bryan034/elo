@@ -134,7 +134,8 @@ async def capture(upstream,account):
                 'name':name,'priority':'suggested','origin':'interview_research',**identity(name)})
     reviewed=not cv_id or bool(cv.get('profile_reviewed_effective_version') is not None and cv.get('profile_reviewed_effective_version')==cv.get('effective_version'))
     interview_status=((research or {}).get('intelligence') or {}).get('categories',{}).get('interview_intelligence',{}).get('status')
-    research_pending=bool(research and (research.get('research_status') in ('pending','processing') or interview_status in ('pending','running')))
+    research_pending=bool(career.get('research_pending') or research and (
+        research.get('research_status') in ('pending','processing') or interview_status in ('pending','running')))
     time_sensitive=bool(goal.get('non_skill_requirements') or any(item.get('ongoing') for item in source['items']))
     skill_versions={r['ref']:r.get('version') or 1 for r in requirements if r['kind']=='job_skill'}
     condition_hashes={r['ref']:digest({k:v for k,v in r.items() if k not in ('ref','kind')}) for r in requirements if r['kind']=='constraint'}

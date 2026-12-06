@@ -267,8 +267,7 @@ def _interpret_scoped(service, owner, identifier, question_id, saved, interprete
         'operation': 'interpret:' + question_id, 'clarifications': deepcopy(current['clarifications']),
         'overlays': deepcopy(current['overlays']), 'at': now()})
     bump(document)
-    published = service.repository.replace(current, document)
-    return service.complete_review(owner, identifier, published)
+    return service.repository.replace(current, document)
 
 
 def answer(service, owner, identifier, question_id, mutation, interpreter=None, prepared=None):

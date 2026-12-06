@@ -34,7 +34,8 @@ def service(request): return request.app.state.service
 
 @router.post('/{cv_id}/profile-review', response_model=CvDetail)
 async def save_profile_review(cv_id: str, mutation: Mutation, request: Request, account=Depends(authenticated)):
-    document = await run_in_threadpool(service(request).mark_profile_reviewed, account['id'], cv_id, mutation)
+    async with request.app.state.conversations.skill_rating_lock(account['id'], cv_id):
+        document = await run_in_threadpool(service(request).mark_profile_reviewed, account['id'], cv_id, mutation)
     return detail(document)
 
 
@@ -199,14 +200,16 @@ async def prepare_questions(cv_id: str, mutation: PrepareMutation, request: Requ
 
 @router.put('/{cv_id}/clarifications/{question_id}', response_model=CvDetail)
 async def save_answer(cv_id: str, question_id: str, mutation: AnswerMutation, request: Request, account=Depends(authenticated)):
-    return detail(await run_in_threadpool(answer, service(request), account['id'], cv_id, question_id, mutation,
-                                        request.app.state.interpreter))
+    document = await run_in_threadpool(answer, service(request), account['id'], cv_id, question_id, mutation,
+                                       request.app.state.interpreter)
+    return detail(await request.app.state.conversations.finish_review_after_interpretation(account, document))
 
 
 @router.post('/{cv_id}/clarifications/{question_id}/interpretation/retry', response_model=CvDetail)
 async def reinterpret_answer(cv_id: str, question_id: str, mutation: Mutation, request: Request, account=Depends(authenticated)):
-    return detail(await run_in_threadpool(retry_interpretation, service(request), account['id'], cv_id,
-                                        question_id, mutation, request.app.state.interpreter))
+    document = await run_in_threadpool(retry_interpretation, service(request), account['id'], cv_id,
+                                       question_id, mutation, request.app.state.interpreter)
+    return detail(await request.app.state.conversations.finish_review_after_interpretation(account, document))
 
 
 @router.get('/{cv_id}/reconciliation', response_model=ReconciliationView | None)

@@ -18,6 +18,7 @@ from app.main import create_app
 from app.repositories.goals import GoalError, GoalStore, now
 from app.repositories.research import ResearchStore
 from app.repositories.reviews import ReviewStore
+from app.repositories.workspace import WorkspaceStore
 from app.schemas.analysis import Generation, InterviewResearch, context_for
 from app.schemas.goals import SaveGoal
 from app.schemas.jd import JDExtraction, SaveReview
@@ -257,4 +258,24 @@ def test_research_completion_notifies_and_repeated_or_rejected_attachments_do_no
     assert sent == [TOKEN]
     with request_scope() as sent:
         assert goals.record_research(OWNER, goal.id, goal.target_revision, {'SQL': expectation}) is None
+    assert sent == []
+
+
+def test_workspace_research_publication_notifies_after_the_readiness_gate_opens(stores):
+    reviews, goals, _ = stores
+    current = confirm(reviews, goals)
+    goal = current['goal']
+    workspace = WorkspaceStore(goals, reviews)
+    workspace.adopt_goal(OWNER, goal.id, reviews.get(goal.id, OWNER))
+    run = workspace.row(OWNER)['workspace']['run_id']
+    assert goals.current(OWNER, for_assessment=True)['research_pending']
+    with request_scope() as sent:
+        workspace.phase(OWNER, goal.id, run, 'researching')
+    assert sent == []
+    with request_scope() as sent:
+        workspace.phase(OWNER, goal.id, run, 'ready')
+        assert not goals.current(OWNER, for_assessment=True)['research_pending']
+    assert sent == [TOKEN]
+    with request_scope() as sent:
+        workspace.phase(OWNER, goal.id, run, 'ready')
     assert sent == []

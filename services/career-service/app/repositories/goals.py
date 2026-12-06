@@ -14,7 +14,7 @@ from pymongo.errors import DuplicateKeyError
 from pydantic import ValidationError
 from app.schemas.analysis import CareerGoal, mongo_document, goal_skill_groups
 from app.schemas.goals import GoalDraft
-from app.domain.goal_changes import revise, with_research
+from app.domain.goal_changes import revise, same_target, with_research
 from app.assessment.inputs import inputs_changed
 from elo_shared.skills import MAPPING_VERSION
 from elo_shared.plans import singapore_month, singapore_month_start
@@ -155,13 +155,25 @@ class GoalStore:
             raise GoalError('A newer change arrived. Reload the exploration.')
         return draft
 
-    def current(self, owner):
+    def current(self, owner, *, for_assessment=False):
         state = self.state.find_one({'_id': owner}) or {'version': 0, 'goal_id': None}
         goal = self.goals.find_one({'_id': state.get('goal_id'), 'user_id': owner}) if state.get('goal_id') else None
         saved = CareerGoal.model_validate({k:v for k,v in goal.items() if k in CareerGoal.model_fields or k=='_id'}) if goal else None
-        return {'selection_version': state['version'], 'goal': saved, 'skill_groups': goal_skill_groups(saved),
+        result = {'selection_version': state['version'], 'goal': saved, 'skill_groups': goal_skill_groups(saved),
                 'dependent_results_need_review': state.get('dependent_results_need_review', False),
                 'review_selection':state.get('selected_review') or ({'id':str(goal['source_review_id']),'version':goal['source_review_version']} if goal and goal.get('source_review_id') else None)}
+        if for_assessment and saved:
+            workspace = state.get('workspace') or {}
+            revision = workspace.get('revision', saved.version)
+            result.update(
+                research_pending=bool(workspace.get('review_id') and (
+                    workspace.get('phase') in ('research_pending', 'researching', 'waiting_quota')
+                    or not same_target(saved, revision))),
+                research_ids=state.get('research_links', {}).get(saved.id, []),
+                research_run=workspace.get('run_id'),
+                workspace_research_id=workspace.get('research_id'),
+            )
+        return result
 
     def last_goal_month(self, owner, state):
         if state.get('last_goal_month'):

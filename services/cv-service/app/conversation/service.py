@@ -114,6 +114,15 @@ class ConversationService:
     def skill_rating_lock(self, owner, cv_id):
         return self.rating_locks.setdefault((owner, cv_id), asyncio.Lock())
 
+    async def finish_review_after_interpretation(self, account, document):
+        if document.get('profile_reviewed_effective_version') == document['effective_version']:
+            return document
+        conversation = await run_in_threadpool(self.repository.latest, account['id'], document['_id'])
+        if (not conversation or conversation.get('purpose') != 'skills_profile'
+                or (conversation.get('interview_memory') or {}).get('status') not in REVIEW_FINISHED):
+            return document
+        return await InterviewHarness(self).rate_skill_levels(account, conversation) or document
+
     async def schedule_skill_levels(self, account, cv_id):
         """Retry due skill-level ratings for a finished CV review in the background, one run per CV at a time.
 

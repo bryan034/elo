@@ -30,9 +30,15 @@ SKILL_REFRESH_SECONDS=180
 PENDING_POLL_SECONDS=1.0
 PENDING_WAIT_SECONDS=300
 AUTO_EVALUATION_OWNERS=200
+AUTOMATIC_EVALUATION='automatic_assessment'
 
 def review_required():
     return Problem('Finish reviewing your selected CV before evaluating your skills.',409,'cv_review_required')
+
+def check_input_revision(snapshot, expected_hash, automatic):
+    if ((expected_hash and snapshot.get('input_hash')!=expected_hash)
+            or (automatic and (not snapshot['ready'] or not snapshot['cv_reviewed'] or snapshot['research_pending']))):
+        raise Problem('Your inputs changed during assessment. Refresh and retry.',409,'inputs_changed')
 
 async def judge_requirements(model,requirements,evidence,refining=None):
     """Compare one batch of at most eight requirements with the evidence, repairing rejected output once."""
@@ -113,7 +119,9 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         return earned(await thread(saved_practice().read,owner))
     async def worker(row,account):
         progress=EvaluationProgress(app.state.store,account['id'],row)
+        automatic=row['pending']['kind']==AUTOMATIC_EVALUATION
         snapshot=await capture(app.state.upstream,account)
+        check_input_revision(snapshot,None,automatic)
         if not snapshot['ready']:raise Problem('Complete the selected CV and Career goal before assessment.',409,'inputs_missing')
         checkpoint=progress.checkpoint
         checkpoint_hash=checkpoint.get('input_hash')
@@ -142,6 +150,9 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
                     await progress.update('compare','done')
                     await progress.update('score','done')
                     await progress.update('link','running')
+                if automatic:
+                    fresh=await capture(app.state.upstream,await app.state.upstream.account(account['token']))
+                    check_input_revision(fresh,snapshot['input_hash'],automatic)
                 identifier=str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':'+row['pending']['id']))
                 row['result']=await thread(app.state.store.save_result,account['id'],{**kept,'id':identifier,'request_hash':row['pending']['hash'],'created_at':stamp()})
                 return row
@@ -156,7 +167,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             verified=await app.state.upstream.account(account['token'])
             if verified['id']!=account['id']:raise Problem('Your account changed during assessment.',401,'session')
             live=await capture(app.state.upstream,verified)
-            if live.get('input_hash')!=snapshot['input_hash']:raise Problem('Your inputs changed before the next comparison step.',409,'inputs_changed')
+            check_input_revision(live,snapshot['input_hash'],automatic)
             outcomes.extend(await judge_requirements(app.state.model,batch,snapshot['evidence'],
                 lambda: report_comparison('Refining the response…')))
         await progress.update('compare','done',detail=f'{len(outcomes)} of {len(requirements)} {unit}')
@@ -169,7 +180,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         current_account=await app.state.upstream.account(account['token'])
         if current_account['id']!=account['id']:raise Problem('Your account changed during assessment.',401,'session')
         fresh=await capture(app.state.upstream,current_account)
-        if fresh.get('input_hash')!=snapshot['input_hash']:raise Problem('Your evidence or goal changed during assessment. Refresh and retry.',409,'inputs_changed')
+        check_input_revision(fresh,snapshot['input_hash'],automatic)
         identifier=str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':'+row['pending']['id']))
         result={'request_hash':row['pending']['hash'],'schema_version':'assessment-v1','id':identifier,'created_at':stamp(),'inputs':snapshot['inputs'],
             'input_hash':snapshot['input_hash'],'planning_hash':snapshot['planning_hash'],'source_snapshot':snapshot['source_snapshot'],'evidence':snapshot['evidence'],
@@ -256,15 +267,18 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
                 row=await thread(app.state.store.load,owner)
             account=await app.state.upstream.account(token)
             if account['id']!=owner:return
-            snapshot=await capture(app.state.upstream,account)
+            try:snapshot=await capture(app.state.upstream,account)
+            except Problem as error:
+                if error.code not in ('inputs_changed','upstream'):raise
+                await asyncio.sleep(app.state.pending_poll)
+                continue
             if automatic_evaluation(row,snapshot,app.state.model.configured)!='start':return
             body=Generate(expected_version=row['version'],mutation_id=uuid4(),allow_partial=True)
-            try:started=await thread(begin,app.state.store,owner,body,'assessment')
+            try:started=await thread(begin,app.state.store,owner,body,AUTOMATIC_EVALUATION)
             except Problem as error:
                 if error.code=='conflict':continue
                 return
             if started.get('pending'):launch_evaluation(owner,token)
-            return
 
     async def automatic(owner,delay):
         entry=app.state.automatic[owner]
