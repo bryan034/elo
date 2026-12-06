@@ -65,6 +65,7 @@ class ObjectiveChange(Contract):
     expected_outcome:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
     estimated_minutes:int=Field(strict=True,ge=0,le=10080)
     milestone_key:Key
+    focus:list[Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=100)]]=Field(default_factory=list,max_length=3,description='Up to three short points on what to concentrate on this week. Empty on outlines saved before focus points.')
     gap_ids:list[Key]=Field(default_factory=list,max_length=8)
     items:list[BriefItem]=Field(default_factory=list,max_length=10)
     planner_notes:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None

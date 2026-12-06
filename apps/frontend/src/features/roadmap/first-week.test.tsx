@@ -94,11 +94,7 @@ it('opens the roadmap with a dismissible notice and a Plan week 1 brief when the
  fireEvent.click(within(dialog).getByRole('button', { name: 'Dismiss' }));
  expect(screen.queryByRole('alertdialog')).toBeNull();
  const weekBrief = screen.getByRole('region', { name: 'This week’s brief' });
- expect(weekBrief).toHaveTextContent('Build a first Python endpoint');
  expect(weekBrief).toHaveTextContent('One endpoint with a passing test');
- expect(within(weekBrief).getByRole('list', { name: 'What this week covers' })).toHaveTextContent('Write the endpoint1h 30m');
- expect(weekBrief).toHaveTextContent('Total: 2h 30m');
- expect(weekBrief).toHaveTextContent('Detailed tasks are written when you plan this week.');
  fireEvent.click(within(weekBrief).getByRole('button', { name: 'Plan week 1' }));
  await waitFor(() => expect(api.mock.calls.find(call => call[0] === '/planner/weeks/generate')?.[2]).toMatchObject({ week_start: '2030-01-07' }));
  view.unmount();

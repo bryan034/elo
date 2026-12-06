@@ -4,12 +4,76 @@ import { blankPlanner, config, review, roadmap, runway, workspace } from '../fix
 
 function initial(): Workspace { return workspace({ planner: { ...blankPlanner(), inputs: { goal: { role: 'Backend developer', target_type: 'specific_job', skills: [{ name: 'Python' }] }, cv: { id: 'synthetic-cv', name: 'synthetic-cv.docx' }, skills: [{ ref: 'cv:skill', name: 'Git', kind: 'skill', text: 'Used Git on a synthetic project.' }], experience: [{ ref: 'cv:project', name: 'Synthetic API project', kind: 'project', text: 'Built an API.' }], skill_groups: { Git: 'Tools' } } } }); }
 
-async function signIn(page: Page) {
+async function signIn(page: Page, accountType: 'free' | 'premium' = 'free') {
  await page.addInitScript(() => { localStorage.setItem('elo.access-epoch', '1'); sessionStorage.setItem('elo.session', JSON.stringify({ marker: 'synthetic-session', epoch: '1' })); });
  await page.route('**/api/v1/profile**', route => { const path = new URL(route.request().url()).pathname;
-  return route.fulfill({ json: path.endsWith('/auth-config') ? { mode: 'email', google_enabled: false } : path.endsWith('/auth/session') ? { id: 'synthetic-owner', name: 'Synthetic User', email_verified: true, provider: 'email' } : { version: 1, onboarding_complete: true, occupational_status: 'employed', education: {} } }); });
+  return route.fulfill({ json: path.endsWith('/auth-config') ? { mode: 'email', google_enabled: false } : path.endsWith('/auth/session') ? { id: 'synthetic-owner', name: 'Synthetic User', email_verified: true, provider: 'email', account_type: accountType } : { version: 1, onboarding_complete: true, occupational_status: 'employed', education: {} } }); });
 }
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'>) {
+ test(`shows the right monthly calendar access for ${accountType} accounts`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, accountType);
+  const base = roadmap();
+  const plan = roadmap({
+   config: config({ start_date: '2029-12-20', target_date: '2030-03-12' }),
+   assignments: [...base.assignments, { ...base.assignments[0], id: 'future', key: 'future', date: '2030-02-01', task: 'Build the February demo.' }],
+  });
+  const state = workspace({ planner: { ...initial().planner, config: plan.config, active: plan, active_review: review(plan) } });
+  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
+  await page.goto('/roadmap?view=month&date=2030-01-09');
+
+  const banner = page.getByRole('region', { name: 'Future months require Premium' });
+  const previous = page.getByRole('button', { name: 'Previous month' });
+  const next = page.getByRole('button', { name: 'Next month' });
+  const currentTask = page.getByRole('button', { name: /Details: Write one tested Python endpoint/ });
+  const futureTask = page.getByRole('button', { name: /Details: Build the February demo/ });
+  const grid = page.locator('.rv-month-scroll');
+  await expect(page.getByRole('heading', { name: 'January 2030' })).toBeVisible();
+  await expect(currentTask).toHaveCSS('background-color', 'rgb(236, 253, 245)');
+  await expect(currentTask).toHaveCSS('border-left-color', 'rgb(52, 211, 153)');
+  await expect(currentTask).toHaveCSS('color', 'rgb(17, 24, 39)');
+  await expect(futureTask).toHaveCount(accountType === 'free' ? 0 : 1);
+  await expect(banner).toHaveCount(0);
+  await previous.click();
+  await expect(page.getByRole('heading', { name: 'December 2029' })).toBeVisible();
+  await expect(grid).toHaveCSS('filter', 'none');
+  await expect(banner).toHaveCount(0);
+  await next.click();
+  await next.click();
+  await expect(page.getByRole('heading', { name: 'February 2030' })).toBeVisible();
+
+  if (accountType === 'premium') {
+   await expect(banner).toHaveCount(0);
+   await expect(grid).toHaveCSS('filter', 'none');
+   await futureTask.click();
+   await expect(page.getByRole('dialog', { name: 'Build the February demo.' })).toBeVisible();
+   return;
+  }
+
+  await expect(grid).toHaveCSS('filter', 'blur(6px)');
+  await expect(grid).toHaveAttribute('inert', '');
+  await expect(page.getByText('Build the February demo.', { exact: true })).toHaveCount(0);
+  const upgrade = banner.getByRole('button', { name: 'Upgrade to Premium' });
+  await expect(upgrade).toBeVisible();
+  expect(await noOverflow(page)).toBe(true);
+  await upgrade.click();
+  const dialog = page.getByRole('dialog', { name: /Plan your career/ });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Not now' }).click();
+  await expect(upgrade).toBeFocused();
+  await next.click();
+  await expect(page.getByRole('heading', { name: 'March 2030' })).toBeVisible();
+  await expect(banner).toBeVisible();
+  await page.reload();
+  await expect(banner).toBeVisible();
+  await previous.click();
+  await previous.click();
+  await expect(banner).toHaveCount(0);
+  await expect(currentTask).toBeVisible();
+ });
+}
 
 test('creates an active roadmap without review, keeps progress and settings, and works on mobile', async ({ page }) => {
  await signIn(page);
