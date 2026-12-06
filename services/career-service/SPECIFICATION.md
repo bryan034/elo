@@ -202,6 +202,16 @@ Employer-stated wording bounds the weighed level: expert 9, advanced/proficient 
 
 Basis is `job_description` when a stated bound sets the level, `research` when the level rests on cited public sources, otherwise `inferred`. The explanation is short: any stated bound, the model's rationale when rated, then the facts behind the weights (without numbers). Ratings saved before the three parts existed still give their rationale. Saving a goal reuses a skill's saved target only when its wording, origin, priority, proficiency, experience and the goal's role, seniority and employment type are unchanged. Rating failure preserves completed research and the weighed targets; cached summary rebuilds reuse saved ratings without another call. A rating stays tied to the skill name, so editing a skill's priority or experience after research does not re-tier it until the next research run; the weights themselves recompute. These remain planning estimates, never employer pass marks. Assessment pins goal/research versions and owns the comparison.
 
+### Sub-skills
+
+Each goal skill carries `sub_skills` (default `[]`, at most 8): the smaller concrete skills that make it up for this role, such as Python → Functions, OOP, Pydantic, Alembic. The Career model supplies only each sub-skill's `name` and `importance` (`essential`, `important` or `supporting`) in JD extraction, role guidance, discovery recommendations and chat skill edits, and is told to give broad skills 2–8 sub-skills, none to atomic ones, and to reuse one name for the same concept. elo adds `item_id` (`sub-1`, `sub-2`, …, unique within the skill and stable while the name is unchanged), `canonical_skill_id` (from the shared registry) and `competence_target`.
+
+A sub-skill's target is its skill's target level minus 0, 1 or 2 for essential, important or supporting (minimum 1, `elo_shared.skill_tree.sub_skill_target`), with the skill's basis and a short plain explanation. It is recomputed whenever the skill's target is, including on every calibrated read.
+
+A sub-skill whose normalised name or canonical skill repeats an earlier sub-skill, or names a goal skill itself, is dropped when the goal is prepared, keeping the first. Importance is agent-only: goal edits through the API cannot set or change it. A skill whose name is unchanged keeps its stored sub-skills and ids when other fields are edited; a renamed skill, and a skill the user adds, has none until a model pass writes them. A change in a skill's sub-skills versions the skill (`sub_skills` in the change log); recomputed sub-skill targets do not.
+
+`learning_items` and `expectation` stay on the skill but are formed from its sub-skills, essential first: the extraction prompt builds learning items from them, and the skill rating request lists each skill's sub-skills with their importance so depth and examples weigh essential ones most.
+
 The canonical `GET /goals/current`, workspace and Assessment handoff reads use the
 same calibrated target projection. Reading the current goal cannot disagree with
 its workspace simply because public research enriched its displayed target.

@@ -25,6 +25,7 @@ from app.ai.waiting import quota_progress
 from app.ai.recovery import validation_detail
 from app.clients.search_sources import SourceRateLimit
 from app.domain.review import ALIASES
+from app.domain.sub_skills import settle
 from app.repositories.goals import GoalError,now,fingerprint,stable_id
 from app.schemas.analysis import ResearchContext,DiscoveryEvidence,Generation
 from app.schemas.discovery import Scope,Decision,Directions,Plan,Listings,MarketSummary,SourceAssessments,DiscoverySource,DiscoveryUnderstanding
@@ -882,12 +883,13 @@ class DiscoveryEngine:
             content=JDExtraction.model_validate(result['content'])
             content.responsibilities=[result['responsibilities'][i]['name'] for i in dict.fromkeys(summary.responsibility_refs)]
             content.skills=[]
-            for recommendation in summary.skills:
+            settled=settle([{'name':v.name,'sub_skills':[sub.model_dump() for sub in v.sub_skills]} for v in summary.skills])
+            for recommendation,settled_skill in zip(summary.skills,settled):
                 refs=recommendation.skill_refs
                 urls=list(dict.fromkeys(url for i in refs for url in result['content']['skills'][i]['source_urls']))[:10]
                 content.skills.append(ReviewSkill(name=recommendation.name,category=result['content']['skills'][refs[0]]['category'] if refs else 'technical',
                     priority='suggested',origin='generated_guidance' if refs else 'user_declaration',
-                    priority_origin='generated_guidance' if refs else 'user_declaration',source_urls=urls,
+                    priority_origin='generated_guidance' if refs else 'user_declaration',source_urls=urls,sub_skills=settled_skill['sub_skills'],
                     context=(recommendation.learning_priority.title()+' learning priority · '+recommendation.relevance)[:600]))
             evidence=DiscoveryEvidence(research_id=row['_id']+':'+row['run']+':'+str(row['version']),selected_area=scope.area,
                 related_roles=row['plan']['related_roles'],specificity=scope.specificity,listings_analysed=len(result['listings']),

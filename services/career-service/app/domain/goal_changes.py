@@ -25,7 +25,27 @@ def _key(value):
 
 
 def _skill_body(skill):
-    return skill.model_dump(mode='json', exclude=SKILL_DERIVED)
+    body = skill.model_dump(mode='json', exclude=SKILL_DERIVED)
+    body['sub_skills'] = [{k: v for k, v in sub.items() if k != 'competence_target'} for sub in body['sub_skills']]
+    return body
+
+
+def _continued_sub_skills(skill, old):
+    """The skill's sub-skills with the ids of stored sub-skills of the same name; new ones get ids no stored one used."""
+    stored = {_key(sub.name): sub.item_id for sub in old.sub_skills}
+    used = {stored[_key(sub.name)] for sub in skill.sub_skills if _key(sub.name) in stored}
+    reserved = used | set(stored.values())
+    number, result = 0, []
+    for sub in skill.sub_skills:
+        item_id = stored.get(_key(sub.name))
+        if item_id is None:
+            number += 1
+            while f'sub-{number}' in reserved:
+                number += 1
+            item_id = f'sub-{number}'
+            reserved.add(item_id)
+        result.append(sub.model_copy(update={'item_id': item_id}))
+    return result
 
 
 def _match(skill, previous):
@@ -65,6 +85,8 @@ def skill_changes(previous, skills, *, keep_expectations=True):
         remaining.remove(old)
         if keep_expectations and old.item_id:
             skill = skill.model_copy(update={'item_id': old.item_id})
+        if _key(old.name) == _key(skill.name):
+            skill = skill.model_copy(update={'sub_skills': _continued_sub_skills(skill, old)})
         expectation = old.expectation if keep_expectations and _key(old.name) == _key(skill.name) else None
         before, after = _skill_body(old), _skill_body(skill)
         fields = sorted(k for k in after if before.get(k) != after[k])

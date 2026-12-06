@@ -9,6 +9,7 @@ basic wording, a ceiling). Every weight lives in the tables below.
 """
 import re
 from elo_shared.competence_scale import MIN_LEVEL, MAX_LEVEL
+from elo_shared.skill_tree import sub_skill_target
 from app.schemas.analysis import CompetenceTarget, TargetExample
 from app.repositories.goals import now
 
@@ -160,5 +161,26 @@ def target_for(skill, research=None, goal=None):
                             source_urls=list(dict.fromkeys([*links,*skill.source_urls]))[:10])
 
 
+SUB_SKILL_PART = {'essential': 'Essential', 'important': 'Important', 'supporting': 'Supporting'}
+SUB_SKILL_OFFSET_REASON = {0: 'so it targets the role’s level', 1: 'so it targets one level below', 2: 'so it targets two levels below'}
+
+
+def sub_skill_targets(skill, target):
+    """The skill's sub-skills with targets set below `target` by their importance; the basis is the skill's."""
+    targets=[]
+    for sub in skill.sub_skills:
+        level=sub_skill_target(target.level, sub.importance)
+        offset=target.level-level
+        reason=SUB_SKILL_OFFSET_REASON[offset]
+        explanation=_fit(f'{SUB_SKILL_PART[sub.importance]} part of {skill.name} for this role, {reason}.',600)
+        targets.append(sub.model_copy(update={'competence_target':CompetenceTarget(level=level,basis=target.basis,explanation=explanation)}))
+    return targets
+
+
+def calibrated_skill(skill, research=None, goal=None):
+    target=target_for(skill,research,goal)
+    return skill.model_copy(update={'competence_target':target,'sub_skills':sub_skill_targets(skill,target)})
+
+
 def calibrated_goal(goal, research=None):
-    return goal.model_copy(update={'skills':[s.model_copy(update={'competence_target':target_for(s,research,goal)}) for s in goal.skills]})
+    return goal.model_copy(update={'skills':[calibrated_skill(s,research,goal) for s in goal.skills]})
