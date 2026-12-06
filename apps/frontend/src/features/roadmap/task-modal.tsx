@@ -9,7 +9,7 @@ import { clashWith, currentSession, isDone, onDay, toMinutes } from './roadmap-d
 import { RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
 import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags } from './task-sections';
 import { TaskTimer } from './task-timer';
-import { TimingBar } from './task-timing';
+import { TimingBar, type FullScreen } from './task-timing';
 import './task-modal.css';
 import type { TaskEditor, ViewContext } from './day-list';
 import type { Session, TaskResource, TaskSkillGain } from './types';
@@ -48,13 +48,14 @@ function trapTab(event: KeyboardEvent<HTMLDivElement>) {
  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
-function Shell({ label, onClose, bar, children, foot }: { label: string; onClose: () => void; bar: ReactNode; children: ReactNode; foot: ReactNode }) {
+function Shell({ label, onClose, bar, children, foot, inert }: { label: string; inert?: boolean; onClose: () => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot: ReactNode }) {
  const box = useRef<HTMLDivElement>(null);
+ const [on, setOn] = useState(false);
  useDialogFocus(box);
- return createPortal(<div className="tm-veil" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-  <div ref={box} className="tm" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+ return createPortal(<div className="tm-veil" inert={inert} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+  <div ref={box} className={`tm${on ? ' tm-full' : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
    onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } else trapTab(event); }}>
-   {bar}
+   {bar({ on, toggle: () => setOn(value => !value) })}
    <div className="tm-body">{children}</div>
    <div className="tm-foot">{foot}</div>
   </div>
@@ -103,11 +104,41 @@ function ResourceFields({ resources, onChange }: { resources: TaskResource[]; on
  </fieldset>;
 }
 
+function DeleteTaskDialog({ title, busy, disabled, error, trigger, cancel, confirm }: { title: string; busy: boolean; disabled: boolean; error: string; trigger: RefObject<HTMLButtonElement | null>; cancel: () => void; confirm: () => void }) {
+ const id = useId();
+ const box = useRef<HTMLDivElement>(null);
+ const cancelButton = useRef<HTMLButtonElement>(null);
+ useEffect(() => {
+  const button = trigger.current;
+  cancelButton.current?.focus();
+  return () => { if (button?.isConnected) button.focus(); };
+ }, [trigger]);
+ return createPortal(<div className="rv-dialog-veil">
+  <div ref={box} className="rv-dialog" role="alertdialog" aria-modal="true" aria-labelledby={`${id}-h`} aria-describedby={`${id}-p`} tabIndex={-1}
+   onKeyDown={event => {
+    if (event.key === 'Escape') { event.stopPropagation(); if (!busy) cancel(); }
+    if (busy && event.key === 'Tab') event.preventDefault(); else trapTab(event);
+   }}>
+   <h2 id={`${id}-h`}>Delete this task?</h2>
+   <p id={`${id}-p`}>“{title}” and all its sessions will be removed from your roadmap.</p>
+   {error && <p role="alert" className="rv-clash">{error}</p>}
+   <div className="rv-dialog-actions">
+    <button ref={cancelButton} className="rv-btn sm" type="button" disabled={busy} onClick={cancel}>Cancel</button>
+    <button className="rv-btn sm danger" type="button" disabled={busy || disabled} onClick={() => { box.current?.focus(); confirm(); }}>{busy ? 'Deleting…' : 'Delete'}</button>
+   </div>
+  </div>
+ </div>, document.body);
+}
+
 function ExistingTask({ context, editor, levels, session }: { context: ViewContext; editor: TaskEditor; levels?: SkillLevel[] | null; session: Session }) {
  const { plan, sessions, today, nowMinute, frozen, actions } = context;
  const { draft, base } = editor.editing!;
  const [marking, setMarking] = useState(false);
  const [justDone, setJustDone] = useState(false);
+ const [confirmDelete, setConfirmDelete] = useState(false);
+ const [deleting, setDeleting] = useState(false);
+ const [deleteError, setDeleteError] = useState('');
+ const deleteButton = useRef<HTMLButtonElement>(null);
  const done = isDone(session);
  const dirty = isDirty(draft, base);
  const others = onDay(sessions, draft.date).filter(item => item.id !== session.id);
@@ -117,6 +148,15 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
  const [label, tone] = done ? ['Done', 'sk'] : current ? ['Now', 'sk'] : session.missed ? ['Missed', 'am'] : session.date === today ? ['Today', 'dk'] : ['Scheduled', 'dk'];
  const close = () => editor.leave(editor.close);
  const busy = editor.busy || marking || frozen;
+ async function deleteTask() {
+  if (busy || deleting) return;
+  setDeleting(true);
+  setDeleteError('');
+  const removed = await actions.removeTask(session.task_id);
+  setDeleting(false);
+  if (removed) editor.close();
+  else setDeleteError('This task couldn’t be deleted.');
+ }
  async function markDone() {
   setMarking(true);
   if (dirty && !await editor.save(!!clash)) { setMarking(false); return; }
@@ -134,18 +174,17 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
   <Gains gains={session.skill_gains} levels={levels} done={done} />
   <div className="tm-actions">
    {editor.problem && <p role="alert" className="rv-clash">{editor.problem}</p>}
+   <button ref={deleteButton} className="rv-btn sm danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete task</button>
    {done ? <>
     <button className="rv-btn sm" type="button" disabled={busy} onClick={() => void actions.setDone(session, false)}>Mark not done</button>
-    {dirty ? <button className="rv-btn sm pri" type="button" disabled={busy || tooLate} onClick={() => void editor.save(!!clash, () => undefined)}>{justDone ? 'Save ratings' : 'Save'}</button>
-     : <button className="rv-btn sm pri" type="button" onClick={editor.close}>{justDone ? 'Skip' : 'Close'}</button>}
+    <button className="rv-btn sm pri" type="button" disabled={busy} onClick={close}>Done</button>
    </> : <>
-    {dirty && <button className="rv-btn sm" type="button" disabled={busy || tooLate} onClick={() => void editor.save(!!clash)}>Save changes</button>}
     <button className="rv-btn sm pri" type="button" disabled={busy || tooLate} onClick={() => void markDone()}>{marking ? 'Marking done…' : 'Mark done'}</button>
    </>}
   </div>
  </>;
- return <Shell label={session.title} onClose={close} foot={foot}
-  bar={<TimingBar lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
+ return <><Shell label={session.title} onClose={close} foot={foot} inert={confirmDelete}
+  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
   <div className="tm-main">
    <h2 className="tm-title">{session.title}</h2>
    <TaskTags session={session} />
@@ -165,10 +204,12 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
    <CopyTask session={session} draft={draft} />
    <h3 className="tm-lab">Your notes</h3>
    <NotesEditor label={`Notes for ${base.title}`} value={base.notes} disabled={busy} onDraft={notes => editor.change({ notes })} />
-   <CheckYourself session={session} />
+   <CheckYourself session={session} actions={actions} />
    {!done && <Replan session={session} disabled={busy} onReplan={replan} />}
   </div>
- </Shell>;
+ </Shell>
+ {confirmDelete && <DeleteTaskDialog title={session.title} busy={deleting} disabled={busy} error={deleteError} trigger={deleteButton} cancel={() => { setConfirmDelete(false); setDeleteError(''); }} confirm={() => void deleteTask()} />}
+ </>;
 }
 
 function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor }) {
@@ -194,7 +235,7 @@ function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor
   </div>
  </>;
  return <Shell label="New task" onClose={close} foot={foot}
-  bar={<TimingBar lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
+  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
   <div className="tm-main">
    <label htmlFor={`${id}-title`} className="tm-lab">Task name</label>
    <input id={`${id}-title`} type="text" className="rv-input tm-name" maxLength={160} autoFocus placeholder="What will you do?" aria-describedby={`${id}-words`} value={draft.title}

@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from planner_fixtures import NOW, assignment
 from test_editable_tasks import by_title, definition, save
-from test_planner_flow import Clock, Scripted, accept_week, accepted, client_for, long_draft, plan_week, read, task, week_draft
+from test_planner_flow import Clock, Scripted, accept_week, accepted, client_for, long_draft, parts, plan_week, read, task, week_draft
 
 
 def test_missed_sessions_reduce_the_model_budget_for_the_current_week():
@@ -11,7 +11,7 @@ def test_missed_sessions_reduce_the_model_budget_for_the_current_week():
 
     def proposal(minutes):
         return lambda context: week_draft(
-            [task('b1', 'Add a second endpoint', 60), task('b2', 'Validate request bodies', minutes)],
+            [task('b1', 'Add a second endpoint', 60), *parts('b2', 'Validate request bodies', minutes)],
             carryover=[{'task_id': item['task_id'], 'action': 'defer', 'reason': 'Review later.'}
                        for item in context['progress']['unfinished']],
         )

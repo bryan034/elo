@@ -12,15 +12,16 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.plans import account_type, singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
-from app.planning.briefs import gap_ids, item_errors
+from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
-from app.planning.placement import reservations, week_target
+from app.planning.capacity import daily_minutes, shortest_session, to_clock
+from app.planning.placement import reservations, slot_limit, week_target
 from app.planning.practice import known_levels, known_skills
 from app.planning.preferences import learner_preferences
 from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
 from app.planning.tasks import ensure_tasks
-from app.planning.week_tasks import in_dependency_order, link_errors, new_task_id, other_weeks, record_fields, repeat_errors, replan_view, step_errors
+from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, other_weeks, record_fields, repeat_errors, replan_view, schedule_order_errors, step_errors
 from app.planning.weeks import (MAX_WEEK_BYTES, accept_week, arrange, bounded_size, build_carryover, carry_limit, check_basis, check_week,
     WEEK_ALLOWANCE_USED, day_of, find_window, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
     task_record, unfinished, week_basis, week_block)
@@ -30,9 +31,9 @@ WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
 
 WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. Write only this week's tasks; the service schedules them, so never give dates or times.
 
-The brief. brief says what this week is for: its objective, expected_outcome, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly. Give every item at least one task, and size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item down by the same share. Follow planner_notes. next_briefs shows the next two weeks, so leave their work to them.
+The brief. brief says what this week is for: its objective, expected_outcome, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Each item has a deliverable, the concrete result the user must have by the end of the week, with its quantity and unit when countable. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly, and trace to its deliverable. Break each deliverable into slot-sized tasks that together cover all of it, such as 12 problems split across several sessions, and give every item at least one task. Size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item and its deliverable quantity down by the same share, and keep the deliverable's meaning. Follow planner_notes. next_briefs shows the next two weeks, so leave their work to them.
 
-Filling the week. New tasks must total new_task_minutes, within a few minutes, so the user's weekly hours are used in full. The service spreads sessions across every day that has study time (see availability), so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
+Filling the week. New tasks must total new_task_minutes, within a few minutes, so the user's weekly hours are used in full. availability lists every date that can take study, with free_minutes (the most that date can hold) and its slots (free windows). daily_limit_minutes is the most the user commits to one day, and no date takes more than its free_minutes. Size tasks so they fit those slots and spread across days within those limits, putting prerequisites on earlier dates. The service spreads sessions across every day that has study time, so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Never write the same task twice in a week. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
 
 Tasks. Each task has:
 - title: short and actionable, at most 11 whitespace-separated words, starting with a verb. It summarises the action and does not hold the instructions.
@@ -41,15 +42,17 @@ Tasks. Each task has:
 - description: a short paragraph on what the task is about and why it matters this week. Put the steps in steps, not here.
 - category: the kind of work, one of practice, learn, review, project or interview_prep. It is different from label, which names the project or topic.
 - outcome: one sentence on what the user will have produced by the end, such as 'By the end you have a notebook reporting churn by month.' It names something the user can see or open.
-- steps: the ordered steps of the task. Each has text and minutes. text says exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out the step and how to check it. The minutes of all steps add up to about duration_minutes, and the last step checks the result against completion_outcome. Never number the text; the service numbers steps.
+- steps: the ordered steps of the task, a guideline for finishing it within its time. Each has text and minutes. text says exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out the step and how to check it. Keep steps short and concrete. The minutes of all steps add up to duration_minutes, never more, so a task of 45 minutes has steps such as 10, 25 and 10. The last step checks the result against completion_outcome. Never number the text; the service numbers steps.
 - check_questions: zero to three short questions the user answers from memory when the task is done, to check they understood it. Use none for a task that only produces something.
 - prerequisites: tasks that must be done first. Each entry is the key of an earlier task in this week's list or the task_id of a saved task from other_weeks. Leave it empty when nothing is needed first.
 - repeat_of and repeat_reason: null, except for a repeated task as described under Repeating.
 - materials: the specific resources to use, each named precisely. For coding practice, give every problem by platform, number and title, such as 'LeetCode 1. Two Sum' or 'LeetCode 49. Group Anagrams'. For reading, give the book or official documentation with its chapter or section. For projects, give the libraries, tools, official tutorials or datasets. Name only well-known resources you are sure exist, and never give URLs.
 - completion_outcome: one observable result the user can check for themselves.
 - skill_gains: one to four entries, each a skill the task really builds, named exactly as in skills, and points: how much completing the task would raise the person's level in that skill on the 1-10 scale. Judge points from the depth of understanding its steps build, the person's current level in skill_levels and the time. As a guide, about 0.05 to 0.2 per focused hour: more for a task that teaches new concepts at a low level, less near the top, and up to 1.0 for a substantial project. Give each skill its own points. For example, building an expense tracker in Python with FastAPI improves Python, FastAPI and API design by different amounts. A diagnostic measures a skill, so its skill_gains is empty.
-- duration_minutes: the whole task. A task longer than session_minutes is split by the service into sessions on one or more days, so size tasks by the work, not by the session.
+- duration_minutes: the whole task, which the service places in one study slot. It is never longer than session_minutes, the longest study slot this week, and never shorter than min_task_minutes. The service never splits a task across sessions.
 - milestone_key: the milestone the task advances, normally the brief's milestone_key. elo sets each task's gap from its brief item.
+
+Bite-sized tasks. Every task must be achievable in one study slot. Size each task to fit session_minutes, and when work is too large for one slot, such as a project or a long reading, split it into separate tasks titled with their part, for example 'Build comparison report (Part 1 of 3)', 'Build comparison report (Part 2 of 3)' and 'Build comparison report (Part 3 of 3)'. Each part is a distinct piece of the work that fits one slot, has the same label, and lists the previous part in prerequisites. Splitting into parts is the only way to handle size; never write the same task twice.
 
 Projects. When the brief, settings.learning_notes, settings.learning_topics or the goal names a project, guide the user through it: break it into ordered tasks, one per concrete step (for example scope the features, set up the repository, build the data model, implement each feature, add tests, deploy and write the README), list them in the order they should be done, and give them all the project's label. Set each step's prerequisites to the steps it builds on. Later weeks continue from the last completed step in progress.
 
@@ -57,7 +60,7 @@ Be specific. Never write vague tasks such as 'practise LeetCode problems', 'revi
 
 Adapting. progress and last_week show what the user actually did: completed, in-progress and unfinished tasks, their own difficulty and confidence ratings, and their feedback about workload. feel says how a task felt: too_easy, right or too_hard. Use them to set this week's difficulty, pace and focus: make tasks easier or shorter after too_hard or low confidence, and harder after too_easy. Finishing a task adds its planned skill_gains to the person's levels. Use the supplied skill_levels when judging new points.
 
-Other weeks. other_weeks lists the saved tasks around this week: earlier weeks, tasks already kept in this week and accepted later weeks. Each has its task_id, title, label, category, week_start, status, estimated_minutes, confidence, difficulty, feel, has_evidence and prerequisites. Make sure every task's prerequisites are met: when a task needs work that no earlier or same-week task has delivered, write that work first in this week and list it in prerequisites, and never put a task before the work it needs. Never write a task that duplicates one in other_weeks or progress; build on it instead.
+Other weeks. other_weeks lists the saved tasks around this week: earlier weeks, tasks already kept in this week and accepted later weeks. Each has its task_id, title, label, category, week_start, status, estimated_minutes, confidence, difficulty, feel, has_evidence and prerequisites. Make sure every task's prerequisites are met: when a task needs work that no earlier or same-week task has delivered, write that work first in this week and list it in prerequisites, and never put a task before the work it needs. The service schedules every prerequisite in an earlier slot than the task that needs it. Never write a task that duplicates one in other_weeks or progress; build on it instead.
 
 Repeating. Repeat an earlier task only when progress shows it was not done properly: it is not completed, its confidence is low, its feel is too_hard, or it was finished without evidence or a rating. Then give the new task repeat_of, the task_id of the earlier task, and repeat_reason, a short reason the user can read that names what progress showed. Reshape the repeat so it helps, for example with smaller steps or a different dataset. A task in progress.unfinished is decided in carryover and never repeated. Everywhere else, never repeat or reword an earlier task.
 
@@ -83,14 +86,16 @@ def availability(config,now,reserved,start,end):
     """Each date of the window that can take study, with the most it can hold: its free time, within the user's daily hours."""
     capacity=Capacity(config,now,reserved);days=[];day=start
     while day<end:
-        free=min(capacity.day_budget(day),sum(high-low for low,high,_ in capacity.eligible(day) or [])) if day in capacity.days else 0
-        if free:days.append({'date':day.isoformat(),'free_minutes':free})
+        windows=capacity.eligible(day) or [] if day in capacity.days else []
+        free=min(capacity.day_budget(day),sum(high-low for low,high,_ in windows))
+        if free:days.append({'date':day.isoformat(),'free_minutes':free,'slots':[{'start':to_clock(low),'end':to_clock(high),'kind':kind} for low,high,kind in windows]})
         day+=timedelta(days=1)
     return days
 
 def window_brief(briefs,start,end,minutes):
     """One brief for the window. A window that is not exactly one brief's week gets its briefs merged, with item minutes scaled to the time left for new work."""
     if not briefs:return None
+    briefs=[{**brief,'items':[{**item,'deliverable':deliverable_of(item)} for item in brief['items']]} for brief in briefs]
     if len(briefs)==1 and day_of(briefs[0]['week_start'])==start and (end-start).days==7:return briefs[0]
     merged=copy.deepcopy(briefs[0]);seen={item['id'] for item in merged['items']}
     for extra in briefs[1:]:
@@ -117,7 +122,7 @@ def brief_errors(draft,brief,outline,pending,room):
         label=f'Objective change for {change.week_start}';milestone=milestones.get(change.milestone_key)
         ids=[item.id for item in change.items]
         if len(ids)!=len(set(ids)):errors.append(f'{label} repeats an item id.')
-        for item in change.items:errors.extend(found['message'] for found in item_errors(label,item,plans,gap_of,set(change.gap_ids),set(milestone['gap_ids']) if milestone else None))
+        for item in change.items:errors.extend(found['message'] for found in deliverable_errors(label,item)+item_errors(label,item,plans,gap_of,set(change.gap_ids),set(milestone['gap_ids']) if milestone else None))
     if not items:return errors
     worked={}
     for task in draft.tasks:
@@ -176,13 +181,14 @@ async def plan_week(app,row,account,read_context,*,mode):
         'difficulty':(t.get('self_rating') or {}).get('difficulty'),'confidence':(t.get('self_rating') or {}).get('confidence'),'feel':(t.get('self_rating') or {}).get('feel')}
     briefs=sorted(outline.get('weeks',[]),key=lambda w:w['week_start'])
     routine_minutes=sum(t['estimated_minutes'] for t in routines);catalog=known_skills(outline,source)
+    longest=slot_limit(config,now,reserved,start,end)
     brief=window_brief(window['briefs'],start,end,max(0,target['target_minutes']-routine_minutes))
     last_brief=max([w['week_start'] for w in window['briefs']],default=week.isoformat())
     context=WeekHandoff(week_start=week.isoformat(),start_date=start.isoformat(),end_exclusive=end.isoformat(),time_zone=config.time_zone,goal=source.get('goal'),
         brief=brief,next_briefs=[w for w in briefs if w['week_start']>last_brief][:2],closing_plans=handoff_plans(plans,(brief or {}).get('items',[])),
         milestones=[m for m in outline['milestones'] if m['key'] in scope],gaps=[{k:g.get(k) for k in ('id','name','requirement_ref','status')} for g in outline['gaps']],
         remaining_scope=scope,target_minutes=target['target_minutes'],new_task_minutes=max(0,target['target_minutes']-routine_minutes),
-        carry_limit_minutes=carry_limit(config),session_minutes=config.preferred_session_minutes,availability=availability(config,now,reserved,start,end),
+        carry_limit_minutes=carry_limit(config),session_minutes=longest,min_task_minutes=shortest_session(config),daily_limit_minutes=daily_minutes(config),availability=availability(config,now,reserved,start,end),
         routines=[{'title':t['title'],'minutes':t['estimated_minutes']} for t in routines],diagnostics_needed=diagnostics,
         skills=[skill['name'] for skill in catalog.values()],skill_levels=known_levels(catalog,source),
         progress={'completed':[summary(t) for t in tasks if t['status']=='completed'][-40:],'in_progress':[summary(t) for t in tasks if t['status']=='in_progress'],
@@ -202,7 +208,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         ids={t.key:new_task_id(operation_id,t.key) for t in draft.tasks}
         link_failures,resolved=link_errors(draft,tasks,end,ids)
         errors=(check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)+brief_errors(draft,brief,outline,pending,wanted)
-            +step_errors(draft)+link_failures+repeat_errors(draft,tasks,pending))
+            +step_errors(draft)+(length_errors(draft,longest,shortest_session(config)) if longest else [])+duplicate_errors(draft)+link_failures+repeat_errors(draft,tasks,pending))
         if errors:
             log_rejection(operation_id,attempt,draft,target,errors);continue
         await set_stage(app,row,account['id'],'scheduling')
@@ -215,7 +221,7 @@ async def plan_week(app,row,account,read_context,*,mode):
             fields={**record_fields(t,resolved[t.key]),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
             records.append(task_record(fields,ids[t.key],outline,week,catalog=catalog))
         placed,unplaced=arrange(config,now,existing,start,end,routines,carryover,records)
-        errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit the free study time left this week. Shorten or remove it." for t in unplaced]
+        errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit one free study slot left this week, after the tasks it depends on. Shorten or remove it." for t in unplaced]+schedule_order_errors(placed)
         if not errors:break
         log_rejection(operation_id,attempt,draft,target,errors)
     else:raise Problem('The proposed week did not fit your schedule. Your accepted work is unchanged. '+errors[0],502,'week_validation')
@@ -235,7 +241,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
         'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
-        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v5'}}
+        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v6'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
     if limited_week(latest,outline,week):

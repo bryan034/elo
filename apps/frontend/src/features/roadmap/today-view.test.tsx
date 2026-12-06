@@ -77,8 +77,8 @@ it('shows the day’s progress, study time and blocks beside the list, with no c
  expect(done).toHaveTextContent('1 / 4 tasks');
  expect(within(done).getByRole('progressbar', { name: 'Tasks done today' })).toHaveAttribute('aria-valuenow', '25');
  const study = screen.getByRole('region', { name: 'Study today' });
- expect(study).toHaveTextContent('2h 45m scheduled');
- expect(within(study).getAllByRole('listitem').map(item => item.textContent)).toEqual(['9:00–10:251h 25m', '14:00–15:001h', 'Any time20m']);
+ expect(study).toHaveTextContent('2h 15m left');
+ expect(within(study).getAllByRole('listitem').map(item => item.textContent)).toEqual(['9:00 – 9:5555m', '14:00 – 15:001h', 'Any time20m', '9:55 – 10:2530m']);
  expect(document.getElementById('row-s1')).toHaveTextContent('9:00–9:55');
  expect(screen.queryByText(/A full ring means/)).not.toBeInTheDocument();
  expect(screen.queryByText(/Ticking a task adds/)).not.toBeInTheDocument();
@@ -174,7 +174,7 @@ it('marks a task done from the dialog, then saves confidence out of 10 and how i
  expect(within(dialog).queryByRole('radiogroup', { name: 'How difficult was it?' })).not.toBeInTheDocument();
  fireEvent.click(within(feel).getByRole('radio', { name: 'Too hard' }));
  expect(within(feel).getByRole('radio', { name: 'Too hard' })).toHaveAttribute('aria-checked', 'true');
- fireEvent.click(within(dialog).getByRole('button', { name: 'Save ratings' }));
+ fireEvent.keyDown(dialog, { key: 'Escape' });
  await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { confidence: 7, feel: 'too_hard' } }));
 });
 
@@ -204,7 +204,8 @@ it('changes the date, start and length from the dialog’s top bar', async () =>
  fireEvent.change(custom, { target: { value: 53 } });
  fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
  expect(within(dialog).getByRole('button', { name: 'Time: 18:37–19:30. Change time' })).toBeVisible();
- fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+ expect(within(dialog).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
  await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { date: '2030-01-10', start_time: '18:37', duration_minutes: 53 } }));
 });
 
@@ -224,4 +225,75 @@ it('adds tasks with named resources and optional HTTPS links', async () => {
  await waitFor(() => expect(calls('/planner/sessions/add')[0][2]).toMatchObject({
   session: { materials: [{ name: 'Routing guide', url: 'https://example.com/guide' }, { name: 'Your own editor' }] },
  }));
+});
+
+it('opens a task when its card is clicked anywhere, but not from the tick or Show more', async () => {
+ showDay();
+ const row = (await screen.findByRole('button', { name: 'Write the handler.' })).closest('li')!;
+ fireEvent.click(row.querySelector('.rv-task-meta')!);
+ expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
+ fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+ fireEvent.click(within(row).getByRole('button', { name: 'Mark done: Write the handler.' }));
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('expands and collapses the skills line from Show more without opening the task', async () => {
+ const scroll = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(80);
+ showDay([sessionOf({ skills: [{ name: 'Python' }, { name: 'FastAPI' }] }), day[1]]);
+ const row = (await screen.findByRole('button', { name: 'Write the handler.' })).closest('li')!;
+ const skills = row.querySelector('.rv-skills')!;
+ fireEvent.click(within(row).getByRole('button', { name: 'Show more' }));
+ expect(skills).toHaveClass('open');
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ fireEvent.click(within(row).getByRole('button', { name: 'Show less' }));
+ expect(skills).not.toHaveClass('open');
+ scroll.mockRestore();
+});
+
+it('strikes completed slots to the bottom of the study card, bolds the next one and counts down', async () => {
+ showDay();
+ const study = await screen.findByRole('region', { name: 'Study today' });
+ const rows = within(study).getAllByRole('listitem');
+ expect(rows[0]).toHaveClass('next');
+ expect(rows[1]).not.toHaveClass('next');
+ expect(rows[rows.length - 1]).toHaveClass('done');
+ expect(rows[rows.length - 1]).toHaveTextContent('9:55 – 10:25');
+ expect(study).toHaveTextContent('2h 15m left');
+});
+
+it('saves pending changes without a Save button when the box is closed by clicking outside', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Duration:/ }));
+ fireEvent.click(within(dialog).getByRole('radio', { name: '45' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+ expect(within(dialog).queryByRole('button', { name: /^Save/ })).not.toBeInTheDocument();
+ fireEvent.mouseDown(dialog.parentElement!);
+ await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { duration_minutes: 45 } }));
+ await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+});
+
+it('keeps the box open and saves nothing when the task would run past midnight', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ fireEvent.click(within(dialog).getByRole('button', { name: /^Time:/ }));
+ fireEvent.change(within(dialog).getByLabelText('Hour'), { target: { value: '23' } });
+ fireEvent.change(within(dialog).getByLabelText('Minute'), { target: { value: '30' } });
+ expect(within(dialog).getByRole('alert')).toHaveTextContent('A task must end by midnight');
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+ expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
+ expect(calls('/planner/sessions/save')).toHaveLength(0);
+});
+
+it('toggles the task box between normal and full screen', async () => {
+ showDay();
+ fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
+ const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
+ expect(dialog).not.toHaveClass('tm-full');
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Full screen' }));
+ expect(dialog).toHaveClass('tm-full');
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Exit full screen' }));
+ expect(dialog).not.toHaveClass('tm-full');
 });

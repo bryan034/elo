@@ -10,7 +10,7 @@ import pytest
 from elo_shared.runtime import Problem
 from planner_fixtures import NOW, OWNER, assignment, draft, extra_time_blackouts, settings
 from test_planner_flow import (Clock, Scripted, Sources, H, accepted, accept_week, client_for,
-    generate, long_draft, next_window, plan_week, post, read, request, task, week_draft, RESET_DAY)
+    generate, long_draft, next_window, parts, plan_week, post, read, request, task, week_draft, RESET_DAY)
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
 from app.planning.outlines import validate_outline
@@ -154,7 +154,7 @@ def test_acceptance_rechecks_current_profile_reduced_periods():
 
 def test_week_acceptance_rechecks_current_profile_availability():
     clock=Clock();sources=Sources()
-    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([task('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
+    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([*parts('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
     with client_for(model,sources,clock) as client:
         state=accepted(client);state=next_window(client,clock)
         sources.periods=[{'start_date':'2030-01-14','end_date':'2030-01-20','weekly_hours':0}]
@@ -212,7 +212,7 @@ def test_splitting_preserves_notes_and_requires_the_remainder_before_dependants(
     def next_week(ctx):
         first=next(t for t in ctx['progress']['unfinished'] if t['title']=='First')
         other=next(t for t in ctx['progress']['unfinished'] if t['title']=='Dependent')
-        return week_draft([task('new','Add request validation',270)],carryover=[
+        return week_draft([*parts('new','Add request validation',270)],carryover=[
             {'task_id':first['task_id'],'action':'split','minutes':30,'reason':'Divide the work.'},
             {'task_id':other['task_id'],'action':'defer','reason':'Finish the prerequisite first.'}])
     initial=draft(milestones=long_draft()['milestones'],assignments=[task('first','First',60),task('dep','Dependent',30)])
@@ -250,7 +250,7 @@ def test_split_sessions_obey_the_configured_minimum_as_well_as_maximum():
 
 def test_changed_work_rejects_carry_review_without_rearranging_stale_tasks():
     clock=Clock()
-    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([task('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
+    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([*parts('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
     with client_for(model,clock=clock) as client:
         state=accepted(client);old=state['planner']['active']['editable_tasks'][0]
         state=next_window(client,clock)
@@ -264,8 +264,8 @@ def test_changed_work_rejects_carry_review_without_rearranging_stale_tasks():
 def test_ready_week_revision_is_not_generated_twice():
     clock=Clock()
     initial=week_draft([assignment()])
-    future=lambda ctx:week_draft([task('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])
-    revision=week_draft([task('revised','Write request validation',220)])
+    future=lambda ctx:week_draft([*parts('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])
+    revision=week_draft([*parts('revised','Write request validation',220)])
     model=Scripted([long_draft()],weeks=[initial,future,revision])
     with client_for(model,clock=clock) as client:
         state=accepted(client);state=accept_week(client,next_window(client,clock))
@@ -280,7 +280,7 @@ def test_accepted_future_week_is_marked_for_review_when_its_objective_changes():
     import copy
     clock=Clock()
     change={'week_start':'2030-01-21','objective':'Review validation errors','expected_outcome':'Invalid inputs covered','estimated_minutes':220,'milestone_key':'m1','gap_ids':['python'],'reason':'Adapt to progress.'}
-    next_week=lambda ctx:week_draft([task('new','Add validation',120)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}],objective_changes=[change])
+    next_week=lambda ctx:week_draft([*parts('new','Add validation',120)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}],objective_changes=[change])
     model=Scripted([long_draft()],weeks=[week_draft([assignment()]),next_week])
     with client_for(model,clock=clock) as client:
         state=accepted(client)

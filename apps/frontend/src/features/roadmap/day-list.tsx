@@ -1,13 +1,15 @@
 "use client";
 import { useCallback, useEffect, useState } from 'react';
-import { isDone, listOrder, nextFree, onDay, shortLength, timeRange } from './roadmap-day';
+import { clashWith, isDone, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes } from './roadmap-day';
 import { SkillLine } from './skill-gains';
-import { UnsavedDialog, blankDraft, changedParts, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
+import { UnsavedDialog, blankDraft, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
+import type { TaskCheckGrade, TaskCheckQuestions } from '@/lib/api/roadmap';
 import type { BacklogPlan, FreeTimes, NewSession, PlanMilestone, PlanReview, PlannedRoadmap, Session, SessionChanges } from './types';
 
 export type RoadmapActions = {
  setDone: (session: Session, done: boolean) => Promise<boolean>;
  saveSession: (id: string, changes: SessionChanges, allowOverlap: boolean) => Promise<boolean>;
+ removeTask: (taskId: Session['task_id']) => Promise<boolean>;
  addSession: (session: NewSession, allowOverlap: boolean) => Promise<boolean>;
  move: (moves: { session_id: string; date: string; start_time: string }[]) => Promise<boolean>;
  skip: (id: string) => Promise<boolean>;
@@ -16,6 +18,8 @@ export type RoadmapActions = {
  backlogPlan: (sessionIds?: string[]) => Promise<BacklogPlan | null>;
  recordOutcome: (milestone: PlanMilestone, demonstrated: boolean, note: string) => void;
  reachCheckpoint: (milestone: PlanMilestone, key: string, reached: boolean) => void;
+ checkQuestions: (session: Session, avoid: string[]) => Promise<TaskCheckQuestions>;
+ gradeCheck: (session: Session, answers: { question: string; answer: string }[]) => Promise<TaskCheckGrade>;
 };
 export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress' | 'backlog' | 'overview';
 export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; actions: RoadmapActions; go: (view: ViewName, date?: string) => void };
@@ -41,7 +45,13 @@ export function useTaskEditor(context: ViewContext) {
  const session = editing ? sessions.find(item => item.id === editing.id) : undefined;
  const dirty = !!editing && isDirty(editing.draft, editing.base);
  useEffect(() => { if (editing && !session) setEditing(null); }, [editing, session]);
- const leave = (next: () => void) => { if (dirty) setPending(() => next); else next(); };
+ const leave = (next: () => void) => {
+  if (!dirty || !editing || !session) { next(); return; }
+  const { draft } = editing;
+  if (draft.time && toMinutes(draft.time) + draft.minutes > 1440) return;
+  const clash = clashWith(onDay(sessions, draft.date).filter(item => item.id !== session.id), draft.time, draft.minutes);
+  void save(!!clash, next);
+ };
  const close = () => { setEditing(null); setProblem(''); };
  const open = (id: string) => {
   if (editing?.id === id) return;
@@ -58,8 +68,7 @@ export function useTaskEditor(context: ViewContext) {
   setBusy(true); setProblem('');
   const saved = Object.keys(changes).length ? await actions.saveSession(session.id, changes, allowOverlap) : true;
   setBusy(false);
-  if (!saved) { setPending(null); setProblem('This wasn’t saved. Your changes are still here, so you can try again.'); return false; }
-  setPending(null);
+  if (!saved) { setProblem('This wasn’t saved. Your changes are still here, so you can try again.'); return false; }
   if (then) { close(); then(); } else setEditing(current => current && { ...current, base: current.draft });
   return true;
  }
@@ -72,9 +81,7 @@ export function useTaskEditor(context: ViewContext) {
  }
  const addingDirty = !!adding && isDirty(adding.draft, adding.base);
  const leaveNew = (next: () => void) => { if (addingDirty) setPending(() => next); else next(); };
- const dialog = pending && editing && <UnsavedDialog text={`You changed ${changedParts(editing.draft, editing.base)} for “${editing.base.title}”. These changes haven’t been saved.`} canSave={!!editing.draft.title.trim() && !busy}
-  save={() => { const next = pending; void save(true, next); }} discard={() => { const next = pending; setPending(null); close(); next(); }} keep={() => setPending(null)} />
-  || pending && adding && <UnsavedDialog title="Discard this task?" text="You’ve started a new task. It hasn’t been added yet." canSave={false}
+ const dialog = pending && adding && <UnsavedDialog title="Discard this task?" text="You’ve started a new task. It hasn’t been added yet." canSave={false}
   discard={() => { const next = pending; setPending(null); setAdding(null); setProblem(''); next(); }} keep={() => setPending(null)} />;
  return { editing, session, adding, busy, problem, open, close, leave, leaveNew, startNew, save, add, dialog,
   change: (patch: Partial<TaskDraft>) => setEditing(current => current && { ...current, draft: { ...current.draft, ...patch } }),
@@ -94,10 +101,10 @@ export function TaskList({ items, context, editor, nextId = null, currentId = nu
  return <ul className="rv-list">
   {shown.map(session => {
    const done = isDone(session); const now = session.id === currentId && !done; const next = session.id === nextId && !done && !now;
-   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}${next ? ' next' : ''}`}>
-    {readOnly ? <span className="rv-ck static" aria-hidden="true" /> : <button type="button" className="rv-ck" aria-pressed={done} aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${session.title}`} disabled={frozen} onClick={() => tick(session, !done)}>{done && <Tick />}</button>}
+   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}${next ? ' next' : ''}${editor ? ' open' : ''}`} onClick={editor ? () => editor.open(session.id) : undefined}>
+    {readOnly ? <span className="rv-ck static" aria-hidden="true" /> : <button type="button" className="rv-ck" aria-pressed={done} aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${session.title}`} disabled={frozen} onClick={event => { event.stopPropagation(); tick(session, !done); }}>{done && <Tick />}</button>}
     <div className="rv-task-body">
-     {editor ? <button type="button" className="rv-ttl" aria-haspopup="dialog" onClick={() => editor.open(session.id)}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
+     {editor ? <button type="button" className="rv-ttl" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); editor.open(session.id); }}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
      <div className="rv-task-meta"><span className="rv-task-time">{timeRange(session)}</span><span className="rv-tag">{shortLength(session.duration_minutes)}</span>
       {session.label && <span className="rv-tag">{session.label}</span>}
       {session.kind === 'diagnostic' && <span className="rv-tag quiet">Diagnostic</span>}

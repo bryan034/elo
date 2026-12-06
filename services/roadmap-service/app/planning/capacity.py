@@ -288,7 +288,7 @@ class Placer:
     def __init__(self,config,now,reserved,start,end):
         self.config=config;self.start=start;self.end=end
         self.capacity=Capacity(config,now,reserved)
-        self.busy={};self.day_used={};self.week_used={};self.share=None;self.blocks_only=False
+        self.busy={};self.day_used={};self.week_used={};self.share=None;self.blocks_only=False;self.after=None
         for slot in reserved:
             day=date.fromisoformat(str(slot['date']))
             if slot.get('start_time') is not None:
@@ -317,10 +317,13 @@ class Placer:
         return True
     def slot(self,day,minutes,kind):
         if not self.start<=day<self.end or day not in self.capacity.days or day<self.earliest[0]:return None
+        if self.after and day<self.after[0]:return None
         if not self.allowed(day,minutes):return None
+        floor=self.earliest[1] if day==self.earliest[0] else 0
+        if self.after and day==self.after[0]:floor=max(floor,self.after[1])
         for low,high,found in self.capacity.eligible(day) or []:
             if found!=kind:continue
-            begin=-(-max(low,self.earliest[1] if day==self.earliest[0] else 0)//STEP)*STEP
+            begin=-(-max(low,floor)//STEP)*STEP
             while begin+minutes<=high:
                 if self.clear(day,begin,minutes):return begin
                 conflicts=[high+session_break(high-low,self.config) for low,high in self.busy.get(day,[])
@@ -379,6 +382,20 @@ class Placer:
                 if schedule:return schedule
             return None
         finally:self.share,self.blocks_only=saved
+    def place_whole(self,minutes,after=None,compact=False):
+        """Place a task as one session that starts at or after `after` (a date and a minute of the day); None when no single window holds it. Linked work, `compact`, takes the earliest time instead of an even daily share, so a chain of tasks keeps room to follow."""
+        saved=(self.share,self.blocks_only,self.after)
+        if minutes<shortest_session(self.config) or minutes>self.config.preferred_session_minutes:return None
+        self.after=after
+        try:
+            for share,blocks_only in dict.fromkeys(((None,saved[1]),(None,False)) if compact else ((saved[0],saved[1]),(None,saved[1]),(None,False))):
+                self.share,self.blocks_only=share,blocks_only
+                found=self.find(minutes)
+                if found:
+                    self.take(*found,minutes)
+                    return [{'date':found[0].isoformat(),'start_time':to_clock(found[1]),'duration_minutes':minutes}]
+            return None
+        finally:self.share,self.blocks_only,self.after=saved
     def place(self,minutes,only=None,fragment=True):
         """Place all of a task, splitting further when shorter windows require it and `fragment` allows."""
         minimum=shortest_session(self.config)

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { blackoutOn, blockedOutDay } from './roadmap-day';
+import { blackoutOn, blockedOutDay, spacedSpanText } from './roadmap-day';
 import { config } from '../../../tests/fixtures/roadmap-workspace';
 import type { BlackoutRule } from './types';
 
@@ -19,4 +19,8 @@ it('repeats blackouts the way the roadmap service does', () => {
 it('treats only whole-day blackouts as blocked-out days', () => {
  expect(blockedOutDay(config(), '2030-01-12')).toBe(true);
  expect(blockedOutDay(config({ blackouts: [rule({ start_date: '2030-01-12', start_time: '18:00', end_time: '20:00' })] }), '2030-01-12')).toBe(false);
+});
+
+it('puts spaces around the dash in a spaced time range', () => {
+ expect(spacedSpanText(17 * 60, 18 * 60 + 15)).toBe('17:00 – 18:15');
 });

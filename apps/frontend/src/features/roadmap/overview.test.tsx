@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Overview } from './overview';
 import { RoadmapPlanner } from './roadmap-planner';
@@ -49,7 +49,7 @@ it('opens the Overview the first time a plan is seen after its first week is pla
  const first = show();
  expect(await screen.findByRole('heading', { name: /Where you are likely to be on/ })).toBeVisible();
  expect(tab('Overview')).toHaveAttribute('aria-current', 'page');
- expect(window.localStorage.length).toBe(1);
+ await waitFor(() => expect(window.localStorage.length).toBe(1));
  first.unmount();
  window.history.replaceState({}, '', '/roadmap');
  show();

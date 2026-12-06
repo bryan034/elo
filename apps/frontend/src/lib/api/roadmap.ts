@@ -1,6 +1,11 @@
 import { browserRequest } from './browser-request';
 import { promptUpgrade } from './premium';
 const base = '/api/v1';
+const TASK_CHECK_PATH = '/planner/tasks/check/';
+export type TaskCheckQuestions = { task_id: string; questions: string[] };
+export type TaskCheckVerdict = 'correct' | 'partial' | 'incorrect';
+export type TaskCheckReview = { question: string; answer: string; verdict: TaskCheckVerdict; score: number; right: string | null; missing: string | null; explanation: string };
+export type TaskCheckGrade = { task_id: string; score: number; understanding: 'strong' | 'partial' | 'needs_review'; summary: string; reviews: TaskCheckReview[] };
 export class RoadmapError extends Error { constructor(message: string, public status: number, public code: string) { super(message); } }
 export async function roadmapApi<T>(path: string, token: string, body?: unknown, signal?: AbortSignal, init?: RequestInit): Promise<T> {
  const workspaceRead=body===undefined && path.split('?')[0]==='/workspace';
@@ -20,7 +25,7 @@ export async function roadmapApi<T>(path: string, token: string, body?: unknown,
   promptUpgrade(error, path === '/planner/outlines/generate' ? 'roadmap_outline' : 'roadmap');
   throw error;
  }
- if (path !== '/planner/runway' && path !== '/learning' && path !== '/planner/evidence-proposals' && (!Number.isInteger(value.version) || (!['/messages','/progress','/planner/generate','/planner/outlines/generate','/planner/weeks/generate','/planner/months/generate','/planner/roll-forward','/dashboard-source','/planner/sessions/free-times','/planner/sessions/backlog-plan'].includes(path) && (!Array.isArray(value.messages) || typeof value.context?.ready !== 'boolean')))) throw new RoadmapError('The saved workspace could not be confirmed. Reload to recover it.', 502, 'invalid_response');
+ if (path !== '/planner/runway' && path !== '/learning' && path !== '/planner/evidence-proposals' && !path.startsWith(TASK_CHECK_PATH) && (!Number.isInteger(value.version) || (!['/messages','/progress','/planner/generate','/planner/outlines/generate','/planner/weeks/generate','/planner/months/generate','/planner/roll-forward','/dashboard-source','/planner/sessions/free-times','/planner/sessions/backlog-plan'].includes(path) && (!Array.isArray(value.messages) || typeof value.context?.ready !== 'boolean')))) throw new RoadmapError('The saved workspace could not be confirmed. Reload to recover it.', 502, 'invalid_response');
  return value as T;
  } catch(error) {
   if(timedOut) throw new RoadmapError('Loading your roadmap took too long. Retry loading; your saved work is unchanged.',504,'workspace_timeout');

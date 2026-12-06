@@ -93,7 +93,7 @@ def staged(context):
     for number,row in enumerate(context['weekly_capacity']):
         plan_step,tasks=('s1',['t1']) if number==0 else ('s2',['t2','t3'] if number==1 else [])
         items=[{'id':'w'+str(number),'title':'Work on '+plan_step,'plan_ref':'job:python','step_id':plan_step,'task_ids':tasks,'minutes':row['usable_minutes'],
-            'done_when':'Shown working.'}] if row['usable_minutes'] else []
+            'done_when':'Shown working.','deliverable':'Finish '+str(len(tasks) or 1)+' tested API tasks','quantity':len(tasks) or 1,'unit':'tasks'}] if row['usable_minutes'] else []
         weeks.append({'week_start':row['week_start'],'objective':'Advance the API','expected_outcome':'A passing test.','estimated_minutes':row['usable_minutes'],
             'milestone_key':'m1','gap_ids':['python'],'items':items,'planner_notes':'Finish step '+plan_step+' first.' if items else None})
     value=long_draft();value['weeks']=weeks

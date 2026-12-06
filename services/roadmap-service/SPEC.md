@@ -50,8 +50,13 @@ the id is a slug of the plan ref, the status is `unknown` with a diagnostic when
 baseline level and `confirmed_gap` otherwise. The model writes milestones, the deadline outcome,
 beyond-deadline work, requested routines and one brief per capacity week: an objective, expected
 outcome, milestone, gaps, `planner_notes` and `items`, each part of one closing-plan step with its
-task ids, minutes and done-when check. Validation adds to the milestone and week checks: items
-total each week's usable minutes within 10% (checked when the outline is written), every
+task ids, minutes, done-when check and a `deliverable`: a short imperative naming a concrete,
+countable result tied to the goal (for example "Solve 12 LeetCode easy array problems"), with
+optional `quantity` and `unit` that the text must state. Deliverables are sized to the week's
+usable hours. Outlines saved before deliverables carry none and read as the item title.
+Validation adds to the milestone and week checks: each item has a non-vague deliverable (checked
+when the outline is written), items total at most each week's usable minutes and at least 90% of
+them (checked when the outline is written), every
 reference resolves, every plan task is in an item or the plan's gap is beyond the deadline or
 excluded, each plan starts its steps in order, and each item's gap is in its week's and
 milestone's gaps. Outlines saved before closing plans keep their own gaps and are checked
@@ -66,8 +71,10 @@ save a preview and a failure leaves any existing preview unchanged.
 
 The week agent (`app/planning/week_agent.py`) plans every week: the queued first week, the next
 week and revisions. Its handoff holds the week's brief, the next two briefs, only the closing-plan
-steps the brief names, the week's capacity, availability and session length, last week's results,
-skill levels, the goal and learning notes. Each task returns the `brief_item_id` it carries out;
+steps the brief names, the week's capacity, the user's daily limit, each date's free minutes and
+study slots, session length, last week's results,
+skill levels, the goal and learning notes. Brief items arrive with their deliverables, which the
+tasks cover between them. Each task returns the `brief_item_id` it carries out;
 the service copies the item's plan ref and step and the derived gap onto the saved task. Every
 brief item needs a task unless its work is carried over or moved to a later brief in
 `objective_changes`, and an item's tasks come within 25% of its share of the time left for new
@@ -100,7 +107,7 @@ The model writes actionable titles under 12 whitespace-separated words (at most 
 
 Each generated task also has a required `label` naming what it is for (a project, problem set, course or topic; every step of one project shares the label) and up to eight `materials`: named resources such as LeetCode problems by number and title, book chapters or documentation sections, never URLs. A project named in the learning notes, topics, goal or objective is broken into ordered step tasks. Week validation rejects a task that mentions LeetCode without a problem number. Label and materials are stored on editable tasks and returned in previews, task reads and session views; older and user-created tasks have a null label and no materials.
 
-A week's new tasks must come within one short session or 10% of the week's target minutes, whichever is larger, after routines and carried work, or less after `too_much` workload feedback. Milestone estimates guide the content but do not cap a week: when a milestone's estimate runs out, the model adds work that deepens the same goal instead of leaving hours unused. The outline plans every week with usable time as a full study week, with no rest or contingency weeks. The backend
+Every new task is placed in a single study slot, so its `duration_minutes` is at least the shortest session and at most the longest free window of the week within the session length; the model splits larger work into tasks titled `Name (Part n of N)`, each later part listing the previous part as a prerequisite, and the same title never appears twice in a week. A task's step minutes add up to its duration, within five minutes or 10%. The placer puts prerequisites in earlier slots than the tasks that need them, even on the same day, and never outside the available study windows. A week's new tasks must come within one short session or 10% of the week's target minutes, whichever is larger, after routines and carried work, or less after `too_much` workload feedback. Milestone estimates guide the content but do not cap a week: when a milestone's estimate runs out, the model adds work that deepens the same goal instead of leaving hours unused. The outline plans every week with usable time as a full study week, with no rest or contingency weeks. The backend
 places sessions within study blocks first and uses extra time (09:00–23:00, always available, never inside a blackout) only when the blocks cannot hold the window's target. When the blocks can hold the work it is spread evenly over the block days; otherwise the blocks are filled first and extra time goes to the quietest days, so work is not packed into the first days of the window,
 respecting blackouts, timezone/DST, existing work, session limits, proportional breaks,
 the daily hours, rest days, lead time and Profile reduced availability. The daily hours are

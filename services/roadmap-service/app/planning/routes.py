@@ -9,6 +9,7 @@ from app.planning.outlines import register_outline_routes
 from app.planning.session_refresh import register_session_refresh
 from app.planning.session_routes import register_session_routes
 from app.planning.state import completed_sessions, learning_view, planner_state, with_periods
+from app.planning.task_check import register_task_check
 from app.planning.task_routes import register_task_routes
 from app.planning.tasks import change_status, ensure_tasks, project_assignments, slot_id
 from app.planning.weeks import register_week_routes, week_allowance
@@ -38,6 +39,7 @@ def evidence_proposals(row):
 def register_planner(app,context,mutate,worker,evaluate):
     prefix='/api/v1/roadmaps/planner'
     register_task_routes(app,context,mutate,worker)
+    register_task_check(app)
     register_session_routes(app,mutate)
     register_session_refresh(app,context,mutate)
     register_outline_routes(app,context,mutate,worker,evaluate)
