@@ -1,11 +1,15 @@
-"""Pip's "Check yourself" quiz: three task-specific questions, then reviewed answers with a grade. Nothing is saved."""
+"""Pip's "Check yourself" quiz: three task-specific questions, then reviewed answers with a grade."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+import anyio
 import pytest
 from pydantic import ValidationError
 from elo_shared.runtime import Problem
 from app.schemas.checks import CheckGradeDraft, CheckQuestionsDraft
 from planner_fixtures import draft
 from test_editable_tasks import by_title, definition, save
-from test_planner_flow import H, PREFIX, Scripted, Sources, accepted, client_for, read
+from test_planner_flow import H, PREFIX, Clock, Scripted, Sources, accepted, client_for, read
 
 QUESTIONS = ['What does the recording show?', 'Why explain the project aloud?', 'How would you check the recording is clear?']
 
@@ -59,7 +63,7 @@ def test_questions_are_about_the_task_vary_and_save_nothing():
         state, task = quiz_task(client)
         first = ask(client, task_id=task['id'])
         assert first.status_code == 200, first.text
-        assert first.json() == {'task_id': task['id'], 'questions': QUESTIONS}
+        assert first.json() == {'task_id': task['id'], 'questions': QUESTIONS, 'allowance': None}
         context = model.contexts[-1]
         assert context['task']['title'] == task['title'] and context['task']['completion_outcome'] == task['completion_outcome']
         assert len(context['angles']) == 3 and context['avoid'] == []
@@ -147,3 +151,75 @@ def test_quiz_is_owner_scoped_and_needs_a_task():
 def test_quiz_needs_a_session():
     with client_for(Quiz()) as client:
         assert client.post(PREFIX + '/tasks/check/questions', json={'task_id': 'x'}).status_code == 401
+
+def test_free_quizzes_reset_at_singapore_midnight_and_grading_stays_available():
+    sources = Sources()
+    clock = Clock()
+    model = Quiz(*([{'questions': QUESTIONS}] * 3), GRADE, {'questions': QUESTIONS})
+    with client_for(model, sources, clock) as client:
+        _, task = quiz_task(client)
+        sources.account_type = 'free'
+        clock.now = datetime(2030, 12, 31, 15, 59, 59, tzinfo=timezone.utc)
+        for used in range(1, 4):
+            response = ask(client, task_id=task['id'], avoid=QUESTIONS if used > 1 else [])
+            assert response.status_code == 200, response.text
+            assert response.json()['allowance'] == {
+                'monthly_limit': 3, 'used': used, 'resets_at': '2030-12-31T16:00:00+00:00',
+            }
+        blocked = ask(client, task_id=task['id'])
+        assert blocked.status_code == 429
+        assert blocked.json()['code'] == 'quiz_monthly_allowance'
+        assert grade(client, task_id=task['id'], answers=answers()).status_code == 200
+        clock.now = datetime(2030, 12, 31, 16, tzinfo=timezone.utc)
+        assert ask(client, task_id=task['id']).json()['allowance'] == {
+            'monthly_limit': 3, 'used': 1, 'resets_at': '2031-01-31T16:00:00+00:00',
+        }
+
+
+def test_premium_quizzes_remain_unlimited_without_changing_version():
+    with client_for(Quiz(*([{'questions': QUESTIONS}] * 4))) as client:
+        state, task = quiz_task(client)
+        for _ in range(4):
+            response = ask(client, task_id=task['id'])
+            assert response.status_code == 200
+            assert response.json()['allowance'] is None
+        assert read(client)['version'] == state['version']
+
+
+def test_failed_model_output_leaves_free_quiz_allowance_intact():
+    sources = Sources()
+    duplicate = [QUESTIONS[0], QUESTIONS[0], QUESTIONS[2]]
+    model = Quiz({'questions': []}, {'questions': duplicate}, {'questions': QUESTIONS})
+    with client_for(model, sources) as client:
+        state, task = quiz_task(client)
+        sources.account_type = 'free'
+        for _ in range(2):
+            assert ask(client, task_id=task['id']).status_code == 502
+        assert read(client)['version'] == state['version']
+        assert ask(client, task_id=task['id']).json()['allowance']['used'] == 1
+
+
+def test_concurrent_free_quizzes_can_only_claim_three_slots():
+    class ConcurrentQuiz(Quiz):
+        async def generate(self, schema, instructions, context):
+            reply = await super().generate(schema, instructions, context)
+            if schema is CheckQuestionsDraft:
+                if len(self.replies) == 3:
+                    self.ready = anyio.Event()
+                if not self.replies:
+                    self.ready.set()
+                with anyio.fail_after(5):
+                    await self.ready.wait()
+            return reply
+
+    sources = Sources()
+    model = ConcurrentQuiz(*([{'questions': QUESTIONS}] * 4))
+    with client_for(model, sources) as client:
+        _, task = quiz_task(client)
+        sources.account_type = 'free'
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            pending = [pool.submit(ask, client, task_id=task['id']) for _ in range(4)]
+            responses = [future.result() for future in pending]
+        assert sorted(response.status_code for response in responses) == [200, 200, 200, 429]
+        assert sorted(response.json()['allowance']['used'] for response in responses if response.is_success) == [1, 2, 3]
+        assert next(response for response in responses if response.status_code == 429).json()['code'] == 'quiz_monthly_allowance'

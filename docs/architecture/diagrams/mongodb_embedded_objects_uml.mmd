@@ -1072,6 +1072,7 @@ class RoadmapPlannerState {
     +String first_outline_operation? [free-plan outline limit]
     +String first_outline_month? [Singapore calendar month]
     +String extra_week_month? [Singapore calendar month]
+    +QuizUsage quiz_usage?
     +Object week_candidate?
     +Object[] week_blocks
     +Object[] week_history
@@ -1086,4 +1087,9 @@ class FirstWeek {
 }
 roadmap_workspaces *-- RoadmapPlannerState
 RoadmapPlannerState *-- FirstWeek : first_week
+class QuizUsage {
+    +String month [Singapore calendar month]
+    +Integer used
+}
+RoadmapPlannerState *-- QuizUsage : quiz_usage
 note for RoadmapPlannerState "Stored under workspaces.planner. Contains plan configuration, previews, active plan, first-week operation state and accepted outline/week history; messages, pending operation and mutation receipts remain workspace-root fields."

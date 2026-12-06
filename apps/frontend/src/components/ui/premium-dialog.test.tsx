@@ -84,3 +84,12 @@ it('opens from My profile without a locked feature or a highlighted row',()=>{
  expect(dialog).not.toHaveTextContent('is Premium');
  expect(dialog.querySelectorAll('li.hit')).toHaveLength(0);
 });
+
+it('highlights the quiz allowance and unlimited Premium quizzes',()=>{
+ render(<PremiumDialog/>);
+ act(()=>openPremium('quiz'));
+ const free=within(screen.getByRole('region',{name:'Free'}));
+ const premium=within(screen.getByRole('region',{name:'Premium'}));
+ expect(free.getByText('3 quizzes a month').closest('li')).toHaveClass('hit');
+ expect(premium.getByText('Unlimited Check yourself quizzes').closest('li')).toHaveClass('hit');
+});

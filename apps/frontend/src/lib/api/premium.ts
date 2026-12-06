@@ -1,4 +1,4 @@
-export type PremiumFeature = 'career' | 'cv' | 'roadmap' | 'roadmap_outline' | 'plan';
+export type PremiumFeature = 'career' | 'cv' | 'roadmap' | 'roadmap_outline' | 'quiz' | 'plan';
 export const PREMIUM_REQUIRED_EVENT = 'elo:premium-required';
 export const PREMIUM_REQUIRED = 'premium_required';
 export type MonthlyAllowance = { monthly_limit: number; used: number; resets_at: string };

@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatThinking } from '@/components/ui/side-chat';
-import type { TaskCheckGrade, TaskCheckVerdict } from '@/lib/api/roadmap';
+import { openPremium } from '@/lib/api/premium';
+import { RoadmapError, type TaskCheckQuestions, type TaskCheckGrade, type TaskCheckVerdict } from '@/lib/api/roadmap';
 import { friendlyError } from '@/lib/errors';
 import type { RoadmapActions } from './day-list';
 import type { Session } from './types';
@@ -12,6 +13,8 @@ const AVOID_LIMIT = 12;
 const VERDICTS: Record<TaskCheckVerdict, [string, string]> = { correct: ['Correct', 'sk'], partial: ['Partly right', 'am'], incorrect: ['Not quite', 'tm-miss'] };
 const UNDERSTANDING: Record<TaskCheckGrade['understanding'], string> = { strong: 'Strong', partial: 'Partial', needs_review: 'Needs review' };
 
+type QuizProblem = { kind: 'retry'; message: string } | { kind: 'allowance' };
+
 type Step = 'asking' | 'answering' | 'grading' | 'graded';
 
 export function TaskQuiz({ session, actions, onClose }: { session: Session; actions: RoadmapActions; onClose: () => void }) {
@@ -20,32 +23,40 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
  const [answers, setAnswers] = useState<string[]>([]);
  const [text, setText] = useState('');
  const [grade, setGrade] = useState<TaskCheckGrade | null>(null);
- const [problem, setProblem] = useState('');
+ const [allowance, setAllowance] = useState<TaskCheckQuestions['allowance']>(null);
+ const [problem, setProblem] = useState<QuizProblem | null>(null);
  const asked = useRef<string[]>([]);
  const input = useRef<HTMLTextAreaElement>(null);
  const request = useRef(0);
 
  async function ask() {
   const id = ++request.current;
-  setStep('asking'); setProblem(''); setGrade(null); setAnswers([]); setQuestions([]); setText('');
+  setStep('asking'); setProblem(null); setGrade(null); setAnswers([]); setQuestions([]); setAllowance(null); setText('');
   try {
    const result = await actions.checkQuestions(session, asked.current.slice(-AVOID_LIMIT));
    if (id !== request.current) return;
    asked.current = [...asked.current, ...result.questions];
-   setQuestions(result.questions); setStep('answering');
+   setAllowance(result.allowance); setQuestions(result.questions); setStep('answering');
   } catch (cause) {
-   if (id === request.current) setProblem(friendlyError(cause, 'Pip couldn’t write your questions. Try again.') ?? '');
+   if (id !== request.current) return;
+   if (cause instanceof RoadmapError && cause.status === 429 && cause.code === 'quiz_monthly_allowance') {
+    setProblem({ kind: 'allowance' });
+    return;
+   }
+   const message = friendlyError(cause, 'Pip couldn’t write your questions. Try again.');
+   if (message) setProblem({ kind: 'retry', message });
   }
  }
  async function review(all: string[]) {
   const id = ++request.current;
-  setStep('grading'); setProblem('');
+  setStep('grading'); setProblem(null);
   try {
    const result = await actions.gradeCheck(session, questions.map((question, index) => ({ question, answer: all[index] })));
    if (id !== request.current) return;
    setGrade(result); setStep('graded');
   } catch (cause) {
-   if (id === request.current) setProblem(friendlyError(cause, 'Pip couldn’t review your answers. Try again.') ?? '');
+   const message = friendlyError(cause, 'Pip couldn’t review your answers. Try again.');
+   if (id === request.current && message) setProblem({ kind: 'retry', message });
   }
  }
  function answer() {
@@ -56,7 +67,11 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
   if (next.length === QUIZ_LENGTH) void review(next);
  }
 
- useEffect(() => { void ask(); return () => { request.current++; }; }, []);
+ useEffect(() => {
+  const id = request.current;
+  queueMicrotask(() => { if (id === request.current) void ask(); });
+  return () => { request.current++; };
+ }, []);
  useEffect(() => { if (step === 'answering') input.current?.focus(); }, [step, answers.length]);
 
  const shown = questions.slice(0, Math.min(answers.length + 1, QUIZ_LENGTH));
@@ -66,12 +81,17 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
    <SideChatHeader context="Check yourself" note={session.title} onClose={onClose} closeLabel="Close check yourself" />
    <div className="adviser-messages" role="log" aria-label="Check yourself with Pip" aria-live="polite">
     <SideChatMessage from="pip">Let’s check what you took from <strong>{session.title}</strong>. I’ll ask three questions, one at a time. Answer from memory, then I’ll review your answers.</SideChatMessage>
+    {allowance && <p className="tm-quiz-count">{allowance.monthly_limit - allowance.used} of {allowance.monthly_limit} free quizzes left this month</p>}
     {shown.map((question, index) => <div key={`${asked.current.length}-${index}`} className="tm-quiz-turn">
      <SideChatMessage from="pip"><span className="tm-quiz-count">Question {index + 1} of {QUIZ_LENGTH}</span>{'\n'}{question}</SideChatMessage>
      {answers[index] !== undefined && <SideChatMessage from="you">{answers[index]}</SideChatMessage>}
     </div>)}
     {waiting && <SideChatThinking />}
-    {problem && <div className="roadmap-notice" role="alert"><p>{problem}</p>
+    {problem?.kind === 'allowance' && <div className="roadmap-notice" role="alert">
+     <p>You’ve used your 3 free quizzes. You’ll get 3 more at the start of next month, Singapore time.</p>
+     <button type="button" className="btn" onClick={() => openPremium('quiz')}>See Premium</button>
+    </div>}
+    {problem?.kind === 'retry' && <div className="roadmap-notice" role="alert"><p>{problem.message}</p>
      <button type="button" className="btn" onClick={() => void (step === 'grading' ? review(answers) : ask())}>Try again</button></div>}
     {grade && <SideChatMessage from="pip" className="tm-quiz-result"><Review grade={grade} /></SideChatMessage>}
     {step === 'graded' && <div className="tm-quiz-again"><button type="button" className="rv-btn sm pri" onClick={() => void ask()}>Try new questions</button></div>}

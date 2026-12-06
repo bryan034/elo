@@ -1483,7 +1483,7 @@
     "/api/v1/roadmaps/planner/tasks/check/questions": {
       "post": {
         "summary": "Questions",
-        "description": "Three new questions on the task, different from avoid. Nothing is saved.",
+        "description": "Generate three new questions and count a successful quiz for Free accounts.",
         "operationId": "questions_api_v1_roadmaps_planner_tasks_check_questions_post",
         "requestBody": {
           "content": {
@@ -1567,7 +1567,7 @@
             }
           },
           "429": {
-            "description": "Too Many Requests",
+            "description": "The Free calendar-month quiz allowance is exhausted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5576,13 +5576,24 @@
           "task_id": {
             "type": "string",
             "title": "Task Id"
+          },
+          "allowance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuizAllowance"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "questions",
-          "task_id"
+          "task_id",
+          "allowance"
         ],
         "title": "CheckQuestions"
       },
@@ -10619,6 +10630,30 @@
           "status"
         ],
         "title": "ProgressTask"
+      },
+      "QuizAllowance": {
+        "properties": {
+          "monthly_limit": {
+            "type": "integer",
+            "title": "Monthly Limit"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "resets_at": {
+            "type": "string",
+            "title": "Resets At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "monthly_limit",
+          "used",
+          "resets_at"
+        ],
+        "title": "QuizAllowance"
       },
       "ReadinessReason": {
         "properties": {

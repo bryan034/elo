@@ -17,8 +17,14 @@ class CheckQuestionsRequest(Contract):
 class CheckQuestionsDraft(Contract):
     questions:list[CheckQuestion]=Field(min_length=QUIZ_LENGTH,max_length=QUIZ_LENGTH)
 
+class QuizAllowance(Contract):
+    monthly_limit:int
+    used:int
+    resets_at:str
+
 class CheckQuestions(CheckQuestionsDraft):
     task_id:str
+    allowance:QuizAllowance|None
 
 class CheckAnswer(Contract):
     question:CheckQuestion

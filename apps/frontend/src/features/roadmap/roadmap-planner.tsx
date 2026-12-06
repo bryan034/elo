@@ -265,7 +265,11 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   backlogPlan: sessionIds => roadmapApi<BacklogPlan>('/planner/sessions/backlog-plan', token, sessionIds ? { session_ids: sessionIds } : {}).catch(() => null),
   recordOutcome: (milestone, demonstrated, note) => void change('/planner/milestones/outcome', { milestone_id: milestone.id, demonstrated, note: note || null }),
   reachCheckpoint: (milestone, key, reached) => void change('/planner/milestones/checkpoint', { milestone_id: milestone.id, checkpoint_key: key, reached }),
-  checkQuestions: (session, avoid) => roadmapApi<TaskCheckQuestions>('/planner/tasks/check/questions', token, { task_id: session.task_id, avoid }),
+  checkQuestions: async (session, avoid) => {
+   const quiz = await roadmapApi<TaskCheckQuestions>('/planner/tasks/check/questions', token, { task_id: session.task_id, avoid });
+   if (quiz.allowance && mounted.current) await load();
+   return quiz;
+  },
   gradeCheck: (session, answers) => roadmapApi<TaskCheckGrade>('/planner/tasks/check/grade', token, { task_id: session.task_id, answers }),
  };
 

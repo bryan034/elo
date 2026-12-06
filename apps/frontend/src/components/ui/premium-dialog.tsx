@@ -11,6 +11,7 @@ const TRIGGER: Record<PremiumFeature, string> = {
  cv: 'Re-uploading a CV is Premium',
  roadmap: 'Changing your roadmap is Premium',
  roadmap_outline: 'Generating another roadmap is Premium',
+ quiz: 'You’ve used this month’s free quizzes',
  plan: 'elo Premium',
 };
 
@@ -19,11 +20,12 @@ const ROWS: { feature: PremiumFeature; area: string; free: string; premium: stri
  { feature: 'cv', area: 'Skills Profile', free: '1 CV upload a month', premium: '3 CVs, re-upload anytime' },
  { feature: 'roadmap', area: 'Roadmap', free: '+1 week a month', premium: 'Plan every week now' },
  { feature: 'roadmap_outline', area: 'Generate', free: '1 roadmap', premium: 'Regenerate anytime' },
+ { feature: 'quiz', area: 'Check yourself', free: '3 quizzes a month', premium: 'Unlimited Check yourself quizzes' },
 ];
 
 function feature(value: unknown): PremiumFeature | null {
  const detail = value && typeof value === 'object' && 'feature' in value ? value.feature : null;
- return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' || detail === 'plan' ? detail : null;
+ return detail === 'career' || detail === 'cv' || detail === 'roadmap' || detail === 'roadmap_outline' || detail === 'quiz' || detail === 'plan' ? detail : null;
 }
 
 function Cross() {

@@ -200,6 +200,12 @@ Split-session compatibility keys are generated without colliding with primary as
 
 Revisions retain student-created, edited, started, completed and removed tasks and related dependency records. Model-generated keys do not establish semantic identity. Week validation rejects repeated saved task titles, including completed or removed work. The user reviews the generated tasks and every carry/split/defer/drop choice before acceptance. Changes to carried work or the target week invalidate that preview; unrelated progress does not.
 
+### Check yourself quizzes
+
+Free accounts can generate three quizzes per Singapore calendar month across all tasks. Each successful `POST /planner/tasks/check/questions` uses one quiz, including **Try new questions**. The response includes `allowance` with `monthly_limit`, `used`, and `resets_at` (the next Singapore month boundary as an ISO 8601 timestamp). Premium accounts can generate unlimited quizzes and receive a null allowance.
+
+Roadmap checks the allowance before calling the model. After validating the questions, Roadmap records the Singapore month and used count in `planner.quiz_usage`. The workspace write compares versions and retries against fresh state on a conflict. If the allowance is exhausted, the request returns `429 quiz_monthly_allowance`. Grading remains available on both plans. Roadmap stores the usage count and discards quiz content after returning it.
+
 ## Reading a legacy generated roadmap
 
 `POST /planner/outlines/generate` and `/planner/weeks/generate` return `{version, operation}`. Poll `GET /progress`, then read `GET /workspace` for `planner.outline_candidate`, `planner.week_candidate` and `planner.first_week`. The workspace also returns `tasks`, a checklist covering the Evaluation check, closing plans, outline and first week. Closing-plan subtasks become visible when Assessment returns its saved plans. Assessment resumes saved batches for matching inputs. All weekly briefs are written and saved together. The API contracts publish saved roadmap shapes.

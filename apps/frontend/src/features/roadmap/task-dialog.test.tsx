@@ -1,12 +1,14 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PremiumDialog } from '@/components/ui/premium-dialog';
+import { RoadmapError } from '@/lib/api/roadmap';
 import { RoadmapPlanner } from './roadmap-planner';
 import type { Session } from './types';
 import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
 
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ account: { id: 'owner' }, token: 'synthetic' }) }));
-vi.mock('@/lib/api/roadmap', () => ({ roadmapApi: api, RoadmapError: class extends Error { status = 503; } }));
+vi.mock('@/lib/api/roadmap', async original => ({ ...await original<typeof import('@/lib/api/roadmap')>(), roadmapApi: api }));
 vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof import('@/lib/api/assessment')>(), assessmentApi: vi.fn(async path => path === '/context' ? { ready: true, model_available: true } : { version: 0, stale: false, ready: true, result: null, operation: null, evaluation: { freshness: 'current', processing: 'idle', reasons: [] } }) }));
 vi.mock('@/lib/api/workspace-summary', async original => ({ ...await original<typeof import('@/lib/api/workspace-summary')>(), loadSkills: vi.fn(async () => ({ total: 0, experiences: 0, groups: [] })) }));
 
@@ -104,7 +106,9 @@ const answerWith = (panel: HTMLElement, value: string) => {
 };
 
 it('replaces the check questions with a button that opens Pip in quiz mode for the task', async () => {
- quiz([rich, after], { '/planner/tasks/check/questions': [{ task_id: 't1', questions: QUESTIONS }] });
+ quiz([rich, after], { '/planner/tasks/check/questions': [{
+  task_id: 't1', questions: QUESTIONS, allowance: { monthly_limit: 3, used: 1, resets_at: '2030-01-31T16:00:00Z' },
+ }] });
  const dialog = await openTask();
  expect(within(dialog).queryByRole('textbox', { name: 'Your answer to question 1' })).not.toBeInTheDocument();
  expect(within(dialog).queryByText('What does a route decorator do?')).not.toBeInTheDocument();
@@ -112,6 +116,7 @@ it('replaces the check questions with a button that opens Pip in quiz mode for t
  const panel = within(dialog).getByRole('region', { name: 'Check yourself with Pip' });
  expect(within(panel).getByText('Write the handler.', { selector: '.adviser-intro-note' })).toBeVisible();
  expect(await within(panel).findByText(QUESTIONS[0])).toBeVisible();
+ expect(within(panel).getByText('2 of 3 free quizzes left this month')).toBeVisible();
  expect(calls('/planner/tasks/check/questions')[0][2]).toEqual({ task_id: 't1', avoid: [] });
  expect(within(panel).queryByText(QUESTIONS[1])).not.toBeInTheDocument();
  expect(within(panel).getByRole('textbox', { name: 'Your answer to question 1' })).toBeVisible();
@@ -122,7 +127,7 @@ it('replaces the check questions with a button that opens Pip in quiz mode for t
 });
 
 it('asks three questions one at a time, then shows Pip’s review and grade', async () => {
- quiz([rich, after], { '/planner/tasks/check/questions': [{ task_id: 't1', questions: QUESTIONS }, { task_id: 't1', questions: ['A?', 'B?', 'C?'] }], '/planner/tasks/check/grade': [GRADE] });
+ quiz([rich, after], { '/planner/tasks/check/questions': [{ task_id: 't1', questions: QUESTIONS, allowance: null }, { task_id: 't1', questions: ['A?', 'B?', 'C?'], allowance: null }], '/planner/tasks/check/grade': [GRADE] });
  const dialog = await openTask();
  fireEvent.click(within(dialog).getByRole('button', { name: 'Check yourself' }));
  const panel = within(dialog).getByRole('region', { name: 'Check yourself with Pip' });
@@ -148,7 +153,7 @@ it('asks three questions one at a time, then shows Pip’s review and grade', as
 });
 
 it('lets the user retry when Pip cannot write or review the quiz', async () => {
- quiz([rich, after], { '/planner/tasks/check/questions': [Object.assign(new Error('bad'), { code: 'model_output' }), { task_id: 't1', questions: QUESTIONS }], '/planner/tasks/check/grade': [new Error('unavailable'), GRADE] });
+ quiz([rich, after], { '/planner/tasks/check/questions': [Object.assign(new Error('bad'), { code: 'model_output' }), { task_id: 't1', questions: QUESTIONS, allowance: null }], '/planner/tasks/check/grade': [new Error('unavailable'), GRADE] });
  const dialog = await openTask();
  fireEvent.click(within(dialog).getByRole('button', { name: 'Check yourself' }));
  const panel = within(dialog).getByRole('region', { name: 'Check yourself with Pip' });
@@ -292,4 +297,16 @@ it('saves how a finished task felt', async () => {
  fireEvent.click(within(feel).getByRole('radio', { name: 'Too easy' }));
  fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
  await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { feel: 'too_easy' } }));
+});
+
+it('opens the Premium dialog from the exhausted quiz allowance message', async () => {
+ quiz([rich, after], { '/planner/tasks/check/questions': [new RoadmapError('Allowance exhausted', 429, 'quiz_monthly_allowance')] });
+ render(<PremiumDialog />);
+ const dialog = await openTask();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Check yourself' }));
+ const panel = within(dialog).getByRole('region', { name: 'Check yourself with Pip' });
+ expect(await within(panel).findByRole('alert')).toHaveTextContent('You’ve used your 3 free quizzes.');
+ expect(within(panel).queryByRole('button', { name: 'Try again' })).toBeNull();
+ fireEvent.click(within(panel).getByRole('button', { name: 'See Premium' }));
+ expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Unlimited Check yourself quizzes');
 });
