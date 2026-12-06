@@ -72,6 +72,7 @@ it('shows the points of each task in the week preview before accepting', async (
   tasks: [{ id: 't1', title: 'Build an expense tracker.', instructions: 'Build it.', completion_outcome: 'It runs.', skill_gains: gains, schedule: [{ date: '2030-01-09', start_time: '19:00', duration_minutes: 60 }] }, { id: 't2', title: 'Take a short check.', instructions: 'Answer.', completion_outcome: 'Answered.', skill_gains: null, schedule: [] }] };
  const plan = roadmap();
  serve(workspace({ planner: planner({ active: plan, active_review: review(plan), week_candidate: week }) })); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'View week' }));
  const preview = await screen.findByRole('region', { name: 'Review roadmap preview' });
  const [build, check] = preview.querySelectorAll<HTMLElement>('details.weekly-task > summary');
  expect(within(build).getByText('Python +0.2')).toBeVisible();
