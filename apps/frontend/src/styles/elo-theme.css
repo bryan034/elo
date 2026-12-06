@@ -690,8 +690,8 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] ::selection{ background: rgb(52 211 153 / .28); }
 :root[data-theme="dark"] .btn.ghost{ background: var(--white); color: var(--ink); }
 :root[data-theme="dark"] .btn.ghost:hover:not(:disabled){ background: var(--cloud); }
-:root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri, .skills-unfinished-cta){ background: var(--btn-pri); border-color: var(--btn-pri); color: var(--on-btn-pri); box-shadow: none; }
-:root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri, .skills-unfinished-cta):hover:not(:disabled){ background: var(--btn-pri-hover); border-color: var(--btn-pri-hover); color: var(--on-btn-pri); }
+:root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri){ background: var(--btn-pri); border-color: var(--btn-pri); color: var(--on-btn-pri); box-shadow: none; }
+:root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri):hover:not(:disabled){ background: var(--btn-pri-hover); border-color: var(--btn-pri-hover); color: var(--on-btn-pri); }
 :root[data-theme="dark"] .ws-page{ --ws-line: rgb(148 163 184 / .16); --ws-muted: var(--slate); --ws-mint-ink: #5cc9a0; --ws-amber: #e0a84a; --ws-amber-bg: var(--growing-bg); --ws-build: #6b7889; --ws-unknown: #465264; }
 :root[data-theme="dark"] .rv{ --rv-edge: rgb(148 163 184 / .32); --rv-hair: rgb(148 163 184 / .12); }
 :root[data-theme="dark"] :is(.ws-hero, .job-hero){ border: 1px solid var(--line); }
