@@ -41,6 +41,8 @@ development. JSON/domain validation stays mandatory. See [model setup](../../doc
 
 Roadmap reuses the saved current Evaluation (`/api/v1/assessments/current`). A missing or outdated Evaluation stops generation at once with `assessment_required`; a running one with `evaluation_running`. Generation then asks Assessment for its closing plans (`/internal/v1/assessments/roadmap`), waiting while they are written. Freshness is rechecked before publication and preview acceptance, and an evaluation without an explicit `current` status is treated as outdated. `allow_partial_assessment` is deprecated and ignored.
 
+Outline and week planning use Assessment's sub-skill gap priorities. A step that names a sub-skill directs its study tasks, practice points, and evidence proposals to that sub-skill.
+
 Generated tasks have actionable titles under 12 words and a `description` containing numbered steps and practical completion guidance. Descriptions are saved and returned with task and session views; older tasks may have a null description. Existing task edits accept descriptions and enforce the title limit for new or changed titles. Generated study tasks include up to four planned skill gains. Tasks without planned gains use their duration to calculate points for each linked or chosen skill. Each session shows the points for completing its whole task.
 
 The workspace returns a generation checklist in `tasks`. It covers checking the Evaluation, preparing closing plans, generating the outline and publishing the first week. A failed first week gets one automatic retry before the workspace offers a retry using the saved outline. `auto_accept: true` also activates a regenerated outline without review. Experience confirmations are retired; saved answers stay readable.

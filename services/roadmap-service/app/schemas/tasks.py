@@ -43,7 +43,7 @@ class TaskSkill(Contract):
     canonical_skill_id:str|None=None
     gap_id:str|None=None
 class TaskSkillGain(TaskSkill):
-    """A skill a task improves, and the points completing it adds to the person's 1-10 level."""
+    """The points a completed task adds to a skill or sub-skill on the 1-10 scale. A sub-skill's gap_id links its parent gap."""
     points:float=Field(ge=0,le=1)
 class TaskOriginal(Contract):
     """The generated wording kept when the user rewrites a task, so it can be restored."""

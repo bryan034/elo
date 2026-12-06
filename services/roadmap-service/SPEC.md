@@ -63,6 +63,11 @@ milestone's gaps. Outlines saved before closing plans keep their own gaps and ar
 without briefs. Earlier `partial_review` outlines stay readable; generation no longer recovers
 partial outlines.
 
+Closing-plan steps can name a `sub_skill`. The outline receives open sub-skills in descending
+`gap_priority`, the weight times the missing levels computed by Assessment. It uses that order
+to prioritise brief items around prerequisites, diagnostics, and the interview date. The parent
+gap ID still links milestones and weeks.
+
 A first roadmap is activated by the generation operation. A regenerated outline stays a preview
 until `POST /planner/outlines/{id}/accept`; `auto_accept: true` activates it in the operation.
 Activation records a history snapshot and pace baseline, and queues `planner.first_week` for the
@@ -79,6 +84,13 @@ the service copies the item's plan ref and step and the derived gap onto the sav
 brief item needs a task unless its work is carried over or moved to a later brief in
 `objective_changes`, and an item's tasks come within 25% of its share of the time left for new
 work. Two model attempts are made before the week fails.
+
+The week agent sees each referenced step's sub-skill and its evaluated baseline and target.
+Study tasks for that step must include the sub-skill in `skill_gains`. The saved gain carries
+the sub-skill's name and canonical ID with the parent gap ID. Completing that task syncs points
+for the sub-skill to Assessment. A completed session's note uses the sub-skill name in the
+evidence proposal that the user can confirm in Profile. Older plans without sub-skill fields
+continue to use whole-skill planning.
 
 On `GET /progress` or `GET /workspace` with no operation running, a `queued` first week starts
 as a `week_generate` operation and is published

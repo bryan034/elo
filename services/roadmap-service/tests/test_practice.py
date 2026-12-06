@@ -11,7 +11,7 @@ from elo_shared.skills import normalize, resolve
 from planner_fixtures import NOW, OWNER, assessment, assignment, closing_plan, draft
 from test_backend_review import saved_task, week_errors
 from test_planner_flow import (H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_outline, accept_week, accepted, configure, finish, generate,
-    learning_plan, long_draft, next_window, parts, plan_week, post, read, request, task, week_draft)
+    learning_plan, long_draft, next_window, objectives, parts, plan_week, post, read, request, task, week_draft)
 from app.main import create_app
 from app.planning.practice import practice_totals
 from app.schemas.weeks import WeekTask
@@ -74,6 +74,77 @@ def test_a_generated_task_carries_its_gains_through_publication_and_session_rows
         sent=model.sent('WeekDraft')[0]
         assert sent['skills']==['Python','Git']
         assert sent['skill_levels']==[{'name':'Python','level':4.0,'target':7.0},{'name':'Git','level':6.0,'target':None}]
+
+def test_layered_steps_drive_week_gains_and_confirmed_evidence():
+    class LayeredAssessment(Assessment):
+        async def read(self,service,path,token,params=None):
+            if service=='profile':return {'version':0}
+            return await super().read(service,path,token,params)
+
+        async def write(self,service,path,token,body):
+            if service=='profile':
+                self.evidence.append(body)
+                return {'version':1}
+            return await super().write(service,path,token,body)
+
+    sources=LayeredAssessment();sources.evidence=[]
+    functions={'item_id':'sub-1','ref':'job:python/sub-1','name':'Functions','canonical_skill_id':None,'importance':'essential',
+        'weight':0.5,'required_score':6,'demonstrated_score':2.0,'gap_priority':2.0,'profile_skills':[]}
+    testing_skill={'item_id':'sub-2','ref':'job:python/sub-2','name':'Testing','canonical_skill_id':resolve('Testing'),'importance':'important',
+        'weight':0.3333,'required_score':5,'demonstrated_score':4.0,'gap_priority':0.3333,'profile_skills':[]}
+    met={'item_id':'sub-3','ref':'job:python/sub-3','name':'Conditionals','canonical_skill_id':None,'importance':'supporting',
+        'weight':0.1667,'required_score':4,'demonstrated_score':4.0,'gap_priority':0.0,'profile_skills':[]}
+    assert testing_skill['canonical_skill_id']
+    sub_skills=[met,testing_skill,functions]
+    sources.result['job_skill_gaps'][0].update(importance_points=3,sub_skills=sub_skills)
+    step=sources.plans[0]['steps'][0]
+    sources.plans[0]['steps']=[
+        {**step,'id':'testing','sub_skill':'Testing','title':'Test a Python command','tasks':[{**step['tasks'][0],'id':'t2'}]},
+        {**step,'id':'functions','sub_skill':'Functions','title':'Implement two Python functions'}]
+
+    def outline_with_reversed_briefs(context):
+        output=draft()
+        output['weeks']=objectives(output,context)
+        for brief in output['weeks']:
+            brief['items'].reverse()
+        return output
+
+    def plan_week_from_brief(context,wrong_gain=False):
+        tasks=[]
+        for index,item in enumerate(context['brief']['items']):
+            name=item['sub_skill']
+            gain='Python' if wrong_gain and name=='Functions' else name
+            tasks.append(task(f'a{index}',item['title'],item['minutes'],brief_item_id=item['id'],skill_gains=[{'skill':gain,'points':0.2}]))
+        return week_draft(tasks)
+
+    model,client=harness(sources,outline_with_reversed_briefs,weeks=[lambda ctx:plan_week_from_brief(ctx,wrong_gain=True),plan_week_from_brief])
+    with client:
+        state=accepted(client)
+        outline=model.sent('OutlineDraft')[0]['closing_plans'][0]
+        assert [step['sub_skill'] for step in outline['steps']]==['Functions','Testing']
+        assert [skill['name'] for skill in outline['sub_skills']]==['Functions','Testing']
+        assert [skill['gap_priority'] for skill in outline['sub_skills']]==[2.0,0.3333]
+        first,correction=model.sent('WeekDraft')
+        assert [step['sub_skill'] for step in first['closing_plans'][0]['steps']]==['Functions','Testing']
+        assert [(item['sub_skill'],item['gap_priority']) for item in first['brief']['items']]==[('Functions',2.0),('Testing',0.3333)]
+        assert first['closing_plans'][0]['sub_skills']==outline['sub_skills']
+        assert 'Conditionals' in first['skills']
+        assert any("must include 'Functions'" in message for message in correction['validation_errors'])
+
+        active=state['planner']['active']
+        assert active['assessment']['job_skill_gaps'][0]['sub_skills']==sub_skills
+        assert active['closing_plans'][0]['steps'][1]['sub_skill']=='Testing'
+        testing_task=saved(state,'Test a Python command')
+        assert testing_task['skill_gains']==[{'name':'Testing','canonical_skill_id':testing_skill['canonical_skill_id'],'gap_id':'python','points':0.2}]
+        assert saved(state,'Implement two Python functions')['skill_gains']==[{'name':'Functions','canonical_skill_id':None,'gap_id':'python','points':0.2}]
+        state=post(client,'/tasks/status',state,task_id=testing_task['id'],status='completed',evidence_note='A passing command test.')
+        assert sources.practice==[total('Testing',0.2)]
+        proposals=client.get(PREFIX+'/evidence-proposals',headers=H).json()['items']
+        assert [proposal['name'] for proposal in proposals]==['Testing']
+        assert sources.evidence==[]
+        proposal=proposals[0]
+        post(client,'/evidence-proposals/'+proposal['id']+'/confirm',state,expected_declarations_version=0,proposal_hash=proposal['proposal_hash'])
+        assert [entry['name'] for entry in sources.evidence]==['Testing']
 
 def test_one_operation_creation_saves_the_gains():
     sources=Assessment();_,client=harness(sources,draft(assignments=[gained()]))

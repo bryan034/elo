@@ -1,5 +1,6 @@
 from elo_shared.runtime import digest
 from elo_shared.skills import normalize, resolve
+from app.planning.briefs import sub_skills_by_ref
 from app.planning.tasks import ensure_tasks, gap_skill, linked_gaps
 
 def identity(skill):
@@ -8,6 +9,11 @@ def identity(skill):
 def known_skills(plan,source):
     found={}
     for gap in plan.get('gaps',[]):found.setdefault(normalize(gap['name']),gap_skill(plan,gap))
+    sub_skills=sub_skills_by_ref(plan.get('assessment'))
+    for gap in plan.get('gaps',[]):
+        for skill in sub_skills.get(gap.get('requirement_ref'),()):
+            found.setdefault(normalize(skill['name']),{
+                'name':skill['name'],'canonical_skill_id':skill.get('canonical_skill_id'),'gap_id':gap['id']})
     def add(name,identifier=None):
         if name:found.setdefault(normalize(name),{'name':name[:160],'canonical_skill_id':identifier or resolve(name),'gap_id':None})
     for item in ((plan.get('assessment') or {}).get('skill_profile') or {}).get('skills') or []:add(item.get('name'),item.get('canonical_skill_id'))

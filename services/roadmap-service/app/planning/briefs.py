@@ -45,6 +45,28 @@ def derived_gaps(plans):
         'resolution':'diagnostic' if plan['baseline'].get('level') is None else None,'confirmation_question':None,'rationale':plan['target']['summary']}
         for plan in plans]
 
+def sub_skills_by_ref(assessment):
+    return {gap['ref']:sorted(gap['sub_skills'],key=lambda skill:-skill['gap_priority'])
+        for gap in (assessment or {}).get('job_skill_gaps') or [] if gap.get('sub_skills')}
+
+def sub_skill_focus(sub_skills):
+    return [{'name':skill['name'],'importance':skill['importance'],'weight':skill['weight'],
+        'baseline_level':skill['demonstrated_score'],'target_level':skill['required_score'],'gap_priority':skill['gap_priority']}
+        for skill in sub_skills if skill['gap_priority']>0]
+
+def prioritize_steps(plans,sub_skills):
+    result=[]
+    for plan in plans:
+        priorities={skill['name']:skill['gap_priority'] for skill in sub_skills.get(plan['ref'],())}
+        steps=plan['steps']
+        if any(step.get('sub_skill') in priorities for step in steps):
+            steps=sorted(steps,key=lambda step:(not step.get('diagnostic'),-priorities.get(step.get('sub_skill'),0)))
+        result.append({**plan,'steps':steps})
+    return result
+
+def prioritize_plans(plans):
+    return sorted(plans,key=lambda plan:-max((skill['gap_priority'] for skill in plan.get('sub_skills',())),default=0))
+
 def item_errors(label,item,plans,gap_of,week_gaps,milestone_gaps):
     """Every way one brief item fails to point at its closing plan, or at the gaps of its week and milestone."""
     plan=plans.get(item.plan_ref)

@@ -5856,6 +5856,20 @@
             "minLength": 1,
             "title": "Done When"
           },
+          "sub_skill": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Skill",
+            "description": "The exact sub-skill name targeted by this step, when specified by Assessment."
+          },
           "diagnostic": {
             "type": "boolean",
             "title": "Diagnostic",
@@ -14266,7 +14280,7 @@
           "points"
         ],
         "title": "TaskSkillGain",
-        "description": "A skill a task improves, and the points completing it adds to the person's 1-10 level."
+        "description": "The points a completed task adds to a skill or sub-skill on the 1-10 scale. A sub-skill's gap_id links its parent gap."
       },
       "TaskSlot": {
         "properties": {

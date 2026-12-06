@@ -3,8 +3,10 @@ import copy
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.runtime import Problem, authenticated, stamp, digest
+from app.planning.briefs import sub_skills_by_ref
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.capacity import Capacity, normalized
+from app.planning.practice import effective_skills
 from app.planning.outlines import register_outline_routes
 from app.planning.session_refresh import register_session_refresh
 from app.planning.session_routes import register_session_routes
@@ -20,20 +22,27 @@ from app.schemas.planner import Workspace
 def evidence_proposals(row):
     state=planner_state(row);plan=copy.deepcopy(state.get('active'))
     if not plan:return []
-    ensure_tasks(plan);project_assignments(plan)
+    tasks={task['id']:task for task in ensure_tasks(plan)}
+    project_assignments(plan)
     gaps={gap['id']:gap for gap in plan.get('gaps',[])}
+    sub_skills=sub_skills_by_ref(plan.get('assessment'))
     proposals=[]
     for session in plan.get('assignments',[]):
         if session.get('status')!='completed' or not session.get('evidence_note'):continue
         identifiers=session.get('skill_gap_ids') or ([session['gap_id']] if session.get('gap_id') else [])
+        skills=effective_skills(plan,tasks[session['task_id']]) if sub_skills else []
         for gap_id in identifiers:
             gap=gaps.get(gap_id)
             if not gap:continue
-            proposal={'id':session['id']+'_'+gap_id,'session_id':session['id'],'name':gap['name'],
-                'description':'Self-reported roadmap practice: '+session['evidence_note']}
-            if len(proposal['name'])>120 or len(proposal['description'])>2000:continue
-            proposal['proposal_hash']=digest(proposal)
-            if proposal['proposal_hash'] not in state.get('confirmed_evidence',[]):proposals.append(proposal)
+            names={skill['name'] for skill in sub_skills.get(gap.get('requirement_ref'),())}
+            targets=list(dict.fromkeys(skill['name'] for skill in skills if skill.get('gap_id')==gap_id and skill['name'] in names))
+            base=session['id']+'_'+gap_id
+            for name in targets or [gap['name']]:
+                proposal={'id':base+'_'+digest(name) if targets else base,'session_id':session['id'],'name':name,
+                    'description':'Self-reported roadmap practice: '+session['evidence_note']}
+                if len(proposal['name'])>120 or len(proposal['description'])>2000:continue
+                proposal['proposal_hash']=digest(proposal)
+                if proposal['proposal_hash'] not in state.get('confirmed_evidence',[]):proposals.append(proposal)
     return proposals
 
 def register_planner(app,context,mutate,worker,evaluate):

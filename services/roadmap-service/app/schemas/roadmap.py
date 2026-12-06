@@ -3,7 +3,7 @@ from datetime import date
 import json
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_validator
+from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_serializer, model_validator
 from .base import Contract, Mutation, Text
 from .notes import NotesDocument
 from .tasks import EditableTask, GoalAlignment, Material, ReplanRequest, RevisionReview, SavedTaskSlot, TaskCategory, TaskFeel, TaskReadiness, TaskSkill, TaskSkillGain, TaskStep, TaskTitle, TaskWarning
@@ -215,10 +215,18 @@ class ClosingStep(Contract):
     id:Key
     title:Title
     done_when:PlanText
+    sub_skill:Title|None=Field(default=None,description='The exact sub-skill name targeted by this step, when specified by Assessment.')
     diagnostic:bool=False
     level_after:int|None=Field(default=None,strict=True,ge=1,le=10)
     proves_example:str|None=Field(default=None,max_length=200)
     tasks:list[PlanTask]=Field(min_length=1,max_length=8)
+
+    @model_serializer(mode='wrap')
+    def serialize(self,handler):
+        serialized=handler(self)
+        if 'sub_skill' not in self.model_fields_set:serialized.pop('sub_skill',None)
+        return serialized
+
 class PlanLevel(Contract):
     level:float|None=Field(default=None,ge=0,le=10)
     summary:PlanText
