@@ -8,6 +8,7 @@ import type { BacklogPlan, FreeTimes, NewSession, PlanMilestone, PlanReview, Pla
 export type RoadmapActions = {
  setDone: (session: Session, done: boolean) => Promise<boolean>;
  saveSession: (id: string, changes: SessionChanges, allowOverlap: boolean) => Promise<boolean>;
+ removeTask: (taskId: Session['task_id']) => Promise<boolean>;
  addSession: (session: NewSession, allowOverlap: boolean) => Promise<boolean>;
  move: (moves: { session_id: string; date: string; start_time: string }[]) => Promise<boolean>;
  skip: (id: string) => Promise<boolean>;

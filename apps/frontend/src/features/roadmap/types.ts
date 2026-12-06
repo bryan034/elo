@@ -1,6 +1,5 @@
 import type { ProgressTask } from '@/components/ui/processing-card';
 import type { EvaluationStatus, GoalRequirementChange, NextStep, SkillLevel } from '@/lib/api/assessment';
-import type { EditableRoadmapTask } from './task-editor';
 import type { SkillExpectation } from '@/lib/api/career';
 import type { PlanField } from './plan-fields';
 type Practised = { assessed_score?: number | null; practice_points?: number; next_step?: NextStep | null };
@@ -38,6 +37,13 @@ export type PlanMilestone = { checkpoints?: PlanCheckpoint[]; id: string; key: s
 export type PlanAssignment = { title?: string | null; gap_ids?: string[]; id: string; key: string; milestone_key: string; gap_id: string | null; skill_gap_ids?: string[] | null; kind: 'study' | 'diagnostic'; date: string; start_time: string; duration_minutes: number; task: string; completion_criterion: string; status: 'scheduled' | 'completed'; completed_at: string | null; evidence_note: string | null; history?: AssignmentChange[]; task_id?: string | null };
 export type PlanChanges = { completed_preserved: number; assignments_added: string[]; assignments_removed: string[]; assignments_moved: string[]; milestones_added: string[]; milestones_removed: string[]; milestones_moved: string[] };
 export type Beyond = { title: string; gap_ids: string[]; reason: string; estimated_minutes: number };
+type EditableRoadmapTask = {
+ id: string; title: string; instructions: string; completion_outcome: string;
+ estimated_minutes: number; milestone_key: string | null; removed?: boolean;
+ status: 'not_started' | 'in_progress' | 'completed';
+ schedule: { date: string; start_time: string; duration_minutes: number; id?: string }[];
+ brief_item_id?: string | null; plan_ref?: string | null; step_id?: string | null; label?: string | null;
+};
 export type PlannedRoadmap = { revision_review?: { task_id: string; removed_task_ids: string[]; related_task_ids: string[] }[]; editable_tasks?: (Partial<EditableRoadmapTask> & { id: string; notes?: NotesDocument | null; notes_updated_at?: string | null })[] | null; schema_version: 'roadmap-v2'; id: string; assessment_id: string; assessment_hash: string; assessment: Evaluation; config: PlannerConfig; config_hash?: string; confirmations_hash?: string; base_active_id: string | null; created_at: string; updated_at?: string | null; request_hash?: string | null; completed_at_generation?: number; first_planning_week: string; summary: string; gaps: PlanGap[]; closing_plans?: ClosingPlan[]; roadmap_assessment_id?: string | null; milestones: PlanMilestone[]; assignments: PlanAssignment[]; deadline_outcome: { summary: string; achievable_by_target: string[]; fits_in_runway: boolean }; beyond_deadline: Beyond[]; exclusions: { requirement_ref: string; reason: string; quote: string }[]; changes: PlanChanges | null; generation: { prompt_version?: string | null; attempts?: number | null; clamped_milestones?: string[] | null } };
 export type PlanReview = { next_assignment_id: string | null; missed_assignment_ids: string[]; remaining: Runway; milestones: Record<string, { sessions_total: number; sessions_completed: number; completed_minutes: number; tasks_total?: number; tasks_completed?: number; review_needed?: boolean }> };
 export type Confirmation = { name?: string | null; question?: string | null; answer: 'have_experience' | 'some_experience' | 'no_experience' | 'not_sure'; note?: string | null; source?: 'self_reported' | null; recorded_at?: string | null };
