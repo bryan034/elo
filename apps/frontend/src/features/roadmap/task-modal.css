@@ -57,4 +57,7 @@
 .tm-copy-state.bad{color:var(--build-ink)}
 .tm-expand{display:inline-flex;align-items:center;justify-content:center;color:var(--slate)}
 .tm-expand:hover{color:var(--ink)}
-.tm-veil .tm.tm-full{width:100%;height:100%;border-radius:12px}
+.tm-veil:has(.tm-full){padding:0}
+.tm-veil .tm.tm-full{width:100%;height:100%;max-width:none;max-height:none;border-radius:0}
+.tm-clip{display:inline-flex;align-items:center;justify-content:center;color:var(--slate)}
+.tm-clip:hover{color:var(--ink)}
