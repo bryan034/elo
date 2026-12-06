@@ -48,13 +48,19 @@ function trapTab(event: KeyboardEvent<HTMLDivElement>) {
  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
-function Shell({ label, onClose, bar, children, foot, inert }: { label: string; inert?: boolean; onClose: () => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot: ReactNode }) {
+const typing = (target: EventTarget) => target instanceof HTMLElement && !!target.closest('input,textarea,select,[contenteditable=""],[contenteditable="true"]');
+
+function Shell({ label, onClose, onDelete, bar, children, foot, inert }: { label: string; inert?: boolean; onClose: () => void; onDelete?: () => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot: ReactNode }) {
  const box = useRef<HTMLDivElement>(null);
  const [on, setOn] = useState(false);
  useDialogFocus(box);
  return createPortal(<div className="tm-veil" inert={inert} onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
   <div ref={box} className={`tm${on ? ' tm-full' : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
-   onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } else trapTab(event); }}>
+   onKeyDown={event => {
+    if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
+    else if (onDelete && (event.metaKey || event.ctrlKey) && (event.key === 'Backspace' || event.key === 'Delete') && !typing(event.target)) { event.preventDefault(); onDelete(); }
+    else trapTab(event);
+   }}>
    {bar({ on, toggle: () => setOn(value => !value) })}
    <div className="tm-body">{children}</div>
    <div className="tm-foot">{foot}</div>
@@ -183,7 +189,7 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
    </>}
   </div>
  </>;
- return <><Shell label={session.title} onClose={close} foot={foot} inert={confirmDelete}
+ return <><Shell label={session.title} onClose={close} onDelete={() => { if (!busy && !deleting) setConfirmDelete(true); }} foot={foot} inert={confirmDelete}
   bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
   <div className="tm-main">
    <h2 className="tm-title">{session.title}</h2>

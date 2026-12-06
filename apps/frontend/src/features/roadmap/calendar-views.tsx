@@ -1,10 +1,11 @@
 "use client";
-import { useState, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { openPremium } from '@/lib/api/premium';
 import { Backlog } from './backlog';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
 import { blackoutOn, blockedOutDay, clockText, currentSession, isDone, listOrder, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
+import { categoryLabels } from './task-copy';
 import { WeekBrief } from './week-brief';
 import type { Session, WeeklyObjective } from './types';
 
@@ -131,12 +132,11 @@ const HOUR = 52;
 const ANY_ROW = 28;
 const snapDown = (minutes: number) => Math.floor(minutes / 15) * 15;
 
-function weekHours(config: ViewContext['plan']['config'], dates: string[], items: Session[], blackouts: number[][]) {
- const spans = [...blackouts, ...dates.flatMap(date => studyBlocks(config, date)), ...items.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes])];
- if (!spans.length) return { start: 8 * 60, end: 20 * 60 };
- const start = Math.max(0, Math.floor(Math.min(...spans.map(span => span[0])) / 60) * 60 - 60);
- const end = Math.min(1440, Math.ceil(Math.max(...spans.map(span => span[1])) / 60) * 60 + 60);
- return { start, end: Math.min(1440, Math.max(end, start + 4 * 60)) };
+const DAY_RANGE = { start: 0, end: 1440 };
+/** Picks the minute the week grid scrolls to: an hour before the earliest timed task, study block or blackout. */
+function weekFocus(config: ViewContext['plan']['config'], dates: string[], items: Session[], blackouts: number[][]) {
+ const starts = [...blackouts.map(span => span[0]), ...dates.flatMap(date => studyBlocks(config, date).map(span => span[0])), ...items.filter(item => item.start_time).map(item => toMinutes(item.start_time!))];
+ return starts.length ? Math.max(0, Math.floor(Math.min(...starts) / 60) * 60 - 60) : 8 * 60;
 }
 
 type Placed = { session: Session; start: number; end: number; lane: number; lanes: number };
@@ -158,8 +158,14 @@ function placeTimed(list: Session[]): Placed[] {
 }
 
 type Drag = { date: string; pointer: number; anchor: number; current: number; moved: boolean; touch: boolean; y: number };
+const HOLD_MS = 400;
+const HOLD_SLOP = 6;
+/** Starts a new task only after the pointer is held on an empty slot, then lets the user drag to size it. */
 function useSlotDrag(range: { start: number; end: number }, pick: (date: string, slot: { time: string; minutes: number }) => void) {
  const [drag, setDrag] = useState<Drag | null>(null);
+ const hold = useRef<{ timer: ReturnType<typeof setTimeout>; pointer: number; y: number } | null>(null);
+ const cancelHold = () => { if (hold.current) { clearTimeout(hold.current.timer); hold.current = null; } };
+ useEffect(() => cancelHold, []);
  const minuteAt = (event: PointerEvent<HTMLDivElement>) => Math.min(range.end - 15, Math.max(range.start, range.start + snapDown((event.clientY - event.currentTarget.getBoundingClientRect().top) / HOUR * 60)));
  const span = (value: Drag) => { const start = Math.min(value.anchor, value.current); return { start, end: value.moved ? Math.max(value.anchor, value.current) + 15 : Math.min(start + 30, range.end) }; };
  const handlers = (date: string) => ({
@@ -168,21 +174,25 @@ function useSlotDrag(range: { start: number; end: number }, pick: (date: string,
    const touch = event.pointerType === 'touch';
    if (!touch) event.currentTarget.setPointerCapture?.(event.pointerId);
    const minute = minuteAt(event);
-   setDrag({ date, pointer: event.pointerId, anchor: minute, current: minute, moved: false, touch, y: event.clientY });
+   const pointer = event.pointerId, y = event.clientY;
+   cancelHold();
+   hold.current = { pointer, y, timer: setTimeout(() => { hold.current = null; setDrag({ date, pointer, anchor: minute, current: minute, moved: false, touch, y }); }, HOLD_MS) };
   },
   onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+   if (hold.current?.pointer === event.pointerId) { if (Math.abs(event.clientY - hold.current.y) > HOLD_SLOP) cancelHold(); return; }
    if (!drag || drag.pointer !== event.pointerId || drag.date !== date) return;
    if (drag.touch) { if (Math.abs(event.clientY - drag.y) > 8) setDrag(null); return; }
    const current = minuteAt(event);
    if (current !== drag.current || (!drag.moved && Math.abs(event.clientY - drag.y) > 4)) setDrag({ ...drag, current, moved: drag.moved || current !== drag.anchor });
   },
   onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+   if (hold.current?.pointer === event.pointerId) { cancelHold(); return; }
    if (!drag || drag.pointer !== event.pointerId) return;
    const { start, end } = span(drag);
    setDrag(null);
    pick(drag.date, { time: toClock(start), minutes: Math.min(end, 1440) - start });
   },
-  onPointerCancel: () => setDrag(null),
+  onPointerCancel: () => { cancelHold(); setDrag(null); },
  });
  return { drag: drag && !drag.touch ? { date: drag.date, ...span(drag) } : null, handlers };
 }
@@ -199,13 +209,15 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
   blackouts: (plan.config.blackouts ?? []).flatMap(rule =>
    rule.start_time && rule.end_time && blackoutOn(rule, date) ? [[toMinutes(rule.start_time), toMinutes(rule.end_time)]] : []),
  }));
- const range = weekHours(plan.config, dates, items, days.flatMap(entry => entry.blackouts));
+ const range = DAY_RANGE;
+ const focus = weekFocus(plan.config, dates, items, days.flatMap(entry => entry.blackouts));
+ const scroller = useRef<HTMLDivElement>(null);
+ useEffect(() => { if (scroller.current) scroller.current.scrollTop = (focus - range.start) / 60 * HOUR; }, [dates[0], focus, range.start]);
  const height = (range.end - range.start) / 60 * HOUR;
  const top = (minute: number) => (minute - range.start) / 60 * HOUR;
  const anyRows = Math.max(1, ...days.map(entry => entry.list.filter(item => !item.start_time).length));
  const planned = minutesOf(items);
  const { drag, handlers } = useSlotDrag(range, (date, slot) => editor.startNew(date, slot));
- const addDay = days.find(entry => entry.date >= today && !entry.blocked)?.date ?? today;
  const move = (to: string) => editor.leave(() => { editor.cancelNew(); go('week', to); });
  const hours = Array.from({ length: (range.end - range.start) / 60 - 1 }, (_, index) => range.start + (index + 1) * 60);
  const label = (item: Session) => { const state = tileState(item); return `${item.title}, ${item.start_time ? timeRange(item) : 'any time'}, ${shortLength(item.duration_minutes)}${state ? `, ${state}` : ''}`; };
@@ -218,9 +230,9 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
    </div>
    <dl className="rv-week-sum"><div><dt>Tasks</dt><dd>{items.length}</dd></div><div><dt>Planned</dt><dd>{shortLength(planned)}</dd></div><div><dt>Done</dt><dd>{items.filter(isDone).length}</dd></div></dl>
   </div>
-  <div className="rv-week-scroll"><div className="rv-cal" style={{ gridTemplateColumns: '48px repeat(7, minmax(0, 1fr))', '--rv-any': `${anyRows * ANY_ROW + 10}px` } as CSSProperties}>
+  <div ref={scroller} className="rv-week-scroll"><div className="rv-cal" style={{ gridTemplateColumns: '48px repeat(7, minmax(0, 1fr))', '--rv-any': `${anyRows * ANY_ROW + 10}px` } as CSSProperties}>
    <div className="rv-cal-gutter" aria-hidden="true">
-    <div className="rv-cal-head" /><div className="rv-cal-any">Any time</div>
+    <div className="rv-cal-head" /><div className="rv-cal-any">all-day</div>
     <div className="rv-cal-hours" style={{ height }}>{hours.map(minute => <span key={minute} style={{ top: top(minute) }}>{clockText(toClock(minute))}</span>)}</div>
    </div>
    {days.map(({ date, list, blocked, blackouts }) => { const isToday = date === today; const open = date >= today && !blocked && !frozen;
@@ -234,16 +246,15 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
        return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${short ? ' short' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title}
         style={{ top: top(start) + 1, height: Math.max((end - start) / 60 * HOUR - 3, 18), left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }} onClick={() => editor.open(item.id)}>
         <span className="rv-cal-ev-title">{isDone(item) && <Tick size={11} />}{item.title}</span>
-        {!short && <span className="rv-cal-ev-time">{clockText(item.start_time!)} · {shortLength(item.duration_minutes)}</span>}
+        {!short && item.category && <span className="rv-cal-ev-time">{categoryLabels[item.category]}</span>}
        </button>; })}
-      {isToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className="rv-cal-now" style={{ top: top(nowMinute) }} aria-hidden="true" />}
+      {isToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className="rv-cal-now" style={{ top: top(nowMinute) }} aria-hidden="true"><b>{clockText(toClock(nowMinute))}</b></i>}
       {drag?.date === date && <div className="rv-cal-ghost" aria-hidden="true" style={{ top: top(drag.start) + 1, height: (drag.end - drag.start) / 60 * HOUR - 3 }}>New task<span>{spanText(drag.start, drag.end)}</span></div>}
      </div>
      {!list.length && <span className="rv-vh">No sessions</span>}
     </div>; })}
   </div></div>
   {!items.length && (brief && dates[6] >= today ? <WeekBrief week={brief} planWeek={planWeek} frozen={frozen} /> : <p className="rv-empty">{dates[6] < today ? 'No sessions were planned for this week.' : 'Sessions for this week aren’t planned yet. Plan the next week from your milestone outline.'}</p>)}
-  <button type="button" className="rv-fab" aria-label="Add a task" aria-haspopup="dialog" disabled={frozen} onClick={() => editor.startNew(addDay)}><Plus size={26} /></button>
  </section>;
 }
 
