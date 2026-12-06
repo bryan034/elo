@@ -50,7 +50,8 @@
           "context": null,
           "evidence": "SQL is required.",
           "origin": "employer",
-          "source_urls": []
+          "source_urls": [],
+          "sub_skills": []
         }
       ],
       "non_skill_requirements": [],
