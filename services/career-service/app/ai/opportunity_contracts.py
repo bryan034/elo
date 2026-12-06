@@ -86,6 +86,7 @@ S number | depth | example; example; example | tier | fact numbers or - | reason
 Write the depth and the examples first, then choose the tier from what they expect.
 depth: what this role expects someone to understand about the skill, in at most 40 plain words and no numbers or levels. Say whether they must explain its concepts, weigh its trade-offs, handle its edge cases or know its internals, and for what work.
 examples: 2 to 5 named things the role expects someone to do or know with the skill, each at most 10 words, separated by semicolons. End an example with the one fact that reports it, such as [F3]; leave it without a fact when none does.
+sub-skills: a skill may list its sub-skills after its name, each with its importance in brackets. Write that skill's depth and examples from its sub-skills, weighing essential ones most, then important, then supporting, and let the examples cover the essential ones first. Skills without sub-skills are described as a whole.
 hints: topics in brackets after a skill name come from the job's learning plan. Use them only as ideas for examples, never as facts.
 tier: how central the skill is to this role, compared with the other listed skills.
 core: the role is defined by it; the work, screening or interviews centre on it.
@@ -170,7 +171,8 @@ def research_question(public,year,skills):
     if skills:rows.append('skills:')
     def skill(index,value):
         hints=[line(h) for h in value.get('hints') or []][:MAX_HINTS]
-        return f"S{index} {line(value['name'])}"+(f" ({'; '.join(hints)})" if hints else '')
+        parts=[f"{line(sub['name'])} [{sub['importance']}]" for sub in value.get('sub_skills') or []]
+        return f"S{index} {line(value['name'])}"+(f" ({'; '.join(hints)})" if hints else '')+(f" sub-skills: {'; '.join(parts)}" if parts else '')
     return '\n'.join([*rows,*(skill(i,s) for i,s in enumerate(skills,1))])
 
 

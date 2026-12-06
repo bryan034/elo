@@ -5,7 +5,8 @@ from uuid import uuid4
 from app.domain.skills import canonical_skill_id
 from app.repositories.goals import GoalError
 from app.schemas.jd import JDExtraction
-from app.domain.competence import target_for
+from app.domain.competence import target_for, sub_skill_targets
+from app.domain.sub_skills import settle, kept_sub_skills
 
 REGISTRY = json.loads((Path(__file__).parents[1] / 'data' / 'skill-registry.json').read_text())
 MAPPING_VERSION = REGISTRY['version']
@@ -49,6 +50,8 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
                 if item.get('skill_id') in mapped_ids:
                     item['skill_id']=None
                 if item.get('skill_id'): mapped_ids.add(item['skill_id'])
+                if not extracted:
+                    item['sub_skills'] = kept_sub_skills(old.get(item[key]), item['name'])
                 if item['origin'] == 'employer' and item['priority'] == 'suggested':
                     raise GoalError('Label inferred skills as suggested guidance.', 422)
                 if item['origin'] == 'generated_guidance' and (item['priority'] not in ('suggested', 'required') or item['evidence'] is not None):
@@ -70,6 +73,7 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
             if kind == 'skills' and item['origin'] == 'generated_guidance' and item['priority'] == 'required' and item['priority_origin'] != 'generated_guidance':
                 raise GoalError('Guidance must be suggested and cannot claim employer evidence.', 422)
             item['correction'] = 'extracted' if extracted else old.get(item[key], {}).get('correction', 'user') if comparable == original else 'user'
+    settle(data['skills'])
     result=JDExtraction.model_validate(data)
     role_same=previous is not None and all(getattr(previous,key)==getattr(result,key) for key in ('role','seniority_level','employment_type'))
     for skill in result.skills:
@@ -78,5 +82,6 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
             ('name','evidence','context','origin','priority','priority_origin','required_proficiency','required_experience_months'))
         kept=prior.get('competence_target') if unchanged and not extracted else None
         skill.competence_target=kept or target_for(skill,goal=result)
+        skill.sub_skills=sub_skill_targets(skill,skill.competence_target)
     result=JDExtraction.model_validate(result.model_dump(mode='json'))
     return result

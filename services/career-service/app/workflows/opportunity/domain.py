@@ -90,12 +90,12 @@ def interview_projection(categories,sources=()):
 
 
 def rating_skills(goal):
-    """Up to 20 skills, required first, then preferred: names, learning-item names as hints and the employer's stated expectations.
+    """Up to 20 skills, required first, then preferred: names, sub-skills, learning-item names as hints and the employer's stated expectations.
 
-    Only names and hints are sent to research; never the whole job text, learning reasons, CV or user notes.
+    Only names, sub-skills and hints are sent to research; never the whole job text, learning reasons, CV or user notes.
     """
     skills=sorted((s for s in goal.skills if s.origin!='user_declaration'),key=lambda s:PRIORITY_ORDER.get(s.priority,len(PRIORITY_ORDER)))
-    return [{'name':s.name,'hints':[item.name for item in s.learning_items[:MAX_SKILL_HINTS]],'priority':s.priority,'stated_proficiency':s.required_proficiency,
+    return [{'name':s.name,'hints':[item.name for item in s.learning_items[:MAX_SKILL_HINTS]],'sub_skills':[{'name':sub.name,'importance':sub.importance} for sub in s.sub_skills],'priority':s.priority,'stated_proficiency':s.required_proficiency,
              'required_experience_months':s.required_experience_months,'employer_context':s.context if s.origin=='employer' else None}
             for s in skills[:MAX_RATED_SKILLS]]
 

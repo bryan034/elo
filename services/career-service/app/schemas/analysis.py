@@ -4,7 +4,8 @@ Account IDs remain Profile UUIDs; domain IDs are ObjectIds represented as hex st
 at the API boundary.
 """
 from __future__ import annotations
-from elo_shared.skills import resolve, MAPPING_VERSION
+from elo_shared.skills import resolve, normalize, MAPPING_VERSION
+from elo_shared.skill_tree import MAX_SUB_SKILLS
 from elo_shared.skill_groups import skill_groups
 from elo_shared.dates import JobDate
 import hashlib
@@ -15,7 +16,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 from bson import BSON, ObjectId
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from app.schemas.opportunity import OpportunityReport,Finding,ExpectationDepth,ExampleName,MIN_EXPECTED_EXAMPLES,MAX_EXPECTED_EXAMPLES
 
 OBJECT_ID_LENGTH = 24
@@ -190,9 +191,53 @@ class SkillExpectation(Contract):
             raise ValueError('Use a timezone-aware timestamp.')
         return value.replace(microsecond=(value.microsecond // 1000) * 1000)
 
+SubSkillImportance = Literal['essential', 'important', 'supporting']
+
+
+class SubSkill(Contract):
+    """One smaller, concrete skill that makes up a goal skill for this role; only the Career agent sets its importance."""
+    item_id: Text
+    name: Text
+    canonical_skill_id: str | None = None
+    importance: SubSkillImportance
+    competence_target: CompetenceTarget | None = None
+
+    @model_validator(mode='after')
+    def canonical_identity(self):
+        object.__setattr__(self, 'canonical_skill_id', resolve(self.name))
+        return self
+
+
+class ExtractedSubSkill(Contract):
+    """A sub-skill as the model proposes it: elo adds the identity, canonical skill and target."""
+    name: Text
+    importance: SubSkillImportance
+
+
+def sub_skill_keys(name):
+    """The identities a name can repeat: its normalised form and, when the registry knows it, its canonical skill."""
+    canonical = resolve(name)
+    return {('name', normalize(name)), *([('id', canonical)] if canonical else [])}
+
+
+def distinct_sub_skills(sub_skills):
+    ids, taken = set(), set()
+    for sub in sub_skills:
+        keys = sub_skill_keys(sub.name)
+        if sub.item_id in ids or keys & taken:
+            raise ValueError('Sub-skills must be distinct within a skill.')
+        ids.add(sub.item_id)
+        taken |= keys
+    return sub_skills
+
+
+SubSkills = Annotated[list[SubSkill], Field(max_length=MAX_SUB_SKILLS), AfterValidator(distinct_sub_skills)]
+
+
 class TargetSkill(Contract):
     version: Version = 1
     competence_target: CompetenceTarget | None = None
+    sub_skills: SubSkills = Field(default_factory=list)
     expectation: SkillExpectation | None = None
     learning_items: list[LearningItem] = Field(default_factory=list,max_length=12)
     canonical_skill_id: str | None = None
