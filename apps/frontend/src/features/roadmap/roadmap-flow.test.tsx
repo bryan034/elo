@@ -674,15 +674,16 @@ const weekOf = async (plan: PlannedRoadmap) => {
 };
 const column = (week: HTMLElement, name: string) => within(week).getByRole('group', { name });
 
-it('shows seven day columns on a time grid, narrowing blocked-out days without tasks', async () => {
+it('gives all seven days equal columns and leaves days without study blocks unshaded', async () => {
  const week = await weekOf(toDoPlan());
  expect(within(week).getAllByRole('group')).toHaveLength(7);
  expect(column(week, 'Mon 7 Jan')).toHaveTextContent('No sessions');
  expect(column(week, 'Wed 9 Jan, today')).toHaveTextContent('Write one tested Python endpoint.19:00 · 1h');
- expect(column(week, 'Thu 10 Jan')).toHaveTextContent('Blocked out');
- expect(column(week, 'Thu 10 Jan')).toHaveClass('strip');
- expect(column(week, 'Sun 13 Jan')).toHaveClass('strip');
- expect(column(week, 'Mon 7 Jan')).not.toHaveClass('strip');
+ expect(week.querySelector('.rv-cal')).toHaveStyle({ gridTemplateColumns: '48px repeat(7, minmax(0, 1fr))' });
+ expect(column(week, 'Thu 10 Jan')).toHaveTextContent('No sessions');
+ expect(column(week, 'Sun 13 Jan')).toHaveTextContent('No sessions');
+ expect(week.querySelectorAll('.rv-cal-day.blocked')).toHaveLength(1);
+ expect(column(week, 'Sat 12 Jan')).toHaveClass('blocked');
  expect(week.querySelector('.rv-week-sum')).toHaveTextContent('Tasks3Planned3hDone1');
  const read = within(column(week, 'Tue 8 Jan')).getByRole('button', { name: 'Read the framework guide., 18:00–19:00, 1h, done' });
  const write = within(column(week, 'Wed 9 Jan, today')).getByRole('button', { name: 'Write one tested Python endpoint., 19:00–20:00, 1h' });
@@ -692,10 +693,10 @@ it('shows seven day columns on a time grid, narrowing blocked-out days without t
 
 it('keeps a blocked-out day that has a task at full width', async () => {
  const base = toDoPlan();
- const week = await weekOf(roadmap({ assignments: [...base.assignments, { ...base.assignments[0], id: 'a5', key: 'a5', date: '2030-01-10', start_time: '18:00', task: 'Review the notes.' }] }));
- expect(column(week, 'Thu 10 Jan')).not.toHaveClass('strip');
- expect(column(week, 'Thu 10 Jan')).toHaveTextContent('Blocked out');
- expect(within(column(week, 'Thu 10 Jan')).getByRole('button', { name: /^Review the notes\./ })).toBeVisible();
+ const week = await weekOf(roadmap({ assignments: [...base.assignments, { ...base.assignments[0], id: 'a5', key: 'a5', date: '2030-01-12', start_time: '18:00', task: 'Review the notes.' }] }));
+ expect(column(week, 'Sat 12 Jan')).toHaveClass('blocked');
+ expect(column(week, 'Sat 12 Jan')).toHaveTextContent('Blocked out');
+ expect(within(column(week, 'Sat 12 Jan')).getByRole('button', { name: /^Review the notes\./ })).toBeVisible();
 });
 
 it('lays overlapping week tasks side by side', async () => {
@@ -713,6 +714,16 @@ it('marks a day blocked out by an all-day blackout even when it has study blocks
  const week = await weekOf(plan);
  expect(column(week, 'Sat 12 Jan')).toHaveTextContent('Blocked out');
  expect(column(week, 'Mon 7 Jan')).toHaveTextContent('No sessions');
+});
+
+it('shades only the saved time range on a partial blackout day', async () => {
+ const base = toDoPlan();
+ const blackouts = [{ ...base.config.blackouts[0], start_time: '07:30', end_time: '09:00' }];
+ const week = await weekOf({ ...base, config: { ...base.config, blackouts } });
+ const saturday = column(week, 'Sat 12 Jan');
+ expect(saturday).not.toHaveClass('blocked');
+ expect(within(saturday).getByRole('img', { name: 'Blocked out 7:30–9:00' })).toHaveStyle({ top: '78px', height: '78px' });
+ expect(within(week).getAllByRole('img', { name: /^Blocked out/ })).toHaveLength(1);
 });
 
 it('opens a week task in the task dialog and marks it done', async () => {
@@ -766,7 +777,10 @@ it('opens a 30-minute task when a slot is tapped, and ignores past and blocked-o
  press(body(week, 'Tue 8 Jan')!, 'pointerDown', seven + 1);
  press(body(week, 'Tue 8 Jan')!, 'pointerUp', seven + 1);
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
- expect(body(week, 'Thu 10 Jan')).toBeNull();
+ expect(body(week, 'Thu 10 Jan')).toHaveClass('open');
+ press(body(week, 'Sat 12 Jan')!, 'pointerDown', seven + 1);
+ press(body(week, 'Sat 12 Jan')!, 'pointerUp', seven + 1);
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  press(body(week, 'Fri 11 Jan')!, 'pointerDown', seven + 78 + 1, 'touch');
  press(body(week, 'Fri 11 Jan')!, 'pointerUp', seven + 78 + 1, 'touch');
  const dialog = screen.getByRole('dialog', { name: 'New task' });
@@ -822,7 +836,9 @@ it('marks today in Month and shows each task as a titled chip', async () => {
  expect(screen.getByRole('button', { name: 'Details: Done · Read the framework guide., 18:00' })).toHaveTextContent('✓ Read the framework guide.');
  expect(screen.getByRole('button', { name: 'Details: Missed · Sketch the data model., 19:00' })).toHaveTextContent(/^Sketch the data model\.$/);
  fireEvent.click(chip);
- expect(within(screen.getByRole('region', { name: 'Write one tested Python endpoint.' })).getByText('Today')).toBeVisible();
+ expect(screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' })).toBeVisible();
+ expect(screen.queryByRole('complementary', { name: /January summary/ })).not.toBeInTheDocument();
+ expect(screen.queryByRole('heading', { name: 'Milestones this month' })).not.toBeInTheDocument();
 });
 
 it('stops the to-do list moving past the plan and offers a way back to today', async () => {
@@ -864,19 +880,17 @@ it('says when the goal lists no required skills', async () => {
  expect(screen.getByRole('region', { name: 'Skills required' })).toHaveTextContent('Your career goal doesn’t list required skills yet.');
 });
 
-it('shows the task editor on Month but not on Today, Week or Milestones', async () => {
+it('omits the task editor across roadmap tabs', async () => {
  serve(withActive()); render(<RoadmapPlanner />);
- await screen.findByRole('button', { name: taskName });
- expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole('button', { name: 'Week' }));
- expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
- fireEvent.click(screen.getByRole('button', { name: 'Month' }));
- expect(screen.getByRole('heading', { name: 'Edit tasks' })).toBeInTheDocument();
+ const tabs = await screen.findByRole('navigation', { name: 'Roadmap views' });
+ for (const tab of within(tabs).getAllByRole('button')) {
+  fireEvent.click(tab);
+  expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
+ }
  await openMilestones();
  expect(screen.getByRole('region', { name: 'Skills required' })).toBeInTheDocument();
  expect(screen.queryByRole('heading', { name: 'Edit tasks' })).not.toBeInTheDocument();
 });
-
 
 it('records a demonstrated outcome with a note', async () => {
  serve(withActive(), { '/planner/milestones/outcome': () => withActive() }); render(<RoadmapPlanner />);
@@ -1002,6 +1016,44 @@ it('requires an explicit evaluation update before generating from outdated skill
  expect(calls('/planner/generate')).toHaveLength(0);
  expect(await within(blockers).findByText('Your skill evaluation is updating. You can generate once it finishes.')).toBeVisible();
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
+});
+
+it('deletes the underlying task after confirmation and updates the roadmap', async () => {
+ const base = toDoPlan();
+ const plan = { ...base, assignments: base.assignments.map(item => item.id === 'a1' ? { ...item, task_id: 'task-one' } : item) };
+ const updated = withActive({ ...plan, assignments: plan.assignments.filter(item => item.id !== 'a1') });
+ serve(withActive(plan), { '/planner/tasks/remove': () => ({ ...updated, version: 1 }) });
+ render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Write one tested Python endpoint.' }));
+ const task = screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' });
+ fireEvent.click(within(task).getByRole('button', { name: 'Delete task' }));
+ const confirm = screen.getByRole('alertdialog', { name: 'Delete this task?' });
+ expect(confirm).toHaveTextContent('Write one tested Python endpoint.');
+ expect(within(confirm).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+ expect(calls('/planner/tasks/remove')).toHaveLength(0);
+ fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+ expect(confirm).not.toBeInTheDocument();
+ expect(task).toBeVisible();
+ expect(calls('/planner/tasks/remove')).toHaveLength(0);
+ fireEvent.click(within(task).getByRole('button', { name: 'Delete task' }));
+ fireEvent.click(within(screen.getByRole('alertdialog', { name: 'Delete this task?' })).getByRole('button', { name: 'Delete' }));
+ await waitFor(() => expect(task).not.toBeInTheDocument());
+ expect(calls('/planner/tasks/remove').map(call => call[2])).toEqual([{ task_id: 'task-one', expected_version: 0, mutation_id: expect.any(String) }]);
+ expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ expect(screen.queryByRole('button', { name: 'Write one tested Python endpoint.' })).not.toBeInTheDocument();
+});
+
+it('shows a failed deletion in the confirmation and keeps the task open', async () => {
+ serve(withActive(), { '/planner/tasks/remove': () => Promise.reject(new Error('Unavailable')) });
+ render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Write one tested Python endpoint.' }));
+ const task = screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' });
+ fireEvent.click(within(task).getByRole('button', { name: 'Delete task' }));
+ const confirm = screen.getByRole('alertdialog', { name: 'Delete this task?' });
+ fireEvent.click(within(confirm).getByRole('button', { name: 'Delete' }));
+ expect(await within(confirm).findByRole('alert')).toHaveTextContent('This task couldn’t be deleted.');
+ fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+ expect(task).toBeVisible();
 });
 
 it('adds an anytime task with steps from Today with the saved workspace version', async () => {

@@ -56,7 +56,9 @@ it('shows the points in the month and week details and in the backlog', async ()
  serve(withSessions(session(), session({ id: 's2', task_id: 't2', title: 'Write the README.', date: '2030-01-08', missed: true, skills: [], skill_gains: [{ name: 'Technical writing', points: 0.05 }] }))); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
  fireEvent.click(screen.getByRole('button', { name: /^Details: Build an expense tracker\./ }));
- expect(within(screen.getByRole('region', { name: 'Build an expense tracker.' })).getByText('FastAPI +0.15')).toBeVisible();
+ const monthTask = screen.getByRole('dialog', { name: 'Build an expense tracker.' });
+ expect(within(monthTask).getByRole('group', { name: 'Finishing this adds' })).toHaveTextContent('FastAPI +0.15');
+ fireEvent.keyDown(monthTask, { key: 'Escape' });
  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
  fireEvent.click(screen.getByRole('button', { name: /^Build an expense tracker\./ }));
  expect(within(screen.getByRole('dialog', { name: 'Build an expense tracker.' })).getByRole('group', { name: 'Finishing this adds' })).toHaveTextContent('FastAPI +0.15');

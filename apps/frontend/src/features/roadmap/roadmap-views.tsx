@@ -36,8 +36,8 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
  return { view: views.includes(view as ViewName) ? view as ViewName : 'day', date: isDay(date) ? date : today };
 }
 
-export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, taskEditor, premium = false, skillLevels, planWeek, showFirstWeekFailed = true }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; taskEditor?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void; showFirstWeekFailed?: boolean;
+export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, premium = false, skillLevels, planWeek, showFirstWeekFailed = true }: {
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: () => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void; showFirstWeekFailed?: boolean;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -78,12 +78,11 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
   {place.view === 'week' && <>{lockedObjective && <LockedWeek weekStart={lockedObjective.week_start} objective={lockedObjective}/>}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
-  {place.view === 'month' && <MonthView context={context} day={place.date} />}
+  {place.view === 'month' && <MonthView context={context} day={place.date} editor={editor} />}
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
   {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={() => editor.leave(openSettings)} />}
-  {place.view !== 'milestones' && place.view !== 'day' && place.view !== 'week' && place.view !== 'overview' && taskEditor}
   <TaskModal context={context} editor={editor} levels={skillLevels} />
   {editor.dialog}
   {showFirstWeekFailed && <FirstWeekFailed firstWeek={firstWeek} />}

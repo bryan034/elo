@@ -16,7 +16,6 @@ import { RoadmapViews } from './roadmap-views';
 
 import type { RoadmapActions } from './day-list';
 import { WeeklyPlanning } from './weekly-planning';
-import { TaskEditor, type EditableRoadmapTask } from './task-editor';
 
 import { SettingsPanel, useSettingsDraft, type AutosaveState } from './settings-panel';
 import type { BacklogPlan, Context, FreeTimes, Workspace, MessageRequest, PlannerConfig } from './types';
@@ -257,6 +256,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const actions: RoadmapActions = {
   setDone: (session, done) => change(TASK_STATUS_PATH, { task_id: session.task_id, session_id: session.id, status: done ? 'completed' : 'not_started' }),
   saveSession: (id, changes, allowOverlap) => change('/planner/sessions/save', { session_id: id, changes, allow_overlap: allowOverlap }),
+  removeTask: taskId => change('/planner/tasks/remove', { task_id: taskId }),
   addSession: (session, allowOverlap) => change('/planner/sessions/add', { session, allow_overlap: allowOverlap }),
   move: moves => change('/planner/sessions/move', { moves }),
   skip: id => change('/planner/sessions/skip', { session_id: id }),
@@ -330,7 +330,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   </div>}
   {!buildingWeek && <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
-   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} showFirstWeekFailed={!failedFirstWeek} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={() => setConfiguring(true)} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} taskEditor={<TaskEditor tasks={(planner.active?.editable_tasks || []).filter((task): task is EditableRoadmapTask & typeof task => typeof task.title === 'string' && typeof task.instructions === 'string' && typeof task.completion_outcome === 'string' && typeof task.estimated_minutes === 'number' && Array.isArray(task.schedule) && !!task.status && task.milestone_key !== undefined)} milestones={planner.active!.milestones} frozen={frozen || misaligned} change={(path, data) => change(path, data)} />} />
+   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} showFirstWeekFailed={!failedFirstWeek} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={() => setConfiguring(true)} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
    : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => setConfiguring(false) : null} /></>}
 
   </div>}

@@ -32,8 +32,3 @@ export function SkillLine({ skills, gains }: { skills: TaskSkill[]; gains?: Task
   {(overflowing || open) && <button type="button" className="rv-more" aria-expanded={open} onClick={event => { event.stopPropagation(); setOpen(value => !value); }}>{open ? 'Show less' : 'Show more'}</button>}
  </div>;
 }
-
-export function TaskGains({ gains }: { gains?: TaskSkillGain[] | null }) {
- if (!gains?.length) return null;
- return <div><span className="rv-flab">When done</span><div className="rv-chips">{gains.map(gain => <SkillGain key={gain.name} gain={gain} />)}</div></div>;
-}
