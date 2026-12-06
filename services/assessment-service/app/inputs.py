@@ -3,8 +3,9 @@ import asyncio
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 from elo_shared.runtime import digest
-from elo_shared.skills import identity, MAPPING_VERSION
-from app.competence import RUBRIC_VERSION
+from elo_shared.skill_tree import IMPORTANCE, MAX_SUB_SKILLS, sub_skill_target
+from elo_shared.skills import identity, resolve, MAPPING_VERSION
+from app.competence import RUBRIC_VERSION, role_level
 
 GOAL_PINS=('goal_target_revision','goal_skill_versions','goal_condition_hashes')
 GOAL_REFINEMENTS=('goal_version','goal_selection_version','goal_skill_versions','goal_condition_hashes')
@@ -19,9 +20,39 @@ def planning_hash(vector):
     """Changes with every input except a refinement of the same goal target."""
     return digest({'inputs':{k:v for k,v in vector.items() if k not in GOAL_REFINEMENTS},'scoring_rubric':RUBRIC_VERSION})
 
+def _whole_level(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 10 else None
+
+def _sub_target(sub, parent):
+    target = sub.get('competence_target')
+    level = _whole_level(target.get('level') if isinstance(target, dict) else None) or _whole_level(sub.get('target'))
+    return level or sub_skill_target(role_level(parent), sub['importance'])
+
+def _sub_skills(skill, ref):
+    """The goal skill's well-formed sub-skills with their refs and whole-number targets. Normalised sub-skills come back unchanged."""
+    subs, seen = [], set()
+    for sub in skill.get('sub_skills') or []:
+        if not isinstance(sub, dict) or sub.get('importance') not in IMPORTANCE or not isinstance(sub.get('name'), str) or not sub['name'].strip():
+            continue
+        item_id = str(sub.get('item_id') or '')
+        if not item_id or item_id in seen:
+            continue
+        seen.add(item_id)
+        subs.append({'item_id': item_id, 'ref': ref + '/' + item_id, 'name': sub['name'].strip(),
+                     'canonical_skill_id': sub.get('canonical_skill_id') or resolve(sub['name']),
+                     'importance': sub['importance'], 'target': _sub_target(sub, skill)})
+    return subs[:MAX_SUB_SKILLS]
+
+def requirement_sub_skills(requirement):
+    return _sub_skills(requirement, requirement['ref'])
+
 def goal_skill_requirements(goal):
-    return [{**skill, 'ref': 'job:' + str(skill.get('item_id') or index), 'kind': 'job_skill',
-             **identity(skill['name'], skill.get('category'))} for index, skill in enumerate(goal['skills'])]
+    requirements = []
+    for index, skill in enumerate(goal['skills']):
+        ref = 'job:' + str(skill.get('item_id') or index)
+        requirements.append({**skill, 'ref': ref, 'kind': 'job_skill', **identity(skill['name'], skill.get('category')),
+                             'sub_skills': _sub_skills(skill, ref)})
+    return requirements
 
 async def capture(upstream,account):
     token=account['token']
