@@ -36,6 +36,12 @@ checkouts until the user resolves or ends it. Each account keeps its existing
 manual `account_type` grant independently. Ordinary session reads use MongoDB,
 so other Elo services do not call Stripe.
 
+In development, the dev tools can force the signed-in account's effective plan
+to Free or Premium. The override takes precedence during session reads and
+billing reconciliation. Stripe subscription status continues to reflect Stripe,
+and cancellation is handled through the billing portal. The override applies
+only while the Profile service runs in development.
+
 ### Extra roadmap weeks
 
 Free accounts can buy 1–24 extra roadmap weeks at once with the optional

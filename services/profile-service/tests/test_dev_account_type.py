@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+from app.domain.billing import effective_account_type
 from app.main import create_app
 from tests.test_capabilities import SessionAccounts, client, database, repo
 
@@ -9,8 +10,9 @@ def test_development_switches_only_the_callers_plan(client, repo):
                               headers={"Authorization": "Bearer alice"})
         assert response.status_code == 200, response.text
         assert response.json() == {"account_type": plan}
-        assert repo.account("alice")["account_type"] == plan
-    assert "account_type" not in repo.account("bob")
+        assert repo.account("alice")["dev_account_type_override"] == plan
+    assert "account_type" not in repo.account("alice")
+    assert "dev_account_type_override" not in repo.account("bob")
 
 
 class OrphanSession(SessionAccounts):
@@ -30,10 +32,18 @@ def test_plan_switch_rejects_unknown_plans_and_anonymous_callers(client, repo):
     assert client.put("/api/v1/profile/dev/account-type", json={"account_type": "enterprise"},
                       headers={"Authorization": "Bearer alice"}).status_code == 422
     assert client.put("/api/v1/profile/dev/account-type", json={"account_type": "premium"}).status_code == 401
-    assert "account_type" not in repo.account("alice")
+    assert "dev_account_type_override" not in repo.account("alice")
 
 
 def test_plan_switch_is_absent_outside_development(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     app = create_app(repository=object(), accounts=SessionAccounts())
     assert not [route for route in app.routes if "/dev/" in getattr(route, "path", "")]
+
+
+def test_production_ignores_a_stored_development_override(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    account = {"account_type": "free", "dev_account_type_override": "premium"}
+    assert effective_account_type(account, False) == "free"
+    account.update(dev_account_type_override="free", billing={"subscription_state": "active", "livemode": False})
+    assert effective_account_type(account, False) == "premium"
