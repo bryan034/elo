@@ -147,10 +147,10 @@ def test_manual_session_materials_survive_reload_and_rescheduling():
         reloaded = next(r for r in sessions(read(client)) if r['id'] == own['id'])
         assert reloaded['materials'] == materials
         save(client, '/sessions/move', state, moves=[{
-            'session_id': own['id'], 'date': '2030-01-14', 'start_time': '19:00',
+            'session_id': own['id'], 'date': '2030-01-16', 'start_time': '19:00',
         }])
         moved = next(r for r in sessions(read(client)) if r['origin'] == 'user')
-        assert (moved['date'], moved['start_time'], moved['materials']) == ('2030-01-14', '19:00', materials)
+        assert (moved['date'], moved['start_time'], moved['materials']) == ('2030-01-16', '19:00', materials)
 
 
 @pytest.mark.parametrize('materials', [
@@ -185,16 +185,17 @@ def test_a_missed_session_waits_in_the_backlog_and_elo_proposes_a_free_study_tim
         assert row['missed'] is True
         plan = client.post(PREFIX + '/sessions/backlog-plan', headers=H, json={})
         assert plan.status_code == 200, plan.text
-        assert plan.json()['moves'] == [{'session_id': row['id'], 'title': 'Write one tested endpoint', 'duration_minutes': 60, 'date': '2030-01-14', 'start_time': '19:00'}]
+        assert plan.json()['moves'] == [{'session_id': row['id'], 'title': 'Write one tested endpoint', 'duration_minutes': 60, 'date': '2030-01-16', 'start_time': '19:00'}]
         free = client.post(PREFIX + '/sessions/free-times', headers=H, json={'duration_minutes': 60, 'session_id': row['id']}).json()
         days = {d['date']: d for d in free['days']}
         assert free['today'] == '2030-01-10' and list(days)[0] == '2030-01-10' and list(days)[-1] == '2030-01-20'
         assert days['2030-01-10']['rest_day'] and days['2030-01-10']['kind'] == 'none' and days['2030-01-10']['starts']==[]
         assert days['2030-01-12']['kind'] == 'none' and days['2030-01-12']['starts'] == []
-        assert days['2030-01-14']['starts'] == ['19:00', '19:15', '19:30', '19:45', '20:00'] and days['2030-01-14']['kind'] == 'study'
-        state = save(client, '/sessions/move', state, moves=[{'session_id': row['id'], 'date': '2030-01-14', 'start_time': '19:00'}])
+        assert days['2030-01-14']['kind'] == 'none' and days['2030-01-14']['starts'] == []
+        assert days['2030-01-16']['starts'] == ['19:00', '19:15', '19:30'] and days['2030-01-16']['kind'] == 'study'
+        state = save(client, '/sessions/move', state, moves=[{'session_id': row['id'], 'date': '2030-01-16', 'start_time': '19:00'}])
         moved = only(state)
-        assert (moved['date'], moved['start_time'], moved['missed'], moved['moved_from_backlog']) == ('2030-01-14', '19:00', False, True)
+        assert (moved['date'], moved['start_time'], moved['missed'], moved['moved_from_backlog']) == ('2030-01-16', '19:00', False, True)
         assert client.post(PREFIX + '/sessions/backlog-plan', headers=H, json={}).json()['moves'] == []
 
 
@@ -204,7 +205,7 @@ def test_a_full_study_block_offers_times_after_it_and_two_backlog_items_spread_o
     with client_for(Scripted([two]), clock=clock) as client:
         state = missed_plan(client, clock, break_minutes_per_hour=0)
         moves = client.post(PREFIX + '/sessions/backlog-plan', headers=H, json={}).json()['moves']
-        assert [(m['title'], m['date'], m['start_time']) for m in moves] == [('First', '2030-01-14', '19:00'), ('Second', '2030-01-16', '19:00')]
+        assert [(m['title'], m['date'], m['start_time']) for m in moves] == [('First', '2030-01-16', '19:00'), ('Second', '2030-01-19', '10:00')]
         state = save(client, '/sessions/move', state, moves=[{'session_id': m['session_id'], 'date': '2030-01-16', 'start_time': t} for m, t in zip(moves, ('19:00', '19:45'))])
         free = client.post(PREFIX + '/sessions/free-times', headers=H, json={'duration_minutes': 30}).json()
         wednesday = next(d for d in free['days'] if d['date'] == '2030-01-16')
@@ -223,8 +224,8 @@ def test_moves_never_overlap_cross_a_blackout_or_go_into_the_past():
         assert refused(date='2030-01-09', start_time='21:00') == (409, 'time_passed')
         assert refused(date='2030-01-28', start_time='19:00') == (409, 'outside_plan')
         assert refused(date='2030-01-13', start_time='23:30') == (422, 'validation')
-        both = call(client, '/sessions/move', state, moves=[{'session_id': first['id'], 'date': '2030-01-14', 'start_time': '19:00'},
-                                                             {'session_id': second['id'], 'date': '2030-01-14', 'start_time': '19:30'}])
+        both = call(client, '/sessions/move', state, moves=[{'session_id': first['id'], 'date': '2030-01-16', 'start_time': '19:00'},
+                                                             {'session_id': second['id'], 'date': '2030-01-16', 'start_time': '19:30'}])
         assert both.status_code == 409 and both.json()['code'] == 'slot_taken'
         assert sessions(read(client)) == sessions(state)
         assert call(client, '/sessions/move', state, moves=[{'session_id': 'unknown', 'date': '2030-01-13', 'start_time': '19:00'}]).status_code == 404

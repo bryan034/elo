@@ -20,10 +20,10 @@ const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Roa
 const objective = { week_start: '2030-01-07', objective: 'Build an endpoint', expected_outcome: 'A test passes', estimated_minutes: 60, milestone_key: 'm1', gap_ids: ['python'] };
 beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); });
 
-it('offers Today, Week, Month, Progress and Backlog as tabs', async () => {
+it('offers Today, Week, Month, Progress, Backlog and Overview as tabs', async () => {
  show();
  const nav = await screen.findByRole('navigation', { name: 'Roadmap views' });
- expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['Today', 'Week', 'Month', 'Progress', 'Backlog']);
+ expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['Today', 'Week', 'Month', 'Progress', 'Backlog', 'Overview']);
  expect(tab('Today')).toHaveAttribute('aria-current', 'page');
 });
 
@@ -116,6 +116,26 @@ it('shows the next timed task when no task is active', async () => {
  expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
 });
 
+it('puts Up next at the right of a tinted row and ticks only the clicked session', async () => {
+ vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2030-01-09T00:55:00Z'));
+ showDay();
+ const row = (await screen.findByRole('button', { name: 'Write the handler.' })).closest('li')!;
+ expect(row).toHaveClass('next');
+ expect(row.querySelector('.rv-task-meta')).not.toHaveTextContent('Up next');
+ expect(row.querySelector('.rv-next')).toHaveTextContent('Up next');
+ fireEvent.click(within(row).getByRole('button', { name: 'Mark done: Write the handler.' }));
+ await waitFor(() => expect(calls('/planner/tasks/status')[0][2]).toMatchObject({ task_id: 't1', session_id: 's1', status: 'completed' }));
+});
+
+it('keeps skills on their own last line', async () => {
+ showDay();
+ const row = (await screen.findByRole('button', { name: 'Write the handler.' })).closest('li')!;
+ const skills = row.querySelector('.rv-skills')!;
+ expect(skills).toBeInTheDocument();
+ expect(row.querySelector('.rv-task-meta')).not.toContainElement(skills as HTMLElement);
+ expect(skills.parentElement).toBe(row.querySelector('.rv-task-body')!.lastElementChild);
+});
+
 it('opens a task as a dialog with its steps, linked materials, skills and what finishing it adds', async () => {
  showDay();
  fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
@@ -140,7 +160,7 @@ it('opens a task as a dialog with its steps, linked materials, skills and what f
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-it('marks a task done from the dialog, then saves confidence and difficulty out of 10', async () => {
+it('marks a task done from the dialog, then saves confidence out of 10 and how it felt', async () => {
  showDay(day, state => ({ ...state, planner: { ...state.planner, active_sessions: day.map(item => item.id === 's1' ? { ...item, status: 'completed' as const } : item) } }));
  fireEvent.click(await screen.findByRole('button', { name: 'Write the handler.' }));
  const dialog = screen.getByRole('dialog', { name: 'Write the handler.' });
@@ -150,12 +170,12 @@ it('marks a task done from the dialog, then saves confidence and difficulty out 
  const confidence = within(dialog).getByRole('radiogroup', { name: 'How confident are you that you could do this again on your own?' });
  expect(within(confidence).getAllByRole('radio')).toHaveLength(10);
  fireEvent.click(within(confidence).getByRole('radio', { name: '7 out of 10' }));
- const difficulty = within(dialog).getByRole('radiogroup', { name: 'How difficult was it?' });
- fireEvent.click(within(difficulty).getByRole('radio', { name: '3 out of 10' }));
- fireEvent.keyDown(within(difficulty).getByRole('radio', { name: '3 out of 10' }), { key: 'ArrowRight' });
- expect(within(difficulty).getByRole('radio', { name: '4 out of 10' })).toHaveAttribute('aria-checked', 'true');
+ const feel = within(dialog).getByRole('radiogroup', { name: 'How did it feel?' });
+ expect(within(dialog).queryByRole('radiogroup', { name: 'How difficult was it?' })).not.toBeInTheDocument();
+ fireEvent.click(within(feel).getByRole('radio', { name: 'Too hard' }));
+ expect(within(feel).getByRole('radio', { name: 'Too hard' })).toHaveAttribute('aria-checked', 'true');
  fireEvent.click(within(dialog).getByRole('button', { name: 'Save ratings' }));
- await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { confidence: 7, difficulty: 4 } }));
+ await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { confidence: 7, feel: 'too_hard' } }));
 });
 
 it('changes the date, start and length from the dialog’s top bar', async () => {

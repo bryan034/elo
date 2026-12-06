@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from 'react';
 import { isDone, listOrder, nextFree, onDay, shortLength, timeRange } from './roadmap-day';
-import { SkillTags } from './skill-gains';
+import { SkillLine } from './skill-gains';
 import { UnsavedDialog, blankDraft, changedParts, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
 import type { BacklogPlan, FreeTimes, NewSession, PlanMilestone, PlanReview, PlannedRoadmap, Session, SessionChanges } from './types';
 
@@ -11,12 +11,13 @@ export type RoadmapActions = {
  addSession: (session: NewSession, allowOverlap: boolean) => Promise<boolean>;
  move: (moves: { session_id: string; date: string; start_time: string }[]) => Promise<boolean>;
  skip: (id: string) => Promise<boolean>;
+ replan: (session: Session, reasons: string[], note: string) => Promise<boolean>;
  freeTimes: (minutes: number, sessionId?: string) => Promise<FreeTimes | null>;
  backlogPlan: (sessionIds?: string[]) => Promise<BacklogPlan | null>;
  recordOutcome: (milestone: PlanMilestone, demonstrated: boolean, note: string) => void;
  reachCheckpoint: (milestone: PlanMilestone, key: string, reached: boolean) => void;
 };
-export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress' | 'backlog';
+export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress' | 'backlog' | 'overview';
 export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; actions: RoadmapActions; go: (view: ViewName, date?: string) => void };
 
 export function useNowMinute(timeZone: string) {
@@ -92,21 +93,21 @@ export function TaskList({ items, context, editor, nextId = null, currentId = nu
  const shown = items.map(item => item.id in ticking ? { ...item, status: ticking[item.id] ? 'completed' as const : 'scheduled' as const } : item).sort(listOrder);
  return <ul className="rv-list">
   {shown.map(session => {
-   const done = isDone(session); const now = session.id === currentId && !done;
-   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}`}>
+   const done = isDone(session); const now = session.id === currentId && !done; const next = session.id === nextId && !done && !now;
+   return <li key={session.id} id={`row-${session.id}`} className={`rv-task${done ? ' done' : ''}${now ? ' now' : ''}${next ? ' next' : ''}`}>
     {readOnly ? <span className="rv-ck static" aria-hidden="true" /> : <button type="button" className="rv-ck" aria-pressed={done} aria-label={`${done ? 'Mark not done' : 'Mark done'}: ${session.title}`} disabled={frozen} onClick={() => tick(session, !done)}>{done && <Tick />}</button>}
     <div className="rv-task-body">
      {editor ? <button type="button" className="rv-ttl" aria-haspopup="dialog" onClick={() => editor.open(session.id)}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
      <div className="rv-task-meta"><span className="rv-task-time">{timeRange(session)}</span><span className="rv-tag">{shortLength(session.duration_minutes)}</span>
       {session.label && <span className="rv-tag">{session.label}</span>}
-      <SkillTags skills={session.skills} gains={session.skill_gains} />
-      {session.id === nextId && !done && !now && <span className="rv-tag quiet">Up next</span>}
       {session.kind === 'diagnostic' && <span className="rv-tag quiet">Diagnostic</span>}
       {session.moved_from_backlog && <span className="rv-tag quiet am">Moved from backlog</span>}
       {session.origin === 'user' && !session.moved_from_backlog && <span className="rv-tag quiet">Your task</span>}
      </div>
+     <SkillLine skills={session.skills} gains={session.skill_gains} />
     </div>
     {now && <span className="rv-now">Now</span>}
+    {next && <span className="rv-next">Up next</span>}
    </li>;
   })}
  </ul>;

@@ -4,12 +4,14 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints
 from .base import Contract, Mutation, Text
 from .roadmap import BriefItem, ClosingStep, Key, PlanLevel, SavedWeekObjective, WeekFeedback
-from .tasks import Material, TaskTitle, Title
+from .tasks import CheckQuestion, Material, ReplanRequest, TaskCategory, TaskTitle, Title
 
 class GenerateWeek(Mutation):
     week_start:date
     revision:bool=False
     feedback:WeekFeedback|None=None
+    replan_request:ReplanRequest|None=Field(default=None,exclude_if=lambda value:not value,
+        description='Reshape one task of the accepted week being revised; only valid with revision.')
     retry_first_week:bool=Field(default=False,exclude_if=lambda value:not value,
         description='Retry automatic publication for the saved outline after its first week failed.')
 
@@ -24,13 +26,24 @@ class SkillGain(Contract):
     skill:Title=Field(description='A name from skills, copied exactly.')
     points:float=Field(strict=True,ge=0.01,le=1.0,description='How much completing the task raises the level of this skill on the 1-10 scale.')
 
+class WeekStep(Contract):
+    text:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]
+    minutes:int=Field(strict=True,ge=1,le=1200,description='How long this step takes; the steps add up to about duration_minutes.')
+
 class WeekTask(Contract):
     """What to do and for how long. The service chooses the dates and times."""
     key:Key
     milestone_key:Key
     title:TaskTitle
     label:Title=Field(description='What the task is for, such as the project, problem set or topic. Every step of one project uses the same label.')
-    description:Text=Field(description='Explain the task with numbered, concrete steps, how to carry out each one, and a final check of the result.')
+    description:Text=Field(description='What the task is about and why it matters now, in a short paragraph that ends with how to check the result. Without steps, write numbered, concrete steps instead.')
+    category:TaskCategory|None=Field(default=None,description='The kind of work: practice, learn, review, project or interview_prep.')
+    outcome:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='One sentence on what the user will have produced by the end.')
+    steps:list[WeekStep]=Field(default_factory=list,max_length=12,description='The ordered steps of the task, each with its minutes.')
+    check_questions:list[CheckQuestion]=Field(default_factory=list,max_length=3,description='Zero to three short questions the user answers from memory afterwards.')
+    prerequisites:list[Key]=Field(default_factory=list,max_length=8,description="The key of an earlier task of this week's list, or the task_id of an earlier week's task, that must be done first.")
+    repeat_of:Key|None=Field(default=None,description='The task_id of an earlier task this task repeats because it was not done properly.')
+    repeat_reason:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='Why the earlier task is repeated, from the progress shown.')
     materials:list[Material]=Field(default_factory=list,max_length=8,description='Specific named resources for this task: exact problem numbers and titles, book chapters, documentation sections or datasets.')
     instructions:Text
     completion_outcome:Text
@@ -81,7 +94,7 @@ class WeekHandoff(Contract):
     end_exclusive:str
     time_zone:str
     goal:dict|None
-    brief:SavedWeekObjective|None
+    brief:dict|None=Field(description="The window's brief: one saved weekly brief, or the briefs it plans merged into one with item minutes scaled to the window.")
     next_briefs:list[SavedWeekObjective]
     closing_plans:list[HandoffPlan]
     milestones:list[dict]
@@ -97,6 +110,8 @@ class WeekHandoff(Contract):
     skills:list[str]
     skill_levels:list[dict]
     progress:dict
+    other_weeks:dict
+    replan_request:dict|None=None
     last_week:dict|None
     feedback:dict|None
     settings:dict

@@ -3,7 +3,7 @@ import { useId, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { NewSession, NotesDocument, Session, SessionChanges, TaskResource } from './types';
 
-export type TaskDraft = { title: string; doneWhen: string; skills: string[]; date: string; time: string | null; minutes: number; steps: string[]; resources: TaskResource[]; notes: NotesDocument; confidence: number | null; difficulty: number | null };
+export type TaskDraft = { title: string; doneWhen: string; skills: string[]; date: string; time: string | null; minutes: number; steps: string[]; resources: TaskResource[]; notes: NotesDocument; confidence: number | null; difficulty: number | null; feel: Session['feel'] | null };
 export type SkillOption = { name: string; group: string };
 const emptyNotes = (): NotesDocument => ({ blocks: [] });
 
@@ -14,8 +14,8 @@ export function TaskGuide({ description, materials }: { description?: string | n
  </>;
 }
 
-export const draftOf = (session: Session): TaskDraft => ({ title: session.title, doneWhen: session.completion_criterion, skills: session.skills.map(skill => skill.name), date: session.date, time: session.start_time, steps: [], resources: [], minutes: session.duration_minutes, notes: session.notes ?? emptyNotes(), confidence: session.confidence ?? null, difficulty: session.difficulty ?? null });
-export const blankDraft = (date: string, time: string | null): TaskDraft => ({ title: '', doneWhen: '', skills: [], date, time, steps: [''], resources: [], minutes: 30, notes: emptyNotes(), confidence: null, difficulty: null });
+export const draftOf = (session: Session): TaskDraft => ({ title: session.title, doneWhen: session.completion_criterion, skills: session.skills.map(skill => skill.name), date: session.date, time: session.start_time, steps: [], resources: [], minutes: session.duration_minutes, notes: session.notes ?? emptyNotes(), confidence: session.confidence ?? null, difficulty: session.difficulty ?? null, feel: session.feel ?? null });
+export const blankDraft = (date: string, time: string | null): TaskDraft => ({ title: '', doneWhen: '', skills: [], date, time, steps: [''], resources: [], minutes: 30, notes: emptyNotes(), confidence: null, difficulty: null, feel: null });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 export const isDirty = (draft: TaskDraft, base: TaskDraft) => !same(draft, base);
 
@@ -26,7 +26,7 @@ export function changedParts(draft: TaskDraft, base: TaskDraft) {
  if (draft.date !== base.date || draft.time !== base.time || draft.minutes !== base.minutes) parts.push('the time');
  if (!same(draft.skills, base.skills)) parts.push('the skills');
  if (!same(draft.notes, base.notes)) parts.push('your notes');
- if (draft.confidence !== base.confidence || draft.difficulty !== base.difficulty) parts.push('your ratings');
+ if (draft.confidence !== base.confidence || draft.difficulty !== base.difficulty || draft.feel !== base.feel) parts.push('your ratings');
  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] || 'this task';
 }
 export function changesOf(draft: TaskDraft, base: TaskDraft, session: Session): SessionChanges {
@@ -42,6 +42,7 @@ export function changesOf(draft: TaskDraft, base: TaskDraft, session: Session): 
  if (!same(draft.notes, base.notes)) changes.notes = draft.notes;
  if (draft.confidence !== base.confidence) changes.confidence = draft.confidence;
  if (draft.difficulty !== base.difficulty) changes.difficulty = draft.difficulty;
+ if (draft.feel !== base.feel) changes.feel = draft.feel;
  return changes;
 }
 export function newSessionOf(draft: TaskDraft): NewSession {

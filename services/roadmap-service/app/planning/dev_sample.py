@@ -12,7 +12,7 @@ SHORTEST = 25
 
 def sample_config(today):
     return {'start_date': today.isoformat(), 'target_date': (today + timedelta(weeks=8)).isoformat(), 'time_zone': 'Asia/Singapore',
-            'weekly_minutes': 360, 'blocks': SAMPLE_BLOCKS, 'preferred_session_minutes': 60, 'break_minutes_per_hour': 0, 'learning_focus': ['hands_on_projects', 'portfolio_work']}
+            'weekly_minutes': 420, 'blocks': SAMPLE_BLOCKS, 'preferred_session_minutes': 60, 'break_minutes_per_hour': 0, 'learning_focus': ['hands_on_projects', 'portfolio_work']}
 
 
 def _words(text, count):

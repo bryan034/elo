@@ -11,7 +11,7 @@ WEEK=(date(2030,1,14),date(2030,1,21))
 LUNCH={'frequency':'daily','start_date':'2030-01-14','start_time':'12:00','end_time':'14:00'}
 TUESDAY={'frequency':'once','start_date':'2030-01-15'}
 def config(**changes):
-    return PlannerConfig.model_validate({'start_date':'2030-01-14','target_date':'2030-01-20','time_zone':'Asia/Singapore','weekly_minutes':600,
+    return PlannerConfig.model_validate({'start_date':'2030-01-14','target_date':'2030-01-20','time_zone':'Asia/Singapore','weekly_minutes':600,'max_daily_minutes':600,
         'blocks':[],'blackouts':[LUNCH,TUESDAY],'preferred_session_minutes':60,'break_minutes_per_hour':0,**changes})
 def spans(schedule):
     return [(date.fromisoformat(s['date']),to_minute(s['start_time']),to_minute(s['start_time'])+s['duration_minutes']) for s in schedule]
@@ -26,10 +26,10 @@ def test_without_study_blocks_the_week_is_planned_in_extra_time_outside_every_bl
     capacity=Capacity(config(),NOW)
     report=capacity.report()
     assert [i['code'] for i in report['issues']]==['no_blocks']
-    assert report['study']=={'preferred_minutes':0,'overflow_minutes':600,'usable_minutes':600}
+    assert report['study']=={'preferred_minutes':0,'overflow_minutes':600,'usable_minutes':600,'budget_minutes':600,'shortfall_minutes':0}
     assert capacity.days[date(2030,1,15)]=={'preferred':[],'overflow':[]}
     assert capacity.days[date(2030,1,16)]['overflow']==[(540,720),(840,1380)]
-    assert week_target(config(),NOW,[],*WEEK)=={'weekly_minutes':600,'target_minutes':600,'shortfall_minutes':0,'reasons':[]}
+    assert week_target(config(),NOW,[],*WEEK)=={'weekly_minutes':600,'budget_minutes':600,'target_minutes':600,'shortfall_minutes':0,'reasons':[]}
     placer=Placer(config(),NOW,[],*WEEK)
     placed=[slot for _ in range(10) for slot in spans(placer.place(60))]
     assert len(placed)==10 and all(outside_blackouts(*slot) for slot in placed)

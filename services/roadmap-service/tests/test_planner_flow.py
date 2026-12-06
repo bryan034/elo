@@ -158,15 +158,21 @@ def accepted(client,**changes):
     state=generate(client,configure(client,**changes));assert state['operation']['status']=='succeeded',state['operation']
     return accept_outline(client,state)
 
-SUNDAY=NOW+timedelta(days=4)
+RESET_DAY=NOW+timedelta(days=6)
 def task(key,title,minutes=60,**changes):
     return assignment(key,title=title,task=title+'.',duration_minutes=minutes,**changes)
 def long_draft(**changes):
     """A milestone that runs to the target date, so all three weeks have an objective."""
-    return draft(milestones=[milestone(estimated_minutes=600,projected_end='2030-01-27')],**changes)
+    return draft(milestones=[milestone(estimated_minutes=540,projected_end='2030-01-27')],**changes)
 def schedule_of(state,key):
     found=next(t for t in state['planner']['active']['editable_tasks'] if t.get('generated_key')==key)
     return [(s['date'],s['start_time'],s['duration_minutes']) for s in found['schedule']]
+def next_window(client,clock,now=RESET_DAY,week_start='2030-01-14'):
+    """Move to the reset day and plan the next window. On Premium the first read that day starts the week agent itself; a Free account asks for it."""
+    clock.now=now
+    state=read(client)
+    if (state['operation'] or {}).get('status') in ('succeeded','failed'):return plan_week(client,state,week_start)
+    return finish(client)
 def carry_all(action='carry',**extra):
     return lambda context:[{'task_id':t['task_id'],'action':action,'reason':'Still the next step.',**extra} for t in context['progress']['unfinished']]
 
@@ -183,7 +189,8 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         assert all(w['objective'] and w['expected_outcome'] and w['milestone_key']=='m1' and w['items'] for w in planner['weeks'])
         week=planner['week_blocks'][0]
         assert (week['week_start'],week['target']['weekly_minutes'],week['target']['target_minutes'])==('2030-01-07',300,80)
-        assert [r['code'] for r in week['target']['reasons']]==['partial_week','remaining_scope']
+        assert (week['target']['budget_minutes'],week['target']['shortfall_minutes'])==(540,460)
+        assert [r['code'] for r in week['target']['reasons']]==['limited_time','remaining_scope']
         task=active['editable_tasks'][0]
         assert (task['title'],task['schedule'])==('Write one tested endpoint',[{'date':'2030-01-09','start_time':'19:00','duration_minutes':60}])
         assert (task['brief_item_id'],task['plan_ref'],task['step_id'],task['source_assignment']['gap_id'],task['requirement_refs'])==('i1','job:python','s1','python',['job:python'])
@@ -258,10 +265,10 @@ def test_next_week_opens_on_the_planning_day_or_once_every_task_is_done():
     with client_for(Scripted([long_draft()]),clock=clock) as client:
         state=accepted(client)
         early=request(client,'/weeks/generate',state,week_start='2030-01-14')
-        assert early.status_code==409 and early.json()['code']=='week_not_open' and '2030-01-13' in early.json()['detail']
+        assert early.status_code==409 and early.json()['code']=='week_not_open' and '2030-01-15' in early.json()['detail']
         assert request(client,'/weeks/generate',state,week_start='2030-01-21').status_code==409
         assert request(client,'/weeks/generate',state,week_start='2030-01-15').status_code==422
-        clock.now=SUNDAY
+        clock.now=RESET_DAY
         planning=read(client)['planner']['week_planning']
         assert (planning['action'],planning['week_start'],planning['available'],planning['reason'],planning['unfinished_count'])==('plan_next','2030-01-14',True,'plan_day',1)
     with client_for(Scripted([long_draft()])) as client:
@@ -269,11 +276,11 @@ def test_next_week_opens_on_the_planning_day_or_once_every_task_is_done():
         state=post(client,'/tasks/status',state,task_id=state['planner']['active']['editable_tasks'][0]['id'],status='completed')
         planning=state['planner']['week_planning']
         assert (planning['available'],planning['reason'],planning['week_done'])==(True,'week_done',True)
-    with client_for(Scripted([long_draft()]),clock=clock) as client:
+    with client_for(Scripted([long_draft()],weeks=[week_draft([task('a1','First',50,brief_item_id='i1'),task('a2','Second',30,brief_item_id='2030-01-14-i1'),task('a3','Third',80,brief_item_id='2030-01-14-i1')])]),clock=clock) as client:
         clock.now=NOW
         state=accepted(client,plan_day=4)
-        assert state['planner']['week_planning']['plan_day']=='2030-01-11' and not state['planner']['week_planning']['available']
-        clock.now=NOW+timedelta(days=2)
+        assert state['planner']['week_planning']['plan_day']=='2030-01-18' and not state['planner']['week_planning']['available']
+        clock.now=NOW+timedelta(days=9)
         assert read(client)['planner']['week_planning']['available']
 
 def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_review():
@@ -282,11 +289,13 @@ def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_r
         'milestone_key':'m1','gap_ids':['python'],'reason':'The first week slipped, so testing moves here.'}
     next_week=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',30)],
         carryover=carry_all()(context),objective_changes=[change])
-    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),next_week])
+    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),next_week,next_week])
     with client_for(model,clock=clock) as client:
         state=accepted(client);first=state['planner']['active']['editable_tasks'][0]
-        clock.now=SUNDAY
-        state=plan_week(client,read(client),'2030-01-14',feedback={'workload':'too_light','note':'I could do more.'})
+        state=next_window(client,clock)
+        assert state['planner']['week_candidate']['feedback'] is None
+        state=post(client,'/weeks/'+state['planner']['week_candidate']['id']+'/discard',state)
+        state=plan_week(client,state,'2030-01-14',feedback={'workload':'too_light','note':'I could do more.'})
         assert state['operation']['status']=='succeeded',state['operation']
         sent=model.sent('WeekDraft')[-1]
         assert [t['task_id'] for t in sent['progress']['unfinished']]==[first['id']] and sent['feedback']['workload']=='too_light'
@@ -296,9 +305,9 @@ def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_r
         assert planner['active']['editable_tasks']==[first] or planner['active']['editable_tasks'][0]['schedule']==first['schedule']
         entry=preview['carryover'][0]
         assert (entry['task_id'],entry['action'],entry['proposed_action'],entry['adjusted'])==(first['id'],'carry','carry',False)
-        assert entry['schedule']==[{'date':'2030-01-14','start_time':'19:00','duration_minutes':60}] and entry['previous_schedule']==first['schedule']
+        assert entry['schedule']==[{'date':'2030-01-16','start_time':'19:00','duration_minutes':60}] and entry['previous_schedule']==first['schedule']
         placed={t['generated_key']:[(s['date'],s['start_time'],s['duration_minutes']) for s in t['schedule']] for t in preview['tasks']}
-        assert placed=={'b1':[('2030-01-16','19:00',60)],'b2':[('2030-01-19','10:00',60)],'b3':[('2030-01-19','11:10',60)],'b4':[('2030-01-14','20:10',30)]}
+        assert placed=={'b1':[('2030-01-19','10:00',60)],'b2':[('2030-01-21','19:00',60)],'b3':[('2030-01-19','11:10',60)],'b4':[('2030-01-21','20:10',30)]}
         assert preview['objective_changes'][0]['previous']['objective']=='Advance Build a Python API' and preview['objective_changes'][0]['reason']==change['reason']
         assert sorted(row['title'] for row in planner['preview_sessions'])==sorted(['Write one tested endpoint','Add a second endpoint','Validate request bodies','Return clear errors','Tidy the README'])
         again=request(client,'/weeks/generate',state,week_start='2030-01-14',feedback={'workload':'too_light','note':'I could do more.'})
@@ -312,19 +321,18 @@ def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_r
         assert planner['outline_active']['weeks'][2]['revised_reason']==change['reason']
         assert [(b['week_start'],b['feedback'] and b['feedback']['workload']) for b in planner['week_blocks']]==[('2030-01-07',None),('2030-01-14','too_light')]
         assert request(client,'/weeks/generate',state,week_start='2030-01-14').json()['code']=='week_already_accepted'
-        assert len(model.sent('WeekDraft'))==2
+        assert len(model.sent('WeekDraft'))==3
 
 def test_each_unfinished_task_gets_a_reviewed_decision_that_the_user_can_change():
     clock=Clock()
     two=draft(assignments=[task('a1','First',45),task('a2','Second',45)])
-    drop_first=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies')],
+    drop_first=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',45),task('b5','Write a smoke test',30)],
         carryover=[{'task_id':context['progress']['unfinished'][0]['task_id'],'action':'drop','reason':'Superseded by this week.'}])
-    model=Scripted([two],weeks=[week_draft(two['assignments']),drop_first,week_draft([task('c1','Write integration tests',30)])])
+    model=Scripted([two],weeks=[week_draft(two['assignments']),drop_first,week_draft([task('c1','Write integration tests',60)])])
     with client_for(model,clock=clock) as client:
-        state=accepted(client,break_minutes_per_hour=0,weekly_minutes=180,max_carry_minutes=150)
+        state=accepted(client,break_minutes_per_hour=0,weekly_minutes=360,max_carry_minutes=150)
         first,second=state['planner']['active']['editable_tasks']
-        clock.now=SUNDAY
-        state=plan_week(client,read(client),'2030-01-14')
+        state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
         preview=state['planner']['week_candidate']
         assert [(c['title'],c['action']) for c in preview['carryover']]==[('First','drop'),('Second','carry')]
@@ -335,32 +343,30 @@ def test_each_unfinished_task_gets_a_reviewed_decision_that_the_user_can_change(
         assert len(model.sent('WeekDraft'))==2
         state=accept_week(client,state);tasks={t['title']:t for t in state['planner']['active']['editable_tasks']}
         assert (tasks['First']['schedule'],tasks['First']['removed'],tasks['First']['deferred_week'])==([],False,'2030-01-14')
-        assert tasks['First']['history'][-1]['event']=='deferred' and tasks['Second']['schedule'][0]['date']=='2030-01-14'
-        clock.now=SUNDAY+timedelta(days=7)
-        state=read(client);assert state['planner']['week_planning']['unfinished_count']==4
-        state=plan_week(client,state,'2030-01-21')
+        assert tasks['First']['history'][-1]['event']=='deferred' and tasks['Second']['schedule'][0]['date']=='2030-01-16'
+        state=next_window(client,clock,RESET_DAY+timedelta(days=7),'2030-01-21')
+        assert state['planner']['week_planning']['unfinished_count']==7
         assert state['operation']['status']=='succeeded',state['operation']
         assert first['id'] in [t['task_id'] for t in model.sent('WeekDraft')[-1]['progress']['unfinished']]
         entries=state['planner']['week_candidate']['carryover']
         assert sum(c['estimated_minutes'] for c in entries if c['action']=='carry')==150
         held=[c for c in entries if c['adjusted']]
-        assert len(held)==1 and held[0]['action']=='defer' and 'more than 150 minutes' in held[0]['reason']
+        assert len(held)==4 and all(c['action']=='defer' and 'more than 150 minutes' in c['reason'] for c in held)
 
 def test_splitting_and_dropping_unfinished_work_keep_their_history():
     clock=Clock()
     two=draft(assignments=[task('a1','First',45),task('a2','Second',45)])
-    decide=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',90)],carryover=[
+    decide=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',120)],carryover=[
         {'task_id':context['progress']['unfinished'][0]['task_id'],'action':'split','minutes':25,'reason':'Finish the first half.'},
         {'task_id':context['progress']['unfinished'][1]['task_id'],'action':'drop','reason':'No longer needed.'}])
     with client_for(Scripted([two],weeks=[week_draft(two['assignments']),decide]),clock=clock) as client:
         state=accepted(client,break_minutes_per_hour=0)
-        clock.now=SUNDAY
-        state=accept_week(client,plan_week(client,read(client),'2030-01-14'))
+        state=accept_week(client,next_window(client,clock))
         tasks={t['title']:t for t in state['planner']['active']['editable_tasks'] if t.get('schedule') or t.get('removed')}
         remainder=next(t for t in state['planner']['active']['editable_tasks'] if t['history'] and t['history'][0].get('event')=='split_remainder')
         assert remainder['estimated_minutes']==20 and remainder['deferred_week']=='2030-01-14'
         assert remainder['id']!=tasks['First']['id']
-        assert [(s['date'],s['duration_minutes']) for s in tasks['First']['schedule']]==[('2030-01-14',25)] and tasks['First']['estimated_minutes']==25
+        assert [(s['date'],s['duration_minutes']) for s in tasks['First']['schedule']]==[('2030-01-16',25)] and tasks['First']['estimated_minutes']==25
         assert tasks['First']['history'][-1]['event']=='split'
         state=post(client,'/tasks/status',state,task_id=tasks['First']['id'],status='completed')
         saved={t['id']:t for t in state['planner']['active']['editable_tasks']}
@@ -370,22 +376,21 @@ def test_splitting_and_dropping_unfinished_work_keep_their_history():
         assert tasks['Second']['removed'] and tasks['Second']['removal']['reason']=='No longer needed.' and tasks['Second']['history'][-1]['event']=='removed'
         assert [row['title'] for row in state['planner']['active_sessions'] if row['title']=='Second']==[]
 
-SPREAD=[{'day':2,'start_time':'19:00','duration_minutes':70},{'day':6,'start_time':'19:00','duration_minutes':70}]
-def sunday_preview(client,clock,model):
-    """Wednesday's task was missed and Sunday evening's is still ahead when next week is previewed on Sunday morning."""
+SPREAD=[{'day':2,'start_time':'19:00','duration_minutes':70},{'day':1,'start_time':'19:00','duration_minutes':70}]
+def plan_day_preview(client,clock,model):
+    """Wednesday's task was missed and Tuesday evening's is still ahead when the next window is previewed on Tuesday morning, its reset day."""
     state=accepted(client,blocks=SPREAD,blackouts=[])
-    clock.now=SUNDAY
-    state=plan_week(client,read(client),'2030-01-14')
+    state=next_window(client,clock)
     assert state['operation']['status']=='succeeded',state['operation']
     return state
 def spread_model():
     week_one=week_draft([task('a1','First'),task('a2','Second')])
-    return Scripted([draft()],weeks=[week_one,lambda context:week_draft([task('b1','Add a second endpoint')],carryover=carry_all()(context))])
+    return Scripted([draft(milestones=[milestone(projected_end='2030-01-22')])],weeks=[week_one,lambda context:week_draft([task('b1','Add a second endpoint')],carryover=carry_all()(context))])
 
 def test_progress_elsewhere_keeps_a_preview_valid_but_progress_on_carried_work_does_not():
     clock=Clock()
     with client_for(spread_model(),clock=clock) as client:
-        state=sunday_preview(client,clock,None);tasks={t['title']:t for t in state['planner']['active']['editable_tasks']}
+        state=plan_day_preview(client,clock,None);tasks={t['title']:t for t in state['planner']['active']['editable_tasks']}
         assert [c['title'] for c in state['planner']['week_candidate']['carryover']]==['First']
         state=post(client,'/tasks/status',state,task_id=tasks['Second']['id'],status='completed')
         state=accept_week(client,state)
@@ -393,7 +398,7 @@ def test_progress_elsewhere_keeps_a_preview_valid_but_progress_on_carried_work_d
         assert done['status']=='completed' and done['schedule']==tasks['Second']['schedule']
     clock=Clock()
     with client_for(spread_model(),clock=clock) as client:
-        state=sunday_preview(client,clock,None);carried=state['planner']['week_candidate']['carryover'][0]['task_id']
+        state=plan_day_preview(client,clock,None);carried=state['planner']['week_candidate']['carryover'][0]['task_id']
         state=post(client,'/tasks/status',state,task_id=carried,status='completed')
         response=request(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
         assert response.status_code==409 and response.json()['code']=='week_stale'
@@ -403,7 +408,7 @@ def test_progress_elsewhere_keeps_a_preview_valid_but_progress_on_carried_work_d
 def test_schedule_settings_apply_from_the_next_week_and_shape_settings_need_the_outline_reviewed():
     clock=Clock()
     with client_for(spread_model(),clock=clock) as client:
-        state=sunday_preview(client,clock,None)
+        state=plan_day_preview(client,clock,None)
         state=configure(client,state,blocks=[*SPREAD,{'day':1,'start_time':'07:00','duration_minutes':60}],blackouts=[])
         assert 'settings' not in {s['kind'] for s in state['planner']['signals']}
         response=request(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
@@ -417,11 +422,10 @@ def test_schedule_settings_apply_from_the_next_week_and_shape_settings_need_the_
 def test_revising_an_accepted_week_replaces_only_untouched_future_tasks():
     clock=Clock()
     first=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',30)],carryover=carry_all()(context))
-    second=week_draft([task('r1','Write a health check'),task('r2','Add request logging'),task('r3','Document the endpoints',60)])
+    second=week_draft([task('r1','Write a health check'),task('r2','Add request logging'),task('r3','Document the endpoints',50)])
     model=Scripted([long_draft()],weeks=[week_draft([assignment()]),first,second])
     with client_for(model,clock=clock) as client:
-        state=accepted(client);clock.now=SUNDAY
-        state=accept_week(client,plan_week(client,read(client),'2030-01-14'))
+        state=accepted(client);state=accept_week(client,next_window(client,clock))
         rows={row['title']:row for row in state['planner']['active_sessions']}
         state=post(client,'/sessions/save',state,session_id=rows['Add a second endpoint']['id'],changes={'title':'Add the orders endpoint'})
         before={t['generated_key']:t for t in state['planner']['active']['editable_tasks']}
@@ -432,53 +436,50 @@ def test_revising_an_accepted_week_replaces_only_untouched_future_tasks():
         state=accept_week(client,state);after={t['generated_key']:t for t in state['planner']['active']['editable_tasks']}
         assert set(after)=={'a1','b1','r1','r2','r3'} and after['b1']['title']=='Add the orders endpoint' and after['a1']==before['a1']
         slots=sorted((s['date'],s['start_time']) for t in after.values() for s in t['schedule'])
-        assert len(slots)==len(set(slots))==6
+        assert len(slots)==len(set(slots))==5
         assert all(s['duration_minutes']<=60 for t in after.values() for s in t['schedule'])
-        assert sum(s['duration_minutes'] for key in ('r1','r2','r3') for s in after[key]['schedule'])==180
+        assert sum(s['duration_minutes'] for key in ('r1','r2','r3') for s in after[key]['schedule'])==170
         assert [b.get('revision',1) for b in state['planner']['week_blocks']]==[1,2]
 
 def later_weeks():
     second=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',30)],carryover=carry_all()(context))
-    third=lambda context:week_draft([task('r1','Write a health check',120),task('r2','Add request logging',120),task('r3','Document the endpoints')],carryover=carry_all('defer')(context))
+    third=lambda context:week_draft([task('r1','Write a health check'),task('r2','Add request logging'),task('r3','Document the endpoints')],carryover=carry_all('defer')(context))
     return [week_draft([assignment()]),second,third]
 
 @pytest.mark.parametrize('plan',['free',None,'premium'])
 def test_free_accounts_get_task_detail_for_the_first_two_outline_weeks_in_month_one(plan):
     clock=Clock()
     with client_for(Scripted([long_draft()],weeks=later_weeks()),sources=Sources(plan),clock=clock) as client:
-        state=accepted(client);clock.now=SUNDAY
-        second=plan_week(client,read(client),'2030-01-14')
+        state=accepted(client);second=next_window(client,clock)
         assert second['operation']['status']=='succeeded',second['operation']
-        state=accept_week(client,second);clock.now=SUNDAY+timedelta(days=7)
+        state=accept_week(client,second)
         assert [w['week_start'] for w in state['planner']['outline_active']['weeks']]==['2030-01-07','2030-01-14','2030-01-21']
         assert all(w['objective'] for w in state['planner']['outline_active']['weeks'])
-        third=request(client,'/weeks/generate',read(client),week_start='2030-01-21')
         if plan=='premium':
-            assert third.status_code==202,third.text
-            third=finish(client)
-            assert third['operation']['status']=='succeeded',third['operation']
+            third=next_window(client,clock,RESET_DAY+timedelta(days=7),'2030-01-21')
+            assert third['operation']['status']=='succeeded' and third['planner']['week_candidate']['week_start']=='2030-01-21',third['operation']
             return
+        clock.now=RESET_DAY+timedelta(days=7)
+        third=request(client,'/weeks/generate',read(client),week_start='2030-01-21')
         assert third.status_code==429 and third.json()['code']=='roadmap_monthly_allowance'
         assert read(client)['planner']['week_candidate'] is None
 
 def test_a_week_queued_before_a_plan_change_is_not_detailed_for_a_free_account():
     clock=Clock();sources=Sources()
     with client_for(Scripted([long_draft()],weeks=later_weeks()),sources=sources,clock=clock) as client:
-        accepted(client);clock.now=SUNDAY
-        accept_week(client,plan_week(client,read(client),'2030-01-14'));clock.now=SUNDAY+timedelta(days=7)
+        accepted(client);accept_week(client,next_window(client,clock))
         original=sources.account
         async def downgraded(token):
             account=await original(token);sources.account_type='free'
             return account
-        state=read(client);sources.account=downgraded
-        assert request(client,'/weeks/generate',state,week_start='2030-01-21').status_code==202
-        failed=finish(client)
+        sources.account=downgraded
+        failed=next_window(client,clock,RESET_DAY+timedelta(days=7),'2030-01-21')
         assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
         assert failed['planner']['week_candidate'] is None
 
-def test_a_missed_planning_window_plans_the_current_week_from_today():
+def test_a_missed_planning_window_plans_a_full_window_from_today():
     clock=Clock()
-    late=lambda context:week_draft([task('b1','Add a second endpoint',80),task('b2','Validate request bodies',160)],carryover=carry_all('defer')(context))
+    late=lambda context:week_draft([task('b1','Add a second endpoint',80),task('b2','Validate request bodies',110),task('b3','Return clear errors',110)],carryover=carry_all('defer')(context))
     with client_for(Scripted([long_draft()],weeks=[week_draft([assignment()]),late]),clock=clock) as client:
         state=accepted(client)
         clock.now=NOW+timedelta(days=7)
@@ -487,8 +488,8 @@ def test_a_missed_planning_window_plans_the_current_week_from_today():
         state=plan_week(client,state,'2030-01-14')
         assert state['operation']['status']=='succeeded',state['operation']
         preview=state['planner']['week_candidate']
-        assert preview['start_date']=='2030-01-16' and all(s['date']>='2030-01-16' for t in preview['tasks'] for s in t['schedule'])
-        assert 'saved_work' not in [r['code'] for r in preview['target']['reasons']] and preview['target']['target_minutes']<300
+        assert (preview['start_date'],preview['end_exclusive'])==('2030-01-16','2030-01-23') and all(s['date']>='2030-01-16' for t in preview['tasks'] for s in t['schedule'])
+        assert 'saved_work' not in [r['code'] for r in preview['target']['reasons']] and preview['target']['target_minutes']==300
 
 def test_saved_backup_blocks_months_and_legacy_previews_stay_readable():
     store=CleanableStore()
@@ -547,7 +548,7 @@ def test_runway_is_shown_before_any_model_call_and_generation_is_gated():
         assert state['planner']['config_saved'] is False and not state['planner']['runway']['can_generate']
         assert {i['code'] for i in state['planner']['runway']['issues']}>={'missing_target','no_budget'}
         response=client.post('/api/v1/roadmaps/planner/runway',headers=H,json={'config':settings()})
-        assert response.status_code==200 and response.json()['study']=={'preferred_minutes':690,'overflow_minutes':0,'usable_minutes':690}
+        assert response.status_code==200 and response.json()['study']=={'preferred_minutes':600,'overflow_minutes':0,'usable_minutes':600,'budget_minutes':900,'shortfall_minutes':300}
         response=client.post('/api/v1/roadmaps/planner/outlines/generate',headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4())})
         assert response.status_code==409 and response.json()['code']=='generation_blocked'
         assert model.contexts==[]
@@ -882,11 +883,10 @@ def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used
         assert state['planner']['free_week_available']
         assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2030-01-31T16:00:00+00:00','starter_month':False,'week_tokens':0}
         assert state['planner']['week_planning']['reason']=='starter_week'
-        clock.now=SUNDAY
-        second=plan_week(client,read(client),'2030-01-14')
+        second=next_window(client,clock)
         assert second['operation']['status']=='succeeded',second['operation']
         accept_week(client,second)
-        clock.now=SUNDAY+timedelta(days=7)
+        clock.now=RESET_DAY+timedelta(days=7)
         extra=plan_week(client,read(client),'2030-01-21')
         assert extra['operation']['status']=='succeeded', extra['operation']
         assert not extra['planner']['free_week_available']
@@ -898,14 +898,13 @@ def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used
 
 def free_extra_week(sources,later_drafts=1):
     clock=Clock(datetime(2029,12,31,15,59,59,tzinfo=timezone.utc))
-    extra=lambda context:week_draft([task('t1','Write a health check',120),task('t2','Add request logging',120),task('t3','Document the endpoints')],carryover=carry_all('defer')(context))
+    extra=lambda context:week_draft([task('t1','Write a health check'),task('t2','Add request logging'),task('t3','Document the endpoints')],carryover=carry_all('defer')(context))
     model=Scripted([long_draft()],weeks=later_weeks()+[extra]*later_drafts)
     client=client_for(model,sources=sources,clock=clock)
     return client,clock
 
 def plan_third_week(client,clock):
-    accepted(client);clock.now=SUNDAY
-    accept_week(client,plan_week(client,read(client),'2030-01-14'));clock.now=SUNDAY+timedelta(days=7)
+    accepted(client);accept_week(client,next_window(client,clock));clock.now=RESET_DAY+timedelta(days=7)
     return plan_week(client,read(client),'2030-01-21')
 
 def test_free_week_uses_the_monthly_week_before_a_bought_week():
@@ -966,11 +965,9 @@ def test_starter_and_premium_weeks_never_spend_a_bought_week(plan):
     sources=Sources(plan);sources.week_tokens=3
     client,clock=free_extra_week(sources)
     with client:
-        accepted(client);clock.now=SUNDAY
-        accept_week(client,plan_week(client,read(client),'2030-01-14'))
+        accepted(client);accept_week(client,next_window(client,clock))
         if plan=='premium':
-            clock.now=SUNDAY+timedelta(days=7)
-            later=plan_week(client,read(client),'2030-01-21')
+            later=next_window(client,clock,RESET_DAY+timedelta(days=7),'2030-01-21')
             assert later['operation']['status']=='succeeded',later['operation']
             later=post(client,f"/weeks/{later['planner']['week_candidate']['id']}/discard",later)
             again=plan_week(client,later,'2030-01-21')

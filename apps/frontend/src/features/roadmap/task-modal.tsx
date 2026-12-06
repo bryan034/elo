@@ -4,11 +4,13 @@ import { createPortal } from 'react-dom';
 import { formatLevel } from '@/features/assessment/levels';
 import type { SkillLevel } from '@/lib/api/assessment';
 import { NotesEditor } from './notes-editor';
-import { levelRange, originText, taskOrigin } from './closing-plans';
 import { addDays, weekdayName } from './roadmap-calendar';
 import { clashWith, currentSession, isDone, onDay, toMinutes } from './roadmap-day';
-import { MaterialText, RatingScale, SkillPicker, isDirty, parseSteps, resourceUrl, titleFits, titleWords } from './task-form';
+import { RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
+import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags } from './task-sections';
+import { TaskTimer } from './task-timer';
 import { TimingBar } from './task-timing';
+import './task-modal.css';
 import type { TaskEditor, ViewContext } from './day-list';
 import type { Session, TaskResource, TaskSkillGain } from './types';
 
@@ -101,21 +103,6 @@ function ResourceFields({ resources, onChange }: { resources: TaskResource[]; on
  </fieldset>;
 }
 
-function Steps({ session }: { session: Session }) {
- const { intro, steps } = parseSteps(session.description);
- const fallback = !intro && !steps.length && session.instructions.trim() !== session.title.trim() ? session.instructions : '';
- return <section className="tm-section" aria-labelledby={`steps-${session.id}`}>
-  <h3 id={`steps-${session.id}`} className="tm-lab">Steps to follow</h3>
-  {(intro || fallback) && <p className="tm-intro">{intro || fallback}</p>}
-  {steps.length > 0 && <ol className="tm-steps">{steps.map((step, index) => <li key={index}><span className="tm-n" aria-hidden="true">{index + 1}</span><p>{step}</p></li>)}</ol>}
-  {!intro && !fallback && !steps.length && <p className="rv-note">No steps were written for this task.</p>}
-  {!!session.materials?.length && <>
-   <h3 className="tm-lab sub">Resources</h3>
-   <ul className="tm-mats">{session.materials.map((item, index) => <li key={index}><MaterialText text={item} search={session.origin === 'generated'} /></li>)}</ul>
-  </>}
- </section>;
-}
-
 function ExistingTask({ context, editor, levels, session }: { context: ViewContext; editor: TaskEditor; levels?: SkillLevel[] | null; session: Session }) {
  const { plan, sessions, today, nowMinute, frozen, actions } = context;
  const { draft, base } = editor.editing!;
@@ -126,7 +113,6 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
  const others = onDay(sessions, draft.date).filter(item => item.id !== session.id);
  const clash = clashWith(others, draft.time, draft.minutes);
  const tooLate = !!draft.time && toMinutes(draft.time) + draft.minutes > 1440;
- const origin = taskOrigin(plan, session.task_id);
  const current = currentSession(sessions, today, nowMinute)?.id === session.id;
  const [label, tone] = done ? ['Done', 'sk'] : current ? ['Now', 'sk'] : session.missed ? ['Missed', 'am'] : session.date === today ? ['Today', 'dk'] : ['Scheduled', 'dk'];
  const close = () => editor.leave(editor.close);
@@ -137,6 +123,12 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
   const ok = await actions.setDone(session, true);
   setMarking(false);
   if (ok) setJustDone(true);
+ }
+ async function replan(reasons: string[], note: string) {
+  if (dirty && !await editor.save(!!clash)) return false;
+  const ok = await actions.replan(session, reasons, note);
+  if (ok) editor.close();
+  return ok;
  }
  const foot = <>
   <Gains gains={session.skill_gains} levels={levels} done={done} />
@@ -153,23 +145,28 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
   </div>
  </>;
  return <Shell label={session.title} onClose={close} foot={foot}
-  bar={<TimingBar lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
+  bar={<TimingBar lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
   <div className="tm-main">
    <h2 className="tm-title">{session.title}</h2>
-   {origin && <p className="tm-from">{originText(origin)} · {levelRange(origin.plan)}</p>}
-   {session.skills.length > 0 && <div className="rv-chips tm-skills" aria-label="Skills it works on" role="list">{session.skills.map(skill => <span key={skill.name} role="listitem" className="rv-tag sk">{skill.name}</span>)}</div>}
+   <TaskTags session={session} />
+   <Outcome session={session} />
+   <Prerequisites session={session} open={editor.open} />
    <Steps session={session} />
-   <div className="tm-donewhen"><b>Done when</b> {session.completion_criterion}</div>
+   <Resources session={session} />
+   <DoneWhen session={session} />
    {session.missed && !done && <p className="rv-note">You didn’t tick this off. It’s waiting in your backlog.</p>}
   </div>
   <div className="tm-side">
    {done && <section className="tm-rating" aria-label="How it went">
     {justDone && <p className="tm-rating-lead">Nice work. How did it go?</p>}
     <RatingScale label="How confident are you that you could do this again on your own?" value={draft.confidence} low="Not yet" high="Completely" disabled={busy} onChange={confidence => editor.change({ confidence })} />
-    <RatingScale label="How difficult was it?" value={draft.difficulty} low="Very easy" high="Very hard" disabled={busy} onChange={difficulty => editor.change({ difficulty })} />
+    <FeelScale value={draft.feel} disabled={busy} onChange={feel => editor.change({ feel })} />
    </section>}
+   <CopyTask session={session} draft={draft} />
    <h3 className="tm-lab">Your notes</h3>
    <NotesEditor label={`Notes for ${base.title}`} value={base.notes} disabled={busy} onDraft={notes => editor.change({ notes })} />
+   <CheckYourself session={session} />
+   {!done && <Replan session={session} disabled={busy} onReplan={replan} />}
   </div>
  </Shell>;
 }

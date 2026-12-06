@@ -63,8 +63,8 @@ function DurationPicker({ value, onSelect, onDone }: { value: number; onSelect: 
  </div>;
 }
 
-export function TimingBar({ lead, status, draft, others, days, startDay, defaultTime, locked, onChange, onClose }: {
- lead: string; status?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; startDay: number; defaultTime: string;
+export function TimingBar({ lead, status, timer, draft, others, days, startDay, defaultTime, locked, onChange, onClose }: {
+ lead: string; status?: ReactNode; timer?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; startDay: number; defaultTime: string;
  locked: boolean; onChange: (patch: Partial<TaskDraft>) => void; onClose: () => void;
 }) {
  const [open, setOpen] = useState<Field | null>(null);
@@ -87,7 +87,10 @@ export function TimingBar({ lead, status, draft, others, days, startDay, default
    {chip('time', 'Time', timeRange({ start_time: draft.time, duration_minutes: draft.minutes }))}
    {chip('minutes', 'Duration', shortLength(draft.minutes))}
    {status}
-   <button className="rv-ico tm-x" type="button" aria-label="Close" onClick={onClose}>×</button>
+   <span className="tm-end">
+    {timer}
+    <button className="rv-ico tm-x" type="button" aria-label="Close" onClick={onClose}>×</button>
+   </span>
   </div>
   {open && !locked && <div id={id} className="tm-edit" onKeyDown={event => {
    if (event.key === 'Escape') { event.stopPropagation(); close(); }

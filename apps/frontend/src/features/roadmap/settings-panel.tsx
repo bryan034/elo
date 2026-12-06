@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import type { Comparison } from '@/features/assessment/comparison';
+import { openPremium } from '@/lib/api/premium';
 import { roadmapApi } from '@/lib/api/roadmap';
 import { BlockedTimeEditor, blockedHours, blockedOn, blockedRepeat, dailyBlackout, describeBlackout, newBlockedTime } from './blackout-rules';
 import { fullDate, monthName, monthsBetween } from './roadmap-calendar';
@@ -192,8 +193,8 @@ const breakPresets = [0, 5, 10, 15];
 type Blocker = { text: string; action?: ReactNode };
 
 export type AutosaveState = 'idle' | 'saving' | 'saved' | 'failed';
-export function SettingsPanel({ workspace, settings, evaluation, frozen, generate, save, autosave, returnToReview }: {
- workspace: Workspace; settings: ReturnType<typeof useSettingsDraft>; evaluation: Comparison; frozen: boolean;
+export function SettingsPanel({ workspace, settings, evaluation, premium, frozen, generate, save, autosave, returnToReview }: {
+ workspace: Workspace; settings: ReturnType<typeof useSettingsDraft>; evaluation: Comparison; premium: boolean; frozen: boolean;
  generate: () => void; save: () => void; autosave: AutosaveState; returnToReview: (() => void) | null;
 }) {
  const { context, planner } = workspace;
@@ -242,13 +243,20 @@ export function SettingsPanel({ workspace, settings, evaluation, frozen, generat
    <p className="small road-hint">Breaks don’t count towards study hours.</p>
   </> },
   { name: 'Next week planning', required: false, filled: true, content: <>
-   <p className="road-clause">and plan the next week on <Weekdays selected={config.plan_day ?? lastDay} onChange={plan_day => update({ plan_day })} /></p>
-   <p className="small road-hint">Pip analyses your week’s progress to tailor and automatically plan your next week on this day. Replans early once you finish everything.</p>
+   {premium ? <>
+    <p className="road-clause">and plan the next week on <Weekdays selected={config.plan_day ?? lastDay} onChange={plan_day => update({ plan_day })} /></p>
+    <p className="small road-hint">Each planning window runs for at least seven days and ends on this day. That day Pip reviews your progress and plans your next window for you to check. Finish everything early to plan it sooner.</p>
+   </> : <>
+    <button type="button" className="road-locked" onClick={() => openPremium('roadmap')} aria-label="Choose the day Pip plans your next week with Premium">
+     <span className="road-clause">and plan the next week on <span className="weekdays" aria-hidden="true">{days.map((day, index) => <span key={day} className={`weekday${index === lastDay ? ' on' : ''}`}>{day[0]}</span>)}</span></span>
+    </button>
+    <p className="small road-hint">Choosing this day is a Premium feature. On Free, each week runs for seven days from its first day, and you plan the next one on its last day or once you finish everything.</p>
+   </>}
    {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
   { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], content: <>
    <p className="road-clause">mostly at these times each week:</p>
-   <p className="small road-hint">Pip plans as closely as possible within these times. If your plan needs more time, Pip will recommend extra study slots outside them. Blocked-out times are never used.</p>
+   <p className="small road-hint">Pip plans in these times first. When they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, never more than your hours a day. If your plan needs more than that, the Overview recommends more study time.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}

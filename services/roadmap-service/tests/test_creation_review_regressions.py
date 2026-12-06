@@ -14,7 +14,7 @@ def test_r2_update_with_all_weeks_scheduled_preserves_tasks_and_activates_outlin
     updated={**short,'summary':'Updated outline with the existing scheduled work.'}
     model=Scripted([short,updated])
     with TestClient(create_app(MemoryStore(),Sources(),model,clock=lambda:NOW)) as client:
-        state,_=create(client,configure(client,target_date='2030-01-13',break_minutes_per_hour=0,
+        state,_=create(client,configure(client,target_date='2030-01-13',break_minutes_per_hour=0,max_daily_minutes=180,
             blocks=[{'day':2,'start_time':'19:00','duration_minutes':180}]))
         assert state['operation']['status']=='succeeded'
         before=state['planner']['active']['editable_tasks']

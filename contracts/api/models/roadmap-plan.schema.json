@@ -655,6 +655,14 @@
           "default": null,
           "title": "Completed At"
         },
+        "completed_sessions": {
+          "description": "Ids of the finished sessions of a task with several sessions that is not yet complete.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Completed Sessions",
+          "type": "array"
+        },
         "evidence_note": {
           "anyOf": [
             {
@@ -933,6 +941,89 @@
           },
           "title": "Materials",
           "type": "array"
+        },
+        "category": {
+          "anyOf": [
+            {
+              "enum": [
+                "practice",
+                "learn",
+                "review",
+                "project",
+                "interview_prep"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The kind of work; null for older and user tasks.",
+          "title": "Category"
+        },
+        "outcome": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One sentence on what the user will have produced by the end; null for older tasks.",
+          "title": "Outcome"
+        },
+        "steps": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/TaskStep"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ordered steps with minutes; null for older tasks, whose description holds the steps.",
+          "title": "Steps"
+        },
+        "check_questions": {
+          "description": "Short questions to answer from memory after the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Check Questions",
+          "type": "array"
+        },
+        "repeat_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The earlier task this one repeats because it was not done properly.",
+          "title": "Repeat Of"
+        },
+        "repeat_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why the earlier task is repeated.",
+          "title": "Repeat Reason"
         }
       },
       "required": [
@@ -1770,7 +1861,7 @@
             }
           ],
           "default": null,
-          "description": "Weekday on which next week can be planned. Null means the last day of the week.",
+          "description": "Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it.",
           "title": "Plan Day"
         },
         "rest_days_per_week": {
@@ -2033,6 +2124,24 @@
           ],
           "default": null,
           "title": "Difficulty"
+        },
+        "feel": {
+          "anyOf": [
+            {
+              "enum": [
+                "too_easy",
+                "right",
+                "too_hard"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the task felt: too easy, right or too hard.",
+          "title": "Feel"
         },
         "recorded_at": {
           "anyOf": [
@@ -2714,6 +2823,37 @@
         "points"
       ],
       "title": "TaskSkillGain",
+      "type": "object"
+    },
+    "TaskStep": {
+      "additionalProperties": false,
+      "description": "One ordered step of a task. minutes is null when the step was parsed from older free text.",
+      "properties": {
+        "text": {
+          "maxLength": 600,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "minutes": {
+          "anyOf": [
+            {
+              "maximum": 1200,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minutes"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TaskStep",
       "type": "object"
     },
     "TextBlock": {

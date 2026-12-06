@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { MonthView, TodayView, WeekView } from './calendar-views';
 import { useNowMinute, useTaskEditor, type RoadmapActions, type ViewContext, type ViewName } from './day-list';
 import { Backlog } from './backlog';
+import { Overview, markOverviewShown, overviewShown } from './overview';
 import { MilestonesView, ProgressView } from './progress-views';
 import { LockedWeek, PartialOutlineNotice, detailLocked } from './weekly-planning';
 import { fullDate, weekStart } from './roadmap-calendar';
@@ -14,8 +15,8 @@ import type { SkillLevel } from '@/lib/api/assessment';
 import type { PlanReview, PlannedRoadmap, Planner } from './types';
 import '@/styles/roadmap-views.css';
 
-const tabs: [ViewName, string][] = [['day', 'Today'], ['week', 'Week'], ['month', 'Month'], ['progress', 'Progress'], ['backlog', 'Backlog']];
-const views: ViewName[] = ['day', 'week', 'month', 'milestones', 'progress', 'backlog'];
+const tabs: [ViewName, string][] = [['day', 'Today'], ['week', 'Week'], ['month', 'Month'], ['progress', 'Progress'], ['backlog', 'Backlog'], ['overview', 'Overview']];
+const views: ViewName[] = ['day', 'week', 'month', 'milestones', 'progress', 'backlog', 'overview'];
 const tabOf = (view: ViewName): ViewName => view === 'milestones' ? 'progress' : view;
 const isDay = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`));
 
@@ -27,6 +28,7 @@ export function skillCatalog(plan: PlannedRoadmap, planner: Planner): SkillOptio
  planner.inputs.skills.forEach(skill => add(skill.name, 'Skills Profile'));
  return options;
 }
+const hasExplicitView = () => typeof window !== 'undefined' && views.includes(new URLSearchParams(window.location.search).get('view') as ViewName);
 function readAddress(today: string, fallback?: { view: ViewName; date: string }): { view: ViewName; date: string } {
  if (typeof window === 'undefined') return fallback ?? { view: 'day', date: today };
  const params = new URLSearchParams(window.location.search); const view = params.get('view'); const date = params.get('date');
@@ -41,7 +43,9 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  const firstWeek = planner.first_week;
  const failedWeek = firstWeek?.status === 'failed' && firstWeek.week_start ? firstWeek.week_start : null;
  const upcomingWeek = firstWeek?.status === 'planned' && firstWeek.week_start && firstWeek.week_start > today ? firstWeek.week_start : null;
- const [place, setPlace] = useState(() => readAddress(today, failedWeek || upcomingWeek ? { view: 'week', date: (failedWeek || upcomingWeek)! } : undefined));
+ const [firstLanding] = useState(() => !failedWeek && firstWeek?.status === 'planned' && !!planner.overview && !hasExplicitView() && !overviewShown(plan.id));
+ const [place, setPlace] = useState(() => readAddress(today, firstLanding ? { view: 'overview', date: today } : failedWeek || upcomingWeek ? { view: 'week', date: (failedWeek || upcomingWeek)! } : undefined));
+ useEffect(() => { if (firstLanding) markOverviewShown(plan.id); }, [firstLanding, plan.id]);
  const nowMinute = useNowMinute(plan.config.time_zone);
  const sessions = useMemo(() => planSessions(planner, plan, false, today), [planner, plan, today]);
  const catalog = useMemo(() => skillCatalog(plan, planner), [plan, planner]);
@@ -78,7 +82,8 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
-  {place.view !== 'milestones' && place.view !== 'day' && place.view !== 'week' && taskEditor}
+  {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={() => editor.leave(openSettings)} />}
+  {place.view !== 'milestones' && place.view !== 'day' && place.view !== 'week' && place.view !== 'overview' && taskEditor}
   <TaskModal context={context} editor={editor} levels={skillLevels} />
   {editor.dialog}
   {showFirstWeekFailed && <FirstWeekFailed firstWeek={firstWeek} />}

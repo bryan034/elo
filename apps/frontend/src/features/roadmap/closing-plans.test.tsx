@@ -85,19 +85,21 @@ it('no longer asks gap confirmation questions', async () => {
  expect(api.mock.calls.some(call => call[0] === '/planner/confirmations')).toBe(false);
 });
 
-it('shows where an opened task comes from, and nothing for a task outside the closing plans', async () => {
+it('leaves the plan origin out of the task dialog', async () => {
  await open('/roadmap?view=week&date=2030-01-09');
  fireEvent.click(screen.getByRole('button', { name: /^Write one tested Python endpoint\., 19:00/ }));
- expect(screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' })).toHaveTextContent('Python · Step 1 of 2, Build an endpoint · Baseline 2 → target 6');
+ expect(screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' })).not.toHaveTextContent('Step 1 of 2');
  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
  fireEvent.click(screen.getByRole('button', { name: /^Read the validation guide\., 18:00/ }));
  expect(screen.getByRole('dialog', { name: 'Read the validation guide.' })).not.toHaveTextContent('Step 1 of 2');
 });
 
-it('shows where a task comes from in its dialog on Today', async () => {
+it('shows no origin caption under the title in the Today dialog', async () => {
  await open('/roadmap?view=day&date=2030-01-09');
  fireEvent.click(screen.getByRole('button', { name: 'Write one tested Python endpoint.' }));
- expect(screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' })).toHaveTextContent('Python · Step 1 of 2, Build an endpoint · Baseline 2 → target 6');
+ const dialog = screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' });
+ expect(dialog).not.toHaveTextContent('Step 1 of 2');
+ expect(dialog).not.toHaveTextContent('Baseline 2 → target 6');
 });
 
 it('shows the brief for a week whose tasks are not written yet', async () => {

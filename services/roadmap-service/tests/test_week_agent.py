@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore
 from planner_fixtures import NOW, OWNER, closing_plan
 from test_briefs import step, two_steps
-from test_planner_flow import (H, PREFIX, SUNDAY, Clock, Scripted, Sources, carry_all, client_for, configure, finish, generate, long_draft, plan_week, read,
+from test_planner_flow import (H, PREFIX, RESET_DAY, Clock, Scripted, Sources, carry_all, client_for, configure, finish, generate, long_draft, next_window, plan_week, read,
     request, task, week_draft)
 from app.main import create_app
 from app.planning.generator import generation_tasks
@@ -103,8 +103,7 @@ def staged(context):
 def test_the_week_agent_gets_one_brief_its_plans_steps_and_the_time_available():
     sources=Sources();sources.plans=[two_steps()];clock=Clock()
     def second_week(context):
-        minutes=context['new_task_minutes']//3
-        return week_draft([task('b'+str(n),'Build feature '+str(n),minutes) for n in range(3)],carryover=carry_all('defer')(context))
+        return week_draft([task('b'+str(n),'Build feature '+str(n),minutes) for n,minutes in enumerate((60,60,60,60,50))],carryover=carry_all('defer')(context))
     model=Scripted([staged],weeks=[week_draft([task('a1','Write one tested endpoint')]),second_week])
     with client_for(model,sources,clock) as client:
         state=generate(client,configure(client))
@@ -113,12 +112,11 @@ def test_the_week_agent_gets_one_brief_its_plans_steps_and_the_time_available():
         assert first['brief']['items'][0]['step_id']=='s1' and first['brief']['planner_notes']=='Finish step s1 first.'
         assert [w['week_start'] for w in first['next_briefs']]==['2030-01-14','2030-01-21']
         assert first['closing_plans']==[{'ref':'job:python','kind':'job_skill','name':'Python','baseline':two_steps()['baseline'],'target':two_steps()['target'],'steps':[step('s1',('t1',60))]}]
-        assert first['availability'] and all('2030-01-09'<=day['date']<'2030-01-14' and day['free_minutes']>0 for day in first['availability'])
+        assert first['availability'] and all('2030-01-09'<=day['date']<'2030-01-16' and day['free_minutes']>0 for day in first['availability'])
         assert {'assessment','goal_requirements','objective'}.isdisjoint(first) and first['progress']['unfinished']==[]
         saved=state['planner']['active']['editable_tasks'][0]
         assert (saved['brief_item_id'],saved['plan_ref'],saved['step_id'],saved['source_assignment']['gap_id'])==('w0','job:python','s1','python')
-        clock.now=SUNDAY
-        state=plan_week(client,read(client),'2030-01-14')
+        state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
         second=model.sent('WeekDraft')[-1]
         assert [s['id'] for s in second['closing_plans'][0]['steps']]==['s2'] and second['brief']['items'][0]['task_ids']==['t2','t3']

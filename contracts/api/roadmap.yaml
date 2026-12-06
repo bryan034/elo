@@ -1356,6 +1356,130 @@
         ]
       }
     },
+    "/api/v1/roadmaps/planner/tasks/replan": {
+      "post": {
+        "summary": "Replan",
+        "description": "Record the request on the task and revise its week, so the week agent reshapes that task.",
+        "operationId": "replan_api_v1_roadmaps_planner_tasks_replan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplanTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The free calendar-month week allowance is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/roadmaps/planner/sessions/free-times": {
       "post": {
         "summary": "Times",
@@ -4958,6 +5082,20 @@
               }
             ],
             "title": "Evidence Note"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "Limits the change to one session of a task with several sessions. The task completes once all its sessions are done."
           }
         },
         "additionalProperties": false,
@@ -6031,6 +6169,14 @@
             ],
             "title": "Completed At"
           },
+          "completed_sessions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Completed Sessions",
+            "description": "Ids of the finished sessions of a task with several sessions that is not yet complete."
+          },
           "evidence_note": {
             "anyOf": [
               {
@@ -6290,6 +6436,84 @@
             "type": "array",
             "title": "Materials",
             "description": "Named resources to use, such as a LeetCode problem number and title or a documentation section."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "practice",
+                  "learn",
+                  "review",
+                  "project",
+                  "interview_prep"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The kind of work; null for older and user tasks."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "One sentence on what the user will have produced by the end; null for older tasks."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskStep"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "Ordered steps with minutes; null for older tasks, whose description holds the steps."
+          },
+          "check_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Check Questions",
+            "description": "Short questions to answer from memory after the task."
+          },
+          "repeat_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Of",
+            "description": "The earlier task this one repeats because it was not done properly."
+          },
+          "repeat_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Reason",
+            "description": "Why the earlier task is repeated."
           }
         },
         "additionalProperties": false,
@@ -6603,6 +6827,17 @@
                 "type": "null"
               }
             ]
+          },
+          "replan_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplanRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reshape one task of the accepted week being revised; only valid with revision."
           },
           "retry_first_week": {
             "type": "boolean",
@@ -7712,6 +7947,372 @@
         "title": "Outline",
         "description": "An outline with its gaps, as saved and edited."
       },
+      "OverviewBeyond": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "gap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gap Names"
+          },
+          "estimated_minutes": {
+            "type": "integer",
+            "title": "Estimated Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "reason",
+          "gap_names",
+          "estimated_minutes"
+        ],
+        "title": "OverviewBeyond"
+      },
+      "OverviewExpectation": {
+        "properties": {
+          "gap_id": {
+            "type": "string",
+            "title": "Gap Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline"
+          },
+          "projected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projected",
+            "description": "Never above the target level."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "baseline_summary": {
+            "type": "string",
+            "title": "Baseline Summary"
+          },
+          "target_summary": {
+            "type": "string",
+            "title": "Target Summary"
+          },
+          "coverage": {
+            "type": "number",
+            "title": "Coverage",
+            "description": "Share of the closing plan the study time is expected to cover, 0 to 1."
+          },
+          "closes": {
+            "type": "boolean",
+            "title": "Closes"
+          },
+          "needed_minutes": {
+            "type": "integer",
+            "title": "Needed Minutes",
+            "description": "Plan time still to do for this skill."
+          },
+          "beyond_minutes": {
+            "type": "integer",
+            "title": "Beyond Minutes",
+            "description": "Plan time the outline puts beyond the target date."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gap_id",
+          "name",
+          "priority",
+          "baseline",
+          "projected",
+          "target",
+          "baseline_summary",
+          "target_summary",
+          "coverage",
+          "closes",
+          "needed_minutes",
+          "beyond_minutes"
+        ],
+        "title": "OverviewExpectation",
+        "description": "What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0\u201310 scale; null when it gave none."
+      },
+      "OverviewMilestone": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "target_date": {
+            "type": "string",
+            "title": "Target Date"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "gap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gap Names"
+          },
+          "estimated_minutes": {
+            "type": "integer",
+            "title": "Estimated Minutes"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "completed",
+              "in_progress",
+              "upcoming",
+              "overdue"
+            ],
+            "title": "Status"
+          },
+          "tasks_total": {
+            "type": "integer",
+            "title": "Tasks Total"
+          },
+          "tasks_completed": {
+            "type": "integer",
+            "title": "Tasks Completed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "start_date",
+          "target_date",
+          "outcome",
+          "gap_names",
+          "estimated_minutes",
+          "status",
+          "tasks_total",
+          "tasks_completed"
+        ],
+        "title": "OverviewMilestone"
+      },
+      "OverviewTime": {
+        "properties": {
+          "budget_minutes_per_week": {
+            "type": "integer",
+            "title": "Budget Minutes Per Week"
+          },
+          "needed_minutes": {
+            "type": "integer",
+            "title": "Needed Minutes"
+          },
+          "available_minutes": {
+            "type": "integer",
+            "title": "Available Minutes"
+          },
+          "blocked_minutes": {
+            "type": "integer",
+            "title": "Blocked Minutes",
+            "description": "The part of the user's daily hours up to the target date that blocked-out times, session length and breaks leave no room for.",
+            "default": 0
+          },
+          "shortfall_minutes": {
+            "type": "integer",
+            "title": "Shortfall Minutes"
+          },
+          "extra_minutes_per_week": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extra Minutes Per Week",
+            "description": "Extra weekly time that would cover the shortfall, rounded up to 15 minutes; null with no shortfall or no way to estimate it."
+          },
+          "recommended_minutes_per_week": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Minutes Per Week"
+          },
+          "short_gap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Short Gap Names"
+          },
+          "recommendation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommendation"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "budget_minutes_per_week",
+          "needed_minutes",
+          "available_minutes",
+          "shortfall_minutes",
+          "extra_minutes_per_week",
+          "recommended_minutes_per_week",
+          "short_gap_names",
+          "recommendation"
+        ],
+        "title": "OverviewTime"
+      },
+      "OverviewWeek": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "title": "Week Start"
+          },
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "title": "End Date"
+          },
+          "objective": {
+            "type": "string",
+            "title": "Objective"
+          },
+          "expected_outcome": {
+            "type": "string",
+            "title": "Expected Outcome"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          },
+          "planned": {
+            "type": "boolean",
+            "title": "Planned",
+            "description": "False while the week is only an outline objective."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "past",
+              "planned",
+              "open",
+              "projected"
+            ],
+            "title": "Status"
+          },
+          "milestone_key": {
+            "type": "string",
+            "title": "Milestone Key"
+          },
+          "milestone_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Milestone Name"
+          },
+          "gap_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gap Names"
+          },
+          "tasks_total": {
+            "type": "integer",
+            "title": "Tasks Total"
+          },
+          "tasks_completed": {
+            "type": "integer",
+            "title": "Tasks Completed"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "week_start",
+          "start_date",
+          "end_date",
+          "objective",
+          "expected_outcome",
+          "minutes",
+          "planned",
+          "status",
+          "milestone_key",
+          "milestone_name",
+          "gap_names",
+          "tasks_total",
+          "tasks_completed"
+        ],
+        "title": "OverviewWeek"
+      },
       "PartialOutlineReview": {
         "properties": {
           "omitted_items": {
@@ -8388,6 +8989,77 @@
         ],
         "title": "PlanMilestone"
       },
+      "PlanOverview": {
+        "properties": {
+          "target_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Date"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "achievable_by_target": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Achievable By Target"
+          },
+          "beyond_deadline": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewBeyond"
+            },
+            "type": "array",
+            "title": "Beyond Deadline"
+          },
+          "milestones": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewMilestone"
+            },
+            "type": "array",
+            "title": "Milestones"
+          },
+          "expectations": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewExpectation"
+            },
+            "type": "array",
+            "title": "Expectations"
+          },
+          "time": {
+            "$ref": "#/components/schemas/OverviewTime"
+          },
+          "weeks": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewWeek"
+            },
+            "type": "array",
+            "title": "Weeks"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "target_date",
+          "summary",
+          "achievable_by_target",
+          "beyond_deadline",
+          "milestones",
+          "expectations",
+          "time",
+          "weeks"
+        ],
+        "title": "PlanOverview",
+        "description": "A deterministic summary of the active roadmap, computed from saved data with no model call."
+      },
       "PlanReview": {
         "properties": {
           "next_assignment_id": {
@@ -8818,7 +9490,7 @@
               }
             ],
             "title": "Plan Day",
-            "description": "Weekday on which next week can be planned. Null means the last day of the week."
+            "description": "Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it."
           },
           "rest_days_per_week": {
             "type": "integer",
@@ -9055,7 +9727,7 @@
               }
             ],
             "title": "Plan Day",
-            "description": "Weekday on which next week can be planned. Null means the last day of the week."
+            "description": "Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it."
           },
           "rest_days_per_week": {
             "type": "integer",
@@ -9344,6 +10016,17 @@
             "title": "Outline Generated",
             "description": "Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.",
             "default": false
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlanOverview"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Milestones, realistic skill outcomes, time needed and the week-by-week outline of the active roadmap; null before one exists."
           }
         },
         "additionalProperties": false,
@@ -9588,6 +10271,119 @@
         ],
         "title": "RemoveTask"
       },
+      "ReplanRequest": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Task Id"
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "too_long",
+                "too_hard",
+                "no_time",
+                "missing_prerequisite",
+                "other"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Reasons"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id"
+        ],
+        "title": "ReplanRequest",
+        "description": "Why the user asked for one task to be reshaped when its week is planned again."
+      },
+      "ReplanTask": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          },
+          "task_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Task Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "The session the request came from; the week of this session is planned again."
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "too_long",
+                "too_hard",
+                "no_time",
+                "missing_prerequisite",
+                "other"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Reasons"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "mutation_id",
+          "task_id"
+        ],
+        "title": "ReplanTask"
+      },
       "RetryWeek": {
         "properties": {
           "expected_version": {
@@ -9614,6 +10410,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/WeekFeedback"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replan_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplanRequest"
               },
               {
                 "type": "null"
@@ -10006,6 +10812,17 @@
           "usable_minutes": {
             "type": "integer",
             "title": "Usable Minutes"
+          },
+          "budget_minutes": {
+            "type": "integer",
+            "title": "Budget Minutes",
+            "default": 0
+          },
+          "shortfall_minutes": {
+            "type": "integer",
+            "title": "Shortfall Minutes",
+            "description": "Budgeted study across the runway that cannot be placed.",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -10042,6 +10859,18 @@
           "usable_minutes": {
             "type": "integer",
             "title": "Usable Minutes"
+          },
+          "budget_minutes": {
+            "type": "integer",
+            "title": "Budget Minutes",
+            "description": "The user's daily hours on each remaining date of the week, within the week's hours.",
+            "default": 0
+          },
+          "shortfall_minutes": {
+            "type": "integer",
+            "title": "Shortfall Minutes",
+            "description": "Budgeted study that cannot be placed: blocked-out time, session length and breaks leave no room for it.",
+            "default": 0
           },
           "partial": {
             "type": "boolean",
@@ -10908,6 +11737,23 @@
             ],
             "title": "Difficulty"
           },
+          "feel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "too_easy",
+                  "right",
+                  "too_hard"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feel",
+            "description": "How the task felt: too easy, right or too hard."
+          },
           "recorded_at": {
             "anyOf": [
               {
@@ -11044,6 +11890,22 @@
             ],
             "title": "Difficulty"
           },
+          "feel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "too_easy",
+                  "right",
+                  "too_hard"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feel"
+          },
           "restore_original": {
             "anyOf": [
               {
@@ -11139,6 +12001,67 @@
         ],
         "title": "SessionOriginal"
       },
+      "SessionPrerequisite": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "The prerequisite's first open session, else its first session, else null."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "title",
+          "done",
+          "session_id"
+        ],
+        "title": "SessionPrerequisite"
+      },
+      "SessionRepeat": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "title",
+          "reason"
+        ],
+        "title": "SessionRepeat"
+      },
       "SessionView": {
         "properties": {
           "id": {
@@ -11189,7 +12112,80 @@
             },
             "type": "array",
             "title": "Materials",
-            "description": "Resource names or linked resources in the form `name — https://…`."
+            "description": "Resource names or linked resources in the form `name \u2014 https://\u2026`."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "practice",
+                  "learn",
+                  "review",
+                  "project",
+                  "interview_prep"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The kind of work; null for older and user tasks."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "What the user will have produced by the end; null for older tasks."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskStep"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "Ordered steps with minutes; null for older tasks, whose description holds the steps."
+          },
+          "check_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Check Questions",
+            "description": "Short self-check questions to answer from memory."
+          },
+          "prerequisites": {
+            "items": {
+              "$ref": "#/components/schemas/SessionPrerequisite"
+            },
+            "type": "array",
+            "title": "Prerequisites",
+            "description": "Tasks that must be done first."
+          },
+          "repeat_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionRepeat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earlier task this one repeats because it was not done properly."
           },
           "completion_criterion": {
             "type": "string",
@@ -11331,6 +12327,23 @@
             ],
             "title": "Difficulty",
             "description": "Self-reported, 1 to 10. Never used for skill scores."
+          },
+          "feel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "too_easy",
+                  "right",
+                  "too_hard"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feel",
+            "description": "Self-reported: too easy, right or too hard. Never used for skill scores."
           },
           "rated_at": {
             "anyOf": [
@@ -12490,6 +13503,36 @@
         ],
         "title": "TaskSlot"
       },
+      "TaskStep": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1200.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "TaskStep",
+        "description": "One ordered step of a task. minutes is null when the step was parsed from older free text."
+      },
       "TaskView": {
         "properties": {
           "id": {
@@ -12618,6 +13661,14 @@
               }
             ],
             "title": "Completed At"
+          },
+          "completed_sessions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Completed Sessions",
+            "description": "Ids of the finished sessions of a task with several sessions that is not yet complete."
           },
           "evidence_note": {
             "anyOf": [
@@ -12878,6 +13929,84 @@
             "type": "array",
             "title": "Materials",
             "description": "Named resources to use, such as a LeetCode problem number and title or a documentation section."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "practice",
+                  "learn",
+                  "review",
+                  "project",
+                  "interview_prep"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The kind of work; null for older and user tasks."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "One sentence on what the user will have produced by the end; null for older tasks."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskStep"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "Ordered steps with minutes; null for older tasks, whose description holds the steps."
+          },
+          "check_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Check Questions",
+            "description": "Short questions to answer from memory after the task."
+          },
+          "repeat_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Of",
+            "description": "The earlier task this one repeats because it was not done properly."
+          },
+          "repeat_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Reason",
+            "description": "Why the earlier task is repeated."
           },
           "readiness": {
             "$ref": "#/components/schemas/TaskReadiness"
@@ -13254,6 +14383,28 @@
             "type": "string",
             "title": "Plan Day"
           },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
           "week_done": {
             "type": "boolean",
             "title": "Week Done"
@@ -13337,7 +14488,7 @@
           "reason"
         ],
         "title": "WeekPlanning",
-        "description": "Which week can be planned now. `available` is false while next week is still waiting for the planning day."
+        "description": "Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.\n\n`week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates."
       },
       "WeekTarget": {
         "properties": {
@@ -13349,6 +14500,18 @@
             "type": "integer",
             "title": "Weekly Minutes"
           },
+          "budget_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Minutes",
+            "description": "The user's daily hours on every remaining date of this planning window, within each week's hours."
+          },
           "target_minutes": {
             "type": "integer",
             "title": "Target Minutes"
@@ -13356,6 +14519,7 @@
           "shortfall_minutes": {
             "type": "integer",
             "title": "Shortfall Minutes",
+            "description": "Budgeted study that does not fit; it is left unscheduled, never overbooked.",
             "default": 0
           },
           "reasons": {
@@ -13374,7 +14538,7 @@
           "target_minutes"
         ],
         "title": "WeekTarget",
-        "description": "How much study the week should hold and why it differs from the agreed weekly hours."
+        "description": "How much study the planning window should hold and why it differs from the user's daily hours."
       },
       "Workspace": {
         "properties": {

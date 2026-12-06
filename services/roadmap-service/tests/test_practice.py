@@ -10,8 +10,8 @@ from elo_shared.runtime import MemoryStore, Problem, digest
 from elo_shared.skills import normalize, resolve
 from planner_fixtures import NOW, OWNER, assessment, assignment, closing_plan, draft
 from test_backend_review import saved_task, week_errors
-from test_planner_flow import (H, PREFIX, SUNDAY, Clock, Scripted, Sources, accept_outline, accept_week, accepted, configure, finish, generate,
-    learning_plan, long_draft, plan_week, post, read, request, task, week_draft)
+from test_planner_flow import (H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_outline, accept_week, accepted, configure, finish, generate,
+    learning_plan, long_draft, next_window, plan_week, post, read, request, task, week_draft)
 from app.main import create_app
 from app.planning.practice import practice_totals
 from app.schemas.weeks import WeekTask
@@ -295,8 +295,7 @@ def test_a_split_task_divides_its_planned_points_by_minutes():
     split=lambda context:week_draft([task('b1','Add a second endpoint',260)],carryover=[{'task_id':context['progress']['unfinished'][0]['task_id'],'action':'split','minutes':25,'reason':'Finish the first part.'}])
     sources=Assessment();_,client=harness(sources,long_draft(assignments=[first]),weeks=[week_draft([first]),split],clock=clock)
     with client:
-        accepted(client);clock.now=SUNDAY
-        state=plan_week(client,read(client),'2030-01-14');assert state['operation']['status']=='succeeded',state['operation']
+        accepted(client);state=next_window(client,clock);assert state['operation']['status']=='succeeded',state['operation']
         preview=[row for row in state['planner']['preview_sessions'] if row['title']==first['title']]
         assert [gains_of(row) for row in preview]==[[('Python',PYTHON,0.12)]]
         state=accept_week(client,state)
@@ -309,12 +308,11 @@ def test_a_split_task_divides_its_planned_points_by_minutes():
 
 def test_a_revised_week_replaces_untouched_tasks_with_the_new_gains():
     clock=Clock();sources=Assessment()
-    weeks=[week_draft([assignment()]),lambda context:week_draft([task('b1','Add validation',240,skill_gains=GAINS)],carryover=[{'task_id':t['task_id'],'action':'carry','reason':'Continue.'} for t in context['progress']['unfinished']]),
-        week_draft([task('c1','Write request validation',240,skill_gains=[{'skill':'Git','points':0.4}])])]
+    weeks=[week_draft([assignment()]),lambda context:week_draft([task('b1','Add validation',220,skill_gains=GAINS)],carryover=[{'task_id':t['task_id'],'action':'carry','reason':'Continue.'} for t in context['progress']['unfinished']]),
+        week_draft([task('c1','Write request validation',220,skill_gains=[{'skill':'Git','points':0.4}])])]
     _,client=harness(sources,long_draft(),weeks=weeks,clock=clock)
     with client:
-        accepted(client);clock.now=SUNDAY
-        state=accept_week(client,plan_week(client,read(client),'2030-01-14'))
+        accepted(client);state=accept_week(client,next_window(client,clock))
         assert gains_of(saved(state,'Add validation'))==[('Python',PYTHON,0.2),('Git',GIT,0.05)]
         state=plan_week(client,state,'2030-01-14',revision=True);assert state['operation']['status']=='succeeded',state['operation']
         state=accept_week(client,state)

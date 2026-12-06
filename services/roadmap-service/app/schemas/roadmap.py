@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_validator
 from .base import Contract, Mutation, Text
 from .notes import NotesDocument
-from .tasks import EditableTask, GoalAlignment, Material, RevisionReview, SavedTaskSlot, TaskReadiness, TaskSkill, TaskSkillGain, TaskTitle, TaskWarning
+from .tasks import EditableTask, GoalAlignment, Material, ReplanRequest, RevisionReview, SavedTaskSlot, TaskCategory, TaskFeel, TaskReadiness, TaskSkill, TaskSkillGain, TaskStep, TaskTitle, TaskWarning
 
 Day=date
 Clock=Annotated[str,StringConstraints(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
@@ -68,7 +68,7 @@ class PlannerConfig(Contract):
     max_daily_minutes:int|None=Field(default=None,strict=True,ge=15,le=1440)
     lead_minutes:int=Field(default=0,strict=True,ge=0,le=1440,description='Notice needed before a newly planned session can start.')
     week_start_day:int=Field(default=0,strict=True,ge=0,le=6)
-    plan_day:int|None=Field(default=None,strict=True,ge=0,le=6,description='Weekday on which next week can be planned. Null means the last day of the week.')
+    plan_day:int|None=Field(default=None,strict=True,ge=0,le=6,description='Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it.')
     rest_days_per_week:int=Field(default=0,strict=True,ge=0,le=6)
     apply_reduced_periods:bool=True
     reduced_periods:list[ReducedPeriod]=Field(default_factory=list,max_length=100,description='Set by the service from Profile; values sent by a client are replaced.')
@@ -315,6 +315,8 @@ class RunwayWeek(Contract):
     preferred_minutes:int
     overflow_minutes:int
     usable_minutes:int
+    budget_minutes:int=Field(default=0,description="The user's daily hours on each remaining date of the week, within the week's hours.")
+    shortfall_minutes:int=Field(default=0,description='Budgeted study that cannot be placed: blocked-out time, session length and breaks leave no room for it.')
     partial:bool
     reduced:bool=False
 class RunwayCalendar(Contract):
@@ -327,6 +329,8 @@ class RunwayStudy(Contract):
     preferred_minutes:int
     overflow_minutes:int
     usable_minutes:int
+    budget_minutes:int=0
+    shortfall_minutes:int=Field(default=0,description='Budgeted study across the runway that cannot be placed.')
 class RunwayResolved(Contract):
     today:str
     start_date:str
@@ -499,6 +503,15 @@ class PlanReview(Contract):
 class SessionOriginal(Contract):
     title:str
     completion_criterion:str
+class SessionPrerequisite(Contract):
+    task_id:str
+    title:str
+    done:bool
+    session_id:str|None=Field(description="The prerequisite's first open session, else its first session, else null.")
+class SessionRepeat(Contract):
+    task_id:str
+    title:str
+    reason:str
 class SessionView(Contract):
     """One to-do row: a scheduled slot, or an anytime day, of a current task."""
     id:str
@@ -508,6 +521,12 @@ class SessionView(Contract):
     description:Text|None=Field(default=None,description='Detailed task steps and completion guidance; null for older tasks.')
     label:str|None=Field(default=None,description='What the task is for, such as a project or problem set; null for older or user tasks.')
     materials:list[str]=Field(default_factory=list,description='Resource names or linked resources in the form `name — https://…`.')
+    category:TaskCategory|None=Field(default=None,description='The kind of work; null for older and user tasks.')
+    outcome:str|None=Field(default=None,description='What the user will have produced by the end; null for older tasks.')
+    steps:list[TaskStep]|None=Field(default=None,description='Ordered steps with minutes; null for older tasks, whose description holds the steps.')
+    check_questions:list[str]=Field(default_factory=list,description='Short self-check questions to answer from memory.')
+    prerequisites:list[SessionPrerequisite]=Field(default_factory=list,description='Tasks that must be done first.')
+    repeat_of:SessionRepeat|None=Field(default=None,description='The earlier task this one repeats because it was not done properly.')
     completion_criterion:str
     date:str
     start_time:str|None=Field(description='Null when the task can be done at any time that day.')
@@ -525,6 +544,7 @@ class SessionView(Contract):
     notes:NotesDocument|None=None
     confidence:int|None=Field(default=None,description='Self-reported, 1 to 10. Never used for skill scores.')
     difficulty:int|None=Field(default=None,description='Self-reported, 1 to 10. Never used for skill scores.')
+    feel:TaskFeel|None=Field(default=None,description='Self-reported: too easy, right or too hard. Never used for skill scores.')
     rated_at:str|None=None
     moved_from_backlog:bool=False
     slots:int=1
@@ -608,11 +628,12 @@ class SavedMonth(SavedRecord):
     end_exclusive:str
     task_ids:list[str]|None=None
 class WeekTarget(SavedRecord):
-    """How much study the week should hold and why it differs from the agreed weekly hours."""
+    """How much study the planning window should hold and why it differs from the user's daily hours."""
     week_start:str
     weekly_minutes:int
+    budget_minutes:int|None=Field(default=None,description="The user's daily hours on every remaining date of this planning window, within each week's hours.")
     target_minutes:int
-    shortfall_minutes:int=0
+    shortfall_minutes:int=Field(default=0,description='Budgeted study that does not fit; it is left unscheduled, never overbooked.')
     reasons:list[RunwayIssue]=Field(default_factory=list)
 class CarryoverEntry(SavedRecord):
     """One unfinished task and what the preview does with it. Nothing changes until the week is accepted."""
@@ -664,10 +685,16 @@ class RetryWeek(Mutation):
     week_start:date
     revision:bool=False
     feedback:WeekFeedback|None=None
+    replan_request:ReplanRequest|None=Field(default=None,exclude_if=lambda value:not value)
 class WeekPlanning(Contract):
-    """Which week can be planned now. `available` is false while next week is still waiting for the planning day."""
+    """Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.
+
+    `week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates.
+    """
     current_week_start:str
     plan_day:str
+    start_date:str|None=None
+    end_date:str|None=None
     week_done:bool
     action:Literal['plan_this','plan_next','review']|None
     week_start:str|None
@@ -691,6 +718,71 @@ class FirstWeek(Contract):
     attempts:int=Field(default=0,ge=0)
     outline_id:str
     error:OperationError|None=None
+
+class OverviewMilestone(Contract):
+    key:str
+    name:str
+    start_date:str
+    target_date:str
+    outcome:str
+    gap_names:list[str]
+    estimated_minutes:int
+    status:Literal['completed','in_progress','upcoming','overdue']
+    tasks_total:int
+    tasks_completed:int
+class OverviewExpectation(Contract):
+    """What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0–10 scale; null when it gave none."""
+    gap_id:str
+    name:str
+    priority:int
+    baseline:float|None
+    projected:float|None=Field(description='Never above the target level.')
+    target:float|None
+    baseline_summary:str
+    target_summary:str
+    coverage:float=Field(description='Share of the closing plan the study time is expected to cover, 0 to 1.')
+    closes:bool
+    needed_minutes:int=Field(description='Plan time still to do for this skill.')
+    beyond_minutes:int=Field(description='Plan time the outline puts beyond the target date.')
+class OverviewTime(Contract):
+    budget_minutes_per_week:int
+    needed_minutes:int
+    available_minutes:int
+    blocked_minutes:int=Field(default=0,description="The part of the user's daily hours up to the target date that blocked-out times, session length and breaks leave no room for.")
+    shortfall_minutes:int
+    extra_minutes_per_week:int|None=Field(description='Extra weekly time that would cover the shortfall, rounded up to 15 minutes; null with no shortfall or no way to estimate it.')
+    recommended_minutes_per_week:int|None
+    short_gap_names:list[str]
+    recommendation:str|None
+class OverviewBeyond(Contract):
+    title:str
+    reason:str
+    gap_names:list[str]
+    estimated_minutes:int
+class OverviewWeek(Contract):
+    week_start:str
+    start_date:str
+    end_date:str
+    objective:str
+    expected_outcome:str
+    minutes:int
+    planned:bool=Field(description='False while the week is only an outline objective.')
+    status:Literal['past','planned','open','projected']
+    milestone_key:str
+    milestone_name:str|None
+    gap_names:list[str]
+    tasks_total:int
+    tasks_completed:int
+class PlanOverview(Contract):
+    """A deterministic summary of the active roadmap, computed from saved data with no model call."""
+    target_date:str|None
+    summary:str
+    achievable_by_target:list[str]
+    beyond_deadline:list[OverviewBeyond]
+    milestones:list[OverviewMilestone]
+    expectations:list[OverviewExpectation]
+    time:OverviewTime
+    weeks:list[OverviewWeek]
 
 class PlannerView(Contract):
     goal_alignment:GoalAlignment
@@ -719,6 +811,7 @@ class PlannerView(Contract):
     free_week_available:bool=False
     week_tokens:int=Field(default=0,description='Extra weeks bought and not yet used.')
     outline_generated:bool=Field(default=False,description='Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.')
+    overview:PlanOverview|None=Field(default=None,description='Milestones, realistic skill outcomes, time needed and the week-by-week outline of the active roadmap; null before one exists.')
 
 class SessionChanges(Contract):
     """Only the fields sent are changed. A null start_time makes the task anytime on its day."""
@@ -731,6 +824,7 @@ class SessionChanges(Contract):
     notes:NotesDocument|None=None
     confidence:int|None=Field(default=None,strict=True,ge=1,le=10)
     difficulty:int|None=Field(default=None,strict=True,ge=1,le=10)
+    feel:TaskFeel|None=None
     restore_original:bool|None=None
 class SaveSession(Mutation):
     session_id:str=Field(min_length=1,max_length=80)

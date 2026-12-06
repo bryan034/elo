@@ -75,26 +75,40 @@ work. Two model attempts are made before the week fails.
 
 On `GET /progress` or `GET /workspace` with no operation running, a `queued` first week starts
 as a `week_generate` operation and is published
-without a separate review. An attempt that ends without publishing returns it to `queued`; after
+without a separate review. For a Premium account, the same reads on or after the current
+window's reset day start the next window as a `week_generate` operation, recorded in
+`planner.next_window` so it runs at most once per window and outline; the workspace version
+check lets only one concurrent read start it. Its preview waits for review like any later
+week. A window the user already planned, or whose own planning failed, is not started again. An attempt that ends without publishing returns it to `queued`; after
 two attempts it is `failed` with the last error. Send
 `retry_first_week: true` to `POST /planner/weeks/generate` to publish a failed first week
 against the saved outline. Accepting a hand-planned preview of that week also marks it `planned`.
 
 `POST /planner/weeks/generate` takes `week_start`, optional `feedback` (workload,
-difficulty and note), and `revision` for an already accepted week. The configured
-planning weekday defaults to the last day of a Monday-start week. Planning also opens
-when all current-week tasks are complete. Missed planning offers the current week,
-clipped to today; no-progress weeks can still be planned and reviewed.
+difficulty and note), and `revision` for an already accepted week. `week_start` names a
+planning window (`app/planning/weeks.py`, `windows`). Free windows are seven days from their
+first day. Premium windows run through the first reset day (`plan_day`, defaulting to the last
+day of the week) at least seven days out, between 7 and 13 days. Each window starts where the
+previous one ended; after a missed window the next one starts today. Outline briefs stay keyed
+by calendar week: a window plans the briefs whose middle date falls inside it, merged into one
+brief with item minutes scaled to the time left for new work, and is named by the first of
+them. Next planning opens on the reset day (Premium) or the window's last day (Free), or once
+every task in the current window is complete; Free accounts ignore `plan_day`. No-progress
+windows can still be planned and reviewed. Accepted weeks keep their exact dates.
 
 The model writes actionable titles under 12 whitespace-separated words (at most 11, up to 160 characters), brief instructions, a required `description` with detailed numbered steps and practical completion guidance, observable criteria and effort. Description is stored on canonical editable tasks and returned in week previews, task reads and session views. New or edited task titles use the same word limit; historical titles remain readable. Older tasks without descriptions return null; no model-generated guidance is retroactively invented. Descriptions may be edited through the existing task edit API and retained in its change history.
 
 Each generated task also has a required `label` naming what it is for (a project, problem set, course or topic; every step of one project shares the label) and up to eight `materials`: named resources such as LeetCode problems by number and title, book chapters or documentation sections, never URLs. A project named in the learning notes, topics, goal or objective is broken into ordered step tasks. Week validation rejects a task that mentions LeetCode without a problem number. Label and materials are stored on editable tasks and returned in previews, task reads and session views; older and user-created tasks have a null label and no materials.
 
 A week's new tasks must come within one short session or 10% of the week's target minutes, whichever is larger, after routines and carried work, or less after `too_much` workload feedback. Milestone estimates guide the content but do not cap a week: when a milestone's estimate runs out, the model adds work that deepens the same goal instead of leaving hours unused. The outline plans every week with usable time as a full study week, with no rest or contingency weeks. The backend
-places sessions within study blocks first and uses extra time (09:00–23:00, always available, never inside a blackout) only when the blocks cannot hold the week's target, giving each study day about an even share of the week's work in date order, so work is not packed into the first days of the week,
+places sessions within study blocks first and uses extra time (09:00–23:00, always available, never inside a blackout) only when the blocks cannot hold the window's target. When the blocks can hold the work it is spread evenly over the block days; otherwise the blocks are filled first and extra time goes to the quietest days, so work is not packed into the first days of the window,
 respecting blackouts, timezone/DST, existing work, session limits, proportional breaks,
-daily limits, rest days, lead time and Profile reduced availability. Weekly hours are
-a target; previews explain partial-week, saved-work and capacity shortfalls. Breaks do
+the daily hours, rest days, lead time and Profile reduced availability. The daily hours are
+`max_daily_minutes` when set, otherwise `weekly_minutes` over seven rounded up to five
+minutes; no date ever holds more. A window's `budget_minutes` is the daily hours on each
+remaining date within each week's hours; `target_minutes` is what can be placed and
+`shortfall_minutes` the rest, which is never booked. Previews explain partial-window,
+saved-work and capacity shortfalls. Breaks do
 not count as study. The extra-time option is enabled for new accounts. Backup blocks
 are retired: enabled saved backup blocks become ordinary study blocks; disabled ones
 are omitted on read.

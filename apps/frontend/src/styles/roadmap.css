@@ -191,6 +191,10 @@
 .weekdays{flex-wrap:wrap;gap:4px}
 .weekday{width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--white);color:var(--ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
 .weekday[aria-pressed=true]{background:var(--fill);border-color:var(--fill);color:var(--on-fill)}
+.road-locked{display:block;width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;opacity:.55}
+.road-locked:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.road-locked .weekday{display:inline-grid;place-items:center;box-sizing:border-box;cursor:inherit}
+.road-locked .weekday.on{background:var(--fill);border-color:var(--fill);color:var(--on-fill)}
 :root[data-theme="dark"] .segmented label.on{background:var(--ready-bg);color:var(--ready-ink)}
 .road-adds{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .road-add{height:34px;padding:0 14px;font-size:13px}

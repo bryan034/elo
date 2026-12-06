@@ -49,10 +49,18 @@ class TaskOriginal(Contract):
     """The generated wording kept when the user rewrites a task, so it can be restored."""
     title:str
     completion_outcome:str
+TaskCategory=Literal['practice','learn','review','project','interview_prep']
+TaskFeel=Literal['too_easy','right','too_hard']
+CheckQuestion=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=240)]
+class TaskStep(Contract):
+    """One ordered step of a task. minutes is null when the step was parsed from older free text."""
+    text:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]
+    minutes:int|None=Field(default=None,strict=True,ge=1,le=1200)
 class SelfRating(Contract):
     """Self-reported after a session. Never an input to skill scores."""
     confidence:int|None=Field(default=None,ge=1,le=10)
     difficulty:int|None=Field(default=None,ge=1,le=10)
+    feel:TaskFeel|None=Field(default=None,description='How the task felt: too easy, right or too hard.')
     recorded_at:str|None=None
 
 class TaskDefinition(Contract):
@@ -85,6 +93,26 @@ class EditTask(Mutation):
 class RemoveTask(Mutation):
     task_id:Key
     reason:str|None=Field(default=None,max_length=2000)
+ReplanReason=Literal['too_long','too_hard','no_time','missing_prerequisite','other']
+class ReplanRequest(Contract):
+    """Why the user asked for one task to be reshaped when its week is planned again."""
+    task_id:Key
+    reasons:list[ReplanReason]=Field(default_factory=list,max_length=5)
+    note:str|None=Field(default=None,max_length=500)
+    @model_validator(mode='after')
+    def has_reason(self):
+        if len(set(self.reasons))!=len(self.reasons):raise ValueError('Each reason can be chosen once.')
+        if not self.reasons and not (self.note or '').strip():raise ValueError('Choose a reason or write a note.')
+        return self
+class ReplanTask(Mutation):
+    task_id:Key
+    session_id:Key|None=Field(default=None,description='The session the request came from; the week of this session is planned again.')
+    reasons:list[ReplanReason]=Field(default_factory=list,max_length=5)
+    note:str|None=Field(default=None,max_length=500)
+    @model_validator(mode='after')
+    def has_reason(self):
+        ReplanRequest(task_id=self.task_id,reasons=self.reasons,note=self.note)
+        return self
 class SaveTaskNotes(Mutation):
     task_id:Key
     notes:NotesDocument
@@ -92,6 +120,7 @@ class ChangeTaskStatus(Mutation):
     task_id:Key
     status:Literal['not_started','in_progress','completed']
     evidence_note:str|None=Field(default=None,max_length=2000)
+    session_id:Key|None=Field(default=None,description='Limits the change to one session of a task with several sessions. The task completes once all its sessions are done.')
 
 class SavedTaskObject(Contract):
     """A typed view over saved data, retaining older and future extra fields."""
@@ -171,6 +200,7 @@ class EditableTask(Contract):
     schedule:list[SavedTaskSlot]=Field(default_factory=list)
     status:Literal['not_started','in_progress','completed']
     completed_at:str|None=None
+    completed_sessions:list[str]=Field(default_factory=list,description='Ids of the finished sessions of a task with several sessions that is not yet complete.')
     evidence_note:str|None=None
     notes:NotesDocument|None=None
     notes_updated_at:str|None=None
@@ -196,6 +226,12 @@ class EditableTask(Contract):
     deferred_week:str|None=Field(default=None,description='Set when a week review left this unfinished task in the backlog; it is offered again next week.')
     label:str|None=Field(default=None,description='What the task is for: the project, problem set or topic it belongs to. Steps of one project share a label.')
     materials:list[str]=Field(default_factory=list,description='Named resources to use, such as a LeetCode problem number and title or a documentation section.')
+    category:TaskCategory|None=Field(default=None,description='The kind of work; null for older and user tasks.')
+    outcome:str|None=Field(default=None,description='One sentence on what the user will have produced by the end; null for older tasks.')
+    steps:list[TaskStep]|None=Field(default=None,description='Ordered steps with minutes; null for older tasks, whose description holds the steps.')
+    check_questions:list[str]=Field(default_factory=list,description='Short questions to answer from memory after the task.')
+    repeat_of:str|None=Field(default=None,description='The earlier task this one repeats because it was not done properly.')
+    repeat_reason:str|None=Field(default=None,description='Why the earlier task is repeated.')
 
 class ReadinessReason(Contract):
     code:str

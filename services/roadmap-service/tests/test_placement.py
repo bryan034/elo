@@ -11,7 +11,7 @@ EVENING={'day':0,'start_time':'18:00','duration_minutes':180}
 BLOCK_ONLY=extra_time_blackouts([EVENING])
 def config(**changes):
     return PlannerConfig.model_validate({'start_date':'2030-01-07','target_date':'2030-02-10','time_zone':'Asia/Singapore','weekly_minutes':600,
-        'blocks':[EVENING],'preferred_session_minutes':60,**changes})
+        'max_daily_minutes':600,'blocks':[EVENING],'preferred_session_minutes':60,**changes})
 def placer(reserved=(),**changes):
     return Placer(config(**changes),NOW,list(reserved),*WEEK)
 def times(schedule):
@@ -73,11 +73,11 @@ def test_daily_limit_rest_days_weekly_hours_and_notice_are_enforced():
 
 def test_the_week_target_is_the_agreed_hours_unless_less_can_be_placed_and_says_why():
     full=week_target(config(weekly_minutes=300),NOW,[],*WEEK)
-    assert (full['target_minutes'],full['shortfall_minutes'],full['reasons'])==(300,0,[])
+    assert (full['budget_minutes'],full['target_minutes'],full['shortfall_minutes'],full['reasons'])==(300,300,0,[])
     tight=week_target(config(weekly_minutes=300,blackouts=BLOCK_ONLY),NOW,[],*WEEK)
     assert tight['target_minutes']==160 and [r['code'] for r in tight['reasons']]==['limited_time'] and '2h 40m' in tight['reasons'][0]['message']
     partial=week_target(config(weekly_minutes=300,target_date='2030-01-14',blackouts=BLOCK_ONLY),NOW,[],date(2030,1,14),date(2030,1,15))
-    assert [r['code'] for r in partial['reasons']]==['partial_week'] and partial['target_minutes']==160
+    assert [r['code'] for r in partial['reasons']]==['partial_week','limited_time'] and (partial['budget_minutes'],partial['target_minutes'],partial['shortfall_minutes'])==(300,160,140)
     reduced=week_target(config(weekly_minutes=300,reduced_periods=[{'start_date':'2030-01-15','end_date':'2030-01-16','weekly_minutes':120}]),NOW,[],*WEEK)
     assert reduced['target_minutes']==120 and [r['code'] for r in reduced['reasons']]==['reduced_availability']
     saved=[{'date':'2030-01-14','start_time':'18:00','duration_minutes':60}]

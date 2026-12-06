@@ -11,8 +11,9 @@ def config(**changes):
 def test_partial_week_blackout_overlap_and_cap_are_calculated_from_real_dates():
     report=Capacity(config(),NOW).report()
     assert report['can_generate'] and report['calendar']=={'days':19,'weeks':2,'extra_days':5,'label':'2 weeks, 5 days','partial_first_week':True}
-    assert [(w['preferred_minutes'],w['overflow_minutes'],w['usable_minutes']) for w in report['weeks']]==[(90,0,90),(300,0,300),(300,0,300)]
-    assert report['study']=={'preferred_minutes':690,'overflow_minutes':0,'usable_minutes':690}
+    assert [(w['preferred_minutes'],w['overflow_minutes'],w['usable_minutes']) for w in report['weeks']]==[(90,0,90),(210,0,210),(300,0,300)]
+    assert [(w['budget_minutes'],w['shortfall_minutes']) for w in report['weeks']]==[(300,210),(300,90),(300,0)]
+    assert report['study']=={'preferred_minutes':600,'overflow_minutes':0,'usable_minutes':600,'budget_minutes':900,'shortfall_minutes':300}
     assert report['weeks'][0]['partial'] and not report['weeks'][1]['partial']
     assert report['first_planning_week']=='2030-01-07'
 
@@ -20,21 +21,22 @@ def test_retired_backup_blocks_are_dropped_unless_they_were_switched_on():
     assert len(config().blocks)==4 and all(not hasattr(block,'kind') for block in config().blocks)
     kept=config(use_backup=True)
     assert len(kept.blocks)==5 and 'use_backup' not in kept.model_dump()
-    assert Capacity(kept,NOW).report()['study']=={'preferred_minutes':810,'overflow_minutes':0,'usable_minutes':810}
+    assert Capacity(kept,NOW).report()['study']=={'preferred_minutes':810,'overflow_minutes':0,'usable_minutes':810,'budget_minutes':900,'shortfall_minutes':90}
 
 def test_extra_time_fills_only_what_study_blocks_cannot_and_respects_blackouts():
     report=Capacity(config(extra_time=True),NOW).report()
-    assert [(w['preferred_minutes'],w['overflow_minutes'],w['usable_minutes']) for w in report['weeks']]==[(90,210,300),(300,0,300),(300,0,300)]
+    assert [(w['preferred_minutes'],w['overflow_minutes'],w['usable_minutes']) for w in report['weeks']]==[(90,210,300),(210,90,300),(300,0,300)]
     capacity=Capacity(config(extra_time=True),NOW)
     assert capacity.days[date(2030,1,12)]=={'preferred':[],'overflow':[]}
     assert capacity.days[date(2030,1,10)]['overflow']==[(540,1380)]
-    assert capacity.days[date(2030,1,14)]=={'preferred':[(1140,1260)],'overflow':[(540,1140),(1260,1380)]}
+    assert capacity.days[date(2030,1,14)]=={'preferred':[],'overflow':[]}
+    assert capacity.days[date(2030,1,21)]=={'preferred':[(1140,1260)],'overflow':[(540,1140),(1260,1380)]}
     timed=Capacity(config(extra_time=True,blackouts=[{'frequency':'once','start_date':'2030-01-10','start_time':'12:00','end_time':'14:00'}]),NOW)
     assert timed.days[date(2030,1,10)]['overflow']==[(540,720),(840,1380)]
 
 def test_breaks_session_length_daily_limit_and_rest_days_reduce_what_a_week_can_hold():
     evening=[{'day':d,'start_time':'18:00','duration_minutes':180} for d in range(7)]
-    week=lambda **changes:Capacity(config(blocks=evening,blackouts=[],weekly_minutes=3000,start_date='2030-01-14',target_date='2030-01-20',**changes),NOW).report()['weeks'][0]['usable_minutes']
+    week=lambda **changes:Capacity(config(blocks=evening,blackouts=[],weekly_minutes=3000,start_date='2030-01-14',target_date='2030-01-20',**{'max_daily_minutes':None,**changes}),NOW).report()['weeks'][0]['usable_minutes']
     assert week()==7*180
     assert week(break_minutes_per_hour=10)==7*160
     assert week(break_minutes_per_hour=10,preferred_session_minutes=90)==7*165
