@@ -178,7 +178,10 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cal-ev.missed .rv-cal-ev-time{color:var(--build-ink)}
 .rv-cal-ev.missed:hover,.rv-cal-chip.missed:hover,button.rv-chip.miss:hover{background:color-mix(in srgb,var(--build-ink) 10%,var(--build-bg))}
 .rv-cal-ev:focus-visible,.rv-cal-chip:focus-visible{outline:2px solid var(--ink);outline-offset:1px;z-index:2}
-.rv-cal-now{position:absolute;left:0;right:0;height:2px;background:var(--ink);pointer-events:none;z-index:4}
+.rv-cal{--rv-now:#e5484d}
+.rv-cal-now{position:absolute;left:0;right:0;height:1px;background:color-mix(in srgb,var(--rv-now) 30%,transparent);pointer-events:none;z-index:4}
+.rv-cal-now.today{height:2px;margin-top:-.5px;background:var(--rv-now)}
+.rv-cal-now b{position:absolute;right:calc(100% - 4px);top:-9px;padding:1px 6px;border-radius:999px;background:var(--rv-now);color:var(--white);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;line-height:16px}
 .rv-cal-ghost{position:absolute;left:3px;right:3px;box-sizing:border-box;padding:4px 7px;border:2px dashed var(--ink);border-radius:8px;background:color-mix(in srgb,var(--mint) 25%,var(--white));font-size:12px;font-weight:600;overflow:hidden;pointer-events:none;z-index:3}
 .rv-cal-ghost span{display:block;font-size:11px;font-weight:400;color:var(--slate)}
 @media (max-width:900px){.rv-week-scroll{overflow-x:auto;padding:3px;margin:-3px}.rv-cal{min-width:760px}}
