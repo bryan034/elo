@@ -166,7 +166,7 @@ def test_user_edits_keep_sub_skills_and_ids_when_the_name_is_unchanged_and_ignor
     assert [(s.item_id, s.name, s.importance) for s in edited.skills[0].sub_skills] == [
         (s.item_id, s.name, s.importance) for s in first.skills[0].sub_skills]
     assert edited.skills[0].priority == 'preferred'
-    assert edited.skills[0].sub_skills[0].competence_target.level < first.skills[0].sub_skills[0].competence_target.level
+    assert edited.skills[0].sub_skills[0].competence_target.level == first.skills[0].sub_skills[0].competence_target.level
 
 
 def test_a_renamed_skill_drops_its_sub_skills_and_new_user_skills_have_none():
