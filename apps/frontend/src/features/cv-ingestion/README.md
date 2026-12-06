@@ -173,8 +173,8 @@ Manual-only intake retains its existing Profile-owned flow. See the
 Manual intake uses the same progress display with its four background areas as topics.
 
 Upload preparation shows the saved CV task checklist alongside Pip. The existing
-three-second status poll supplies the task order, labels, and statuses. The compact
-Skills Profile view shows the current step and its label. On failure, the full
+three-second status poll supplies the task order, labels, and statuses. The Skills
+Profile uses the same dark progress card as Career Goal. On failure, the
 checklist keeps completed tasks visible, switches to static Pip, and offers to
 retry the failed task when the API permits it.
 

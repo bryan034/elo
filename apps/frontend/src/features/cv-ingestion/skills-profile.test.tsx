@@ -88,12 +88,19 @@ it('shows a page-level reading screen with real progress and Pip while the only 
  vi.mocked(cvApi.list).mockResolvedValue({cvs:[reading],selection:{cv_id:null,version:0}});vi.mocked(cvApi.get).mockResolvedValue(reading);
  render(<ResumePreview/>);
  expect(await screen.findByRole('heading',{name:'resume.pdf',level:2})).toBeVisible();
- expect(screen.queryByRole('progressbar',{name:'Reading your CV'})).not.toBeInTheDocument();
  const run=screen.getByRole('region',{name:'resume.pdf'});
- expect(run.querySelector('.pip-working')).toBeInTheDocument();
- expect(within(run).getByRole('status')).toHaveTextContent('Step 2 of 4 · Identify your experience and skills');
- expect(within(run).getByText(/You can leave this page\. Pip keeps reading your CV/)).toBeVisible();
- expect(within(run).queryByRole('list')).not.toBeInTheDocument();
+ const progress=within(run).getByRole('region',{name:'Reading your CV'});
+ const checklist=within(progress).getByRole('list',{name:'Reading your CV tasks'});
+ expect(within(checklist).getAllByRole('listitem').map(item=>item.textContent)).toEqual([
+  'Read your saved file, done',
+  'Identify your experience and skills, in progress',
+  'Check facts against your CV, not started',
+  'Save your CV review, not started',
+ ]);
+ expect(within(progress).getByRole('status')).toHaveTextContent('Step 2 of 4: Identify your experience and skills');
+ expect(within(progress).getByText(/Your Skills Profile will be here/)).toBeVisible();
+ expect(progress.querySelector('.pip-working')).toBeInTheDocument();
+ expect(within(run).getByRole('button',{name:'Open review'})).toBeEnabled();
  expect(within(run).getByRole('button',{name:'Cancel upload'})).toBeEnabled();
  expect(screen.queryByText('Team dashboard')).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Experiences found so far'})).not.toBeInTheDocument();
