@@ -72,7 +72,7 @@ test('opens Now on mobile and saves notes written with the bullet shortcut', asy
  await notes.pressSequentially('Try an invalid input.');
  await expect(notes.getByRole('listitem')).toHaveText(['Check the status code.', 'Try an invalid input.']);
  const request = page.waitForRequest(req => req.url().endsWith('/planner/sessions/save') && req.method() === 'POST');
- await dialog.getByRole('button', { name: 'Save changes' }).click();
+ await dialog.getByRole('button', { name: 'Close' }).click();
  expect((await request).postDataJSON().changes.notes.blocks).toEqual([
   { type: 'bullet', runs: [{ text: 'Check the status code.' }] },
   { type: 'bullet', runs: [{ text: 'Try an invalid input.' }] },

@@ -63,8 +63,12 @@ function DurationPicker({ value, onSelect, onDone }: { value: number; onSelect: 
  </div>;
 }
 
-export function TimingBar({ lead, status, timer, draft, others, days, startDay, defaultTime, locked, onChange, onClose }: {
- lead: string; status?: ReactNode; timer?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; startDay: number; defaultTime: string;
+export type FullScreen = { on: boolean; toggle: () => void };
+
+const Expand = ({ on }: { on: boolean }) => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{on ? <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /> : <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />}</svg>;
+
+export function TimingBar({ fullScreen, lead, status, timer, draft, others, days, startDay, defaultTime, locked, onChange, onClose }: {
+ fullScreen: FullScreen; lead: string; status?: ReactNode; timer?: ReactNode; draft: TaskDraft; others: Session[]; days: string[]; startDay: number; defaultTime: string;
  locked: boolean; onChange: (patch: Partial<TaskDraft>) => void; onClose: () => void;
 }) {
  const [open, setOpen] = useState<Field | null>(null);
@@ -89,6 +93,7 @@ export function TimingBar({ lead, status, timer, draft, others, days, startDay, 
    {status}
    <span className="tm-end">
     {timer}
+    <button className="rv-ico tm-expand" type="button" aria-label={fullScreen.on ? 'Exit full screen' : 'Full screen'} onClick={fullScreen.toggle}><Expand on={fullScreen.on} /></button>
     <button className="rv-ico tm-x" type="button" aria-label="Close" onClick={onClose}>×</button>
    </span>
   </div>

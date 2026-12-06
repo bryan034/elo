@@ -3,7 +3,7 @@ import { useState, type CSSProperties, type PointerEvent } from 'react';
 import { Backlog, ReschedulePanel } from './backlog';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
-import { blockedOutDay, clockText, currentSession, isDone, listOrder, milestoneProgress, minutesOf, onDay, orderedMilestones, shortLength, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
+import { blockedOutDay, clockText, currentSession, isDone, listOrder, milestoneProgress, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
 import { TaskGains } from './skill-gains';
 import { TaskGuide } from './task-form';
 import { originText, levelRange, taskOrigin } from './closing-plans';
@@ -67,8 +67,15 @@ function DayRail({ context, day, items, next, showNext }: { context: ViewContext
  const isToday = day === today;
  const done = items.filter(isDone).length;
  const percent = items.length ? Math.round(done / items.length * 100) : 0;
- const blocks = taskBlocks(items);
- const anytime = minutesOf(items.filter(item => !item.start_time));
+ const open = items.filter(item => !isDone(item));
+ const finished = items.filter(isDone);
+ const rows = [
+  ...taskBlocks(open).map(([start, end]) => ({ key: `open-${start}`, label: spacedSpanText(start, end), minutes: end - start, done: false })),
+  ...(minutesOf(open.filter(item => !item.start_time)) ? [{ key: 'open-any', label: 'Any time', minutes: minutesOf(open.filter(item => !item.start_time)), done: false }] : []),
+  ...taskBlocks(finished).map(([start, end]) => ({ key: `done-${start}`, label: spacedSpanText(start, end), minutes: end - start, done: true })),
+  ...(minutesOf(finished.filter(item => !item.start_time)) ? [{ key: 'done-any', label: 'Any time', minutes: minutesOf(finished.filter(item => !item.start_time)), done: true }] : []),
+ ];
+ const upNext = rows.find(row => !row.done)?.key;
  const name = isToday ? 'today' : `on ${weekdayName(day)}`;
  return <aside className="rv-rail rv-day-rail" aria-label={isToday ? 'Today at a glance' : `${weekdayName(day)} at a glance`}>
   <section className="rv-card rv-glance" aria-labelledby="done-h">
@@ -84,10 +91,9 @@ function DayRail({ context, day, items, next, showNext }: { context: ViewContext
   </section>}
   <section className="rv-card rv-glance" aria-labelledby="study-h">
    <h2 id="study-h" className="rv-lab">Study {name}</h2>
-   <p className="rv-big">{shortLength(minutesOf(items))}<span> scheduled</span></p>
-   {(blocks.length > 0 || anytime > 0) && <ul className="rv-blocks">
-    {blocks.map(([start, end]) => <li key={start}><span>{spanText(start, end)}</span><span>{shortLength(end - start)}</span></li>)}
-    {anytime > 0 && <li><span>Any time</span><span>{shortLength(anytime)}</span></li>}
+   <p className="rv-big">{shortLength(minutesOf(open))}<span> left</span></p>
+   {rows.length > 0 && <ul className="rv-blocks">
+    {rows.map(row => <li key={row.key} className={row.done ? 'done' : row.key === upNext ? 'next' : undefined}><span>{row.label}</span><span>{shortLength(row.minutes)}</span></li>)}
    </ul>}
   </section>
  </aside>;

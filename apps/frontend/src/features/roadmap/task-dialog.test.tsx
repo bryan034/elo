@@ -219,6 +219,6 @@ it('saves how a finished task felt', async () => {
  expect(within(feel).getAllByRole('radio').map(radio => radio.textContent)).toEqual(['Too easy', 'Right', 'Too hard']);
  expect(within(feel).getByRole('radio', { name: 'Right' })).toHaveAttribute('aria-checked', 'true');
  fireEvent.click(within(feel).getByRole('radio', { name: 'Too easy' }));
- fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
  await waitFor(() => expect(calls('/planner/sessions/save')[0][2]).toMatchObject({ session_id: 's1', changes: { feel: 'too_easy' } }));
 });

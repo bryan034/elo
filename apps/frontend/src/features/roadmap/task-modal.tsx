@@ -9,7 +9,7 @@ import { clashWith, currentSession, isDone, onDay, toMinutes } from './roadmap-d
 import { RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
 import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags } from './task-sections';
 import { TaskTimer } from './task-timer';
-import { TimingBar } from './task-timing';
+import { TimingBar, type FullScreen } from './task-timing';
 import './task-modal.css';
 import type { TaskEditor, ViewContext } from './day-list';
 import type { Session, TaskResource, TaskSkillGain } from './types';
@@ -48,13 +48,14 @@ function trapTab(event: KeyboardEvent<HTMLDivElement>) {
  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
 }
 
-function Shell({ label, onClose, bar, children, foot }: { label: string; onClose: () => void; bar: ReactNode; children: ReactNode; foot: ReactNode }) {
+function Shell({ label, onClose, bar, children, foot }: { label: string; onClose: () => void; bar: (fullScreen: FullScreen) => ReactNode; children: ReactNode; foot: ReactNode }) {
  const box = useRef<HTMLDivElement>(null);
+ const [on, setOn] = useState(false);
  useDialogFocus(box);
  return createPortal(<div className="tm-veil" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-  <div ref={box} className="tm" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+  <div ref={box} className={`tm${on ? ' tm-full' : ''}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
    onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } else trapTab(event); }}>
-   {bar}
+   {bar({ on, toggle: () => setOn(value => !value) })}
    <div className="tm-body">{children}</div>
    <div className="tm-foot">{foot}</div>
   </div>
@@ -136,16 +137,14 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
    {editor.problem && <p role="alert" className="rv-clash">{editor.problem}</p>}
    {done ? <>
     <button className="rv-btn sm" type="button" disabled={busy} onClick={() => void actions.setDone(session, false)}>Mark not done</button>
-    {dirty ? <button className="rv-btn sm pri" type="button" disabled={busy || tooLate} onClick={() => void editor.save(!!clash, () => undefined)}>{justDone ? 'Save ratings' : 'Save'}</button>
-     : <button className="rv-btn sm pri" type="button" onClick={editor.close}>{justDone ? 'Skip' : 'Close'}</button>}
+    <button className="rv-btn sm pri" type="button" disabled={busy} onClick={close}>Done</button>
    </> : <>
-    {dirty && <button className="rv-btn sm" type="button" disabled={busy || tooLate} onClick={() => void editor.save(!!clash)}>Save changes</button>}
     <button className="rv-btn sm pri" type="button" disabled={busy || tooLate} onClick={() => void markDone()}>{marking ? 'Marking done…' : 'Mark done'}</button>
    </>}
   </div>
  </>;
  return <Shell label={session.title} onClose={close} foot={foot}
-  bar={<TimingBar lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
+  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead={session.date === today ? 'Today' : weekdayName(session.date)} status={<span className={`rv-tag ${tone} tm-status`}>{label}</span>} timer={<TaskTimer sessionId={session.id} minutes={session.duration_minutes} />} draft={draft} others={others} days={dayChoices(context, session.date)} startDay={plan.config.week_start_day ?? 0} defaultTime={plan.config.blocks[0]?.start_time ?? '09:00'} locked={done || busy} onChange={editor.change} onClose={close} />}>
   <div className="tm-main">
    <h2 className="tm-title">{session.title}</h2>
    <TaskTags session={session} />
@@ -194,7 +193,7 @@ function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor
   </div>
  </>;
  return <Shell label="New task" onClose={close} foot={foot}
-  bar={<TimingBar lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
+  bar={fullScreen => <TimingBar fullScreen={fullScreen} lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
   <div className="tm-main">
    <label htmlFor={`${id}-title`} className="tm-lab">Task name</label>
    <input id={`${id}-title`} type="text" className="rv-input tm-name" maxLength={160} autoFocus placeholder="What will you do?" aria-describedby={`${id}-words`} value={draft.title}

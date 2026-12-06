@@ -215,7 +215,8 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-chip.proj{background:repeating-linear-gradient(135deg,var(--cloud) 0 6px,var(--rv-grey) 6px 8px);color:var(--ink);cursor:default;pointer-events:none}
 .rv-chip[aria-pressed=true]{outline:2px solid var(--mint);outline-offset:1px}
 .rv-chip.key{display:inline-block;width:14px;height:12px;padding:0;pointer-events:none}
-.rv-more{position:relative;z-index:1;font-size:11px;color:var(--slate);padding-left:4px;pointer-events:none}
+.rv-more{position:relative;z-index:1;font-size:11px;color:var(--slate);padding-left:4px}
+span.rv-more{pointer-events:none}
 .rv-dl-list{margin:14px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:14px}
 .rv-dl-list dt{color:var(--slate);font-size:13px}
 .rv-dl-list dd{margin:0}
@@ -416,6 +417,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-ring-track{fill:none;stroke:color-mix(in srgb,var(--mint) 22%,var(--white));stroke-width:6}
 .rv-ring-fill{fill:none;stroke:var(--mint);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
 .rv-task.now{background:var(--mint-mist);border:1px solid var(--mint-line);border-radius:14px;padding-left:12px;padding-right:16px}
+.rv-task.open{cursor:pointer}
 .rv-task.next{background:color-mix(in srgb,var(--mint-mist) 55%,transparent);border-radius:14px;padding-left:12px;padding-right:16px}
 .rv-next{flex:0 0 auto;align-self:center;font-size:12px;font-weight:700;color:var(--forest-ink)}
 .rv-skill-row{display:flex;align-items:flex-start;gap:8px;margin-top:8px}
@@ -440,6 +442,8 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-blocks{list-style:none;margin:2px 0 0;padding:0;align-self:stretch}
 .rv-blocks li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--rv-hair);font-size:14px;font-variant-numeric:tabular-nums}
 .rv-blocks li span:last-child{color:var(--slate)}
+.rv-blocks li.next{font-weight:700}
+.rv-blocks li.done{color:var(--slate);text-decoration:line-through}
 .rv-rate{display:flex;flex-direction:column;gap:12px}
 .rv-rate-q{margin:0;font-size:14px;font-weight:600;line-height:1.4}
 .rv-rate-track{position:relative;display:grid;grid-template-columns:repeat(10,minmax(0,1fr))}
