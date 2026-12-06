@@ -2,12 +2,13 @@
 import re
 from typing import Annotated,Literal
 from pydantic import Field,StringConstraints,ValidationError
-from app.schemas.opportunity import CATEGORIES,FIELDS,MAX_EXPECTED_EXAMPLES,MAX_ROUNDS,MIN_EXPECTED_EXAMPLES,TIERS,ExampleName,ExpectationDepth,Model,RoundName,Scope,Tier,plain_text,tidy_bold
+from app.schemas.opportunity import CATEGORIES,FIELDS,MAX_ROUNDS,MIN_EXPECTED_EXAMPLES,TIERS,ExampleName,ExpectationDepth,Model,RoundName,Scope,Tier,plain_text,tidy_bold
 from app.schemas.round_titles import TITLE_WORDS
 
 PROMPT_VERSION='opportunity-single-call-v3'
 RATING_COLUMNS=6
 MAX_CITED_FACTS=2
+MAX_GENERATED_EXAMPLES=2
 MAX_HINTS=4
 EXAMPLE_FACT=re.compile(r'\s*\[F?(\d{1,3})\]\s*$')
 
@@ -82,10 +83,10 @@ Pay: write pay as a monthly range, lowest to highest, such as **SGD X–Y** per 
 SKILL_INSTRUCTIONS='''
 
 After the facts, write one line per listed skill, starting with its S number:
-S number | depth | example; example; example | tier | fact numbers or - | reason
+S number | depth | example; example | tier | fact numbers or - | reason
 Write the depth and the examples first, then choose the tier from what they expect.
-depth: what this role expects someone to understand about the skill, in at most 40 plain words and no numbers or levels. Say whether they must explain its concepts, weigh its trade-offs, handle its edge cases or know its internals, and for what work.
-examples: 2 to 5 named things the role expects someone to do or know with the skill, each at most 10 words, separated by semicolons. End an example with the one fact that reports it, such as [F3]; leave it without a fact when none does.
+depth: one concise sentence on what this role expects someone to understand about the skill, in at most 25 plain words and no numbers or levels. Say which concepts, trade-offs, edge cases or internals matter to the work.
+examples: exactly two distinct, role-specific things to understand or do with the skill, most relevant first. Name each as a short topic or task in at most 10 words and separate them with a semicolon. End an example with the one fact that reports it, such as [F3]; leave it without a fact when none does.
 sub-skills: a skill may list its sub-skills after its name, each with its importance in brackets. Write that skill's depth and examples from its sub-skills, weighing essential ones most, then important, then supporting, and let the examples cover the essential ones first. Skills without sub-skills are described as a whole.
 hints: topics in brackets after a skill name come from the job's learning plan. Use them only as ideas for examples, never as facts.
 tier: how central the skill is to this role, compared with the other listed skills.
@@ -119,7 +120,7 @@ class RatedExample(Model):
 class Rating(Model):
     skill:str
     depth:ExpectationDepth
-    examples:list[RatedExample]=Field(min_length=MIN_EXPECTED_EXAMPLES,max_length=MAX_EXPECTED_EXAMPLES)
+    examples:list[RatedExample]=Field(min_length=MIN_EXPECTED_EXAMPLES,max_length=MAX_GENERATED_EXAMPLES)
     tier:Tier
     facts:list[int]
     rationale:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=300)]
@@ -202,7 +203,7 @@ def parse_examples(text,known):
         match=EXAMPLE_FACT.search(part)
         fact=int(match[1]) if match else None
         examples.append({'name':' '.join(plain_text(part[:match.start()] if match else part).split()),'fact':fact if fact in known else None})
-    return examples
+    return examples[:MAX_GENERATED_EXAMPLES]
 
 
 def parse_rating(columns,skills,known):
