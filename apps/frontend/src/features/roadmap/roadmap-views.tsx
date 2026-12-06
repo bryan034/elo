@@ -4,6 +4,7 @@ import { MonthView, TodayView, WeekView } from './calendar-views';
 import { useNowMinute, useTaskEditor, type RoadmapActions, type ViewContext, type ViewName } from './day-list';
 import { Backlog } from './backlog';
 import { Overview, markOverviewShown, overviewShown } from './overview';
+import { WeekOverview, markWeekOverviewShown, weekOverviewShown } from './week-overview';
 import { MilestonesView, ProgressView } from './progress-views';
 import { LockedWeek, PartialOutlineNotice, detailLocked } from './weekly-planning';
 import { fullDate, weekStart } from './roadmap-calendar';
@@ -15,8 +16,8 @@ import type { SkillLevel } from '@/lib/api/assessment';
 import type { PlanReview, PlannedRoadmap, Planner, StudyTimeChange } from './types';
 import '@/styles/roadmap-views.css';
 
-const tabs: [ViewName, string][] = [['day', 'Today'], ['week', 'Week'], ['month', 'Month'], ['progress', 'Progress'], ['backlog', 'Backlog'], ['overview', 'Overview']];
-const views: ViewName[] = ['day', 'week', 'month', 'milestones', 'progress', 'backlog', 'overview'];
+const tabs: [ViewName, string][] = [['day', 'Today'], ['week', 'Week'], ['month', 'Month'], ['week-overview', 'Week overview'], ['progress', 'Progress'], ['backlog', 'Backlog'], ['overview', 'Overview']];
+const views: ViewName[] = ['day', 'week', 'month', 'week-overview', 'milestones', 'progress', 'backlog', 'overview'];
 const tabOf = (view: ViewName): ViewName => view === 'milestones' ? 'progress' : view;
 const isDay = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`));
 
@@ -44,8 +45,18 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  const failedWeek = firstWeek?.status === 'failed' && firstWeek.week_start ? firstWeek.week_start : null;
  const upcomingWeek = firstWeek?.status === 'planned' && firstWeek.week_start && firstWeek.week_start > today ? firstWeek.week_start : null;
  const [firstLanding] = useState(() => !failedWeek && firstWeek?.status === 'planned' && !!planner.overview && !hasExplicitView() && !overviewShown(plan.id));
- const [place, setPlace] = useState(() => readAddress(today, firstLanding ? { view: 'overview', date: today } : failedWeek || upcomingWeek ? { view: 'week', date: (failedWeek || upcomingWeek)! } : undefined));
+ const blockId = planner.week_summary?.block_id ?? null;
+ const [landedBlock] = useState(blockId);
+ const [weekLanding] = useState(() => !firstLanding && !failedWeek && !!blockId && !hasExplicitView() && !weekOverviewShown(blockId));
+ const [place, setPlace] = useState(() => readAddress(today, firstLanding ? { view: 'overview', date: today } : weekLanding ? { view: 'week-overview', date: today } : failedWeek || upcomingWeek ? { view: 'week', date: (failedWeek || upcomingWeek)! } : undefined));
  useEffect(() => { if (firstLanding) markOverviewShown(plan.id); }, [firstLanding, plan.id]);
+ useEffect(() => {
+  if (!blockId) return;
+  if (blockId === landedBlock) { if (firstLanding || weekLanding) markWeekOverviewShown(blockId); return; }
+  if (weekOverviewShown(blockId)) return;
+  markWeekOverviewShown(blockId);
+  setPlace(current => ({ view: 'week-overview', date: current.date }));
+ }, [blockId, landedBlock, firstLanding, weekLanding]);
  const nowMinute = useNowMinute(plan.config.time_zone);
  const sessions = useMemo(() => planSessions(planner, plan, false, today), [planner, plan, today]);
  const catalog = useMemo(() => skillCatalog(plan, planner), [plan, planner]);
@@ -83,6 +94,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
+  {place.view === 'week-overview' && <WeekOverview summary={planner.week_summary} />}
   {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={change => editor.leave(() => openSettings(change))} />}
   <TaskModal context={context} editor={editor} levels={skillLevels} />
   {editor.dialog}

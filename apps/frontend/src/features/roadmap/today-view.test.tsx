@@ -20,10 +20,10 @@ const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Roa
 const objective = { week_start: '2030-01-07', objective: 'Build an endpoint', expected_outcome: 'A test passes', estimated_minutes: 60, milestone_key: 'm1', gap_ids: ['python'] };
 beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); });
 
-it('offers Today, Week, Month, Progress, Backlog and Overview as tabs', async () => {
+it('offers Today, Week, Month, Week overview, Progress, Backlog and Overview as tabs', async () => {
  show();
  const nav = await screen.findByRole('navigation', { name: 'Roadmap views' });
- expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['Today', 'Week', 'Month', 'Progress', 'Backlog', 'Overview']);
+ expect(within(nav).getAllByRole('button').map(button => button.textContent)).toEqual(['Today', 'Week', 'Month', 'Week overview', 'Progress', 'Backlog', 'Overview']);
  expect(tab('Today')).toHaveAttribute('aria-current', 'page');
 });
 
