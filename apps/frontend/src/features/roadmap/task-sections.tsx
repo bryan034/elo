@@ -131,7 +131,7 @@ export function CopyTask({ session, draft }: { session: Session; draft: TaskDraf
  }
  return <div className="tm-copy">
   <div className="tm-copy-row">
-   <button type="button" className="rv-btn sm" onClick={() => void copy()}>Copy task</button>
+   <button type="button" className="rv-ico tm-clip" aria-label="Copy task" title="Copy task" onClick={() => void copy()}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{state === 'copied' ? <path d="m5 12 5 5 9-10" /> : <><rect x="8" y="3" width="8" height="4" rx="1" /><path d="M16 5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" /></>}</svg></button>
    <span role="status" className={`tm-copy-state${state === 'failed' ? ' bad' : ''}`}>{state === 'copied' ? 'Copied' : state === 'failed' ? 'Couldn’t copy. Try again.' : ''}</span>
   </div>
   <p className="tm-hint">Paste this into your own AI assistant so it can guide you through the task step by step.</p>
