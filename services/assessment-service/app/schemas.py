@@ -58,6 +58,7 @@ class SkillJudgement(Contract):
     next_step:str|None=Field(default=None,max_length=300)
     evidence_refs:list[str]=Field(default_factory=list,max_length=20)
     requirement_refs:list[str]=Field(default_factory=list,max_length=10)
+    sub_skill_refs:list[str]=Field(default_factory=list,max_length=10)
 class SkillBatch(Contract):
     skills:list[SkillJudgement]=Field(min_length=1,max_length=15)
 class SkillLink(Contract):
@@ -65,6 +66,7 @@ class SkillLink(Contract):
     skill_key:str
     relevance:Relevance
     requirement_refs:list[str]=Field(default_factory=list,max_length=10)
+    sub_skill_refs:list[str]=Field(default_factory=list,max_length=10)
 class SkillRelevanceBatch(Contract):
     skills:list[SkillLink]=Field(min_length=1,max_length=15)
 class NextStep(Contract):
@@ -87,6 +89,7 @@ class EvaluatedSkill(Practised):
     explanation:str
     evidence_refs:list[str]
     requirement_refs:list[str]
+    sub_skill_refs:list[str]=Field(default_factory=list,description='Goal sub-skills this skill is the same skill as, at most one per requirement. Empty on judgements saved before sub-skills.')
 class SkillProfile(Contract):
     status:Literal['evaluated','partial','failed','empty']
     rubric_version:str
@@ -121,6 +124,22 @@ class SkillExpectation(Contract):
     examples:list[ExpectationExample]
     research_id:str
     written_at:datetime
+class SubSkillEvidence(Contract):
+    name:str
+    canonical_skill_id:str|None=None
+    competence_score:float|None=None
+class SubSkillOutcome(Contract):
+    """One leaf sub-skill of a goal skill: its share of the skill, its target and the level its matched Skills Profile skills show."""
+    item_id:str
+    ref:str
+    name:str
+    canonical_skill_id:str|None=None
+    importance:Literal['essential','important','supporting']
+    weight:float=Field(ge=0,le=1)
+    required_score:int=Field(ge=1,le=10)
+    demonstrated_score:float|None=Field(default=None,ge=0,le=10)
+    gap_priority:float=Field(ge=0)
+    profile_skills:list[SubSkillEvidence]=Field(default_factory=list)
 class Outcome(Practised):
     model_config=ConfigDict(extra='allow')
     ref:str
@@ -142,6 +161,8 @@ class Outcome(Practised):
     demonstrated_score:float|None=Field(default=None,ge=0,le=10)
     # Skills Profile skills the per-skill evaluation linked to this requirement.
     profile_skills:list[dict]=Field(default_factory=list)
+    importance_points:int|None=Field(default=None,description="A job skill's share of its display group: required 3, preferred 2, otherwise 1.")
+    sub_skills:list[SubSkillOutcome]=Field(default_factory=list,description='The goal skill\'s sub-skills; empty when it has none. When at least one is rated, the skill level and target are their importance-weighted averages.')
 class Result(Contract):
     schema_version:Literal['assessment-v1']
     id:str
@@ -343,6 +364,7 @@ class ClosingStep(Contract):
     diagnostic:bool=False
     level_after:int|None=Field(default=None,strict=True,ge=1,le=10)
     proves_example:str|None=Field(default=None,max_length=200)
+    sub_skill:str|None=Field(default=None,max_length=160)
     tasks:list[PlanTask]=Field(min_length=1,max_length=8)
 class PlanLevel(Contract):
     level:float|None=Field(default=None,ge=0,le=10)

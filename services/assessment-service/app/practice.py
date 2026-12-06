@@ -1,10 +1,14 @@
 from threading import Lock
 from elo_shared.competence_scale import MIN_LEVEL, next_step, practised_level
 from elo_shared.runtime import MemoryStore, Problem, digest, stamp
+from elo_shared.skill_tree import gap_priority, rolled_level, rolled_target
 from elo_shared.skills import normalize
 from pymongo.errors import DuplicateKeyError
 from app.competence import cv_level, evidence_level, goal_score, role_level, usable_records
-from app.skills import current_goal_scores, profile_skills, weighted_skill_level
+from app.inputs import requirement_sub_skills
+from app.skills import current_goal_scores, profile_skills, readable_outcome, sub_levels, weighted_skill_level
+
+_VIEW = ('level', 'assessed_level', 'practice_points', 'next_step')
 
 
 def skill_key(skill):
@@ -83,22 +87,48 @@ def _skill_level(skill, points):
     return _level(assessed, points.get(skill_key(skill), 0), skill.get('next_step_message'), assessed)
 
 
+def _practised_sub(sub, points):
+    """A sub-skill with practice applied to its matched profile skills, or to itself when none of them shares its key."""
+    skills = [{**skill, 'competence_score': _skill_level(skill, points)['level']} for skill in sub['profile_skills']]
+    level = max((skill['competence_score'] for skill in skills if skill['competence_score'] is not None), default=None)
+    if not any(skill_key(skill) == skill_key(sub) for skill in skills):
+        level = practised_level(level, points.get(skill_key(sub), 0))
+    return {**sub, 'profile_skills': skills, 'demonstrated_score': level,
+            'gap_priority': gap_priority({'target': sub['required_score'], 'level': level}, sub['weight'])}
+
+
 def _outcome_level(outcome, skills, points):
+    """The goal skill's live level with practice points, and its sub-skills with theirs.
+
+    A skill whose level rolls up from rated sub-skills rolls up again from the practised ones. Otherwise
+    practised sub-skills replace the skill's level only once their roll-up passes it."""
     key, linked = skill_key(outcome), {skill_key(skill) for skill in outcome.get('profile_skills') or []}
     source = max((skill for skill in skills if skill_key(skill) in linked),
                  key=lambda skill: (skill_key(skill) == key, skill.get('competence_score') or 0), default={})
+    subs = [_practised_sub(sub, points) for sub in outcome.get('sub_skills') or []]
+    rolled = any(sub['demonstrated_score'] is not None for sub in outcome.get('sub_skills') or [])
     if 'direct_skill_score' in outcome:
-        rated = [skill for skill in outcome['profile_skills'] if skill['competence_score'] is not None]
-        practised = [{**skill, 'competence_score': _skill_level(skill, points)['level']} for skill in rated]
         assessed = outcome['demonstrated_score']
-        level = weighted_skill_level(outcome, practised)
-        direct_points = points.get(key, 0) if not any(skill_key(skill) == key for skill in rated) else 0
+        if rolled:
+            level, counted = rolled_level(sub_levels(subs)), {skill_key(sub) for sub in subs}
+        else:
+            rated = [skill for skill in outcome['profile_skills'] if skill['competence_score'] is not None]
+            practised = [{**skill, 'competence_score': _skill_level(skill, points)['level']} for skill in rated]
+            level, counted = weighted_skill_level(outcome, practised), {skill_key(skill) for skill in rated}
+        direct_points = points.get(key, 0) if key not in counted else 0
         if direct_points:
             level = practised_level(level, direct_points)
-        return {'level': level, 'assessed_level': assessed, 'practice_points': round(level - assessed, 2),
+        view = {'level': level, 'assessed_level': assessed, 'practice_points': round(level - assessed, 2),
                 'next_step': next_step(level, source.get('next_step_message'), source.get('competence_score'))}
-    gained = points.get(key) or max((points.get(match, 0) for match in linked), default=0)
-    return _level(outcome.get('demonstrated_score'), gained, source.get('next_step_message'), source.get('competence_score'))
+    else:
+        gained = points.get(key) or max((points.get(match, 0) for match in linked), default=0)
+        view = _level(outcome.get('demonstrated_score'), gained, source.get('next_step_message'), source.get('competence_score'))
+    from_subs = None if rolled else rolled_level(sub_levels(subs))
+    if from_subs is not None and (view['level'] is None or from_subs > view['level']):
+        assessed = view['assessed_level']
+        view.update(level=from_subs, practice_points=round(from_subs - (assessed or 0), 2), next_step=next_step(from_subs),
+                    required_score=rolled_target(sub_levels(subs)))
+    return {**view, 'sub_skills': subs}
 
 
 def practised_skill(skill, points):
@@ -108,14 +138,16 @@ def practised_skill(skill, points):
 
 
 def _practised_outcome(outcome, skills, points):
+    outcome = readable_outcome(outcome)
     view = _outcome_level(outcome, skills, points)
     changes = {}
     if view['practice_points']:
-        need = outcome.get('required_score') or role_level(outcome)
+        need = view.get('required_score') or outcome.get('required_score') or role_level(outcome)
         changes = {'demonstrated_score': view['level'], 'required_score': need, 'competence_score': goal_score(view['level'], need), 'score_status': 'estimated'}
     linked = [{**skill, 'competence_score': _skill_level(skill, points)['level']}
               for skill in outcome.get('profile_skills') or []]
-    return {**{key: value for key, value in outcome.items() if key != 'direct_skill_score'}, **changes, 'profile_skills': linked, 'assessed_score': view['assessed_level'],
+    return {**{key: value for key, value in outcome.items() if key != 'direct_skill_score'}, **changes, 'profile_skills': linked,
+            'sub_skills': view['sub_skills'], 'assessed_score': view['assessed_level'],
             'practice_points': view['practice_points'], 'next_step': view['next_step']}
 
 
@@ -139,11 +171,13 @@ def skill_levels(snapshot, result, practice):
     targets = {}
     for requirement in goal:
         targets[skill_key(requirement)] = max(role_level(requirement), targets.get(skill_key(requirement), 0))
+        for sub in requirement_sub_skills(requirement):
+            targets[skill_key(sub)] = max(sub['target'], targets.get(skill_key(sub), 0))
     entries = {}
 
     def add(skill, view):
         entries[skill_key(skill)] = {'name': skill['name'], 'canonical_skill_id': skill.get('canonical_skill_id'),
-                                     'target': targets.get(skill_key(skill)), **view}
+                                     'target': targets.get(skill_key(skill)), **{k: view[k] for k in _VIEW}}
 
     for skill in profile_skills(evidence):
         saved = judged.get(skill_key(skill))

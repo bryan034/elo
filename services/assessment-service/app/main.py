@@ -15,7 +15,7 @@ from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChang
 from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence
-from app.skills import current_goal_scores, evaluate_skills, reuse_plan, link_profile, find_skill, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
+from app.skills import current_goal_scores, evaluate_skills, reuse_plan, link_profile, find_skill, new_sub_skills, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks
@@ -184,11 +184,12 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
 
     async def compare_changes(account,result,snapshot,changes,progress=None):
         """The saved evaluation with only the changed goal requirements compared again and removed ones dropped, or None
-        when more than eight need comparing."""
+        when more than eight need comparing or one has sub-skills the Skills Profile was not linked against."""
         requirements={r['ref']:r for r in snapshot['requirements']}
         changed={c['ref'] for c in changes}
         compare=[requirements[c['ref']] for c in changes if c['ref'] in requirements]
-        if len(compare)>8:return None
+        saved={o['ref']:o for o in result['job_skill_gaps']}
+        if len(compare)>8 or any(new_sub_skills(r,saved.get(r['ref'])) for r in compare):return None
         if progress:
             async def report_delta(detail=None):
                 await progress.update('compare','running',detail=detail or f'0 of {len(compare)} requirements')
@@ -511,7 +512,8 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     async def refresh_requirements(body:RequirementsRefresh,account=Depends(authenticated)):
         """Compare only the goal requirements added or edited since the saved evaluation, drop removed ones, and save the
         outcome as a new immutable result. Every other outcome and the Skills Profile judgements are kept. Allowed only while
-        the evaluation is current for the same goal target and at most eight requirements need comparing."""
+        the evaluation is current for the same goal target, at most eight requirements need comparing and none of them
+        brings sub-skills the Skills Profile was not linked against."""
         if not app.state.model.configured:raise Problem('Skill comparison is unavailable right now.',503,'model_unavailable')
         row=await thread(app.state.store.load,account['id'])
         if row.get('pending'):raise Problem('Wait for the current evaluation to finish.',409,'operation_pending')
@@ -526,7 +528,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if not changes:raise Problem('No goal skills changed since your last evaluation.',409,'nothing_to_refresh')
         try:kept=await compare_changes(account,result,snapshot,changes)
         except OutputProblem as error:raise Problem('These skills could not be compared just now. Try again.',502,'assessment_output') from error
-        if kept is None:raise Problem('More than eight goal requirements changed. Re-evaluate all your skills.',409,'full_evaluation_required')
+        if kept is None:raise Problem('These goal changes need a full evaluation. Re-evaluate all your skills.',409,'full_evaluation_required')
         latest=await thread(app.state.store.load,account['id'])
         if latest['version']!=row['version']:raise Problem('Your workspace changed. Try again.',409,'version_conflict')
         refreshed={**kept,'id':str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':refresh:'+result['id']+':'+str(row['version'])+':'+snapshot['input_hash'])),
