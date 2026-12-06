@@ -53,14 +53,16 @@ export type OverviewStatus = 'completed' | 'in_progress' | 'upcoming' | 'overdue
 export type StudyTimeChange = { dailyMinutes: number };
 export type OverviewKind = 'job_skill' | 'interview_preparation' | null;
 export type ExpectationStatus = 'on_track' | 'at_risk' | 'behind';
+export type OverviewImportance = 'essential' | 'important' | 'supporting';
+export type OverviewSubSkill = { name: string; canonical_skill_id: string | null; importance: OverviewImportance; weight: number; baseline: number | null; target: number | null; projected: number | null; coverage: number; needed_minutes: number; status: ExpectationStatus };
 export type PlanOverview = {
  target_date: string | null; summary: string; achievable_by_target: string[]; readiness: number; interview_date: string | null;
  beyond_deadline: { title: string; reason: string; gap_names: string[]; estimated_minutes: number }[];
  milestones: { key: string; name: string; start_date: string; target_date: string; outcome: string; gap_names: string[]; estimated_minutes: number; status: OverviewStatus; tasks_total: number; tasks_completed: number }[];
- expectations: { gap_id: string; name: string; priority: number; baseline: number | null; projected: number | null; target: number | null; baseline_summary: string; target_summary: string; coverage: number; closes: boolean; needed_minutes: number; beyond_minutes: number; planned_minutes: number; status: ExpectationStatus; kind: OverviewKind }[];
+ expectations: { gap_id: string; name: string; priority: number; baseline: number | null; projected: number | null; target: number | null; baseline_summary: string; target_summary: string; coverage: number; closes: boolean; needed_minutes: number; beyond_minutes: number; planned_minutes: number; status: ExpectationStatus; kind: OverviewKind; importance: OverviewImportance | null; sub_skills: OverviewSubSkill[] }[];
  syllabus: { gap_id: string; name: string; kind: OverviewKind; first_week: number; last_week: number; status: ExpectationStatus }[];
  time: { budget_minutes_per_week: number; budget_minutes_per_day: number; recommended_minutes_per_day: number | null; needed_minutes: number; available_minutes: number; blocked_minutes: number; shortfall_minutes: number; extra_minutes_per_week: number | null; recommended_minutes_per_week: number | null; short_gap_names: string[]; recommendation: string | null };
- weeks: { week_start: string; start_date: string; end_date: string; objective: string; expected_outcome: string; topic: string; minutes: number; planned: boolean; status: 'past' | 'planned' | 'open' | 'projected'; milestone_key: string; milestone_name: string | null; gap_names: string[]; tasks_total: number; tasks_completed: number }[];
+ weeks: { week_start: string; start_date: string; end_date: string; objective: string; expected_outcome: string; topic: string; minutes: number; planned: boolean; status: 'past' | 'planned' | 'open' | 'projected'; milestone_key: string; milestone_name: string | null; gap_names: string[]; covers: string[]; locked: boolean; tasks_total: number; tasks_completed: number }[];
 };
 export type WeekChange = { value: number; previous: number | null };
 export type WeekSubSkill = { name: string; canonical_skill_id: string | null; level: number | null; gain: number; target: number | null };

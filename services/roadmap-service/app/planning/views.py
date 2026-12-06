@@ -66,6 +66,6 @@ def planner_view(row,source,now,default_zone=None,*,free=False,week_tokens=0):
         'weeks':weeks,'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now),
         'task_warnings':schedule_warnings(active,now) if active else [],
         'active_sessions':session_views(active,now) if active else [],'confirmations':state['confirmations'],
-        'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview_view(active,state['outline_active'],config,runway,active_weeks),
+        'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview_view(active,state['outline_active'],config,runway,active_weeks,free=free),
         'retry_outline':retry_body(row,'outline_generate'),'retry_week':retry_body(row,'week_generate'),
         'week_summary':week_summary(state,config,active,source,now)}

@@ -8577,6 +8577,31 @@
             "type": "integer",
             "title": "Beyond Minutes",
             "description": "Plan time the outline puts beyond the target date."
+          },
+          "importance": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "essential",
+                  "important",
+                  "supporting"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance",
+            "description": "How much the job asks for this skill: essential when required, important when preferred, supporting otherwise. Null for interview preparation or when Assessment gave none."
+          },
+          "sub_skills": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewSubSkill"
+            },
+            "type": "array",
+            "title": "Sub Skills",
+            "description": "The skill's sub-skills, largest weight first; empty when Assessment gave none."
           }
         },
         "additionalProperties": false,
@@ -8668,6 +8693,115 @@
           "tasks_completed"
         ],
         "title": "OverviewMilestone"
+      },
+      "OverviewSubSkill": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id",
+            "description": "The canonical skill identity; null when Assessment gave none."
+          },
+          "importance": {
+            "type": "string",
+            "enum": [
+              "essential",
+              "important",
+              "supporting"
+            ],
+            "title": "Importance"
+          },
+          "weight": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "description": "This sub-skill's share of the skill, 0 to 1."
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline",
+            "description": "The level the user shows today."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target",
+            "description": "The level the job needs."
+          },
+          "projected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projected",
+            "description": "The level expected by the target date; never above the target."
+          },
+          "coverage": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Coverage",
+            "description": "Share of the plan steps tagged with this sub-skill the study time is expected to cover, 0 to 1. A sub-skill with no steps of its own takes the whole skill's coverage; one already at its target is 1."
+          },
+          "needed_minutes": {
+            "type": "integer",
+            "title": "Needed Minutes",
+            "description": "Time still to do in the steps tagged with this sub-skill; 0 when it has none of its own."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "behind"
+            ],
+            "title": "Status",
+            "description": "on_track when its steps are fully covered and the skill has no work beyond the target date, at_risk when coverage is at least 0.6, otherwise behind."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "importance",
+          "weight",
+          "baseline",
+          "target",
+          "projected",
+          "coverage",
+          "needed_minutes",
+          "status"
+        ],
+        "title": "OverviewSubSkill",
+        "description": "One sub-skill of a skill gap and how far the planned study time takes it. Levels are Assessment's 0–10 scale; null when it gave none."
       },
       "OverviewSyllabusRow": {
         "properties": {
@@ -8834,7 +8968,7 @@
           "topic": {
             "type": "string",
             "title": "Topic",
-            "description": "The week's syllabus label: its topic, else its first gap name, else its objective cut to 32 characters."
+            "description": "The week's syllabus label: its topic, else its first gap name, else its objective cut to 32 characters. Blank when the week is locked."
           },
           "start_date": {
             "type": "string",
@@ -8846,11 +8980,13 @@
           },
           "objective": {
             "type": "string",
-            "title": "Objective"
+            "title": "Objective",
+            "description": "Blank when the week is locked."
           },
           "expected_outcome": {
             "type": "string",
-            "title": "Expected Outcome"
+            "title": "Expected Outcome",
+            "description": "Blank when the week is locked."
           },
           "minutes": {
             "type": "integer",
@@ -8884,14 +9020,30 @@
                 "type": "null"
               }
             ],
-            "title": "Milestone Name"
+            "title": "Milestone Name",
+            "description": "Null when the week is locked."
           },
           "gap_names": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Gap Names"
+            "title": "Gap Names",
+            "description": "Empty when the week is locked."
+          },
+          "covers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Covers",
+            "description": "Up to six distinct sub-skills or skills the week's brief items work on, in item order. Empty when the week is locked."
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "description": "True when a free account may not see this week's detail; its topic, objective, outcome, covers, gap names and milestone name are blank.",
+            "default": false
           },
           "tasks_total": {
             "type": "integer",

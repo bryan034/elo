@@ -16,9 +16,9 @@ def runway(usable,today='2030-01-09',target='2030-02-06',blocked=0):
 def week(start,status='projected',planned_minutes=0,tasks_total=0,**changes):
     return {'week_start':start,'start_date':start,'end_date':start,'objective':'Advance the API','expected_outcome':'An endpoint runs.','estimated_minutes':120,
         'milestone_key':'m1','gap_ids':['python'],'items':[],'status':status,'tasks_total':tasks_total,'tasks_completed':0,'planned_minutes':planned_minutes,**changes}
-def overview(src,usable,budget=300,weeks=(),active=None,blocked=0):
+def overview(src,usable,budget=300,weeks=(),active=None,blocked=0,free=False):
     config=PlannerConfig(weekly_minutes=budget)
-    return overview_view(active,src,config,runway(usable,blocked=blocked),list(weeks))
+    return overview_view(active,src,config,runway(usable,blocked=blocked),list(weeks),free=free)
 
 PYTHON=[step('a',120,4.0),step('b',120),step('c',120)]
 SQL=[step('d',240)]
@@ -198,3 +198,98 @@ def test_the_overview_reports_the_effective_interview_date():
     resolved={**runway(1000),'resolved':{**runway(1000)['resolved'],'interview_date':'2030-01-20'}}
     assert overview_view(None,base,config,resolved,[])['interview_date']=='2030-01-20'
     assert overview(base,usable=1000)['interview_date'] is None
+
+def tagged(step_id,minutes,sub_skill):
+    return {**step(step_id,minutes),'sub_skill':sub_skill}
+def sub_skill(name,weight,gap_priority,baseline,target,importance='important'):
+    return {'name':name,'canonical_skill_id':name.lower(),'importance':importance,'weight':weight,'required_score':target,'demonstrated_score':baseline,'gap_priority':gap_priority}
+def assessed(base,*gaps):
+    return {**base,'assessment':{'job_skill_gaps':list(gaps)}}
+def skill_gap(ref,sub_skills=(),points=None):
+    return {'ref':ref,'importance_points':points,'sub_skills':list(sub_skills)}
+def completed(minutes,ref='job:python'):
+    return [{'id':'t1','status':'completed','plan_ref':ref,'estimated_minutes':minutes,'origin':'generated','removed':False}]
+
+SUBS=[sub_skill('Syntax',0.5,0.9,2.0,6.0,'essential'),sub_skill('Testing',0.25,0.6,3.0,5.0),sub_skill('Concurrency',0.15,0.3,2.0,6.0,'supporting'),sub_skill('Basics',0.1,0,5.0,5.0,'supporting')]
+TAGGED=[tagged('a',120,'Syntax'),tagged('b',120,'Testing'),tagged('c',120,'Syntax')]
+
+def sub_skills_of(value):
+    return {r['name']:r for r in value['expectations'][0]['sub_skills']}
+
+def test_sub_skills_split_the_reached_minutes_across_their_tagged_steps_in_order():
+    base=assessed(source([plan('job:python','Python',1,TAGGED)]),skill_gap('job:python',SUBS))
+    value=overview(base,usable=200)
+    rows=value['expectations'][0]['sub_skills']
+    assert [r['name'] for r in rows]==['Syntax','Testing','Concurrency','Basics']
+    syntax,testing=rows[0],rows[1]
+    assert (syntax['coverage'],syntax['needed_minutes'],syntax['status'],syntax['projected'])==(0.5,240,'behind',4.0)
+    assert (syntax['baseline'],syntax['target'],syntax['importance'],syntax['weight'],syntax['canonical_skill_id'])==(2.0,6.0,'essential',0.5,'syntax')
+    assert (testing['coverage'],testing['needed_minutes'],testing['status'],testing['projected'])==(0.667,120,'at_risk',4.3)
+    assert PlanOverview.model_validate(value)
+
+def test_finished_minutes_reduce_the_needed_minutes_of_the_steps_they_fill():
+    base=assessed(source([plan('job:python','Python',1,TAGGED)]),skill_gap('job:python',SUBS))
+    value=overview(base,usable=80,active={**base,'editable_tasks':completed(120)})
+    syntax,testing=sub_skills_of(value)['Syntax'],sub_skills_of(value)['Testing']
+    assert (syntax['coverage'],syntax['needed_minutes'])==(0.5,120)
+    assert (testing['coverage'],testing['needed_minutes'])==(0.667,120)
+
+def test_fully_covered_sub_skills_are_on_track_unless_the_skill_has_work_beyond_the_target_date():
+    base=assessed(source([plan('job:python','Python',1,TAGGED)]),skill_gap('job:python',SUBS))
+    assert {r['name']:r['status'] for r in overview(base,usable=1000)['expectations'][0]['sub_skills']}=={'Syntax':'on_track','Testing':'on_track','Concurrency':'on_track','Basics':'on_track'}
+    beyond=[{'title':'Advanced','gap_ids':['python'],'reason':'Too large.','estimated_minutes':60}]
+    late=assessed(source([plan('job:python','Python',1,TAGGED)],beyond_deadline=beyond),skill_gap('job:python',SUBS))
+    assert sub_skills_of(overview(late,usable=1000))['Syntax']['status']=='at_risk'
+
+def test_a_sub_skill_already_at_its_target_is_covered_with_nothing_needed():
+    base=assessed(source([plan('job:python','Python',1,TAGGED)]),skill_gap('job:python',SUBS))
+    basics=sub_skills_of(overview(base,usable=0))['Basics']
+    assert (basics['coverage'],basics['needed_minutes'],basics['status'],basics['projected'])==(1.0,0,'on_track',5.0)
+
+def test_a_sub_skill_without_tagged_steps_takes_the_coverage_and_status_of_its_skill():
+    base=assessed(source([plan('job:python','Python',1,TAGGED)]),skill_gap('job:python',SUBS))
+    concurrency=sub_skills_of(overview(base,usable=200))['Concurrency']
+    assert (concurrency['coverage'],concurrency['needed_minutes'],concurrency['status'],concurrency['projected'])==(0.556,0,'behind',4.2)
+    assert overview(base,usable=200)['expectations'][0]['coverage']==0.556
+
+def test_sub_skills_without_levels_have_no_projection():
+    unknown=sub_skill('Syntax',1.0,0.9,None,None)
+    base=assessed(source([plan('job:python','Python',1,TAGGED)]),skill_gap('job:python',[unknown]))
+    row=overview(base,usable=200)['expectations'][0]['sub_skills'][0]
+    assert row['projected'] is None and row['coverage']==0.5
+
+def test_skills_without_assessment_data_have_no_sub_skills_or_importance():
+    row=overview(source([plan('job:python','Python',1,PYTHON)]),usable=300)['expectations'][0]
+    assert row['sub_skills']==[] and row['importance'] is None
+
+def test_importance_follows_the_assessment_points_of_each_job_skill():
+    interview=plan('interview:system','System design',5,[step('i',60)]);interview['kind']='interview_preparation'
+    plans=[plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL),plan('job:git','Git',3,[step('g',60)]),plan('job:docker','Docker',4,[step('k',60)]),interview]
+    base=assessed(source(plans),skill_gap('job:python',points=3),skill_gap('job:sql',points=2),skill_gap('job:git',points=1),skill_gap('job:docker'))
+    assert {r['name']:r['importance'] for r in overview(base,usable=1000)['expectations']}=={'Python':'essential','SQL':'important','Git':'supporting','Docker':None,'System design':None}
+
+def test_each_week_covers_the_sub_skills_or_skills_its_brief_items_work_on():
+    plans=[plan('job:python','Python',1,TAGGED),plan('job:sql','SQL',2,SQL)]
+    items=[{'plan_ref':'job:python','step_id':'a'},{'plan_ref':'job:python','step_id':'c'},{'plan_ref':'job:python','step_id':'b'},{'plan_ref':'job:sql','step_id':'d'},{'plan_ref':'job:sql','step_id':'gone'},{'plan_ref':'job:nope','step_id':'a'}]
+    base=source(plans,weeks=[{'week_start':'2030-01-07','items':items},{'week_start':'2030-01-14','items':[]}])
+    covers=[w['covers'] for w in overview(base,usable=1000,weeks=[week('2030-01-07'),week('2030-01-14'),week('2030-01-21')])['weeks']]
+    assert covers==[['Syntax','Testing','SQL'],[],[]]
+
+def test_covers_are_capped_at_six_names():
+    many=[tagged(f's{i}',30,f'Part {i}') for i in range(8)]
+    base=source([plan('job:python','Python',1,many)],weeks=[{'week_start':'2030-01-07','items':[{'plan_ref':'job:python','step_id':f's{i}'} for i in range(8)]}])
+    assert overview(base,usable=1000,weeks=[week('2030-01-07')])['weeks'][0]['covers']==[f'Part {i}' for i in range(6)]
+
+def test_a_free_account_sees_only_the_first_two_weeks_in_detail():
+    base=source([plan('job:python','Python',1,TAGGED)],milestones=[milestone('m1')],weeks=[{'week_start':f'2030-01-{day}','items':[{'plan_ref':'job:python','step_id':'a'}]} for day in (7,14,21)])
+    rows=[week('2030-01-07'),week('2030-01-14'),week('2030-01-21')]
+    free=overview(base,usable=1000,weeks=rows,free=True)['weeks']
+    assert [w['locked'] for w in free]==[False,False,True]
+    assert free[1]['objective']=='Advance the API' and free[1]['covers']==['Syntax'] and free[1]['gap_names']==['Python'] and free[1]['milestone_name']=='Build a Python API'
+    locked=free[2]
+    assert (locked['topic'],locked['objective'],locked['expected_outcome'],locked['covers'],locked['gap_names'],locked['milestone_name'])==('','','',[],[],None)
+    assert locked['week_start']=='2030-01-21' and locked['status']=='projected' and locked['minutes']==120
+    premium=overview(base,usable=1000,weeks=rows)['weeks']
+    assert [w['locked'] for w in premium]==[False,False,False]
+    assert premium[2]['objective']=='Advance the API' and premium[2]['covers']==['Syntax'] and premium[2]['topic']=='Python'
+    PlanOverview.model_validate(overview(base,usable=1000,weeks=rows,free=True))
