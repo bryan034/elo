@@ -678,7 +678,8 @@ it('gives all seven days equal columns and leaves days without study blocks unsh
  const week = await weekOf(toDoPlan());
  expect(within(week).getAllByRole('group')).toHaveLength(7);
  expect(column(week, 'Mon 7 Jan')).toHaveTextContent('No sessions');
- expect(column(week, 'Wed 9 Jan, today')).toHaveTextContent('Write one tested Python endpoint.19:00 · 1h');
+ expect(column(week, 'Wed 9 Jan, today')).toHaveTextContent('Write one tested Python endpoint.');
+ expect(column(week, 'Wed 9 Jan, today')).not.toHaveTextContent('19:00');
  expect(week.querySelector('.rv-cal')).toHaveStyle({ gridTemplateColumns: '48px repeat(7, minmax(0, 1fr))' });
  expect(column(week, 'Thu 10 Jan')).toHaveTextContent('No sessions');
  expect(column(week, 'Sun 13 Jan')).toHaveTextContent('No sessions');
@@ -722,7 +723,7 @@ it('shades only the saved time range on a partial blackout day', async () => {
  const week = await weekOf({ ...base, config: { ...base.config, blackouts } });
  const saturday = column(week, 'Sat 12 Jan');
  expect(saturday).not.toHaveClass('blocked');
- expect(within(saturday).getByRole('img', { name: 'Blocked out 7:30–9:00' })).toHaveStyle({ top: '78px', height: '78px' });
+ expect(within(saturday).getByRole('img', { name: 'Blocked out 7:30–9:00' })).toHaveStyle({ top: '390px', height: '78px' });
  expect(within(week).getAllByRole('img', { name: /^Blocked out/ })).toHaveLength(1);
 });
 
@@ -744,24 +745,23 @@ it('names a missed week task as missed', async () => {
  expect(within(screen.getByRole('dialog', { name: 'Sketch the data model.' })).getByText('Missed')).toBeVisible();
 });
 
-it('opens the new task dialog for today from the add button on Week', async () => {
+it('has no floating add button on Week', async () => {
  await weekOf(toDoPlan());
- fireEvent.click(screen.getByRole('button', { name: 'Add a task' }));
+ expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();
  expect(window.location.search).toContain('view=week');
- const dialog = screen.getByRole('dialog', { name: 'New task' });
- expect(within(dialog).getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
- expect(within(dialog).getByRole('textbox', { name: 'Task name' })).toHaveFocus();
 });
 
 const body = (week: HTMLElement, name: string) => column(week, name).querySelector<HTMLElement>('.rv-cal-body');
 const press = (target: HTMLElement, type: 'pointerDown' | 'pointerMove' | 'pointerUp', clientY: number, pointerType = 'mouse') => fireEvent[type](target, { clientY, pointerId: 1, isPrimary: true, button: 0, pointerType });
 const hourTop = (week: HTMLElement, label: string) => parseFloat(within(week).getByText(label).style.top);
+const holdSlot = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
 
 it('drags over an empty slot to open the new task dialog with that time and length', async () => {
  const week = await weekOf(toDoPlan());
  const friday = body(week, 'Fri 11 Jan')!;
  const seven = hourTop(week, '19:00');
  press(friday, 'pointerDown', seven + 1);
+ await holdSlot();
  press(friday, 'pointerMove', seven + 79);
  expect(within(friday).getByText('New task')).toHaveTextContent('19:00–20:45');
  press(friday, 'pointerUp', seven + 79);
@@ -771,17 +771,37 @@ it('drags over an empty slot to open the new task dialog with that time and leng
  expect(within(dialog).getByRole('button', { name: 'Duration: 1h 45m. Change duration' })).toBeVisible();
 });
 
-it('opens a 30-minute task when a slot is tapped, and ignores past and blocked-out days', async () => {
+it('ignores a quick click or a drag that starts before the hold finishes', async () => {
+ const week = await weekOf(toDoPlan());
+ const friday = body(week, 'Fri 11 Jan')!;
+ const seven = hourTop(week, '19:00');
+ press(friday, 'pointerDown', seven + 1);
+ press(friday, 'pointerUp', seven + 1);
+ await holdSlot();
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ expect(within(friday).queryByText('New task')).not.toBeInTheDocument();
+ press(friday, 'pointerDown', seven + 1);
+ press(friday, 'pointerMove', seven + 40);
+ await holdSlot();
+ press(friday, 'pointerUp', seven + 40);
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ expect(within(friday).queryByText('New task')).not.toBeInTheDocument();
+});
+
+it('opens a 30-minute task when a slot is held, and ignores past and blocked-out days', async () => {
  const week = await weekOf(toDoPlan());
  const seven = hourTop(week, '19:00');
  press(body(week, 'Tue 8 Jan')!, 'pointerDown', seven + 1);
+ await holdSlot();
  press(body(week, 'Tue 8 Jan')!, 'pointerUp', seven + 1);
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  expect(body(week, 'Thu 10 Jan')).toHaveClass('open');
  press(body(week, 'Sat 12 Jan')!, 'pointerDown', seven + 1);
+ await holdSlot();
  press(body(week, 'Sat 12 Jan')!, 'pointerUp', seven + 1);
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  press(body(week, 'Fri 11 Jan')!, 'pointerDown', seven + 78 + 1, 'touch');
+ await holdSlot();
  press(body(week, 'Fri 11 Jan')!, 'pointerUp', seven + 78 + 1, 'touch');
  const dialog = screen.getByRole('dialog', { name: 'New task' });
  expect(within(dialog).getByRole('button', { name: /^Time: 20:30–21:00/ })).toBeVisible();
@@ -1041,6 +1061,19 @@ it('deletes the underlying task after confirmation and updates the roadmap', asy
  expect(calls('/planner/tasks/remove').map(call => call[2])).toEqual([{ task_id: 'task-one', expected_version: 0, mutation_id: expect.any(String) }]);
  expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
  expect(screen.queryByRole('button', { name: 'Write one tested Python endpoint.' })).not.toBeInTheDocument();
+});
+
+it('opens the delete confirmation with Cmd or Ctrl plus Backspace, but not while typing', async () => {
+ serve(withActive()); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Write one tested Python endpoint.' }));
+ const task = screen.getByRole('dialog', { name: 'Write one tested Python endpoint.' });
+ fireEvent.keyDown(task, { key: 'Backspace' });
+ expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ fireEvent.keyDown(within(task).getAllByRole('textbox')[0], { key: 'Backspace', metaKey: true });
+ expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+ fireEvent.keyDown(task, { key: 'Backspace', ctrlKey: true });
+ expect(screen.getByRole('alertdialog', { name: 'Delete this task?' })).toBeVisible();
+ expect(calls('/planner/tasks/remove')).toHaveLength(0);
 });
 
 it('shows a failed deletion in the confirmation and keeps the task open', async () => {
