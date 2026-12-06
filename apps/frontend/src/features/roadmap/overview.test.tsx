@@ -22,7 +22,7 @@ const overview = (changes: Partial<PlanOverview> = {}): PlanOverview => ({
   { gap_id: 'python', name: 'Python', priority: 1, baseline: 3, projected: 6, target: 6, baseline_summary: 'Writes scripts.', target_summary: 'Builds services.', coverage: 1, closes: true, needed_minutes: 360, beyond_minutes: 0 },
   { gap_id: 'sql', name: 'SQL', priority: 2, baseline: 2, projected: 3.5, target: 5, baseline_summary: 'Basic queries.', target_summary: 'Joins and tuning.', coverage: 0.5, closes: false, needed_minutes: 240, beyond_minutes: 0 },
  ],
- time: { budget_minutes_per_week: 300, needed_minutes: 600, available_minutes: 480, shortfall_minutes: 120, extra_minutes_per_week: 75, recommended_minutes_per_week: 375, short_gap_names: ['SQL'], recommendation: 'About 1 hour 15 minutes more a week, 6 hours 15 minutes in all, would let you reach the target in SQL.' },
+ time: { budget_minutes_per_week: 300, needed_minutes: 600, available_minutes: 480, blocked_minutes: 0, shortfall_minutes: 120, extra_minutes_per_week: 75, recommended_minutes_per_week: 375, short_gap_names: ['SQL'], recommendation: 'About 1 hour 15 minutes more a week, 6 hours 15 minutes in all, would let you reach the target in SQL.' },
  weeks: [week('2030-01-07', { end_date: '2030-01-13', planned: true, status: 'planned', minutes: 90, tasks_total: 2, tasks_completed: 1 }), week('2030-01-14'), week('2030-01-21')],
  ...changes,
 });
@@ -116,6 +116,15 @@ it('shows milestones, skill expectations, the time recommendation and the weekly
  expect(within(weeks).getByText('Tasks planned')).toBeVisible();
  expect(within(weeks).getAllByText('Outline only').length).toBe(2);
  expect(within(weeks).getByText('This week')).toBeVisible();
+});
+
+it('shows the daily hours that blocked-out time leaves no room for, only when there are some', () => {
+ const first = render(<Overview overview={overview()} today="2030-01-09" openSettings={vi.fn()} />);
+ expect(screen.queryByText('Blocked-out time takes')).toBeNull();
+ first.unmount();
+ render(<Overview overview={overview({ time: { ...overview().time, blocked_minutes: 150 } })} today="2030-01-09" openSettings={vi.fn()} />);
+ const time = screen.getByRole('region', { name: 'More study time would help' });
+ expect(within(time).getByText('Blocked-out time takes').nextElementSibling).toHaveTextContent('2 hours 30 minutes');
 });
 
 it('shows no time callout when the study time covers the plan', () => {

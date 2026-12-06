@@ -108,6 +108,7 @@ export function Overview({ overview, today, openSettings }: { overview: PlanOver
    <dl className="ov-time-figs">
     <div><dt>The plan still needs</dt><dd>{formatDuration(time.needed_minutes)}</dd></div>
     <div><dt>Your settings leave</dt><dd>{formatDuration(time.available_minutes)}</dd></div>
+    {time.blocked_minutes > 0 && <div><dt>Blocked-out time takes</dt><dd>{formatDuration(time.blocked_minutes)}</dd></div>}
     <div><dt>Difference</dt><dd>{formatDuration(time.shortfall_minutes)}</dd></div>
     {time.recommended_minutes_per_week !== null && <div><dt>Suggested per week</dt><dd>{formatDuration(time.recommended_minutes_per_week)}</dd></div>}
    </dl>

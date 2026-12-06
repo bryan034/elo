@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RoadmapPlanner } from './roadmap-planner';
 import type { PlannedRoadmap, Workspace, PlannerConfig } from './types';
 import { blankPlanner, blockedRunway, config, planner, review, roadmap, runway, workspace } from '../../../tests/fixtures/roadmap-workspace';
+import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
 
 const session = vi.hoisted(() => ({ account: { id: 'owner-one' }, token: 'synthetic-token' }));
 const api = vi.hoisted(() => vi.fn());
@@ -30,7 +31,8 @@ const calls = (path: string) => api.mock.calls.filter(call => call[0] === path);
 const withCandidate = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ candidate: plan, candidate_review: review(plan), ...overrides }) });
 const withActive = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ active: plan, active_review: review(plan), ...overrides }) });
 const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); if (!screen.queryByRole('button', { name: 'Chat with Pip' })) { const settings = await screen.findByRole('button', { name: /Plan settings/ }); fireEvent.click(settings); } fireEvent.click(await screen.findByRole('button', { name: 'Chat with Pip' })); };
-beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); });
+beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); session.account = { id: 'owner-one' }; });
+const asPremium = () => { session.account = { id: 'owner-one', account_type: 'premium' } as typeof session.account; };
 afterEach(() => vi.useRealTimers());
 
 it('asks for the device time zone so unsaved settings use local dates', async () => {
@@ -177,12 +179,13 @@ it('opens a saved length that is not a preset as Custom', async () => {
 });
 
 it('highlights the last day of the week for planning until a day is chosen', async () => {
+ asPremium();
  serve(workspace({ planner: planner({ config: config({ plan_day: null, week_start_day: 2 }) }) })); render(<RoadmapPlanner />);
  const daysGroup = await screen.findByRole('group', { name: 'Planning day' });
  expect(within(daysGroup).getAllByRole('button').map(day => day.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
  expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'true');
  expect(within(daysGroup).getAllByRole('button', { pressed: true })).toHaveLength(1);
- expect(screen.getByText(/Pip analyses your week’s progress to tailor and automatically plan your next week on this day\. Replans early once you finish everything\./)).toBeVisible();
+ expect(screen.getByText(/Each planning window runs for at least seven days and ends on this day\. That day Pip reviews your progress and plans your next window for you to check\. Finish everything early to plan it sooner\./)).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 350));
  expect(calls('/planner/runway')).toHaveLength(0);
  fireEvent.click(within(daysGroup).getByRole('button', { name: 'Friday' }));
@@ -191,11 +194,26 @@ it('highlights the last day of the week for planning until a day is chosen', asy
  expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'false');
 });
 
+it('shows next week planning as a Premium feature to Free accounts and opens Premium when it is clicked', async () => {
+ serve(workspace({ planner: planner({ config: config({ plan_day: null, week_start_day: 2 }) }) })); render(<RoadmapPlanner />);
+ const stop = await screen.findByRole('group', { name: 'Next week planning' });
+ expect(within(stop).queryByRole('group', { name: 'Planning day' })).toBeNull();
+ expect(within(stop).getByText(/Choosing this day is a Premium feature\. On Free, each week runs for seven days from its first day, and you plan the next one on its last day or once you finish everything\./)).toBeVisible();
+ const opened = vi.fn();
+ window.addEventListener(PREMIUM_REQUIRED_EVENT, opened);
+ try { fireEvent.click(within(stop).getByRole('button', { name: 'Choose the day Pip plans your next week with Premium' })); }
+ finally { window.removeEventListener(PREMIUM_REQUIRED_EVENT, opened); }
+ expect(opened).toHaveBeenCalledTimes(1);
+ expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({ feature: 'roadmap' });
+ await new Promise(resolve => setTimeout(resolve, 350));
+ expect(calls('/planner/runway')).toHaveLength(0);
+});
+
 it('never sends the retired extra-time fields, even from an older saved config', async () => {
  const retired = Object.fromEntries([['allow_', '', true], ['', '_start', '09:00'], ['', '_end', '23:00']].map(([before, after, value]) => [`${before}overflow${after}`, value]));
  serve(workspace({ planner: planner({ config: { ...config(), ...retired } }) })); render(<RoadmapPlanner />);
  expect(screen.queryByRole('checkbox', { name: /extra time/ })).toBeNull();
- expect(await screen.findByText(/Pip plans as closely as possible within these times\. If your plan needs more time, Pip will recommend extra study slots outside them\. Blocked-out times are never used\./)).toBeVisible();
+ expect(await screen.findByText(/Pip plans in these times first\. When they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, never more than your hours a day\. If your plan needs more than that, the Overview recommends more study time\./)).toBeVisible();
  fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
  await waitFor(() => expect(calls('/planner/config')).toHaveLength(1), { timeout: 3000 });
  for (const [, , body] of [...calls('/planner/runway'), ...calls('/planner/config')]) expect(Object.keys(body.config).filter(key => key.includes('overflow'))).toEqual([]);
