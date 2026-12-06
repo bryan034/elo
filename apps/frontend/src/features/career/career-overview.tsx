@@ -126,9 +126,9 @@ function TargetReasons({target}:{target:NonNullable<ReviewSkill['competence_targ
  const examples=(target.reported_examples??[]).filter(item=>item.text.trim());
  return <>
   {target.employer_demand?.trim()&&<p><b>What the employer expects.</b> {target.employer_demand}</p>}
-  {examples.length>0&&<><p><b>What people report.</b></p><ul>{examples.map((item,index)=>{const link=item.source_url?sourceLink(item.source_url):null;
-   return <li key={index}>{item.text}{link&&<> <a href={link.url} target="_blank" rel="noopener noreferrer">{link.domain} ↗</a></>}</li>;})}</ul></>}
   <p><b>Why Pip rated it {target.level}.</b> {target.rating_reason?.trim()||target.explanation.replace('elo weighed it from the role', 'Pip weighed it from the role')} <small>{TARGET_BASIS[target.basis]}</small></p>
+  {examples.length>0&&<><p><b>What people report.</b></p><ul className="ws-target-reports">{examples.map((item,index)=>{const link=item.source_url?sourceLink(item.source_url):null;
+   return <li key={index}>{item.text}{link&&<> <a href={link.url} target="_blank" rel="noopener noreferrer">{link.domain} ↗</a></>}</li>;})}</ul></>}
  </>;
 }
 function ExpectedDepth({expectation}:{expectation:NonNullable<ReviewSkill['expectation']>}){
