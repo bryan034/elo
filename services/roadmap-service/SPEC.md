@@ -49,7 +49,7 @@ The service derives the outline's gaps from the closing plans, one per plan (`ap
 the id is a slug of the plan ref, the status is `unknown` with a diagnostic when the plan has no
 baseline level and `confirmed_gap` otherwise. The model writes milestones, the deadline outcome,
 beyond-deadline work, requested routines and one brief per capacity week: an objective, expected
-outcome, milestone, gaps, `planner_notes` and `items`, each part of one closing-plan step with its
+outcome, an optional short `topic` (a syllabus label of at most 32 characters), milestone, gaps, `planner_notes` and `items`, each part of one closing-plan step with its
 task ids, minutes, done-when check and a `deliverable`: a short imperative naming a concrete,
 countable result tied to the goal (for example "Solve 12 LeetCode easy array problems"), with
 optional `quantity` and `unit` that the text must state. Deliverables are sized to the week's
@@ -147,6 +147,7 @@ This module is the only source of runway numbers; the frontend displays its resu
 - Weeks use the configured start day (Monday by default) in the user's IANA time zone. Partial weeks use remaining schedulable time and explain any reduction from the weekly target.
 - A date is available inside its blocks and, after them, in the 09:00–23:00 extra-time window. Overlaps merge per date, so they count once, and preferred time takes precedence over extra time. Blackouts, time already passed today, local minutes skipped by daylight saving and completed sessions are removed. Repeated local hours count once.
 - A week's usable time is `min(cap - completed minutes, merged minutes)`. Preferred time, extra-time capacity and usable time are reported separately.
+- `interview_date` is optional. When it is empty or `interview_date_unsure` is true, the interview is assumed to fall on the target date. A chosen date before the start date or after the target date is reported as an `interview_outside_runway` runway issue, which blocks generation. `runway.resolved.interview_date` is the date in use, and is null without a target.
 - A duration resolves to a target date, with months clamped to the month's end. The target is authoritative for planning; a matching duration is reported so both controls stay synchronised.
 
 Current Profile reduced periods lower the weekly target when enabled; zero-hour periods remove their affected dates. A malformed or out-of-range period is skipped on its own; at most the 100 latest-ending periods are applied. Publication rechecks current availability and evaluation freshness, even when the evidence hash has not changed.
