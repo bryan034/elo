@@ -18,7 +18,7 @@ const comparison=(processing:'idle'|'evaluating',stage='skills_1')=>({
  compare:vi.fn(),refreshRequirements:vi.fn(),retry:vi.fn(),
 }) as unknown as Comparison;
 const page=(value:Comparison)=>render(<SkillsProfileSummary token="synthetic-token" title={<h1>Skills Profile</h1>} profile={profile} cv={cv} declarations={emptyDeclarations} comparison={value} error=""
- upload={vi.fn()} review={vi.fn()} retry={vi.fn()} save={vi.fn()} saving={false} saveCv={vi.fn()} savingCv={false} pending={false}/>);
+ review={vi.fn()} retry={vi.fn()} save={vi.fn()} saving={false} saveCv={vi.fn()} savingCv={false} pending={false}/>);
 
 beforeEach(()=>{
  vi.clearAllMocks();
@@ -50,7 +50,7 @@ it('shows one loading placeholder, not the Pip loading page or a partial profile
  expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
  expect(screen.queryByText('SQL')).not.toBeInTheDocument();
  view.rerender(<SkillsProfileSummary token="synthetic-token" title={<h1>Skills Profile</h1>} profile={profile} cv={cv} declarations={emptyDeclarations} comparison={comparison('idle')} error=""
-  upload={vi.fn()} review={vi.fn()} retry={vi.fn()} save={vi.fn()} saving={false} saveCv={vi.fn()} savingCv={false} pending={false}/>);
+  review={vi.fn()} retry={vi.fn()} save={vi.fn()} saving={false} saveCv={vi.fn()} savingCv={false} pending={false}/>);
  expect(await screen.findAllByText('SQL')).not.toHaveLength(0);
  expect(screen.queryByText('Loading your skills profile…')).not.toBeInTheDocument();
 });

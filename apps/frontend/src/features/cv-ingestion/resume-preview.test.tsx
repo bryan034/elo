@@ -321,7 +321,6 @@ describe('upload lock while a CV is analysed',()=>{
   expect(await screen.findByText('Pip is analysing Analysing CV. You can upload another CV once it reaches review.')).toBeVisible();
   expect(screen.getByLabelText('CV document')).toBeDisabled();
   expect(screen.getByRole('button',{name:'Analyse CV'})).toBeDisabled();
-  expect(screen.getByRole('button',{name:'Upload new CV'})).toBeDisabled();
   fireEvent.drop(document.querySelector('.skills-dropzone')!,{dataTransfer:{files:[new File(['synthetic'],'resume.pdf')]}});
   expect(screen.queryByRole('heading',{name:'CV selected'})).toBeNull();
   expect(cvApi.upload).not.toHaveBeenCalled();
@@ -335,7 +334,6 @@ describe('upload lock while a CV is analysed',()=>{
   done=true;
   await waitFor(()=>expect(screen.getByLabelText('CV document')).toBeEnabled(),{timeout:6000});
   expect(screen.queryByText(/Pip is analysing/)).toBeNull();
-  expect(screen.getByRole('button',{name:'Upload new CV'})).toBeEnabled();
   fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});
   expect(screen.getByRole('button',{name:'Analyse CV'})).toBeEnabled();
  });
