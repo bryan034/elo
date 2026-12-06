@@ -7,12 +7,11 @@ import type {InterviewProgress, InterviewTopic} from './types';
 type InterviewStatus = InterviewProgress['status'];
 import { Icon } from '@/components/ui/icon';
 import { PipWorking } from '@/components/ui/pip-chat';
+import { Skeleton, SkeletonLine } from '@/components/ui/workspace-ui';
 import { formatDate } from '@/lib/format';
 import { useComparison } from '@/features/assessment/comparison';
 import { currentTask, TaskChecklist } from '@/components/ui/processing-card';
 import type { CvDetail, CvSummary } from './types';
-
-const Tick = ({size = 11, color = 'currentColor'}: {size?: number; color?: string}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>;
 
 export function FirstUploadNextSteps() {
  const steps: [string, string][] = [
@@ -117,14 +116,17 @@ export function ReviewFinishing({cv, review}: {cv: CvDetail; review: () => void}
  </section>;
 }
 
-export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingCv, pending, upload, uploadLocked = false}: {cv: CvDetail; topics: InterviewTopic[] | null; goalRole?: string; review: () => void; saveCv: () => void; savingCv: boolean; pending: boolean; upload: () => void; uploadLocked?: boolean}) {
- const covered = coveredTopic;
- const list = topics ?? [];
- const done = list.filter(topic => covered(topic.status)).length;
- const skipped = list.filter(topic => topic.status === 'deferred').length;
- const next = list.find(topic => topic.status === 'current') ?? list.find(topic => !covered(topic.status));
- const left = list.length - done;
- const started = done > 0 || list.some(topic => topic.status === 'current');
+export function ReviewNotFinished({reviewTopics, goalRole, review, saveCv, savingCv, pending}: {
+ reviewTopics: ReturnType<typeof useReviewTopics>; goalRole?: string; review: () => void;
+ saveCv: () => void; savingCv: boolean; pending: boolean;
+}) {
+ const topics = reviewTopics?.topics ?? [];
+ const remaining = topics.filter(topic => !coveredTopic(topic.status));
+ const done = topics.length - remaining.length;
+ const skipped = topics.filter(topic => topic.status === 'deferred').length;
+ const current = remaining.find(topic => topic.status === 'current');
+ const upcoming = current ? [current, ...remaining.filter(topic => topic !== current)] : remaining;
+ const started = done > 0 || Boolean(current);
  return <div className="skills-home skills-unfinished">
   <section className="card skills-unfinished-hero" aria-labelledby="skills-unfinished-title">
    <div className="skills-unfinished-top">
@@ -132,27 +134,32 @@ export function ReviewNotFinished({cv, topics, goalRole, review, saveCv, savingC
     <h2 id="skills-unfinished-title">Finish your CV review to build your profile</h2>
     <p className="skills-unfinished-copy">Pip has read your CV, but your skills aren’t added until you’ve reviewed each topic, or skipped the ones you want to accept as written. Roadmap and Search Jobs unlock when you’re done.</p>
     <div className="skills-unfinished-actions">
-     <button type="button" className="skills-unfinished-cta" onClick={review}>{started ? 'Continue review' : 'Start review'}</button>
-     {list.length > 0 && <span><strong>{left} {left === 1 ? 'topic' : 'topics'} left.</strong>{next ? ` Next up: ${next.title}` : ''}</span>}
+     <button type="button" className="btn pri" onClick={review}>{started ? 'Continue review' : 'Start review'}</button>
+     <button type="button" className="btn ghost" disabled={savingCv || pending} onClick={saveCv}>{savingCv ? 'Saving…' : 'Use my CV as written'}</button>
     </div>
    </div>
-   {list.length > 0 && <div className="skills-unfinished-progress">
-    <div className="skills-unfinished-count"><p>{done} of {list.length} topics covered</p><p>{done - skipped} reviewed, {skipped} skipped</p></div>
-    <div className="skills-unfinished-segs" role="progressbar" aria-label="CV review progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(100 * done / list.length)} aria-valuetext={`${done} of ${list.length} topics covered`} style={{gridTemplateColumns: `repeat(${list.length},minmax(0,1fr))`}}>
-     {list.map(topic => <span key={topic.id} className={topic.status === 'deferred' ? 'is-skipped' : covered(topic.status) ? 'is-done' : topic === next ? 'is-next' : ''}/>)}
-    </div>
-    <ol className="skills-unfinished-topics" aria-label="Review topics">{list.map(topic => {
-     const skippedTopic = topic.status === 'deferred', doneTopic = covered(topic.status) && !skippedTopic, now = topic === next;
-     return <li key={topic.id} className={now ? 'is-next' : undefined} aria-current={now ? 'step' : undefined}>
-      <span className={`skills-unfinished-mark${skippedTopic ? ' is-skipped' : doneTopic ? ' is-done' : now ? ' is-next' : ''}`} aria-hidden="true">{doneTopic && <Tick/>}{skippedTopic && <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" aria-hidden="true"><path d="M6 12h12"/></svg>}</span>
-      <span><strong className={doneTopic || skippedTopic ? 'is-quiet' : undefined}>{topic.title}</strong><small>{skippedTopic ? 'Skipped, CV used as written' : doneTopic ? 'Reviewed' : now ? 'Next up' : 'Not started'}</small></span>
-     </li>;
-    })}</ol>
-   </div>}
-   <div className="skills-unfinished-foot">
-    <button type="button" className="btn ghost sm" disabled={uploadLocked} onClick={upload}>Upload new CV</button>
-    <button type="button" className="btn ghost sm" disabled={savingCv || pending} onClick={saveCv}>{savingCv ? 'Saving…' : 'Use my CV as written'}</button>
-   </div>
+   <section className="skills-unfinished-progress" aria-labelledby="skills-review-title">
+    <h3 id="skills-review-title">Your review</h3>
+    {topics.length > 0 ? <>
+     <div className="skills-unfinished-count"><p>{done} of {topics.length} topics covered</p><p>About {remaining.length * 1.5} min left</p></div>
+     <div className="skills-unfinished-segs" role="progressbar" aria-label="CV review progress" aria-valuemin={0} aria-valuemax={topics.length} aria-valuenow={done} aria-valuetext={`${done} of ${topics.length} topics covered`} style={{gridTemplateColumns: `repeat(${topics.length},minmax(0,1fr))`}}>
+      {topics.map(topic => <span key={topic.id} className={topic.status === 'deferred' ? 'is-skipped' : coveredTopic(topic.status) ? 'is-done' : topic === upcoming[0] ? 'is-next' : ''}/>)}
+     </div>
+     <p className="skills-unfinished-breakdown">{done - skipped} reviewed, {skipped} skipped</p>
+     <ol className="skills-unfinished-topics" aria-label="Upcoming review topics">{upcoming.slice(0, 3).map((topic, index) =>
+      <li key={topic.id} className={index === 0 ? 'is-next' : undefined} aria-current={index === 0 ? 'step' : undefined}>
+       <span className="skills-unfinished-mark" aria-hidden="true"/>
+       <span><strong>{topic.title}</strong><small>{index === 0 ? 'Next up' : 'Not started'}</small></span>
+      </li>
+     )}</ol>
+    </> : reviewTopics ? <p className="skills-unfinished-breakdown">{reviewTopics.failed ? 'Review progress is unavailable.' : 'Your topics appear here once you start the review.'}</p> :
+     <Skeleton label="Loading review topics…">
+      <SkeletonLine height={8}/>
+      <SkeletonLine width="75%"/>
+      <SkeletonLine width="60%"/>
+      <SkeletonLine width="68%"/>
+     </Skeleton>}
+   </section>
   </section>
   <section className="card skills-locked" aria-labelledby="skills-locked-title">
    <h2 id="skills-locked-title">Waiting for your review</h2>

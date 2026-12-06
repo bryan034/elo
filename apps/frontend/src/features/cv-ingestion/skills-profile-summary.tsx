@@ -21,11 +21,11 @@ import { friendlyOperationError } from '@/lib/errors';
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
 const readable = (value: string) => value.replaceAll('_', ' ');
 
-export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison: evaluation, error, upload, uploadLocked=false, review, retry, save, saving, saveCv, savingCv, pending, firstUpload=false, activeCvId=null, cvPicker, shownCv, uploadPanel, onSkillsChanged}: {
+export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison: evaluation, error, review, retry, save, saving, saveCv, savingCv, pending, firstUpload=false, activeCvId=null, cvPicker, shownCv, uploadPanel, onSkillsChanged}: {
  uploadPanel?: ReactNode; cvPicker?: ReactNode; shownCv?: CvDetail | null; onSkillsChanged?: () => void;
  firstUpload?: boolean; activeCvId?: string|null; token?: string; title?: ReactNode; profile: SkillsProfile | null; cv: CvDetail | null; declarations: Declarations | null; error: string;
  recentReview?: CvSummary; comparison: Comparison;
- upload: () => void; uploadLocked?: boolean; review: (id: string) => void; retry: () => void;
+ review: (id: string) => void; retry: () => void;
  save: () => void; saving: boolean;
  saveCv: () => void; savingCv: boolean;
  pending: boolean;
@@ -80,7 +80,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   <ReviewFinishing cv={cv} review={() => review(cv.id)}/></div>;
  if (notFinished && cv) return <div className="skills-home skills-unfinished-page"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Your skills appear here once your CV review is finished.</p></div></header>
   {error && <div role="alert" className="cv-error"><p>{error}</p><button type="button" className="btn ghost sm" onClick={retry}>Retry skills profile</button></div>}
-  <ReviewNotFinished cv={cv} topics={reviewTopics?.topics ?? null} goalRole={goalRole} review={() => review(cv.id)} saveCv={saveCv} savingCv={savingCv} pending={pending} upload={upload} uploadLocked={uploadLocked}/></div>;
+  <ReviewNotFinished reviewTopics={reviewTopics} goalRole={goalRole} review={() => review(cv.id)} saveCv={saveCv} savingCv={savingCv} pending={pending}/></div>;
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
   <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;

@@ -23,7 +23,7 @@ const snapshot={
 function Page(){
  const comparison=useComparison('synthetic-token');
  return <SkillsProfileSummary token="synthetic-token" title={<h1>Skills Profile</h1>} profile={profile} cv={cv} declarations={emptyDeclarations} comparison={comparison} error=""
-  upload={vi.fn()} review={vi.fn()} retry={vi.fn()} save={vi.fn()} saving={false} saveCv={vi.fn()} savingCv={false} pending={false}/>;
+  review={vi.fn()} retry={vi.fn()} save={vi.fn()} saving={false} saveCv={vi.fn()} savingCv={false} pending={false}/>;
 }
 
 beforeEach(()=>{
