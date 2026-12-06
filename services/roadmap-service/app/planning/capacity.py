@@ -96,6 +96,10 @@ def resolve_dates(config,today):
     start=config.start_date or today
     target=add_duration(start,config.duration) if config.duration else config.target_date
     return start,target
+def interview_date_for(config,target):
+    """The date the planner assumes the interview is on: the chosen date, or the target date when the user is unsure or has not chosen one."""
+    if config.interview_date and not config.interview_date_unsure:return config.interview_date
+    return target
 def normalized(config,today):
     start,target=resolve_dates(config,today)
     return config.model_copy(update={'start_date':start,'target_date':target})
@@ -240,6 +244,8 @@ class Capacity:
         for number,rule in enumerate(config.blackouts,1):
             problem=blackout_problem(rule)
             if problem:add('blackout_invalid',f'Blackout {number} {problem}.')
+        if config.interview_date and not config.interview_date_unsure and self.target and not self.start_date<=config.interview_date<=self.target:
+            add('interview_outside_runway','Choose an interview date between your start and target dates.')
         weeks=self.weeks() if dates_valid else []
         study={key:sum(w[key] for w in weeks) for key in ('preferred_minutes','overflow_minutes','usable_minutes','budget_minutes','shortfall_minutes')}
         if dates_valid and config.weekly_minutes and not study['usable_minutes']:
@@ -258,9 +264,10 @@ class Capacity:
             calendar={'days':days,'weeks':days//7,'extra_days':days%7,'label':', '.join(parts),'partial_first_week':self.start.weekday()!=self.first}
         first=next((w['week_start'] for w in weeks if w['usable_minutes']),None)
         matched=matched_duration(self.start_date,self.target) if self.target and self.target>self.start_date else None
+        interview=interview_date_for(config,self.target)
         return {'windows':[window for row in weeks for window in self.windows_for_week(date.fromisoformat(row['week_start']))],'can_generate':not issues,'issues':issues,'notices':notices,'calendar':calendar,'study':study,'weeks':weeks,'first_planning_week':first,
             'resolved':{'today':self.today.isoformat(),'start_date':self.start_date.isoformat(),
-                'target_date':self.target.isoformat() if self.target else None,
+                'target_date':self.target.isoformat() if self.target else None,'interview_date':interview.isoformat() if interview else None,
                 'matched_duration':matched.model_dump() if matched else None}}
 
 def session_lengths(minutes,config):

@@ -136,3 +136,65 @@ def test_the_time_block_reports_the_daily_hours_that_blocked_out_time_leaves_no_
     time=overview(plans,usable=480,blocked=300)['time']
     assert (time['available_minutes'],time['blocked_minutes'],time['shortfall_minutes'])==(480,300,120)
     assert PlanOverview.model_validate(overview(plans,usable=480,blocked=300))
+
+def test_readiness_is_the_share_of_the_plan_the_study_time_covers():
+    base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL)])
+    assert overview(base,usable=480)['readiness']==0.8
+    assert overview(base,usable=180)['readiness']==0.3
+    assert overview(base,usable=5000)['readiness']==1.0
+    assert overview(base,usable=0)['readiness']==0.0
+
+def test_readiness_counts_finished_work_and_is_full_without_plan_work():
+    done=[{'id':'t1','status':'completed','plan_ref':'job:python','estimated_minutes':180,'origin':'generated','removed':False}]
+    base=source([plan('job:python','Python',1,PYTHON)])
+    assert overview(base,usable=0,active={**base,'editable_tasks':done})['readiness']==0.5
+    assert overview(source([]),usable=0)['readiness']==1.0
+
+def test_each_skill_is_on_track_at_risk_or_behind_and_keeps_its_plan_kind():
+    interview=plan('interview:system','System design',3,[step('i',200)])
+    interview['kind']='interview_preparation'
+    base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL),interview])
+    rows={r['name']:r for r in overview(base,usable=560)['expectations']}
+    assert [(r['status'],r['kind'],r['planned_minutes']) for r in rows.values()]==[('on_track','job_skill',360),('at_risk','job_skill',200),('behind','interview_preparation',0)]
+    assert rows['SQL']['coverage']==0.833 and rows['System design']['coverage']==0.0
+
+def test_status_boundary_is_sixty_percent_coverage():
+    base=source([plan('job:sql','SQL',1,[step('d',100)])])
+    assert overview(base,usable=60)['expectations'][0]['status']=='at_risk'
+    assert overview(base,usable=59)['expectations'][0]['status']=='behind'
+
+def test_daily_minutes_invert_the_hours_a_day_the_settings_save_as_a_weekly_budget():
+    base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL,baseline=2.0,target=5.0)])
+    time=overview(base,usable=480,budget=420)['time']
+    assert time['budget_minutes_per_day']==60
+    assert time['recommended_minutes_per_week']==525 and time['recommended_minutes_per_day']==75
+    assert overview(base,usable=480)['time']['recommended_minutes_per_day']==55
+    assert overview(base,usable=480,budget=0)['time']['budget_minutes_per_day']==0
+    none=overview(source([plan('job:python','Python',1,PYTHON)]),usable=1000)['time']
+    assert none['recommended_minutes_per_week'] is None and none['recommended_minutes_per_day'] is None
+
+def test_each_week_has_a_topic_from_its_label_its_first_gap_or_its_objective():
+    base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL)],milestones=[milestone('m1')])
+    rows=[week('2030-01-07',topic='Java + data structures'),week('2030-01-14',gap_ids=['sql','python']),
+        week('2030-01-21',gap_ids=[],objective='Build and deploy the whole capstone service with tests')]
+    topics=[w['topic'] for w in overview(base,usable=1000,weeks=rows)['weeks']]
+    assert topics==['Java + data structures','SQL','Build and deploy the whole capst']
+    assert len(topics[2])<=32
+
+def test_the_syllabus_spans_the_weeks_each_gap_is_worked_on_in_first_week_then_priority_order():
+    interview=plan('interview:system','System design',3,[step('i',200)]);interview['kind']='interview_preparation'
+    base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL),interview])
+    rows=[week('2030-01-07',gap_ids=['python']),week('2030-01-14',gap_ids=['sql','python']),week('2030-01-21',gap_ids=['system']),week('2030-01-28',gap_ids=['sql','unknown'])]
+    value=overview(base,usable=480,weeks=rows)
+    assert value['syllabus']==[
+        {'gap_id':'python','name':'Python','kind':'job_skill','first_week':0,'last_week':1,'status':'on_track'},
+        {'gap_id':'sql','name':'SQL','kind':'job_skill','first_week':1,'last_week':3,'status':'behind'},
+        {'gap_id':'system','name':'System design','kind':'interview_preparation','first_week':2,'last_week':2,'status':'behind'}]
+    assert overview(base,usable=480)['syllabus']==[]
+
+def test_the_overview_reports_the_effective_interview_date():
+    base=source([plan('job:python','Python',1,PYTHON)])
+    config=PlannerConfig(weekly_minutes=300)
+    resolved={**runway(1000),'resolved':{**runway(1000)['resolved'],'interview_date':'2030-01-20'}}
+    assert overview_view(None,base,config,resolved,[])['interview_date']=='2030-01-20'
+    assert overview(base,usable=1000)['interview_date'] is None

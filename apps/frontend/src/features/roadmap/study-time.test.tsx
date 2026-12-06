@@ -1,0 +1,139 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { RoadmapPlanner } from './roadmap-planner';
+import { emptyPlanFields } from './plan-fields';
+import type { PlanOverview, PlannerConfig, Runway, Workspace } from './types';
+import { blankConfig, config, planner, review, roadmap, runway, workspace } from '../../../tests/fixtures/roadmap-workspace';
+
+const api = vi.hoisted(() => vi.fn());
+vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ account: { id: 'owner' }, token: 'synthetic' }) }));
+vi.mock('@/lib/api/roadmap', () => ({ roadmapApi: api, RoadmapError: class extends Error { status = 503; } }));
+vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof import('@/lib/api/assessment')>(), assessmentApi: vi.fn(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: true } : { version: 0, stale: false, ready: true, result: null, operation: null, issues: [], evaluation: { freshness: 'current', processing: 'idle', completeness: 'complete', evaluated_at: null, reasons: [] } }) }));
+vi.mock('@/lib/api/workspace-summary', async original => ({ ...await original<typeof import('@/lib/api/workspace-summary')>(), loadSkills: vi.fn(async () => ({ total: 0, experiences: 0, groups: [] })) }));
+vi.mock('@/features/profile/planning-preferences', async importOriginal => ({ ...await importOriginal<typeof import('@/features/profile/planning-preferences')>(), deviceTimeZone: () => 'Asia/Singapore' }));
+
+const shortRunway = () => runway({ notices: [{ code: 'windows_below_target', message: '2 of your weeks can hold less than your daily hours ask for.' }] });
+const overview = (): PlanOverview => ({
+ target_date: '2030-01-27', summary: '', achievable_by_target: [], beyond_deadline: [], readiness: 0.72, interview_date: null, milestones: [], expectations: [], syllabus: [],
+ time: { budget_minutes_per_week: 1470, budget_minutes_per_day: 210, recommended_minutes_per_day: 290, needed_minutes: 600, available_minutes: 480, blocked_minutes: 0, shortfall_minutes: 120, extra_minutes_per_week: 560, recommended_minutes_per_week: 2030, short_gap_names: [], recommendation: null },
+ weeks: [{ week_start: '2030-01-07', start_date: '2030-01-07', end_date: '2030-01-13', objective: 'Start', expected_outcome: 'Done', topic: 'Start', minutes: 90, planned: true, status: 'planned', milestone_key: 'm1', milestone_name: null, gap_names: [], tasks_total: 0, tasks_completed: 0 }],
+});
+const served = (state: Workspace, nextRunway: (config: PlannerConfig) => Runway = () => runway()) => api.mockImplementation(async (path: string, _token: string, body: { config: PlannerConfig }) => {
+ if (path === '/planner/runway') return nextRunway(body.config);
+ if (path === '/planner/config') return { ...state, version: state.version + 1, planner: { ...state.planner, config: body.config, config_saved: true } };
+ return state;
+});
+const calls = (path: string) => api.mock.calls.filter(call => call[0] === path);
+const lastRunwayConfig = () => calls('/planner/runway').at(-1)![2].config as PlannerConfig;
+const stop = async (name: string) => (await screen.findByRole('group', { name })).closest('li')!;
+
+beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap?view=overview'); window.localStorage.clear(); });
+afterEach(cleanup);
+
+const activeWithOverview = (plannerRunway: Runway = runway()) => {
+ const plan = roadmap();
+ return workspace({ planner: planner({ active: plan, active_review: review(plan), overview: overview(), runway: plannerRunway, first_week: { week_start: '2030-01-07', status: 'planned', attempts: 1, outline_id: 'o1' } }) });
+};
+
+it('opens the planner on Change study time with the recommended hours a day, a notice and red stops', async () => {
+ const state = activeWithOverview(shortRunway());
+ served(state, () => shortRunway());
+ render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Change study time' }));
+ expect(await screen.findByRole('heading', { name: 'Your runway' })).toBeVisible();
+ expect(screen.getByRole('textbox', { name: 'Daily study hours' })).toHaveValue('4.83');
+ await waitFor(() => expect(lastRunwayConfig().weekly_minutes).toBe(290 * 7));
+ await waitFor(() => expect(calls('/planner/config').at(-1)![2].config.weekly_minutes).toBe(290 * 7));
+ expect(await screen.findByText(/Your daily study time is now 4 hours 50 minutes\. Add more study times in your day so the extra time fits — the highlighted parts below need a change\./)).toBeVisible();
+ const daily = await stop('Daily study time');
+ const blocks = await stop('Recurring study blocks');
+ await waitFor(() => expect(daily).toHaveClass('flagged'));
+ expect(blocks).toHaveClass('flagged');
+ expect(within(daily).getByText('Needs a change.')).toBeVisible();
+ expect(within(blocks).getByText(/Needs a change\./)).toBeVisible();
+ expect(within(blocks).getByText(/unblock some time/)).toBeVisible();
+ expect((await stop('Session length'))).not.toHaveClass('flagged');
+});
+
+it('clears the red stops once the runway stops reporting that the hours do not fit, and lets the notice be dismissed', async () => {
+ const state = activeWithOverview(shortRunway());
+ let fits = false;
+ served(state, () => fits ? runway() : shortRunway());
+ render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Change study time' }));
+ const daily = await stop('Daily study time');
+ await waitFor(() => expect(daily).toHaveClass('flagged'));
+ fits = true;
+ fireEvent.change(screen.getByRole('textbox', { name: 'Daily study hours' }), { target: { value: '1' } });
+ await waitFor(() => expect(daily).not.toHaveClass('flagged'));
+ expect(await stop('Recurring study blocks')).not.toHaveClass('flagged');
+ expect(screen.queryByText('Needs a change.')).toBeNull();
+ fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+ expect(screen.queryByText(/Your daily study time is now/)).toBeNull();
+});
+
+it('flags the stops for a positive study shortfall in the runway even without the notice', async () => {
+ const state = activeWithOverview(runway({ study: { preferred_minutes: 690, backup_extra_minutes: 120, usable_minutes: 690, shortfall_minutes: 60 } }));
+ served(state, () => runway({ study: { preferred_minutes: 690, backup_extra_minutes: 120, usable_minutes: 690, shortfall_minutes: 60 } }));
+ render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Change study time' }));
+ await waitFor(async () => expect(await stop('Daily study time')).toHaveClass('flagged'));
+});
+
+it('does not flag anything or show the notice when settings open from Plan settings', async () => {
+ const state = activeWithOverview(shortRunway());
+ served(state, () => shortRunway());
+ render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: /Plan settings/ }));
+ await screen.findByRole('heading', { name: 'Your runway' });
+ expect(screen.queryByText(/Your daily study time is now/)).toBeNull();
+ expect(screen.queryByText('Needs a change.')).toBeNull();
+});
+
+it('adds an interview date stop after the dates and saves a chosen date', async () => {
+ const state = workspace();
+ served(state);
+ render(<RoadmapPlanner />);
+ const interview = await stop('Interview date');
+ const names = screen.getAllByRole('group').map(group => group.getAttribute('aria-label'));
+ expect(names.indexOf('Interview date')).toBe(names.indexOf('Finish') + 1);
+ expect(within(interview).getByText(/My interview is on/)).toBeVisible();
+ fireEvent.change(screen.getByLabelText('Interview date', { selector: 'input' }), { target: { value: '2030-01-20' } });
+ await waitFor(() => expect(lastRunwayConfig()).toMatchObject({ interview_date: '2030-01-20', interview_date_unsure: false }));
+ await waitFor(() => expect(calls('/planner/config').at(-1)![2].config.interview_date).toBe('2030-01-20'));
+});
+
+it('plans to the end of the roadmap when Not sure is chosen and clears the date', async () => {
+ const state = workspace({ planner: planner({ config: config({ interview_date: '2030-01-20' }) }) });
+ served(state, input => runway({ resolved: { today: '2030-01-09', start_date: '2030-01-09', target_date: '2030-01-27', matched_duration: null, interview_date: input.interview_date ?? '2030-01-27' } }));
+ render(<RoadmapPlanner />);
+ const interview = await stop('Interview date');
+ fireEvent.click(within(interview).getByRole('checkbox', { name: 'Not sure' }));
+ await waitFor(() => expect(lastRunwayConfig()).toMatchObject({ interview_date: null, interview_date_unsure: true }));
+ expect(await within(interview).findByText(/We’ll plan as if your interview is at the end of your roadmap \(.*2030.*\)\./)).toBeVisible();
+ fireEvent.click(within(interview).getByRole('checkbox', { name: 'Not sure' }));
+ await waitFor(() => expect(lastRunwayConfig().interview_date_unsure).toBe(false));
+ expect(within(interview).queryByText(/We’ll plan as if/)).toBeNull();
+});
+
+it('shows an interview date outside the runway inline', async () => {
+ const state = workspace({ planner: planner({ config: config({ interview_date: '2031-01-01' }), runway: runway({ can_generate: false, issues: [{ code: 'interview_outside_runway', message: 'Choose an interview date inside your roadmap.' }] }) }) });
+ served(state, () => runway({ can_generate: false, issues: [{ code: 'interview_outside_runway', message: 'Choose an interview date inside your roadmap.' }] }));
+ render(<RoadmapPlanner />);
+ const interview = await stop('Interview date');
+ expect(within(interview).getByRole('alert')).toHaveTextContent('Choose an interview date inside your roadmap.');
+});
+
+it('lists the interview date as empty only until a date or Not sure is chosen, and never requires it', () => {
+ expect(emptyPlanFields(blankConfig(), null)).toContain('interview_date');
+ expect(emptyPlanFields(config(), null)).toContain('interview_date');
+ expect(emptyPlanFields(config({ interview_date: '2030-01-20' }), null)).not.toContain('interview_date');
+ expect(emptyPlanFields(config({ interview_date_unsure: true }), null)).not.toContain('interview_date');
+});
+
+it('lets the roadmap be created without an interview date', async () => {
+ served(workspace());
+ render(<RoadmapPlanner />);
+ await screen.findByRole('heading', { name: 'Your runway' });
+ expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeEnabled();
+});

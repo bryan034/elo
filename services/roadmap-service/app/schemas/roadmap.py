@@ -47,7 +47,7 @@ class ReducedPeriod(Contract):
     start_date:date
     end_date:date
     weekly_minutes:int=Field(strict=True,ge=0,le=10080)
-SHAPE_FIELDS=('start_date','target_date','duration','time_zone','week_start_day','weekly_minutes','learning_focus','learning_notes','learning_topics')
+SHAPE_FIELDS=('start_date','target_date','duration','time_zone','week_start_day','weekly_minutes','learning_focus','learning_notes','learning_topics','interview_date','interview_date_unsure')
 DISPLAY_FIELDS=('time_format','goal_unit')
 class PlannerConfig(Contract):
     """Date problems are reported as runway issues so the settings panel can explain them.
@@ -58,6 +58,8 @@ class PlannerConfig(Contract):
     start_date:date|None=None
     target_date:date|None=None
     duration:Duration|None=None
+    interview_date:date|None=Field(default=None,description='When the interview is. Not required: when it is empty or interview_date_unsure is true, planning assumes the interview falls on the target date.')
+    interview_date_unsure:bool=False
     time_zone:str='Asia/Singapore'
     weekly_minutes:int|None=Field(default=None,strict=True,ge=0,le=10080)
     blocks:list[StudyBlock]=Field(default_factory=list,max_length=28)
@@ -116,6 +118,8 @@ class SettingsPatch(Contract):
     start_date:str|None=None
     target_date:str|None=None
     duration:PatchDuration|None=None
+    interview_date:str|None=None
+    interview_date_unsure:bool|None=None
     weekly_minutes:int|None=None
     blocks:list[PatchBlock]|None=None
     blackouts:list[PatchBlackout]|None=None
@@ -249,6 +253,7 @@ class WeekObjective(Contract):
     expected_outcome:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
     estimated_minutes:int=Field(strict=True,ge=0,le=10080)
     milestone_key:Key
+    topic:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=32)]|None=Field(default=None,description="A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics.")
     gap_ids:list[Key]=Field(default_factory=list,max_length=8)
     items:list[BriefItem]=Field(default_factory=list,max_length=10)
     planner_notes:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None
@@ -339,6 +344,7 @@ class RunwayResolved(Contract):
     today:str
     start_date:str
     target_date:str|None
+    interview_date:str|None=Field(default=None,description='The date the planner assumes the interview is on: the chosen interview date, or the target date when it is unsure or empty. Null without a target date.')
     matched_duration:Duration|None
 class RunwayWindow(Contract):
     """One free study window on a date: inside study blocks (preferred) or extra time (overflow)."""
@@ -746,10 +752,16 @@ class OverviewExpectation(Contract):
     target_summary:str
     coverage:float=Field(description='Share of the closing plan the study time is expected to cover, 0 to 1.')
     closes:bool
+    kind:Literal['job_skill','interview_preparation']|None=Field(default=None,description='What the closing plan prepares for; null when the roadmap has no closing plan for the skill.')
+    status:Literal['on_track','at_risk','behind']=Field(description='on_track when the skill closes by the target date, at_risk when coverage is at least 0.6, otherwise behind.')
+    plan_minutes:int=Field(description='All plan time for this skill, finished work included.')
+    planned_minutes:int=Field(description='Finished plus allotted minutes for this skill by the target date.')
     needed_minutes:int=Field(description='Plan time still to do for this skill.')
     beyond_minutes:int=Field(description='Plan time the outline puts beyond the target date.')
 class OverviewTime(Contract):
     budget_minutes_per_week:int
+    budget_minutes_per_day:int=Field(description='The weekly budget as the hours a day the settings ask for: a seventh of the week, rounded to the minute.')
+    recommended_minutes_per_day:int|None=Field(description='recommended_minutes_per_week as a daily figure, rounded up to 5 minutes; null when there is no recommendation.')
     needed_minutes:int
     available_minutes:int
     blocked_minutes:int=Field(default=0,description="The part of the user's daily hours up to the target date that blocked-out times, session length and breaks leave no room for.")
@@ -765,6 +777,7 @@ class OverviewBeyond(Contract):
     estimated_minutes:int
 class OverviewWeek(Contract):
     week_start:str
+    topic:str=Field(description="The week's syllabus label: its topic, else its first gap name, else its objective cut to 32 characters.")
     start_date:str
     end_date:str
     objective:str
@@ -777,9 +790,18 @@ class OverviewWeek(Contract):
     gap_names:list[str]
     tasks_total:int
     tasks_completed:int
+class OverviewSyllabusRow(Contract):
+    gap_id:str
+    name:str
+    kind:Literal['job_skill','interview_preparation']|None
+    first_week:int=Field(description='Index into weeks of the first week that works on this gap.')
+    last_week:int=Field(description='Index into weeks of the last week that works on this gap.')
+    status:Literal['on_track','at_risk','behind']
 class PlanOverview(Contract):
     """A deterministic summary of the active roadmap, computed from saved data with no model call."""
     target_date:str|None
+    interview_date:str|None=Field(description='The date the planner assumes the interview is on: the chosen date, or the target date when unsure or empty.')
+    readiness:float=Field(ge=0,le=1,description='Share of the remaining roadmap the current study time covers by the target date; 1 when there is no plan work.')
     summary:str
     achievable_by_target:list[str]
     beyond_deadline:list[OverviewBeyond]
@@ -787,6 +809,7 @@ class PlanOverview(Contract):
     expectations:list[OverviewExpectation]
     time:OverviewTime
     weeks:list[OverviewWeek]
+    syllabus:list[OverviewSyllabusRow]
 
 class PlannerView(Contract):
     goal_alignment:GoalAlignment

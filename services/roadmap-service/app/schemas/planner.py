@@ -5,10 +5,10 @@ from pydantic import ConfigDict, Field, StringConstraints, model_validator
 from .base import Contract, Mutation, Text
 from .roadmap import OperationView, PlannerView, ProgressTask, SavedRecord
 
-PlanField=Literal['start_date','target_date','weekly_minutes','blocks','learning_focus','blackouts']
+PlanField=Literal['start_date','target_date','weekly_minutes','blocks','learning_focus','blackouts','interview_date']
 class Message(Mutation):
     message:Text
-    empty_fields:list[PlanField]=Field(default_factory=list,max_length=6,description='Planner form fields the user sees empty when sending. Checked against the saved settings before Pip asks about them.')
+    empty_fields:list[PlanField]=Field(default_factory=list,max_length=7,description='Planner form fields the user sees empty when sending. Checked against the saved settings before Pip asks about them.')
     allow_partial_assessment:bool=Field(default=False,deprecated=True,description='Ignored. Saved evaluations are reused only when current; kept so saved retry requests stay readable.')
 class DayBudget(Contract):
     day:int=Field(strict=True,ge=0,le=6)

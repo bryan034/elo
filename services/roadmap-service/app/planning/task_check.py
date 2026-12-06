@@ -1,13 +1,42 @@
-"""Pip's "Check yourself" quiz on one task. Stateless: nothing is saved and the roadmap version is unchanged."""
+"""Pip's "Check yourself" quiz on one task. Free accounts have a monthly quiz allowance."""
 import random
 import secrets
 from fastapi import Depends
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.persona import PIP_VOICE
+from elo_shared.plans import account_type, singapore_month, singapore_month_start
 from elo_shared.runtime import ErrorView, Problem, authenticated
 from app.planning.state import planner_state
 from app.planning.tasks import find_task
 from app.schemas.checks import QUIZ_LENGTH, CheckGrade, CheckGradeDraft, CheckGradeRequest, CheckQuestions, CheckQuestionsDraft, CheckQuestionsRequest
+
+MONTHLY_QUIZ_LIMIT = 3
+
+def check_quiz_allowance(state, month):
+    usage = state.get('quiz_usage') or {}
+    used = usage['used'] if usage.get('month') == month else 0
+    if used >= MONTHLY_QUIZ_LIMIT:
+        raise Problem('You have used your 3 free quizzes this month. They reset next Singapore calendar month, or go Premium for unlimited quizzes.',
+            429, 'quiz_monthly_allowance')
+    return used
+
+def record_quiz(store, owner, clock):
+    while True:
+        row = store.load(owner)
+        state = planner_state(row)
+        month = singapore_month(clock())
+        used = check_quiz_allowance(state, month) + 1
+        state['quiz_usage'] = {'month': month, 'used': used}
+        try:
+            store.cas(owner, row['version'], row)
+        except Problem as failure:
+            if (failure.status, failure.code) != (409, 'conflict'):
+                raise
+            continue
+        year, number = map(int, month.split('-'))
+        following = f'{year + number // 12}-{number % 12 + 1:02d}'
+        return {'monthly_limit': MONTHLY_QUIZ_LIMIT, 'used': used,
+            'resets_at': singapore_month_start(following).isoformat()}
 
 ANGLES=('recall a key fact or definition','explain why a step matters','apply the idea to a new small example',
     'spot or fix a common mistake','compare two approaches or options','predict the result of a step','describe how to check the work')
@@ -52,27 +81,35 @@ def register_task_check(app):
         502:{'model':ErrorView,'description':'Pip did not return a valid quiz.'},
         503:{'model':ErrorView,'description':'Pip is unavailable.'}}
 
-    async def owned_task(account,task_id):
-        row=await thread(app.state.store.load,account['id'])
-        plan=planner_state(row)['active']
+    def owned_task(state,task_id):
+        plan=state['active']
         if not plan:raise Problem('There is no active roadmap yet.',404,'not_found')
         return find_task(plan,task_id)
 
-    @app.post(prefix+'/questions',response_model=CheckQuestions,responses=errors)
+    @app.post(prefix+'/questions',response_model=CheckQuestions,responses={**errors,
+        429:{'model':ErrorView,'description':'The Free calendar-month quiz allowance is exhausted.'}})
     async def questions(body:CheckQuestionsRequest,account=Depends(authenticated)):
-        """Three new questions on the task, different from avoid. Nothing is saved."""
-        task=await owned_task(account,body.task_id)
+        """Generate three new questions and count a successful quiz for Free accounts."""
+        owner=account['id']
+        store=app.state.store
+        state=planner_state(await thread(store.load,owner))
+        task=owned_task(state,body.task_id)
+        free=account_type(account)=='free'
+        if free:
+            check_quiz_allowance(state,singapore_month(app.state.clock()))
         context={'task':task_brief(task),'example_questions':task.get('check_questions') or [],'avoid':body.avoid,
             'angles':random.sample(ANGLES,QUIZ_LENGTH),'variation':secrets.token_hex(4)}
         draft=await app.state.model.generate(CheckQuestionsDraft,QUESTION_INSTRUCTIONS,context)
         if len({q.casefold() for q in draft.questions})<QUIZ_LENGTH:
             raise Problem('Pip could not write a valid quiz. Try again.',502,'model_output')
-        return {'task_id':task['id'],'questions':draft.questions}
+        allowance=await thread(record_quiz,store,owner,app.state.clock) if free else None
+        return {'task_id':task['id'],'questions':draft.questions,'allowance':allowance}
 
     @app.post(prefix+'/grade',response_model=CheckGrade,responses=errors)
     async def grade(body:CheckGradeRequest,account=Depends(authenticated)):
         """Pip's review of each answer and an overall grade. Nothing is saved."""
-        task=await owned_task(account,body.task_id)
+        row=await thread(app.state.store.load,account['id'])
+        task=owned_task(planner_state(row),body.task_id)
         answers=[answer.model_dump() for answer in body.answers]
         draft=await app.state.model.generate(CheckGradeDraft,GRADE_INSTRUCTIONS,{'task':task_brief(task),'answers':answers})
         score=int(sum(review.score for review in draft.reviews)/QUIZ_LENGTH+0.5)

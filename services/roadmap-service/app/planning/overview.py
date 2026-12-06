@@ -2,6 +2,9 @@
 from math import ceil
 
 ROUNDING=15
+DAILY_ROUNDING=5
+AT_RISK_COVERAGE=0.6
+TOPIC_LENGTH=32
 MAX_WEEKLY_MINUTES=7*24*60
 
 def names_text(names):
@@ -69,12 +72,12 @@ def expectations_for(source,tasks,available):
         outside=min(total-finished,beyond.get(plan['ref'],0))
         allotted=min(total-finished-outside,left);left-=allotted
         reached=finished+allotted;curve=level_curve(plan)
-        gap=gap_of.get(plan['ref'])
+        gap=gap_of.get(plan['ref']);closes=reached>=total and not outside
         rows.append({'gap_id':gap['id'] if gap else plan['ref'],'name':plan['name'],'priority':plan['priority'],
             'baseline':plan['baseline'].get('level'),'projected':None if curve is None else round(level_at(curve,reached),1),'target':plan['target'].get('level'),
             'baseline_summary':plan['baseline'].get('summary'),'target_summary':plan['target'].get('summary'),
-            'coverage':round(reached/total,3),'closes':reached>=total and not outside,
-            'needed_minutes':total-finished,'beyond_minutes':outside})
+            'coverage':round(reached/total,3),'closes':closes,'status':'on_track' if closes else 'at_risk' if reached/total>=AT_RISK_COVERAGE else 'behind',
+            'kind':plan.get('kind'),'plan_minutes':total,'planned_minutes':reached,'needed_minutes':total-finished,'beyond_minutes':outside})
     return rows
 
 def time_for(rows,budget,available,blocked=0):
@@ -92,7 +95,8 @@ def time_for(rows,budget,available,blocked=0):
     text=None
     if extra:
         text=f"About {duration_text(extra)} more a week, {duration_text(recommended)} in all, would let you reach the target in {names_text(short)}."
-    return {'budget_minutes_per_week':budget or 0,'needed_minutes':needed,'available_minutes':available,'blocked_minutes':blocked,'shortfall_minutes':shortfall,
+    per_day=None if recommended is None else ceil(recommended/7/DAILY_ROUNDING)*DAILY_ROUNDING
+    return {'budget_minutes_per_week':budget or 0,'budget_minutes_per_day':round((budget or 0)/7),'recommended_minutes_per_day':per_day,'needed_minutes':needed,'available_minutes':available,'blocked_minutes':blocked,'shortfall_minutes':shortfall,
         'extra_minutes_per_week':extra,'recommended_minutes_per_week':recommended,'short_gap_names':short,'recommendation':text}
 
 def milestone_status(milestone,tasks,today):
@@ -121,11 +125,29 @@ def weeks_for(source,weeks):
     rows=[]
     for week in weeks:
         planned=week['status']=='planned' or week['tasks_total']>0
-        rows.append({'week_start':week['week_start'],'start_date':week['start_date'],'end_date':week['end_date'],'objective':week['objective'],
+        topic=week.get('topic') or next((names[i] for i in week.get('gap_ids') or [] if i in names),None) or week['objective'][:TOPIC_LENGTH].strip()
+        rows.append({'week_start':week['week_start'],'topic':topic,'start_date':week['start_date'],'end_date':week['end_date'],'objective':week['objective'],
             'expected_outcome':week['expected_outcome'],'minutes':week['planned_minutes'] if planned and week['planned_minutes'] else week['estimated_minutes'],
             'planned':planned,'status':week['status'],'milestone_key':week['milestone_key'],'milestone_name':titles.get(week['milestone_key']),
             'gap_names':[names[i] for i in week.get('gap_ids') or [] if i in names],'tasks_total':week['tasks_total'],'tasks_completed':week['tasks_completed']})
     return rows
+
+def syllabus_for(source,weeks,rows):
+    """Each gap the weeks work on, with the first and last week (indexes into `weeks`) that cover it, ordered by first week then priority."""
+    gaps={g['id']:g for g in source.get('gaps') or []}
+    kinds={p['ref']:p.get('kind') for p in source.get('closing_plans') or []}
+    status={r['gap_id']:r['status'] for r in rows}
+    span={}
+    for index,week in enumerate(weeks):
+        for gap_id in week.get('gap_ids') or []:
+            if gap_id in gaps:span.setdefault(gap_id,[index,index])[1]=index
+    ordered=sorted(span,key=lambda i:(span[i][0],gaps[i].get('priority',100),gaps[i]['name'].casefold()))
+    return [{'gap_id':i,'name':gaps[i]['name'],'kind':kinds.get(gaps[i].get('requirement_ref')),'first_week':span[i][0],'last_week':span[i][1],'status':status.get(i,'on_track')} for i in ordered]
+
+def readiness_for(rows):
+    """Share of the remaining plan the study time up to the target date covers; 1 when there is no plan work."""
+    total=sum(r['plan_minutes'] for r in rows)
+    return round(sum(r['planned_minutes'] for r in rows)/total,3) if total else 1.0
 
 def summary_for(rows,time,target,deadline):
     if not rows:return (deadline or {}).get('summary') or ''
@@ -148,7 +170,7 @@ def overview_view(plan,outline,config,runway,weeks):
     resolved=runway.get('resolved') or {};target=resolved.get('target_date');today=resolved.get('today') or ''
     names={g['id']:g['name'] for g in source.get('gaps') or []}
     deadline=source.get('deadline_outcome') or {}
-    return {'target_date':target,'summary':summary_for(rows,time,target,deadline),'achievable_by_target':list(deadline.get('achievable_by_target') or []),
+    return {'target_date':target,'interview_date':resolved.get('interview_date'),'readiness':readiness_for(rows),'summary':summary_for(rows,time,target,deadline),'achievable_by_target':list(deadline.get('achievable_by_target') or []),
         'beyond_deadline':[{'title':e['title'],'reason':e['reason'],'gap_names':[names[i] for i in e.get('gap_ids') or [] if i in names],'estimated_minutes':e['estimated_minutes']}
             for e in source.get('beyond_deadline') or []],
-        'milestones':milestones_for(source,tasks,today),'expectations':rows,'time':time,'weeks':weeks_for(source,weeks)}
+        'milestones':milestones_for(source,tasks,today),'expectations':rows,'time':time,'weeks':weeks_for(source,weeks),'syllabus':syllabus_for(source,weeks,rows)}
