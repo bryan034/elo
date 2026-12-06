@@ -306,7 +306,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
         <span className="rv-cal-ev-title">{isDone(item) && <Tick size={11} />}{item.title}</span>
         {!short && item.category && <span className="rv-cal-ev-time">{categoryLabels[item.category]}</span>}
        </button>; })}
-      {weekHasToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className="rv-cal-now" style={{ top: top(nowMinute) }} aria-hidden="true" />}
+      {weekHasToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className={`rv-cal-now${isToday ? ' today' : ''}`} style={{ top: top(nowMinute) }} aria-hidden="true">{isToday && <b>{clockText(toClock(nowMinute))}</b>}</i>}
       {moving?.date === date && movingSession && <div className={`rv-cal-ghost${!dropOpen(date) || dropClash(movingSession, date, moving.start) ? ' bad' : ''}`} aria-hidden="true" style={{ top: top(moving.start) + 1, height: moving.minutes / 60 * HOUR - 3 }}>{movingSession.title}<span>{spanText(moving.start, moving.start + moving.minutes)}</span></div>}
       {drag?.date === date && <div className="rv-cal-ghost" aria-hidden="true" style={{ top: top(drag.start) + 1, height: (drag.end - drag.start) / 60 * HOUR - 3 }}>New task<span>{spanText(drag.start, drag.end)}</span></div>}
      </div>

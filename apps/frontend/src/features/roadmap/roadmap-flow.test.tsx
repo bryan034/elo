@@ -745,12 +745,16 @@ it('names a missed week task as missed', async () => {
  expect(within(screen.getByRole('dialog', { name: 'Sketch the data model.' })).getByText('Missed')).toBeVisible();
 });
 
-it('draws one unlabelled line at the current time across every day of the current week', async () => {
+it('draws a red line across the week at the current time, labelled in the column for today', async () => {
  const week = await weekOf(toDoPlan());
- const lines = week.querySelectorAll('.rv-cal-now');
+ const lines = [...week.querySelectorAll('.rv-cal-now')];
  expect(lines).toHaveLength(7);
- expect(new Set([...lines].map(line => (line as HTMLElement).style.top)).size).toBe(1);
- lines.forEach(line => expect(line).toBeEmptyDOMElement());
+ expect(new Set(lines.map(line => (line as HTMLElement).style.top)).size).toBe(1);
+ const today = lines.filter(line => line.classList.contains('today'));
+ expect(today).toHaveLength(1);
+ expect(column(week, 'Wed 9 Jan, today').contains(today[0])).toBe(true);
+ expect(today[0]).toHaveTextContent(/^\d{1,2}:\d{2}$/);
+ lines.filter(line => line !== today[0]).forEach(line => expect(line).toBeEmptyDOMElement());
 });
 
 const dragBoxes = (week: HTMLElement) => {
