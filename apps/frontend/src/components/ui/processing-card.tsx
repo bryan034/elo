@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { PipWorking } from './pip-chat';
 
 export type ProgressTaskStatus = 'pending' | 'running' | 'done' | 'failed';
@@ -27,20 +27,27 @@ function TaskMark({ status }: { status: ProgressTaskStatus }) {
  </span>;
 }
 
+function TaskRow({ task }: { task: ProgressTask }) {
+ const subtasks = task.subtasks ?? [];
+ const done = subtasks.filter(subtask => subtask.status === 'done').length;
+ const [chosen, setChosen] = useState<boolean | null>(null);
+ const open = task.status === 'failed' || hasFailedTask(subtasks) || (chosen ?? task.status !== 'done');
+ const listId = `task-subtasks-${task.id}`;
+ return <li className={`task-row is-${task.status}`} aria-current={task.status === 'running' ? 'step' : undefined}>
+  <TaskMark status={task.status} />
+  <span className="task-text">{task.label}{task.detail && <small>{task.detail}</small>}<span className="visually-hidden">, {statusText[task.status]}</span></span>
+  {subtasks.length > 0 && <button type="button" className="task-count" aria-expanded={open} aria-controls={listId} onClick={() => setChosen(!open)}>
+   {done} of {subtasks.length}<span className="task-chevron" aria-hidden="true" />
+  </button>}
+  {subtasks.length > 0 && open && <ul id={listId} className="task-subtasks">{subtasks.map(subtask => <li key={subtask.id} className={`task-subrow is-${subtask.status}`}>
+   <TaskMark status={subtask.status} />
+   <span className="task-text">{subtask.label}{subtask.detail && <small>{subtask.detail}</small>}<span className="visually-hidden">, {statusText[subtask.status]}</span></span>
+  </li>)}</ul>}
+ </li>;
+}
+
 export function TaskChecklist({ tasks, label = 'Progress' }: { tasks: ProgressTask[]; label?: string }) {
- return <ol className="task-checklist" aria-label={label}>{tasks.map(task => {
-  const subtasks = task.subtasks ?? [];
-  const done = subtasks.filter(subtask => subtask.status === 'done').length;
-  return <li key={task.id} className={`task-row is-${task.status}`} aria-current={task.status === 'running' ? 'step' : undefined}>
-   <TaskMark status={task.status} />
-   <span className="task-text">{task.label}{task.detail && <small>{task.detail}</small>}<span className="visually-hidden">, {statusText[task.status]}</span></span>
-   {subtasks.length > 0 && <span className="task-count">{done} of {subtasks.length}</span>}
-   {subtasks.length > 0 && <ul className="task-subtasks">{subtasks.map(subtask => <li key={subtask.id} className={`task-subrow is-${subtask.status}`}>
-    <TaskMark status={subtask.status} />
-    <span className="task-text">{subtask.label}{subtask.detail && <small>{subtask.detail}</small>}<span className="visually-hidden">, {statusText[subtask.status]}</span></span>
-   </li>)}</ul>}
-  </li>;
- })}</ol>;
+ return <ol className="task-checklist" aria-label={label}>{tasks.map(task => <TaskRow key={task.id} task={task} />)}</ol>;
 }
 
 export function ProcessingCard({ title, tasks, dark = false, footer, children }: {

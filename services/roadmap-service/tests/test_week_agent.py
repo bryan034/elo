@@ -184,3 +184,10 @@ def test_first_week_checklist_keeps_the_saved_outline_done(stage,detail):
     tasks=generation_tasks(row)
     assert [task['status'] for task in tasks]==['done','done','done','running']
     assert tasks[-1]['detail']==detail
+
+
+def test_saved_outline_lists_each_week_under_the_planning_step():
+    row={'planner':{'outline_active':{'id':'outline','closing_plans':[],'weeks':[{'objective':'Learn Python'},{'objective':'Practise SQL'}]},'first_week':{'outline_id':'outline','status':'running'}},
+        'pending':{'kind':'week_generate','first_week':True,'status':'running','stage':'scheduling'}}
+    outline=generation_tasks(row)[2]
+    assert [(t['label'],t['detail'],t['status']) for t in outline['subtasks']]==[('Week 1','Learn Python','done'),('Week 2','Practise SQL','done')]

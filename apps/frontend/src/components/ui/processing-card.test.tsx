@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { currentTask, failedTaskCount, ProcessingCard, type ProgressTask } from './processing-card';
 
@@ -39,5 +39,26 @@ describe('ProcessingCard tasks', () => {
  it('finds the current step', () => {
   expect(currentTask(tasks)).toMatchObject({ step: 3, total: 4, task: { id: 'research' } });
   expect(currentTask(tasks.map(task => ({ ...task, status: 'done' as const })))).toBeNull();
+ });
+
+ it('opens running sections, folds finished ones and lets the user toggle either', () => {
+  const finished: ProgressTask = { ...research, status: 'done', subtasks: research.subtasks!.map(s => ({ ...s, status: 'done' as const })) };
+  render(<ProcessingCard title="Skills needed" tasks={[finished, { ...research, id: 'live' }]} footer={null} />);
+  const toggles = screen.getAllByRole('button', { name: /of 3/ });
+  expect(toggles[0]).toHaveAttribute('aria-expanded', 'false');
+  expect(toggles[1]).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getAllByText('Company culture')).toHaveLength(1);
+  fireEvent.click(toggles[0]);
+  expect(toggles[0]).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getAllByText('Company culture')).toHaveLength(2);
+  fireEvent.click(toggles[1]);
+  expect(toggles[1]).toHaveAttribute('aria-expanded', 'false');
+ });
+
+ it('keeps a section with a failed subtask open', () => {
+  const failed: ProgressTask = { ...research, status: 'done', subtasks: [{ id: 'x', label: 'Broken step', status: 'failed' }] };
+  render(<ProcessingCard title="Skills needed" tasks={[failed]} footer={null} />);
+  expect(screen.getByRole('button', { name: /of 1/ })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('Broken step')).toBeInTheDocument();
  });
 });
