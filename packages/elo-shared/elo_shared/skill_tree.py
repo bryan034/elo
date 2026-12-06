@@ -11,6 +11,7 @@ IMPORTANCE_POINTS = {'essential': 3, 'important': 2, 'supporting': 1}
 PRIORITY_POINTS = {'required': 3, 'preferred': 2}
 DEFAULT_PRIORITY_POINTS = 1
 TARGET_OFFSET = {'essential': 0, 'important': 1, 'supporting': 2}
+BASIC_FLOOR = 3
 MAX_SUB_SKILLS = 8
 
 
@@ -30,8 +31,9 @@ def weights(importances):
 
 
 def sub_skill_target(skill_target, importance):
-    """A whole-number target for a sub-skill, below its skill's target by its importance offset."""
-    return int(max(MIN_LEVEL, min(MAX_LEVEL, skill_target - TARGET_OFFSET[importance])))
+    """A whole-number target for a sub-skill, below its skill's target by its importance offset but never below basic understanding (3) or the skill's own target if lower."""
+    floor = min(skill_target, BASIC_FLOOR)
+    return int(max(MIN_LEVEL, min(MAX_LEVEL, max(floor, skill_target - TARGET_OFFSET[importance]))))
 
 
 def _weighted(sub_skills, value):

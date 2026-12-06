@@ -86,13 +86,15 @@ def test_canonical_ids_resolve_from_the_registry_and_otherwise_stay_unset():
     assert [(s.name, s.canonical_skill_id is not None) for s in skill.sub_skills] == [('SQL', True), ('Functions', False)]
 
 
-def test_sub_skill_targets_never_drop_below_one():
+@pytest.mark.parametrize('parent,expected', [(2, (2, 2)), (3, (3, 3)), (4, (3, 4)), (6, (4, 6))])
+def test_sub_skill_targets_never_drop_below_basic_understanding(parent, expected):
     skill = ReviewSkill(name='Python', category='Technical', priority='required', origin='employer', sub_skills=[
         {'item_id': 'sub-1', 'name': 'Alembic', 'importance': 'supporting'}, {'item_id': 'sub-2', 'name': 'OOP', 'importance': 'essential'}])
-    low = target_for(skill, None, JDExtraction(role='Analyst', field=None, company=None, skills=[skill])).model_copy(update={'level': 2})
-    levels = [(s.importance, s.competence_target.level, s.competence_target.explanation) for s in sub_skill_targets(skill, low)]
-    assert levels[0][:2] == ('supporting', 1) and 'one level below' in levels[0][2]
-    assert levels[1][:2] == ('essential', 2)
+    target = target_for(skill, None, JDExtraction(role='Analyst', field=None, company=None, skills=[skill])).model_copy(update={'level': parent})
+    subs = sub_skill_targets(skill, target)
+    assert tuple(s.competence_target.level for s in subs) == expected
+    offset = parent - expected[0]
+    assert ('targets the role’s level', 'one level below', 'two levels below')[offset] in subs[0].competence_target.explanation
 
 
 def test_within_a_skill_repeats_by_name_or_canonical_id_are_dropped_keeping_the_first():

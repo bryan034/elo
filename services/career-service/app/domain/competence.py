@@ -2,9 +2,10 @@
 
 Levels rate understanding of the subject: 1-3 basic, 4-6 moderate, 7-8 good, 9-10 expert.
 Seniority sets the baseline: entry 4, mid-level 5, senior 6. Centrality adds 3 for core, 1 for
-supporting, or 0 for peripheral. An employer requirement lifts peripheral to supporting.
-Experience adds 1 to 3 when stated. A research mention adds 1 only for skills without a fresh
-research tier. Employer proficiency can set a floor for any skill or a basic ceiling for non-core skills.
+supporting, or 0 for peripheral; the tier is the higher of the duty-judged centrality and a fresh
+research tier. An employer requirement lifts peripheral to supporting. Experience adds 1 to 3 when
+stated. A research mention adds 1 only for skills without a fresh research tier. Employer proficiency
+can set a floor for any skill; basic wording caps peripheral skills at 3 and supporting skills at 4.
 """
 import re
 from elo_shared.competence_scale import MIN_LEVEL, MAX_LEVEL
@@ -25,6 +26,8 @@ EMPLOYMENT_LABEL = {'internship': 'internship', 'full_time': 'full-time role', '
                     'contract': 'contract role'}
 EXPERIENCE_WEIGHT = ((37, 3), (12, 2), (0, 1))
 DEFAULT_TIER = 'supporting'
+TIER_RANK = {'peripheral': 0, 'supporting': 1, 'core': 2}
+BASIC_CEILING = {'peripheral': 3, 'supporting': 4}
 CENTRALITY_WEIGHT = {'core': (3, 'core to the role'), 'supporting': (1, 'a supporting skill'), 'peripheral': (0, None)}
 RESEARCH_WEIGHT = (1, 'discussed in public research')
 PROFICIENCY_BOUNDS = {'expert': (9, None), 'advanced': (7, None), 'intermediate': (5, None), 'beginner': (None, 3)}
@@ -106,7 +109,7 @@ def finding_sources(name, categories):
 
 def weighted_level(skill, goal, categories, research_tier):
     base, label = role_base(goal)
-    tier = research_tier or skill.centrality or DEFAULT_TIER
+    tier = max((t for t in (research_tier, skill.centrality) if t), key=TIER_RANK.get, default=DEFAULT_TIER)
     lift = tier == 'peripheral' and skill.priority == 'required' and skill.priority_origin != 'generated_guidance'
     if lift:
         tier = DEFAULT_TIER
@@ -175,8 +178,9 @@ def target_for(skill, research=None, goal=None):
     elif ceiling and tier == 'core':
         note = ('The job description asks for basic understanding to apply, but the role’s main duties rely on '
                 'this skill, so the target aims higher.')
-    elif ceiling and level > ceiling:
-        level, note = ceiling, f'The job description asks only for basic understanding ({ceiling}).'
+    elif ceiling and level > BASIC_CEILING[tier]:
+        level = BASIC_CEILING[tier]
+        note = f'The job description asks only for basic understanding, so the target stops at {level}.'
     reason=_fit(rating.rationale,600) if rating else None
     facts=[f for f in (_plain_reason(r) for r in reasons) if f!='role']
     weighed='Pip weighed it from '+(f"the role: {'; '.join(facts)}." if facts else 'the role.')

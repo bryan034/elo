@@ -57,7 +57,7 @@ FENCED_MIN_LINES = 3
 
 usage_logger = logging.getLogger('uvicorn.error.ai_usage')
 
-PROMPT_VERSION = 'career-ai-v27'
+PROMPT_VERSION = 'career-ai-v28'
 PIP_STAGES={'pip_route','focused_answer','context_answer','career_guidance','goal_edit','workspace_chat','exploration','discovery_turn'}
 JD_STAGES={'jd_scope','jd_extraction'}
 SYSTEM_PROMPT = '''You are Pip, elo's career assistant. Return only JSON matching the supplied schema.
@@ -106,10 +106,12 @@ heading/clause and alternatives. Map essential to required and contradictions to
 If the JD states no importance for any skill, mark employer skills with core centrality
 as priority=required, priority_origin=generated_guidance and priority_evidence=null.
 Leave other unstated priorities unspecified for employer skills. List skills most important first.
-For each main duty, consider unnamed capabilities needed to do, build, operate or check the work.
-Add up to 5 distinct preparation skills that the named skills do not cover. Set origin=generated_guidance,
-priority=suggested, evidence=null and priority_evidence=null. Use one context sentence naming the duty each supports.
-Prefer transferable capabilities unless the JD names the product, language or framework.
+For each main duty, consider the unnamed hands-on foundations practitioners use to do, build, operate
+or check that work: languages, techniques, methods, tools and ways of testing or evaluating it.
+Add up to 8 distinct preparation skills that the named skills do not cover, most needed first. Set origin=generated_guidance,
+priority=suggested, evidence=null and priority_evidence=null. Use one context sentence naming the duty each supports,
+and set its centrality from that duty like any other skill.
+Prefer widely used, transferable capabilities unless the JD names the product, language or framework.
 Never infer skills from the job title alone.
 Set required_proficiency only from explicit level wording attached to that skill. Apply qualifiers
 only to the skills they qualify. Map basic/beginner/exposure/foundational → beginner,
