@@ -4,7 +4,8 @@ Account IDs remain Profile UUIDs; domain IDs are ObjectIds represented as hex st
 at the API boundary.
 """
 from __future__ import annotations
-from elo_shared.skills import resolve, MAPPING_VERSION
+from elo_shared.skills import resolve, normalize, MAPPING_VERSION
+from elo_shared.skill_tree import MAX_SUB_SKILLS, priority_points, weights
 from elo_shared.skill_groups import skill_groups
 from elo_shared.dates import JobDate
 import hashlib
@@ -15,7 +16,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 from bson import BSON, ObjectId
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from app.schemas.opportunity import OpportunityReport,Finding,ExpectationDepth,ExampleName,MIN_EXPECTED_EXAMPLES,MAX_EXPECTED_EXAMPLES
 
 OBJECT_ID_LENGTH = 24
@@ -31,6 +32,7 @@ SkillId = Annotated[str, StringConstraints(pattern=r'^[a-z][a-z0-9_-]*(\.[a-z0-9
 Count = Annotated[int, Field(strict=True, ge=0, le=1200)]
 Version = Annotated[int, Field(strict=True, ge=1)]
 Proficiency = Literal['beginner', 'intermediate', 'advanced', 'expert']
+Centrality = Literal['core', 'supporting', 'peripheral']
 Priority = Annotated[Literal['required', 'preferred', 'unspecified', 'conflicting', 'suggested'], BeforeValidator(lambda value: 'required' if value == 'essential' else value)]
 
 
@@ -190,9 +192,58 @@ class SkillExpectation(Contract):
             raise ValueError('Use a timezone-aware timestamp.')
         return value.replace(microsecond=(value.microsecond // 1000) * 1000)
 
+SubSkillImportance = Literal['essential', 'important', 'supporting']
+
+
+class SubSkill(Contract):
+    """One smaller, concrete skill that makes up a goal skill for this role; only the Career agent sets its importance."""
+    item_id: Text
+    name: Text
+    canonical_skill_id: str | None = None
+    importance: SubSkillImportance
+    weight: Annotated[float | None, Field(ge=0, le=1), BeforeValidator(lambda _: None)] = None
+    competence_target: CompetenceTarget | None = None
+
+    @model_validator(mode='after')
+    def canonical_identity(self):
+        object.__setattr__(self, 'canonical_skill_id', resolve(self.name))
+        return self
+
+
+class ExtractedSubSkill(Contract):
+    """A sub-skill as the model proposes it: elo adds the identity, canonical skill and target."""
+    name: Text
+    importance: SubSkillImportance
+
+
+def sub_skill_keys(name):
+    """The identities a name can repeat: its normalised form and, when the registry knows it, its canonical skill."""
+    canonical = resolve(name)
+    return {('name', normalize(name)), *([('id', canonical)] if canonical else [])}
+
+
+def validate_sub_skills(sub_skills):
+    ids, taken = set(), set()
+    for sub in sub_skills:
+        keys = sub_skill_keys(sub.name)
+        if sub.item_id in ids or keys & taken:
+            raise ValueError('Sub-skills must be distinct within a skill.')
+        ids.add(sub.item_id)
+        taken |= keys
+    shares = weights([sub.importance for sub in sub_skills])
+    for sub, share in zip(sub_skills, shares, strict=True):
+        object.__setattr__(sub, 'weight', share)
+    return sub_skills
+
+
+SubSkills = Annotated[list[SubSkill], Field(max_length=MAX_SUB_SKILLS), AfterValidator(validate_sub_skills)]
+SkillImportancePoints = Annotated[int | None, BeforeValidator(lambda _: None)]
+
+
 class TargetSkill(Contract):
     version: Version = 1
     competence_target: CompetenceTarget | None = None
+    sub_skills: SubSkills = Field(default_factory=list)
     expectation: SkillExpectation | None = None
     learning_items: list[LearningItem] = Field(default_factory=list,max_length=12)
     canonical_skill_id: str | None = None
@@ -201,6 +252,7 @@ class TargetSkill(Contract):
     def canonical_identity(self):
         object.__setattr__(self, 'canonical_skill_id', resolve(self.name, self.category))
         object.__setattr__(self, 'skill_registry_version', MAPPING_VERSION)
+        object.__setattr__(self, 'importance_points', priority_points(self.priority))
         return self
     skill_id: SkillId | None = None
     item_id: Text | None = None
@@ -210,10 +262,12 @@ class TargetSkill(Contract):
     name: Text
     category: Text
     priority: Priority
+    importance_points: SkillImportancePoints = None
     priority_evidence: Evidence | None = None
     priority_origin: Literal['employer', 'generated_guidance', 'user_declaration', 'market_research'] | None = None
     required_proficiency: Proficiency | None = None
     required_experience_months: Count | None = None
+    centrality: Centrality | None = None
     context: Evidence | None = None
     evidence: Evidence | None = None
     origin: Literal['employer', 'generated_guidance', 'user_declaration', 'market_research']

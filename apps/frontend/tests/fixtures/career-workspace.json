@@ -43,14 +43,17 @@
           "name": "SQL",
           "category": "language",
           "priority": "required",
+          "importance_points": 3,
           "priority_evidence": null,
           "priority_origin": null,
           "required_proficiency": null,
           "required_experience_months": null,
+          "centrality": null,
           "context": null,
           "evidence": "SQL is required.",
           "origin": "employer",
-          "source_urls": []
+          "source_urls": [],
+          "sub_skills": []
         }
       ],
       "non_skill_requirements": [],

@@ -4683,6 +4683,33 @@
         ],
         "title": "ExpectationExample"
       },
+      "ExtractedSubSkill": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "importance": {
+            "type": "string",
+            "enum": [
+              "essential",
+              "important",
+              "supporting"
+            ],
+            "title": "Importance"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "importance"
+        ],
+        "title": "ExtractedSubSkill",
+        "description": "A sub-skill as the model proposes it: elo adds the identity, canonical skill and target."
+      },
       "Generation": {
         "properties": {
           "provider": {
@@ -6902,6 +6929,14 @@
               "low"
             ],
             "title": "Learning Priority"
+          },
+          "sub_skills": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractedSubSkill"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Sub Skills"
           }
         },
         "additionalProperties": false,
@@ -7317,6 +7352,14 @@
               }
             ]
           },
+          "sub_skills": {
+            "items": {
+              "$ref": "#/components/schemas/SubSkill"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Sub Skills"
+          },
           "expectation": {
             "anyOf": [
               {
@@ -7439,6 +7482,17 @@
             ],
             "title": "Priority"
           },
+          "importance_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Points"
+          },
           "priority_evidence": {
             "anyOf": [
               {
@@ -7498,6 +7552,22 @@
               }
             ],
             "title": "Required Experience Months"
+          },
+          "centrality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "core",
+                  "supporting",
+                  "peripheral"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centrality"
           },
           "context": {
             "anyOf": [
@@ -8116,6 +8186,74 @@
         ],
         "title": "StoryRound"
       },
+      "SubSkill": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Item Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "importance": {
+            "type": "string",
+            "enum": [
+              "essential",
+              "important",
+              "supporting"
+            ],
+            "title": "Importance"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          },
+          "competence_target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompetenceTarget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item_id",
+          "name",
+          "importance"
+        ],
+        "title": "SubSkill",
+        "description": "One smaller, concrete skill that makes up a goal skill for this role; only the Career agent sets its importance."
+      },
       "SuggestCommand": {
         "properties": {
           "expected_version": {
@@ -8313,6 +8451,14 @@
               }
             ]
           },
+          "sub_skills": {
+            "items": {
+              "$ref": "#/components/schemas/SubSkill"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "title": "Sub Skills"
+          },
           "expectation": {
             "anyOf": [
               {
@@ -8427,6 +8573,17 @@
             ],
             "title": "Priority"
           },
+          "importance_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Points"
+          },
           "priority_evidence": {
             "anyOf": [
               {
@@ -8486,6 +8643,22 @@
               }
             ],
             "title": "Required Experience Months"
+          },
+          "centrality": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "core",
+                  "supporting",
+                  "peripheral"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centrality"
           },
           "context": {
             "anyOf": [

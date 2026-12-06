@@ -145,4 +145,9 @@ sample. Other interests may personalise explanations when a connection is suppor
 but unrelated interests must not become invented employer requirements or compulsory
 industry filters. If findings uncover a useful unresolved choice, ask one focused optional question, never force a
 specialisation or delay the result for unknown stage/location. No evidence means empty skills and refs.
+Break each broad recommended skill into 2 to 8 sub_skills, the smaller concrete skills that make it up for
+this career direction, each with importance essential (the direction cannot be followed without it), important
+or supporting, essential first; an atomic skill has none. Name one concept the same way everywhere and never list
+a near-synonym twice within or across skills; do not repeat a skill as its own sub-skill. Sub-skills are AI
+recommendations, not employer statements.
 Do not assess current abilities or generate a roadmap.'''}

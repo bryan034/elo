@@ -1,0 +1,159 @@
+"""Background sub-skill pass: asks the model for sub-skills of goal skills that have none and writes them into the goal."""
+import asyncio
+import logging
+from uuid import uuid4
+from pymongo.errors import PyMongoError
+from starlette.concurrency import run_in_threadpool as thread
+from app.ai.adapter import Operation
+from app.ai.contracts import AIInput
+from app.ai.errors import AIError
+from app.ai.recovery import validation_feedback
+from app.ai.routing import chat_models
+from app.domain.sub_skill_fill import (attempt_key, model_context, pending, proposals_by_attempt, retry_at, target_refs,
+                                       validator, with_sub_skills)
+from app.repositories.goals import now
+from app.repositories.sub_skill_fills import SubSkillFillStore
+from app.workflows.boundaries import UnexpectedFailure, contained
+
+log = logging.getLogger('uvicorn.error.sub_skill_fill')
+STAGE = 'sub_skill_fill'
+MAX_PASSES = 3
+MODEL_REPAIRS = 1
+COMMIT_ATTEMPTS = 3
+
+
+class SubSkillFiller:
+    def __init__(self, app, database):
+        self.app, self.store = app, SubSkillFillStore(database)
+        self.tasks, self.rerun, self.loop, self.stopping = {}, set(), asyncio.get_running_loop(), False
+
+    @property
+    def available(self):
+        return getattr(getattr(self.app.state.ai, 'settings', None), 'enabled', True)
+
+    def notify_threadsafe(self, owner):
+        if not self.stopping:
+            self.loop.call_soon_threadsafe(self.launch, owner)
+
+    def ensure(self, owner, goal):
+        if goal and any(not skill.sub_skills for skill in goal.skills):
+            self.launch(owner)
+
+    def launch(self, owner):
+        if self.stopping or not self.available:
+            return
+        if owner in self.tasks:
+            self.rerun.add(owner)
+            return
+        task = asyncio.create_task(self.run(owner))
+        self.tasks[owner] = task
+
+        def finished(done):
+            self.tasks.pop(owner, None)
+            if not done.cancelled() and done.exception():
+                log.warning('sub_skill_fill_stopped error=%s', type(done.exception()).__name__)
+
+        task.add_done_callback(finished)
+
+    async def close(self):
+        self.stopping = True
+        tasks = list(self.tasks.values())
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def run(self, owner):
+        token, goal_id = uuid4().hex, None
+        try:
+            for _ in range(MAX_PASSES):
+                self.rerun.discard(owner)
+                goal_id = await self.pass_over(owner, token, goal_id)
+                if goal_id is None or owner not in self.rerun:
+                    break
+        except (PyMongoError, UnexpectedFailure) as error:
+            log.warning('sub_skill_fill_unavailable error=%s', type(error.__cause__ or error).__name__)
+        finally:
+            if goal_id:
+                await asyncio.shield(self.release(goal_id, token))
+
+    async def release(self, goal_id, token):
+        try:
+            await thread(self.store.release, goal_id, token)
+        except PyMongoError:
+            log.warning('sub_skill_fill_release_failed')
+
+    async def pass_over(self, owner, token, leased):
+        """One pass over the owner's goal; returns the goal id whose lease is held, or None when there is nothing to continue."""
+        goal = await thread(self.app.state.goal_store.stored, owner)
+        if goal is None:
+            return None
+        attempts = await thread(self.store.attempts, goal.id)
+        targets = pending(goal, attempts, now())
+        if not targets:
+            return leased
+        if leased != goal.id and not await thread(self.store.claim, goal.id, owner, token):
+            return None
+        keys = {attempt_key(skill) for skill in goal.skills}
+        try:
+            output = await contained(self.generate(owner, goal, targets), (AIError, ValueError, TimeoutError))
+        except (AIError, ValueError, TimeoutError, UnexpectedFailure) as error:
+            await self.record_failure(goal, token, targets, attempts, keys, error)
+            return goal.id
+        proposals = proposals_by_attempt(goal, targets, output)
+        if await self.commit(owner, goal.id, proposals):
+            done = {key: {'state': 'done', 'failures': 0, 'retry_at': None} for key in proposals}
+            await thread(self.store.record, goal.id, token, done, keys)
+        return goal.id
+
+    async def generate(self, owner, goal, targets):
+        revision = f'{goal.id}:{goal.version}'
+        validate = validator(target_refs(goal, targets))
+        context = model_context(goal, targets)
+
+        async def current():
+            latest = await thread(self.app.state.goal_store.stored, owner)
+            if latest is None or latest.id != goal.id or latest.version != goal.version:
+                raise AIError('stale_input', True)
+            return revision
+
+        feedback = None
+        for repair in range(MODEL_REPAIRS + 1):
+            scope = validation_feedback.set(feedback)
+            try:
+                result = await chat_models(self.app.state).generate(
+                    AIInput(stage=STAGE, context=context), Operation(owner, revision, STAGE), current_revision=current)
+                validate(result.data)
+                return result.data
+            except AIError as error:
+                if error.code != 'invalid_output' or repair == MODEL_REPAIRS:
+                    raise
+                feedback = {'reason': error.reason or 'response_envelope', 'fields': list(error.fields), 'violations': list(error.violations)}
+            finally:
+                validation_feedback.reset(scope)
+
+    async def commit(self, owner, goal_id, proposals):
+        """Write the proposals onto the latest goal; false when the goal vanished or kept changing so the skills stay eligible."""
+        store = self.app.state.goal_store
+        for _ in range(COMMIT_ATTEMPTS):
+            read = await thread(store.skills_for_update, owner)
+            if read is None or read[0].id != goal_id:
+                return False
+            goal, stored = read
+            revised = with_sub_skills(goal, proposals, now())
+            if revised is None or await thread(store.commit_skills, owner, goal, stored, revised):
+                return True
+        return False
+
+    async def record_failure(self, goal, token, targets, attempts, keys, error):
+        code = getattr(error, 'code', type(error).__name__)
+        log.warning('sub_skill_fill_failed error_code=%s', code)
+        if code in ('not_configured', 'stale_input', 'cancelled'):
+            return
+        stamp = now()
+        failed = {}
+        for skill in targets:
+            key = attempt_key(skill)
+            failures = attempts.get(key, {}).get('failures', 0) + 1
+            failed[key] = {'state': 'failed', 'failures': failures, 'retry_at': retry_at(failures, stamp)}
+        await thread(self.store.record, goal.id, token, failed, keys)

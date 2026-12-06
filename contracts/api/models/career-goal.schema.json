@@ -719,6 +719,77 @@
       "title": "SkillExpectation",
       "type": "object"
     },
+    "SubSkill": {
+      "additionalProperties": false,
+      "description": "One smaller, concrete skill that makes up a goal skill for this role; only the Career agent sets its importance.",
+      "properties": {
+        "item_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Item Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 160,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "canonical_skill_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canonical Skill Id"
+        },
+        "importance": {
+          "enum": [
+            "essential",
+            "important",
+            "supporting"
+          ],
+          "title": "Importance",
+          "type": "string"
+        },
+        "weight": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Weight"
+        },
+        "competence_target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompetenceTarget"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "item_id",
+        "name",
+        "importance"
+      ],
+      "title": "SubSkill",
+      "type": "object"
+    },
     "TargetExample": {
       "additionalProperties": false,
       "description": "Something candidates or public sources reported about the skill, with the source that reported it.",
@@ -767,6 +838,14 @@
             }
           ],
           "default": null
+        },
+        "sub_skills": {
+          "items": {
+            "$ref": "#/$defs/SubSkill"
+          },
+          "maxItems": 8,
+          "title": "Sub Skills",
+          "type": "array"
         },
         "expectation": {
           "anyOf": [
@@ -887,6 +966,18 @@
           "title": "Priority",
           "type": "string"
         },
+        "importance_points": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Importance Points"
+        },
         "priority_evidence": {
           "anyOf": [
             {
@@ -950,6 +1041,23 @@
           ],
           "default": null,
           "title": "Required Experience Months"
+        },
+        "centrality": {
+          "anyOf": [
+            {
+              "enum": [
+                "core",
+                "supporting",
+                "peripheral"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Centrality"
         },
         "context": {
           "anyOf": [

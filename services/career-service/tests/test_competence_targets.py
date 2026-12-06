@@ -1,94 +1,150 @@
-"""Role targets on the shared 1-10 scale: elo weighs every level; the research model only sorts skills into tiers."""
+"""Role targets on the shared understanding scale."""
 from datetime import timedelta
 from types import SimpleNamespace as NS
+
 import pytest
-from app.domain.competence import target_for, calibrated_goal
+
+from app.domain.competence import calibrated_goal, target_for
 from app.repositories.goals import now
 from app.schemas.jd import JDExtraction, ReviewSkill
 
 
-def skill(name='Python', **values):
+def skill(name='Tessera mapping', **values):
     return ReviewSkill(**{'name': name, 'category': 'Technical', 'priority': 'required', 'origin': 'employer', **values})
 
 
-def goal(role='Analyst', seniority=None, employment='unknown', skills=(), company=None, field=None):
+def goal(role='Facet Analyst', seniority=None, employment='unknown', skills=(), company=None, field=None):
     return JDExtraction(role=role, field=field, company=company, seniority_level=seniority, employment_type=employment, skills=list(skills))
 
 
-@pytest.mark.parametrize('role,seniority,employment,base', [
-    ('Analyst', None, 'unknown', 5), ('Analyst', None, 'internship', 5), ('Analyst', 'Senior', 'full_time', 7),
-    ('Senior Data Engineer', None, 'full_time', 7), ('Graduate Analyst', None, 'full_time', 5), ('Analyst', 'Mid-level', 'full_time', 6),
-    ('Lead Engineer', None, 'unknown', 7), ('Principal Engineer', None, 'unknown', 7), ('Software Engineering Intern', None, 'unknown', 5)])
-def test_the_role_band_sets_the_baseline(role, seniority, employment, base):
-    target = target_for(skill('Excel', priority='unspecified', evidence='Excel'), None, goal(role, seniority, employment))
-    assert (target.level, target.basis) == (base + 1, 'inferred') and 'weighed it from the role' in target.explanation
+@pytest.mark.parametrize('role,seniority,employment,levels', [
+    ('Facet Analyst', None, 'unknown', (7, 5, 4)),
+    ('Facet Analyst', None, 'internship', (7, 5, 4)),
+    ('Facet Analyst Intern', None, 'unknown', (7, 5, 4)),
+    ('Graduate Facet Analyst', None, 'full_time', (7, 5, 4)),
+    ('Facet Analyst', 'Mid-level', 'full_time', (8, 6, 5)),
+    ('Facet Analyst', 'Senior', 'full_time', (9, 7, 6)),
+    ('Senior Facet Analyst', None, 'full_time', (9, 7, 6)),
+    ('Lead Facet Analyst', None, 'unknown', (9, 7, 6)),
+    ('Staff Facet Analyst', None, 'unknown', (9, 7, 6)),
+    ('Principal Facet Analyst', None, 'unknown', (9, 7, 6)),
+    ('Facet Director', None, 'unknown', (9, 7, 6)),
+])
+def test_targets_spread_across_centrality_tiers_at_every_role_band(role, seniority, employment, levels):
+    skills = [
+        skill(centrality='core'),
+        skill('Facet indexing', centrality='supporting'),
+        skill('Layer checking', priority='preferred', centrality='peripheral'),
+    ]
+    calibrated = calibrated_goal(goal(role, seniority, employment, skills))
+    assert tuple(s.competence_target.level for s in calibrated.skills) == levels
+    assert all(s.competence_target.basis == 'inferred' for s in calibrated.skills)
+    assert all('weighed it from the role' in s.competence_target.explanation for s in calibrated.skills)
 
 
-def test_priority_and_experience_move_the_score():
-    role = goal('Machine Learning Engineer', 'Graduate')
-    assert [target_for(skill('SQL', priority=p), None, role).level for p in ('required', 'preferred', 'unspecified', 'conflicting')] == [8, 7, 6, 6]
-    assert [target_for(skill('SQL', priority='unspecified', required_experience_months=m), None, role).level
-            for m in (0, 11, 12, 36, 37)] == [7, 7, 8, 8, 9]
+def test_priority_adds_no_depth_to_a_supporting_skill():
+    priorities = ('required', 'preferred', 'unspecified', 'suggested', 'conflicting')
+    assert [target_for(skill(priority=p, centrality='supporting'), goal=goal()).level for p in priorities] == [5] * len(priorities)
 
 
-def rated(tier, name='SQL'):
-    return report(tier, name=name, cited=())
+def test_experience_weights_keep_their_month_boundaries():
+    assert [target_for(skill(required_experience_months=m), goal=goal()).level
+            for m in (0, 11, 12, 36, 37)] == [6, 6, 7, 7, 8]
 
 
-@pytest.mark.parametrize('tier,level', [('core', 8), ('supporting', 6), ('peripheral', 5)])
-def test_centrality_counts_only_when_priority_does_not_flag_the_skill(tier, level):
-    role = goal('Data Analyst', 'Graduate')
-    guidance = skill('SQL', priority='suggested', origin='generated_guidance')
-    assert target_for(guidance, rated(tier), role).level == level
-    assert target_for(skill('SQL', priority='unspecified'), rated(tier), role).level == level
-    assert target_for(skill('SQL'), rated(tier), role).level == 8
-    assert target_for(skill('SQL', priority='preferred'), rated(tier), role).level == 7
+def test_unrated_skills_without_centrality_count_as_supporting():
+    target = target_for(skill(priority='suggested', origin='generated_guidance'), goal=goal())
+    assert target.level == 5 and 'a supporting skill' in target.explanation
 
 
-def test_unrated_skills_count_as_supporting():
-    target = target_for(skill('SQL', priority='suggested', origin='generated_guidance'), None, goal('Data Analyst', 'Graduate'))
-    assert target.level == 6 and 'a supporting skill' in target.explanation
+def test_a_fresh_rating_overrides_the_skill_centrality():
+    listed = skill(priority='preferred', centrality='peripheral')
+    assert target_for(listed, goal=goal()).level == 4
+    assert target_for(listed, report('core'), goal()).level == 7
+    assert target_for(listed, report('core', status='partial'), goal()).level == 7
+    assert target_for(listed, report('core', expired=True), goal()).level == 4
 
 
-def test_targets_spread_instead_of_clustering():
-    research = report(findings=[finding(1, 'Interns write SQL and Python daily.', ['a'])])
-    research.intelligence.skill_levels = [NS(skill=n, tier=t, rationale='Judged from the role.', finding_ids=[])
-                                          for n, t in (('SQL', 'core'), ('Python', 'supporting'), ('Tableau', 'peripheral'))]
-    role = goal('Data Analyst Intern', employment='internship')
-    levels = [target_for(skill(n, priority='suggested', origin='generated_guidance'), research, role).level for n in ('SQL', 'Python', 'Tableau')]
-    assert levels == [9, 7, 5]
-
-
-@pytest.mark.parametrize('role,seniority,required,preferred', [
-    ('Analyst', 'Graduate', 8, 7), ('Analyst', 'Mid-level', 8, 7), ('Senior Analyst', None, 9, 8), ('Lead Analyst', None, 9, 8)])
-def test_priority_weighs_less_above_entry_level(role, seniority, required, preferred):
-    role_goal = goal(role, seniority, 'full_time')
-    assert [target_for(skill('SQL', priority=p), None, role_goal).level for p in ('required', 'preferred')] == [required, preferred]
+@pytest.mark.parametrize('research', [False, True])
+def test_required_lifts_peripheral_to_supporting(research):
+    listed = skill(centrality='core' if research else 'peripheral')
+    rating = report('peripheral') if research else None
+    target = target_for(listed, rating, goal())
+    assert target.level == 5
+    assert 'treated as a supporting skill because the employer requires it' in target.explanation
+    judged = listed.model_copy(update={'priority_origin': 'generated_guidance'})
+    assert target_for(judged, rating, goal()).level == 4
 
 
 def test_weights_add_up_and_clamp_at_the_top_of_the_scale():
-    senior = goal('Senior Data Engineer', employment='full_time')
-    assert target_for(skill('SQL', required_experience_months=24), None, senior).level == 10
-    assert target_for(skill('SQL', required_experience_months=60), report(name='Java'), senior).level == 10
-    assert target_for(skill('SQL', priority='unspecified'), rated('peripheral'), senior).level == 7
+    senior = goal('Senior Facet Analyst', employment='full_time')
+    assert target_for(skill(centrality='core', required_experience_months=24), goal=senior).level == 10
+    assert target_for(skill(centrality='core', required_experience_months=60), report(name='Layer checking'), senior).level == 10
+    assert target_for(skill(priority='unspecified'), report('peripheral'), senior).level == 6
 
 
-@pytest.mark.parametrize('text,proficiency,level,basis', [
-    ('Expert Python knowledge', None, 9, 'job_description'), ('Advanced Python', None, 8, 'inferred'),
-    ('Python', 'intermediate', 8, 'inferred'), ('Basic Python', None, 3, 'job_description'), ('Python', 'beginner', 3, 'job_description')])
-def test_stated_employer_wording_is_a_floor_or_basic_ceiling(text, proficiency, level, basis):
-    target = target_for(skill(evidence=text, required_proficiency=proficiency), None, goal('Analyst', employment='internship'))
+@pytest.mark.parametrize('wording,level,basis', [
+    ('Expert Tessera mapping', 9, 'job_description'),
+    ('Authoritative Tessera mapping', 9, 'job_description'),
+    ('Advanced Tessera mapping', 7, 'job_description'),
+    ('In-depth Tessera mapping', 7, 'job_description'),
+    ('Proficient in Tessera mapping', 5, 'job_description'),
+    ('Working knowledge of Tessera mapping', 5, 'job_description'),
+    ('Basic Tessera mapping', 3, 'job_description'),
+    ('Foundational Tessera mapping', 3, 'job_description'),
+    ('Basic technical proficiency in Tessera mapping', 3, 'job_description'),
+    ('Basic through advanced Tessera mapping', 4, 'inferred'),
+    ('Exposure through mastery of Tessera mapping', 4, 'inferred'),
+])
+def test_stated_employer_wording_is_a_floor_or_basic_ceiling(wording, level, basis):
+    target = target_for(skill(evidence=wording, priority='preferred', centrality='peripheral'), goal=goal())
     assert (target.level, target.basis) == (level, basis)
-    assert target_for(skill(evidence='Basic Python'), None, goal('Analyst', 'Senior')).level == 3
 
 
-def test_only_employer_skills_state_a_bound():
-    target = target_for(skill(evidence='Expert Python', origin='user_declaration'), None, goal())
-    assert (target.level, target.basis) == (8, 'inferred')
+@pytest.mark.parametrize('proficiency,wording,level', [
+    ('beginner', 'Expert Tessera mapping', 3),
+    ('intermediate', 'Advanced Tessera mapping', 5),
+    ('advanced', 'Basic Tessera mapping', 7),
+    ('expert', 'Basic Tessera mapping', 9),
+])
+def test_structured_proficiency_alone_sets_the_bound(proficiency, wording, level):
+    target = target_for(skill(evidence=wording, required_proficiency=proficiency, priority='preferred',
+                              centrality='peripheral'), goal=goal())
+    assert (target.level, target.basis) == (level, 'job_description')
 
 
-def report(tier=None, *, name='Python', cited=('f1',), expired=False, status='completed', findings=None):
-    findings = findings or [NS(finding_id='f1', source_ids=['source1'], value='Teams use Python daily.')]
+def test_a_floor_already_met_keeps_the_weighted_basis():
+    target = target_for(skill(evidence='Proficiency in Tessera mapping'), goal=goal())
+    assert (target.level, target.basis) == (5, 'inferred')
+
+
+@pytest.mark.parametrize('evidence,context,name,level,basis', [
+    ('Proficient in Facet indexing and basic proficiency in Tessera mapping', None, 'Tessera mapping', 3, 'job_description'),
+    ('Expert Facet indexing, advanced Layer checking or Tessera mapping', None, 'Tessera mapping', 7, 'job_description'),
+    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Layer checking', 3, 'job_description'),
+    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Tessera mapping', 3, 'job_description'),
+    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Facet indexing', 3, 'job_description'),
+    ('Expert Facet indexing.', 'Tessera mapping', 'Tessera mapping', 5, 'inferred'),
+    ('Expert Facet indexing; Tessera mapping', None, 'Tessera mapping', 5, 'inferred'),
+    ('Expert Facet indexing\nTessera mapping', None, 'Tessera mapping', 5, 'inferred'),
+    ('Facet indexing', 'Expert Facet indexing but basic Tessera mapping', 'Tessera mapping', 3, 'job_description'),
+    ('Tessera mapping while advanced Facet indexing', None, 'Tessera mapping', 5, 'inferred'),
+    ('Basic exposure to the tools', None, 'Tessera mapping', 3, 'job_description'),
+    ('Basic exposure in the lab and advanced use in the workshop', None, 'Tessera mapping', 5, 'inferred'),
+])
+def test_wording_bounds_are_scoped_to_the_skill_clause(evidence, context, name, level, basis):
+    target = target_for(skill(name, evidence=evidence, context=context), goal=goal())
+    assert (target.level, target.basis) == (level, basis)
+
+
+@pytest.mark.parametrize('origin', ['user_declaration', 'generated_guidance', 'market_research'])
+def test_only_employer_skills_state_a_bound(origin):
+    target = target_for(skill(evidence='Expert Tessera mapping', required_proficiency='expert', origin=origin), goal=goal())
+    assert (target.level, target.basis) == (5, 'inferred')
+
+
+def report(tier=None, *, name='Tessera mapping', cited=('f1',), expired=False, status='completed', findings=None):
+    findings = findings or [NS(finding_id='f1', source_ids=['source1'], value='Teams use Tessera mapping daily.')]
     categories = {}
     for category, finding in findings if isinstance(findings[0], tuple) else [('internship_insights', f) for f in findings]:
         categories.setdefault(category, NS(findings=[])).findings.append(finding)
@@ -104,52 +160,65 @@ def finding(index, value, sources):
 
 
 def test_any_research_mention_adds_one_level_and_cites_its_sources():
-    wide = report(findings=[finding(1, 'Python is used across teams.', ['a', 'b']), finding(2, 'Most staff write python.', ['c'])])
+    wide = report(findings=[finding(1, 'Tessera mapping is used across teams.', ['a', 'b']), finding(2, 'Most staff write tessera mapping.', ['c'])])
     target = target_for(skill(), wide, goal())
-    assert (target.level, target.basis) == (9, 'research') and len(target.source_urls) == 3
-    probed = report(findings=[('interview_intelligence', finding(1, 'Interviewers ask Python questions.', ['a']))])
-    assert target_for(skill(), probed, goal()).level == 9
-    assert target_for(skill('Java'), probed, goal()).level == 8
+    assert (target.level, target.basis) == (6, 'research') and len(target.source_urls) == 3
+    probed = report(findings=[('interview_intelligence', finding(1, 'Interviewers ask Tessera mapping questions.', ['a']))])
+    assert target_for(skill(), probed, goal()).level == 6
+    assert target_for(skill('Facet indexing'), probed, goal()).level == 5
 
 
 def test_research_signals_match_the_skill_name_as_a_phrase_but_not_lookalike_words():
-    named = report(findings=[('interview_intelligence', finding(1, 'Interviews test quantitative problem solving live.', ['a']))])
-    assert target_for(skill('Quantitative problem solving'), named, goal()).level == 9
-    symbol = report(findings=[('interview_intelligence', finding(1, 'Expect C++ questions.', ['a']))])
-    assert target_for(skill('C++'), symbol, goal()).level == 9
-    assert target_for(skill('C'), symbol, goal()).level == 8
-    lookalike = report(findings=[('interview_intelligence', finding(1, 'Excellent communication is assessed.', ['a']))])
-    assert target_for(skill('Excel'), lookalike, goal()).level == 8
-    reworded = report(findings=[('interview_intelligence', finding(1, 'Candidates solve quantitative problems live.', ['a']))])
-    assert target_for(skill('Quantitative problem solving'), reworded, goal()).level == 8
+    named = report(findings=[('interview_intelligence', finding(1, 'Interviews test tessera mapping live.', ['a']))])
+    assert target_for(skill('Tessera mapping'), named, goal()).level == 6
+    symbol = report(findings=[('interview_intelligence', finding(1, 'Expect Flake++ questions.', ['a']))])
+    assert target_for(skill('Flake++'), symbol, goal()).level == 6
+    assert target_for(skill('Flake'), symbol, goal()).level == 5
+    lookalike = report(findings=[('interview_intelligence', finding(1, 'Facet indexing is assessed.', ['a']))])
+    assert target_for(skill('Facet index'), lookalike, goal()).level == 5
+    reworded = report(findings=[('interview_intelligence', finding(1, 'Candidates map tesserae live.', ['a']))])
+    assert target_for(skill('Tessera mapping'), reworded, goal()).level == 5
 
 
-def test_a_research_rating_gives_its_reason_but_elo_weighs_the_level():
+def test_a_research_rating_counts_once_and_keeps_its_sources_and_rationale():
     target = target_for(skill(), report('peripheral'), goal())
-    assert (target.level, target.basis) == (9, 'research') and target.source_urls == ['https://example.test/source1']
+    assert (target.level, target.basis) == (5, 'research') and target.source_urls == ['https://example.test/source1']
     assert target.rating_reason == 'Interviews test scripting.'
-    assert target.explanation.startswith('Interviews test scripting. Pip weighed it from the role: required by the employer')
+    assert target.explanation.startswith('Interviews test scripting. Pip weighed it from the role: treated as a supporting skill')
     uncited = target_for(skill(), report('core', cited=()), goal())
-    assert (uncited.level, uncited.basis) == (9, 'inferred') and uncited.rating_reason == 'Interviews test scripting.'
+    assert (uncited.level, uncited.basis) == (7, 'inferred') and uncited.rating_reason == 'Interviews test scripting.'
 
 
-def test_a_level_the_employer_states_still_bounds_the_weighed_level():
-    assert target_for(skill(evidence='Expert Python'), report('core'), goal()).level == 9
-    capped = target_for(skill(evidence='Basic Python'), report('core'), goal())
-    assert (capped.level, capped.basis) == (3, 'job_description')
+def test_an_employer_floor_binds_even_for_core_skills():
+    target = target_for(skill(evidence='Expert Tessera mapping'), report('core'), goal())
+    assert (target.level, target.basis) == (9, 'job_description')
+
+
+@pytest.mark.parametrize('rating,basis', [(None, 'inferred'), ('core', 'research')])
+def test_core_skills_skip_the_basic_ceiling_and_explain_why(rating, basis):
+    listed = skill(centrality='supporting' if rating else 'core', required_proficiency='beginner')
+    target = target_for(listed, report(rating) if rating else None, goal())
+    assert (target.level, target.basis) == (7, basis)
+    assert 'asks for basic understanding to apply' in target.explanation
+    assert 'main duties rely on this skill, so the target aims higher' in target.explanation
+
+
+def test_a_fresh_supporting_rating_restores_the_basic_ceiling_for_a_listed_core_skill():
+    target = target_for(skill(centrality='core', evidence='Basic Tessera mapping'), report('supporting'), goal())
+    assert (target.level, target.basis) == (3, 'job_description')
 
 
 def test_the_estimate_names_the_employment_type_inferred_by_research():
-    research = report('core', name='Java')
+    research = report('core', name='Facet indexing')
     research.intelligence.employment_type = 'internship'
     target = target_for(skill(), research, goal())
-    assert target.level == 9 and 'internship' in target.explanation and not any(ch.isdigit() for ch in target.explanation)
+    assert target.level == 6 and 'internship' in target.explanation and not any(ch.isdigit() for ch in target.explanation)
 
 
 def test_long_stored_rationale_keeps_the_employer_bound_first():
-    research = report('core')
+    research = report('supporting')
     research.intelligence.skill_levels[0].rationale = 'Candidate interview feedback. ' * 25
-    target = target_for(skill(evidence='Basic Python'), research, goal(employment='internship'))
+    target = target_for(skill(evidence='Basic Tessera mapping'), research, goal(employment='internship'))
     assert (target.level, target.basis) == (3, 'job_description')
     assert target.explanation.startswith('The job description asks only for basic understanding (3).')
     assert target.rating_reason.startswith('The job description asks only for basic understanding (3).')
@@ -157,50 +226,50 @@ def test_long_stored_rationale_keeps_the_employer_bound_first():
 
 
 def test_a_research_rating_explains_the_employer_demand_examples_and_reason():
-    research = report('core', findings=[('interview_intelligence', finding(1, 'Interviewers asked candidates to debug a Python script.', ['a', 'b']))])
+    research = report('core', findings=[('interview_intelligence', finding(1, 'Interviewers asked candidates to debug a Tessera mapping script.', ['a', 'b']))])
     rating = research.intelligence.skill_levels[0]
-    rating.employer_demand = 'Write and maintain Python services independently.'
-    rating.reported_examples = [NS(text='Candidates were asked to debug a Python script live.', finding_id='f1'),
+    rating.employer_demand = 'Write and maintain Tessera mapping services independently.'
+    rating.reported_examples = [NS(text='Candidates were asked to debug a Tessera mapping script live.', finding_id='f1'),
                                 NS(text='Not in this report.', finding_id='missing')]
     target = target_for(skill(), research, goal())
-    assert target.employer_demand == 'Write and maintain Python services independently.'
-    assert [(e.text, e.source_url) for e in target.reported_examples] == [('Candidates were asked to debug a Python script live.', 'https://example.test/a')]
+    assert target.employer_demand == 'Write and maintain Tessera mapping services independently.'
+    assert [(e.text, e.source_url) for e in target.reported_examples] == [('Candidates were asked to debug a Tessera mapping script live.', 'https://example.test/a')]
     assert target.rating_reason == 'Interviews test scripting.' and target.explanation.startswith('Interviews test scripting.')
     old = report('core'); target = target_for(skill(), old, goal())
     assert (target.employer_demand, target.reported_examples, target.rating_reason) == (None, [], 'Interviews test scripting.')
 
 
-@pytest.mark.parametrize('research,level', [(report('core', expired=True), 8), (report('core', status='failed'), 8),
-                                            (report('core', name='JavaScript'), 9), (None, 8)])
+@pytest.mark.parametrize('research,level', [(report('core', expired=True), 5), (report('core', status='failed'), 5),
+                                            (report('core', name='Facet indexing'), 6), (None, 5)])
 def test_without_a_fresh_rating_the_weights_still_set_the_target(research, level):
     assert target_for(skill(), research, goal()).level == level
 
 
 def test_ratings_saved_before_tiers_drop_their_model_level():
     from app.schemas.opportunity import SkillLevelRating
-    legacy = SkillLevelRating.model_validate({'skill': 'SQL', 'level': 9, 'rationale': 'Rated before tiers.'})
+    legacy = SkillLevelRating.model_validate({'skill': 'Layer checking', 'level': 9, 'rationale': 'Rated before tiers.'})
     assert legacy.tier == 'supporting' and 'level' not in legacy.model_dump()
 
 
 def test_current_goal_enrichment_keeps_saved_goal_and_source_provenance_intact():
-    saved = goal(skills=[skill(evidence='Python')])
+    saved = goal(skills=[skill(evidence='Tessera mapping')])
     current = calibrated_goal(saved, report('core'))
-    assert current.skills[0].competence_target.level == 9
+    assert current.skills[0].competence_target.level == 7
     assert saved.skills[0].competence_target is None
     assert current.skills[0].evidence == saved.skills[0].evidence
 
 
 def test_saving_recomputes_targets_only_for_changed_inputs():
     from app.domain.review import prepare
-    before = prepare(goal(skills=[skill(item_id='a'), skill('SQL', item_id='b')]), extracted=False, map_skills=False)
+    before = prepare(goal(skills=[skill(item_id='a', centrality='peripheral'), skill('Layer checking', item_id='b')]), extracted=False, map_skills=False)
     edited = before.model_copy(update={'skills': [before.skills[0].model_copy(update={'priority': 'unspecified'}), before.skills[1]]})
     after = prepare(edited, before, map_skills=False)
-    assert [s.competence_target.level for s in before.skills] == [8, 8]
-    assert after.skills[0].competence_target.level == 6 and after.skills[1].competence_target == before.skills[1].competence_target
+    assert [s.competence_target.level for s in before.skills] == [5, 5]
+    assert after.skills[0].competence_target.level == 4 and after.skills[1].competence_target == before.skills[1].competence_target
     retitled = prepare(before.model_copy(update={'seniority_level': 'Senior'}), before, map_skills=False)
-    assert [s.competence_target.level for s in retitled.skills] == [9, 9]
-    employer = prepare(before.model_copy(update={'company': 'Jane Street'}), before, map_skills=False)
-    assert [s.competence_target.level for s in employer.skills] == [8, 8]
+    assert [s.competence_target.level for s in retitled.skills] == [7, 7]
+    employer = prepare(before.model_copy(update={'company': 'Example Facet Works'}), before, map_skills=False)
+    assert [s.competence_target.level for s in employer.skills] == [5, 5]
 
 
 def test_an_unchanged_skill_saved_without_a_target_is_rated_on_save():
@@ -208,18 +277,18 @@ def test_an_unchanged_skill_saved_without_a_target_is_rated_on_save():
     before = prepare(goal(skills=[skill(item_id='a')]), extracted=False, map_skills=False)
     unrated = before.model_copy(update={'skills': [before.skills[0].model_copy(update={'competence_target': None})]})
     after = prepare(unrated, unrated, map_skills=False)
-    assert after.skills[0].competence_target is not None and after.skills[0].competence_target.level == 8
+    assert after.skills[0].competence_target is not None and after.skills[0].competence_target.level == 5
 
 
-def test_judged_importance_survives_saving_and_weighs_like_required_with_its_own_reason():
+def test_judged_importance_survives_saving_without_lifting_peripheral():
     from app.domain.review import prepare
-    judged = skill('Statistics', origin='generated_guidance', priority_origin='generated_guidance')
-    saved = prepare(goal(skills=[skill(evidence='Python required', priority_evidence='Python required'), judged]), extracted=True, map_skills=False)
+    judged = skill('Facet indexing', origin='generated_guidance', priority_origin='generated_guidance', centrality='peripheral')
+    saved = prepare(goal(skills=[skill(evidence='Tessera mapping required', priority_evidence='Tessera mapping required', centrality='peripheral'), judged]), extracted=True, map_skills=False)
     stated, inferred = saved.skills
     assert (stated.priority_origin, inferred.priority_origin, inferred.priority) == ('employer', 'generated_guidance', 'required')
-    assert stated.competence_target.level == inferred.competence_target.level == 8
-    assert 'judged important for the role' in inferred.competence_target.explanation
-    assert 'required by the employer' not in inferred.competence_target.explanation
+    assert (stated.competence_target.level, inferred.competence_target.level) == (5, 4)
+    assert 'treated as a supporting skill' in stated.competence_target.explanation
+    assert 'treated as a supporting skill' not in inferred.competence_target.explanation
     resaved = prepare(saved, saved, map_skills=False)
     assert (resaved.skills[1].priority, resaved.skills[1].priority_origin) == ('required', 'generated_guidance')
 
@@ -227,7 +296,7 @@ def test_judged_importance_survives_saving_and_weighs_like_required_with_its_own
 def test_saved_guidance_cannot_be_raised_to_required_without_judged_provenance():
     from app.domain.review import prepare
     from app.repositories.goals import GoalError
-    before = prepare(goal(skills=[skill('Statistics', origin='generated_guidance', priority='suggested', item_id='a')]), extracted=False, map_skills=False)
+    before = prepare(goal(skills=[skill('Facet indexing', origin='generated_guidance', priority='suggested', item_id='a')]), extracted=False, map_skills=False)
     raised = before.model_copy(update={'skills': [before.skills[0].model_copy(update={'priority': 'required'})]})
     with pytest.raises(GoalError, match='Guidance must be suggested'):
         prepare(raised, before, map_skills=False)
@@ -235,9 +304,10 @@ def test_saved_guidance_cannot_be_raised_to_required_without_judged_provenance()
 
 def test_confirming_judged_importance_recomputes_the_target_explanation():
     from app.domain.review import prepare
-    judged = skill('SQL', evidence='Uses SQL.', priority_origin='generated_guidance')
+    judged = skill('Layer checking', evidence='Uses Layer checking.', priority_origin='generated_guidance', centrality='peripheral')
     saved = prepare(goal(skills=[judged]), extracted=True, map_skills=False)
-    confirmed = saved.model_copy(update={'skills': [saved.skills[0].model_copy(update={'priority_evidence': 'I require SQL'})]})
+    confirmed = saved.model_copy(update={'skills': [saved.skills[0].model_copy(update={'priority_evidence': 'I require Layer checking'})]})
     after = prepare(confirmed, saved, map_skills=False)
     assert after.skills[0].priority_origin == 'user_declaration'
-    assert 'judged important for the role' not in after.skills[0].competence_target.explanation
+    assert (saved.skills[0].competence_target.level, after.skills[0].competence_target.level) == (4, 5)
+    assert 'treated as a supporting skill' in after.skills[0].competence_target.explanation

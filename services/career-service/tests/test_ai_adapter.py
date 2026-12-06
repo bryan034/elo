@@ -476,7 +476,7 @@ def test_usage_correlates_career_retries_without_logging_operation_or_content(ca
     events = [json.loads(record.getMessage().removeprefix('model_usage ')) for record in caplog.records if record.name == 'uvicorn.error.model_usage']
     assert len(events) == 2 and events[0]['operation_id'] == events[1]['operation_id']
     assert events[0]['operation_id'].startswith('sha256:')
-    assert events[0]['prompt_version'] == 'career-ai-v25'
+    assert events[0]['prompt_version'] == 'career-ai-v27'
     assert events[0]['schema_version'].startswith('sha256:')
     assert 'synthetic-operation' not in caplog.text and 'private question' not in caplog.text and 'private provider body' not in caplog.text
 

@@ -4,6 +4,7 @@ import {PremiumDialog} from './premium-dialog';
 import {openPremium} from '@/lib/api/premium';
 const profile=vi.hoisted(()=>({account:null as null|{account_type:string},token:'session-token' as string|undefined}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>profile}));
+const billing={enabled:true,can_manage:false,account_type:'free',subscription_state:'none',week_tokens:0,week_price:{unit_amount:249,currency:'sgd'}};
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();profile.token='session-token';});
 
 it('compares Free with Premium, highlights the blocked feature and returns focus when closed',()=>{
@@ -57,7 +58,7 @@ it('opens Stripe Checkout when the user upgrades',async()=>{
 });
 
 it('shows an error and allows a retry when Stripe Checkout cannot be opened',async()=>{
- const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({url:'https://example.com/pay'}),{status:200,headers:{'content-type':'application/json'}}));
+ const fetch=vi.fn(async(url:RequestInfo|URL)=>String(url).endsWith('/billing')?new Response(JSON.stringify(billing),{status:200,headers:{'content-type':'application/json'}}):new Response(JSON.stringify({url:'https://example.com/pay'}),{status:200,headers:{'content-type':'application/json'}}));
  vi.stubGlobal('fetch',fetch);
  const assign=vi.fn();vi.stubGlobal('location',{...window.location,assign});
  render(<PremiumDialog/>);
@@ -92,4 +93,24 @@ it('highlights the quiz allowance and unlimited Premium quizzes',()=>{
  const premium=within(screen.getByRole('region',{name:'Premium'}));
  expect(free.getByText('3 quizzes a month').closest('li')).toHaveClass('hit');
  expect(premium.getByText('Unlimited Check yourself quizzes').closest('li')).toHaveClass('hit');
+});
+
+it('offers a single extra week below the plan comparison for roadmap planning and links to buying it',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(billing),{status:200,headers:{'content-type':'application/json'}})));
+ render(<PremiumDialog/>);
+ act(()=>openPremium('roadmap'));
+ const buy=await screen.findByRole('link',{name:/Buy a week/});
+ expect(buy).toHaveAttribute('href','/profile/buy-week');
+ expect(screen.getByText('Just this week')).toBeVisible();
+ expect(screen.getByText(/2\.49/)).toBeVisible();
+ fireEvent.click(buy);
+ expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('does not offer an extra week for features that are not roadmap weeks',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(billing),{status:200,headers:{'content-type':'application/json'}})));
+ render(<PremiumDialog/>);
+ act(()=>openPremium('cv'));
+ await waitFor(()=>expect(screen.getByRole('dialog')).toBeVisible());
+ expect(screen.queryByRole('link',{name:/Buy a week/})).toBeNull();
 });

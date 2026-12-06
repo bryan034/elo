@@ -30,6 +30,7 @@ it('starts with an upload-first screen without a chat alternative',async()=>{
  expect(screen.queryByRole('button',{name:'Review details and corrections'})).not.toBeInTheDocument();
  expect(screen.getByRole('heading',{name:'What happens next'})).toBeVisible();
  expect(screen.getByText(/Until you add a CV, Pip can’t generate a roadmap/)).toBeVisible();
+ expect(screen.queryByRole('heading',{name:'Your skills'})).not.toBeInTheDocument();
  expect(screen.queryByRole('textbox',{name:'Message Pip'})).not.toBeInTheDocument();
  expect(cvApi.openConversation).not.toHaveBeenCalled();
  expect(cvApi.sendMessage).not.toHaveBeenCalled();
@@ -87,12 +88,19 @@ it('shows a page-level reading screen with real progress and Pip while the only 
  vi.mocked(cvApi.list).mockResolvedValue({cvs:[reading],selection:{cv_id:null,version:0}});vi.mocked(cvApi.get).mockResolvedValue(reading);
  render(<ResumePreview/>);
  expect(await screen.findByRole('heading',{name:'resume.pdf',level:2})).toBeVisible();
- expect(screen.queryByRole('progressbar',{name:'Reading your CV'})).not.toBeInTheDocument();
  const run=screen.getByRole('region',{name:'resume.pdf'});
- expect(run.querySelector('.pip-working')).toBeInTheDocument();
- expect(within(run).getByRole('status')).toHaveTextContent('Step 2 of 4 · Identify your experience and skills');
- expect(within(run).getByText(/You can leave this page\. Pip keeps reading your CV/)).toBeVisible();
- expect(within(run).queryByRole('list')).not.toBeInTheDocument();
+ const progress=within(run).getByRole('region',{name:'Reading your CV'});
+ const checklist=within(progress).getByRole('list',{name:'Reading your CV tasks'});
+ expect(within(checklist).getAllByRole('listitem').map(item=>item.textContent)).toEqual([
+  'Read your saved file, done',
+  'Identify your experience and skills, in progress',
+  'Check facts against your CV, not started',
+  'Save your CV review, not started',
+ ]);
+ expect(within(progress).getByRole('status')).toHaveTextContent('Step 2 of 4: Identify your experience and skills');
+ expect(within(progress).getByText(/Your Skills Profile will be here/)).toBeVisible();
+ expect(progress.querySelector('.pip-working')).toBeInTheDocument();
+ expect(within(run).getByRole('button',{name:'Open review'})).toBeEnabled();
  expect(within(run).getByRole('button',{name:'Cancel upload'})).toBeEnabled();
  expect(screen.queryByText('Team dashboard')).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Experiences found so far'})).not.toBeInTheDocument();
@@ -147,15 +155,48 @@ it('shows where an unfinished review stands, read from the saved conversation, a
  const cv={...savedCv('half'),profile_reviewed_effective_version:null};
  vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:'half',version:1}});vi.mocked(cvApi.get).mockResolvedValue(cv);
  vi.mocked(cvApi.conversations).mockResolvedValue({conversations:[{id:'old',cv_id:'half',updated_at:'2026-11-01T00:00:00Z',read_only:true,message_count:9},{id:'now',cv_id:'half',updated_at:'2026-11-12T00:00:00Z',read_only:false,message_count:4}]});
- vi.mocked(cvApi.conversation).mockResolvedValue({...chat,id:'now',cv_id:'half',purpose:'skills_profile',interview:{status:'reviewing',reviewed_items:2,total_items:3,estimates:[],topics:[{id:'a',title:'First job',status:'reviewed'},{id:'b',title:'Side project',status:'deferred'},{id:'c',title:'Club role',status:'current'}]}});
+ vi.mocked(cvApi.conversation).mockResolvedValue({...chat,id:'now',cv_id:'half',purpose:'skills_profile',interview:{
+  status:'reviewing',reviewed_items:2,total_items:6,estimates:[],topics:[
+   {id:'a',title:'First job',status:'reviewed'},
+   {id:'b',title:'Side project',status:'deferred'},
+   {id:'c',title:'Internship',status:'pending'},
+   {id:'d',title:'Club role',status:'current'},
+   {id:'e',title:'Volunteer work',status:'pending'},
+   {id:'f',title:'Final project',status:'pending'},
+  ],
+ }});
  render(<ResumePreview/>);
- expect(await screen.findByRole('heading',{name:'Finish your CV review to build your profile'})).toBeVisible();
- expect(await screen.findByText('2 of 3 topics covered')).toBeVisible();
- expect(screen.getByText('1 reviewed, 1 skipped')).toBeVisible();
- expect(screen.getByText(/1 topic left\./).parentElement).toHaveTextContent('Next up: Club role');
- expect(screen.getByText('Skipped, CV used as written')).toBeVisible();
+ const review = await screen.findByRole('region',{name:'Finish your CV review to build your profile'});
+ const progress = within(review).getByRole('region',{name:'Your review'});
+ expect(await within(progress).findByText('2 of 6 topics covered')).toBeVisible();
+ expect(within(progress).getByRole('progressbar')).toHaveAttribute('aria-valuenow','2');
+ expect(within(progress).getByText('About 6 min left')).toBeVisible();
+ expect(within(progress).getByText('1 reviewed, 1 skipped')).toBeVisible();
+ expect(within(progress).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+  'Club roleNext up', 'InternshipNot started', 'Volunteer workNot started',
+ ]);
+ expect(within(review).getByRole('button',{name:'Continue review'})).toBeVisible();
+ expect(within(review).queryByRole('button',{name:'Upload new CV'})).not.toBeInTheDocument();
  expect(vi.mocked(cvApi.conversation)).toHaveBeenCalledWith('now','synthetic-token',expect.any(AbortSignal));
  expect(cvApi.openConversation).not.toHaveBeenCalled();
  expect(screen.getByRole('heading',{name:'Waiting for your review'})).toBeVisible();
  expect(screen.queryByRole('heading',{name:'Skills by category'})).not.toBeInTheDocument();
+});
+
+it('can use the CV as written before any review topics are available',async()=>{
+ const cv={...savedCv('as-written'),profile_reviewed_effective_version:null};
+ vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:cv.id,version:1}});
+ vi.mocked(cvApi.get).mockResolvedValue(cv);
+ vi.mocked(cvApi.conversations).mockResolvedValue({conversations:[]});
+ vi.mocked(cvApi.saveCvProfile).mockResolvedValue({...cv,profile_reviewed_effective_version:cv.effective_version});
+ render(<ResumePreview/>);
+ const review = await screen.findByRole('region',{name:'Finish your CV review to build your profile'});
+ expect(await within(review).findByText('Your topics appear here once you start the review.')).toBeVisible();
+ expect(within(review).queryByText(/min left/)).not.toBeInTheDocument();
+ expect(within(review).getByRole('button',{name:'Start review'})).toBeVisible();
+ fireEvent.click(within(review).getByRole('button',{name:'Use my CV as written'}));
+ expect(within(review).getByRole('button',{name:'Saving…'})).toBeDisabled();
+ expect(await screen.findByRole('region',{name:'Your CV review is complete'})).toBeVisible();
+ expect(cvApi.saveCvProfile).toHaveBeenCalledWith(cv.id,expect.objectContaining({expected_version:cv.version}),'synthetic-token',expect.any(AbortSignal));
+ expect(cvApi.openConversation).not.toHaveBeenCalled();
 });

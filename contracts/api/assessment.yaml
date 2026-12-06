@@ -1289,7 +1289,7 @@
     "/api/v1/assessments/requirements/refresh": {
       "post": {
         "summary": "Refresh Requirements",
-        "description": "Compare only the goal requirements added or edited since the saved evaluation, drop removed ones, and save the\noutcome as a new immutable result. Every other outcome and the Skills Profile judgements are kept. Allowed only while\nthe evaluation is current for the same goal target and at most eight requirements need comparing.",
+        "description": "Compare only the goal requirements added or edited since the saved evaluation, drop removed ones, and save the\noutcome as a new immutable result. Every other outcome and the Skills Profile judgements are kept. Allowed only while\nthe evaluation is current for the same goal target, at most eight requirements need comparing and none of them\nbrings sub-skills the Skills Profile was not linked against.",
         "operationId": "refresh_requirements_api_v1_assessments_requirements_refresh_post",
         "requestBody": {
           "content": {
@@ -2299,6 +2299,18 @@
             ],
             "title": "Proves Example"
           },
+          "sub_skill": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Skill"
+          },
           "tasks": {
             "items": {
               "$ref": "#/components/schemas/PlanTask"
@@ -2958,6 +2970,14 @@
             },
             "type": "array",
             "title": "Requirement Refs"
+          },
+          "sub_skill_refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sub Skill Refs",
+            "description": "Goal sub-skills this skill is the same skill as, at most one per requirement. Empty on judgements saved before sub-skills."
           }
         },
         "additionalProperties": false,
@@ -3711,6 +3731,26 @@
             },
             "type": "array",
             "title": "Profile Skills"
+          },
+          "importance_points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importance Points",
+            "description": "A job skill's share of its display group: required 3, preferred 2, otherwise 1."
+          },
+          "sub_skills": {
+            "items": {
+              "$ref": "#/components/schemas/SubSkillOutcome"
+            },
+            "type": "array",
+            "title": "Sub Skills",
+            "description": "The goal skill's sub-skills; empty when it has none. When at least one is rated, the skill level and target are their importance-weighted averages."
           }
         },
         "additionalProperties": true,
@@ -4737,6 +4777,128 @@
           "skill"
         ],
         "title": "SkillReevaluated"
+      },
+      "SubSkillEvidence": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "competence_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Competence Score"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SubSkillEvidence"
+      },
+      "SubSkillOutcome": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "title": "Item Id"
+          },
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "importance": {
+            "type": "string",
+            "enum": [
+              "essential",
+              "important",
+              "supporting"
+            ],
+            "title": "Importance"
+          },
+          "weight": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight"
+          },
+          "required_score": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Required Score"
+          },
+          "demonstrated_score": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 10.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demonstrated Score"
+          },
+          "gap_priority": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Gap Priority"
+          },
+          "profile_skills": {
+            "items": {
+              "$ref": "#/components/schemas/SubSkillEvidence"
+            },
+            "type": "array",
+            "title": "Profile Skills"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "item_id",
+          "ref",
+          "name",
+          "importance",
+          "weight",
+          "required_score",
+          "gap_priority"
+        ],
+        "title": "SubSkillOutcome",
+        "description": "One leaf sub-skill of a goal skill: its share of the skill, its target and the level its matched Skills Profile skills show."
       }
     },
     "securitySchemes": {

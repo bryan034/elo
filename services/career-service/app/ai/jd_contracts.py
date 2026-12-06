@@ -1,5 +1,7 @@
 """Small provider contracts, independent of persistence/API document metadata."""
-from app.schemas.analysis import EmploymentType, Contract, Text, Evidence, Proficiency, Count, Priority, LearningItem
+from elo_shared.skill_tree import MAX_SUB_SKILLS
+from app.domain.sub_skills import settle
+from app.schemas.analysis import EmploymentType, Contract, Text, Evidence, Proficiency, Centrality, Count, Priority, LearningItem, ExtractedSubSkill
 from typing import Literal
 from pydantic import Field
 from app.schemas.jd import ChatText, JDExtraction, ReviewSkill
@@ -16,8 +18,21 @@ class ExtractedJobDate(Contract):
         description='An exact source excerpt that contains text verbatim, including its date wording.')
 
 
+SUB_SKILLS_DESCRIPTION = (
+    "Concepts someone can explain or techniques they can demonstrate. Give each an importance of essential, "
+    "important, or supporting. Give 2 to 8 for a broad skill and none for an atomic skill. List each concept "
+    "only once across goal skills and sub-skills, including near-synonyms.")
+
+
+CENTRALITY_DESCRIPTION = (
+    "How central the skill is to the role's main duties, judged from what the work requires rather than from "
+    "where or how often the skill is listed: core if a main duty cannot be done without it, supporting if it "
+    "helps with some duties or is a general qualification, peripheral if it is occasional or incidental.")
+
+
 class ExtractedSkill(Contract):
-    learning_items: list[LearningItem] = Field(default_factory=list,max_length=12,description="Concrete things to learn, such as pytest unit tests. Keep stated items grounded in exact source evidence. Mark inferred preparation as inferred with a reason; never invent employer criteria.")
+    sub_skills: list[ExtractedSubSkill] = Field(default_factory=list,max_length=MAX_SUB_SKILLS,description=SUB_SKILLS_DESCRIPTION)
+    learning_items: list[LearningItem] = Field(default_factory=list,max_length=12,description="Concrete things to learn, such as pytest unit tests, formed from this skill's sub-skills with essential ones first. Keep stated items grounded in exact source evidence. Mark inferred preparation as inferred with a reason; never invent employer criteria.")
     name: Text
     category: Text
     priority: Priority
@@ -29,6 +44,7 @@ class ExtractedSkill(Contract):
     group_operator: Literal['all', 'any'] = 'all'
     required_proficiency: Proficiency | None = None
     required_experience_months: Count | None = None
+    centrality: Centrality = Field(default='supporting', description=CENTRALITY_DESCRIPTION)
     context: Evidence | None = None
     evidence: Evidence | None = None
 
@@ -62,6 +78,7 @@ class ExtractedJD(Contract):
 
     def to_domain(self):
         data = self.model_dump()
+        settle(data['skills'])
         data['job_dates'] = [item.model_dump() for item in self.job_dates]
         for index, condition in enumerate(data['non_skill_requirements']):
             condition['requirement_id'] = f'condition-{index + 1}'
@@ -83,8 +100,8 @@ def apply_edits(edits: SkillEdits, existing: list[ReviewSkill]):
         raise ValueError('Chat guidance can only suggest skills.')
     if any(skill.origin == 'employer' for skill in edits.add):
         raise ValueError('New chat skills cannot become employer facts.')
-    return [*(lookup[key].model_copy(deep=True) for key in edits.keep),
-            *(ReviewSkill.model_validate(skill.model_dump()) for skill in edits.add)]
+    proposed = settle([*(lookup[key].model_dump() for key in edits.keep), *(skill.model_dump() for skill in edits.add)])
+    return [ReviewSkill.model_validate(skill) for skill in proposed]
 
 
 class WorkspaceAnswer(Contract):

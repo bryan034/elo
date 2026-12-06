@@ -3,16 +3,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { formatLevel, namesSkill, skillLevelOf } from '@/features/assessment/levels';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
 import type { Comparison } from '@/features/assessment/comparison';
-import type { Evaluation, Requirement } from '@/features/roadmap/types';
-import { linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
-import { skillOutcomes, skillRatings, ratingKey, type NextStep, type SkillLevel, type SkillRatings } from '@/lib/api/assessment';
-import type { CurrentGoal, ReviewSkill } from '@/lib/api/career';
+import { goalSubSkills, linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
+import { skillOutcomes, skillRatings, ratingKey, type Evaluation, type Requirement, type NextStep, type SkillLevel, type SkillRatings } from '@/lib/api/assessment';
+import type { CurrentGoal, ReviewSkill, SubSkillImportance } from '@/lib/api/career';
 import type { Section } from '@/lib/api/workspace-summary';
 import { groupSkills } from '@/lib/skill-groups';
 import { compareStrength, evaluatedSkill, skillStatus, type Relevance, type Skill, type Status } from './skill-cards';
 
 type Shown = { level: number | null; nextStep?: NextStep | null; practicePoints?: number; assessedLevel?: number | null; own?: boolean; estimated?: boolean };
-type Entry = Shown & { skill: Skill; status: Status; target: number | null; missing?: boolean; parent?: ReviewSkill };
+type Entry = Shown & { skill: Skill; status: Status; target: number | null; missing?: boolean; parent?: ReviewSkill; subSkill?: { importance: SubSkillImportance; explanation?: string } };
+type SkillRow = { name: string; key: string; level: number | null; target: number | null; chips: Entry[] };
 export const targetGap = (level: number, target: number | null) => target == null ? null : level >= target ? 'met' : target - level <= 2 ? 'near' : 'far';
 const goalRelevant = (relevance: Relevance | null) => relevance === 'high' || relevance === 'medium';
 export const activeGoalSkills = (goalSkills: ReviewSkill[]) => goalSkills.filter(item => item.priority !== 'conflicting');
@@ -50,27 +50,63 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   const self = own.get(ratingKey(skill));
   return { level: self ?? null, own: self != null };
  };
- const entries = skills.map((skill): Entry => {
-  const status = skillStatus(skill, assessment);
-  const parent = parentOf(skill), goalTarget = parent && parent.priority !== 'conflicting' ? parent.competence_target?.level ?? null : null;
-  return { ...shown(skill, status), skill, status, target: (goalRelevant(status.relevance) ? status.need ?? null : null) ?? goalTarget, parent };
- });
  const placeholder = (key: string, name: string, label: string, canonicalId: string | null = null): Skill => ({ key, name, canonicalId, label, established: false, sources: [], details: [] });
  const active = activeGoalSkills(goalSkills);
- const missing = missingGoalSkills(active, outcomeOf, skills)
+ const layers = new Map(active.flatMap(item => {
+  const children = goalSubSkills(item, outcomeOf(item));
+  return children.length > 0 ? [[item, children] satisfies [ReviewSkill, typeof children]] : [];
+ }));
+ const subSkills = [...layers.values()].flat();
+ const subSkillIdentities = subSkills.flatMap(item => [
+  { name: item.name, canonical_skill_id: item.canonicalId }, ...item.evidence,
+ ]);
+ const legacy = active.filter(item => !layers.has(item));
+ const entries = skills.flatMap((skill): Entry[] => {
+  if (namesSkill(subSkillIdentities, skill)) return [];
+  const parent = parentOf(skill);
+  if (parent && layers.has(parent)) return [];
+  const status = skillStatus(skill, assessment);
+  const goalTarget = parent && parent.priority !== 'conflicting' ? parent.competence_target?.level ?? null : null;
+  const target = (goalRelevant(status.relevance) ? status.need ?? null : null) ?? goalTarget;
+  return [{ ...shown(skill, status), skill, status, target, parent }];
+ });
+ const missing = missingGoalSkills(legacy, outcomeOf, skills)
   .map((item): Entry => ({ ...live(reported({ name: item.name, canonicalId: item.canonical_skill_id })), skill: placeholder(`goal:${item.canonical_skill_id ?? item.name}`, item.name, 'Expected by your goal', item.canonical_skill_id ?? null),
    status: { relevance: null, state: 'not_recorded' }, target: item.competence_target?.level ?? null, missing: true, parent: item }));
- const parts = active.flatMap(item => skillParts(item, goalSkills).map(part => ({ part, item })))
-  .filter(({ part }, index, list) => !skills.some(skill => namesSkill([part], { name: skill.name })) && list.findIndex(other => namesSkill([other.part], { name: part.name })) === index)
+ const parts = legacy.flatMap(item => skillParts(item, goalSkills).map(part => ({ part, item })))
+  .filter(({ part }, index, list) => !namesSkill(subSkillIdentities, { name: part.name }) && !skills.some(skill => namesSkill([part], { name: skill.name })) && list.findIndex(other => namesSkill([other.part], { name: part.name })) === index)
   .map(({ part, item }): Entry => ({ ...live(reported({ name: part.name })), skill: { ...placeholder(`part:${item.name}:${part.name}`, part.name, `Part of ${item.name}`), note: `Part of ${item.name}. ${part.reason}` },
    status: { relevance: null, state: 'not_recorded' }, target: null, missing: true, parent: item }));
+ const rows: SkillRow[] = [...layers].map(([item, children]) => {
+  const outcome = outcomeOf(item);
+  const key = item.item_id ?? item.canonical_skill_id ?? item.name;
+  return {
+   name: item.name, key,
+   level: outcome?.demonstrated_score ?? null, target: outcome?.required_score ?? item.competence_target?.level ?? null,
+   chips: children.map(child => ({
+    skill: {
+     ...placeholder(`sub:${key}:${child.id}`, child.name, 'Expected by your goal', child.canonicalId),
+     sources: skills.filter(skill => namesSkill(child.evidence, skill)).flatMap(skill => skill.sources),
+    },
+    status: { relevance: null, state: 'not_recorded' },
+    level: child.level, target: child.target, missing: child.level == null,
+    subSkill: { importance: child.importance, explanation: child.explanation },
+   })),
+  };
+ });
  const recorded = [...entries, ...missing, ...parts];
  const practised = (skillLevels ?? [])
-  .filter(item => item.level != null && (item.practice_points ?? 0) > 0 && !recorded.some(entry => namesSkill([item], entry.skill)))
+  .filter(item => {
+   const identity = { name: item.name, canonicalId: item.canonical_skill_id };
+   const parent = parentOf(identity);
+   return item.level != null && (item.practice_points ?? 0) > 0 && !recorded.some(entry => namesSkill([item], entry.skill))
+    && !namesSkill(subSkillIdentities, identity) && !(parent && layers.has(parent));
+  })
   .map((item): Entry => ({ ...live(item), skill: placeholder(`practice:${item.canonical_skill_id ?? item.name}`, item.name, 'Practised in Roadmap', item.canonical_skill_id),
    status: { relevance: null, state: 'not_recorded' }, target: item.target ?? null }));
  const all = [...recorded, ...practised];
  const importance = (entry: Entry): 'important' | 'nice' | null => {
+  if (entry.subSkill) return entry.subSkill.importance === 'supporting' ? 'nice' : 'important';
   if (!entry.parent || entry.parent.priority === 'conflicting') return null;
   return entry.parent.priority === 'required' || entry.parent.priority === 'preferred' ? 'important' : 'nice';
  };
@@ -80,18 +116,21 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
  };
  const strongest = (a: Entry, b: Entry) => (b.level ?? 0) - (a.level ?? 0) || compareStrength(a.skill, b.skill) || a.skill.name.localeCompare(b.skill.name);
  const hidden = [...entries, ...practised].filter(entry => !importance(entry)).length;
- const hasRelevant = all.some(importance);
+ const hasRelevant = rows.length > 0 || all.some(importance);
  const filtering = hasRelevant && !showAll;
  const listed = all.filter(entry => !filtering || importance(entry)).sort((a, b) => rank(a) - rank(b) || strongest(a, b));
  const partGroups = Object.fromEntries(parts.flatMap(entry => { const group = entry.parent && goalGroups[entry.parent.name]; return group ? [[entry.skill.name, group]] : []; }));
- const groups = groupSkills(listed, entry => entry.skill.name, { ...partGroups, ...goalGroups, ...categories, ...Object.fromEntries(skills.flatMap(skill => { const judged = evaluatedSkill(skill, assessment); return judged ? [[skill.name, judged.category]] : []; })) });
- const picked = all.find(entry => entry.skill.key === talking);
+ const displayGroups = { ...partGroups, ...goalGroups, ...categories, ...Object.fromEntries(skills.flatMap(skill => { const judged = evaluatedSkill(skill, assessment); return judged ? [[skill.name, judged.category]] : []; })) };
+ const groups = groupSkills([...rows, ...listed], item => 'chips' in item ? item.name : item.skill.name, displayGroups);
+ const layerChips = rows.flatMap(row => row.chips);
+ const picked = [...layerChips, ...all].find(entry => entry.skill.key === talking);
+ const pickedIsOther = hasRelevant && picked != null && !importance(picked);
  const talkSkill = useMemo((): TalkSkill | null => {
   if (!picked) return null;
   const match = picked.parent && namesSkill([picked.parent], picked.skill) ? picked.parent : goalSkills.find(item => namesSkill([item], { name: picked.skill.name, canonicalId: picked.skill.canonicalId }));
-  return { key: picked.skill.key, name: picked.skill.name, canonicalId: picked.skill.canonicalId, level: picked.level, estimated: picked.estimated, assessedLevel: picked.assessedLevel, nextStep: picked.nextStep, practicePoints: picked.practicePoints, target: picked.target ?? match?.competence_target?.level ?? null,
-   meaning: match?.competence_target?.explanation, sources: picked.skill.sources, note: picked.skill.note ?? (picked.skill.added ? 'Added in review from your answers.' : null), tasks: (match?.learning_items ?? []).map(item => ({ name: item.name, reason: item.reason })) };
- }, [picked, goalSkills]);
+  return { key: picked.skill.key, name: picked.skill.name, canonicalId: picked.skill.canonicalId, level: picked.level, estimated: picked.estimated, assessedLevel: picked.assessedLevel, nextStep: picked.nextStep, practicePoints: picked.practicePoints, target: pickedIsOther ? null : picked.target ?? match?.competence_target?.level ?? null,
+   meaning: picked.subSkill?.explanation ?? match?.competence_target?.explanation, sources: picked.skill.sources, note: picked.skill.note ?? (picked.skill.added ? 'Added in review from your answers.' : null), tasks: (match?.learning_items ?? []).map(item => ({ name: item.name, reason: item.reason })) };
+ }, [picked, pickedIsOther, goalSkills]);
 
  const chip = (entry: Entry, minor: boolean) => {
   const target = entry.target != null ? `, target ${formatLevel(entry.target)}` : '';
@@ -110,16 +149,30 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   {hasRelevant && <div className="ws-key" aria-hidden="true" style={{ marginTop: 0 }}>
    <span><i className="ws-key-pill important"/>Important skill</span>
    <span><i className="ws-key-pill nice"/>Nice to have</span>
-   {missing.length + parts.length > 0 && <span><i className="ws-key-pill missing"/>Expected by your goal, not in your skills yet</span>}
+   {(missing.length + parts.length > 0 || layerChips.some(entry => entry.missing)) && <span><i className="ws-key-pill missing"/>Expected by your goal, not in your skills yet</span>}
    <span><b className="ws-key-lv">2<small>/8</small></b>Your level / the role&apos;s target:</span>
    <span><b className="ws-key-lv met">8<small>/8</small></b>at or above</span>
    <span><b className="ws-key-lv near">6<small>/8</small></b>within 2</span>
    <span><b className="ws-key-lv far">3<small>/8</small></b>further away</span>
   </div>}
-  {groups.map(group => <section key={group.name} aria-label={group.name}>
-   <h3 className="ws-group-t">{group.name}</h3>
-   <ul className="ws-sc-list">{group.items.map(entry => chip(entry, compared && !importance(entry)))}</ul>
-  </section>)}
+  {groups.map(group => {
+   const groupRows = group.items.filter(item => 'chips' in item);
+   const groupChips = group.items.filter(item => 'skill' in item);
+   const relevant = hasRelevant ? groupChips.filter(importance) : groupChips;
+   const other = hasRelevant && showAll ? groupChips.filter(entry => !importance(entry)) : [];
+   return <section key={group.name} aria-label={group.name}>
+    <h3 className="ws-group-t">{group.name}</h3>
+    {groupRows.map(row => <div key={row.key} className="ws-profile-skill-row">
+     <h4>{row.name}<small>{row.level == null ? 'Not rated' : `${formatLevel(row.level)} / ${row.target == null ? '–' : formatLevel(row.target)}`}</small></h4>
+     <ul className="ws-sc-list" aria-label={`${row.name} sub-skills`}>{row.chips.map(entry => chip(entry, false))}</ul>
+    </div>)}
+    {relevant.length > 0 && <ul className="ws-sc-list">{relevant.map(entry => chip(entry, compared && !importance(entry)))}</ul>}
+    {other.length > 0 && <div className="ws-profile-skill-row">
+     <h4>Other<small>Not in your goal</small></h4>
+     <ul className="ws-sc-list" aria-label={`Other skills in ${group.name}`}>{other.map(entry => chip({ ...entry, target: null }, true))}</ul>
+    </div>}
+   </section>;
+  })}
   <TalkItThrough skill={talkSkill} onClose={() => setTalking(null)} token={token} goalLabel={goalRole} comparison={comparison} onRoadmapChanged={onChanged}/>
  </section>;
 }

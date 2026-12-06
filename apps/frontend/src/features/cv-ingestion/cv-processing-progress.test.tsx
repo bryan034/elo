@@ -27,6 +27,12 @@ it('shows the backend checklist and updates its current step when the saved stat
  expect(screen.queryByText('Refining the response…')).not.toBeInTheDocument();
 });
 
+it('waits for task updates when a queued CV has no saved tasks yet', () => {
+ render(<CvProcessingProgress cv={{...extracting, status: 'queued', tasks: []}} destination="skills-profile"/>);
+ expect(screen.getByRole('status')).toHaveTextContent('Waiting for task updates.');
+ expect(screen.getByText(/Your Skills Profile will be here/)).toBeVisible();
+});
+
 it('preserves the task checklist and uses static Pip on failure', () => {
  const failed: CvSummary = {...extracting, status: 'failed',
   error: {code: 'extraction_failed', message: 'Retry this saved upload.', retryable: true},

@@ -63,6 +63,11 @@ milestone's gaps. Outlines saved before closing plans keep their own gaps and ar
 without briefs. Earlier `partial_review` outlines stay readable; generation no longer recovers
 partial outlines.
 
+Closing-plan steps can name a `sub_skill`. The outline receives open sub-skills in descending
+`gap_priority`, the weight times the missing levels computed by Assessment. It uses that order
+to prioritise brief items around prerequisites, diagnostics, and the interview date. The parent
+gap ID still links milestones and weeks.
+
 A first roadmap is activated by the generation operation. A regenerated outline stays a preview
 until `POST /planner/outlines/{id}/accept`; `auto_accept: true` activates it in the operation.
 Activation records a history snapshot and pace baseline, and queues `planner.first_week` for the
@@ -79,6 +84,13 @@ the service copies the item's plan ref and step and the derived gap onto the sav
 brief item needs a task unless its work is carried over or moved to a later brief in
 `objective_changes`, and an item's tasks come within 25% of its share of the time left for new
 work. Two model attempts are made before the week fails.
+
+The week agent sees each referenced step's sub-skill and its evaluated baseline and target.
+Study tasks for that step must include the sub-skill in `skill_gains`. The saved gain carries
+the sub-skill's name and canonical ID with the parent gap ID. Completing that task syncs points
+for the sub-skill to Assessment. A completed session's note uses the sub-skill name in the
+evidence proposal that the user can confirm in Profile. Older plans without sub-skill fields
+continue to use whole-skill planning.
 
 On `GET /progress` or `GET /workspace` with no operation running, a `queued` first week starts
 as a `week_generate` operation and is published
@@ -126,6 +138,10 @@ the original ID for this week's portion and creates a linked deferred remainder,
 completing the first portion cannot discard the rest. Notes and edits stay on the
 original task; split history links the remainder. Future objective changes are shown
 with previous values and applied only on acceptance, retaining outline history.
+
+The week summary (`planner.week_summary`) describes only the latest accepted week and is recomputed on every read from saved tasks and their history; nothing is stored. A task is planned in a week when a slot of its schedule lies in it or a history event's previous schedule did. It is completed in the week when completed with its schedule there, rescheduled when planned there, not completed and moved out (carried, split, deferred or any recorded schedule change), and not done when it is still there, past and unfinished, or removed. Tasks carried or split into the week by its own acceptance are carried; the rest are new. Sub-skill gains add to their skill's gain by the sub-skill's assessed weight, as the Assessment roll-up weights levels. Weeks are seven-day buckets before `week_start`; shares are in hundredths and sum to 1.
+
+The week agent receives the same figures for the seven days before the planned week, with the seven before those as trend, in `week_stats`: completion and reschedule rates, minutes completed, skill points per skill, tasks carried into that week, days over the daily limit, the longest session and recent weekly shares. `WEEK_INSTRUCTIONS` tells it to lower the load after a low completion or high reschedule rate, spread work after over-limit days, keep or raise difficulty after high completion and give more time to skills that gained little; the service still fixes the week's minutes. No extra model call is made.
 
 Mutation receipts and workspace CAS protect retries and concurrent writes. A week
 preview depends on its outline, scheduling settings, target-week tasks and unfinished

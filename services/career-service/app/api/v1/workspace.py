@@ -41,6 +41,7 @@ async def state(request,account):
     if current['goal']:
         research_store=request.app.state.research_store
         record=await thread(research_store.read,account,current['goal'].id,current=True,goal_version=current['goal'].version) if research_store else None
+        if request.app.state.sub_skills is not None:request.app.state.sub_skills.ensure(account,current['goal'])
         current['goal']=calibrated_goal(current['goal'],record)
     research_version=await thread(repo.research_version,w['research_id']) if w.get('research_id') else None
     activities=[];waiting_job=None;job=None

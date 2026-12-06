@@ -30,7 +30,7 @@ JD inputs are capped at 8,000 characters. Temporary CV files are capped at 2 MiB
 
 ## Canonical goal and chat — J02–J05 / J09
 
-- `GET /api/v1/career/workspace` returns one owner-scoped saved workspace, with `current.skill_groups` mapping each goal skill to its display category. Both the workspace and its lightweight `/workspace/progress` response include setup tasks.
+- `GET /api/v1/career/workspace` returns one owner-scoped saved workspace, with `current.skill_groups` mapping each goal skill to its display category. Goal skills include priority-based importance points and relative sub-skill weights for display before Evaluation. Both the workspace and its lightweight `/workspace/progress` response include setup tasks.
 - `POST /api/v1/career/workspace/jd` starts or reconnects to versioned JD intake. A validated identity precedes full extraction. Successful extraction saves the goal, then research starts; combined chat output waits for extraction and research to complete.
 - `POST /api/v1/career/workspace/summary` presents the saved goal and finished revision-linked research, including partial reports with explicit limitations. It formats current Opportunity Intelligence reports directly from saved findings. Older reports can still use the AI overview. The endpoint supports owner-scoped background operations and snapshot retries.
 - `POST /api/v1/career/workspace/retry` resumes failed categories in the same research run. Saved goal data and completed categories are reused.
@@ -303,4 +303,5 @@ with duties/qualification sections get one scope recheck after a negative
 classification; application instructions, resume references and AI duties are job
 content. Source grounding and unrelated-task rejection still apply.
 
-Career Goal skills include whole-number planning competence targets calibrated from JD wording and fresh cited public preparation research; see [the specification](SPECIFICATION.md#role-competence-targets).
+Career Goal skills include whole-number planning competence targets based on role seniority, skill centrality and stated experience. Fresh public research can refine the target. Employer proficiency wording can set a floor or cap a non-core skill. See [role competence targets](SPECIFICATION.md#role-competence-targets).
+Each goal skill also lists up to 8 `sub_skills` written by the Career model (name and `essential`/`important`/`supporting` importance); elo adds ids, canonical skill ids and targets below the skill's target, and goal edits cannot change their importance. Skills that have none (older goals, skills the user adds or renames) are filled in the background after a save or when the goal is read; see [the specification](SPECIFICATION.md#sub-skills).

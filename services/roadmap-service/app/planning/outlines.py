@@ -14,7 +14,7 @@ from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.capacity import Capacity
-from app.planning.briefs import check_briefs, derived_gaps
+from app.planning.briefs import check_briefs, derived_gaps, prioritize_plans, prioritize_steps, sub_skill_focus, sub_skills_by_ref
 from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations
@@ -37,6 +37,8 @@ ASSESSMENT_POLL_SECONDS=2
 OUTLINE_INSTRUCTIONS='''Create a milestone outline and weekly briefs for the user's career goal from the supplied closing plans and capacity.
 
 Closing plans. closing_plans holds Assessment's plan for each gap: the baseline level, the target level, and ordered steps, each with a done_when check and specific tasks. gaps lists the gap id elo derived for each plan, matched by requirement_ref; use only these gap ids. Do not invent, merge or relabel gaps.
+
+Sub-skills. A layered plan lists its open sub_skills with their baseline_level, target_level, weight and gap_priority (weight × missing levels), in descending gap_priority. Prefer higher gap_priority work earlier across plans while respecting prerequisites, diagnostics and the interview date. For any step with a sub_skill, name that sub-skill in the brief item and make its deliverable demonstrate that sub-skill. Use the parent gap id for the item's week and milestone.
 
 Milestones. Return milestones with prerequisite order, demonstrable outcomes, dates, effort and gap_ids. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Size milestone estimated_minutes so the weeks inside each milestone can be filled.
 
@@ -225,7 +227,7 @@ def build_outline(draft,result,config,first_week,operation_id,attempts,active,pr
         'assessment':{k:result.get(k) for k in ASSESSMENT_FIELDS},'config':config.model_dump(mode='json'),
         'config_hash':config_digest(config),'confirmations_hash':digest({}),'base_active_id':(active or {}).get('id'),
         'base_progress_hash':digest(progress_plan),'closing_plans':copy.deepcopy(list(plans)),'roadmap_assessment_id':roadmap_assessment_id,
-        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v4','attempts':attempts,
+        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v5','attempts':attempts,
             **({'clamped_milestones':list(clamped)} if clamped else {})}}
 
 async def closing_plans(app,account,result):
@@ -249,10 +251,15 @@ async def closing_plans(app,account,result):
         raise Problem('Your skill assessment returned plans elo could not use. Generate your roadmap again.',502,'assessment_invalid')
     return value['id'],plans
 
-def model_plans(plans):
+def model_plans(plans,sub_skills=None):
     """Closing plans as the outline model reads them: task details and input hashes stay with the saved plans for the week planner."""
-    return [{**{k:v for k,v in plan.items() if k!='input_hash'},
-             'steps':[{**step,'tasks':[{k:v for k,v in task.items() if k!='detail'} for task in step['tasks']]} for step in plan['steps']]} for plan in plans]
+    context=[]
+    for plan in plans:
+        focus=sub_skill_focus((sub_skills or {}).get(plan['ref'],()))
+        context.append({**{k:v for k,v in plan.items() if k!='input_hash'},
+            **({'sub_skills':focus} if focus else {}),
+            'steps':[{**step,'tasks':[{k:v for k,v in task.items() if k!='detail'} for task in step['tasks']]} for step in plan['steps']]})
+    return prioritize_plans(context)
 
 def model_outline(outline):
     return {k:v for k,v in outline.items() if k not in ('assessment','closing_plans')} if outline else None
@@ -275,6 +282,8 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
         result={**result,'input_hash':source['input_hash'],'planning_hash':source['planning_hash'],'inputs':source['inputs']}
     await set_stage(app,row,owner,'assessing')
     roadmap_assessment_id,plans=await closing_plans(app,account,result)
+    sub_skills=sub_skills_by_ref(result)
+    plans=prioritize_steps(plans,sub_skills)
     gaps=derived_gaps(plans)
     if row['pending']['kind']=='outline_generate':
         row['pending']['closing_plan_tasks']=[{'id':plan['ref'],'label':plan['name'],'status':'done'} for plan in plans]
@@ -285,7 +294,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
     permitted=sorted(permitted_refs({'assessment':result},plans));exclusions=authorized_exclusions(state['outline_candidate'] or accepted)
     context={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'role':result.get('role'),
-        'closing_plans':model_plans(plans),'gaps':[{k:gap[k] for k in ('id','name','requirement_ref','status','priority')} for gap in gaps],
+        'closing_plans':model_plans(plans,sub_skills),'gaps':[{k:gap[k] for k in ('id','name','requirement_ref','status','priority')} for gap in gaps],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods','time_format','goal_unit'}),
         'planning_start':capacity.start.isoformat(),'interview_date':report['resolved']['interview_date'],'runway':{k:report[k] for k in ('calendar','study')},'weekly_capacity':report['weeks'],
         'completed_work':completed,'current_outline':model_outline(state['outline_candidate'] or accepted),

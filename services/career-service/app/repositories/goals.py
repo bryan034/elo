@@ -66,6 +66,7 @@ class GoalStore:
     def __init__(self, database):
         self.db = database.with_options(codec_options=CodecOptions(tz_aware=True))
         self.goals, self.state = self.db.career_goals, self.db.career_state
+        self.after_save = None
 
     def ensure_indexes(self):
         self.goals.create_index([('user_id', 1), ('created_at', -1)])
@@ -215,6 +216,7 @@ class GoalStore:
 
     def finish_delete(self, owner, goal_id):
         self.goals.delete_one({'_id': ObjectId(goal_id), 'user_id': owner})
+        self.db.sub_skill_fills.delete_one({'_id': goal_id, 'owner': owner})
         self.clear_discoveries(owner)
         return self.current(owner)
 
@@ -235,6 +237,11 @@ class GoalStore:
             return None, False
         return revise(previous, goal, source, now(), kind=kind)
 
+    def saved(self, owner):
+        inputs_changed()
+        if self.after_save:
+            self.after_save(owner)
+
     def persist_target(self, goal, source, *, kind=None):
         """Write `goal` into the account's single goal document and return (payload, new_target).
 
@@ -253,7 +260,7 @@ class GoalStore:
             result = self.goals.replace_one({'_id': row['_id'], 'user_id': goal.user_id,
                                              'version': previous.version, 'skills': row['skills']}, payload)
             if result.matched_count:
-                inputs_changed()
+                self.saved(goal.user_id)
                 return payload, new_target
             latest = self.stored(goal.user_id)
             if not latest or latest.version != previous.version:
@@ -270,7 +277,7 @@ class GoalStore:
                 if not existing:
                     raise GoalError('This target could not be recovered.')
                 return existing, new_target
-            inputs_changed()
+            self.saved(goal.user_id)
             return payload, new_target
         try:
             self.goals.insert_one(payload)
@@ -279,7 +286,7 @@ class GoalStore:
             if not existing:
                 raise GoalError('This target could not be recovered.')
             return existing, new_target
-        inputs_changed()
+        self.saved(goal.user_id)
         return payload, new_target
 
     def save_context(self, goal):
@@ -385,6 +392,20 @@ class GoalStore:
                 inputs_changed()
                 return revised
         return None
+
+    def skills_for_update(self, owner):
+        """The account's goal with its stored skills, as the compare-and-swap in `commit_skills` expects them, or None."""
+        row = self.goals.find_one({'user_id': owner, 'record_type': 'goal'})
+        return (load_goal(row), row['skills']) if row else None
+
+    def commit_skills(self, owner, goal, stored_skills, revised):
+        """Write `revised`'s skills and change log onto `goal` unless the goal changed since it was read; the goal version stays."""
+        payload = mongo_document(revised)
+        written = self.goals.update_one({'_id': ObjectId(goal.id), 'user_id': owner, 'record_type': 'goal', 'version': goal.version, 'skills': stored_skills},
+                                        {'$set': {'skills': payload['skills'], 'changes': payload['changes']}})
+        if written.matched_count:
+            inputs_changed()
+        return bool(written.matched_count)
 
     def goal_version(self, owner, identifier):
         row = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner}, {'version': 1})

@@ -3,7 +3,7 @@ from datetime import date
 import json
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_validator
+from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_serializer, model_validator
 from .base import Contract, Mutation, Text
 from .notes import NotesDocument
 from .tasks import EditableTask, GoalAlignment, Material, ReplanRequest, RevisionReview, SavedTaskSlot, TaskCategory, TaskFeel, TaskReadiness, TaskSkill, TaskSkillGain, TaskStep, TaskTitle, TaskWarning
@@ -215,10 +215,18 @@ class ClosingStep(Contract):
     id:Key
     title:Title
     done_when:PlanText
+    sub_skill:Title|None=Field(default=None,description='The exact sub-skill name targeted by this step, when specified by Assessment.')
     diagnostic:bool=False
     level_after:int|None=Field(default=None,strict=True,ge=1,le=10)
     proves_example:str|None=Field(default=None,max_length=200)
     tasks:list[PlanTask]=Field(min_length=1,max_length=8)
+
+    @model_serializer(mode='wrap')
+    def serialize(self,handler):
+        serialized=handler(self)
+        if 'sub_skill' not in self.model_fields_set:serialized.pop('sub_skill',None)
+        return serialized
+
 class PlanLevel(Contract):
     level:float|None=Field(default=None,ge=0,le=10)
     summary:PlanText
@@ -741,6 +749,18 @@ class OverviewMilestone(Contract):
     status:Literal['completed','in_progress','upcoming','overdue']
     tasks_total:int
     tasks_completed:int
+class OverviewSubSkill(Contract):
+    """One sub-skill of a skill gap and how far the planned study time takes it. Levels are Assessment's 0–10 scale; null when it gave none."""
+    name:str
+    canonical_skill_id:str|None=Field(default=None,description='The canonical skill identity; null when Assessment gave none.')
+    importance:Literal['essential','important','supporting']
+    weight:float=Field(ge=0,le=1,description="This sub-skill's share of the skill, 0 to 1.")
+    baseline:float|None=Field(description='The level the user shows today.')
+    target:float|None=Field(description='The level the job needs.')
+    projected:float|None=Field(description='The level expected by the target date; never above the target.')
+    coverage:float=Field(ge=0,le=1,description="Share of the plan steps tagged with this sub-skill the study time is expected to cover, 0 to 1. A sub-skill with no steps of its own takes the whole skill's coverage; one already at its target is 1.")
+    needed_minutes:int=Field(description='Time still to do in the steps tagged with this sub-skill; 0 when it has none of its own.')
+    status:Literal['on_track','at_risk','behind']=Field(description='on_track when its steps are fully covered and the skill has no work beyond the target date, at_risk when coverage is at least 0.6, otherwise behind.')
 class OverviewExpectation(Contract):
     """What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0–10 scale; null when it gave none."""
     gap_id:str
@@ -759,6 +779,8 @@ class OverviewExpectation(Contract):
     planned_minutes:int=Field(description='Finished plus allotted minutes for this skill by the target date.')
     needed_minutes:int=Field(description='Plan time still to do for this skill.')
     beyond_minutes:int=Field(description='Plan time the outline puts beyond the target date.')
+    importance:Literal['essential','important','supporting']|None=Field(default=None,description='How much the job asks for this skill: essential when required, important when preferred, supporting otherwise. Null for interview preparation or when Assessment gave none.')
+    sub_skills:list[OverviewSubSkill]=Field(default_factory=list,description="The skill's sub-skills, largest weight first; empty when Assessment gave none.")
 class OverviewTime(Contract):
     budget_minutes_per_week:int
     budget_minutes_per_day:int=Field(description='The weekly budget as the hours a day the settings ask for: a seventh of the week, rounded to the minute.')
@@ -778,17 +800,19 @@ class OverviewBeyond(Contract):
     estimated_minutes:int
 class OverviewWeek(Contract):
     week_start:str
-    topic:str=Field(description="The week's syllabus label: its topic, else its first gap name, else its objective cut to 32 characters.")
+    topic:str=Field(description="The week's syllabus label: its topic, else its first gap name, else its objective cut to 32 characters. Blank when the week is locked.")
     start_date:str
     end_date:str
-    objective:str
-    expected_outcome:str
+    objective:str=Field(description='Blank when the week is locked.')
+    expected_outcome:str=Field(description='Blank when the week is locked.')
     minutes:int
     planned:bool=Field(description='False while the week is only an outline objective.')
     status:Literal['past','planned','open','projected']
     milestone_key:str
-    milestone_name:str|None
-    gap_names:list[str]
+    milestone_name:str|None=Field(description='Null when the week is locked.')
+    gap_names:list[str]=Field(description='Empty when the week is locked.')
+    covers:list[str]=Field(default_factory=list,description="Up to six distinct sub-skills or skills the week's brief items work on, in item order. Empty when the week is locked.")
+    locked:bool=Field(default=False,description="True when a free account may not see this week's detail; its topic, objective, outcome, covers, gap names and milestone name are blank.")
     tasks_total:int
     tasks_completed:int
 class OverviewSyllabusRow(Contract):
@@ -811,6 +835,90 @@ class PlanOverview(Contract):
     time:OverviewTime
     weeks:list[OverviewWeek]
     syllabus:list[OverviewSyllabusRow]
+
+class Tracked(Contract):
+    value:float
+    previous:float|None=Field(default=None,description='The same figure for the week before; null when that week had no tasks.')
+class TrackedCount(Contract):
+    value:int
+    previous:int|None=Field(default=None,description='The same figure for the week before; null when that week had no tasks.')
+class WeekSummaryLastWeek(Contract):
+    """How the seven days before the week went, against the seven before those."""
+    tasks_completed_rate:Tracked=Field(description='Completed tasks as a share of the tasks planned in the week, 0 to 1.')
+    minutes_completed:TrackedCount
+    skill_points:Tracked=Field(description='Points of the skill gains of the tasks completed in the week.')
+    rescheduled_rate:Tracked=Field(description='Tasks moved out of the week without being completed, as a share of the tasks planned in it, 0 to 1.')
+class WeekSummarySubSkill(Contract):
+    name:str
+    canonical_skill_id:str|None=None
+    level:float|None=None
+    gain:float=Field(description='Points this week\'s tasks add to the sub-skill if all are finished.')
+    target:float|None=None
+class WeekSummarySkill(Contract):
+    name:str
+    canonical_skill_id:str|None=None
+    gap_id:str|None=None
+    level:float|None=None
+    gain:float=Field(description='Points this week\'s tasks add to the skill if all are finished, with sub-skill gains rolled up by weight.')
+    target:float|None=None
+    sub_skills:list[WeekSummarySubSkill]=Field(default_factory=list)
+class WeekSummaryPriority(Contract):
+    name:str
+    kind:Literal['job_skill','interview_preparation']|None=None
+    priority:int
+    new_minutes:int
+    carried_minutes:int
+class WeekSummaryTask(Contract):
+    task_id:str
+    title:str
+class WeekSummaryCarried(Contract):
+    minutes:int
+    tasks:list[WeekSummaryTask]=Field(description='Tasks carried or split into this week, prerequisites before the tasks that need them.')
+class WeekSummaryCategory(Contract):
+    category:Literal['practice','learn','review','project','interview_prep','other']
+    tasks:int
+class WeekSummaryAdded(Contract):
+    tasks:int
+    minutes:int
+    categories:list[WeekSummaryCategory]
+class WeekSummaryDay(Contract):
+    date:str
+    new_minutes:int
+    carried_minutes:int
+class WeekSummaryTrackers(Contract):
+    longest_session_minutes:TrackedCount
+    days_over_limit:TrackedCount=Field(description='Days whose scheduled minutes exceed the daily limit.')
+    new_tasks:TrackedCount=Field(description='Tasks scheduled in the week that were not carried into it.')
+class WeekSummaryHistory(Contract):
+    week_start:str
+    tasks:int
+    completed:float
+    rescheduled:float
+    not_done:float
+    to_do:float
+    current:bool
+class WeekSummary(Contract):
+    """The latest accepted week, computed from saved tasks on every read; nothing is stored."""
+    block_id:str
+    week_start:str
+    start_date:str
+    end_date:str=Field(description='Inclusive.')
+    focus:str=Field(description='The first sentence of the weekly brief\'s expected outcome.')
+    skills:list[str]
+    planned_minutes:int
+    budget_minutes:int|None=None
+    tasks_total:int
+    study_days:int
+    rest_days:int
+    last_week:WeekSummaryLastWeek|None=Field(default=None,description='Null when the week before had no tasks.')
+    skills_projection:list[WeekSummarySkill]
+    priorities:list[WeekSummaryPriority]
+    carried:WeekSummaryCarried
+    added:WeekSummaryAdded
+    daily_limit_minutes:int|None=None
+    days:list[WeekSummaryDay]
+    trackers:WeekSummaryTrackers
+    history:list[WeekSummaryHistory]=Field(description='Up to eight recent weeks that had planned tasks, oldest first, ending with this week. Shares sum to 1.')
 
 class PlannerView(Contract):
     goal_alignment:GoalAlignment
@@ -840,6 +948,7 @@ class PlannerView(Contract):
     week_tokens:int=Field(default=0,description='Extra weeks bought and not yet used.')
     outline_generated:bool=Field(default=False,description='Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.')
     overview:PlanOverview|None=Field(default=None,description='Milestones, realistic skill outcomes, time needed and the week-by-week outline of the active roadmap; null before one exists.')
+    week_summary:WeekSummary|None=Field(default=None,description='The latest accepted week; null before one is accepted.')
 
 class SessionChanges(Contract):
     """Only the fields sent are changed. A null start_time makes the task anytime on its day."""

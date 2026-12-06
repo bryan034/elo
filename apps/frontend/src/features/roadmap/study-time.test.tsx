@@ -16,7 +16,7 @@ const shortRunway = () => runway({ notices: [{ code: 'windows_below_target', mes
 const overview = (): PlanOverview => ({
  target_date: '2030-01-27', summary: '', achievable_by_target: [], beyond_deadline: [], readiness: 0.72, interview_date: null, milestones: [], expectations: [], syllabus: [],
  time: { budget_minutes_per_week: 1470, budget_minutes_per_day: 210, recommended_minutes_per_day: 290, needed_minutes: 600, available_minutes: 480, blocked_minutes: 0, shortfall_minutes: 120, extra_minutes_per_week: 560, recommended_minutes_per_week: 2030, short_gap_names: [], recommendation: null },
- weeks: [{ week_start: '2030-01-07', start_date: '2030-01-07', end_date: '2030-01-13', objective: 'Start', expected_outcome: 'Done', topic: 'Start', minutes: 90, planned: true, status: 'planned', milestone_key: 'm1', milestone_name: null, gap_names: [], tasks_total: 0, tasks_completed: 0 }],
+ weeks: [{ week_start: '2030-01-07', start_date: '2030-01-07', end_date: '2030-01-13', objective: 'Start', expected_outcome: 'Done', topic: 'Start', minutes: 90, planned: true, status: 'planned', milestone_key: 'm1', milestone_name: null, gap_names: [], covers: [], locked: false, tasks_total: 0, tasks_completed: 0 }],
 });
 const served = (state: Workspace, nextRunway: (config: PlannerConfig) => Runway = () => runway()) => api.mockImplementation(async (path: string, _token: string, body: { config: PlannerConfig }) => {
  if (path === '/planner/runway') return nextRunway(body.config);

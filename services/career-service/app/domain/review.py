@@ -5,7 +5,8 @@ from uuid import uuid4
 from app.domain.skills import canonical_skill_id
 from app.repositories.goals import GoalError
 from app.schemas.jd import JDExtraction
-from app.domain.competence import target_for
+from app.domain.competence import target_for, sub_skill_targets
+from app.domain.sub_skills import settle, kept_sub_skills
 
 REGISTRY = json.loads((Path(__file__).parents[1] / 'data' / 'skill-registry.json').read_text())
 MAPPING_VERSION = REGISTRY['version']
@@ -25,6 +26,7 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
         for item in data[kind]:
             key = 'item_id' if kind == 'skills' else 'requirement_id'
             item[key] = str(uuid4()) if extracted or not item.get(key) else item[key]
+            prior = old.get(item[key], {})
             if item[key] in ids:
                 raise GoalError('Each skill or condition needs a distinct item identity.', 422)
             ids.add(item[key])
@@ -49,6 +51,10 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
                 if item.get('skill_id') in mapped_ids:
                     item['skill_id']=None
                 if item.get('skill_id'): mapped_ids.add(item['skill_id'])
+                if not extracted:
+                    item['sub_skills'] = kept_sub_skills(prior, item['name'])
+                    if item['centrality'] is None:
+                        item['centrality'] = prior.get('centrality')
                 if item['origin'] == 'employer' and item['priority'] == 'suggested':
                     raise GoalError('Label inferred skills as suggested guidance.', 422)
                 if item['origin'] == 'generated_guidance' and (item['priority'] not in ('suggested', 'required') or item['evidence'] is not None):
@@ -61,7 +67,6 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
                     raise GoalError('Research evidence cannot be invented or rewritten. Remove an irrelevant item or refine the research scope.',422)
             comparable = {k: v for k, v in item.items() if k != 'correction'}
             original = {k: v for k, v in old.get(item[key], {}).items() if k != 'correction'}
-            prior = old.get(item[key], {})
             priority_changed = bool(previous) and (not prior or any(item.get(f) != prior.get(f) for f in ('priority','priority_evidence')))
             judged = extracted and kind == 'skills' and item.get('priority_origin') == 'generated_guidance'
             item['priority_origin'] = 'user_declaration' if priority_changed else prior.get('priority_origin') if prior else 'generated_guidance' if judged else item['origin']
@@ -70,13 +75,15 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
             if kind == 'skills' and item['origin'] == 'generated_guidance' and item['priority'] == 'required' and item['priority_origin'] != 'generated_guidance':
                 raise GoalError('Guidance must be suggested and cannot claim employer evidence.', 422)
             item['correction'] = 'extracted' if extracted else old.get(item[key], {}).get('correction', 'user') if comparable == original else 'user'
+    settle(data['skills'])
     result=JDExtraction.model_validate(data)
     role_same=previous is not None and all(getattr(previous,key)==getattr(result,key) for key in ('role','seniority_level','employment_type'))
     for skill in result.skills:
         prior=old.get(skill.item_id)
         unchanged=role_same and prior and all(getattr(skill,key)==prior.get(key) for key in
-            ('name','evidence','context','origin','priority','priority_origin','required_proficiency','required_experience_months'))
+            ('name','evidence','context','origin','priority','priority_origin','required_proficiency','required_experience_months','centrality'))
         kept=prior.get('competence_target') if unchanged and not extracted else None
         skill.competence_target=kept or target_for(skill,goal=result)
+        skill.sub_skills=sub_skill_targets(skill,skill.competence_target)
     result=JDExtraction.model_validate(result.model_dump(mode='json'))
     return result

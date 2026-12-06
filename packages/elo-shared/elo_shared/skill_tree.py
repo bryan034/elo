@@ -1,0 +1,63 @@
+"""Sub-skill weights, targets and level roll-ups for a goal skill broken into sub-skills.
+
+A sub-skill's importance decides its share of its skill: essential 3, important 2, supporting 1
+points, divided by the points of all the skill's sub-skills. A skill's share of its display
+group comes from its goal priority the same way. An unrated sub-skill counts as level 0.
+"""
+from elo_shared.competence_scale import MIN_LEVEL, MAX_LEVEL
+
+IMPORTANCE = ('essential', 'important', 'supporting')
+IMPORTANCE_POINTS = {'essential': 3, 'important': 2, 'supporting': 1}
+PRIORITY_POINTS = {'required': 3, 'preferred': 2}
+DEFAULT_PRIORITY_POINTS = 1
+TARGET_OFFSET = {'essential': 0, 'important': 1, 'supporting': 2}
+MAX_SUB_SKILLS = 8
+
+
+def importance_points(importance):
+    return IMPORTANCE_POINTS[importance]
+
+
+def priority_points(priority):
+    return PRIORITY_POINTS.get(priority, DEFAULT_PRIORITY_POINTS)
+
+
+def weights(importances):
+    """Each importance's share of the total, in order, rounded to four places."""
+    points = [importance_points(importance) for importance in importances]
+    total = sum(points)
+    return [round(point / total, 4) for point in points] if total else []
+
+
+def sub_skill_target(skill_target, importance):
+    """A whole-number target for a sub-skill, below its skill's target by its importance offset."""
+    return int(max(MIN_LEVEL, min(MAX_LEVEL, skill_target - TARGET_OFFSET[importance])))
+
+
+def _weighted(sub_skills, value):
+    total = sum(importance_points(sub['importance']) for sub in sub_skills)
+    if not total:
+        return None
+    return sum(importance_points(sub['importance']) * value(sub) for sub in sub_skills) / total
+
+
+def rolled_level(sub_skills):
+    """The importance-weighted level of the sub-skills, unrated ones counting 0; None when none is rated."""
+    if not any(sub.get('level') is not None for sub in sub_skills):
+        return None
+    return round(_weighted(sub_skills, lambda sub: sub.get('level') or 0), 2)
+
+
+def rolled_target(sub_skills):
+    """The importance-weighted target of the sub-skills; None without sub-skills or targets."""
+    if not sub_skills or any(sub.get('target') is None for sub in sub_skills):
+        return None
+    return round(_weighted(sub_skills, lambda sub: sub['target']), 2)
+
+
+def gap_priority(sub_skill, weight):
+    """How much closing this sub-skill's gap moves its skill: weight times the missing levels."""
+    target = sub_skill.get('target')
+    if target is None:
+        return 0.0
+    return round(weight * max(0.0, target - (sub_skill.get('level') or 0)), 4)

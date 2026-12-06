@@ -201,6 +201,14 @@
           },
           "title": "Requirement Refs",
           "type": "array"
+        },
+        "sub_skill_refs": {
+          "description": "Goal sub-skills this skill is the same skill as, at most one per requirement. Empty on judgements saved before sub-skills.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Sub Skill Refs",
+          "type": "array"
         }
       },
       "required": [
@@ -681,6 +689,27 @@
           },
           "title": "Profile Skills",
           "type": "array"
+        },
+        "importance_points": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A job skill's share of its display group: required 3, preferred 2, otherwise 1.",
+          "title": "Importance Points"
+        },
+        "sub_skills": {
+          "description": "The goal skill's sub-skills; empty when it has none. When at least one is rated, the skill level and target are their importance-weighted averages.",
+          "items": {
+            "$ref": "#/$defs/SubSkillOutcome"
+          },
+          "title": "Sub Skills",
+          "type": "array"
         }
       },
       "required": [
@@ -760,6 +789,132 @@
         "skills"
       ],
       "title": "SkillProfile",
+      "type": "object"
+    },
+    "SubSkillEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "canonical_skill_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canonical Skill Id"
+        },
+        "competence_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Competence Score"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "SubSkillEvidence",
+      "type": "object"
+    },
+    "SubSkillOutcome": {
+      "additionalProperties": false,
+      "description": "One leaf sub-skill of a goal skill: its share of the skill, its target and the level its matched Skills Profile skills show.",
+      "properties": {
+        "item_id": {
+          "title": "Item Id",
+          "type": "string"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "canonical_skill_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Canonical Skill Id"
+        },
+        "importance": {
+          "enum": [
+            "essential",
+            "important",
+            "supporting"
+          ],
+          "title": "Importance",
+          "type": "string"
+        },
+        "weight": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "required_score": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Required Score",
+          "type": "integer"
+        },
+        "demonstrated_score": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Demonstrated Score"
+        },
+        "gap_priority": {
+          "minimum": 0,
+          "title": "Gap Priority",
+          "type": "number"
+        },
+        "profile_skills": {
+          "items": {
+            "$ref": "#/$defs/SubSkillEvidence"
+          },
+          "title": "Profile Skills",
+          "type": "array"
+        }
+      },
+      "required": [
+        "item_id",
+        "ref",
+        "name",
+        "importance",
+        "weight",
+        "required_score",
+        "gap_priority"
+      ],
+      "title": "SubSkillOutcome",
       "type": "object"
     }
   },

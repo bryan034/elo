@@ -294,16 +294,9 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
 
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;
- const weeklyPlanning = <WeeklyPlanning planner={planner} premium={premium} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} acceptBlocked={sourceChanged || !context.ready || (!!context.evaluation && context.evaluation.freshness !== 'current')} settings={() => setConfiguring(true)}/>;
- return <section className="roadmap-adviser side-chat">
-  <div className={`roadmap-workspace${helper ? ' helper-open' : ''}`}><div className="roadmap-main">
-  {blocked && <Prerequisites issues={context.issues} />}
-  {(!showRoadmap || buildingWeek) && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && !buildingWeek && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
-   <div className="roadmap-heading-side">
-    <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked || misaligned} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
-    {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
-   </div>
-  </header>}
+ const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.'), disabled: busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after, retry: () => retryPlanning('/planner/weeks/generate', failedWeek, planningError?.code === 'inputs_changed') } : null;
+ const weeklyPlanning = <WeeklyPlanning planner={planner} premium={premium} generating={running && workspace.operation?.kind === 'week_generate'} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} acceptBlocked={sourceChanged || !context.ready || (!!context.evaluation && context.evaluation.freshness !== 'current')} settings={() => setConfiguring(true)}/>;
+ const notices = <>
   {misaligned && <section className="evaluate-banner change-banner" aria-label="Roadmap goal alignment">
    <p>This roadmap is not aligned with your new goal. Generate a new roadmap.</p>
    <div className="evaluate-banner-actions"><button type="button" className="btn pri" disabled={starting || frozen || !context.ready || !context.model_available} onClick={() => {
@@ -332,7 +325,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {activeView && (misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
   {starting && !generatingOutline && !buildingWeek && <p role="status">Pip is saving your settings before starting the plan.</p>}
   <GenerationProgress active={generatingOutline || buildingWeek || generationFailed} tasks={workspace.tasks ?? []} reconnecting={poll.failures > 1} context={context} />
-  {(retryRequest || failedFirstWeek) && <div className="roadmap-notice" role="status">
+  {(retryRequest || failedFirstWeek) && !weekFailure && <div className="roadmap-notice" role="status">
    <p>{friendlyOperationError(planningError, 'Your roadmap could not be created. Your saved work is unchanged.')}</p>
    <button className="btn" disabled={busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after} onClick={() => {
     if (retryRequest) retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', retryRequest, planningError?.code === 'inputs_changed');
@@ -340,9 +333,20 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
     else if (failedFirstWeek) void change('/planner/weeks/generate', { week_start: failedFirstWeek.week_start, retry_first_week: true });
    }}>{retryLabel}</button>
   </div>}
+ </>;
+ return <section className="roadmap-adviser side-chat">
+  <div className={`roadmap-workspace${helper ? ' helper-open' : ''}`}><div className="roadmap-main">
+  {blocked && <Prerequisites issues={context.issues} />}
+  {(!showRoadmap || buildingWeek) && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && !buildingWeek && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
+   <div className="roadmap-heading-side">
+    <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked || misaligned} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
+    {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
+   </div>
+  </header>}
+  {(!activeView || buildingWeek) && notices}
   {!buildingWeek && <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
-   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} showFirstWeekFailed={!failedFirstWeek} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
+   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} showFirstWeekFailed={!failedFirstWeek} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
    : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>}
