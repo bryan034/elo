@@ -108,7 +108,7 @@ it('keeps provenance and safe sources, and shows the job’s own words only as e
  const goal={...workspace.current.goal!,skills:[{...sql,group_id:'alternatives',group_operator:'any' as const,context:'Maintain relational data.',evidence:'SQL or another query language.',source_urls:['https://example.test/job','javascript:alert(1)']},{...extraction.skills[1],origin:'generated_guidance' as const,priority:'suggested' as const}]};
  overview({...workspace,current:{...workspace.current,goal}});await settled();
  fireEvent.click(within(row('SQL')).getByRole('button',{name:/^SQL/}));
- expect(within(row('SQL')).getByText('Why the target is 8 / 10')).toBeVisible();
+ expect(within(row('SQL')).getByText('Why the target is')).toHaveTextContent('Why the target is 8 / 10');
  expect(within(row('SQL')).getByText(/Write joins and window queries unaided\./)).toBeVisible();
  fireEvent.click(within(row('SQL')).getByRole('button',{name:'See evidence'}));
  expect(screen.getByText('Maintain relational data.')).toBeVisible();
@@ -172,17 +172,18 @@ it('explains a researched target by the employer’s demand, what people report 
  expect(why.getByText('Interviews probe SQL hard, so Pip set 8.')).toBeVisible();
  expect(why.getByText('From role research')).toBeVisible();
 });
-it('shows the depth research expects and its named examples, linking only cited ones',()=>{
+it('lists depth first and up to two examples, linking only safe sources',()=>{
  const expectation={depth:'Explain joins and weigh query trade-offs for reporting.',research_id:'0123456789abcdef01234567',written_at:'2026-12-01T00:00:00Z',
-  examples:[{name:'Window functions',source_url:'https://www.example.test/post'},{name:'Query plans',source_url:null},{name:'Indexes',source_url:'javascript:alert(1)'}]};
+  examples:[{name:'Window functions',source_url:'https://www.example.test/post'},{name:'Query plans',source_url:'javascript:alert(1)'},{name:'Indexes',source_url:null}]};
  render(<SkillsNeeded skills={[{...sql,expectation}]}/>);
  fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
  const card=within(row('SQL'));
  expect(card.getByText('What the role expects you to understand')).toBeVisible();
- expect(card.getByText('Explain joins and weigh query trade-offs for reporting.')).toBeVisible();
+ const bullets=within(card.getByRole('list')).getAllByRole('listitem');
+ expect(bullets.map(bullet=>bullet.textContent)).toEqual(['Explain joins and weigh query trade-offs for reporting.','Window functions ↗','Query plans']);
  expect(card.getByRole('link',{name:'Window functions ↗'})).toHaveAttribute('href','https://www.example.test/post');
  expect(card.getByText('Query plans')).toBeVisible();
- expect(card.getByText('Indexes')).toBeVisible();
+ expect(card.queryByText('Indexes')).not.toBeInTheDocument();
  expect(document.querySelector('a[href^="javascript:"]')).toBeNull();
 });
 it('leaves the expectation out when research has not written one',()=>{
@@ -194,7 +195,7 @@ it('explains the target and the person’s level when a skill is opened',()=>{
  const skill={...sql,item_id:'sql'};
  const {rerender}=render(<SkillsNeeded skills={[skill]} outcomes={{sql:outcome({demonstrated_score:6,required_score:8,score_explanation:'Wrote reporting queries in one internship.'})}}/>);
  fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
- expect(within(row('SQL')).getByText('Why the target is 8 / 10')).toBeVisible();
+ expect(within(row('SQL')).getByText('Why the target is')).toHaveTextContent('Why the target is 8 / 10');
  expect(within(row('SQL')).getByText('From the job description')).toBeVisible();
  expect(within(row('SQL')).getByText('Why you’re at 6 / 10')).toBeVisible();
  expect(within(row('SQL')).getByText('Wrote reporting queries in one internship.')).toBeVisible();
@@ -407,21 +408,24 @@ it('opens the sub-skill table in outcome order and keeps rating reasons',()=>{
  const outcomes: Record<string, Requirement> = {
   sql:{...outcome(),demonstrated_score:6,required_score:8,sub_skills:querySubSkills,score_explanation:'You use joins independently.'},
  };
- render(<SkillsNeeded skills={[layeredSql]} outcomes={outcomes}/>);
+ render(<SkillsNeeded skills={[{...layeredSql,context:'Write production reporting queries.'}]} outcomes={outcomes}/>);
  fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
  const table=within(screen.getByRole('table',{name:'SQL sub-skill levels'}));
- expect(table.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Sub-skill','Level vs target','Level / target','Weight']);
- expect(table.getAllByRole('rowheader').map(cell=>cell.textContent)).toEqual(['JoinsEssential','Window functionsImportant','IndexesSupporting','Query plansSupporting']);
+ expect(table.getAllByRole('columnheader').map(cell=>cell.textContent)).toEqual(['Sub-skill','Level vs target','Level / target','Importance to goal']);
+ expect(table.getAllByRole('rowheader').map(cell=>cell.textContent)).toEqual(['Joins','Window functions','Indexes','Query plans']);
  const joins=within(table.getByRole('row',{name:/Joins/}));
- expect(joins.getByText('Essential')).toHaveClass('essential');
- expect(joins.getByText('37.5%')).toBeVisible();
+ expect(joins.getByRole('cell',{name:'Essential · 37.5%'})).toBeVisible();
+ expect(table.getByRole('cell',{name:'Important · 37.5%'})).toBeVisible();
+ expect(table.getAllByRole('cell',{name:'Supporting · 12.5%'})).toHaveLength(2);
  expect(joins.getByText('8 / 8')).toBeVisible();
  expect(joins.getByRole('img').querySelector('.target')).toHaveStyle({left:'80%'});
  expect(table.getByText('Not rated')).toBeVisible();
  expect(screen.queryByRole('list',{name:'SQL sub-skills'})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:/Chat with Pip|See evidence|Plan practice with Pip/})).not.toBeInTheDocument();
  expect(screen.queryByText(/weighted average|how.*weight/i)).not.toBeInTheDocument();
- expect(screen.getByText('Why the target is 8 / 10')).toBeVisible();
+ expect(screen.getByText('What the role expects')).toBeVisible();
+ expect(screen.getByText('Write production reporting queries.')).toBeVisible();
+ expect(screen.getByText('Why the target is')).toHaveTextContent('Why the target is 8 / 10');
  expect(screen.getByText('You use joins independently.')).toBeVisible();
 });
 
@@ -440,5 +444,5 @@ it('uses goal targets, dashed bars and name-only chips before any comparison',()
  const joins=within(screen.getByRole('row',{name:/Joins/}));
  expect(joins.getByText('Essential')).toBeVisible();
  expect(joins.getByText('– / 8')).toBeVisible();
- expect(joins.getAllByRole('cell').at(-1)).toBeEmptyDOMElement();
+ expect(joins.getByRole('cell',{name:'Essential'})).toBeVisible();
 });
