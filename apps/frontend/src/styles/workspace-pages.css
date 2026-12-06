@@ -263,7 +263,7 @@
 }
 @container (width < 560px){
  .ws-subskills-detail th,.ws-subskills-detail td{padding:8px 5px}
- .ws-subskills-detail td:nth-child(2){width:22%}
+ .ws-subskills-detail td:nth-child(2){width:17%}
 }
 .ws-nextstep{flex:1 1 100%;display:grid;gap:4px;font-size:14px;color:var(--ink)}
 .ws-nextstep p{margin:0}
