@@ -86,6 +86,27 @@ def linked_gaps(plan,task):
     return matched if len(matched)==1 else []
 
 
+def finished_sessions(task):
+    """Ids of the task's sessions that are done: all of them once the task is completed."""
+    slots=task.get('schedule') or []
+    if task['status']=='completed':return {slot_id(task,i) for i in range(len(slots))}
+    return set(task.get('completed_sessions') or [])
+
+def change_session_status(task,session_id,status,note=None):
+    """Mark one session of a multi-session task done or not done; the task completes when every session is done."""
+    ids=[slot_id(task,i) for i in range(len(task.get('schedule') or []))]
+    if session_id not in ids:raise Problem('This session was not found on the task.',404,'not_found')
+    done=finished_sessions(task)
+    if status=='completed':done.add(session_id)
+    else:done.discard(session_id)
+    ordered=[ident for ident in ids if ident in done]
+    if status=='completed' and len(ordered)==len(ids):
+        task['completed_sessions']=[];change_status(task,'completed',note);return
+    task['completed_sessions']=ordered
+    if task['status']=='completed':change_status(task,'in_progress')
+    elif ordered and task['status']=='not_started':change_status(task,'in_progress')
+    elif not ordered and task['status']=='in_progress':change_status(task,'not_started')
+
 def project_assignments(plan):
     """Build old-format sessions with unique keys and stable session IDs.
 
@@ -129,13 +150,14 @@ def project_assignments(plan):
             for field in ('from','to'):
                 if event.get(field) in ('not_started','in_progress'):
                     event[field]='scheduled'
+        finished=finished_sessions(task)
         for i,slot in enumerate(task.get('schedule',[])):
             key=primary[task['id']] if i==0 else split[(task['id'],i)]
             output.append({'key':key,'milestone_key':task['milestone_key'],
                 'gap_id':gap_id,'skill_gap_ids':skill_gap_ids,'kind':source.get('kind','study'),**slot,'id':slot_id(task,i),
                 'title':task.get('title') or task.get('instructions'),
                 'task':task['title'] if source.get('calendar_uses_title') else task['instructions'],'completion_criterion':task['completion_outcome'],
-                'status':'completed' if task['status']=='completed' else 'scheduled',
+                'status':'completed' if slot_id(task,i) in finished else 'scheduled',
                 'completed_at':task.get('completed_at'),'evidence_note':task.get('evidence_note'),
                 'history':copy.deepcopy(history),'task_id':task['id']})
     plan['assignments']=output

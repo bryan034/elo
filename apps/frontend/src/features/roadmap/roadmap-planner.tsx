@@ -255,7 +255,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const updates = (sourceChanged ? 1 : 0) + signals.length + (context.availability === 'unavailable' ? 1 : 0);
  const goalName = !misaligned && context.goal ? [context.goal.role, context.goal.company].filter(Boolean).join(' · ') : plan?.assessment.role || 'Your goal';
  const actions: RoadmapActions = {
-  setDone: (session, done) => change(TASK_STATUS_PATH, { task_id: session.task_id, status: done ? 'completed' : 'not_started' }),
+  setDone: (session, done) => change(TASK_STATUS_PATH, { task_id: session.task_id, session_id: session.id, status: done ? 'completed' : 'not_started' }),
   saveSession: (id, changes, allowOverlap) => change('/planner/sessions/save', { session_id: id, changes, allow_overlap: allowOverlap }),
   addSession: (session, allowOverlap) => change('/planner/sessions/add', { session, allow_overlap: allowOverlap }),
   move: moves => change('/planner/sessions/move', { moves }),

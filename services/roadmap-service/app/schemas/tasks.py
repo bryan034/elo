@@ -92,6 +92,7 @@ class ChangeTaskStatus(Mutation):
     task_id:Key
     status:Literal['not_started','in_progress','completed']
     evidence_note:str|None=Field(default=None,max_length=2000)
+    session_id:Key|None=Field(default=None,description='Limits the change to one session of a task with several sessions. The task completes once all its sessions are done.')
 
 class SavedTaskObject(Contract):
     """A typed view over saved data, retaining older and future extra fields."""
@@ -171,6 +172,7 @@ class EditableTask(Contract):
     schedule:list[SavedTaskSlot]=Field(default_factory=list)
     status:Literal['not_started','in_progress','completed']
     completed_at:str|None=None
+    completed_sessions:list[str]=Field(default_factory=list,description='Ids of the finished sessions of a task with several sessions that is not yet complete.')
     evidence_note:str|None=None
     notes:NotesDocument|None=None
     notes_updated_at:str|None=None

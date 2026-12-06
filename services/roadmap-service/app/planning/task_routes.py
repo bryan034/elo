@@ -8,7 +8,7 @@ from elo_shared.runtime import Problem, authenticated, stamp
 from app.planning.state import planner_state
 from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.milestone_membership import mark_membership_review
-from app.planning.tasks import change_status, ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, task_readiness, validate_links
+from app.planning.tasks import change_session_status, change_status, ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, task_readiness, validate_links
 from app.schemas.planner import Workspace
 from app.schemas.tasks import AddTask, EditTask, RemoveTask, ChangeTaskStatus, SaveTaskNotes, TaskList
 
@@ -118,5 +118,7 @@ def register_task_routes(app,context,mutate):
             note=(body.evidence_note or '').strip() or None
             if task['status']==body.status and (body.status!='completed' or task.get('evidence_note')==note) and not task.get('definition_review_required'):return row
             task=find_task(plan,body.task_id)
-            change_status(task,body.status,body.evidence_note);project_assignments(plan);return row
+            if body.session_id and len(task.get('schedule') or [])>1:change_session_status(task,body.session_id,body.status,body.evidence_note)
+            else:task['completed_sessions']=[];change_status(task,body.status,body.evidence_note)
+            project_assignments(plan);return row
         return await mutate(body,account,apply,operation='tasks.status')

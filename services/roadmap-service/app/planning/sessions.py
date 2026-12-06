@@ -10,7 +10,7 @@ from elo_shared.skills import normalize
 from app.planning.capacity import Capacity, Placer, merge, to_minute, to_clock
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.practice import effective_skills, known_skills, task_gains
-from app.planning.tasks import ensure_tasks, fix_slot_ids, requirement_ids, slot_id, validate_links
+from app.planning.tasks import ensure_tasks, finished_sessions, fix_slot_ids, requirement_ids, slot_id, validate_links
 from app.schemas.roadmap import PlannerConfig
 
 STEP=15
@@ -31,13 +31,13 @@ def session_views(plan,now):
         places=[(index,str(slot['date']),slot['start_time'],slot['duration_minutes']) for index,slot in enumerate(task.get('schedule') or [])]
         if not places and task.get('anytime_date'):places=[(None,str(task['anytime_date']),None,task['estimated_minutes'])]
         source=task.get('source_assignment') or {};original=task.get('original');rating=task.get('self_rating') or {}
-        done=task['status']=='completed';skills=effective_skills(plan,task);gains=task_gains(plan,task)
+        finished=finished_sessions(task);skills=effective_skills(plan,task);gains=task_gains(plan,task)
         edited=bool(original and (original['title']!=task['title'] or original['completion_outcome']!=task['completion_outcome']))
         for index,day,start,minutes in places:
-            ident=slot_id(task,index)
+            ident=slot_id(task,index);done=task['status']=='completed' or ident in finished
             rows.append({'id':ident,'task_id':task['id'],'title':task['title'],'instructions':task['instructions'],'description':task.get('description'),
                 'label':task.get('label'),'materials':task.get('materials') or [],'completion_criterion':task['completion_outcome'],'date':day,'start_time':start,'duration_minutes':minutes,
-                'status':'completed' if done else 'scheduled','completed_at':task.get('completed_at'),'missed':not done and day<today,
+                'status':'completed' if done else 'scheduled','completed_at':task.get('completed_at') if task['status']=='completed' else None,'missed':not done and day<today,
                 'origin':task.get('origin','generated'),'kind':source.get('kind') or 'study','milestone_key':task.get('milestone_key'),
                 'skills':skills,'skill_gains':gains,'edited':edited,
                 'original':{'title':original['title'],'completion_criterion':original['completion_outcome']} if edited else None,

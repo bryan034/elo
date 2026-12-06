@@ -655,6 +655,14 @@
           "default": null,
           "title": "Completed At"
         },
+        "completed_sessions": {
+          "description": "Ids of the finished sessions of a task with several sessions that is not yet complete.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Completed Sessions",
+          "type": "array"
+        },
         "evidence_note": {
           "anyOf": [
             {

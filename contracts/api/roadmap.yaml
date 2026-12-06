@@ -4958,6 +4958,20 @@
               }
             ],
             "title": "Evidence Note"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "Limits the change to one session of a task with several sessions. The task completes once all its sessions are done."
           }
         },
         "additionalProperties": false,
@@ -6030,6 +6044,14 @@
               }
             ],
             "title": "Completed At"
+          },
+          "completed_sessions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Completed Sessions",
+            "description": "Ids of the finished sessions of a task with several sessions that is not yet complete."
           },
           "evidence_note": {
             "anyOf": [
@@ -11189,7 +11211,7 @@
             },
             "type": "array",
             "title": "Materials",
-            "description": "Resource names or linked resources in the form `name — https://…`."
+            "description": "Resource names or linked resources in the form `name \u2014 https://\u2026`."
           },
           "completion_criterion": {
             "type": "string",
@@ -12618,6 +12640,14 @@
               }
             ],
             "title": "Completed At"
+          },
+          "completed_sessions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Completed Sessions",
+            "description": "Ids of the finished sessions of a task with several sessions that is not yet complete."
           },
           "evidence_note": {
             "anyOf": [

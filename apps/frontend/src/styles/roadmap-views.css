@@ -416,6 +416,14 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-ring-track{fill:none;stroke:color-mix(in srgb,var(--mint) 22%,var(--white));stroke-width:6}
 .rv-ring-fill{fill:none;stroke:var(--mint);stroke-width:6;stroke-linecap:round;transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1)}
 .rv-task.now{background:var(--mint-mist);border:1px solid var(--mint-line);border-radius:14px;padding-left:12px;padding-right:16px}
+.rv-task.next{background:color-mix(in srgb,var(--mint-mist) 55%,transparent);border-radius:14px;padding-left:12px;padding-right:16px}
+.rv-next{flex:0 0 auto;align-self:center;font-size:12px;font-weight:700;color:var(--forest-ink)}
+.rv-skill-row{display:flex;align-items:flex-start;gap:8px;margin-top:8px}
+.rv-skills{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px 8px;max-height:30px;overflow:hidden}
+.rv-skills.open{max-height:none}
+.rv-skills .rv-tag{display:inline-block;max-width:100%;padding:4px 12px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
+.rv-more{flex:0 0 auto;border:0;background:transparent;padding:4px 6px;font:inherit;font-size:13px;font-weight:600;color:var(--forest-ink);cursor:pointer}
+.rv-more:hover{text-decoration:underline;text-underline-offset:3px}
 .rv-now{flex:0 0 auto;align-self:center;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--forest-ink)}
 .rv-day-rail .rv-glance{gap:10px;padding:22px}
 .rv-big{margin:0;font-size:30px;font-weight:600;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
@@ -521,4 +529,4 @@ input.rv-input.tm-name{height:52px}
  .tm-edit,.tm-warn{padding-left:18px;padding-right:18px}
  .tm-foot{padding:12px 18px}
 }
-@media (max-width:760px){.rv-rate-track button{min-height:56px}.rv-task.now{position:relative;padding-left:8px;padding-right:10px}.rv-task.now .rv-task-body{padding-right:34px}.rv-task.now .rv-now{position:absolute;top:18px;right:12px}}
+@media (max-width:760px){.rv-rate-track button{min-height:56px}.rv-task.now{position:relative;padding-left:8px;padding-right:10px}.rv-task.next{padding-left:8px;padding-right:10px}.rv-task.now .rv-task-body{padding-right:34px}.rv-task.now .rv-now{position:absolute;top:18px;right:12px}}
