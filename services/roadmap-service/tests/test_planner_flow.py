@@ -638,6 +638,14 @@ def test_chat_collects_settings_without_generating_a_plan():
         assert len(model.contexts)==1 and model.contexts[0]['settings']['weekly_minutes'] is None
         assert model.contexts[0]['planner_gaps']==['target_date','weekly_minutes','blocks','learning_focus']
 
+def test_chat_context_carries_the_saved_daily_study_hours():
+    model=Scripted(chats=[{'reply':'Saved.','settings':{}}])
+    with client_for(model) as client:
+        state=configure(client)
+        chat(client,state,'start at 5pm')
+        saved=model.contexts[0]['settings']['weekly_minutes']
+        assert saved and model.contexts[0]['study_hours_per_day']==round(saved/7/60,2)
+
 def test_pip_asks_about_the_first_empty_form_field_the_saved_settings_still_lack():
     model=Scripted(chats=[{'reply':'Saved your target.','settings':{'target_date':'2030-01-27'}},{'reply':'Noted.','settings':{}}])
     with client_for(model) as client:
