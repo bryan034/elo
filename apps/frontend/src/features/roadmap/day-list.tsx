@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { clashWith, isDone, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes } from './roadmap-day';
 import { SkillLine } from './skill-gains';
 import { UnsavedDialog, blankDraft, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
+import type { TaskCheckGrade, TaskCheckQuestions } from '@/lib/api/roadmap';
 import type { BacklogPlan, FreeTimes, NewSession, PlanMilestone, PlanReview, PlannedRoadmap, Session, SessionChanges } from './types';
 
 export type RoadmapActions = {
@@ -17,6 +18,8 @@ export type RoadmapActions = {
  backlogPlan: (sessionIds?: string[]) => Promise<BacklogPlan | null>;
  recordOutcome: (milestone: PlanMilestone, demonstrated: boolean, note: string) => void;
  reachCheckpoint: (milestone: PlanMilestone, key: string, reached: boolean) => void;
+ checkQuestions: (session: Session, avoid: string[]) => Promise<TaskCheckQuestions>;
+ gradeCheck: (session: Session, answers: { question: string; answer: string }[]) => Promise<TaskCheckGrade>;
 };
 export type ViewName = 'day' | 'week' | 'month' | 'milestones' | 'progress' | 'backlog' | 'overview';
 export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; actions: RoadmapActions; go: (view: ViewName, date?: string) => void };

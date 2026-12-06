@@ -80,15 +80,86 @@ it('shows each step with its minutes and keeps resources in their own section', 
  expect(within(dialog).getByRole('heading', { name: 'Done when' }).parentElement).toHaveTextContent('The test passes.');
 });
 
-it('keeps check-yourself answers local', async () => {
- showDay([rich, after]);
+const QUESTIONS = ['What does a route decorator do?', 'Why does FastAPI return 422?', 'How would you test the handler?'];
+const GRADE = { task_id: 't1', score: 6, understanding: 'partial', summary: 'You know the routing; revisit validation.', reviews: [
+ { question: QUESTIONS[0], answer: 'Answer 1', verdict: 'correct', score: 9, right: 'Named the route registration.', missing: null, explanation: 'It registers the function for a path and method.' },
+ { question: QUESTIONS[1], answer: 'Answer 2', verdict: 'partial', score: 6, right: 'Mentioned validation.', missing: 'Left out the request body schema.', explanation: 'A body that fails the schema returns 422.' },
+ { question: QUESTIONS[2], answer: 'Answer 3', verdict: 'incorrect', score: 2, right: null, missing: 'No test client was named.', explanation: 'Use TestClient to call the route.' },
+] };
+const quiz = (sessions: Session[], replies: Record<string, unknown[]>) => {
+ showDay(sessions);
+ const fallback = api.getMockImplementation()!;
+ api.mockImplementation(async (path: string, ...rest: unknown[]) => {
+  const queue = replies[path];
+  if (!queue) return fallback(path, ...rest);
+  const reply = queue.shift();
+  if (reply instanceof Error) throw reply;
+  return reply;
+ });
+};
+const answerWith = (panel: HTMLElement, value: string) => {
+ const box = within(panel).getByRole('textbox');
+ fireEvent.change(box, { target: { value } });
+ fireEvent.click(within(panel).getByRole('button', { name: 'Send message' }));
+};
+
+it('replaces the check questions with a button that opens Pip in quiz mode for the task', async () => {
+ quiz([rich, after], { '/planner/tasks/check/questions': [{ task_id: 't1', questions: QUESTIONS }] });
  const dialog = await openTask();
- const answer = within(dialog).getByRole('textbox', { name: 'Your answer to question 1' });
- expect(answer).toHaveAttribute('placeholder', 'Answer from memory');
- fireEvent.change(answer, { target: { value: 'It registers the route.' } });
- expect(answer).toHaveValue('It registers the route.');
- expect(within(dialog).queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+ expect(within(dialog).queryByRole('textbox', { name: 'Your answer to question 1' })).not.toBeInTheDocument();
+ expect(within(dialog).queryByText('What does a route decorator do?')).not.toBeInTheDocument();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Check yourself' }));
+ const panel = within(dialog).getByRole('region', { name: 'Check yourself with Pip' });
+ expect(within(panel).getByText('Write the handler.', { selector: '.adviser-intro-note' })).toBeVisible();
+ expect(await within(panel).findByText(QUESTIONS[0])).toBeVisible();
+ expect(calls('/planner/tasks/check/questions')[0][2]).toEqual({ task_id: 't1', avoid: [] });
+ expect(within(panel).queryByText(QUESTIONS[1])).not.toBeInTheDocument();
+ expect(within(panel).getByRole('textbox', { name: 'Your answer to question 1' })).toBeVisible();
+ fireEvent.click(within(panel).getByRole('button', { name: 'Close check yourself' }));
+ expect(within(dialog).queryByRole('region', { name: 'Check yourself with Pip' })).not.toBeInTheDocument();
+ expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
  expect(calls('/planner/sessions/save')).toHaveLength(0);
+});
+
+it('asks three questions one at a time, then shows Pip’s review and grade', async () => {
+ quiz([rich, after], { '/planner/tasks/check/questions': [{ task_id: 't1', questions: QUESTIONS }, { task_id: 't1', questions: ['A?', 'B?', 'C?'] }], '/planner/tasks/check/grade': [GRADE] });
+ const dialog = await openTask();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Check yourself' }));
+ const panel = within(dialog).getByRole('region', { name: 'Check yourself with Pip' });
+ await within(panel).findByText(QUESTIONS[0]);
+ answerWith(panel, 'Answer 1');
+ expect(within(panel).getByText(QUESTIONS[1])).toBeVisible();
+ expect(within(panel).queryByText(QUESTIONS[2])).not.toBeInTheDocument();
+ expect(calls('/planner/tasks/check/grade')).toHaveLength(0);
+ answerWith(panel, 'Answer 2');
+ answerWith(panel, 'Answer 3');
+ expect(await within(panel).findByLabelText('Your understanding: Partial, 6 out of 10')).toHaveTextContent('6/10');
+ expect(calls('/planner/tasks/check/grade')[0][2]).toEqual({ task_id: 't1', answers: QUESTIONS.map((question, index) => ({ question, answer: `Answer ${index + 1}` })) });
+ expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument();
+ expect(within(panel).getByText(GRADE.summary)).toBeVisible();
+ const reviews = within(panel).getAllByRole('listitem');
+ expect(reviews.map(item => within(item).getByText(/^(Correct|Partly right|Not quite)$/).textContent)).toEqual(['Correct', 'Partly right', 'Not quite']);
+ expect(reviews[1]).toHaveTextContent('What was missing: Left out the request body schema.');
+ expect(reviews[2]).not.toHaveTextContent('What you got right');
+ expect(reviews[2]).toHaveTextContent('In short: Use TestClient to call the route.');
+ fireEvent.click(within(panel).getByRole('button', { name: 'Try new questions' }));
+ expect(await within(panel).findByText('A?')).toBeVisible();
+ expect(calls('/planner/tasks/check/questions')[1][2]).toEqual({ task_id: 't1', avoid: QUESTIONS });
+});
+
+it('lets the user retry when Pip cannot write or review the quiz', async () => {
+ quiz([rich, after], { '/planner/tasks/check/questions': [Object.assign(new Error('bad'), { code: 'model_output' }), { task_id: 't1', questions: QUESTIONS }], '/planner/tasks/check/grade': [new Error('unavailable'), GRADE] });
+ const dialog = await openTask();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Check yourself' }));
+ const panel = within(dialog).getByRole('region', { name: 'Check yourself with Pip' });
+ expect(await within(panel).findByRole('alert')).toHaveTextContent('Pip couldn’t finish this step. Try again.');
+ fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+ await within(panel).findByText(QUESTIONS[0]);
+ for (const value of ['Answer 1', 'Answer 2', 'Answer 3']) answerWith(panel, value);
+ expect(await within(panel).findByRole('alert')).toHaveTextContent('unavailable');
+ fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+ expect(await within(panel).findByText('6/10')).toBeVisible();
+ expect(calls('/planner/tasks/check/grade')).toHaveLength(2);
 });
 
 it('asks Pip to replan only once a reason or note is given, then closes', async () => {

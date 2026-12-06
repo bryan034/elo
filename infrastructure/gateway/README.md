@@ -21,6 +21,8 @@ synchronous clients may still exceed this limit when queued. Career preview/impo
 Profile, CV, Assessment, Roadmap and Jobs timeouts retain their existing limits. Restart or
 reload the gateway after changing its mounted `nginx.conf`.
 
+Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`) make one synchronous model call each, so they allow 90 seconds and a 32 KiB body.
+
 Jobs requests have a 60-second upstream timeout for bounded live employer-board aggregation. No scheduled catalogue worker is required.
 
 The gateway forwards `/api/v1/socials/` to the pilot service with the same browser session translation, a 16 KiB request body limit, and a 45-second upstream timeout.

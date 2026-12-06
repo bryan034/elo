@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
-import { roadmapApi, RoadmapError } from '@/lib/api/roadmap';
+import { roadmapApi, RoadmapError, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
 import { takePipHandoff } from '@/lib/pip-handoff';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
@@ -265,6 +265,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   backlogPlan: sessionIds => roadmapApi<BacklogPlan>('/planner/sessions/backlog-plan', token, sessionIds ? { session_ids: sessionIds } : {}).catch(() => null),
   recordOutcome: (milestone, demonstrated, note) => void change('/planner/milestones/outcome', { milestone_id: milestone.id, demonstrated, note: note || null }),
   reachCheckpoint: (milestone, key, reached) => void change('/planner/milestones/checkpoint', { milestone_id: milestone.id, checkpoint_key: key, reached }),
+  checkQuestions: (session, avoid) => roadmapApi<TaskCheckQuestions>('/planner/tasks/check/questions', token, { task_id: session.task_id, avoid }),
+  gradeCheck: (session, answers) => roadmapApi<TaskCheckGrade>('/planner/tasks/check/grade', token, { task_id: session.task_id, answers }),
  };
 
  const failedOutline = workspace.operation?.status === 'failed' ? planner.retry_outline : null;

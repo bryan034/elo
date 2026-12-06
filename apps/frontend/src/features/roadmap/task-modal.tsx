@@ -204,7 +204,7 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
    <CopyTask session={session} draft={draft} />
    <h3 className="tm-lab">Your notes</h3>
    <NotesEditor label={`Notes for ${base.title}`} value={base.notes} disabled={busy} onDraft={notes => editor.change({ notes })} />
-   <CheckYourself session={session} />
+   <CheckYourself session={session} actions={actions} />
    {!done && <Replan session={session} disabled={busy} onReplan={replan} />}
   </div>
  </Shell>
