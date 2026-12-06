@@ -176,7 +176,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cal-now b{position:absolute;right:calc(100% - 4px);top:-9px;padding:1px 6px;border-radius:999px;background:var(--rv-now);color:var(--white);font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;line-height:16px}
 .rv-cal-ghost{position:absolute;left:3px;right:3px;box-sizing:border-box;padding:4px 7px;border:2px dashed var(--ink);border-radius:8px;background:color-mix(in srgb,var(--mint) 25%,var(--white));font-size:12px;font-weight:600;overflow:hidden;pointer-events:none;z-index:3}
 .rv-cal-ghost span{display:block;font-size:11px;font-weight:400;color:var(--slate)}
-@media (max-width:820px){.app:has(.workspace-tabbar:not([hidden])) @media (max-width:900px){.rv-week-scroll{overflow-x:auto;padding:3px;margin:-3px}.rv-cal{min-width:760px}}
+@media (max-width:900px){.rv-week-scroll{overflow-x:auto;padding:3px;margin:-3px}.rv-cal{min-width:760px}}
 
 .rv-month-scroll{overflow-x:auto}
 .rv-month{min-width:760px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
