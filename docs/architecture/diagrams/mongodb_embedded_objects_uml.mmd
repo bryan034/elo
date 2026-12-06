@@ -740,6 +740,8 @@ class PlannerConfig {
     +Date start_date?
     +Date target_date?
     +Object duration? [value/unit]
+    +Date interview_date? [empty or unsure: assumed on the target date]
+    +Boolean interview_date_unsure
     +String time_zone [IANA]
     +Integer weekly_minutes?
     +StudyBlock[] blocks
@@ -1042,6 +1044,7 @@ class RoadmapWeeklyObjective {
     +String expected_outcome
     +Integer estimated_minutes
     +String milestone_key
+    +String topic? [syllabus label, up to 32 characters]
     +String[] gap_ids
     +BriefItem[] items
     +String planner_notes?

@@ -2,13 +2,14 @@
 from datetime import date
 
 REQUIRED=('start_date','target_date','weekly_minutes','blocks','learning_focus')
-OPTIONAL=('blackouts',)
+OPTIONAL=('blackouts','interview_date')
 DATE_ISSUES={'start_date':{'start_in_past'},'target_date':{'missing_target','target_before_start','target_elapsed','runway_too_long'}}
 READY='That’s everything the planner needs. Review it, then press Generate.'
 
 def is_empty(field,config,issues):
     if field in DATE_ISSUES:return bool(DATE_ISSUES[field]&issues)
     if field=='weekly_minutes':return not config.weekly_minutes
+    if field=='interview_date':return 'interview_outside_runway' in issues or not (config.interview_date or config.interview_date_unsure)
     if field=='learning_focus':return not (config.learning_focus or config.learning_topics or config.learning_notes.strip())
     return not getattr(config,field)
 
@@ -44,4 +45,5 @@ def question(field,goal,defaults,today):
         skills=goal_skills(goal)
         named=f' skills from your goal, such as {", ".join(skills)}, or' if skills else ''
         return f'What would you like to focus on? You can pick{named} a style such as interview practice, hands-on projects or courses.'
+    if field=='interview_date':return 'When is your interview? If you’re not sure yet, say so and I’ll plan towards your target date.'
     return 'Are there any days or times you can’t study, such as holidays or work commitments? Say none if there aren’t any.'

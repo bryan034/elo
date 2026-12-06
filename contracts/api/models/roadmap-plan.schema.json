@@ -1761,6 +1761,25 @@
           ],
           "default": null
         },
+        "interview_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When the interview is. Not required: when it is empty or interview_date_unsure is true, planning assumes the interview falls on the target date.",
+          "title": "Interview Date"
+        },
+        "interview_date_unsure": {
+          "default": false,
+          "title": "Interview Date Unsure",
+          "type": "boolean"
+        },
         "time_zone": {
           "default": "Asia/Singapore",
           "title": "Time Zone",

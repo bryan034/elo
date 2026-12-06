@@ -7722,11 +7722,12 @@
                 "weekly_minutes",
                 "blocks",
                 "learning_focus",
-                "blackouts"
+                "blackouts",
+                "interview_date"
               ]
             },
             "type": "array",
-            "maxItems": 6,
+            "maxItems": 7,
             "title": "Empty Fields",
             "description": "Planner form fields the user sees empty when sending. Checked against the saved settings before Pip asks about them."
           },
@@ -8085,6 +8086,20 @@
             "maxLength": 80,
             "minLength": 1,
             "title": "Milestone Key"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic",
+            "description": "A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics."
           },
           "gap_ids": {
             "items": {
@@ -8481,6 +8496,42 @@
             "type": "boolean",
             "title": "Closes"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "job_skill",
+                  "interview_preparation"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "What the closing plan prepares for; null when the roadmap has no closing plan for the skill."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "behind"
+            ],
+            "title": "Status",
+            "description": "on_track when the skill closes by the target date, at_risk when coverage is at least 0.6, otherwise behind."
+          },
+          "plan_minutes": {
+            "type": "integer",
+            "title": "Plan Minutes",
+            "description": "All plan time for this skill, finished work included."
+          },
+          "planned_minutes": {
+            "type": "integer",
+            "title": "Planned Minutes",
+            "description": "Finished plus allotted minutes for this skill by the target date."
+          },
           "needed_minutes": {
             "type": "integer",
             "title": "Needed Minutes",
@@ -8505,11 +8556,14 @@
           "target_summary",
           "coverage",
           "closes",
+          "status",
+          "plan_minutes",
+          "planned_minutes",
           "needed_minutes",
           "beyond_minutes"
         ],
         "title": "OverviewExpectation",
-        "description": "What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0–10 scale; null when it gave none."
+        "description": "What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0\u201310 scale; null when it gave none."
       },
       "OverviewMilestone": {
         "properties": {
@@ -8579,11 +8633,85 @@
         ],
         "title": "OverviewMilestone"
       },
+      "OverviewSyllabusRow": {
+        "properties": {
+          "gap_id": {
+            "type": "string",
+            "title": "Gap Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "job_skill",
+                  "interview_preparation"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "first_week": {
+            "type": "integer",
+            "title": "First Week",
+            "description": "Index into weeks of the first week that works on this gap."
+          },
+          "last_week": {
+            "type": "integer",
+            "title": "Last Week",
+            "description": "Index into weeks of the last week that works on this gap."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "on_track",
+              "at_risk",
+              "behind"
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "gap_id",
+          "name",
+          "kind",
+          "first_week",
+          "last_week",
+          "status"
+        ],
+        "title": "OverviewSyllabusRow"
+      },
       "OverviewTime": {
         "properties": {
           "budget_minutes_per_week": {
             "type": "integer",
             "title": "Budget Minutes Per Week"
+          },
+          "budget_minutes_per_day": {
+            "type": "integer",
+            "title": "Budget Minutes Per Day",
+            "description": "The weekly budget as the hours a day the settings ask for: a seventh of the week, rounded to the minute."
+          },
+          "recommended_minutes_per_day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recommended Minutes Per Day",
+            "description": "recommended_minutes_per_week as a daily figure, rounded up to 5 minutes; null when there is no recommendation."
           },
           "needed_minutes": {
             "type": "integer",
@@ -8649,6 +8777,8 @@
         "type": "object",
         "required": [
           "budget_minutes_per_week",
+          "budget_minutes_per_day",
+          "recommended_minutes_per_day",
           "needed_minutes",
           "available_minutes",
           "shortfall_minutes",
@@ -8664,6 +8794,11 @@
           "week_start": {
             "type": "string",
             "title": "Week Start"
+          },
+          "topic": {
+            "type": "string",
+            "title": "Topic",
+            "description": "The week's syllabus label: its topic, else its first gap name, else its objective cut to 32 characters."
           },
           "start_date": {
             "type": "string",
@@ -8735,6 +8870,7 @@
         "type": "object",
         "required": [
           "week_start",
+          "topic",
           "start_date",
           "end_date",
           "objective",
@@ -9439,6 +9575,25 @@
             ],
             "title": "Target Date"
           },
+          "interview_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Date",
+            "description": "The date the planner assumes the interview is on: the chosen date, or the target date when unsure or empty."
+          },
+          "readiness": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Readiness",
+            "description": "Share of the remaining roadmap the current study time covers by the target date; 1 when there is no plan work."
+          },
           "summary": {
             "type": "string",
             "title": "Summary"
@@ -9480,19 +9635,29 @@
             },
             "type": "array",
             "title": "Weeks"
+          },
+          "syllabus": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewSyllabusRow"
+            },
+            "type": "array",
+            "title": "Syllabus"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "target_date",
+          "interview_date",
+          "readiness",
           "summary",
           "achievable_by_target",
           "beyond_deadline",
           "milestones",
           "expectations",
           "time",
-          "weeks"
+          "weeks",
+          "syllabus"
         ],
         "title": "PlanOverview",
         "description": "A deterministic summary of the active roadmap, computed from saved data with no model call."
@@ -9829,6 +9994,24 @@
               }
             ]
           },
+          "interview_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Date",
+            "description": "When the interview is. Not required: when it is empty or interview_date_unsure is true, planning assumes the interview falls on the target date."
+          },
+          "interview_date_unsure": {
+            "type": "boolean",
+            "title": "Interview Date Unsure",
+            "default": false
+          },
           "time_zone": {
             "type": "string",
             "title": "Time Zone",
@@ -10065,6 +10248,24 @@
                 "type": "null"
               }
             ]
+          },
+          "interview_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Date",
+            "description": "When the interview is. Not required: when it is empty or interview_date_unsure is true, planning assumes the interview falls on the target date."
+          },
+          "interview_date_unsure": {
+            "type": "boolean",
+            "title": "Interview Date Unsure",
+            "default": false
           },
           "time_zone": {
             "type": "string",
@@ -11287,6 +11488,18 @@
             ],
             "title": "Target Date"
           },
+          "interview_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interview Date",
+            "description": "The date the planner assumes the interview is on: the chosen interview date, or the target date when it is unsure or empty. Null without a target date."
+          },
           "matched_duration": {
             "anyOf": [
               {
@@ -12036,6 +12249,20 @@
             "minLength": 1,
             "title": "Milestone Key"
           },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic",
+            "description": "A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics."
+          },
           "gap_ids": {
             "items": {
               "type": "string",
@@ -12621,7 +12848,7 @@
             },
             "type": "array",
             "title": "Materials",
-            "description": "Resource names or linked resources in the form `name — https://…`."
+            "description": "Resource names or linked resources in the form `name \u2014 https://\u2026`."
           },
           "category": {
             "anyOf": [
@@ -14716,6 +14943,20 @@
             "minLength": 1,
             "title": "Milestone Key"
           },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic",
+            "description": "A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics."
+          },
           "gap_ids": {
             "items": {
               "type": "string",
@@ -14790,6 +15031,20 @@
             "maxLength": 80,
             "minLength": 1,
             "title": "Milestone Key"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic",
+            "description": "A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics."
           },
           "gap_ids": {
             "items": {
