@@ -104,6 +104,14 @@ class role_summaries {
     +RoleSummary summary [short cited bullets per About the role card; no raw CV/JD text]
 }
 
+class sub_skill_fills {
+    +String _id [goal_id, one record per goal]
+    +String owner
+    +String lease [token of the pass holding the goal]
+    +Date lease_until
+    +Map attempts [per skill version: state done|failed, failures, retry_at]
+}
+
 class research_briefs {
     +String _id [owner:goal_id:tab, one record per goal and tab]
     +Number format
@@ -159,6 +167,7 @@ cvs "1" --> "0..*" skill_gap_analyses : used in
 career_goals "1" --> "0..*" skill_gap_analyses : evaluated in
 career_goals "1" --> "0..1" interview_prep_suggestions : prepared for
 career_goals "1" --> "0..1" role_summaries : summarised by
+career_goals "1" --> "0..1" sub_skill_fills : sub-skill passes tracked by
 career_goals "1" --> "0..2" research_briefs : briefed by
 interview_research "0..*" --> "0..*" skill_gap_analyses : referenced by
 
@@ -167,6 +176,7 @@ note for career_goals "Exactly one goal per account (record_type goal, unique us
 
 note for interview_prep_suggestions "Private, owner-scoped AI fills for interview questions/preparation the saved research left empty; replaced per goal version and research revision. Labelled as AI-generated; never shared and never stored in interview_research."
 
+note for sub_skill_fills "Private, owner-scoped state of the background pass that asks the Career model for sub-skills of goal skills that have none: a lease so one pass runs per goal, and the attempt for each skill item and version so an atomic skill is not asked again. Holds no skill names or goal text."
 note for role_summaries "Private, owner-scoped AI digest of the About the role cards plus AI-made cards for topics no source covered, replaced per goal version and research revision. Digest bullets cite card items; generated cards are labelled AI-made. Never shared and never stored in interview_research."
 
 note for research_briefs "Private, owner-scoped version 2 briefs retained for the existing API; the web app renders interview_research findings directly for both research tabs and never requests these briefs. Replaced per goal version, research revision and format. Never shared and never stored in interview_research."

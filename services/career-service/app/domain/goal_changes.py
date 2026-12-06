@@ -14,7 +14,7 @@ SKILL_DERIVED = {'version', 'competence_target', 'expectation', 'item_id', 'skil
 GOAL_UNTRACKED = {'id', 'user_id', 'version', 'target_revision', 'changes', 'created_at', 'updated_at', 'skills',
                   'schema_version', 'skill_mapping_version', 'generation', 'generation_version', 'readiness',
                   'source_review_id', 'source_review_version', 'exploration_draft_version'}
-RESEARCH_SKILL_FIELDS = {'version', 'expectation'}
+AGENT_SKILL_FIELDS = {'version', 'expectation', 'sub_skills'}
 CHANGE_LOG_LIMIT = 200
 CHANGE_LOG_BYTES = 192 * 1024
 SKILLS_PER_CHANGE = 60
@@ -187,5 +187,5 @@ def same_target(goal, version):
 
 
 def confirmable(goal):
-    """The goal content a user confirms; research-written fields and the change log never change it."""
-    return goal.model_dump(mode='json', by_alias=True, exclude={'changes': True, 'skills': {'__all__': RESEARCH_SKILL_FIELDS}})
+    """The goal content a user confirms; fields the agent writes later (expectations, sub-skills) and the change log never change it."""
+    return goal.model_dump(mode='json', by_alias=True, exclude={'changes': True, 'skills': {'__all__': AGENT_SKILL_FIELDS}})

@@ -42,3 +42,25 @@ def settle(skills):
 def kept_sub_skills(previous, name):
     """The stored skill's sub-skills while its name is unchanged; a renamed skill gets new ones from the next model pass."""
     return list(previous.get('sub_skills') or []) if previous and previous.get('name') == name else []
+
+
+def taken_keys(skills):
+    """Every identity already used by a goal skill's name or by any of its sub-skills."""
+    taken = set()
+    for skill in skills:
+        taken |= sub_skill_keys(skill.name)
+        for sub in skill.sub_skills:
+            taken |= sub_skill_keys(sub.name)
+    return taken
+
+
+def distinct_additions(proposed, taken):
+    """The proposed sub-skills whose identity is not in `taken`, first of any repeat and at most MAX_SUB_SKILLS; `taken` grows with them."""
+    kept = []
+    for sub in proposed:
+        keys = sub_skill_keys(sub['name'])
+        if keys & taken:
+            continue
+        taken |= keys
+        kept.append(sub)
+    return kept[:MAX_SUB_SKILLS]
