@@ -69,8 +69,10 @@ def test_extraction_prompt_uses_duties_and_skill_specific_proficiency():
     prompt = ' '.join(payload['messages'][0]['content'].split())
     assert 'centrality for every skill' in prompt
     assert 'core if a main duty cannot be done without it' in prompt
-    assert 'For each main duty, consider unnamed capabilities' in prompt
-    assert 'Add up to 5 distinct preparation skills' in prompt
+    assert 'For each main duty, consider the unnamed hands-on foundations' in prompt
+    assert 'ways of testing or evaluating it' in prompt
+    assert 'set its centrality from that duty' in prompt
+    assert 'Add up to 8 distinct preparation skills' in prompt
     assert 'Never infer skills from the job title alone' in prompt
     assert 'required_proficiency only from explicit level wording attached to that skill' in prompt
     assert 'basic/beginner/exposure/foundational → beginner' in prompt

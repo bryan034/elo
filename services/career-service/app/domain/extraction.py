@@ -1,7 +1,7 @@
 """Checks on model-extracted JD skills and requirements before they are used."""
 from app.ai.errors import AIError
 
-MAX_INFERRED_SKILLS = 5
+MAX_INFERRED_SKILLS = 8
 STATED_PRIORITIES = ('required', 'preferred', 'conflicting')
 
 

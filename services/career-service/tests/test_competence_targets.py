@@ -57,7 +57,7 @@ def test_unrated_skills_without_centrality_count_as_supporting():
     assert target.level == 5 and 'a supporting skill' in target.explanation
 
 
-def test_a_fresh_rating_overrides_the_skill_centrality():
+def test_a_fresh_rating_can_lift_the_skill_centrality():
     listed = skill(priority='preferred', centrality='peripheral')
     assert target_for(listed, goal=goal()).level == 4
     assert target_for(listed, report('core'), goal()).level == 7
@@ -65,9 +65,15 @@ def test_a_fresh_rating_overrides_the_skill_centrality():
     assert target_for(listed, report('core', expired=True), goal()).level == 4
 
 
+@pytest.mark.parametrize('centrality,rating,level', [('core', 'supporting', 7), ('core', 'peripheral', 7), ('supporting', 'peripheral', 5)])
+def test_a_fresh_rating_never_lowers_the_duty_judged_centrality(centrality, rating, level):
+    listed = skill(priority='preferred', centrality=centrality)
+    assert target_for(listed, report(rating), goal()).level == level
+
+
 @pytest.mark.parametrize('research', [False, True])
 def test_required_lifts_peripheral_to_supporting(research):
-    listed = skill(centrality='core' if research else 'peripheral')
+    listed = skill(centrality=None if research else 'peripheral')
     rating = report('peripheral') if research else None
     target = target_for(listed, rating, goal())
     assert target.level == 5
@@ -119,17 +125,17 @@ def test_a_floor_already_met_keeps_the_weighted_basis():
 
 
 @pytest.mark.parametrize('evidence,context,name,level,basis', [
-    ('Proficient in Facet indexing and basic proficiency in Tessera mapping', None, 'Tessera mapping', 3, 'job_description'),
+    ('Proficient in Facet indexing and basic proficiency in Tessera mapping', None, 'Tessera mapping', 4, 'job_description'),
     ('Expert Facet indexing, advanced Layer checking or Tessera mapping', None, 'Tessera mapping', 7, 'job_description'),
-    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Layer checking', 3, 'job_description'),
-    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Tessera mapping', 3, 'job_description'),
-    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Facet indexing', 3, 'job_description'),
+    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Layer checking', 4, 'job_description'),
+    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Tessera mapping', 4, 'job_description'),
+    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Facet indexing', 4, 'job_description'),
     ('Expert Facet indexing.', 'Tessera mapping', 'Tessera mapping', 5, 'inferred'),
     ('Expert Facet indexing; Tessera mapping', None, 'Tessera mapping', 5, 'inferred'),
     ('Expert Facet indexing\nTessera mapping', None, 'Tessera mapping', 5, 'inferred'),
-    ('Facet indexing', 'Expert Facet indexing but basic Tessera mapping', 'Tessera mapping', 3, 'job_description'),
+    ('Facet indexing', 'Expert Facet indexing but basic Tessera mapping', 'Tessera mapping', 4, 'job_description'),
     ('Tessera mapping while advanced Facet indexing', None, 'Tessera mapping', 5, 'inferred'),
-    ('Basic exposure to the tools', None, 'Tessera mapping', 3, 'job_description'),
+    ('Basic exposure to the tools', None, 'Tessera mapping', 4, 'job_description'),
     ('Basic exposure in the lab and advanced use in the workshop', None, 'Tessera mapping', 5, 'inferred'),
 ])
 def test_wording_bounds_are_scoped_to_the_skill_clause(evidence, context, name, level, basis):
@@ -203,9 +209,17 @@ def test_core_skills_skip_the_basic_ceiling_and_explain_why(rating, basis):
     assert 'main duties rely on this skill, so the target aims higher' in target.explanation
 
 
-def test_a_fresh_supporting_rating_restores_the_basic_ceiling_for_a_listed_core_skill():
+def test_a_fresh_supporting_rating_keeps_a_listed_core_skill_above_the_basic_ceiling():
     target = target_for(skill(centrality='core', evidence='Basic Tessera mapping'), report('supporting'), goal())
-    assert (target.level, target.basis) == (3, 'job_description')
+    assert (target.level, target.basis) == (7, 'research')
+    assert 'main duties rely on this skill' in target.explanation
+
+
+@pytest.mark.parametrize('centrality,level', [('peripheral', 3), ('supporting', 4)])
+def test_basic_wording_caps_supporting_skills_one_level_above_peripheral(centrality, level):
+    target = target_for(skill(evidence='Basic technical proficiency in Tessera mapping', priority='preferred', centrality=centrality), goal=goal())
+    assert (target.level, target.basis) == (level, 'job_description')
+    assert target.explanation.startswith(f'The job description asks only for basic understanding, so the target stops at {level}.')
 
 
 def test_the_estimate_names_the_employment_type_inferred_by_research():
@@ -219,9 +233,9 @@ def test_long_stored_rationale_keeps_the_employer_bound_first():
     research = report('supporting')
     research.intelligence.skill_levels[0].rationale = 'Candidate interview feedback. ' * 25
     target = target_for(skill(evidence='Basic Tessera mapping'), research, goal(employment='internship'))
-    assert (target.level, target.basis) == (3, 'job_description')
-    assert target.explanation.startswith('The job description asks only for basic understanding (3).')
-    assert target.rating_reason.startswith('The job description asks only for basic understanding (3).')
+    assert (target.level, target.basis) == (4, 'job_description')
+    assert target.explanation.startswith('The job description asks only for basic understanding, so the target stops at 4.')
+    assert target.rating_reason.startswith('The job description asks only for basic understanding, so the target stops at 4.')
     assert len(target.explanation) <= 600 and target.explanation.endswith('…')
 
 

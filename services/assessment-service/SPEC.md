@@ -265,7 +265,7 @@ supplies the denominator for the progress score.
 
 Career may break a goal skill into up to eight leaf `sub_skills`, each with an importance
 (`essential`, `important`, `supporting`) and a whole-number target (Career's
-`competence_target.level`, else the skill target minus 0, 1 or 2 by importance, at least 1).
+`competence_target.level`, else the skill target minus 0, 1 or 2 by importance, never below 3 or the skill target when lower).
 Assessment refs them `<requirement ref>/<item_id>`. A sub-skill's weight in its skill is
 3, 2 or 1 points by importance, divided by the skill's total. Each job-skill outcome carries
 `importance_points` (its weight in its display group: required 3, preferred 2, otherwise 1)
