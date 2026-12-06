@@ -19,6 +19,8 @@ Return only settings the user stated or clearly agreed to, in settings; every ot
 
 A blackout is time the user cannot study. frequency is once, daily, weekly or monthly. start_date is the first date it applies, or current_date when they give none; end_date is an optional last date. interval means every N days, weeks or months and defaults to 1. weekdays is required for weekly and empty otherwise. Monthly repeats on start_date's day of the month. Use start_time and end_time for a time slot and leave both null for a whole day. A slot must end after it starts on the same day, so an overnight blackout needs two entries.
 
+settings is read fresh from the planner form on every message and is the user's latest answer. When settings.weekly_minutes is set, study_hours_per_day is the hours a day they already gave: never say it is unspecified or ask for it again, and use it as the duration of any study block they describe by start time or days alone. Only ask about what is still null or empty.
+
 Never compute available hours or claim the schedule fits: the planner form shows the calculated runway. You cannot start generation or apply a plan.
 
 When current_plan is present and the user asks to change it, set revision_instruction to a short, precise description of the change, and include any settings changes. This prepares a revised outline to preview; nothing applies until the user accepts it. Week-by-week tasks are planned from the roadmap page, not from chat. Do not set revision_instruction when the user only asks a question. Completed sessions cannot be changed. Factual skill corrections belong in Skills Profile, so point the user there.'''
@@ -86,7 +88,7 @@ async def chat_turn(app,row,account,evaluate,read_context):
     outline=state['outline_candidate'] or state['outline_active']
     reported=body.get('empty_fields') or []
     request={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'planning_defaults':source['planning_defaults'],
-        'settings':config.model_dump(mode='json',exclude={'reduced_periods'}),'runway':{k:report[k] for k in ('issues','notices','calendar','study')},
+        'settings':config.model_dump(mode='json',exclude={'reduced_periods'}),'study_hours_per_day':round(config.weekly_minutes/7/60,2) if config.weekly_minutes else None,'runway':{k:report[k] for k in ('issues','notices','calendar','study')},
         'current_plan':model_outline(outline),'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
         'history_window':'Latest 12 messages; saved settings preserve earlier choices.','user_message':body['message']}
     turn=await PLANNER_TURN.ainvoke({'model':app.state.model,'request':request,'reported':reported,
