@@ -569,3 +569,11 @@
 .outline-editor fieldset{border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:12px}
 .outline-editor :is(input,textarea,select){font:inherit;background:var(--side);color:var(--ink);border:1px solid var(--field-line);border-radius:7px;padding:8px;min-width:0;max-width:100%}
 .focus-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 10px;padding-bottom:10px;border-bottom:1px solid var(--line)}.focus-all{position:relative;display:inline-flex;align-items:center;gap:7px;padding:6px 14px 6px 10px;border:1px solid var(--ink);border-radius:99px;background:var(--white);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;transition:background .15s,color .15s}.focus-all input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}.focus-all svg{opacity:.35}.focus-all:hover{background:var(--soft)}.focus-all.on{background:var(--fill);color:var(--on-fill)}.focus-all.on svg{opacity:1}.focus-all:focus-within{outline:2px solid var(--ink);outline-offset:2px}
+.road-check{display:inline-flex;align-items:center;gap:8px;margin-top:4px;font-size:14px;cursor:pointer}
+.road-check input{width:18px;height:18px;margin:0;accent-color:var(--forest)}
+.road-problem{color:var(--build-ink)}
+.road-stop.flagged .road-content{background:var(--build-bg);box-shadow:inset 3px 0 0 var(--build-ink)}
+.road-flag{display:flex;align-items:flex-start;gap:8px;margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--build-ink)}
+.road-flag svg{flex:none;margin-top:4px}
+.study-change-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
+.study-change-notice p{margin:0;flex:1 1 280px}

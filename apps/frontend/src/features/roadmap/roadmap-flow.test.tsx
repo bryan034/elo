@@ -318,7 +318,7 @@ it('hides generation and links to the missing CV or Career goal', async () => {
 });
 
 it('sets the runway from the finish date and shows its length as display-only text', async () => {
- serve(workspace(), { '/planner/runway': (body: { config: { target_date: string } }) => runway({ resolved: { today: '2030-01-09', start_date: '2030-01-09', target_date: body.config.target_date, matched_duration: null }, calendar: { days: 168, weeks: 24, extra_days: 0, label: '24 weeks', partial_first_week: false } }) });
+ serve(workspace(), { '/planner/runway': (body: { config: { target_date: string } }) => runway({ resolved: { today: '2030-01-09', start_date: '2030-01-09', target_date: body.config.target_date, matched_duration: null, interview_date: null }, calendar: { days: 168, weeks: 24, extra_days: 0, label: '24 weeks', partial_first_week: false } }) });
  render(<RoadmapPlanner />);
  const finish = await screen.findByRole('group', { name: 'Finish' });
  expect(within(finish).queryByRole('spinbutton')).toBeNull();
@@ -358,7 +358,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 it('lays every planner detail along the road, without calling the model', async () => {
  serve(workspace({ planner: blankPlanner() })); render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
- for (const stop of ['Start', 'Finish', 'Daily study time', 'Session length', 'Breaks', 'Next week planning', 'Recurring study blocks', 'Learning focus']) expect(screen.getByRole('group', { name: stop })).toBeVisible();
+ for (const stop of ['Start', 'Finish', 'Interview date', 'Daily study time', 'Session length', 'Breaks', 'Next week planning', 'Recurring study blocks', 'Learning focus']) expect(screen.getByRole('group', { name: stop })).toBeVisible();
  expect(screen.getByText(/I’ll start on/)).toBeVisible();
  expect(screen.getByLabelText('Target date')).toBeEnabled();
  expect(calls('/messages')).toHaveLength(0);
@@ -375,12 +375,12 @@ it('moves along the road as each required detail is filled, ending at Generate',
  serve(workspace({ planner: missingBudget })); const second = render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
  expect(current()).toHaveAccessibleName('Daily study time');
- expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(2);
+ expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(3);
  second.unmount();
  serve(workspace()); render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
  expect(current()).toBeNull();
- expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(8);
+ expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(9);
  const road = document.querySelector('.plan-road') as HTMLElement;
  expect(within(road).getByRole('button', { name: 'Create roadmap' }).closest('li')).toHaveClass('road-end', 'passed');
 });
@@ -593,7 +593,7 @@ it('sends the planner fields still empty with a chat message so Pip asks about t
  fireEvent.change(screen.getByRole('textbox', { name: 'Answer here' }), { target: { value: 'What else do you need?' } });
  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
  await waitFor(() => expect(calls('/messages')).toHaveLength(1));
- expect(calls('/messages')[0][2].empty_fields).toEqual(['learning_focus', 'blackouts']);
+ expect(calls('/messages')[0][2].empty_fields).toEqual(['interview_date', 'learning_focus', 'blackouts']);
 });
 
 it('reports a backend validation problem and blocks generation', async () => {

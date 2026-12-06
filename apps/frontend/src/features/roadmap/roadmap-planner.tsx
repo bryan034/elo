@@ -17,8 +17,8 @@ import { RoadmapViews } from './roadmap-views';
 import type { RoadmapActions } from './day-list';
 import { WeeklyPlanning } from './weekly-planning';
 
-import { SettingsPanel, useSettingsDraft, type AutosaveState } from './settings-panel';
-import type { BacklogPlan, Context, FreeTimes, Workspace, MessageRequest, PlannerConfig } from './types';
+import { SettingsPanel, useSettingsDraft, weeklyMinutesFromDailyHours, type AutosaveState, type StudyChange } from './settings-panel';
+import type { BacklogPlan, Context, FreeTimes, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
 import '@/styles/roadmap.css';
 import '@/styles/evaluate.css';
 import { errorText, friendlyOperationError } from '@/lib/errors';
@@ -47,6 +47,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [helperOpen, setHelperOpen] = useState(chatRequested); const launcher = useRef<HTMLButtonElement>(null);
  const helperDismissed = useRef(false); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
+ const [studyChange, setStudyChange] = useState<StudyChange | null>(null);
  const [pending, setPending] = useState<MessageRequest | null>(null);
  const mounted = useRef(true); const latest = useRef<Workspace | null>(null); const sequence = useRef(0);
  const pendingRef = useRef<MessageRequest | null>(null);
@@ -63,7 +64,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (!mounted.current) return;
   const candidateId = value.planner.outline_candidate?.id || value.planner.candidate?.id;
   if (latest.current && ((candidateId && candidateId !== (latest.current?.planner.outline_candidate?.id || latest.current?.planner.candidate?.id)) || (value.planner.active?.id && value.planner.active.id !== latest.current?.planner.active?.id))) {
-   setConfiguring(false); setHelperOpen(false);
+   setConfiguring(false); setStudyChange(null); setHelperOpen(false);
 
   }
   latest.current = value; setWorkspace(value);
@@ -204,6 +205,11 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    return false;
   } finally { if (mounted.current) setBusy(false); }
  }
+ function openSettings(change?: StudyTimeChange) {
+  setStudyChange(change ? { ...change, dismissed: false } : null);
+  if (change) settings.update({ weekly_minutes: weeklyMinutesFromDailyHours(change.dailyMinutes / 60) });
+  setConfiguring(true);
+ }
  async function saveSettings() {
   await saving.current;
   const planner = latest.current?.planner; const config = draftRef.current || settings.config; if (!config || !planner) return false;
@@ -336,8 +342,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   </div>}
   {!buildingWeek && <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
-   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} showFirstWeekFailed={!failedFirstWeek} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={() => setConfiguring(true)} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
-   : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => setConfiguring(false) : null} /></>}
+   {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} showFirstWeekFailed={!failedFirstWeek} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
+   : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>}
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}
