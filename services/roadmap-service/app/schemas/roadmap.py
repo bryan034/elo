@@ -749,6 +749,18 @@ class OverviewMilestone(Contract):
     status:Literal['completed','in_progress','upcoming','overdue']
     tasks_total:int
     tasks_completed:int
+class OverviewSubSkill(Contract):
+    """One sub-skill of a skill gap and how far the planned study time takes it. Levels are Assessment's 0–10 scale; null when it gave none."""
+    name:str
+    canonical_skill_id:str|None=Field(default=None,description='The canonical skill identity; null when Assessment gave none.')
+    importance:Literal['essential','important','supporting']
+    weight:float=Field(ge=0,le=1,description="This sub-skill's share of the skill, 0 to 1.")
+    baseline:float|None=Field(description='The level the user shows today.')
+    target:float|None=Field(description='The level the job needs.')
+    projected:float|None=Field(description='The level expected by the target date; never above the target.')
+    coverage:float=Field(ge=0,le=1,description="Share of the plan steps tagged with this sub-skill the study time is expected to cover, 0 to 1. A sub-skill with no steps of its own takes the whole skill's coverage; one already at its target is 1.")
+    needed_minutes:int=Field(description='Time still to do in the steps tagged with this sub-skill; 0 when it has none of its own.')
+    status:Literal['on_track','at_risk','behind']=Field(description='on_track when its steps are fully covered and the skill has no work beyond the target date, at_risk when coverage is at least 0.6, otherwise behind.')
 class OverviewExpectation(Contract):
     """What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0–10 scale; null when it gave none."""
     gap_id:str
@@ -767,6 +779,8 @@ class OverviewExpectation(Contract):
     planned_minutes:int=Field(description='Finished plus allotted minutes for this skill by the target date.')
     needed_minutes:int=Field(description='Plan time still to do for this skill.')
     beyond_minutes:int=Field(description='Plan time the outline puts beyond the target date.')
+    importance:Literal['essential','important','supporting']|None=Field(default=None,description='How much the job asks for this skill: essential when required, important when preferred, supporting otherwise. Null for interview preparation or when Assessment gave none.')
+    sub_skills:list[OverviewSubSkill]=Field(default_factory=list,description="The skill's sub-skills, largest weight first; empty when Assessment gave none.")
 class OverviewTime(Contract):
     budget_minutes_per_week:int
     budget_minutes_per_day:int=Field(description='The weekly budget as the hours a day the settings ask for: a seventh of the week, rounded to the minute.')
@@ -786,17 +800,19 @@ class OverviewBeyond(Contract):
     estimated_minutes:int
 class OverviewWeek(Contract):
     week_start:str
-    topic:str=Field(description="The week's syllabus label: its topic, else its first gap name, else its objective cut to 32 characters.")
+    topic:str=Field(description="The week's syllabus label: its topic, else its first gap name, else its objective cut to 32 characters. Blank when the week is locked.")
     start_date:str
     end_date:str
-    objective:str
-    expected_outcome:str
+    objective:str=Field(description='Blank when the week is locked.')
+    expected_outcome:str=Field(description='Blank when the week is locked.')
     minutes:int
     planned:bool=Field(description='False while the week is only an outline objective.')
     status:Literal['past','planned','open','projected']
     milestone_key:str
-    milestone_name:str|None
-    gap_names:list[str]
+    milestone_name:str|None=Field(description='Null when the week is locked.')
+    gap_names:list[str]=Field(description='Empty when the week is locked.')
+    covers:list[str]=Field(default_factory=list,description="Up to six distinct sub-skills or skills the week's brief items work on, in item order. Empty when the week is locked.")
+    locked:bool=Field(default=False,description="True when a free account may not see this week's detail; its topic, objective, outcome, covers, gap names and milestone name are blank.")
     tasks_total:int
     tasks_completed:int
 class OverviewSyllabusRow(Contract):
