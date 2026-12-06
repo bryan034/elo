@@ -10,7 +10,7 @@ from app.schemas.analysis import SkillExpectation
 
 TARGET_FIELDS = ('role', 'company', 'field', 'seniority_level', 'employment_type', 'target_type')
 NEW_TARGET_SOURCES = ('jd', 'direction')
-SKILL_DERIVED = {'version', 'competence_target', 'expectation', 'item_id', 'skill_registry_version', 'skill_id', 'correction'}
+SKILL_DERIVED = {'version', 'competence_target', 'importance_points', 'expectation', 'item_id', 'skill_registry_version', 'skill_id', 'correction'}
 GOAL_UNTRACKED = {'id', 'user_id', 'version', 'target_revision', 'changes', 'created_at', 'updated_at', 'skills',
                   'schema_version', 'skill_mapping_version', 'generation', 'generation_version', 'readiness',
                   'source_review_id', 'source_review_version', 'exploration_draft_version'}
@@ -26,7 +26,7 @@ def _key(value):
 
 def _skill_body(skill):
     body = skill.model_dump(mode='json', exclude=SKILL_DERIVED)
-    body['sub_skills'] = [{k: v for k, v in sub.items() if k != 'competence_target'} for sub in body['sub_skills']]
+    body['sub_skills'] = [{k: v for k, v in sub.items() if k not in ('competence_target', 'weight')} for sub in body['sub_skills']]
     return body
 
 

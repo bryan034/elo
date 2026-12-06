@@ -50,7 +50,9 @@ _GROUPS = (
      re.compile(r'soft|interpersonal|communication|leadership|transferable')),
     ('Business & finance', _words('finance', 'financial[a-z ]*', 'accounting', 'marketing', 'sales', 'business[a-z ]*',
                                   'market research', 'strategy', 'operations', 'procurement', 'seo', 'budgeting',
-                                  'consulting'), re.compile(r'business|finance|marketing')),
+                                  'consulting', 'microsoft office', 'ms office', 'office suite', 'powerpoint',
+                                  'microsoft word', 'outlook', 'google workspace', 'google (docs|sheets|slides)',
+                                  'spreadsheets?'), re.compile(r'business|finance|marketing')),
 )
 GROUP_NAMES = tuple(group for group, _, _ in _GROUPS) + (OTHER_SKILLS,)
 _EXACT_CODING = {'c', 'r', 'go', 'matlab'}

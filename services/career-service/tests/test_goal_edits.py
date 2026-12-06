@@ -7,6 +7,7 @@ from app.ai.config import AISettings
 from app.ai.contracts import AIInput
 from app.ai.goal_edit_contracts import GoalChange,GoalEditDecision
 from app.domain.goal_edits import apply_changes,edit_context
+from app.domain.review import prepare
 from app.schemas.jd import JDExtraction
 import json
 
@@ -40,6 +41,37 @@ def test_priority_is_a_user_correction_without_rewriting_employer_evidence_or_gr
     assert item.item_id=='sql' and item.priority=='preferred' and item.priority_origin=='user_declaration'
     assert item.origin=='employer' and item.evidence=='SQL required.' and item.group_id=='languages' and item.group_operator=='any'
     assert after.skills[1]==before.skills[1]
+
+
+def test_skill_edit_keeps_centrality_and_chat_cannot_set_it():
+    before = goal()
+    before.skills[0].centrality = 'core'
+    after = apply_changes(before, [change('skills', 'set', 's0', 'context', 'Check the recorded location.')],
+                          'Update the skill context')
+    assert after.skills[0].context == 'Check the recorded location.'
+    assert after.skills[0].centrality == 'core'
+    with pytest.raises(ValidationError):
+        change('skills', 'set', 's0', 'centrality', 'supporting')
+
+
+def test_review_edit_preserves_centrality_when_older_client_omits_it():
+    before = goal()
+    before.skills[0].centrality = 'core'
+    payload = before.model_dump()
+    del payload['skills'][0]['centrality']
+    payload['skills'][0]['context'] = 'Check the recorded location.'
+    after = prepare(JDExtraction.model_validate(payload), before)
+    assert after.skills[0].centrality == 'core'
+
+
+def test_review_recomputes_a_saved_target_when_centrality_changes():
+    before = goal()
+    before.skills[0].centrality = 'supporting'
+    updated = before.model_copy(deep=True)
+    updated.skills[0].centrality = 'core'
+    after = prepare(updated, before)
+    assert after.skills[0].centrality == 'core'
+    assert after.skills[0].competence_target != before.skills[0].competence_target
 
 
 def test_new_skills_and_modified_requirements_are_user_declarations():

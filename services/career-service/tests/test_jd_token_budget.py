@@ -63,6 +63,33 @@ def test_each_operation_has_only_its_own_prompt_and_schema():
     asyncio.run(invoke())
 
 
+def test_extraction_prompt_uses_duties_and_skill_specific_proficiency():
+    adapter = AIAdapter(config(), None)
+    payload = adapter._payload(AIInput(stage='jd_extraction', source_text='Track exhibits during moves.'))
+    prompt = ' '.join(payload['messages'][0]['content'].split())
+    assert 'centrality for every skill' in prompt
+    assert 'core if a main duty cannot be done without it' in prompt
+    assert 'For each main duty, consider unnamed capabilities' in prompt
+    assert 'Add up to 5 distinct preparation skills' in prompt
+    assert 'Never infer skills from the job title alone' in prompt
+    assert 'required_proficiency only from explicit level wording attached to that skill' in prompt
+    assert 'basic/beginner/exposure/foundational → beginner' in prompt
+    assert 'proficient/working knowledge → intermediate' in prompt
+    assert 'advanced/in-depth → advanced' in prompt
+    assert 'expert/mastery → expert' in prompt
+    assert 'at least three important skills' not in prompt
+    assert 'a concept someone can explain' in prompt
+    assert 'Each concept appears only once' in prompt
+
+
+def test_role_guidance_requests_centrality_in_its_prompt_and_schema():
+    adapter = AIAdapter(config(), None)
+    payload = adapter._payload(AIInput(stage='role_guidance', context='{}'))
+    assert 'centrality for every skill' in payload['messages'][0]['content']
+    schema = payload['response_format']['json_schema']['schema']
+    assert 'centrality' in schema['$defs']['ExtractedSkill']['required']
+
+
 def test_annotations_removed_without_losing_properties_named_title_or_constraints():
     value={'title':'Top','type':'object','properties':{'title':{'title':'Title','type':'string','maxLength':10}},'required':['title']}
     compact=compact_schema(value)
