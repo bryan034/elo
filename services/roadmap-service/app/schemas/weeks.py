@@ -103,7 +103,8 @@ class WeekHandoff(Contract):
     target_minutes:int
     new_task_minutes:int
     carry_limit_minutes:int
-    session_minutes:int
+    session_minutes:int=Field(description='The longest study slot this week. Every task fits within it.')
+    min_task_minutes:int=Field(description='The shortest task the service can place.')
     availability:list[StudyDay]
     routines:list[dict]
     diagnostics_needed:list[str]

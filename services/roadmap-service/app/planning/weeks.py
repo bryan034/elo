@@ -18,7 +18,7 @@ from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
-from app.planning.capacity import Capacity, Placer, shortest_session, to_minute
+from app.planning.capacity import Capacity, Placer, session_break, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations, week_target
 from app.planning.practice import gain_errors, save_completed_legacy_gains, known_skills, saved_gains, split_gains
@@ -291,6 +291,17 @@ def remaining_scope(outline,existing,routines,end):
 def carry_limit(config):
     return config.max_carry_minutes if config.max_carry_minutes is not None else (config.weekly_minutes or 0)//2
 
+def slot_end(slot,config):
+    """The date and minute from which work that depends on this session may start: its end plus the break it leaves."""
+    end=to_minute(slot['start_time'])+slot['duration_minutes']
+    return date.fromisoformat(str(slot['date'])),end+session_break(slot['duration_minutes'],config)
+
+def saved_ends(plan,config):
+    """When each saved timed task's last session ends, keyed by task id."""
+    tasks=ensure_tasks(copy.deepcopy(plan)) if plan else []
+    return {task['id']:max(slot_end(slot,config) for slot in task['schedule']) for task in tasks
+        if not task.get('removed') and task.get('schedule') and all(slot.get('start_time') for slot in task['schedule'])}
+
 def arrange(config,now,existing,start,end,routines,carryover,tasks):
     """Place carried work, then new tasks, spread across the week's study days. What cannot fit is deferred or listed, never dropped or squeezed in."""
     placer=Placer(config,now,reservations(existing)+[slot for task in routines for slot in task['schedule']],start,end)
@@ -306,11 +317,15 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks):
         if not schedule:
             entry.update(action='defer',adjusted=True,reason='Kept in your backlog: no free study time this week can hold it.');continue
         entry['schedule']=schedule;carried+=minutes
-    placed=[];unplaced=[]
-    for task in tasks:
-        schedule=placer.place_spread(task['estimated_minutes'])
-        if schedule:placed.append({**task,'schedule':schedule})
-        else:unplaced.append({**task,'schedule':[]})
+    ends=saved_ends(existing,config);results={};needed={ident for task in tasks for ident in task['prerequisites']}
+    for task in [*(task for task in tasks if task['id'] in needed),*sorted((task for task in tasks if task['id'] not in needed),key=lambda task:-task['estimated_minutes'])]:
+        blocked=any(not results.get(ident) for ident in task['prerequisites'] if ident in {t['id'] for t in tasks})
+        after=max((ends[ident] for ident in task['prerequisites'] if ident in ends),default=None)
+        schedule=None if blocked else placer.place_whole(task['estimated_minutes'],after,compact=task['id'] in needed or bool(task['prerequisites']))
+        results[task['id']]=schedule
+        if schedule:ends[task['id']]=slot_end(schedule[-1],config)
+    placed=[{**task,'schedule':results[task['id']]} for task in tasks if results[task['id']]]
+    unplaced=[{**task,'schedule':[]} for task in tasks if not results[task['id']]]
     return placed,unplaced
 
 def planned_dates(candidate,config,now):
