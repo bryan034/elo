@@ -9,15 +9,17 @@ export function retryCvTasksLabel(cv: CvSummary) {
 }
 
 export function CvProcessingProgress({cv, destination = 'review', footer}: {
- cv: CvSummary; destination?: 'review' | 'results'; footer?: ReactNode;
+ cv: CvSummary; destination?: 'review' | 'results' | 'skills-profile'; footer?: ReactNode;
 }) {
- const title = cv.status === 'failed' ? 'CV processing failed' : destination === 'review' ? 'Preparing your review' : 'Reading your CV';
- const message = cv.status === 'failed'
-  ? cv.error?.message ?? 'This CV could not be processed.'
-  : destination === 'review'
-   ? 'You can leave this page. Your first question will be here when Pip finishes preparing your review.'
-   : 'You can leave this page. Your results will be here when Pip finishes reading your CV.';
+ const failed = cv.status === 'failed';
+ const title = failed ? 'CV processing failed' : destination === 'review' ? 'Preparing your review' : 'Reading your CV';
+ const next = {
+  review: 'Your first question will be here when Pip finishes preparing your review.',
+  results: 'Your results will be here when Pip finishes reading your CV.',
+  'skills-profile': 'Your Skills Profile will be here when Pip finishes reading your CV.',
+ };
+ const message = failed ? cv.error?.message ?? 'This CV could not be processed.' : `You can leave this page. ${next[destination]}`;
  return <div className="cv-processing-progress">
-  <ProcessingCard title={title} tasks={cv.tasks ?? []} footer={<><p>{message}</p>{footer}</>}/>
+  <ProcessingCard dark={!failed} title={title} tasks={cv.tasks ?? []} footer={<><p>{message}</p>{footer}</>}/>
  </div>;
 }

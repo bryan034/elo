@@ -9,7 +9,8 @@ import { Icon } from '@/components/ui/icon';
 import { PipWorking } from '@/components/ui/pip-chat';
 import { formatDate } from '@/lib/format';
 import { useComparison } from '@/features/assessment/comparison';
-import { currentTask, TaskChecklist } from '@/components/ui/processing-card';
+import { TaskChecklist } from '@/components/ui/processing-card';
+import { CvProcessingProgress } from './cv-processing-progress';
 import type { CvDetail, CvSummary } from './types';
 
 const Tick = ({size = 11, color = 'currentColor'}: {size?: number; color?: string}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>;
@@ -32,25 +33,18 @@ export function FirstUploadNextSteps() {
 export function SkillsProcessing({token, title, cv, busy, cancel, review, later}: {token?: string; title: ReactNode; cv: CvSummary; busy: boolean; cancel: () => void; review?: () => void; later?: () => void}) {
  const comparison = useComparison(token, `processing:${cv.id}`);
  const goalRole = comparison.context?.goal?.role;
- const step = currentTask(cv.tasks ?? []);
  const name = cv.display_name ?? cv.file_name;
  return <div className="skills-home skills-run">
   <header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
    <p className="skills-hero-line">Pip is reading your CV. Your skills will be compared with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'} once it’s done.</p>
   </div></header>
-  <section className="card skills-run-card" aria-labelledby="skills-read-title" aria-busy={cv.status === 'queued' || cv.status === 'processing'}>
-   <div className="skills-run-file">
+  <section aria-labelledby="skills-read-title">
+   <div className="card skills-run-file">
     <Icon name="doc"/>
     <div><h2 id="skills-read-title">{name}</h2><p>Uploaded {formatDate(cv.created_at)}</p></div>
     <span className="skills-run-actions">{review && <button type="button" className="btn sm" disabled={busy} onClick={review}>Open review</button>}{later && <button type="button" className="btn sm" disabled={busy} onClick={later}>Save and review later</button>}<button type="button" className="btn sm" disabled={busy} onClick={cancel}>Cancel upload</button></span>
    </div>
-   <div className="skills-run-body">
-    <p role="status">{step ? `Step ${step.step} of ${step.total} · ${step.task.label}` : 'Reading your CV'}</p>
-    <div className="skills-run-pip">
-     <PipWorking/>
-     <p className="skills-run-note">You can leave this page. Pip keeps reading your CV, and your Skills Profile will be here when it’s done.</p>
-    </div>
-   </div>
+   <CvProcessingProgress cv={cv} destination="skills-profile"/>
   </section>
  </div>;
 }

@@ -58,7 +58,7 @@ export function ProcessingCard({ title, tasks, dark = false, footer, children }:
  return <section className={`processing-card${dark ? ' dark' : ''}`} aria-label={title} aria-busy={!failed}>
   <h2>{title}</h2>
   <TaskChecklist tasks={tasks} label={`${title} tasks`} />
-  <p className="visually-hidden" role="status">{failed ? 'A task failed.' : running ? `Step ${running.step} of ${running.total}: ${running.task.label}` : 'All tasks done.'}</p>
+  <p className="visually-hidden" role="status">{failed ? 'A task failed.' : running ? `Step ${running.step} of ${running.total}: ${running.task.label}` : tasks.length ? 'All tasks done.' : 'Waiting for task updates.'}</p>
   {children}
   <PipWorking paused={failed} />
   <div className="processing-footer">{footer}</div>
