@@ -1,5 +1,6 @@
 "use client";
 import { useState, type CSSProperties, type PointerEvent } from 'react';
+import { openPremium } from '@/lib/api/premium';
 import { Backlog } from './backlog';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
@@ -249,10 +250,17 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
 const Flag = ({ size = 11 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h11l-2 4 2 4H5" fill="currentColor" /></svg>;
 const chipLabel = (session: Session) => `Details: ${isDone(session) ? 'Done · ' : session.missed ? 'Missed · ' : ''}${session.title}${session.start_time ? `, ${session.start_time}` : ''}`;
 
-export function MonthView({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
+export function MonthView({ context, day, editor, premium }: { context: ViewContext; day: string; editor: TaskEditor; premium: boolean }) {
  const { sessions, today, plan, go } = context;
  const { first, last } = planBounds(context);
- const milestones = orderedMilestones(plan);
+ const currentMonth = monthKey(today);
+ const viewedMonth = monthKey(day);
+ const locked = !premium && viewedMonth > currentMonth;
+ const nextMonth = addMonths(day, 1);
+ const upcomingMonth = addMonths(today, 1);
+ const lastMonth = monthKey(!premium && upcomingMonth > last ? upcomingMonth : last);
+ const lastVisibleDay = addDays(upcomingMonth, -1);
+ const milestones = locked ? [] : orderedMilestones(plan);
  const checkpoints = milestones.flatMap(milestone => (milestone.checkpoints || []).map(checkpoint => ({ ...checkpoint, milestone })));
  const lastDated = sessions.map(item => item.date).sort().pop() ?? today;
  return <section className="rv-card" aria-labelledby="m-title">
@@ -260,33 +268,46 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
    <div className="rv-nav">
     <button className="rv-ico" type="button" aria-label="Previous month" disabled={monthKey(addMonths(day, -1)) < monthKey(first)} onClick={() => go('month', addMonths(day, -1))}><Chevron back /></button>
     <h2 id="m-title" className="rv-title">{monthTitle(day)}</h2>
-    <button className="rv-ico" type="button" aria-label="Next month" disabled={monthKey(addMonths(day, 1)) > monthKey(last)} onClick={() => go('month', addMonths(day, 1))}><Chevron /></button>
+    <button className="rv-ico" type="button" aria-label="Next month" disabled={monthKey(nextMonth) > lastMonth} onClick={() => go('month', nextMonth)}><Chevron /></button>
    </div>
-   <button type="button" className="rv-link" onClick={() => go('milestones')}>Open milestones</button>
-   <p className="rv-legend" style={{ margin: 0 }}><span><i className="rv-chip-dot" />Missed</span><span><i className="rv-chip key proj" />Study time, sessions not planned yet</span><span><Flag size={12} />Checkpoint</span></p>
+   {!locked && <><button type="button" className="rv-link" onClick={() => go('milestones')}>Open milestones</button>
+   <p className="rv-legend" style={{ margin: 0 }}><span><i className="rv-chip-dot" />Missed</span><span><i className="rv-chip key proj" />Study time, sessions not planned yet</span><span><Flag size={12} />Checkpoint</span></p></>}
   </div>
-  <div className="rv-month-scroll"><div className="rv-month">
-   <div className="rv-month-head" aria-hidden="true">{weekDates('2030-01-09', plan.config.week_start_day).map(date => <span key={date}>{weekdayName(date)}</span>)}</div>
-   {monthWeeks(day, plan.config.week_start_day).map(monday => {
-    const bars = milestones.flatMap((milestone, index) => { const columns = weekColumns(monday, milestone.projected_start, milestone.projected_end); return columns ? [{ milestone, index, ...columns }] : []; });
-    return <div className="rv-month-week" key={monday}>
-     {bars.length > 0 && <div className="rv-month-bars">{bars.map(({ milestone, index, from, to, startsHere }) => <button key={milestone.id} type="button" className={`rv-mbar${startsHere ? '' : ' cont'}${milestone.outcome.demonstrated ? ' reached' : ''}`} style={{ gridColumn: `${from} / ${to + 1}` }} onClick={() => go('milestones')}>{index + 1} · {milestone.title}{milestone.outcome.demonstrated ? ' ✓' : startsHere ? '' : ' (continues)'}</button>)}</div>}
-     <div className="rv-month-days">{weekDates(monday, plan.config.week_start_day).map(date => {
-      const items = onDay(sessions, date).sort(listOrder); const done = items.filter(isDone);
-      const flag = checkpoints.find(item => item.date === date);
-      const study = studyBlocks(plan.config, date).reduce((total, [start, end]) => total + end - start, 0);
-      const projected = !items.length && date > lastDated && date > today && study > 0 && !!plan.config.target_date && date <= plan.config.target_date;
-      return <div key={date} className={`rv-cell${monthKey(date) !== monthKey(day) ? ' outside' : ''}${date === today ? ' today' : ''}`}>
-       <button type="button" className="rv-daylink" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => go('day', date)} />
-       <div className="rv-cell-top"><span className="rv-cell-num">{dayOfMonth(date)}</span>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
-       {flag && <span className="rv-flag"><Flag />{flag.title}</span>}
-       {items.slice(0, 2).map(item => <button key={item.id} type="button" className={`rv-chip${item.missed && !isDone(item) ? ' miss' : ''}`} title={item.title} aria-haspopup="dialog" aria-label={chipLabel(item)} onClick={() => editor.open(item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
-       {items.length > 2 && <span className="rv-more">+{items.length - 2} more</span>}
-       {projected && <span className="rv-chip proj">{shortLength(study)} study time</span>}
-      </div>; })}</div>
-    </div>; })}
-  </div></div>
-  <p className="rv-note" style={{ marginTop: 12 }}>Choose a day to open it in Today, or a task to see its details. Pip dates sessions one week ahead, so later weeks show your study time until they’re planned.</p>
+  <div className={`rv-month-body${locked ? ' locked' : ''}`}>
+   <div className="rv-month-scroll" inert={locked}><div className="rv-month">
+    <div className="rv-month-head" aria-hidden="true">{weekDates('2030-01-09', plan.config.week_start_day).map(date => <span key={date}>{weekdayName(date)}</span>)}</div>
+    {monthWeeks(day, plan.config.week_start_day).map(monday => {
+     const bars = milestones.flatMap((milestone, index) => { const end = !premium && milestone.projected_end > lastVisibleDay ? lastVisibleDay : milestone.projected_end; const columns = end < milestone.projected_start ? null : weekColumns(monday, milestone.projected_start, end); return columns ? [{ milestone, index, ...columns }] : []; });
+     return <div className="rv-month-week" key={monday}>
+      {bars.length > 0 && <div className="rv-month-bars">{bars.map(({ milestone, index, from, to, startsHere }) => <button key={milestone.id} type="button" className={`rv-mbar${startsHere ? '' : ' cont'}${milestone.outcome.demonstrated ? ' reached' : ''}`} style={{ gridColumn: `${from} / ${to + 1}` }} onClick={() => go('milestones')}>{index + 1} · {milestone.title}{milestone.outcome.demonstrated ? ' ✓' : startsHere ? '' : ' (continues)'}</button>)}</div>}
+      <div className="rv-month-days">{weekDates(monday, plan.config.week_start_day).map(date => {
+       const outside = monthKey(date) !== viewedMonth;
+       const cellClass = `rv-cell${outside ? ' outside' : ''}${date === today ? ' today' : ''}`;
+       if (locked || (!premium && date > lastVisibleDay)) return <div key={date} className={cellClass}>
+        <span className="rv-cell-num">{dayOfMonth(date)}</span>
+        {locked && !outside && <span className="rv-chip rv-month-placeholder" />}
+       </div>;
+       const items = onDay(sessions, date).sort(listOrder); const done = items.filter(isDone);
+       const flag = checkpoints.find(item => item.date === date);
+       const study = studyBlocks(plan.config, date).reduce((total, [start, end]) => total + end - start, 0);
+       const projected = !items.length && date > lastDated && date > today && study > 0 && !!plan.config.target_date && date <= plan.config.target_date;
+       return <div key={date} className={cellClass}>
+        <button type="button" className="rv-daylink" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => go('day', date)} />
+        <div className="rv-cell-top"><span className="rv-cell-num">{dayOfMonth(date)}</span>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
+        {flag && <span className="rv-flag"><Flag />{flag.title}</span>}
+        {items.slice(0, 2).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.title} aria-haspopup="dialog" aria-label={chipLabel(item)} onClick={() => editor.open(item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
+        {items.length > 2 && <span className="rv-more">+{items.length - 2} more</span>}
+        {projected && <span className="rv-chip proj">{shortLength(study)} study time</span>}
+       </div>; })}</div>
+     </div>; })}
+   </div></div>
+   {locked && <div className="rv-month-upgrade" role="region" aria-label="Future months require Premium">
+    <h3>See future months with Premium</h3>
+    <p role="status">Free accounts can view the current month and earlier months.</p>
+    <button type="button" className="btn primary" onClick={() => openPremium('plan')}>Upgrade to Premium</button>
+   </div>}
+  </div>
+  {!locked && <p className="rv-note" style={{ marginTop: 12 }}>Choose a day to open it in Today, or a task to see its details. Pip dates sessions one week ahead, so later weeks show your study time until they’re planned.</p>}
  </section>;
 }
 export { Tick };
