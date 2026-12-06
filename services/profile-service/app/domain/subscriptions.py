@@ -8,7 +8,8 @@ from stripe import StripeError
 from elo_shared.plans import account_type
 from app.clients.stripe_billing import BillingProviderError, StripeBilling
 from app.domain.billing import (
-    MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, effective_account_type, week_token_balance,
+    MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, dev_account_type_override,
+    effective_account_type, week_token_balance,
 )
 from app.repositories.billing import BillingRepository
 from app.schemas.billing import BillingView
@@ -97,7 +98,7 @@ class BillingService:
     def checkout(self, owner: str) -> str:
         for _ in range(5):
             account = self.account(owner)
-            if account_type(account) == 'premium':
+            if account_type(account) == 'premium' or dev_account_type_override(account) == 'premium':
                 raise HTTPException(409, 'Your account already has Premium access.')
             billing = account.get('billing')
             if not billing:
@@ -115,7 +116,7 @@ class BillingService:
                 raise HTTPException(401, 'Your account is unavailable. Sign in again.')
             if current['billing']['subscription_state'] != 'none':
                 raise HTTPException(409, 'You already have a Stripe subscription. Open Manage billing to review it.')
-            if account_type(current) == 'premium':
+            if account_type(current) == 'premium' or dev_account_type_override(current) == 'premium':
                 raise HTTPException(409, 'Your account already has Premium access.')
             if open_url:
                 return open_url

@@ -91,7 +91,9 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
             capabilities = request.app.state.capabilities
             if capabilities is None:
                 raise HTTPException(503, "Account storage unavailable. Please retry.")
-            changed = capabilities.accounts.update_one({"owner": owner}, {"$set": {"account_type": change.account_type}})
+            changed = capabilities.accounts.update_one(
+                {"owner": owner}, {"$set": {"dev_account_type_override": change.account_type}},
+            )
             if not changed.matched_count:
                 raise HTTPException(401, "Your account is unavailable. Sign in again.")
             return {"account_type": change.account_type}
