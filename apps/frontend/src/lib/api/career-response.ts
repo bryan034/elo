@@ -16,11 +16,15 @@ const shape=(fields:Record<string,Check>):Check=>value=>record(value)&&Object.en
 const priority=oneOf('required','preferred','unspecified','conflicting','suggested');
 const origin=oneOf('employer','generated_guidance','user_declaration','market_research');
 const group=oneOf('all','any');
+const subSkill=shape({item_id:nonempty,name:nonempty,canonical_skill_id:nullable(nonempty),
+ importance:oneOf('essential','important','supporting'),
+ competence_target:optional(nullable(shape({level:value=>positive(value)&&Number(value)<=10,explanation:optional(text)}))),
+});
 const skill=shape({name:nonempty,category:nonempty,priority,origin,
  item_id:optional(nullable(text)),skill_id:optional(nullable(text)),group_id:optional(nullable(text)),group_operator:optional(group),
  evidence:optional(nullable(text)),context:optional(nullable(text)),priority_evidence:optional(nullable(text)),priority_origin:optional(nullable(origin)),
  source_urls:optional(strings),required_proficiency:optional(nullable(oneOf('beginner','intermediate','advanced','expert'))),
- required_experience_months:optional(nullable(integer)),
+ required_experience_months:optional(nullable(integer)),sub_skills:optional(array(subSkill)),
 });
 const condition=shape({requirement_id:nonempty,category:oneOf('qualification','experience','eligibility','location','work_condition','other'),
  description:nonempty,priority,evidence:text,group_id:nullable(text),group_operator:group,

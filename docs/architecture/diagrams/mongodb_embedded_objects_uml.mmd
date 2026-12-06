@@ -52,6 +52,7 @@ class CvSkill {
 class TargetSkill {
     +Number version
     +CompetenceTarget competence_target?
+    +SubSkill[] sub_skills
     +SkillExpectation expectation? [research_written]
     +String item_id?
     +String skill_id? [legacy registry]
@@ -72,6 +73,16 @@ class TargetSkill {
     +String origin
     +String[] source_urls
 }
+
+class SubSkill {
+    +String item_id
+    +String name
+    +String canonical_skill_id?
+    +String importance [essential|important|supporting]
+    +CompetenceTarget competence_target?
+}
+TargetSkill *-- SubSkill
+SubSkill *-- CompetenceTarget
 
 class InterviewSkill {
     +String evidence_origin [source_excerpt|attributed_summary]
@@ -568,10 +579,31 @@ class RequirementOutcome {
     +String score_explanation?
     +String scoring_rubric_version?
     +LinkedProfileSkill[] profile_skills
+    +Integer importance_points? [job_skill display group weight]
+    +SubSkillOutcome[] sub_skills
     +Object direct_skill_score? [fallback fields before weighted scoring]
 }
 skill_gap_analyses *-- RequirementOutcome : Evaluation outcomes (assessment-v1)
 RequirementOutcome *-- AssessmentComponent
+class SubSkillOutcome {
+    +String item_id
+    +String ref
+    +String name
+    +String canonical_skill_id?
+    +String importance [essential|important|supporting]
+    +Float weight
+    +Integer required_score
+    +Float demonstrated_score?
+    +Float gap_priority
+    +SubSkillEvidence[] profile_skills
+}
+class SubSkillEvidence {
+    +String name
+    +String canonical_skill_id?
+    +Float competence_score?
+}
+RequirementOutcome *-- SubSkillOutcome
+SubSkillOutcome *-- SubSkillEvidence
 class SkillProfileEvaluation {
     +String status [evaluated|partial|failed|empty]
     +String rubric_version [evidence-role-v2]
@@ -588,6 +620,7 @@ class EvaluatedSkill {
     +String explanation
     +String[] evidence_refs
     +String[] requirement_refs
+    +String[] sub_skill_refs
 }
 class LinkedProfileSkill {
     +String name
@@ -1014,6 +1047,7 @@ class ClosingStep {
     +Boolean diagnostic
     +Integer level_after?
     +String proves_example?
+    +String sub_skill?
     +ClosingPlanTask[] tasks
 }
 class ClosingPlanTask["PlanTask (closing plan)"] {

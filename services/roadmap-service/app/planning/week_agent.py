@@ -12,7 +12,8 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.plans import account_type, singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
-from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors
+from elo_shared.skills import normalize
+from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, prioritize_plans, sub_skill_focus, sub_skills_by_ref
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
 from app.planning.capacity import daily_minutes, interview_date_for, shortest_session, to_clock
@@ -32,6 +33,8 @@ WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
 WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. Write only this week's tasks; the service schedules them, so never give dates or times.
 
 The brief. brief says what this week is for: its objective, expected_outcome, focus, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Each item has a deliverable, the concrete result the user must have by the end of the week, with its quantity and unit when countable. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly, and trace to its deliverable. Break each deliverable into slot-sized tasks that together cover all of it, such as 12 problems split across several sessions, and give every item at least one task. Size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item and its deliverable quantity down by the same share, and keep the deliverable's meaning. Follow planner_notes. settings.interview_date is when the user's interview is, or their target date when they are unsure. Interview-preparation work should build towards it and peak in the weeks just before it, core skills the interview tests should be covered before it, and work after an interview that falls before the target date is lower priority. next_briefs shows the next two weeks, so leave their work to them.
+
+Sub-skills. When a brief item's closing-plan step names sub_skill, write tasks that practise or demonstrate that named sub-skill. Study tasks must list its exact name in skill_gains. Omit its parent skill from skill_gains and leave diagnostic gains empty. Prefer work with higher gap_priority first, after required diagnostics and prerequisites. Use sub_skills in the closing plan for the evaluated baseline and target.
 
 Filling the week. New tasks must total new_task_minutes, within a few minutes, so the user's weekly hours are used in full. availability lists every date that can take study, with free_minutes (the most that date can hold) and its slots (free windows). daily_limit_minutes is the most the user commits to one day, and no date takes more than its free_minutes. Size tasks so they fit those slots and spread across days within those limits, putting prerequisites on earlier dates. The service spreads sessions across every day that has study time, so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Never write the same task twice in a week. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
 
@@ -75,12 +78,33 @@ WEEK_MODEL_ATTEMPTS=2
 FIRST_WEEK_ATTEMPTS=2
 ITEM_TOLERANCE=0.25
 
-def handoff_plans(plans,items):
-    """Only the closing plans the brief items name, each with only the steps they name, in plan order."""
+def handoff_plans(plans,items,sub_skills):
+    """Only the closing plans, steps and sub-skills the brief items name."""
     wanted={}
     for item in items:wanted.setdefault(item['plan_ref'],set()).add(item['step_id'])
-    return [{**{k:plan[k] for k in ('ref','kind','name','baseline','target')},'steps':[step for step in plan['steps'] if step['id'] in wanted[plan['ref']]]}
-        for plan in plans if plan['ref'] in wanted]
+    result=[]
+    for plan in plans:
+        if plan['ref'] not in wanted:continue
+        steps=[step for step in plan['steps'] if step['id'] in wanted[plan['ref']]]
+        names={step.get('sub_skill') for step in steps}
+        focus=sub_skill_focus(skill for skill in sub_skills.get(plan['ref'],()) if skill['name'] in names)
+        result.append({**{k:plan[k] for k in ('ref','kind','name','baseline','target')},'steps':steps,'sub_skills':focus})
+    return prioritize_plans(result)
+
+def prioritized_brief(brief,plans):
+    if not brief:return None
+    priorities={(plan['ref'],skill['name']):skill['gap_priority'] for plan in plans for skill in plan['sub_skills']}
+    steps={(plan['ref'],step['id']):step for plan in plans for step in plan['steps']}
+    items=[]
+    for item in brief['items']:
+        ref=item['plan_ref']
+        step=steps.get((ref,item['step_id']),{})
+        name=step.get('sub_skill')
+        priority=priorities.get((ref,name),0)
+        item={**item,'sub_skill':name,'gap_priority':priority} if name else item
+        items.append((item,step.get('diagnostic',False),priority))
+    if priorities:items.sort(key=lambda entry:(not entry[1],-entry[2]))
+    return {**brief,'items':[item for item,_,_ in items]}
 
 def availability(config,now,reserved,start,end):
     """Each date of the window that can take study, with the most it can hold: its free time, within the user's daily hours."""
@@ -117,8 +141,17 @@ def brief_errors(draft,brief,outline,pending,room):
     plans={plan['ref']:plan for plan in outline.get('closing_plans') or []};gap_of=gap_ids(list(plans.values()))
     milestones={m['key']:m for m in outline['milestones']};errors=[]
     items={item['id']:item for item in (brief or {}).get('items',[])}
+    steps={(plan['ref'],step['id']):step for plan in plans.values() for step in plan['steps']}
     for task in draft.tasks:
         if task.brief_item_id and task.brief_item_id not in items:errors.append(f"Task '{task.key}' names brief item '{task.brief_item_id}', which is not in this week's brief. Copy an item id from brief.items.")
+        item=items.get(task.brief_item_id)
+        if not item or task.kind=='diagnostic':continue
+        sub_skill=steps.get((item['plan_ref'],item['step_id']),{}).get('sub_skill')
+        if not sub_skill:continue
+        target=normalize(sub_skill);parent=normalize(plans[item['plan_ref']]['name'])
+        names={normalize(gain.skill) for gain in task.skill_gains}
+        if target not in names or (parent!=target and parent in names):
+            errors.append(f"Task '{task.key}' must include '{sub_skill}' in skill_gains and omit its parent skill.")
     for change in draft.objective_changes:
         label=f'Objective change for {change.week_start}';milestone=milestones.get(change.milestone_key)
         ids=[item.id for item in change.items]
@@ -184,9 +217,11 @@ async def plan_week(app,row,account,read_context,*,mode):
     routine_minutes=sum(t['estimated_minutes'] for t in routines);catalog=known_skills(outline,source)
     longest=slot_limit(config,now,reserved,start,end)
     brief=window_brief(window['briefs'],start,end,max(0,target['target_minutes']-routine_minutes))
+    handoff=handoff_plans(plans,(brief or {}).get('items',[]),sub_skills_by_ref(outline.get('assessment')))
+    brief=prioritized_brief(brief,handoff)
     last_brief=max([w['week_start'] for w in window['briefs']],default=week.isoformat())
     context=WeekHandoff(week_start=week.isoformat(),start_date=start.isoformat(),end_exclusive=end.isoformat(),time_zone=config.time_zone,goal=source.get('goal'),
-        brief=brief,next_briefs=[w for w in briefs if w['week_start']>last_brief][:2],closing_plans=handoff_plans(plans,(brief or {}).get('items',[])),
+        brief=brief,next_briefs=[w for w in briefs if w['week_start']>last_brief][:2],closing_plans=handoff,
         milestones=[m for m in outline['milestones'] if m['key'] in scope],gaps=[{k:g.get(k) for k in ('id','name','requirement_ref','status')} for g in outline['gaps']],
         remaining_scope=scope,target_minutes=target['target_minutes'],new_task_minutes=max(0,target['target_minutes']-routine_minutes),
         carry_limit_minutes=carry_limit(config),session_minutes=longest,min_task_minutes=shortest_session(config),daily_limit_minutes=daily_minutes(config),availability=availability(config,now,reserved,start,end),
@@ -242,7 +277,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
         'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
-        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v6'}}
+        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v7'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
     if limited_week(latest,outline,week):

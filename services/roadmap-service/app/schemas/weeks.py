@@ -85,6 +85,7 @@ class HandoffPlan(Contract):
     baseline:PlanLevel
     target:PlanLevel
     steps:list[ClosingStep]
+    sub_skills:list[dict]=Field(default_factory=list,exclude_if=lambda skills:not skills)
 class StudySlot(Contract):
     start:str
     end:str

@@ -102,9 +102,14 @@ per skill:
   `required_score` is the whole-number role target.
 - `explanation`: a short user-facing explanation.
 - `evidence_refs` and `requirement_refs`: what the judgement relied on.
+- `sub_skill_refs`: the goal sub-skills (`<requirement ref>/<item_id>`) this skill is the same
+  skill as, judged by meaning rather than exact name (a CV skill "Python functions" is the
+  sub-skill Functions of Python). At most one per requirement. Judgements saved before
+  sub-skills read as `[]`.
 
 Local validation requires one judgement per skill. Evidence references must come
-from that skill's own sources, and requirement references from the goal. A
+from that skill's own sources, and requirement and sub-skill references from the goal. Two
+sub-skills of one requirement are rejected; a sub-skill reference also links its requirement. A
 competence score needs a cited source. Team, observed and denied sources cannot
 support personal competence. Unclear attribution can inform a level estimate but
 cannot establish a capability match. `required_score` is absent when relevance is
@@ -130,9 +135,9 @@ skill of a `failed` profile or an older rubric are judged in `SkillBatch` batche
 during the scoring task.
 
 When the goal's job skills (refs, names, priorities, categories, targets, expectations,
-stated proficiency or duration), role or target type differ from the saved result, or the
+stated proficiency or duration, sub-skill refs and names), role or target type differ from the saved result, or the
 saved profile was `partial`, kept skills get a links-only pass in batches of at most 15
-during the linking task. It returns `relevance` and `requirement_refs` per skill, validated like
+during the linking task. It returns `relevance`, `requirement_refs` and `sub_skill_refs` per skill, validated like
 a full judgement and corrected once; `required_score` is derived from the linked
 requirements as for a full judgement. It never changes a level. A batch that still fails
 keeps its saved links that still exist and marks the profile `partial`. With an unchanged
@@ -256,12 +261,34 @@ once. If no linked skill has a rating, the goal skill uses its direct evidence
 estimate. The average supplies the demonstrated level and the role target
 supplies the denominator for the progress score.
 
+### Sub-skills
+
+Career may break a goal skill into up to eight leaf `sub_skills`, each with an importance
+(`essential`, `important`, `supporting`) and a whole-number target (Career's
+`competence_target.level`, else the skill target minus 0, 1 or 2 by importance, at least 1).
+Assessment refs them `<requirement ref>/<item_id>`. A sub-skill's weight in its skill is
+3, 2 or 1 points by importance, divided by the skill's total. Each job-skill outcome carries
+`importance_points` (its weight in its display group: required 3, preferred 2, otherwise 1)
+and `sub_skills` (empty without them), each with `weight`, `required_score`,
+`demonstrated_score` (the highest level of the Skills Profile skills matched to it, null
+when none), `gap_priority` (weight × missing levels) and those `profile_skills`. A profile
+skill matches a sub-skill with the same registry identity, else the one its judgement
+links in `sub_skill_refs`; it matches at most one sub-skill per goal skill.
+
+With at least one rated sub-skill, the goal skill's demonstrated level is the
+importance-weighted average of its sub-skill levels, unrated ones counting 0, and its
+target is the weighted average of their targets. Without a rated sub-skill, the goal skill
+keeps the linked-skill average above. Goal skills without sub-skills are unchanged.
+
 A single-skill review recalculates the goal levels from the updated Skills
 Profile in the same workspace write. Earlier Evaluations use the same
 calculation in live views. Their historical snapshots keep the levels they
 originally published. Live goal levels use the same weights after applying
 practice points to the rated contributors. Points earned directly for a goal
-skill apply once.
+skill apply once. Points earned for a sub-skill (by name or registry identity) raise it
+when none of its matched profile skills already carries them; a goal skill that rolls up
+from its sub-skills rolls up again from the practised levels. Otherwise practised
+sub-skills replace the goal skill's level only once their roll-up passes it.
 
 The input hash includes the scoring rubric version. A rubric change makes earlier
 comparisons stale and starts a new evaluation. The Career Goal page shows current
@@ -311,7 +338,7 @@ checks source fingerprints during processing and before publication.
 
 Assessment pins the goal ID, target revision and per-skill versions. Within the same target, comparison changes are reported as added, edited or removed requirements. The saved evaluation stays current when the remaining inputs still match. The planning hash stays stable through these refinements. The exact input hash changes on a skill revision, including expectations written by research.
 
-`POST /requirements/refresh` checks the expected workspace version. It compares up to eight added or edited requirements in one batch, removes deleted requirements and retains other outcomes. Broader changes use the full evaluation operation. Each changed outcome retains the researched expectation supplied by Career. Results saved before target revisions were pinned use their original freshness rules.
+`POST /requirements/refresh` checks the expected workspace version. It compares up to eight added or edited requirements in one batch, removes deleted requirements and retains other outcomes. Broader changes, and changed requirements with sub-skills the Skills Profile was not linked against, use the full evaluation operation. Each changed outcome retains the researched expectation supplied by Career. Results saved before target revisions were pinned use their original freshness rules.
 
 ## Roadmap assessment
 
@@ -323,7 +350,7 @@ In development (`APP_ENV=development`), Roadmap's sample data sends `sample: tru
 
 Gaps that get a plan:
 
-- Job skills with relevance other than `none` whose demonstrated level is unknown or below the required level, or whose match is not `supported`. They follow the Evaluation's `priorities`, then goal priority.
+- Job skills with relevance other than `none` whose demonstrated level is unknown or below the required level, whose match is not `supported`, or with a sub-skill below its target. They follow the Evaluation's `priorities`, then goal priority. The gap lists the sub-skills below their target, largest `gap_priority` first; the model writes the target summary and steps from them, weighted by importance and current level.
 - Interview preparation: one plan per interview round, or one for the whole process when no round is known. Each plan uses every `interview_intelligence` finding the Evaluation captured, the Evaluation's interview preparation outcomes, and Career's interview-prep suggestions (`GET /api/v1/career/goals/{goal_id}/interview-prep` with the owner's bearer). All three are untrusted and optional. Without interview data, only job skills are planned.
 
 The model writes plans in concurrent batches of at most four gaps. Each finished batch is checkpointed. For each plan, the service fills the baseline level (the Evaluation's demonstrated level) and the target level (the required level; none for interview preparation). The target summary comes from Career's researched expectation depth when present. Each plan has 1–6 steps, and each step has 1–8 specific tasks.
@@ -334,6 +361,7 @@ Code checks every plan:
 - Job-skill levels never decrease, and the last step reaches the target. Interview steps have no level.
 - `proves_example` names one of the skill's expectation examples, and at least one step proves an example when examples exist.
 - An unknown baseline starts with a diagnostic step.
+- A step's `sub_skill` is null or the exact name of one listed sub-skill. When sub-skills are listed, the one with the largest `gap_priority` has a step, and steps that cover sub-skills follow `gap_priority` order. Interview steps have none.
 
 A plan that fails gets one repair call with the validation feedback. A plan that still fails is left out, and the assessment is saved as `partial`.
 

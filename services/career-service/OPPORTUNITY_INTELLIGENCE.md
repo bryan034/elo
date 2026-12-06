@@ -67,6 +67,8 @@ S1 | depth | example [F1]; example; example | tier | F1, F3 | reason
   listed skill, a tier (`core`, `supporting` or `peripheral`) and a reason of at most 300
   characters, and cites up to two accepted facts. An invalid line drops only that skill, which then
   counts as supporting with no expectation.
+- A skill that has sub-skills is listed with them and their importance; the depth and examples are
+  written from those sub-skills, essential ones weighing most.
 - When the answer stops at its length limit, its last line is dropped.
 
 ## Findings and evidence

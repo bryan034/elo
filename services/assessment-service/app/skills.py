@@ -8,9 +8,10 @@ evidence is unchanged is kept without a model call.
 from elo_shared.competence_scale import GRADING_TEXT, NEXT_STEP_TEXT, SCALE_TEXT
 from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import digest
+from elo_shared.skill_tree import gap_priority, priority_points, rolled_level, rolled_target, weights
 from elo_shared.skills import normalize, resolve
 from app.domain import OutputProblem, ratio
-from app.inputs import goal_skill_requirements
+from app.inputs import goal_skill_requirements, requirement_sub_skills
 from app.schemas import SkillBatch, SkillRelevanceBatch
 from app.competence import cv_level, evidence_level, level_change, level_kept, next_message, role_level, usable_records, RUBRIC_VERSION
 
@@ -19,9 +20,11 @@ _TEXT = 500
 _SOURCES = 6
 _PARENT = ('name', 'kind', 'text', 'start_date', 'end_date', 'ongoing')
 _LINKED = ('ref', 'name', 'priority', 'category', 'required_proficiency', 'competence_target', 'expectation', 'required_experience_months')
+_SUB_LINKED = ('ref', 'name', 'canonical_skill_id')
 
 _LINKS = '''- relevance to the goal: "high" when the goal requires it or it is core to the role, "medium" when it is preferred or clearly helpful, "low" when it is only nice to have or loosely related, "none" when the goal does not use it. Prefer stated goal requirements and their priority; for a career-exploration goal judge what the role usually needs.
 - requirement_refs: the refs of goal requirements this skill directly serves (copied exactly from goal.requirements); empty when none.
+- sub_skill_refs: the refs of goal sub-skills (copied exactly from goal.requirements[].sub_skills[].ref) that this profile skill is the same skill as. Judge by meaning, not by exact name: a profile skill "Python functions" or "functional decomposition in Python" is the sub-skill "Functions" of Python. A skill that only relates to a sub-skill, or covers a whole requirement, is not that sub-skill. At most one sub-skill per requirement; empty when none matches.
 '''
 
 INSTRUCTIONS = '''You are a careful career adviser. Evaluate each supplied profile skill for the supplied career goal, using only the supplied evidence.
@@ -92,7 +95,9 @@ def _goal(snapshot, outcomes):
                      'competence_target': r.get('competence_target'),
                      'expectation': r.get('expectation'),
                      'required_experience_months': r.get('required_experience_months'),
-                     'match_status': status.get(r['ref'])}
+                     'match_status': status.get(r['ref']),
+                     'sub_skills': [{'ref': sub['ref'], 'name': sub['name'], 'importance': sub['importance'], 'target_level': sub['target']}
+                                    for sub in requirement_sub_skills(r)]}
                     for r in snapshot['requirements'] if r['kind'] == 'job_skill']
     return {'role': goal.get('role'), 'target_type': goal.get('target_type'), 'requirements': requirements}
 
@@ -115,6 +120,22 @@ def _known_requirements(item, requirement_refs):
                             + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly or leave the list empty.')
 
 
+def _sub_skill_links(item, requirements):
+    """The validated sub-skill refs of one model item and the requirement refs they belong to."""
+    parents = {sub['ref']: r['ref'] for r in requirements or [] for sub in r.get('sub_skills') or []}
+    refs = list(dict.fromkeys(item.sub_skill_refs))
+    if unknown := [ref for ref in refs if ref not in parents]:
+        raise OutputProblem('The skill evaluation cited an unavailable sub-skill.',
+                            f'skill_key {item.skill_key!r} cited sub_skill_refs not in goal.requirements[].sub_skills: '
+                            + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly or leave the list empty.')
+    owners = [parents[ref] for ref in refs]
+    if repeated := sorted({ref for ref in owners if owners.count(ref) > 1}):
+        raise OutputProblem('The skill evaluation matched one skill to several sub-skills of a requirement.',
+                            f'skill_key {item.skill_key!r} cited more than one sub-skill of requirement(s) {repeated[:5]}. '
+                            'Keep only the one sub-skill this skill is the same skill as.')
+    return refs, list(dict.fromkeys(item.requirement_refs + owners))
+
+
 def _required(relevance, refs, requirements):
     """The strongest target among the linked goal requirements, 5 without one; none when the goal does not use the skill."""
     if relevance == 'none':
@@ -135,6 +156,7 @@ def validate_skill_batch(output, skills, requirement_refs, evidence, requirement
                                 f'skill_key {item.skill_key!r} cited evidence_refs that are not among its own sources: '
                                 + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly from that skill\'s sources or remove them.')
         _known_requirements(item, requirement_refs)
+        sub_refs, linked = _sub_skill_links(item, requirements)
         records = {ref: evidence[ref] for ref in sorted(own)}
         declared = [record for record in records.values() if record.get('kind') == 'user_declaration']
         reviewed = [ref for ref, record in records.items() if record.get('reviewed') is True and cv_level(usable_records([record])) is not None]
@@ -154,11 +176,11 @@ def validate_skill_batch(output, skills, requirement_refs, evidence, requirement
         if score is None: refs = []
         results.append({'name': skill['name'], 'canonical_skill_id': skill['canonical_skill_id'],
                         'category': item.category, 'subcategory': item.subcategory, 'relevance': item.relevance,
-                        'competence_score': score, 'required_score': _required(item.relevance, item.requirement_refs, requirements),
+                        'competence_score': score, 'required_score': _required(item.relevance, linked, requirements),
                         'explanation': item.explanation if score is None or level_kept(score, item.competence_score) else level_change(score, item.competence_score, judged),
                         'next_step_message': next_message(score, item.next_step, item.competence_score),
                         'evidence_refs': refs,
-                        'requirement_refs': list(dict.fromkeys(item.requirement_refs))})
+                        'requirement_refs': linked, 'sub_skill_refs': sub_refs})
     return results
 
 
@@ -169,8 +191,8 @@ def validate_links(output, skills, requirements):
     links = {}
     for item in output.skills:
         _known_requirements(item, refs)
-        linked = list(dict.fromkeys(item.requirement_refs))
-        links[item.skill_key] = {'relevance': item.relevance, 'requirement_refs': linked,
+        sub_refs, linked = _sub_skill_links(item, requirements)
+        links[item.skill_key] = {'relevance': item.relevance, 'requirement_refs': linked, 'sub_skill_refs': sub_refs,
                                  'required_score': _required(item.relevance, linked, requirements)}
     return links
 
@@ -209,9 +231,19 @@ def _remap(refs, before, now):
     return mapped
 
 
+def _sub_basis(requirement):
+    return [{k: sub.get(k) for k in _SUB_LINKED} for sub in requirement.get('sub_skills') or []]
+
+
+def new_sub_skills(requirement, outcome):
+    """The requirement has sub-skills the saved outcome was not linked against."""
+    return bool(requirement.get('sub_skills')) and _sub_basis(requirement) != _sub_basis(outcome or {})
+
+
 def _goal_links(role, target_type, requirements):
     return digest({'role': role, 'target_type': target_type,
-                   'requirements': sorted(({k: r.get(k) for k in _LINKED} for r in requirements), key=lambda r: r['ref'])})
+                   'requirements': sorted(({**{k: r.get(k) for k in _LINKED}, 'sub_skills': _sub_basis(r)} for r in requirements),
+                                          key=lambda r: r['ref'])})
 
 
 def reuse_plan(snapshot, saved):
@@ -288,6 +320,7 @@ async def evaluate_skills(model, snapshot, outcomes, progress, update):
     kept = {_skill_identity(judgement): judgement for judgement in plan['reused']}
     goal = _goal(snapshot, outcomes)
     refs = {r['ref'] for r in goal['requirements']}
+    sub_refs = {sub['ref'] for r in goal['requirements'] for sub in r['sub_skills']}
     experiences = _experiences(snapshot['evidence'])
     async def score(batch, refining):
         return await _judged(model, SkillBatch, INSTRUCTIONS, {'goal': goal, 'experiences': experiences, 'skills': batch},
@@ -314,7 +347,8 @@ async def evaluate_skills(model, snapshot, outcomes, progress, update):
             if plan['link']:
                 current = [ref for ref in judgement['requirement_refs'] if ref in refs]
                 judgement = {**judgement, **(links.get(skill['key']) or {
-                    'requirement_refs': current, 'required_score': _required(judgement['relevance'], current, goal['requirements'])})}
+                    'requirement_refs': current, 'required_score': _required(judgement['relevance'], current, goal['requirements']),
+                    'sub_skill_refs': [ref for ref in judgement.get('sub_skill_refs') or [] if ref in sub_refs]})}
             evaluated.append(judgement)
         elif identity in judged:
             evaluated.append(judged[identity])
@@ -335,48 +369,105 @@ def weighted_skill_level(outcome, skills):
     return round(weighted_total / total_weight, 2) if total_weight else None
 
 
+def _definitions(outcome, requirements):
+    """The goal skill's sub-skills from the current requirement, else from the outcome's own saved sub-skills."""
+    subs = requirement_sub_skills(requirements[outcome['ref']]) if outcome['ref'] in requirements else outcome.get('sub_skills')
+    return [{**{k: sub.get(k) for k in ('item_id', 'ref', 'name', 'canonical_skill_id', 'importance')},
+             'target': sub['target'] if 'target' in sub else sub.get('required_score')} for sub in subs or []]
+
+
+def _matched_sub(skill, subs):
+    """The one sub-skill this profile skill is: the same identity first, else the sub-skill the model linked."""
+    identity, refs = _skill_identity(skill), skill.get('sub_skill_refs') or []
+    return (next((sub for sub in subs if _identity(sub['name'], sub['canonical_skill_id']) == identity), None)
+            or next((sub for sub in subs if sub['ref'] in refs), None))
+
+
+def sub_levels(subs):
+    return [{'importance': sub['importance'], 'level': sub['demonstrated_score'], 'target': sub['required_score']} for sub in subs]
+
+
+def _sub_outcomes(subs, skills):
+    matches = [(skill, _matched_sub(skill, subs)) for skill in skills]
+    outcomes = []
+    for sub, weight in zip(subs, weights([sub['importance'] for sub in subs])):
+        matched = [skill for skill, match in matches if match is sub]
+        level = max((skill['competence_score'] for skill in matched if skill['competence_score'] is not None), default=None)
+        outcomes.append({**{k: sub[k] for k in ('item_id', 'ref', 'name', 'canonical_skill_id', 'importance')},
+                         'weight': weight, 'required_score': sub['target'], 'demonstrated_score': level,
+                         'gap_priority': gap_priority({'target': sub['target'], 'level': level}, weight),
+                         'profile_skills': [{k: skill[k] for k in ('name', 'canonical_skill_id', 'competence_score')} for skill in matched]})
+    return outcomes, [skill for skill, match in matches if match is not None]
+
+
+def _rolled_explanation(subs, level, need):
+    parts = ', '.join(f"{sub['name']} ({'not rated' if sub['demonstrated_score'] is None else format(sub['demonstrated_score'], 'g') + '/10'}, {sub['importance']})"
+                      for sub in subs)
+    return (f"Your Skills Profile gives an estimated level of {level:g}/10 from its sub-skills: {parts}. "
+            f"Unrated sub-skills count as 0. This role targets {need:g}/10.")
+
+
 def link_profile(outcomes, profile, requirements=()):
-    """Recalculate goal levels from rated profile skills while retaining the direct estimate as a fallback."""
+    """Recalculate goal levels from rated profile skills while retaining the direct estimate as a fallback.
+
+    A goal skill with at least one rated sub-skill takes the importance-weighted level and target of its sub-skills."""
     learning_items = {
         requirement['ref']: {_identity(item['name'], resolve(item['name'])) for item in requirement.get('learning_items', [])}
         for requirement in requirements
     }
+    by_ref = {requirement['ref']: requirement for requirement in requirements}
+    skills = profile.get('skills', [])
     for outcome in outcomes:
         if outcome.get('kind') != 'job_skill':
             continue
         identities = {_skill_identity(outcome)} | learning_items.get(outcome['ref'], set())
-        linked = [skill for skill in profile.get('skills', []) if outcome['ref'] in skill['requirement_refs']
-                  or _skill_identity(skill) in identities]
+        subs, sub_matched = _sub_outcomes(_definitions(outcome, by_ref), skills)
+        linked = [skill for skill in skills if outcome['ref'] in skill['requirement_refs']
+                  or _skill_identity(skill) in identities or any(skill is match for match in sub_matched)]
         outcome['profile_skills'] = [{k: skill[k] for k in ('name', 'canonical_skill_id', 'category', 'competence_score', 'required_score')} for skill in linked]
+        outcome.update(importance_points=priority_points(outcome.get('priority')), sub_skills=subs)
         direct = outcome.pop('direct_skill_score', None)
         if direct is not None:
             outcome.update(direct)
         elif (outcome.get('score_explanation') or '').startswith('From your Skills Profile:'):
             outcome.update(competence_score=None, demonstrated_score=None, score_status='insufficient_evidence',
                            score_confidence='low', score_explanation='The supplied evidence does not establish a personal skill level.')
-        level = weighted_skill_level(outcome, linked)
-        if level is None:
-            continue
+        level = rolled_level(sub_levels(subs))
+        if level is not None:
+            need = rolled_target(sub_levels(subs)) or outcome.get('required_score') or role_level(outcome)
+            explanation = _rolled_explanation(subs, level, need)
+        else:
+            level = weighted_skill_level(outcome, linked)
+            if level is None:
+                continue
+            need = outcome.get('required_score') or role_level(outcome)
+            rated = [skill for skill in linked if skill['competence_score'] is not None]
+            breakdown = ', '.join(f"{skill['name']} ({skill['competence_score']:g}/10)" for skill in rated)
+            explanation = (f"Your Skills Profile gives an estimated level of {level:g}/10 from {breakdown}. "
+                           f"An exact skill match counts twice. This role targets {need:g}/10.")
         score_fields = ('competence_score', 'demonstrated_score', 'required_score', 'score_status',
                         'score_confidence', 'score_explanation', 'scoring_rubric_version')
         outcome['direct_skill_score'] = {key: outcome[key] for key in score_fields if key in outcome}
-        need = outcome.get('required_score') or role_level(outcome)
-        rated = [skill for skill in linked if skill['competence_score'] is not None]
-        breakdown = ', '.join(f"{skill['name']} ({skill['competence_score']:g}/10)" for skill in rated)
         outcome.update(competence_score=ratio(level, need), demonstrated_score=level, required_score=need,
                        score_status='estimated', score_confidence=None, scoring_rubric_version=RUBRIC_VERSION,
-                       score_explanation=f"Your Skills Profile gives an estimated level of {level:g}/10 from {breakdown}. "
-                                         f"An exact skill match counts twice. This role targets {need:g}/10.")
+                       score_explanation=explanation)
     return outcomes
 
 
+def readable_outcome(outcome):
+    """A saved job skill outcome with the fields added since it was saved; sub-skills not in the outcome shape read as none."""
+    subs = outcome.get('sub_skills') or []
+    return {**outcome, 'importance_points': priority_points(outcome.get('priority')),
+            'sub_skills': subs if all(isinstance(sub, dict) and 'weight' in sub for sub in subs) else []}
+
+
 def current_goal_scores(result):
-    if not result or not result.get('skill_profile'):
+    if not result:
         return result
-    goal = result['source_snapshot']['goal']
-    outcomes = [dict(outcome) for outcome in result['job_skill_gaps']]
-    link_profile([outcome for outcome in outcomes if 'direct_skill_score' not in outcome],
-                 result['skill_profile'], goal_skill_requirements(goal))
+    outcomes = [readable_outcome(outcome) for outcome in result['job_skill_gaps']]
+    if result.get('skill_profile'):
+        link_profile([outcome for outcome in outcomes if 'direct_skill_score' not in outcome],
+                     result['skill_profile'], goal_skill_requirements(result['source_snapshot']['goal']))
     return {**result, 'job_skill_gaps': outcomes}
 
 

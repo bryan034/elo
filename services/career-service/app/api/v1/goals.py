@@ -190,6 +190,7 @@ async def current(request: Request, account=Depends(owner), account_type=Depends
         goal=current['goal'];research_store=request.app.state.research_store
         record=await run_in_threadpool(research_store.read,account,goal.id,current=True,goal_version=goal.version) if research_store else None
         current['goal']=calibrated_goal(goal,record)
+        if request.app.state.sub_skills is not None:request.app.state.sub_skills.ensure(account,goal)
     return jsonable_encoder(current,by_alias=True)
 
 

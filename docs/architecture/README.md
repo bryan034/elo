@@ -110,4 +110,4 @@ retains paginated history in bounded segments without automatic expiry; a new
 continuation links back to its full segment. See
 [conversation boundaries](service-boundaries.md#conversational-cv-review).
 
-Evaluation is the saved versioned comparison of CV and Profile evidence against the goal and interview research. Roadmap generation requires a current Evaluation and uses the roadmap Assessment’s closing plans to brief each week. A separate operation plans detailed tasks one week at a time. See the [Roadmap generation flow](service-boundaries.md#timed-roadmap).
+Evaluation is the saved versioned comparison of CV and Profile evidence against the goal and interview research. Career goal skills can contain weighted sub-skills; Assessment compares their linked profile evidence and rolls rated sub-skills up to the goal skill. Roadmap generation requires a current Evaluation and uses the roadmap Assessment’s closing plans, including prioritised sub-skill gaps, to brief each week. A separate operation plans detailed tasks one week at a time. See the [Roadmap generation flow](service-boundaries.md#timed-roadmap).

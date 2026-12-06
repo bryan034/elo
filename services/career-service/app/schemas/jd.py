@@ -1,7 +1,7 @@
 """Transient JD review contracts; candidates are not canonical analysis skills."""
 from elo_shared.dates import JobDate
 from elo_shared.skills import resolve, MAPPING_VERSION
-from app.schemas.analysis import EmploymentType, DiscoveryEvidence, LearningItem, CompetenceTarget, SkillExpectation, Contract, Text, Evidence, SourceUrl, Proficiency, Count, Generation, NonSkillRequirement, Document, AccountId, DomainId, SkillId, Version, Priority
+from app.schemas.analysis import EmploymentType, DiscoveryEvidence, LearningItem, CompetenceTarget, SkillExpectation, Contract, Text, Evidence, SourceUrl, Proficiency, Count, Generation, NonSkillRequirement, Document, AccountId, DomainId, SkillId, Version, Priority, SubSkills
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
@@ -10,6 +10,7 @@ ChatText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 class ReviewSkill(Contract):
     version: Version | None = None
     competence_target: CompetenceTarget | None = None
+    sub_skills: SubSkills = Field(default_factory=list)
     expectation: SkillExpectation | None = None
     learning_items: list[LearningItem] = Field(default_factory=list,max_length=12)
     canonical_skill_id: str | None = None

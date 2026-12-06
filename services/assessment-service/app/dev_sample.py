@@ -65,6 +65,7 @@ def _plan(gap):
     name = gap['name']
     job = gap['kind'] == 'job_skill'
     examples = (gap.get('expectation') or {}).get('examples') or [] if job else []
+    subs = gap.get('sub_skills') or [] if job else []
     steps = []
     if not job or gap.get('baseline_level') is None:
         steps.append({'id': 'check', 'title': 'Check where you are', 'done_when': 'You have a scored first attempt.', 'diagnostic': True,
@@ -73,6 +74,7 @@ def _plan(gap):
         level = gap.get('final_level') or min(10, int(gap.get('baseline_level') or 0) + 1)
     steps.append({'id': 'build', 'title': 'Build evidence for ' + name, 'done_when': 'The deliverable is finished and written up.',
                   'level_after': level if job else None, 'proves_example': examples[0] if examples else None,
+                  'sub_skill': subs[0]['name'] if subs else None,
                   'tasks': [_task('build', name, 'Ship one sample project feature using ' + name + ' with a short write-up')]})
     return {'ref': gap['ref'], 'baseline_summary': 'Sample summary of where you are with ' + name + '.',
             'target_summary': 'Sample summary of what the goal expects for ' + name + '.', 'steps': steps}

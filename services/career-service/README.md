@@ -304,3 +304,4 @@ classification; application instructions, resume references and AI duties are jo
 content. Source grounding and unrelated-task rejection still apply.
 
 Career Goal skills include whole-number planning competence targets calibrated from JD wording and fresh cited public preparation research; see [the specification](SPECIFICATION.md#role-competence-targets).
+Each goal skill also lists up to 8 `sub_skills` written by the Career model (name and `essential`/`important`/`supporting` importance); elo adds ids, canonical skill ids and targets below the skill's target, and goal edits cannot change their importance. Skills that have none (older goals, skills the user adds or renames) are filled in the background after a save or when the goal is read; see [the specification](SPECIFICATION.md#sub-skills).

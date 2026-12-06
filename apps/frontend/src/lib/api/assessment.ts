@@ -1,9 +1,22 @@
 import { browserRequest } from './browser-request';
-import type { Evaluation, EvaluatedSkill } from '@/features/roadmap/types';
+import type { ClosingStep as RoadmapClosingStep, Evaluation as RoadmapEvaluation, EvaluatedSkill, Requirement as RoadmapRequirement } from '@/features/roadmap/types';
+import type { GoalSubSkill } from './career';
 import type { ProgressTask } from '@/components/ui/processing-card';
 const base = '/api/v1';
 const statuses = ['supported', 'partial', 'uncertain', 'confirmed_shortfall'] as const;
 export type SkillMatch = typeof statuses[number] | 'covered';
+export type SubSkillOutcome = Pick<GoalSubSkill, 'item_id' | 'name' | 'canonical_skill_id' | 'importance'> & {
+ ref: string;
+ weight: number;
+ required_score: number | null;
+ demonstrated_score: number | null;
+ gap_priority: number;
+ profile_skills: { name: string; canonical_skill_id: string | null; competence_score: number | null }[];
+};
+export type Requirement = RoadmapRequirement & { importance_points?: number; sub_skills?: SubSkillOutcome[] };
+export type ClosingStep = RoadmapClosingStep & { sub_skill?: string | null };
+export type Evaluation = Omit<RoadmapEvaluation, 'job_skill_gaps'> & { job_skill_gaps: Requirement[] };
+
 type Outcome = { ref?: unknown; match_status?: unknown };
 type Group = { operator?: unknown; match_status?: unknown; requirement_refs?: unknown };
 

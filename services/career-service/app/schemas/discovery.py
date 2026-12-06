@@ -2,7 +2,8 @@
 from typing import Annotated, Literal
 from app.schemas.providers import ResearchProvider
 from pydantic import Field, TypeAdapter, field_validator, model_validator
-from app.schemas.analysis import Contract, Text, Evidence, Version, ResearchSource
+from elo_shared.skill_tree import MAX_SUB_SKILLS
+from app.schemas.analysis import Contract, Text, Evidence, Version, ResearchSource, ExtractedSubSkill
 from app.schemas.jd import JDExtractionResult
 
 _text_list = TypeAdapter(list[Text])
@@ -140,6 +141,7 @@ class RecommendedSkill(Contract):
     requirement_type: Literal['core','specialisation','optional']
     relevance: Evidence
     learning_priority: Literal['high','medium','low']
+    sub_skills: list[ExtractedSubSkill] = Field(default_factory=list, max_length=MAX_SUB_SKILLS)
 
 class MarketSummary(Contract):
     responsibility_refs: list[int]=Field(max_length=20)
