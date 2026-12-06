@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_validator
 from .base import Contract, Mutation, Text
 from .notes import NotesDocument
-from .tasks import EditableTask, GoalAlignment, Material, RevisionReview, SavedTaskSlot, TaskReadiness, TaskSkill, TaskSkillGain, TaskTitle, TaskWarning
+from .tasks import EditableTask, GoalAlignment, Material, ReplanRequest, RevisionReview, SavedTaskSlot, TaskCategory, TaskFeel, TaskReadiness, TaskSkill, TaskSkillGain, TaskStep, TaskTitle, TaskWarning
 
 Day=date
 Clock=Annotated[str,StringConstraints(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
@@ -499,6 +499,15 @@ class PlanReview(Contract):
 class SessionOriginal(Contract):
     title:str
     completion_criterion:str
+class SessionPrerequisite(Contract):
+    task_id:str
+    title:str
+    done:bool
+    session_id:str|None=Field(description="The prerequisite's first open session, else its first session, else null.")
+class SessionRepeat(Contract):
+    task_id:str
+    title:str
+    reason:str
 class SessionView(Contract):
     """One to-do row: a scheduled slot, or an anytime day, of a current task."""
     id:str
@@ -508,6 +517,12 @@ class SessionView(Contract):
     description:Text|None=Field(default=None,description='Detailed task steps and completion guidance; null for older tasks.')
     label:str|None=Field(default=None,description='What the task is for, such as a project or problem set; null for older or user tasks.')
     materials:list[str]=Field(default_factory=list,description='Resource names or linked resources in the form `name — https://…`.')
+    category:TaskCategory|None=Field(default=None,description='The kind of work; null for older and user tasks.')
+    outcome:str|None=Field(default=None,description='What the user will have produced by the end; null for older tasks.')
+    steps:list[TaskStep]|None=Field(default=None,description='Ordered steps with minutes; null for older tasks, whose description holds the steps.')
+    check_questions:list[str]=Field(default_factory=list,description='Short self-check questions to answer from memory.')
+    prerequisites:list[SessionPrerequisite]=Field(default_factory=list,description='Tasks that must be done first.')
+    repeat_of:SessionRepeat|None=Field(default=None,description='The earlier task this one repeats because it was not done properly.')
     completion_criterion:str
     date:str
     start_time:str|None=Field(description='Null when the task can be done at any time that day.')
@@ -525,6 +540,7 @@ class SessionView(Contract):
     notes:NotesDocument|None=None
     confidence:int|None=Field(default=None,description='Self-reported, 1 to 10. Never used for skill scores.')
     difficulty:int|None=Field(default=None,description='Self-reported, 1 to 10. Never used for skill scores.')
+    feel:TaskFeel|None=Field(default=None,description='Self-reported: too easy, right or too hard. Never used for skill scores.')
     rated_at:str|None=None
     moved_from_backlog:bool=False
     slots:int=1
@@ -664,6 +680,7 @@ class RetryWeek(Mutation):
     week_start:date
     revision:bool=False
     feedback:WeekFeedback|None=None
+    replan_request:ReplanRequest|None=Field(default=None,exclude_if=lambda value:not value)
 class WeekPlanning(Contract):
     """Which week can be planned now. `available` is false while next week is still waiting for the planning day."""
     current_week_start:str
@@ -731,6 +748,7 @@ class SessionChanges(Contract):
     notes:NotesDocument|None=None
     confidence:int|None=Field(default=None,strict=True,ge=1,le=10)
     difficulty:int|None=Field(default=None,strict=True,ge=1,le=10)
+    feel:TaskFeel|None=None
     restore_original:bool|None=None
 class SaveSession(Mutation):
     session_id:str=Field(min_length=1,max_length=80)

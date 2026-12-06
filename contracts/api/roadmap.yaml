@@ -1356,6 +1356,130 @@
         ]
       }
     },
+    "/api/v1/roadmaps/planner/tasks/replan": {
+      "post": {
+        "summary": "Replan",
+        "description": "Record the request on the task and revise its week, so the week agent reshapes that task.",
+        "operationId": "replan_api_v1_roadmaps_planner_tasks_replan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplanTask"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationAccepted"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The free calendar-month week allowance is unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/roadmaps/planner/sessions/free-times": {
       "post": {
         "summary": "Times",
@@ -6312,6 +6436,84 @@
             "type": "array",
             "title": "Materials",
             "description": "Named resources to use, such as a LeetCode problem number and title or a documentation section."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "practice",
+                  "learn",
+                  "review",
+                  "project",
+                  "interview_prep"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The kind of work; null for older and user tasks."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "One sentence on what the user will have produced by the end; null for older tasks."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskStep"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "Ordered steps with minutes; null for older tasks, whose description holds the steps."
+          },
+          "check_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Check Questions",
+            "description": "Short questions to answer from memory after the task."
+          },
+          "repeat_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Of",
+            "description": "The earlier task this one repeats because it was not done properly."
+          },
+          "repeat_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Reason",
+            "description": "Why the earlier task is repeated."
           }
         },
         "additionalProperties": false,
@@ -6625,6 +6827,17 @@
                 "type": "null"
               }
             ]
+          },
+          "replan_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplanRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reshape one task of the accepted week being revised; only valid with revision."
           },
           "retry_first_week": {
             "type": "boolean",
@@ -9610,6 +9823,119 @@
         ],
         "title": "RemoveTask"
       },
+      "ReplanRequest": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Task Id"
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "too_long",
+                "too_hard",
+                "no_time",
+                "missing_prerequisite",
+                "other"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Reasons"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id"
+        ],
+        "title": "ReplanRequest",
+        "description": "Why the user asked for one task to be reshaped when its week is planned again."
+      },
+      "ReplanTask": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          },
+          "task_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Task Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "The session the request came from; the week of this session is planned again."
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "too_long",
+                "too_hard",
+                "no_time",
+                "missing_prerequisite",
+                "other"
+              ]
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Reasons"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "mutation_id",
+          "task_id"
+        ],
+        "title": "ReplanTask"
+      },
       "RetryWeek": {
         "properties": {
           "expected_version": {
@@ -9636,6 +9962,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/WeekFeedback"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replan_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplanRequest"
               },
               {
                 "type": "null"
@@ -10930,6 +11266,23 @@
             ],
             "title": "Difficulty"
           },
+          "feel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "too_easy",
+                  "right",
+                  "too_hard"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feel",
+            "description": "How the task felt: too easy, right or too hard."
+          },
           "recorded_at": {
             "anyOf": [
               {
@@ -11066,6 +11419,22 @@
             ],
             "title": "Difficulty"
           },
+          "feel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "too_easy",
+                  "right",
+                  "too_hard"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feel"
+          },
           "restore_original": {
             "anyOf": [
               {
@@ -11161,6 +11530,67 @@
         ],
         "title": "SessionOriginal"
       },
+      "SessionPrerequisite": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "done": {
+            "type": "boolean",
+            "title": "Done"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id",
+            "description": "The prerequisite's first open session, else its first session, else null."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "title",
+          "done",
+          "session_id"
+        ],
+        "title": "SessionPrerequisite"
+      },
+      "SessionRepeat": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "title",
+          "reason"
+        ],
+        "title": "SessionRepeat"
+      },
       "SessionView": {
         "properties": {
           "id": {
@@ -11212,6 +11642,79 @@
             "type": "array",
             "title": "Materials",
             "description": "Resource names or linked resources in the form `name \u2014 https://\u2026`."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "practice",
+                  "learn",
+                  "review",
+                  "project",
+                  "interview_prep"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The kind of work; null for older and user tasks."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "What the user will have produced by the end; null for older tasks."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskStep"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "Ordered steps with minutes; null for older tasks, whose description holds the steps."
+          },
+          "check_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Check Questions",
+            "description": "Short self-check questions to answer from memory."
+          },
+          "prerequisites": {
+            "items": {
+              "$ref": "#/components/schemas/SessionPrerequisite"
+            },
+            "type": "array",
+            "title": "Prerequisites",
+            "description": "Tasks that must be done first."
+          },
+          "repeat_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SessionRepeat"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The earlier task this one repeats because it was not done properly."
           },
           "completion_criterion": {
             "type": "string",
@@ -11353,6 +11856,23 @@
             ],
             "title": "Difficulty",
             "description": "Self-reported, 1 to 10. Never used for skill scores."
+          },
+          "feel": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "too_easy",
+                  "right",
+                  "too_hard"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feel",
+            "description": "Self-reported: too easy, right or too hard. Never used for skill scores."
           },
           "rated_at": {
             "anyOf": [
@@ -12512,6 +13032,36 @@
         ],
         "title": "TaskSlot"
       },
+      "TaskStep": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1200.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "TaskStep",
+        "description": "One ordered step of a task. minutes is null when the step was parsed from older free text."
+      },
       "TaskView": {
         "properties": {
           "id": {
@@ -12908,6 +13458,84 @@
             "type": "array",
             "title": "Materials",
             "description": "Named resources to use, such as a LeetCode problem number and title or a documentation section."
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "practice",
+                  "learn",
+                  "review",
+                  "project",
+                  "interview_prep"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category",
+            "description": "The kind of work; null for older and user tasks."
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome",
+            "description": "One sentence on what the user will have produced by the end; null for older tasks."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TaskStep"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "Ordered steps with minutes; null for older tasks, whose description holds the steps."
+          },
+          "check_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Check Questions",
+            "description": "Short questions to answer from memory after the task."
+          },
+          "repeat_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Of",
+            "description": "The earlier task this one repeats because it was not done properly."
+          },
+          "repeat_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Repeat Reason",
+            "description": "Why the earlier task is repeated."
           },
           "readiness": {
             "$ref": "#/components/schemas/TaskReadiness"

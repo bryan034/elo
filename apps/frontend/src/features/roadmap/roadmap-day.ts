@@ -1,5 +1,5 @@
 import { addDays, weekDates, weekStart } from './roadmap-calendar';
-import type { BlackoutRule, PlanMilestone, PlannedRoadmap, Planner, PlannerConfig, Session } from './types';
+import type { BlackoutRule, PlanMilestone, PlannedRoadmap, Planner, PlannerConfig, Session, TaskCategory } from './types';
 
 export const toMinutes = (clock: string) => { const [hour, minute] = clock.split(':').map(Number); return hour * 60 + minute; };
 export const toClock = (minutes: number) => { const value = Math.min(Math.max(minutes, 0), 1439); return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`; };
@@ -22,10 +22,12 @@ export function planSessions(planner: Planner, plan: PlannedRoadmap, preview: bo
   const notes = plan.editable_tasks?.find(task => task.id === item.task_id)?.notes ?? null;
   return { id: item.id, task_id: item.task_id || item.id, title: item.title || item.task, instructions: item.task, completion_criterion: item.completion_criterion, date: item.date, start_time: item.start_time, duration_minutes: item.duration_minutes,
    status: item.status, completed_at: item.completed_at, missed: item.status !== 'completed' && item.date < today, origin: 'generated' as const, kind: item.kind, milestone_key: item.milestone_key,
-   skills: plan.gaps.filter(gap => ids.includes(gap.id)).map(gap => ({ name: gap.name, gap_id: gap.id })), notes };
+   skills: plan.gaps.filter(gap => ids.includes(gap.id)).map(gap => ({ name: gap.name, gap_id: gap.id })), notes,
+   category: null, outcome: null, steps: null, check_questions: [], prerequisites: [], repeat_of: null, feel: null };
  });
 }
 
+export const CATEGORY_LABELS: Record<TaskCategory, string> = { practice: 'Practice', learn: 'Learn', review: 'Review', project: 'Project', interview_prep: 'Interview prep' };
 export const listOrder = (a: Session, b: Session) => Number(isDone(a)) - Number(isDone(b)) || (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99') || a.title.localeCompare(b.title);
 export const onDay = (sessions: Session[], day: string) => sessions.filter(item => item.date === day);
 

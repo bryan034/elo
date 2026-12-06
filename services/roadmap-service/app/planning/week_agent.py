@@ -19,6 +19,7 @@ from app.planning.practice import known_levels, known_skills
 from app.planning.preferences import learner_preferences
 from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
 from app.planning.tasks import ensure_tasks
+from app.planning.week_tasks import in_dependency_order, link_errors, new_task_id, other_weeks, record_fields, repeat_errors, replan_view, step_errors
 from app.planning.weeks import (MAX_WEEK_BYTES, accept_week, arrange, bounded_size, build_carryover, carry_limit, check_basis, check_week,
     WEEK_ALLOWANCE_USED, day_of, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, remaining_scope, revision_basis, routine_occurrences,
     task_record, unfinished, week_basis, week_block, week_interval)
@@ -36,18 +37,30 @@ Tasks. Each task has:
 - title: short and actionable, at most 11 whitespace-separated words, starting with a verb. It summarises the action and does not hold the instructions.
 - label: what the task is for, such as 'Portfolio project: expense tracker API', 'LeetCode: arrays and hashing' or 'System design reading'. Every task that is a step of one project, problem set or course uses exactly the same label.
 - instructions: a one or two sentence summary.
-- description: what the task is about, then numbered steps that say exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out each step and how to check it. End with how to check the result against completion_outcome.
+- description: a short paragraph on what the task is about and why it matters this week. Put the steps in steps, not here.
+- category: the kind of work, one of practice, learn, review, project or interview_prep. It is different from label, which names the project or topic.
+- outcome: one sentence on what the user will have produced by the end, such as 'By the end you have a notebook reporting churn by month.' It names something the user can see or open.
+- steps: the ordered steps of the task. Each has text and minutes. text says exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out the step and how to check it. The minutes of all steps add up to about duration_minutes, and the last step checks the result against completion_outcome. Never number the text; the service numbers steps.
+- check_questions: zero to three short questions the user answers from memory when the task is done, to check they understood it. Use none for a task that only produces something.
+- prerequisites: tasks that must be done first. Each entry is the key of an earlier task in this week's list or the task_id of a saved task from other_weeks. Leave it empty when nothing is needed first.
+- repeat_of and repeat_reason: null, except for a repeated task as described under Repeating.
 - materials: the specific resources to use, each named precisely. For coding practice, give every problem by platform, number and title, such as 'LeetCode 1. Two Sum' or 'LeetCode 49. Group Anagrams'. For reading, give the book or official documentation with its chapter or section. For projects, give the libraries, tools, official tutorials or datasets. Name only well-known resources you are sure exist, and never give URLs.
 - completion_outcome: one observable result the user can check for themselves.
 - skill_gains: one to four entries, each a skill the task really builds, named exactly as in skills, and points: how much completing the task would raise the person's level in that skill on the 1-10 scale. Judge points from the depth of understanding its steps build, the person's current level in skill_levels and the time. As a guide, about 0.05 to 0.2 per focused hour: more for a task that teaches new concepts at a low level, less near the top, and up to 1.0 for a substantial project. Give each skill its own points. For example, building an expense tracker in Python with FastAPI improves Python, FastAPI and API design by different amounts. A diagnostic measures a skill, so its skill_gains is empty.
 - duration_minutes: the whole task. A task longer than session_minutes is split by the service into sessions on one or more days, so size tasks by the work, not by the session.
 - milestone_key: the milestone the task advances, normally the brief's milestone_key. elo sets each task's gap from its brief item.
 
-Projects. When the brief, settings.learning_notes, settings.learning_topics or the goal names a project, guide the user through it: break it into ordered tasks, one per concrete step (for example scope the features, set up the repository, build the data model, implement each feature, add tests, deploy and write the README), list them in the order they should be done, and give them all the project's label. Later weeks continue from the last completed step in progress.
+Projects. When the brief, settings.learning_notes, settings.learning_topics or the goal names a project, guide the user through it: break it into ordered tasks, one per concrete step (for example scope the features, set up the repository, build the data model, implement each feature, add tests, deploy and write the README), list them in the order they should be done, and give them all the project's label. Set each step's prerequisites to the steps it builds on. Later weeks continue from the last completed step in progress.
 
 Be specific. Never write vague tasks such as 'practise LeetCode problems', 'revise SQL' or 'work on your project'. Name the exact problems, sections, features or exercises, so the user knows what to open and what to do without searching.
 
-Adapting. progress and last_week show what the user actually did: completed, in-progress and unfinished tasks, their own difficulty and confidence ratings, and their feedback about workload. Use them to set this week's difficulty, pace and focus. Finishing a task adds its planned skill_gains to the person's levels. Use the supplied skill_levels when judging new points.
+Adapting. progress and last_week show what the user actually did: completed, in-progress and unfinished tasks, their own difficulty and confidence ratings, and their feedback about workload. feel says how a task felt: too_easy, right or too_hard. Use them to set this week's difficulty, pace and focus: make tasks easier or shorter after too_hard or low confidence, and harder after too_easy. Finishing a task adds its planned skill_gains to the person's levels. Use the supplied skill_levels when judging new points.
+
+Other weeks. other_weeks lists the saved tasks around this week: earlier weeks, tasks already kept in this week and accepted later weeks. Each has its task_id, title, label, category, week_start, status, estimated_minutes, confidence, difficulty, feel, has_evidence and prerequisites. Make sure every task's prerequisites are met: when a task needs work that no earlier or same-week task has delivered, write that work first in this week and list it in prerequisites, and never put a task before the work it needs. Never write a task that duplicates one in other_weeks or progress; build on it instead.
+
+Repeating. Repeat an earlier task only when progress shows it was not done properly: it is not completed, its confidence is low, its feel is too_hard, or it was finished without evidence or a rating. Then give the new task repeat_of, the task_id of the earlier task, and repeat_reason, a short reason the user can read that names what progress showed. Reshape the repeat so it helps, for example with smaller steps or a different dataset. A task in progress.unfinished is decided in carryover and never repeated. Everywhere else, never repeat or reword an earlier task.
+
+Re-planning. When replan_request is present, the user asked to reshape one task, task_id and title, giving reasons (too_long, too_hard, no_time, missing_prerequisite or other) and a note. Write this week again with that task reshaped to answer the request: shorter for too_long or no_time, easier with smaller steps for too_hard, split into smaller tasks when it is large, or with a prerequisite task first for missing_prerequisite. Keep the rest of the week as it is, and keep to the brief and new_task_minutes.
 
 Unfinished work. For every task in progress.unfinished return one carryover entry with its task_id, a short reason the user can read, and an action: carry (do the whole task this week), split (do `minutes` of it this week and leave the rest in the backlog), defer (leave it in the backlog for a later week) or drop (it is no longer worth doing). Saved sessions, including missed sessions, already count against the capacity of their scheduled week. Carried work also uses this week's available hours. Subtract any carried or split minutes scheduled this week from new_task_minutes, and carry at most carry_limit_minutes. Follow settings.unfinished_default when it is carry or defer unless the progress clearly argues otherwise. A carried task that belongs to one of this week's brief items counts as work on that item.
 
@@ -139,7 +152,7 @@ async def plan_week(app,row,account,read_context,*,mode):
     await set_stage(app,row,account['id'],'writing')
     tasks=[t for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if not t.get('removed')]
     summary=lambda t:{'task_id':t['id'],'title':t['title'],'label':t.get('label'),'milestone_key':t.get('milestone_key'),'brief_item_id':t.get('brief_item_id'),'status':t['status'],'estimated_minutes':t['estimated_minutes'],
-        'difficulty':(t.get('self_rating') or {}).get('difficulty'),'confidence':(t.get('self_rating') or {}).get('confidence')}
+        'difficulty':(t.get('self_rating') or {}).get('difficulty'),'confidence':(t.get('self_rating') or {}).get('confidence'),'feel':(t.get('self_rating') or {}).get('feel')}
     briefs=sorted(outline.get('weeks',[]),key=lambda w:w['week_start'])
     brief=next((w for w in briefs if w['week_start']==week.isoformat()),None)
     routine_minutes=sum(t['estimated_minutes'] for t in routines);catalog=known_skills(outline,source)
@@ -152,6 +165,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         skills=[skill['name'] for skill in catalog.values()],skill_levels=known_levels(catalog,source),
         progress={'completed':[summary(t) for t in tasks if t['status']=='completed'][-40:],'in_progress':[summary(t) for t in tasks if t['status']=='in_progress'],
             'unfinished':[summary(t) for t in pending],'removed':[t['title'] for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if t.get('removed')][-20:]},
+        other_weeks=other_weeks([t for t in tasks if not t.get('routine_rule_id')],week),replan_request=replan_view(active,body['replan_request']) if body.get('replan_request') else None,
         last_week=last_week_summary(existing,week),feedback=feedback,
         settings={k:getattr(config,k) for k in ('learning_focus','learning_notes','learning_topics','unfinished_default')}).model_dump(mode='json')
     errors=[];previous=None;operation_id=row['pending']['id']
@@ -163,17 +177,21 @@ async def plan_week(app,row,account,read_context,*,mode):
         previous=draft.model_dump(mode='json')
         link_items(draft,brief,outline)
         room,wanted=new_task_room(draft,pending,config,target,routines,scope,feedback)
-        errors=check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)+brief_errors(draft,brief,outline,pending,wanted)
+        ids={t.key:new_task_id(operation_id,t.key) for t in draft.tasks}
+        link_failures,resolved=link_errors(draft,tasks,end,ids)
+        errors=(check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)+brief_errors(draft,brief,outline,pending,wanted)
+            +step_errors(draft)+link_failures+repeat_errors(draft,tasks,pending))
         if errors:
             log_rejection(operation_id,attempt,draft,target,errors);continue
         await set_stage(app,row,account['id'],'scheduling')
+        in_dependency_order(draft,resolved,ids)
         items={item['id']:item for item in (brief or {}).get('items',[])}
         carryover=build_carryover(draft,pending,config)
         records=[]
         for t in draft.tasks:
             item=items.get(t.brief_item_id)
-            fields={**t.model_dump(mode='json'),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
-            records.append(task_record(fields,str(uuid5(NAMESPACE_URL,operation_id+':week-task:'+t.key)),outline,week,catalog=catalog))
+            fields={**record_fields(t,resolved[t.key]),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
+            records.append(task_record(fields,ids[t.key],outline,week,catalog=catalog))
         placed,unplaced=arrange(config,now,existing,start,end,routines,carryover,records)
         errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit the free study time left this week. Shorten or remove it." for t in unplaced]
         if not errors:break
@@ -195,7 +213,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
         'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
-        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v4'}}
+        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v5'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
     if limited_week(latest,outline,week):

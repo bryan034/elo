@@ -23,9 +23,27 @@ def task_day(task,index):
     """The local date of one session, as text."""
     return str(task['anytime_date']) if index is None else str(task['schedule'][index]['date'])
 
+def session_ids(task):
+    ids=[slot_id(task,index) for index in range(len(task.get('schedule') or []))]
+    return ids or ([task['id']] if task.get('anytime_date') else [])
+
+def prerequisite_views(task,by_id):
+    """The task's prerequisites for a session row, each with the session to open: its first unfinished session, else its first."""
+    views=[]
+    for ident in task.get('prerequisites') or []:
+        other=by_id.get(ident)
+        if not other or other.get('removed'):continue
+        ids=session_ids(other);open_ids=[found for found in ids if found not in finished_sessions(other)]
+        views.append({'task_id':ident,'title':other['title'],'done':other['status']=='completed','session_id':(open_ids or ids or [None])[0]})
+    return views
+
+def repeat_view(task,by_id):
+    earlier=by_id.get(task.get('repeat_of'))
+    return {'task_id':earlier['id'],'title':earlier['title'],'reason':task.get('repeat_reason') or ''} if earlier else None
+
 def session_views(plan,now):
     today=calendar(plan,now).today.isoformat()
-    rows=[]
+    rows=[];by_id={task['id']:task for task in ensure_tasks(plan)}
     for task in ensure_tasks(plan):
         if task.get('removed'):continue
         places=[(index,str(slot['date']),slot['start_time'],slot['duration_minutes']) for index,slot in enumerate(task.get('schedule') or [])]
@@ -36,12 +54,13 @@ def session_views(plan,now):
         for index,day,start,minutes in places:
             ident=slot_id(task,index);done=task['status']=='completed' or ident in finished
             rows.append({'id':ident,'task_id':task['id'],'title':task['title'],'instructions':task['instructions'],'description':task.get('description'),
-                'label':task.get('label'),'materials':task.get('materials') or [],'completion_criterion':task['completion_outcome'],'date':day,'start_time':start,'duration_minutes':minutes,
+                'label':task.get('label'),'materials':task.get('materials') or [],'category':task.get('category'),'outcome':task.get('outcome'),'steps':task.get('steps'),
+                'check_questions':task.get('check_questions') or [],'prerequisites':prerequisite_views(task,by_id),'repeat_of':repeat_view(task,by_id),'completion_criterion':task['completion_outcome'],'date':day,'start_time':start,'duration_minutes':minutes,
                 'status':'completed' if done else 'scheduled','completed_at':task.get('completed_at') if task['status']=='completed' else None,'missed':not done and day<today,
                 'origin':task.get('origin','generated'),'kind':source.get('kind') or 'study','milestone_key':task.get('milestone_key'),
                 'skills':skills,'skill_gains':gains,'edited':edited,
                 'original':{'title':original['title'],'completion_criterion':original['completion_outcome']} if edited else None,
-                'notes':task.get('notes'),'confidence':rating.get('confidence'),'difficulty':rating.get('difficulty'),'rated_at':rating.get('recorded_at'),
+                'notes':task.get('notes'),'confidence':rating.get('confidence'),'difficulty':rating.get('difficulty'),'feel':rating.get('feel'),'rated_at':rating.get('recorded_at'),
                 'moved_from_backlog':bool(task.get('backlog_moved_at')),'slots':max(len(places),1)})
     return sorted(rows,key=lambda row:(row['date'],row['start_time'] or '99:99',row['title']))
 
@@ -247,9 +266,9 @@ def save_session(plan,capacity,source,session_id,changes,allow_overlap=False):
         task['overrides']=[name for name in task.get('overrides',[]) if name not in ('title','completion_outcome')]
     if 'notes' in changes and changes['notes'] is not None and task.get('notes')!=changes['notes']:
         task['notes']=changes['notes'];task['notes_updated_at']=stamp()
-    if 'confidence' in changes or 'difficulty' in changes:
+    if any(name in changes for name in ('confidence','difficulty','feel')):
         old=task.get('self_rating') or {}
-        rating={name:changes.get(name,old.get(name)) for name in ('confidence','difficulty')}
+        rating={name:changes.get(name,old.get(name)) for name in ('confidence','difficulty','feel')}
         if rating!={name:old.get(name) for name in rating}:
             task['self_rating']={**rating,'recorded_at':stamp()} if any(rating.values()) else None
 

@@ -11,6 +11,7 @@ export type RoadmapActions = {
  addSession: (session: NewSession, allowOverlap: boolean) => Promise<boolean>;
  move: (moves: { session_id: string; date: string; start_time: string }[]) => Promise<boolean>;
  skip: (id: string) => Promise<boolean>;
+ replan: (session: Session, reasons: string[], note: string) => Promise<boolean>;
  freeTimes: (minutes: number, sessionId?: string) => Promise<FreeTimes | null>;
  backlogPlan: (sessionIds?: string[]) => Promise<BacklogPlan | null>;
  recordOutcome: (milestone: PlanMilestone, demonstrated: boolean, note: string) => void;

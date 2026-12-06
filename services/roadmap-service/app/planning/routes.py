@@ -37,7 +37,7 @@ def evidence_proposals(row):
 
 def register_planner(app,context,mutate,worker,evaluate):
     prefix='/api/v1/roadmaps/planner'
-    register_task_routes(app,context,mutate)
+    register_task_routes(app,context,mutate,worker)
     register_session_routes(app,mutate)
     register_session_refresh(app,context,mutate)
     register_outline_routes(app,context,mutate,worker,evaluate)
