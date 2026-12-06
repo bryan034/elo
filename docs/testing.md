@@ -77,7 +77,7 @@ python -m pytest
 ```
 
 Each service's `tests/` directory is the pytest discovery root. Raw pytest exits 5
-when no tests are collected; CI permits it only for the three unimplemented scaffolds. Other nonzero exits fail. Profile, CV and Career integration jobs start MongoDB; ordinary backend unit jobs do not.
+when no tests are collected; CI permits it only for the unimplemented Review scaffold. Other nonzero exits fail. Profile, CV and Career integration jobs start MongoDB; ordinary backend unit jobs do not.
 
 ## Automation
 
