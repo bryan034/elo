@@ -85,7 +85,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
  if (evaluating) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}<p className="skills-hero-line">Pip is checking your skills against {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p></div></header>
-  <EvaluationProcessing comparison={comparison} title="Pip is evaluating your skills" footer={<p>You can leave this page and come back. Your skill levels will be here when Pip is done.</p>}/></div>;
+  <EvaluationProcessing dark comparison={comparison} title="Pip is evaluating your skills" footer={<p>You can leave this page and come back. Your skill levels will be here when Pip is done.</p>}/></div>;
  if (token && !error && (!profile || evaluation.phase === 'loading' || skillSection.state.status === 'loading' || goalSection.state.status === 'loading')) return <div className="ws-page">
   <ReviewComplete cv={cv && reviewed && cv.status === 'ready' ? cv : null}/>
   <div className="ws-head"><div>{title}</div></div>
