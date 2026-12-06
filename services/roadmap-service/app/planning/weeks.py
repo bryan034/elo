@@ -158,19 +158,22 @@ def check_basis(state,source,outline,accepted=True):
 def revision_basis(active,block,now,config):
     """Release only untouched future generated work belonging to this week.
 
-    Tombstones, notes, history and prerequisite relationships stay intact. Returns an
-    isolated scheduling basis and the IDs explicitly replaced.
+    Tombstones, notes and history stay intact, and so does any task another kept task needs first.
+    Returns an isolated scheduling basis and the IDs explicitly replaced.
     """
     if not active or not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
     plan=copy.deepcopy(active);tasks=ensure_tasks(plan);belong=set(block.get('task_ids',[]))
-    linked={key for task in tasks for key in task.get('prerequisites',[])}
     capacity=Capacity(config,now);replaced=[]
     for task in tasks:
         if task['id'] not in belong or task.get('origin')!='generated' or task.get('removed'):continue
-        if task.get('status')!='not_started' or task.get('overrides') or task.get('history') or task.get('evidence_note') or task.get('notes') or task.get('self_rating'):continue
-        if task.get('prerequisites') or task['id'] in linked or not task.get('schedule'):continue
-        if any(slot_passed(slot,capacity) for slot in task['schedule']):continue
+        if task.get('status')!='not_started' or task.get('overrides') or any(event.get('event')!='replan_requested' for event in task.get('history') or []) or task.get('evidence_note') or task.get('notes') or task.get('self_rating'):continue
+        if not task.get('schedule') or any(slot_passed(slot,capacity) for slot in task['schedule']):continue
         replaced.append(task['id'])
+    while True:
+        released=set(replaced)
+        kept={task['id'] for task in tasks if task['id'] in released and any(task['id'] in other.get('prerequisites',[]) for other in tasks if other['id'] not in released and not other.get('removed'))}
+        if not kept:break
+        replaced=[ident for ident in replaced if ident not in kept]
     plan['editable_tasks']=[task for task in tasks if task['id'] not in set(replaced)]
     project_assignments(plan)
     return plan,replaced
@@ -180,13 +183,14 @@ def task_record(item,identifier,outline,week,*,catalog=None,routine_id=None):
     result={'id':identifier,'title':item['title'],'label':item.get('label'),'materials':list(item.get('materials') or []),'instructions':item['instructions'],'description':item['description'],
         'completion_outcome':item['completion_outcome'],'estimated_minutes':item['duration_minutes'],
         'requirement_refs':[gap['requirement_ref']] if gap and gap.get('requirement_ref') else [],'requirement_source_hash':outline['assessment_hash'],
-        'requirement_source_id':outline['assessment_id'],'prerequisites':[],
+        'requirement_source_id':outline['assessment_id'],'prerequisites':list(item.get('prerequisites') or []),
         'milestone_key':item['milestone_key'],'schedule':copy.deepcopy(item.get('schedule',[])),
         'status':'not_started','completed_at':None,'evidence_note':None,'history':[],
         'removed':False,'removal':None,'definition_review_required':False,'skill_gains':saved_gains(item.get('skill_gains') or [],catalog),
         'generated_key':item['key'],'origin':'generated','overrides':[],'week_start':week.isoformat(),
         'source_assignment':{'kind':item.get('kind','study'),'gap_id':item.get('gap_id'),'calendar_uses_title':True}}
     if routine_id:result['routine_rule_id']=routine_id
+    result.update({key:copy.deepcopy(item.get(key)) for key in ('category','outcome','steps','repeat_of','repeat_reason')},check_questions=list(item.get('check_questions') or []))
     if item.get('brief_item_id'):result.update({key:item[key] for key in ('brief_item_id','plan_ref','step_id')})
     return result
 
@@ -267,7 +271,7 @@ def check_week(draft,outline,config,existing,routines,pending,target,scope,*,fee
         if item.key in keys:errors.append(f'{label} repeats a key.')
         keys.add(item.key)
         signature=(item.milestone_key,normal(item.title))
-        if signature in blocked:errors.append(f'{label} repeats saved, unfinished or removed work. Use carryover for unfinished work instead of writing it again.')
+        if signature in blocked and not item.repeat_of:errors.append(f'{label} repeats saved, unfinished or removed work. Use carryover for unfinished work instead of writing it again.')
         blocked.add(signature)
         errors.extend(gain_errors(item,catalog))
         milestone=milestones.get(item.milestone_key)
@@ -334,7 +338,7 @@ def new_task_room(draft,pending,config,target,routines,scope,feedback):
 
 def unnumbered_practice(item):
     """A task that mentions LeetCode but names no problem number."""
-    text=' '.join([item.title,item.label,item.instructions,item.description,*item.materials])
+    text=' '.join([item.title,item.label,item.instructions,item.description,*(step.text for step in item.steps),*item.materials])
     return bool(re.search(r'leet\s*code',text,re.I)) and not re.search(r'leet\s*code\s*(?:#|no\.?\s*|problem\s*)?\d{1,4}\b',text,re.I)
 
 def snapshot(task):
@@ -552,6 +556,7 @@ def register_week_routes(app,context,mutate,worker):
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
             week_interval(body.week_start,config,now)
             check_week_allowance(account,state,outline,body.week_start,now)
+            if body.replan_request and not body.revision:raise Problem('A task can only be re-planned by revising its accepted week.',422,'validation')
             if body.revision:
                 if not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
             else:

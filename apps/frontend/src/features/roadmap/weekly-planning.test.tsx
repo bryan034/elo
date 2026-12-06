@@ -49,6 +49,12 @@ it('returns to settings and preserves the same combined preview',async()=>{
  serve(workspace({planner:planner({outline_candidate:outline(),week_candidate:week()})}));render(<RoadmapPlanner/>);
  fireEvent.click(await screen.findByRole('button',{name:'Plan settings'}));await screen.findByRole('button',{name:'Create roadmap'});fireEvent.click(screen.getByRole('button',{name:'Return to roadmap'}));await screen.findByRole('button',{name:'Accept roadmap and first week'});
 });
+it('shows each previewed task\'s category and marks a repeated task',async()=>{
+ const w=week();w.tasks=[{...w.tasks[0],category:'interview_prep'},{...w.tasks[0],id:'again',title:'Write an endpoint again',category:'practice',repeat_of:'task',repeat_reason:'You rated it too hard.'}];
+ serve(workspace({planner:planner({outline_candidate:outline(),week_candidate:w})}));render(<RoadmapPlanner/>);
+ expect(await screen.findByText('Interview prep')).toBeTruthy();expect(screen.getByText('Practice')).toBeTruthy();
+ expect(screen.getAllByText('Repeat')).toHaveLength(1);expect(screen.getByText('Repeated: You rated it too hard.')).toBeTruthy();
+});
 it('discards an unaccepted preview without changing accepted work',async()=>{
  serve(workspace({planner:planner({outline_candidate:outline(),week_candidate:week()})}));render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Discard preview'}));await screen.findByRole('button',{name:'Create roadmap'});expect(api.mock.calls.filter(c=>c[0]==='/planner/outlines/outline/discard')).toHaveLength(1);
 });
