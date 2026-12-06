@@ -185,6 +185,7 @@ function SubSkillTable({row}:{row:Row}){
 function SkillRow({row,group,groupPoints,evidence,talk}:{row:Row;group:string;groupPoints:number;evidence?:Record<string,{name?:string;text:string}>;talk:(row:Row,mode:'talk'|'build')=>void}){
  const [open,setOpen]=useState(false),[showEvidence,setShowEvidence]=useState(false),id=useId();
  const {skill,level,target,status}=row,importance=importanceLabels[skillImportance(skill)];
+ const importancePoints=row.outcome?.importance_points??skill.importance_points;
  const short=level!=null&&target!=null?formatLevel(target-level):null;
  return <li className={`ws-skill${open?' open':''}${status==='unrated'?' unrated':''}`}>
   <button className="ws-sk-row" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(value=>!value)}>
@@ -192,7 +193,7 @@ function SkillRow({row,group,groupPoints,evidence,talk}:{row:Row;group:string;gr
    <LevelBar level={level} target={target} status={status}/>
    <span className="ws-score">
     {level==null?<>Not rated{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level)} <small>/ {target??10}</small></>}
-    {row.outcome?.importance_points!=null&&groupPoints>0&&<span className="ws-score-share">{Math.round(row.outcome.importance_points/groupPoints*100)}% of {group}</span>}
+    {importancePoints!=null&&groupPoints>0&&<span className="ws-score-share">{Math.round(importancePoints/groupPoints*100)}% of {group}</span>}
    </span>
    <svg className="ws-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
   </button>
@@ -246,7 +247,7 @@ export function SkillsNeeded({skills,categories,outcomes,profileLevels,skillLeve
  const best=(items:Row[])=>Math.min(...items.map(row=>priorityRank[row.skill.priority]));
  const groups=groupSkills(ordered,row=>row.skill.name,categories).sort((a,b)=>Number(a.name===OTHER_SKILLS)-Number(b.name===OTHER_SKILLS)||best(a.items)-best(b.items));
  const hasComparison=rows.some(row=>row.outcome||row.level!=null);
- const groupPoints=new Map(groupSkills(rows,row=>row.skill.name,categories).map(group=>[group.name,group.items.reduce((sum,row)=>sum+(row.outcome?.importance_points??0),0)]));
+ const groupPoints=new Map(groupSkills(rows,row=>row.skill.name,categories).map(group=>[group.name,group.items.reduce((sum,row)=>sum+(row.outcome?.importance_points??row.skill.importance_points??0),0)]));
  return <section id="priorities" className="ws-panel" aria-labelledby="priorities-title">
   <h2 id="priorities-title">Skills needed</h2>
   <p className="ws-lead">Where you stand on each skill for this role. The tick marks the level the role needs. Open a skill and chat with <b>Pip</b> to update your level or get a task that raises it.</p>

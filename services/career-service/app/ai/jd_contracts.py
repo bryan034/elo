@@ -1,7 +1,7 @@
 """Small provider contracts, independent of persistence/API document metadata."""
 from elo_shared.skill_tree import MAX_SUB_SKILLS
 from app.domain.sub_skills import settle
-from app.schemas.analysis import EmploymentType, Contract, Text, Evidence, Proficiency, Count, Priority, LearningItem, ExtractedSubSkill
+from app.schemas.analysis import EmploymentType, Contract, Text, Evidence, Proficiency, Centrality, Count, Priority, LearningItem, ExtractedSubSkill
 from typing import Literal
 from pydantic import Field
 from app.schemas.jd import ChatText, JDExtraction, ReviewSkill
@@ -19,10 +19,15 @@ class ExtractedJobDate(Contract):
 
 
 SUB_SKILLS_DESCRIPTION = (
-    "The smaller concrete skills that make up this skill for this role, each with an importance: essential "
-    "(the role cannot be done without it), important, or supporting. Give 2 to 8 for a broad skill such as a "
-    "language or framework and none for a skill that is already atomic. Reuse one name for the same concept "
-    "across skills and never list a near-synonym twice, such as 'Python functions' and 'Functions'.")
+    "Concepts someone can explain or techniques they can demonstrate. Give each an importance of essential, "
+    "important, or supporting. Give 2 to 8 for a broad skill and none for an atomic skill. List each concept "
+    "only once across goal skills and sub-skills, including near-synonyms.")
+
+
+CENTRALITY_DESCRIPTION = (
+    "How central the skill is to the role's main duties, judged from what the work requires rather than from "
+    "where or how often the skill is listed: core if a main duty cannot be done without it, supporting if it "
+    "helps with some duties or is a general qualification, peripheral if it is occasional or incidental.")
 
 
 class ExtractedSkill(Contract):
@@ -39,6 +44,7 @@ class ExtractedSkill(Contract):
     group_operator: Literal['all', 'any'] = 'all'
     required_proficiency: Proficiency | None = None
     required_experience_months: Count | None = None
+    centrality: Centrality = Field(default='supporting', description=CENTRALITY_DESCRIPTION)
     context: Evidence | None = None
     evidence: Evidence | None = None
 
