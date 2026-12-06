@@ -17,6 +17,8 @@ for (const viewport of [{width:1280,height:900},{width:1280,height:800},{width:3
    return route.fulfill({json:{version:1,onboarding_complete:true,occupational_status:'employed',education:{},education_review_required:false}});
   });
   const cv=savedCv('chat-layout');
+  await page.route('**/api/v1/assessments/context', route => route.fulfill({json:{ready:false,model_available:true,issues:[{source:'career',href:'/career-goal',message:'Save a Career Goal first.'}]}}));
+  await page.route('**/api/v1/assessments/current', route => route.fulfill({json:{version:0,stale:false,result:null,operation:null,ready:false,blocked_by:'inputs_missing',issues:[]}}));
   const question='Which parts of the dashboard did you build?';
   let turns=0;
   await page.route('**/api/v1/cv{,/**}', route => {

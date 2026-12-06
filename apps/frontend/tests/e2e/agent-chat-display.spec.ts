@@ -1,5 +1,5 @@
-import {careerFixture,jdTasks} from './career-fixture';
-import {test,expect} from '@playwright/test';
+import {careerFixture,jdTasks,test} from './career-fixture';
+import {expect} from '@playwright/test';
 
 test('chat hides validation diagnostics and replaces repair activity with a Markdown answer on desktop and mobile',async({page})=>{
  await page.addInitScript(()=>{localStorage.setItem('elo.access-epoch','1');sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic-session',epoch:'1'}));});

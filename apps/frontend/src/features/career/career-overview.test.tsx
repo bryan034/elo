@@ -248,8 +248,8 @@ it('lists the person’s skills that count towards a goal skill and the smaller 
  expect(within(parts).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['In your skills: pytest','Type hints']);
  expect(screen.queryByRole('list',{name:/towards SQL/})).not.toBeInTheDocument();
 });
-it('opens Pip for a skill and explains its target',()=>{
- render(<CareerSessionProvider><SkillsNeeded skills={[sql]} talk={vi.fn()}/></CareerSessionProvider>);
+it('opens Pip for a skill while it waits for a reviewed Skills Profile',()=>{
+ render(<CareerSessionProvider><SkillsNeeded skills={[sql]} talk={vi.fn()} awaitingProfile/></CareerSessionProvider>);
  fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
  expect(screen.getByRole('button',{name:'Rate with Pip'})).toBeVisible();
  expect(screen.getByText(/hasn’t been compared with your Skills Profile yet/)).toBeVisible();

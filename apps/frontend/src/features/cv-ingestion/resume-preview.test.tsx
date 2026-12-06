@@ -17,6 +17,52 @@ const named=(id:string,file_name:string)=>({...savedCv(id),file_name});
 async function openCvMenu(){const trigger=await screen.findByRole('button',{name:/Switch CV/});if(trigger.getAttribute('aria-expanded')!=='true')fireEvent.click(trigger);return screen.getByRole('menu',{name:'Saved CVs'});}
 beforeEach(()=>{window.history.replaceState(null,'','/cv');vi.clearAllMocks();vi.mocked(cvApi.skills).mockImplementation(async (_token,_signal,id)=>({...emptySkillList,cv_id:id??null,cv_version:id?1:null}));vi.mocked(cvApi.select).mockImplementation(async body=>({cv_id:body.cv_id,version:body.expected_version+1}));vi.mocked(cvApi.skillsProfile).mockResolvedValue({version:0,status:'empty',saved_at:null,areas:{},entries:[]});vi.mocked(cvApi.openConversation).mockImplementation(async body=>({...emptyConversation,cv_id:body.cv_id}));vi.mocked(cvApi.sendMessage).mockImplementation(async(id)=>({...emptyConversation,id,revision:2,active_question:{id:'start',item_id:'work',title:'Work',question:'Tell me about your experience.'}}));session.token='synthetic-session';session.account={id:'owner-a'};vi.mocked(cvApi.policy).mockResolvedValue(policy);vi.mocked(cvApi.list).mockResolvedValue({cvs:[],selection:{cv_id:null,version:0}});vi.mocked(cvApi.declarations).mockResolvedValue(emptyDeclarations);vi.mocked(cvApi.questions).mockResolvedValue(clarificationState(savedCv()));vi.mocked(cvApi.get).mockImplementation(async id=>savedCv(id));});
 describe('saved CV workspace',()=>{
+ it('waits for CV finalization and then Evaluation before offering the completed Skills Profile', async () => {
+  const cv=savedCv('cv-one');
+  let reviewed=false,evaluated=false;
+  const readCv=()=>({...cv,profile_reviewed_effective_version:reviewed?cv.effective_version:null});
+  window.history.replaceState(null,'',`/cv?review=${cv.id}`);
+  vi.mocked(cvApi.list).mockImplementation(async()=>({cvs:[readCv()],selection:{cv_id:cv.id,version:1}}));
+  vi.mocked(cvApi.get).mockImplementation(async()=>readCv());
+  const current:CvConversation={...emptyConversation,cv_id:cv.id,purpose:'skills_profile',
+   interview:{status:'reviewing',reviewed_items:0,total_items:1,estimates:[]},
+   active_question:{id:'question',item_id:cv.items[0].id,title:'Project',question:'What did you build?'}};
+  const complete:CvConversation={...current,revision:2,active_question:null,interview:{status:'reviewed',reviewed_items:1,total_items:1,estimates:[]}};
+  let conversation=current;
+  vi.mocked(cvApi.openConversation).mockImplementation(async()=>conversation);
+  vi.mocked(cvApi.conversation).mockImplementation(async()=>conversation);
+  vi.mocked(cvApi.sendMessage).mockImplementation(async()=>conversation=complete);
+  const assessment=vi.mocked(assessmentApi);
+  const original=assessment.getMockImplementation();
+  assessment.mockImplementation(async path=>{
+   if(path==='/context')return {ready:true,model_available:true,goal:{role:'Engineer'},cv_reviewed:reviewed,input_hash:reviewed?'reviewed':'draft'};
+   return {version:1,ready:true,issues:[],stale:false,operation:null,updating:reviewed&&!evaluated,
+    blocked_by:reviewed?null:'cv_review_required',
+    tasks:reviewed&&!evaluated?[{id:'score',label:'Score your skills',status:'running'}]:[],
+    result:evaluated?{input_hash:'reviewed',groups:[],job_skill_gaps:[]}:null};
+  });
+  try {
+   renderWorkspace();
+   const composer=await screen.findByRole('textbox',{name:'Message Pip'});
+   fireEvent.change(composer,{target:{value:'I built the dashboard.'}});
+   fireEvent.click(screen.getByRole('button',{name:'Send message'}));
+   expect(await screen.findByText('Finishing your review')).toBeVisible();
+   expect(screen.queryByRole('button',{name:'View Skills Profile'})).not.toBeInTheDocument();
+   expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
+   reviewed=true;
+   fireEvent(window,new Event('focus'));
+   const progress=await screen.findByRole('region',{name:'Pip is evaluating your skills'});
+   await within(progress).findByText('Score your skills');
+   expect(screen.queryByRole('button',{name:'View Skills Profile'})).not.toBeInTheDocument();
+   evaluated=true;
+   fireEvent(window,new Event('focus'));
+   expect(await screen.findByRole('button',{name:'View Skills Profile'})).toBeEnabled();
+   expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
+  } finally {
+   if(original)assessment.mockImplementation(original);
+  }
+ });
+
  it('shows a practised goal skill when the selected CV has no saved skills', async () => {
   const saved = savedCv('cv-one');
   const cv = { ...saved, skills: [], profile_reviewed_effective_version: saved.effective_version };
