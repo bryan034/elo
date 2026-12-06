@@ -3,6 +3,24 @@ import re
 from datetime import date
 from app.planning.validator import issue
 
+VAGUE_START=re.compile(r'(?:study|learn|review|revise|practi[sc]e|work(?:ing)? on|continue|understand|improve|go through|get familiar|explore|focus on|keep)\b',re.I)
+
+def deliverable_of(item):
+    """The deliverable of a brief item; an item saved before deliverables reads as its title."""
+    value=item.get('deliverable') if isinstance(item,dict) else item.deliverable
+    return value or (item['title'] if isinstance(item,dict) else item.title)
+
+def deliverable_errors(label,item):
+    """A brief item must name something countable the user will produce, not a topic to study."""
+    text=(item.deliverable or '').strip()
+    if not text:return [issue('brief_deliverable_missing',f"{label} item '{item.id}' needs a deliverable: a short imperative with its amount, such as 'Solve 12 LeetCode easy array problems'.")]
+    errors=[]
+    if (item.quantity is None)!=(item.unit is None):errors.append(issue('brief_deliverable_quantity',f"{label} item '{item.id}' must give quantity and unit together, or neither."))
+    elif item.quantity is not None and not re.search(rf'(?<!\d){item.quantity}(?!\d)',text):errors.append(issue('brief_deliverable_quantity',f"{label} item '{item.id}' deliverable must state its quantity {item.quantity} {item.unit}."))
+    if len(text.split())<3 or (VAGUE_START.match(text) and item.quantity is None and not re.search(r'\d',text)):
+        errors.append(issue('brief_deliverable_vague',f"{label} item '{item.id}' deliverable '{text}' is vague. Name something countable or checkable the user produces, such as 'Solve 12 LeetCode easy array problems' or 'Build a command-line calculator in Python with tests'."))
+    return errors
+
 def slug(text):
     return re.sub(r'[^a-z0-9]+','-',text.lower()).strip('-')[:80].rstrip('-')
 
@@ -43,7 +61,7 @@ def item_errors(label,item,plans,gap_of,week_gaps,milestone_gaps):
     return errors
 
 def check_briefs(draft,plans,rows,excluded=(),check_minutes=True):
-    """Weekly briefs: valid references, every week's capacity used within 10%, every plan task scheduled or beyond the deadline, and steps begun in order."""
+    """Weekly briefs: concrete deliverables, valid references, every week's capacity used within 10%, every plan task scheduled or beyond the deadline, and steps begun in order."""
     if not plans:return []
     lookup={plan['ref']:plan for plan in plans};gap_of=gap_ids(plans)
     milestones={m.key:m for m in draft.milestones};usable={date.fromisoformat(row['week_start']):row['usable_minutes'] for row in rows}
@@ -53,6 +71,7 @@ def check_briefs(draft,plans,rows,excluded=(),check_minutes=True):
         for key in sorted({k for k in ids if ids.count(k)>1}):errors.append(issue('brief_item_repeated',f"{label} uses item id '{key}' more than once."))
         milestone=milestones.get(week.milestone_key)
         for item in week.items:
+            if check_minutes:errors.extend(deliverable_errors(label,item))
             found=item_errors(label,item,lookup,gap_of,set(week.gap_ids),set(milestone.gap_ids) if milestone else None)
             errors.extend(found)
             if found:continue
@@ -61,6 +80,7 @@ def check_briefs(draft,plans,rows,excluded=(),check_minutes=True):
         if check_minutes and week.week_start in usable and any(plan['ref'] not in excluded for plan in plans):
             available=usable[week.week_start];total=sum(item.minutes for item in week.items)
             if not available and week.items:errors.append(issue('brief_without_capacity',f'{label} has no usable study time, so it takes no brief items.'))
+            elif total>available:errors.append(issue('brief_minutes',f'{label} deliverables total {total} minutes, above its {available} usable minutes; reduce the amounts so the week fits the hours the user can study.'))
             elif available and abs(total-available)>available//10:
                 errors.append(issue('brief_minutes',f'{label} items total {total} minutes; size them to its {available} usable minutes, within 10%.'))
     beyond={g for item in draft.beyond_deadline for g in item.gap_ids}

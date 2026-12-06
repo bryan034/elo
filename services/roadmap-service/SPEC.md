@@ -50,8 +50,13 @@ the id is a slug of the plan ref, the status is `unknown` with a diagnostic when
 baseline level and `confirmed_gap` otherwise. The model writes milestones, the deadline outcome,
 beyond-deadline work, requested routines and one brief per capacity week: an objective, expected
 outcome, milestone, gaps, `planner_notes` and `items`, each part of one closing-plan step with its
-task ids, minutes and done-when check. Validation adds to the milestone and week checks: items
-total each week's usable minutes within 10% (checked when the outline is written), every
+task ids, minutes, done-when check and a `deliverable`: a short imperative naming a concrete,
+countable result tied to the goal (for example "Solve 12 LeetCode easy array problems"), with
+optional `quantity` and `unit` that the text must state. Deliverables are sized to the week's
+usable hours. Outlines saved before deliverables carry none and read as the item title.
+Validation adds to the milestone and week checks: each item has a non-vague deliverable (checked
+when the outline is written), items total at most each week's usable minutes and at least 90% of
+them (checked when the outline is written), every
 reference resolves, every plan task is in an item or the plan's gap is beyond the deadline or
 excluded, each plan starts its steps in order, and each item's gap is in its week's and
 milestone's gaps. Outlines saved before closing plans keep their own gaps and are checked
@@ -66,8 +71,10 @@ save a preview and a failure leaves any existing preview unchanged.
 
 The week agent (`app/planning/week_agent.py`) plans every week: the queued first week, the next
 week and revisions. Its handoff holds the week's brief, the next two briefs, only the closing-plan
-steps the brief names, the week's capacity, availability and session length, last week's results,
-skill levels, the goal and learning notes. Each task returns the `brief_item_id` it carries out;
+steps the brief names, the week's capacity, the user's daily limit, each date's free minutes and
+study slots, session length, last week's results,
+skill levels, the goal and learning notes. Brief items arrive with their deliverables, which the
+tasks cover between them. Each task returns the `brief_item_id` it carries out;
 the service copies the item's plan ref and step and the derived gap onto the saved task. Every
 brief item needs a task unless its work is carried over or moved to a later brief in
 `objective_changes`, and an item's tasks come within 25% of its share of the time left for new

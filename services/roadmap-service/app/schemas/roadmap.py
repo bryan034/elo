@@ -238,6 +238,10 @@ class BriefItem(Contract):
     task_ids:list[Key]=Field(default_factory=list,max_length=8)
     minutes:int=Field(strict=True,ge=0,le=10080)
     done_when:PlanText
+    deliverable:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=200)]|None=Field(default=None,
+        description="What the user produces with this item's minutes, as a short imperative with its amount, such as 'Solve 12 LeetCode easy array problems'. Absent on outlines saved before deliverables; read it as the title.")
+    quantity:int|None=Field(default=None,strict=True,ge=1,le=1000,description='How many units the deliverable asks for, when it is countable.')
+    unit:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=60)]|None=Field(default=None,description="What quantity counts, such as 'problems' or 'pages'.")
 class WeekObjective(Contract):
     """What one week of the roadmap is for. A projection until that week's tasks are generated and accepted."""
     week_start:date

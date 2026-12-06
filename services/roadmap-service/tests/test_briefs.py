@@ -14,7 +14,7 @@ def step(identifier,*tasks):
 def two_steps():
     return closing_plan(steps=[step('s1',('t1',60)),step('s2',('t2',60),('t3',30))])
 def item(identifier='i1',step_id='s1',task_ids=('t1',),minutes=80,plan_ref='job:python'):
-    return {'id':identifier,'title':'Work on '+step_id,'plan_ref':plan_ref,'step_id':step_id,'task_ids':list(task_ids),'minutes':minutes,'done_when':'Shown working.'}
+    return {'id':identifier,'title':'Work on '+step_id,'plan_ref':plan_ref,'step_id':step_id,'task_ids':list(task_ids),'minutes':minutes,'done_when':'Shown working.','deliverable':'Build 2 tested API endpoints','quantity':2,'unit':'endpoints'}
 def week(start,*items,**changes):
     return {'week_start':start,'objective':'Advance the API','expected_outcome':'A passing test.','estimated_minutes':sum(i['minutes'] for i in items),
         'milestone_key':'m1','gap_ids':['python'],'items':list(items),**changes}
