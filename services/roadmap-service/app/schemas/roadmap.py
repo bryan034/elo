@@ -254,6 +254,7 @@ class WeekObjective(Contract):
     estimated_minutes:int=Field(strict=True,ge=0,le=10080)
     milestone_key:Key
     topic:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=32)]|None=Field(default=None,description="A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics.")
+    focus:list[Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=100)]]=Field(default_factory=list,max_length=3,description='Up to three short points on what to concentrate on this week. Empty on outlines saved before focus points.')
     gap_ids:list[Key]=Field(default_factory=list,max_length=8)
     items:list[BriefItem]=Field(default_factory=list,max_length=10)
     planner_notes:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None

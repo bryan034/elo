@@ -8112,6 +8112,17 @@
             "title": "Topic",
             "description": "A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics."
           },
+          "focus": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Focus",
+            "description": "Up to three short points on what to concentrate on this week. Empty on outlines saved before focus points."
+          },
           "gap_ids": {
             "items": {
               "type": "string",
@@ -8574,7 +8585,7 @@
           "beyond_minutes"
         ],
         "title": "OverviewExpectation",
-        "description": "What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0\u201310 scale; null when it gave none."
+        "description": "What one skill gap is likely to reach by the target date on the current study time. Levels are Assessment's 0–10 scale; null when it gave none."
       },
       "OverviewMilestone": {
         "properties": {
@@ -12298,6 +12309,17 @@
             "title": "Topic",
             "description": "A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics."
           },
+          "focus": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Focus",
+            "description": "Up to three short points on what to concentrate on this week. Empty on outlines saved before focus points."
+          },
           "gap_ids": {
             "items": {
               "type": "string",
@@ -12883,7 +12905,7 @@
             },
             "type": "array",
             "title": "Materials",
-            "description": "Resource names or linked resources in the form `name \u2014 https://\u2026`."
+            "description": "Resource names or linked resources in the form `name — https://…`."
           },
           "category": {
             "anyOf": [
@@ -14992,6 +15014,17 @@
             "title": "Topic",
             "description": "A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics."
           },
+          "focus": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Focus",
+            "description": "Up to three short points on what to concentrate on this week. Empty on outlines saved before focus points."
+          },
           "gap_ids": {
             "items": {
               "type": "string",
@@ -15080,6 +15113,17 @@
             ],
             "title": "Topic",
             "description": "A short syllabus label for the week, such as 'Java + data structures'. Absent on outlines saved before topics."
+          },
+          "focus": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Focus",
+            "description": "Up to three short points on what to concentrate on this week. Empty on outlines saved before focus points."
           },
           "gap_ids": {
             "items": {

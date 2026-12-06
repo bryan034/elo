@@ -392,13 +392,18 @@ span.rv-more{pointer-events:none}
 .rv-plan-tasks small{display:block;font-size:12px;color:var(--slate)}
 .rv-proves{align-self:flex-start}
 .rv-from{margin:0;font-size:14px}
-.rv-brief{display:flex;flex-direction:column;gap:10px;margin-top:16px}
-.rv-brief-outcome{margin:0;font-size:14px;line-height:1.5}
-.rv-brief-outcome .rv-lab{display:block;margin-bottom:2px}
-.rv-brief-items{list-style:none;margin:0;padding:0;border-top:1px solid var(--rv-hair)}
-.rv-brief-items li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--rv-hair);font-size:14px}
-.rv-brief-items strong{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
-.rv-brief-total{margin:0;font-size:14px;font-weight:600}
+.rv-brief{display:flex;flex-direction:column;gap:16px;margin:0 0 16px;border-radius:24px}
+.rv-brief-kicker{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--slate)}
+.rv-brief-kicker i{width:8px;height:8px;border-radius:50%;background:var(--mint)}
+.rv-brief-outcome{margin:0;font-size:20px;font-weight:600;line-height:1.4;letter-spacing:-.01em}
+.rv-brief-block{display:flex;flex-direction:column;gap:10px;padding-top:16px;border-top:1px solid var(--rv-hair)}
+.rv-brief-counts{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.rv-brief-counts li{display:flex;align-items:baseline;gap:8px;padding:10px 14px;border:1px solid var(--mint-line);border-radius:14px;background:var(--mint-mist)}
+.rv-brief-counts b{font-size:22px;line-height:1;color:var(--forest);font-variant-numeric:tabular-nums}
+.rv-brief-counts span{font-size:14px}
+.rv-brief-focus{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rv-brief-focus li{position:relative;padding-left:16px;font-size:15px;line-height:1.45}
+.rv-brief-focus li::before{content:"";position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--mint)}
 .rv-brief-action{align-self:flex-start}
 @media (max-width:640px){.rv-plan-sides{grid-template-columns:1fr}.rv-plan-levels{margin-left:0;flex-basis:100%}}
 .rv-ring-track{fill:none;stroke:color-mix(in srgb,var(--mint) 22%,var(--white));stroke-width:6}

@@ -1,22 +1,32 @@
 "use client";
 import { useEffect, useState } from 'react';
-import { shortLength } from './roadmap-day';
 import type { FirstWeek, Planner, WeeklyObjective } from './types';
 
 export function weekBrief(planner: Planner, weekStart: string): WeeklyObjective | undefined {
  return planner.weeks?.find(week => week.week_start === weekStart) ?? planner.outline_active?.weeks?.find(week => week.week_start === weekStart);
 }
-const briefMinutes = (week: WeeklyObjective) => week.items?.length ? week.items.reduce((total, item) => total + item.minutes, 0) : week.estimated_minutes;
+export function briefCounts(week: WeeklyObjective) {
+ const totals = new Map<string, { quantity: number; unit: string }>();
+ for (const item of week.items ?? []) {
+  const unit = item.unit?.trim();
+  if (!item.quantity || !unit) continue;
+  const key = unit.toLowerCase();
+  totals.set(key, { quantity: (totals.get(key)?.quantity ?? 0) + item.quantity, unit: totals.get(key)?.unit ?? unit });
+ }
+ return [...totals.values()];
+}
 
 export function WeekBrief({ week, planWeek, frozen = false }: { week: WeeklyObjective; planWeek?: { label: string; run: () => void } | null; frozen?: boolean }) {
  const id = `brief-${week.week_start}`;
+ const counts = briefCounts(week);
+ const focus = (week.focus ?? []).slice(0, 3);
  return <section className="rv-card rv-brief" aria-labelledby={id}>
-  <h2 id={id} className="rv-kicker">This week’s brief</h2>
-  <p className="rv-glance-title">{week.objective}</p>
-  {week.expected_outcome && <p className="rv-brief-outcome"><span className="rv-lab">Expected outcome</span>{week.expected_outcome}</p>}
-  {!!week.items?.length && <ul className="rv-brief-items" aria-label="What this week covers">{week.items.map(item => <li key={item.id}><span>{item.deliverable ?? item.title}</span><strong>{shortLength(item.minutes)}</strong></li>)}</ul>}
-  <p className="rv-brief-total">Total: {shortLength(briefMinutes(week))}</p>
-  <p className="rv-note">Detailed tasks are written when you plan this week.</p>
+  <h2 id={id} className="rv-brief-kicker"><i aria-hidden="true" />This week’s brief</h2>
+  <p className="rv-brief-outcome">{week.expected_outcome}</p>
+  {counts.length > 0 && <div className="rv-brief-block"><p className="rv-lab">This week you’ll do</p>
+   <ul className="rv-brief-counts">{counts.map(count => <li key={count.unit.toLowerCase()}><b>{count.quantity}</b><span>{count.unit}</span></li>)}</ul></div>}
+  {focus.length > 0 && <div className="rv-brief-block"><p className="rv-lab">Focus on</p>
+   <ul className="rv-brief-focus">{focus.map(point => <li key={point}>{point}</li>)}</ul></div>}
   {planWeek && <button type="button" className="rv-btn sm pri rv-brief-action" disabled={frozen} onClick={planWeek.run}>{planWeek.label}</button>}
  </section>;
 }
