@@ -204,7 +204,7 @@ Basis is `job_description` when a stated bound sets the level, `research` when t
 
 ### Sub-skills
 
-Each goal skill carries `sub_skills` (default `[]`, at most 8): the smaller concrete skills that make it up for this role, such as Python → Functions, OOP, Pydantic, Alembic. The Career model supplies only each sub-skill's `name` and `importance` (`essential`, `important` or `supporting`) in JD extraction, role guidance, discovery recommendations and chat skill edits, and is told to give broad skills 2–8 sub-skills, none to atomic ones, and to reuse one name for the same concept. elo adds `item_id` (`sub-1`, `sub-2`, …, unique within the skill and stable while the name is unchanged), `canonical_skill_id` (from the shared registry) and `competence_target`.
+Each goal skill carries `sub_skills` (default `[]`, at most 8). A sub-skill is a concept someone can explain or a technique they can demonstrate in the role. In JD extraction, role guidance, discovery recommendations, and chat skill edits, the Career model supplies each sub-skill's `name` and `importance` (`essential`, `important`, or `supporting`). The prompt asks for two to eight sub-skills for a broad skill and none for an atomic one. Each concept appears once across goal skills and sub-skills. elo adds `item_id` (`sub-1`, `sub-2`, …, unique within the skill and stable while the name is unchanged), `canonical_skill_id` from the shared registry, and `competence_target`.
 
 A sub-skill's target is its skill's target level minus 0, 1 or 2 for essential, important or supporting (minimum 1, `elo_shared.skill_tree.sub_skill_target`), with the skill's basis and a short plain explanation. It is recomputed whenever the skill's target is, including on every calibrated read.
 

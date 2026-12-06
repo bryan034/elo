@@ -196,7 +196,7 @@ def test_the_provider_contract_describes_sub_skills_and_every_skill_prompt_asks_
     payload, _ = instructions(stage='jd_extraction', source_text='Python is required.')
     schema = payload['response_format']['json_schema']['schema']['$defs']
     description = schema['ExtractedSkill']['properties']['sub_skills']['description']
-    assert 'smaller concrete skills' in description and 'essential' in description and 'near-synonym' in description
+    assert 'someone can explain' in description and 'essential' in description and 'near-synonym' in description
     assert set(schema['ExtractedSubSkill']['properties']) == {'name', 'importance'}
     assert schema['ExtractedSubSkill']['properties']['importance']['enum'] == ['essential', 'important', 'supporting']
     for request in ({'stage': 'jd_extraction', 'source_text': 'Python is required.'}, {'stage': 'role_guidance', 'context': '{"role":"Analyst"}'},

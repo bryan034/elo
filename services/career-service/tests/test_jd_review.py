@@ -10,6 +10,7 @@ from app.ai.adapter import AIAdapter, Operation
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput
 from app.ai.errors import AIError
+from app.ai.jd_contracts import ExtractedJD
 from app.domain.extraction import validate_extraction
 from app.schemas.jd import JDExtraction
 
@@ -32,11 +33,11 @@ def profile(req):
     return httpx.Response(200,json={'id':OWNER,'email_verified':True} if req.url.path.endswith('/session') else {'onboarding_complete':True})
 
 
-@pytest.mark.parametrize('defect',['declaration','duplicate','guidance_priority'])
+@pytest.mark.parametrize('defect',['declaration','duplicate','guidance_evidence'])
 def test_invalid_extraction_classification_is_rejected(defect):
     skill={**SKILL}
     if defect=='declaration':skill.update(origin='user_declaration',evidence='Add SQL')
-    if defect=='guidance_priority':skill.update(origin='generated_guidance',priority='preferred',evidence=None)
+    if defect=='guidance_evidence':skill.update(origin='generated_guidance',priority='suggested')
     with pytest.raises(AIError,match='invalid_output'):
         extracted({**CONTEXT,'skills':[skill,skill] if defect=='duplicate' else [skill]})
 
@@ -54,20 +55,62 @@ def skill(name,priority='unspecified',origin='employer',**extra):
     return {'name':name,'category':'Technical','priority':priority,'origin':origin,'evidence':None if origin=='generated_guidance' else f'Uses {name}.',**extra}
 
 
-def test_judged_importance_marks_unstated_skills_important_and_keeps_stated_ones():
-    result=extracted({**CONTEXT,'skills':[SKILL,skill('Python',priority_origin='generated_guidance',priority='required'),
-        skill('Statistics','required','generated_guidance',priority_origin='generated_guidance'),skill('Excel')]})
-    by_name={item.name:item for item in result.skills}
-    assert (by_name['SQL'].priority,by_name['SQL'].priority_origin,by_name['SQL'].priority_evidence)==('required',None,'SQL required')
-    assert [(by_name[n].priority,by_name[n].priority_origin,by_name[n].priority_evidence) for n in ('Python','Statistics')]==[('required','generated_guidance',None)]*2
-    assert (by_name['Excel'].priority,by_name['Excel'].priority_origin)==('unspecified',None)
+SYNTHETIC_JD = {
+    'role': 'Exhibit steward',
+    'field': 'Museum operations',
+    'company': None,
+    'responsibilities': ['Track exhibits as they move between displays and storage.'],
+}
 
 
-def test_too_few_important_skills_promotes_the_first_unrated_skills_as_judged():
-    result=extracted({**CONTEXT,'skills':[skill('Python'),SKILL,skill('Excel'),skill('Tableau','suggested','generated_guidance'),skill('R')]})
-    assert [(item.name,item.priority,item.priority_origin) for item in result.skills]==[
-        ('Python','required','generated_guidance'),('SQL','required',None),('Excel','required','generated_guidance'),
-        ('Tableau','suggested',None),('R','unspecified',None)]
+def test_one_stated_requirement_does_not_make_other_skills_important():
+    result = extracted({**SYNTHETIC_JD, 'skills': [
+        skill('Inventory reconciliation', 'required', priority_evidence='Inventory reconciliation is required.'),
+        skill('Location tracking', centrality='core'),
+        skill('Record keeping', 'required', priority_origin='generated_guidance', centrality='core'),
+        skill('Visitor communication', centrality='supporting'),
+    ]})
+    assert [(item.priority, item.priority_origin, item.priority_evidence) for item in result.skills] == [
+        ('required', None, 'Inventory reconciliation is required.'),
+        ('unspecified', None, None),
+        ('unspecified', None, None),
+        ('unspecified', None, None),
+    ]
+
+
+def test_only_core_employer_skills_become_important_with_no_stated_importance():
+    output = ExtractedJD.model_validate({**SYNTHETIC_JD, 'skills': [
+        skill('Visitor communication', 'preferred', priority_origin='generated_guidance', centrality='peripheral'),
+        skill('Location tracking', centrality='core'),
+        skill('Record keeping', centrality='supporting'),
+    ]})
+    result = output.to_domain()
+    validate_extraction(result, None)
+    snapshot = result.model_dump()
+    validate_extraction(result, None)
+    assert result.model_dump() == snapshot
+    assert [(item.centrality, item.priority, item.priority_origin, item.priority_evidence) for item in result.skills] == [
+        ('peripheral', 'unspecified', None, None),
+        ('core', 'required', 'generated_guidance', None),
+        ('supporting', 'unspecified', None, None),
+    ]
+
+
+def test_guidance_keeps_the_first_five_contextual_suggestions_in_order():
+    names = ['Handoff logging', 'Location auditing', 'Discrepancy triage', 'Label verification',
+             'Exception escalation', 'Movement scheduling']
+    result = extracted({**SYNTHETIC_JD, 'skills': [
+        skill('Handling coordination', 'required', 'generated_guidance'),
+        skill('Location tracking', centrality='core'),
+        *(skill(name, priority, 'generated_guidance', centrality='core',
+                priority_origin='generated_guidance', context='Supports tracking exhibit movements.')
+          for name, priority in zip(names, ('required', 'preferred', 'unspecified', 'suggested', 'conflicting', 'suggested'))),
+        skill('Record keeping', centrality='supporting'),
+    ]})
+    assert [item.name for item in result.skills] == ['Location tracking', *names[:5], 'Record keeping']
+    assert [(item.priority, item.priority_origin, item.priority_evidence) for item in result.skills[1:6]] == [
+        ('suggested', None, None),
+    ] * 5
 
 
 def test_judged_provenance_cannot_replace_stated_importance():
