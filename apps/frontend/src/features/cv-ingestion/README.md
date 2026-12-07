@@ -103,7 +103,7 @@ upload form and saved CVs, follow below, with links to jump between sections.
 Upload supports drag/drop as well as
 keyboard file selection. An accepted upload opens the guided review with progress
 and recovery controls. A fresh review starts automatically once extraction is ready
-and the review is open. **Save and review later** also works during processing.
+and the review is open.
 The named shortcut returns to the same CV. **View details** opens the
 classified results without starting a review. Upload leaves the analysis selection explicit.
 

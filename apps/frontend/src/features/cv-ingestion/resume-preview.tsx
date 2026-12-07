@@ -43,6 +43,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  useEffect(()=>{
   setMountedReviewId(previous=>typeof chatCvId==='string'&&(!waitingForCv||previous===chatCvId)?chatCvId:null);
  },[chatCvId,waitingForCv]);
+ const [awaitedId,setAwaitedId]=useState<string|null>(null),[reviewReadyId,setReviewReadyId]=useState<string|null>(null);
  const [summaryOpen,setSummaryOpen]=useState(false);
  const [listRefreshing,setListRefreshing]=useState(false),[moreLoading,setMoreLoading]=useState(false),[moreError,setMoreError]=useState('');
  const loadedPages=useRef(1);
@@ -180,7 +181,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   if(unconfirmed&&!window.confirm('We couldn’t confirm whether your message was saved. Reopen this CV here to retry the original send. Leave the review now?'))return;
   if(!unconfirmed&&chatDraft.trim()&&!window.confirm('Your unsent text stays here while this page is open. Leave the review now?'))return;
   setReviewLaterId(chatCvId??null);
-  setNotice(unconfirmed?'Reopen this CV in this tab to check the interrupted send.':'Open this CV again whenever you’re ready to continue its review.');
+  setNotice(unconfirmed?'Reopen this CV in this tab to check the interrupted send.':'');
   closeReview();
  }
  const restoreRoute=useRef<()=>void>(()=>{});
@@ -236,7 +237,11 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  const readingCv=list&&!list.selection.cv_id&&!skillsProfile?.entries.length?list.cvs.find(cv=>cv.id===viewId&&processing(cv.status))??list.cvs.find(cv=>processing(cv.status)):undefined;
  const [dragging,setDragging]=useState(false);
  const atCapacity=premium&&Boolean(policy?.max_saved_cvs&&list&&!reuploadTarget&&list.cvs.length>=policy.max_saved_cvs);
- const waitingProcessing=Boolean(chatOpen&&waitingForCv&&typeof chatCvId==='string'&&detail?.id===chatCvId&&processing(detail.status)&&!detailError);
+ const processingWait=Boolean(chatOpen&&waitingForCv&&typeof chatCvId==='string'&&detail?.id===chatCvId&&processing(detail.status)&&!detailError);
+ const holdForQuestion=Boolean(chatOpen&&!waitingForCv&&typeof chatCvId==='string'&&awaitedId===chatCvId&&reviewReadyId!==chatCvId&&!detailError);
+ const waitingProcessing=processingWait||holdForQuestion;
+ useEffect(()=>{if(processingWait&&typeof chatCvId==='string')setAwaitedId(chatCvId);},[processingWait,chatCvId]);
+ const markReviewReady=useCallback(()=>setReviewReadyId(chatCvId??null),[chatCvId]);
  const shownCv=waitingProcessing?list?.cvs.find(cv=>cv.id===chatCvId)??detail:readingCv;
  const readingId=readingCv?.id;
  useEffect(()=>{if(!viewId&&readingId)setViewId(readingId);},[viewId,readingId]);
@@ -299,7 +304,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
  </form></>:<p className="small">{policyError||'Loading supported formats and upload limit…'}</p>}{policyError&&<button className="btn ghost sm" onClick={()=>void getPolicy()}>Retry upload settings</button>}</section>;
  const uploadPanel=uploadContent;
  return <CvDrafts.Provider value={drafts}><section aria-busy={!initialized} className={`page on cv-workspace${chatOpen&&!waitingProcessing?' cv-review-screen':''}`}><div hidden={(chatOpen&&!waitingProcessing)||summaryOpen}>
-  {(!chatOpen||waitingProcessing)&&(shownCv&&!firstUpload?<SkillsProcessing token={token} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} cv={shownCv} busy={Boolean(busy)} cancel={()=>{const item=list?.cvs.find(cv=>cv.id===shownCv.id);if(item)void deleteCv(item);}} review={waitingProcessing?undefined:()=>review(shownCv.id)} later={waitingProcessing?()=>reviewLater():undefined}/>:<SkillsProfileSummary firstUpload={firstUpload} token={token} comparison={comparison} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} profile={skillsProfile} cv={detail??selectedCv} recentReview={recentReview} declarations={declarations} error={skillsError} activeCvId={list?.selection.cv_id??null} cvPicker={savedCvs} shownCv={panelCv} uploadPanel={uploadPanel} onSkillsChanged={()=>void refresh()} review={review} retry={()=>void getSkillsProfile()} save={()=>void saveProfile()} saving={busy==='profile'} saveCv={()=>void saveCvProfile()} savingCv={busy==='cv-profile'} pending={chatWorking}/>)}
+  {(!chatOpen||waitingProcessing)&&(shownCv&&!firstUpload?<SkillsProcessing token={token} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} cv={shownCv} busy={Boolean(busy)} cancel={()=>{const item=list?.cvs.find(cv=>cv.id===shownCv.id);if(item)void deleteCv(item);}} review={waitingProcessing?undefined:()=>review(shownCv.id)}/>:<SkillsProfileSummary firstUpload={firstUpload} token={token} comparison={comparison} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} profile={skillsProfile} cv={detail??selectedCv} recentReview={recentReview} declarations={declarations} error={skillsError} activeCvId={list?.selection.cv_id??null} cvPicker={savedCvs} shownCv={panelCv} uploadPanel={uploadPanel} onSkillsChanged={()=>void refresh()} review={review} retry={()=>void getSkillsProfile()} save={()=>void saveProfile()} saving={busy==='profile'} saveCv={()=>void saveCvProfile()} savingCv={busy==='cv-profile'} pending={chatWorking}/>)}
   <div>
   <p aria-label="Selected CV" className={`small cv-baseline-status${firstUpload||readingCv||inSummary?' cv-visually-hidden':''}`}>{list?.selection.cv_id?<>Active CV: <strong>{list.cvs.find(cv=>cv.id===list.selection.cv_id)?.display_name??list.cvs.find(cv=>cv.id===list.selection.cv_id)?.file_name??selectedCv?.display_name??selectedCv?.file_name??'Saved CV'}</strong></>:list?'No active CV yet.':''}</p>
   {!inSummary&&<div className={`cv-top-grid${firstUpload?' is-first-upload':''}`} id="your-cvs">{uploadPanel}
@@ -335,7 +340,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
      {error&&<p role="alert" className="cv-error">{error}</p>}
     </div>
    </section>}
-   {(!waitingForCv||mountedReviewId===chatCvId)&&<CvConversationPanel key={chatCvId??'manual'} hidden={waitingForCv} cvId={chatCvId} detail={detail?.id===chatCvId?detail:selectedCv?.id===chatCvId?selectedCv:null} token={token} draft={chatDraft} onDraftChange={setChatDraft} unavailable={Boolean(busy)||waitingForCv} purpose="skills_profile" autoReview={chatOpen&&!waitingForCv} onActivityChanged={setChatWorking} onChanged={refresh} onOpenSummary={closeReview} onReviewLater={reviewLater} reviewProcessing={reviewProcessing}/>}
+   {(!waitingForCv||mountedReviewId===chatCvId)&&<CvConversationPanel key={chatCvId??'manual'} hidden={waitingForCv||holdForQuestion} onReady={markReviewReady} cvId={chatCvId} detail={detail?.id===chatCvId?detail:selectedCv?.id===chatCvId?selectedCv:null} token={token} draft={chatDraft} onDraftChange={setChatDraft} unavailable={Boolean(busy)||waitingForCv} purpose="skills_profile" autoReview={chatOpen&&!waitingForCv} onActivityChanged={setChatWorking} onChanged={refresh} onOpenSummary={closeReview} onReviewLater={reviewLater} reviewProcessing={reviewProcessing}/>}
   </div>}
  </section></CvDrafts.Provider>;
 }

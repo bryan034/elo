@@ -51,7 +51,7 @@ export function TaskChecklist({ tasks, label = 'Progress' }: { tasks: ProgressTa
 }
 
 export function ProcessingCard({ title, tasks, dark = false, footer, children }: {
- title: string; tasks: ProgressTask[]; dark?: boolean; footer: ReactNode; children?: ReactNode;
+ title: string; tasks: ProgressTask[]; dark?: boolean; footer?: ReactNode; children?: ReactNode;
 }) {
  const failed = hasFailedTask(tasks);
  const running = currentTask(tasks);
@@ -61,7 +61,7 @@ export function ProcessingCard({ title, tasks, dark = false, footer, children }:
   <p className="visually-hidden" role="status">{failed ? 'A task failed.' : running ? `Step ${running.step} of ${running.total}: ${running.task.label}` : tasks.length ? 'All tasks done.' : 'Waiting for task updates.'}</p>
   {children}
   <PipWorking paused={failed} />
-  <div className="processing-footer">{footer}</div>
+  {footer && <div className="processing-footer">{footer}</div>}
  </section>;
 }
 

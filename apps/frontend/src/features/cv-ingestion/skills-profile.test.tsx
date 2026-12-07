@@ -98,7 +98,7 @@ it('shows a page-level reading screen with real progress and Pip while the only 
   'Save your CV review, not started',
  ]);
  expect(within(progress).getByRole('status')).toHaveTextContent('Step 2 of 4: Identify your experience and skills');
- expect(within(progress).getByText(/Your Skills Profile will be here/)).toBeVisible();
+ expect(within(progress).queryByText(/You can leave this page/)).not.toBeInTheDocument();
  expect(progress.querySelector('.pip-working')).toBeInTheDocument();
  expect(within(run).getByRole('button',{name:'Open review'})).toBeEnabled();
  expect(within(run).getByRole('button',{name:'Cancel upload'})).toBeEnabled();
