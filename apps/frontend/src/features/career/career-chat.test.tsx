@@ -23,6 +23,8 @@ const researchTasks=setupTask('research','Research the role');
 const summaryTasks=setupTask('summary','Prepare your summary');
 function initial():CareerWorkspace{return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',tasks:summaryTasks,current:{selection_version:1,goal:{...goal},dependent_results_need_review:false},research_id:'000000000000000000000091',research_version:1,coverage:[],error:null,retry_after:null,expires_at:null,exploration_id:null};}
 function report():OpportunityView{return {available:true,job_id:'job',career_target_id:goal._id,research_id:'000000000000000000000091',status:'completed',finished:true,error_code:null,categories:{interview_intelligence:{status:'completed',findings:[{finding_id:'f0000000000000001',field:'recruitment_stages',value:'Technical interview and Coding exercise',confidence:'medium',evidence_type:'candidate_reported',source_ids:['s1'],scope:'exact',conflict_group:null,last_verified_at:'2026-01-01T00:00:00Z'}],missing_fields:[],warnings:[],error_code:null,researched_at:null,expires_at:null,searches:1,model_calls:1,latency_ms:1,estimated_cost_usd:null}},sources:[{source_id:'s1',platform:'other',url:'https://example.test/interview',title:'Interview report',published_date:null,reported_date:null,role_match:'unknown',reliability:'anecdotal',report_group:null}]};}
+function withoutFindings():OpportunityView{const value=report();value.categories.interview_intelligence!.findings=[];return value;}
+const closing='Here’s what I found! If you have any questions, ask me anything! All details have been saved in the Career Goal page.';
 let research:OpportunityView;
 let active:CareerWorkspace,empty:CareerWorkspace,failChat=false;
 beforeEach(()=>{
@@ -76,7 +78,7 @@ it('keeps processing after the career agent finishes until Evaluation uses the r
  expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument();
 });
 it('shows summary progress and automatically replaces it with the completed answer',async()=>{
- vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
+ research=withoutFindings();vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
   const api=vi.mocked(careerApi),original=api.getMockImplementation()!;let polls=0;
   api.mockImplementation(async(path,token,options)=>{
@@ -108,7 +110,7 @@ it('reloads an early research snapshot when the workspace completes with the sam
   expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   active=initial();research=report();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  expect(screen.getByRole('log')).toHaveTextContent('Ask me anything about this goal set!');
+  expect(screen.getByRole('log')).toHaveTextContent(closing);
   expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
   expect(vi.mocked(careerApi).mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);
  }finally{view?.unmount();vi.useRealTimers();}
@@ -120,12 +122,12 @@ it('keeps the imported JD chat mounted when an older workspace read returns empt
  api.mockImplementation((path,token,options)=>path==='/workspace'?new Promise(resolve=>{finishRead=resolve;}):original(path,token,options));
  render(<CareerSessionProvider><Import/></CareerSessionProvider>);
  fireEvent.click(screen.getByRole('button',{name:'Import test JD'}));
- await screen.findByText('Ask me anything about this goal set!');
+ await screen.findByText(closing);
  await act(async()=>finishRead(empty as never));
- expect(screen.getByRole('log')).toHaveTextContent('Ask me anything about this goal set!');
+ expect(screen.getByRole('log')).toHaveTextContent(closing);
  expect(screen.queryByText(/Hi, I’m Pip, your career coach/)).toBeNull();
 });
-async function chat(){mount();await screen.findByText(/Let’s look at Engineer/);}
+async function chat(){mount();await screen.findByText(closing);}
 it('labels the career assistant as Pip and never as elo',async()=>{
  await chat();
  expect(screen.getAllByText('Pip',{selector:'.agent-message-label'}).length).toBeGreaterThan(0);
@@ -151,15 +153,19 @@ it('reloads research JSON after an answer',async()=>{
 });
 describe('single career conversation',()=>{
  it('extracts a new JD into the only workspace and opens research-backed explanation',async()=>{
+  research.categories.interview_intelligence!.findings[0].value='**Technical interview** and Coding exercise';
   render(<CareerSessionProvider><Import/></CareerSessionProvider>);fireEvent.click(screen.getByRole('button',{name:'Import test JD'}));
-  await screen.findByText(/Let’s look at Engineer/);
+  await screen.findByText(closing);
   const call=vi.mocked(careerApi).mock.calls.find(v=>v[0]==='/workspace/jd')!;
   expect(JSON.parse(call[2]!.body as string)).toMatchObject({text:'Private synthetic Python JD'});
   expect(screen.getByRole('log')).toHaveTextContent('Python');expect(screen.getByRole('log')).toHaveTextContent('Technical interview');
   expect(screen.queryByRole('button',{name:/Confirm.*goal/})).toBeNull();
   expect(replace).not.toHaveBeenCalledWith('/career-goal');
-  for(const name of ['Your career goal','Skills for this role','Interview findings'])expect(screen.getByRole('heading',{name})).toBeInTheDocument();
-  expect(screen.getByRole('log').querySelector('strong')).toBeInTheDocument();
+  for(const name of ['Engineer',/Skills required/,/Interview process/])expect(within(screen.getByRole('log')).getByRole('heading',{name})).toBeInTheDocument();
+  expect(screen.getByText('Technical interview',{selector:'strong'})).toBeVisible();
+  const cards=screen.getByRole('heading',{name:'Engineer'}).closest('.agent-message')!;
+  expect(cards.compareDocumentPosition(screen.getByText(closing))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(screen.getByRole('link',{name:'Open Career Goal →'})).toHaveAttribute('href','/career-goal');
  });
  it('loads the latest workspace regardless of an old review query parameter',async()=>{
   search.set('review','old-review');await chat();
@@ -176,8 +182,8 @@ describe('single career conversation',()=>{
   active={...active,phase:'waiting_quota',tasks:researchTasks,research_id:null,retry_after:60};mount();
   expect(await screen.findByRole('list',{name:'Skills needed tasks'})).not.toHaveTextContent(/Waiting for|Resuming/);
   expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
-  expect(screen.queryByText(/Let’s look at Engineer/)).toBeNull();
-  expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
+  expect(screen.queryByText(closing)).toBeNull();
+  expect(screen.queryByRole('heading',{name:/Interview process/})).toBeNull();
  });
  it('edits the career goal through guided chat and refreshes the saved summary without an edit form',async()=>{
   await chat();expect(screen.queryByRole('button',{name:'Edit career goal'})).toBeNull();
@@ -195,7 +201,7 @@ describe('single career conversation',()=>{
   await screen.findByText('Which detail would you like to change: role, location or a skill?');
   followup=true;fireEvent.change(box,{target:{value:'Change the location to London'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
   await screen.findByText('Updated your goal location to London.');
-  expect(screen.getByRole('log')).toHaveTextContent('London');
+  expect(await screen.findByText('Software · London')).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:'Apply skill changes'})).toBeNull();
   expect(api.mock.calls.filter(c=>c[0]==='/workspace/review')).toHaveLength(0);
  });
@@ -275,7 +281,7 @@ it('waits for the quota retry time instead of polling every two seconds',async()
   active=initial();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1_000);});
   expect(calls()).toBe(initialCalls+1);
-  expect(screen.getByRole('log')).toHaveTextContent('Let’s look at Engineer');
+  expect(screen.getByRole('log')).toHaveTextContent(closing);
   await act(async()=>{await vi.advanceTimersByTimeAsync(60_000);});
   expect(calls()).toBe(initialCalls+1);
  }finally{view?.unmount();vi.useRealTimers();}
@@ -306,7 +312,8 @@ it('counts down a per-user token wait and retains the unsent message',async()=>{
 
 it('presents category summaries with source links without duplicate interview structures',async()=>{
  await chat();
- expect(screen.getByRole('log')).toHaveTextContent('Technical interview');
+ expect(screen.getAllByText(/Technical interview/)).toHaveLength(1);
+ expect(screen.getByRole('link',{name:'example.test'})).toHaveAttribute('href','https://example.test/interview');
  expect(screen.getByRole('log')).not.toHaveTextContent('OpenRouter');
  expect(active).not.toHaveProperty('research');
 });
@@ -343,7 +350,7 @@ it('shows initial research activity in the chat and replaces it when research is
   expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
   active=initial();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  expect(screen.getByRole('log')).toHaveTextContent('Let’s look at Engineer');
+  expect(screen.getByRole('log')).toHaveTextContent(closing);
   expect(screen.queryByRole('region',{name:'Skills needed'})).toBeNull();
  }finally{view?.unmount();vi.useRealTimers();}
 });
@@ -352,6 +359,7 @@ it('requests an AI overview after research completes',async()=>{
  research.categories.interview_intelligence!.findings[0].value='Recruiter screen and 3 reported interview rounds';
  await chat();
  expect(screen.getByRole('log')).toHaveTextContent('3 reported interview rounds');
+ expect(vi.mocked(careerApi).mock.calls.filter(v=>v[0]==='/workspace/summary')).toHaveLength(1);
  expect(vi.mocked(careerApi).mock.calls.some(v=>v[0]==='/workspace/messages')).toBe(false);
 });
 
@@ -400,7 +408,7 @@ it('automatically resumes initial JD extraction after a quota wait without anoth
   await act(async()=>{await vi.advanceTimersByTimeAsync(2999);});
   expect(api.mock.calls.filter(c=>c[0].startsWith('/workspace/operations/'))).toHaveLength(0);
   await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
-  expect(screen.getByRole('log')).toHaveTextContent('Let’s look at Engineer');
+  expect(screen.getByRole('log')).toHaveTextContent(closing);
   const submissions=api.mock.calls.filter(c=>c[0]==='/workspace/jd');
   expect(submissions).toHaveLength(1);
   expect(submissions[0][2]?.headers).toMatchObject({prefer:'respond-async'});
@@ -497,9 +505,9 @@ it('restores the latest guided edit question from the saved workspace',async()=>
 
 
 it.each([0,1,3])('shows assessed source coverage honestly for %i useful sources',async(count)=>{
- active.coverage=[{platform:'web',status:count?'succeeded':'no_findings',round:5,
+ research=withoutFindings();active.coverage=[{platform:'web',status:count?'succeeded':'no_findings',round:5,
   useful_sources:count,target_sources:3,limit_reached:count<3}];
- await chat();const log=screen.getByRole('log');
+ mount();await screen.findByText(/Let’s look at Engineer/);const log=screen.getByRole('log');
  expect(log).toHaveTextContent(`${count} distinct sources`);
  expect(log.textContent?.includes('Findings remain limited.')).toBe(count<3);
  expect(log).not.toHaveTextContent('OpenRouter');
@@ -527,22 +535,24 @@ it('shows a checklist during JD extraction without exposing provider names',asyn
  }finally{view?.unmount();vi.useRealTimers();}
 });
 
-it('publishes no initial JD text until the completed research snapshot arrives, then uses one assistant message',async()=>{
+it('publishes no initial JD text until the completed research snapshot arrives, then shows the findings in one message followed by the closing message',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
   active={...active,phase:'researching',tasks:researchTasks,research_id:null};
   await act(async()=>{view=mount();});
   expect(screen.queryByRole('log')).toBeNull();
-  expect(screen.queryByRole('heading',{name:'Your career goal'})).toBeNull();
-  expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
+  expect(screen.queryByRole('heading',{name:/Interview process/})).toBeNull();
+  expect(screen.queryByText(closing)).toBeNull();
   expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
   active=initial();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  const goal=screen.getByRole('heading',{name:'Your career goal'}).closest('.agent-message');
-  const research=screen.getByRole('heading',{name:'Interview findings'}).closest('.agent-message');
-  expect(goal).toBe(research);
-  expect(goal).toHaveTextContent('Build backend services');
+  const goal=screen.getByRole('heading',{name:'Engineer'}).closest('.agent-message')!;
+  expect(screen.getByRole('heading',{name:/Interview process/}).closest('.agent-message')).toBe(goal);
+  expect(goal).toHaveTextContent('Build APIs');
   expect(goal).toHaveTextContent('Technical interview');
+  const farewell=screen.getByText(closing).closest('.agent-message')!;
+  expect(farewell).not.toBe(goal);
+  expect(goal.compareDocumentPosition(farewell)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  }finally{view?.unmount();vi.useRealTimers();}
 });
@@ -552,12 +562,12 @@ it('also holds research text when the JD review is not ready yet',async()=>{
  try{
   search.set('source','jd');active={...active,phase:'researching',current:{...active.current,goal:null}};
   await act(async()=>{view=mount();});
-  expect(screen.queryByRole('heading',{name:'Your career goal'})).toBeNull();
-  expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
+  expect(screen.queryByRole('heading',{name:/Interview process/})).toBeNull();
+  expect(screen.queryByText(closing)).toBeNull();
   expect(screen.queryByRole('log')).toBeNull();
   active=initial();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  expect(screen.getByRole('log')).toHaveTextContent('Let’s look at Engineer');
+  expect(screen.getByRole('log')).toHaveTextContent(closing);
   expect(screen.getByRole('log')).toHaveTextContent('Technical interview');
  }finally{view?.unmount();vi.useRealTimers();}
 });
@@ -567,7 +577,7 @@ it('does not publish a failed research record belonging to a different goal',asy
  await screen.findByRole('region',{name:'Skills needed'});
  await waitFor(()=>expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.includes('/opportunity-research'))).toBe(true));
  expect(screen.queryByRole('heading',{name:'Your career goal'})).toBeNull();
- expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
+ expect(screen.queryByRole('heading',{name:/Interview process/})).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/workspace/summary')).toBe(false);
  expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
 });
@@ -578,7 +588,7 @@ it.each(['research_failed','expired'])('keeps the saved goal chat usable after r
  mount();
  expect(await screen.findByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(screen.queryByRole('button',{name:'Role and research details'})).toBeNull();
- expect(screen.queryByRole('heading',{name:'Interview findings'})).toBeNull();
+ expect(screen.queryByRole('heading',{name:/Interview process/})).toBeNull();
  expect(screen.queryByText('PRIVATE provider diagnostic')).toBeNull();
 });
 
@@ -593,6 +603,7 @@ it('shows all saved structured findings verbatim when research completes',async(
 });
 
 it('waits for the generated overview and sends its exact saved snapshot',async()=>{
+ research=withoutFindings();
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  let complete:()=>void=()=>{};
  api.mockImplementation(async(path,token,options)=>{
@@ -612,6 +623,7 @@ it('waits for the generated overview and sends its exact saved snapshot',async()
 });
 
 it('retries a failed overview with the same key',async()=>{
+ research=withoutFindings();
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;let fail=true;
  api.mockImplementation(async(path,token,options)=>{
   if(path==='/workspace/summary'&&fail)throw new Error('Synthetic failure');
@@ -656,7 +668,7 @@ it('loads saved research before automatically summarising without flashing Resum
  expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
  expect(api.mock.calls.some(([path])=>path==='/workspace/summary')).toBe(false);
  await act(async()=>complete());
- await screen.findByText('Ask me anything about this goal set!');
+ await screen.findByText(closing);
  expect(api.mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);
  expect(api.mock.calls.some(([path])=>path==='/workspace/retry')).toBe(false);
  expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
@@ -668,7 +680,7 @@ it('summarises saved results when research finished with partial coverage',async
  research={...research,status:'partial',finished:true,categories:{...research.categories,company_intelligence:{...research.categories.interview_intelligence!,status:'failed',findings:[],error_code:'source_timeout'}}};
  await chat();
  expect(screen.getByRole('log')).toHaveTextContent('Technical interview');
- expect(screen.getByRole('log')).toHaveTextContent('Ask me anything about this goal set!');
+ expect(screen.getByRole('log')).toHaveTextContent(closing);
  expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/workspace/retry')).toBe(false);
@@ -683,16 +695,18 @@ it('retries loading a saved report without restarting completed research',async(
  mount();await screen.findByRole('button',{name:'Retry'});
  expect(screen.queryByRole('button',{name:'Resume research'})).toBeNull();
  fail=false;fireEvent.click(screen.getByRole('button',{name:'Retry'}));
- await screen.findByText('Ask me anything about this goal set!');
+ await screen.findByText(closing);
  expect(api.mock.calls.some(([path])=>path==='/workspace/retry')).toBe(false);
 });
 
-it('shows the generated key points rather than requiring all findings in the chat overview',async()=>{
+it('shows only the generated overview, not the saved findings, for a failed report',async()=>{
+ research.status='failed';
  research.categories.interview_intelligence!.findings.push({...research.categories.interview_intelligence!.findings[0],finding_id:'f0000000000000002',value:'A lower-priority saved detail.'});
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation(async(path,token,options)=>path==='/workspace/summary'?{reply:'## Your career goal\n\nFocus on Python and prepare for a technical interview.\n\nAsk me anything about this goal set!'} as never:original(path,token,options));
  mount();await screen.findByText('Ask me anything about this goal set!');
  expect(screen.getByRole('log')).not.toHaveTextContent('A lower-priority saved detail.');
+ expect(screen.queryByText(closing)).toBeNull();
 });
 
 it('waits for a published report to finish without offering to restart research',async()=>{
@@ -704,7 +718,7 @@ it('waits for a published report to finish without offering to restart research'
   expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/workspace/summary')).toBe(false);
   research=report();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  expect(screen.getByRole('log')).toHaveTextContent('Ask me anything about this goal set!');
+  expect(screen.getByRole('log')).toHaveTextContent(closing);
   expect(vi.mocked(careerApi).mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);
   expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/workspace/retry')).toBe(false);
  }finally{view?.unmount();vi.useRealTimers();}
@@ -893,7 +907,7 @@ it('retains the summary, earlier replies and failed questions through errors and
  fireEvent.change(box,{target:{value:'My failed question'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('answer that could not be validated');
  const log=screen.getByRole('log');
- expect(log).toHaveTextContent('Let’s look at Engineer');expect(log).toHaveTextContent('My first question');
+ expect(within(log).getByRole('heading',{name:'Engineer'})).toBeInTheDocument();expect(log).toHaveTextContent(closing);expect(log).toHaveTextContent('My first question');
  expect(log).toHaveTextContent('Practise Python for the reported coding exercise.');expect(log).toHaveTextContent('My failed question');
  expect(screen.queryByText(/PRIVATE/)).toBeNull();expect(screen.getByRole('button',{name:'Retry'})).toBeEnabled();
  api.mockImplementation(original);
@@ -921,12 +935,12 @@ it('recovers interrupted JD progress polling and shows completion without a refr
   expect(screen.queryByText(/Reconnecting to task updates/)).toBeNull();
   active=initial();
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  expect(screen.getByRole('log')).toHaveTextContent('Let’s look at Engineer');
+  expect(screen.getByRole('log')).toHaveTextContent(closing);
   expect(vi.mocked(careerApi).mock.calls.filter(call=>call[0]==='/workspace/jd')).toHaveLength(1);
  }finally{view?.unmount();vi.useRealTimers();}
 });
 
-it('automatically reloads finished research after an interrupted read and displays the summary',async()=>{
+it('automatically reloads finished research after an interrupted read and displays the findings',async()=>{
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
   const api=vi.mocked(careerApi),original=api.getMockImplementation()!;let interrupted=false;
@@ -937,7 +951,7 @@ it('automatically reloads finished research after an interrupted read and displa
   await act(async()=>{view=mount();});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Reconnecting to task updates');
   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
-  expect(screen.getByRole('log')).toHaveTextContent('Let’s look at Engineer');
+  expect(screen.getByRole('log')).toHaveTextContent(closing);
   expect(screen.queryByText(/Reconnecting to task updates/)).toBeNull();
   expect(screen.queryByRole('alert')).toBeNull();
  }finally{view?.unmount();vi.useRealTimers();}

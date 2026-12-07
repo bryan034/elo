@@ -15,6 +15,7 @@ import { takePipHandoff } from '@/lib/pip-handoff';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
 import { CareerSetupFooter } from './career-setup-footer';
+import { FindingsClosing, GoalFindings, hasResearchFindings } from './goal-findings';
 import { ProcessingCard, hasFailedTask, type ProgressTask } from '@/components/ui/processing-card';
 import { useComparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
@@ -82,6 +83,7 @@ export function JobReviewChat(){
  const evaluation=useComparison(ready&&!refining.current?token:undefined,summaryKey,{liveOnly:true});
  const awaitingEvaluation=ready&&!refining.current&&evaluationHandoffPending(evaluation);
  const activeOperation=pendingTurn?operation:summaryOperation||operation;
+ const showFindings=ready&&!refining.current&&!!goal&&!!research&&hasResearchFindings(research);
  useEffect(()=>{
   if(!token||!researchReady||!workspace?.session_id||!goal||!workspace.research_id)return;
   const abort=new AbortController();setError('');setCode('');
@@ -206,7 +208,7 @@ export function JobReviewChat(){
     {connectionIssue&&<p role="status" className="small">Connection interrupted. Reconnecting to task updates…</p>}
     {!ready&&<AgentProgress steps={[...extractionSteps,...(activeOperation?.activities||[]),...(workspace?.activities||[])]}/>}
     <ChatBubble role="assistant" key="initial-answer">
-     {ready&&<AgentReply onProgress={followReply}>{refining.current?'What would you like to change in your career goal? Your role, location, skills, qualifications and responsibilities are all open. Tell me what’s different and I’ll ask for anything I need before saving.':summary!.reply}</AgentReply>}{<>
+     {ready&&(showFindings?<GoalFindings goal={goal!} research={research!} onReady={followReply}/>:<AgentReply onProgress={followReply}>{refining.current?'What would you like to change in your career goal? Your role, location, skills, qualifications and responsibilities are all open. Tell me what’s different and I’ll ask for anything I need before saving.':summary!.reply}</AgentReply>)}{<>
       {(!workspace||researchPending(workspace)||loadingResearch||researchReady&&!ready)&&!error&&<AgentActivity step
        label={activeOperation?.status==='waiting_quota'||workspace?.phase==='waiting_quota'?waitLabel:activeOperation?.status==='repairing'?'Refining the response…':activeOperation?observedActivity(activeOperation.activities)||(source.current?'Extracting your career goal…':'Preparing your career-goal summary…'):researchReady&&!ready?'Preparing your career-goal summary…':workspace&&researchPending(workspace)?observedActivity(workspace?.activities)||'Researching interview expectations…':loadingResearch?'Loading your saved research…':source.current?'Extracting your career goal…':'Opening your career goal…'}
        detail={activeOperation?.status==='waiting_quota'||workspace?.phase==='waiting_quota'?(secondsLeft>0?`Resuming in ${secondsLeft} seconds.`:'Retrying research…'):researchReady?'Your goal and research are saved. I’m preparing your summary.':workspace?.current.goal?'Your goal is saved. You can ask questions while research continues.':undefined}/>}
@@ -214,6 +216,7 @@ export function JobReviewChat(){
       {workspace&&!loadingResearch&&(matchingResearch&&research?.status==='failed'||!researchReady&&(['research_failed','expired'].includes(workspace.phase)||workspace.phase==='ready'&&!workspace.research_id))&&<button className="btn pri" disabled={busy} onClick={()=>void retry()}>Resume research</button>}
      </>}
     </ChatBubble>
+    {showFindings&&<ChatBubble role="assistant" key="findings-closing"><FindingsClosing/></ChatBubble>}
     {ready&&workspace?.edit_question&&!turns.length&&!pendingMessage&&<ChatBubble role="assistant"><AgentReply onProgress={followReply}>{workspace.edit_question}</AgentReply></ChatBubble>}
     {turns.map((turn,i)=>isQueued(turn)?null:<div className="agent-exchange" key={turn.id}><ChatBubble role="user"><p>{turn.message}</p></ChatBubble>{turn.reply!==null?<ChatBubble role="assistant"><AgentReply animate={i===turns.length-1} onProgress={followReply}>{turn.reply}</AgentReply></ChatBubble>:turn.id===pendingTurn?activeOperation?.status==='waiting_quota'
      ?<ChatBubble role="assistant"><AgentActivity label={waitLabel} detail={`Resuming automatically in ${secondsLeft} seconds.`}/></ChatBubble>
