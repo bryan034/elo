@@ -17,6 +17,13 @@ def evaluation_tasks():
     ]
 
 
+def requirement_tasks(requirements, done=0, running=0):
+    """One subtask per requirement: the first `done` are finished and the next `running` are being compared."""
+    return [task(requirement['ref'], requirement.get('name') or requirement['ref'],
+                 'done' if index < done else 'running' if index < done + running else 'pending')
+            for index, requirement in enumerate(requirements)]
+
+
 def evaluation_operation(row):
     view = operation_view(row)
     if not view:

@@ -18,7 +18,7 @@ from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcom
 from app.skills import current_goal_scores, evaluate_skills, reuse_plan, link_profile, find_skill, new_sub_skills, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
-from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks
+from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks, requirement_tasks
 from app.freshness import automatic_evaluation, evaluation_status, skill_refreshing
 from app.dev_sample import respond as sample_answers
 from app.closing import assessment_hash, career_prep, close_gaps, plan_gaps
@@ -168,9 +168,8 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
                 return row
 
         requirements=snapshot['requirements']
-        unit='skills' if all(requirement['kind']=='job_skill' for requirement in requirements) else 'requirements'
         async def report_comparison(detail=None):
-            await progress.update('compare','running',detail=detail or f'{len(outcomes)} of {len(requirements)} {unit}')
+            await progress.update('compare','running',detail=detail,subtasks=requirement_tasks(requirements,len(outcomes),8))
         for start in range(len(outcomes),len(requirements),8):
             batch=requirements[start:start+8]
             await report_comparison()
@@ -180,7 +179,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             check_input_revision(live,snapshot['input_hash'],automatic)
             outcomes.extend(await judge_requirements(app.state.model,batch,snapshot['evidence'],
                 lambda: report_comparison('Refining the response…')))
-        await progress.update('compare','done',detail=f'{len(outcomes)} of {len(requirements)} {unit}')
+        await progress.update('compare','done',subtasks=requirement_tasks(requirements,len(outcomes)))
         if 'skill_plan' not in checkpoint:
             checkpoint['skill_plan']=reuse_plan(snapshot,None if checkpoint.get('skill_batches') else row.get('result'))
         skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,checkpoint,progress.update)
@@ -213,13 +212,13 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if len(compare)>8 or any(new_sub_skills(r,saved.get(r['ref'])) for r in compare):return None
         if progress:
             async def report_delta(detail=None):
-                await progress.update('compare','running',detail=detail or f'0 of {len(compare)} requirements')
+                await progress.update('compare','running',detail=detail,subtasks=requirement_tasks(compare,0,len(compare)))
             if 'delta_outcomes' not in progress.checkpoint:
                 await report_delta()
                 progress.checkpoint['delta_outcomes']=await judge_requirements(app.state.model,compare,snapshot['evidence'],
                     lambda: report_delta('Refining the response…')) if compare else []
             judged=progress.checkpoint['delta_outcomes']
-            await progress.update('compare','done',detail=f'{len(judged)} of {len(compare)} requirements')
+            await progress.update('compare','done',subtasks=requirement_tasks(compare,len(judged)))
             await progress.update('score','done')
             await progress.update('link','running')
         else:

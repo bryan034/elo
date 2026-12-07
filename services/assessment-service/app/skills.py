@@ -287,18 +287,20 @@ def _batches(skills):
 
 
 async def _judge_batches(batches, saved, identifier, judge, update):
-    units = [task(f'batch-{index + 1}', f'Batch {index + 1} ({len(batch)} skills)',
-                  'done' if index < len(saved) else 'pending')
-             for index, batch in enumerate(batches)]
+    grouped = [[task(skill['key'], skill['name'], 'done' if index < len(saved) else 'pending') for skill in batch]
+               for index, batch in enumerate(batches)]
+    units = [unit for group in grouped for unit in group]
     for index in range(len(saved), len(batches)):
-        units[index]['status'] = 'running'
+        for unit in grouped[index]:
+            unit['status'] = 'running'
         await update(identifier, 'running', subtasks=units)
 
         async def refining():
             await update(identifier, 'running', detail='Refining the response…', subtasks=units)
 
         saved.append(await judge(batches[index], refining))
-        units[index]['status'] = 'done'
+        for unit in grouped[index]:
+            unit['status'] = 'done'
     if identifier == 'link':
         units.append(task('connect', 'Connect skills to goal requirements', 'running'))
     await update(identifier, 'done' if identifier == 'score' else 'running', subtasks=units)

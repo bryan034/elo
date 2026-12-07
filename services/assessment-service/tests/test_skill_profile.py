@@ -146,9 +146,9 @@ def test_large_profiles_are_judged_in_bounded_batches_and_checkpointed():
     profile = asyncio.run(evaluate_skills(model, snapshot, [], progress, save))
     assert model.skill_calls == 2 and len(profile['skills']) == 20
     assert saves == [
-        ('score', 'running', ['running', 'pending']),
-        ('score', 'running', ['done', 'running']),
-        ('score', 'done', ['done', 'done']),
+        ('score', 'running', ['running'] * 15 + ['pending'] * 5),
+        ('score', 'running', ['done'] * 15 + ['running'] * 5),
+        ('score', 'done', ['done'] * 20),
         ('link', 'running', ['running']),
     ]
     assert len(progress['skill_batches']) == 2 and progress['link_batches'] == []
@@ -454,11 +454,12 @@ def test_failed_scoring_batch_is_the_only_batch_retried():
         assert [(task['id'], task['status']) for task in tasks] == [
             ('evidence', 'done'), ('compare', 'done'), ('score', 'failed'), ('link', 'pending'),
         ]
-        assert tasks[1]['detail'] == '1 of 1 skills'
-        assert [unit['status'] for unit in tasks[2]['subtasks']] == ['done', 'failed']
+        assert [(unit['label'], unit['status']) for unit in tasks[1]['subtasks']] == [('Python', 'done')]
+        assert [unit['status'] for unit in tasks[2]['subtasks']] == ['done'] * 15 + ['failed'] * 5
+        assert 'Synthetic skill 18' in [unit['label'] for unit in tasks[2]['subtasks']]
         resumed = client.post('/api/v1/assessments', headers=H, json=operation['retry_request']).json()
         assert resumed['operation']['id'] == accepted['operation']['id']
-        assert [unit['status'] for unit in resumed['operation']['tasks'][2]['subtasks']] == ['done', 'running']
+        assert [unit['status'] for unit in resumed['operation']['tasks'][2]['subtasks']] == ['done'] * 15 + ['running'] * 5
         complete = finish(client)
     assert all(task['status'] == 'done' for task in complete['tasks'])
     assert model.calls == 1 and len(model.attempted) == 3
