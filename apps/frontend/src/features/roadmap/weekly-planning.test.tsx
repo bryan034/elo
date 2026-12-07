@@ -61,9 +61,19 @@ it('discards an unaccepted preview without changing accepted work',async()=>{
 it('keeps a failed first-week generation reviewable and explains the recovery',async()=>{
  serve(workspace({planner:planner({outline_candidate:{...outline(),first_week_error:'Add study time and plan the first week again.'}})}));render(<RoadmapPlanner/>);expect(await screen.findByText('Add study time and plan the first week again.')).toBeVisible();expect(screen.getByRole('button',{name:'Accept weekly outline'})).toBeVisible();
 });
-it('opens next-week planning on the configured day and submits optional workload feedback',async()=>{
+async function checkInAndPlan() {
+ fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ for(let slide=0;slide<3;slide++) fireEvent.click(screen.getByRole('button',{name:'Skip question'}));
+ fireEvent.click(screen.getByRole('button',{name:'Plan next week'}));
+}
+it('opens next-week planning on the configured day and submits the check-in answers',async()=>{
  const p=roadmap();serve(workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_planning:{action:'plan_next',week_start:'2030-01-14',available:true,plan_day:'2030-01-13',week_done:false,unfinished_count:1}})}));render(<RoadmapPlanner/>);
- fireEvent.change(await screen.findByLabelText('Workload'),{target:{value:'too_much'}});fireEvent.change(screen.getByLabelText('Anything to adjust?'),{target:{value:'More examples please'}});fireEvent.click(screen.getByRole('button',{name:'Plan next week'}));await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-14',feedback:{workload:'too_much',difficulty:null,note:'More examples please'}}));
+ fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
+ fireEvent.click(screen.getByRole('radio',{name:'Heavy'}));
+ for(let slide=0;slide<3;slide++) fireEvent.click(screen.getByRole('button',{name:'Next'}));
+ fireEvent.change(screen.getByLabelText('Anything you want more of next week?'),{target:{value:'More examples please'}});fireEvent.click(screen.getByRole('button',{name:'Plan next week'}));
+ await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-14',feedback:{workload:'too_much',difficulty:null,note:'More examples please'}}));
 });
 it('explains when the next week opens without generating automatically',async()=>{
  const p=roadmap();serve(workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_planning:{action:'plan_next',week_start:'2030-01-14',available:false,plan_day:'2030-01-13',week_done:false,unfinished_count:0}})}));render(<RoadmapPlanner/>);await screen.findByText(/Opens .*, or when this week is done/);expect(screen.getByRole('button',{name:'Plan next week'})).toBeDisabled();expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
@@ -135,13 +145,13 @@ it('shows a failed week inline in the plan box with a retry and no top banner',a
 it('lets Free accounts request a later week with a monthly allowance',async()=>{
  const state=thirdWeek();
  serve({...state,planner:{...state.planner,free_week_available:true}});render(<RoadmapPlanner/>);
- fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ await checkInAndPlan();
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
 });
 it('lets Free accounts request a later week with a bought extra week',async()=>{
  const state=thirdWeek();
  serve({...state,planner:{...state.planner,week_tokens:1}});render(<RoadmapPlanner/>);
- fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ await checkInAndPlan();
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
 });
 it('shows the locked task breakdown beside a later week in the week view only',async()=>{
@@ -162,7 +172,7 @@ it('keeps the Roadmap title above any notice on the roadmap page',async()=>{
 });
 it('lets premium accounts plan any later week',async()=>{
  profile.account={id:'owner',account_type:'premium'};serve(thirdWeek());render(<RoadmapPlanner/>);
- fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ await checkInAndPlan();
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
  expect(screen.queryByRole('button',{name:'Unlock task breakdown'})).toBeNull();
 });

@@ -128,7 +128,7 @@ def test_the_planner_workspace_carries_the_overview_after_the_first_week():
         assert [w['planned'] for w in overview_data['weeks']]==[True,False,False]
         assert [e['name'] for e in overview_data['expectations']]==['Python']
         assert overview_data['expectations'][0]['projected']<=overview_data['expectations'][0]['target']
-        assert overview_data['time']['budget_minutes_per_week']==300
+        assert overview_data['time']['budget_minutes_per_week']==840
 
 def test_the_time_block_reports_the_daily_hours_that_blocked_out_time_leaves_no_room_for():
     plans=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL,baseline=2.0,target=5.0)])

@@ -1,0 +1,67 @@
+.checkin{display:grid;gap:22px;min-width:0;outline:0}
+.checkin-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px 16px}
+.checkin-count{margin:0;font-size:14px;color:var(--slate)}
+.checkin-track{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.checkin-track i{height:6px;border-radius:99px;background:linear-gradient(var(--mint),var(--mint)) left/0 100% no-repeat var(--cloud)}
+.checkin-track i.on{background-size:100% 100%}
+.checkin-link{min-height:36px;padding:0 4px;border:0;background:none;font:inherit;font-size:14px;color:var(--slate);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.checkin-link:hover{color:var(--ink)}
+.checkin-slide{display:grid;align-content:start;gap:20px;min-width:0;min-height:216px}
+.plan-next .checkin-title{margin:0;display:block;font-size:clamp(24px,3vw,30px);line-height:1.15;outline:0}
+.checkin-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.checkin-choice,.checkin-pill{position:relative;display:grid;cursor:pointer}
+.checkin-choice input,.checkin-pill input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.checkin-card,.checkin-pill span{pointer-events:none;border:1px solid var(--field-line);background:var(--white)}
+.checkin-card{display:grid;align-content:space-between;gap:20px;min-height:116px;padding:18px;border-radius:16px;font-size:18px;font-weight:600;letter-spacing:-.02em;line-height:1.2}
+.checkin-choice:hover .checkin-card,.checkin-pill:hover span{border-color:var(--ink)}
+.checkin-choice input:checked+.checkin-card{background:var(--mint-mist);border-color:var(--forest);box-shadow:inset 0 0 0 1px var(--forest)}
+.checkin-level{display:flex;align-items:flex-end;gap:4px;height:26px}
+.checkin-level i{width:9px;height:10px;border-radius:3px;background:var(--haze)}
+.checkin-level i:nth-child(2){height:18px}
+.checkin-level i:nth-child(3){height:26px}
+.checkin-level i.on{background:var(--slate)}
+.checkin-choice input:checked+.checkin-card i.on{background:var(--forest)}
+.checkin-group{border:0;margin:0;padding:0;min-width:0}
+.checkin-group legend{padding:0;margin-bottom:10px;font-size:15px;font-weight:500}
+.checkin-pills,.checkin-days{display:flex;flex-wrap:wrap;gap:8px}
+.checkin-pill span{display:grid;place-items:center;min-height:44px;min-width:76px;padding:0 16px;border-radius:99px;font-size:14px;font-weight:500}
+.checkin-days .checkin-pill span{min-width:58px;padding:0 10px}
+.checkin-pill input:checked+span{background:var(--fill);border-color:var(--fill);color:var(--on-fill)}
+.checkin-choice input:focus-visible+.checkin-card,.checkin-pill input:focus-visible+span{outline:2px solid var(--forest);outline-offset:3px}
+.checkin-caption{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:6px 20px}
+.checkin-caption p,.checkin-empty{margin:0;max-width:56ch;font-size:14px;line-height:1.55;color:var(--slate)}
+.checkin-tasks{list-style:none;margin:-8px 0 0;padding:0;max-height:260px;overflow-y:auto;border-block:1px solid var(--line)}
+.checkin-tasks li+li{border-top:1px solid var(--line)}
+.checkin-tasks label{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:48px;padding:8px 4px;font-size:15px;cursor:pointer}
+.checkin-tasks input{width:18px;height:18px;margin:0;accent-color:var(--forest)}
+.checkin-task{overflow-wrap:anywhere}
+.checkin-tasks input:checked~.checkin-task{text-decoration:line-through;color:var(--slate)}
+.checkin-length{font-size:13px;color:var(--slate);font-variant-numeric:tabular-nums;white-space:nowrap}
+.checkin-focus{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;background:var(--mint-mist)}
+.checkin-focus img{flex:none}
+.checkin-focus p{margin:0;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.checkin-note{display:grid;gap:8px;font-size:15px;font-weight:500}
+.checkin-note textarea{width:100%;min-width:0;resize:vertical;padding:12px 14px;border:1px solid var(--field-line);border-radius:12px;background:var(--white);color:var(--ink);font:inherit;font-weight:400}
+.checkin-note textarea:focus-visible{outline:2px solid var(--forest);outline-offset:3px}
+.checkin-nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-top:18px;border-top:1px solid var(--line)}
+.checkin-skip{margin-left:auto}
+.checkin-next{margin-left:auto;min-width:112px}
+.checkin-skip+.checkin-next{margin-left:0}
+@media(prefers-reduced-motion:no-preference){
+ .checkin-slide{animation:checkin-in .32s cubic-bezier(.2,.8,.2,1)}
+ .checkin-slide[data-back]{animation-name:checkin-back}
+ .checkin-reveal{animation:checkin-reveal .24s ease-out}
+ .checkin-track i{transition:background-size .32s cubic-bezier(.2,.8,.2,1)}
+ .checkin-card,.checkin-pill span,.checkin-level i{transition:background-color .15s,border-color .15s}
+}
+@keyframes checkin-in{from{opacity:0;transform:translateX(24px)}}
+@keyframes checkin-back{from{opacity:0;transform:translateX(-24px)}}
+@keyframes checkin-reveal{from{opacity:0;transform:translateY(-6px)}}
+@media(max-width:600px){
+ .checkin-choices{grid-template-columns:minmax(0,1fr);gap:10px}
+ .checkin-card{display:flex;align-items:center;justify-content:flex-start;gap:16px;min-height:60px;padding:14px 16px}
+ .checkin-days{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .checkin-days .checkin-pill span{min-width:0}
+ .checkin-nav{gap:8px}
+ .checkin-nav .btn{min-width:0;padding:0 16px}
+}

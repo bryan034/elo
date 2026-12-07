@@ -169,11 +169,7 @@
 .token.calculated:focus-within .token-edit{opacity:1}
 .token.calculated:focus-within .token-shown{visibility:hidden}
 .roadmap-settings .token select{width:auto;cursor:pointer}
-.date-token:focus-within{min-width:8.8em}
-.roadmap-settings .date-token input[type=date]{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;min-height:0;margin:0;padding:0 .3em;line-height:inherit;opacity:0;cursor:pointer}
-.roadmap-settings .date-token input[type=date]::-webkit-calendar-picker-indicator{width:.9em;height:.9em;margin:0 0 0 .2em;padding:0}
-.roadmap-settings .date-token input[type=date]::-webkit-datetime-edit{padding:0}
-.roadmap-settings .date-token:focus-within input[type=date]{opacity:1;background:inherit;border-radius:inherit}
+.roadmap-settings .date-token input[type=date]{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;min-height:0;margin:0;padding:0;opacity:0;cursor:pointer}
 .toggle-token input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
 .settings-suggestions{margin:6px 0 0}
 .stepper,.segmented,.weekdays{display:inline-flex;align-items:center;vertical-align:middle;max-width:100%;font-size:14px;line-height:1.4}
@@ -185,6 +181,8 @@
 .segmented{flex-wrap:wrap;gap:2px;padding:2px}
 .segmented label{position:relative;padding:3px 11px;border-radius:99px;color:var(--ink);cursor:pointer}
 .segmented label.on{background:var(--mint);font-weight:600}
+.segmented label.off,.segmented label.off input[type=radio]{cursor:default}
+.segmented label.off{color:var(--slate);opacity:.45}
 .segmented input[type=radio]{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
 .segmented label:focus-within,.stepper :focus-visible,.weekday:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .roadmap-settings .segmented input.segmented-custom{width:4.4em;min-height:0;margin:0 4px;padding:1px 6px;border-radius:99px;font-size:14px}
@@ -564,25 +562,21 @@
 .plan-next-done{width:32px;height:32px;font-size:16px}
 .plan-next-error{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:12px;background:var(--build-bg);color:var(--build-ink);font-size:14px}
 .plan-next-error p{margin:0}
-.plan-next-feedback summary{cursor:pointer;font-size:14px;color:var(--slate)}
-.plan-next-feedback .weekly-feedback{margin:14px 0 0}
 .plan-next-bar{height:6px;border-radius:99px;background:var(--cloud);overflow:hidden}
 .plan-next-bar i{display:block;height:100%;width:40%;border-radius:inherit;background:var(--mint);animation:plan-next-slide 1.4s ease-in-out infinite alternate}
 @keyframes plan-next-slide{to{transform:translateX(150%)}}
 @media(prefers-reduced-motion:reduce){.plan-next-bar i{animation:none;width:55%}}
 @media(max-width:760px){.plan-next-steps{grid-template-columns:minmax(0,1fr)}.plan-next{padding:20px}}
-.weekly-feedback,.settings-grid{display:grid;gap:20px}
-.weekly-feedback{margin:20px 0;grid-template-columns:repeat(2,minmax(0,1fr))}
-.weekly-feedback label:last-child{grid-column:1/-1}
+.settings-grid{display:grid;gap:20px}
 .settings-page{max-width:850px}
 .settings-page .review-card{margin:24px 0;padding:24px}
 .settings-destination{display:block;color:inherit;text-decoration:none}
 .settings-grid{border:1px solid var(--line);border-radius:16px}
-.settings-page label,.weekly-feedback label,.weekly-review label{display:grid;gap:8px;font-size:14px}
-.settings-page :is(input,select),.weekly-feedback :is(select,textarea),.weekly-review select{font:inherit;color:var(--ink);background:var(--side);border:1px solid var(--field-line);border-radius:8px;padding:10px;max-width:100%;min-width:0}
+.settings-page label,.weekly-review label{display:grid;gap:8px;font-size:14px}
+.settings-page :is(input,select),.weekly-review select{font:inherit;color:var(--ink);background:var(--side);border:1px solid var(--field-line);border-radius:8px;padding:10px;max-width:100%;min-width:0}
 .settings-page input[type=checkbox]{width:auto;justify-self:start}
 .settings-page :is(input,select,button,a):focus-visible,.weekly-review :is(select,summary,button):focus-visible{outline:2px solid var(--forest);outline-offset:3px}
-@media(max-width:600px){.weekly-feedback{grid-template-columns:minmax(0,1fr)}.settings-page .review-card{padding:18px}}
+@media(max-width:600px){.settings-page .review-card{padding:18px}}
 
 .outline-editor{margin:20px 0;display:grid;gap:16px}
 .outline-editor fieldset{border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:12px}

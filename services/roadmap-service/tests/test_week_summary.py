@@ -7,7 +7,7 @@ from app.schemas.roadmap import PlannerConfig, WeekSummary
 
 NOW=datetime(2030,1,16,0,0,tzinfo=timezone.utc)
 START='2030-01-14'
-CONFIG=PlannerConfig(weekly_minutes=300,max_daily_minutes=120)
+CONFIG=PlannerConfig(weekly_minutes=840)
 
 def block(**changes):
     return {'id':'block-1','week_start':START,'start_date':START,'end_exclusive':'2030-01-21','status':'accepted',**changes}
@@ -41,7 +41,7 @@ def test_the_latest_accepted_week_is_described_and_matches_the_schema():
     older=block(id='block-0',week_start='2030-01-07',start_date='2030-01-07',end_exclusive='2030-01-14')
     result=summary(plan(task('a',slot('2030-01-15'))),older,block())
     assert (result['block_id'],result['week_start'],result['start_date'],result['end_date'])==('block-1',START,START,'2030-01-20')
-    assert result['focus']=='You can join two tables.' and result['budget_minutes']==300 and result['daily_limit_minutes']==120
+    assert result['focus']=='You can join two tables.' and result['budget_minutes']==840 and result['daily_limit_minutes']==120
     assert WeekSummary.model_validate(result).model_dump(mode='json')==result
 
 def test_new_and_carried_work_are_split_by_day_and_counted():
@@ -160,7 +160,7 @@ def test_the_week_agent_is_handed_the_week_statistics_and_told_to_use_them():
         assert sent['week_stats']['history'][-1]['not_done']==1.0 and sent['week_stats']['days_over_daily_limit']=={'value':0,'previous':None}
         assert set(sent['last_week'])=={'tasks_planned','tasks_completed','minutes_planned','minutes_completed','average_difficulty','average_confidence'}
         assert 'week_stats' in model.instructions[-1]
-        assert state['planner']['week_candidate']['generation']['prompt_version']=='roadmap-week-v8'
+        assert state['planner']['week_candidate']['generation']['prompt_version']=='roadmap-week-v9'
         post(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
         summary_view=read(client)['planner']['week_summary']
         assert summary_view['week_start']=='2030-01-14' and summary_view['carried']['tasks'] and summary_view['last_week']['rescheduled_rate']['value']==1.0

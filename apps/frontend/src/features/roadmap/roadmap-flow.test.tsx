@@ -125,7 +125,7 @@ it('steps from a weekly budget that is not on the half-hour grid', async () => {
 });
 
 it('chooses session and break lengths from presets or a custom value', async () => {
- serve(workspace()); render(<RoadmapPlanner />);
+ serve(workspace({ planner: planner({ config: config({ weekly_minutes: 480 * 7 }) }) })); render(<RoadmapPlanner />);
  const session = await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' });
  expect(within(session).getAllByRole('radio').map(radio => radio.closest('label')!.textContent)).toEqual(['30', '45', '60', '90', '120', 'Custom']);
  expect(within(session).getByRole('radio', { name: '60' })).toBeChecked();
@@ -185,7 +185,7 @@ it('highlights the last day of the week for planning until a day is chosen', asy
  expect(within(daysGroup).getAllByRole('button').map(day => day.textContent)).toEqual(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
  expect(within(daysGroup).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'true');
  expect(within(daysGroup).getAllByRole('button', { pressed: true })).toHaveLength(1);
- expect(screen.getByText(/Each planning window runs for at least seven days and ends on this day\. That day Pip reviews your progress and plans your next window for you to check\. Finish everything early to plan it sooner\./)).toBeVisible();
+ expect(screen.getByText(/Pip automatically plans next week on this day, or when all of the week’s tasks are done\./)).toBeVisible();
  await new Promise(resolve => setTimeout(resolve, 350));
  expect(calls('/planner/runway')).toHaveLength(0);
  fireEvent.click(within(daysGroup).getByRole('button', { name: 'Friday' }));
@@ -213,7 +213,7 @@ it('never sends the retired extra-time fields, even from an older saved config',
  const retired = Object.fromEntries([['allow_', '', true], ['', '_start', '09:00'], ['', '_end', '23:00']].map(([before, after, value]) => [`${before}overflow${after}`, value]));
  serve(workspace({ planner: planner({ config: { ...config(), ...retired } }) })); render(<RoadmapPlanner />);
  expect(screen.queryByRole('checkbox', { name: /extra time/ })).toBeNull();
- expect(await screen.findByText(/Pip plans in these times first\. When they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, never more than your hours a day\. If your plan needs more than that, the Overview recommends more study time\./)).toBeVisible();
+ expect(await screen.findByText(/Pip plans in these times first\. If they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, up to 43m a day\. If your plan needs more, the Overview suggests more study time\./)).toBeVisible();
  fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
  await waitFor(() => expect(calls('/planner/config')).toHaveLength(1), { timeout: 3000 });
  for (const [, , body] of [...calls('/planner/runway'), ...calls('/planner/config')]) expect(Object.keys(body.config).filter(key => key.includes('overflow'))).toEqual([]);
@@ -251,7 +251,7 @@ it('shows each study block with its start and end, and the end time sets its len
 });
 
 it('saves planner changes without being asked, keeping edits made during the save', async () => {
- const state = workspace();
+ const state = workspace({ planner: planner({ config: config({ weekly_minutes: 480 * 7 }) }) });
  let finish: (value: unknown) => void = () => {};
  serve(state, { '/planner/config': () => new Promise(resolve => { finish = resolve; }) });
  render(<RoadmapPlanner />);
@@ -271,7 +271,7 @@ it('saves planner changes without being asked, keeping edits made during the sav
 });
 
 it('offers Save settings when saving automatically fails, and keeps the change', async () => {
- serve(workspace(), { '/planner/config': () => Promise.reject(new Error('Synthetic failure')) });
+ serve(workspace({ planner: planner({ config: config({ weekly_minutes: 480 * 7 }) }) }), { '/planner/config': () => Promise.reject(new Error('Synthetic failure')) });
  render(<RoadmapPlanner />);
  const session = await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' });
  fireEvent.click(within(session).getByRole('radio', { name: '45' }));
@@ -280,7 +280,7 @@ it('offers Save settings when saving automatically fails, and keeps the change',
 });
 
 it('sends unsaved changes as the page closes', async () => {
- serve(workspace()); render(<RoadmapPlanner />);
+ serve(workspace({ planner: planner({ config: config({ weekly_minutes: 480 * 7 }) }) })); render(<RoadmapPlanner />);
  fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
  fireEvent(window, new Event('pagehide'));
  const sent = calls('/planner/config').at(-1)!;
@@ -375,12 +375,12 @@ it('moves along the road as each required detail is filled, ending at Generate',
  serve(workspace({ planner: missingBudget })); const second = render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
  expect(current()).toHaveAccessibleName('Daily study time');
- expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(3);
+ expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(4);
  second.unmount();
  serve(workspace()); render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
  expect(current()).toBeNull();
- expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(9);
+ expect(document.querySelectorAll('.road-bend.travelled')).toHaveLength(10);
  const road = document.querySelector('.plan-road') as HTMLElement;
  expect(within(road).getByRole('button', { name: 'Create roadmap' }).closest('li')).toHaveClass('road-end', 'passed');
 });

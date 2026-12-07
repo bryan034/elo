@@ -1,7 +1,7 @@
 """Synthetic scenario shared by the validator and flow tests. Wednesday 2030-01-09, 08:00 Singapore.
 
-The user studies 5 hours a week, at most 2 hours a day, and resets on Tuesday, so Free and Premium
-windows both run Wednesday to Tuesday. Saturday 12 and Monday 14 January are blocked out.
+The user studies 2 hours a day, carries at most 150 minutes over, and resets on Tuesday, so Free and Premium
+windows both run Wednesday to Tuesday. The interview focus is off. Saturday 12 and Monday 14 January are blocked out.
 BLOCKS keeps the retired `kind` field: the Sunday backup block is dropped on read. Breaks are off here.
 `settings()` blacks out the 09:00–23:00 extra time around its blocks, so the scenario plans in study blocks only;
 pass `extra_time=True` to leave that time open. `closing_plan()` is the Assessment plan whose derived gap is `gap()`.
@@ -28,7 +28,7 @@ def extra_time_blackouts(blocks,use_backup=False):
     return [{'frequency':'weekly','start_date':'2029-01-01','weekdays':days,'start_time':to_clock(low),'end_time':to_clock(high)}
         for (low,high),days in sorted(gaps.items())]
 def settings(extra_time=False,**changes):
-    config={'start_date':'2030-01-09','target_date':'2030-01-27','time_zone':'Asia/Singapore','weekly_minutes':300,'max_daily_minutes':120,'plan_day':1,'blocks':BLOCKS,
+    config={'start_date':'2030-01-09','target_date':'2030-01-27','time_zone':'Asia/Singapore','weekly_minutes':840,'max_carry_minutes':150,'interview_focus_days':0,'plan_day':1,'blocks':BLOCKS,
         'blackouts':[{'frequency':'once','start_date':'2030-01-12'},{'frequency':'once','start_date':'2030-01-14'}],'preferred_session_minutes':60,'break_minutes_per_hour':0,'learning_focus':['portfolio_work'],**changes}
     if not extra_time:config['blackouts']=[*config['blackouts'],*extra_time_blackouts(config['blocks'],config.get('use_backup',False))]
     return config

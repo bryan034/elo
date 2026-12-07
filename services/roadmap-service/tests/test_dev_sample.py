@@ -31,6 +31,7 @@ def test_sample_route_starts_a_generation_that_activates_a_roadmap_with_a_planne
         assert planner['active']
         assert planner['outline_active']['status'] == 'accepted'
         assert planner['active_sessions'] and planner['week_blocks'][0]['status'] == 'accepted'
+        assert {task['category'] for task in planner['active']['editable_tasks']} == {'practice'}
         gaps = {gap['requirement_ref']: gap for gap in planner['outline_active']['gaps']}
         assert gaps['job:python']['status'] == 'confirmed_gap' and 'job:git' not in gaps
         assert sources.plan_requests and all(body.get('sample') is True for body in sources.plan_requests)

@@ -24,7 +24,6 @@ export function RoadmapSettingsPage() {
  <label>Longest session (minutes) <input type="number" required min={15} max={480} value={draft.preferred_session_minutes} onChange={e => update({preferred_session_minutes:Number(e.target.value)})}/></label>
  <label>Break minutes per hour <input type="number" required min={0} max={30} value={draft.break_minutes_per_hour ?? 10} onChange={e => update({break_minutes_per_hour:Number(e.target.value)})}/></label>
  <label>Shortest session (minutes) <input type="number" required min={15} max={120} value={draft.min_session_minutes ?? 25} onChange={e => update({min_session_minutes:Number(e.target.value)})}/></label>
- <label>Daily study limit (minutes, blank for your hours a day) <input type="number" min={15} max={1440} value={draft.max_daily_minutes ?? ''} onChange={e => update({max_daily_minutes:e.target.value ? Number(e.target.value) : null})}/></label>
  <label>Notice before a session (minutes) <input type="number" required min={0} max={1440} value={draft.lead_minutes ?? 0} onChange={e => update({lead_minutes:Number(e.target.value)})}/></label>
  <label>Rest days per week <input type="number" required min={0} max={6} value={draft.rest_days_per_week ?? 0} onChange={e => update({rest_days_per_week:Number(e.target.value)})}/></label>
  <label><input type="checkbox" checked={draft.apply_reduced_periods ?? true} onChange={e => update({apply_reduced_periods:e.target.checked})}/> Reduce targets during reduced availability</label>

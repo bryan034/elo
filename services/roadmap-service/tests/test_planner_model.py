@@ -31,7 +31,7 @@ def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
         if 'new_task_minutes' in sent:content=week_draft([{**assignment(),'brief_item_id':sent['brief']['items'][0]['id']}])
         elif 'weekly_capacity' in sent:
             content=draft();content.pop('assignments');content.pop('gaps');content['weeks']=objectives(content,sent)
-        else:content={'reply':'Saved.','settings':{'weekly_minutes':300},'revision_instruction':None}
+        else:content={'reply':'Saved.','settings':{'weekly_minutes':840},'revision_instruction':None}
         return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':json.dumps(content)}}]})
     with TestClient(create_app(MemoryStore(),Sources(),None,clock=lambda:NOW)) as client:
         client.app.state.model=Model(httpx.AsyncClient(transport=httpx.MockTransport(handler)),'ROADMAP')
