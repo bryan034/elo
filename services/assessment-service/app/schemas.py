@@ -161,7 +161,7 @@ class Outcome(Practised):
     demonstrated_score:float|None=Field(default=None,ge=0,le=10)
     # Skills Profile skills the per-skill evaluation linked to this requirement.
     profile_skills:list[dict]=Field(default_factory=list)
-    importance_points:int|None=Field(default=None,description="A job skill's share of its display group: required 3, preferred 2, otherwise 1.")
+    importance_points:int|None=Field(default=None,description="A job skill's share of its display group, from Career's tier: core 3, supporting 2, peripheral 1. When the goal snapshot has none, from the goal priority: required 3, preferred 2, otherwise 1.")
     sub_skills:list[SubSkillOutcome]=Field(default_factory=list,description='The goal skill\'s sub-skills; empty when it has none. When at least one is rated, the skill level and target are their importance-weighted averages.')
 class Result(Contract):
     schema_version:Literal['assessment-v1']

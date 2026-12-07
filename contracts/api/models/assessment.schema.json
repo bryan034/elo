@@ -700,7 +700,7 @@
             }
           ],
           "default": null,
-          "description": "A job skill's share of its display group: required 3, preferred 2, otherwise 1.",
+          "description": "A job skill's share of its display group, from Career's tier: core 3, supporting 2, peripheral 1. When the goal snapshot has none, from the goal priority: required 3, preferred 2, otherwise 1.",
           "title": "Importance Points"
         },
         "sub_skills": {
