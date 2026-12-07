@@ -642,6 +642,14 @@ def test_chat_collects_settings_without_generating_a_plan():
         assert len(model.contexts)==1 and model.contexts[0]['settings']['weekly_minutes'] is None
         assert model.contexts[0]['planner_gaps']==['target_date','weekly_minutes','blocks','learning_focus']
 
+def test_chat_saves_rest_days_and_rest_hours():
+    patch={'blackouts':[{'frequency':'weekly','start_date':'2030-01-09','weekdays':[6]},{'frequency':'daily','start_date':'2030-01-09','start_time':'12:00','end_time':'14:00'}],'rest_days_per_week':2}
+    model=Scripted(chats=[{'reply':'Blocked.','settings':patch}])
+    with client_for(model) as client:
+        config=chat(client,configure(client),'Sundays are my rest day, I rest 12 to 2, and I want two days off a week.')['planner']['config']
+        assert [(r['frequency'],r['weekdays'],r['start_time']) for r in config['blackouts']]==[('weekly',[6],None),('daily',[],'12:00')]
+        assert config['rest_days_per_week']==2
+
 def test_chat_context_carries_the_saved_daily_study_hours():
     model=Scripted(chats=[{'reply':'Saved.','settings':{}}])
     with client_for(model) as client:
