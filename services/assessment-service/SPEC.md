@@ -211,8 +211,9 @@ full evaluation. An expired claim is ignored. Only `evidence_changed` and `date_
 separate the saved result from the current inputs (`409 full_evaluation_required` otherwise).
 
 The task checklist is ordered by evidence capture, requirement comparison, skill
-scoring and skill linking. Requirement comparison reports completed and total
-requirements. Scoring and linking report batches separately. While Career Goal
+scoring and skill linking. Requirement comparison has one subtask per requirement,
+and scoring and linking have one per skill, each labelled by name; items judged in
+the same model batch change status together. While Career Goal
 research is pending, the evidence task shows the dependency. A model repair
 keeps its task running and shows that the response is being refined.
 
