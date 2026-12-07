@@ -117,7 +117,7 @@ def expectations_for(source,tasks,available):
 def time_for(rows,budget,available,blocked=0):
     """Remaining plan time against the study time the current settings leave, and the extra weekly time that would close the difference.
 
-    `blocked` is the part of the user's daily hours that blocked-out times, session length and breaks leave no room for.
+    `blocked` is the part of the user's daily hours that their study blocks cannot hold. It is reported only: daily hours are a limit, not a target.
     """
     needed=sum(r['needed_minutes'] for r in rows);outside=sum(r['beyond_minutes'] for r in rows)
     shortfall=min(needed,max(needed-available,outside))

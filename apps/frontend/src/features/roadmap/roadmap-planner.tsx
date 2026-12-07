@@ -11,7 +11,6 @@ import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
 import { useSearchParams } from 'next/navigation';
-import { PipLauncher } from '@/components/ui/pip-chat';
 import { RoadmapViews } from './roadmap-views';
 
 import type { RoadmapActions } from './day-list';
@@ -44,7 +43,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const [partial, setPartial] = useState(true);
  const chatRequested = useSearchParams()?.get('chat') === '1';
- const [helperOpen, setHelperOpen] = useState(chatRequested); const launcher = useRef<HTMLButtonElement>(null);
+ const [helperOpen, setHelperOpen] = useState(chatRequested);
  const helperDismissed = useRef(false); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
  const [studyChange, setStudyChange] = useState<StudyChange | null>(null);
@@ -168,9 +167,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    url.searchParams.delete('chat');
    window.history.replaceState(null, '', url);
   }
-  requestAnimationFrame(() => launcher.current?.focus());
  }
- function openHelper() { helperTakesFocus.current = true; helperDismissed.current = false; setHelperOpen(true); }
  const current = workspace?.planner; const currentReview = current?.candidate ? current.candidate_review : current?.active_review;
  const planning = !!workspace && !((current?.outline_candidate || current?.outline_active || ((current?.candidate || current?.active) && currentReview)) && !configuring);
  useEffect(() => {
@@ -339,7 +336,6 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {blocked && <Prerequisites issues={context.issues} />}
   {(!showRoadmap || buildingWeek) && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && !buildingWeek && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
    <div className="roadmap-heading-side">
-    <PipLauncher ref={launcher} className="helper-launcher" hidden={helperOpen || blocked || misaligned} aria-expanded={helperOpen} onClick={() => helperOpen ? closeHelper() : openHelper()} />
     {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
    </div>
   </header>}
@@ -347,7 +343,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {!buildingWeek && <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning}
    {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} showFirstWeekFailed={!failedFirstWeek} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
-   : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
+   : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting || generatingOutline} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>}
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}

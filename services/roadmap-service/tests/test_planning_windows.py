@@ -8,7 +8,7 @@ from app.planning.placement import week_target
 from app.planning.week_agent import resume_next_window
 from app.planning.weeks import window_end, windows
 from app.schemas.roadmap import PlannerConfig
-from planner_fixtures import NOW, OWNER, extra_time_blackouts
+from planner_fixtures import DAYTIME, NOW, OWNER
 from test_planner_flow import RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, long_draft, next_window, post, read, task, week_draft
 
 EVENING={'day':2,'start_time':'19:00','duration_minutes':60}
@@ -17,10 +17,6 @@ def config(**changes):
         'blocks':[EVENING],'preferred_session_minutes':60,'break_minutes_per_hour':0,**changes})
 def spans(chain):
     return [(window['start'],window['end']) for window in chain]
-def placed_minutes(placer,minutes):
-    schedule=placer.place(minutes) or []
-    return {slot['date']:sum(s['duration_minutes'] for s in schedule if s['date']==slot['date']) for slot in schedule}
-
 def test_the_daily_budget_is_the_hours_a_day_behind_the_weekly_budget():
     assert daily_minutes(config())==120
     assert daily_minutes(config(weekly_minutes=300))==45
@@ -51,15 +47,11 @@ def test_each_window_starts_where_the_one_before_ends_and_accepted_weeks_keep_th
     later=datetime(2030,1,20,0,0,tzinfo=timezone.utc)
     assert spans(windows({'week_blocks':[accepted_week]},config(plan_day=6),later,premium=True))[0]==(date(2030,1,20),date(2030,1,28))
 
-def test_only_blackouts_close_open_time_and_days_without_blocks_take_work_the_blocks_cannot_hold():
-    open_days=Placer(config(),NOW,[],date(2030,1,14),date(2030,1,21))
-    open_days.spread(600)
-    placed={slot['date'] for _ in range(10) for slot in open_days.place_spread(60) or []}
-    assert '2030-01-16' in placed and {'2030-01-14','2030-01-15','2030-01-17'}<=placed
-    closed=config(blackouts=[{'frequency':'once','start_date':'2030-01-15'},*extra_time_blackouts([EVENING])])
-    blocked=Placer(closed,NOW,[],date(2030,1,14),date(2030,1,21))
-    assert placed_minutes(blocked,60)=={'2030-01-16':60} and blocked.place(60) is None
-    assert Capacity(closed,NOW).days[date(2030,1,15)]=={'preferred':[],'overflow':[]}
+def test_work_the_blocks_cannot_hold_is_left_out_rather_than_booked_outside_them():
+    planner=Placer(config(),NOW,[],date(2030,1,14),date(2030,1,21))
+    planner.spread(600)
+    placed=[slot for _ in range(10) for slot in planner.place_spread(60) or []]
+    assert [(slot['date'],slot['start_time']) for slot in placed]==[('2030-01-16','19:00')]
 
 def test_work_the_blocks_can_hold_stays_in_the_blocks():
     evenings=[{'day':day,'start_time':'19:00','duration_minutes':120} for day in (0,2,4)]
@@ -69,23 +61,22 @@ def test_work_the_blocks_can_hold_stays_in_the_blocks():
     assert days=={'2030-01-14','2030-01-16','2030-01-18'}
 
 def test_no_date_holds_more_than_the_daily_hours_and_no_week_more_than_its_hours():
-    placer=Placer(config(blocks=[],weekly_minutes=420),NOW,[],date(2030,1,14),date(2030,1,21))
+    placer=Placer(config(blocks=DAYTIME,weekly_minutes=420),NOW,[],date(2030,1,14),date(2030,1,21))
     used={}
     while (schedule:=placer.place(30)):
         for slot in schedule:used[slot['date']]=used.get(slot['date'],0)+slot['duration_minutes']
     assert max(used.values())<=60 and sum(used.values())==420
-    capped=Placer(config(blocks=[],weekly_minutes=1260,reduced_periods=[{'start_date':'2030-01-14','end_date':'2030-01-20','weekly_minutes':300}]),NOW,[],date(2030,1,14),date(2030,1,21))
+    capped=Placer(config(blocks=DAYTIME,weekly_minutes=1260,reduced_periods=[{'start_date':'2030-01-14','end_date':'2030-01-20','weekly_minutes':300}]),NOW,[],date(2030,1,14),date(2030,1,21))
     total=0
     while (schedule:=capped.place(60)):total+=sum(slot['duration_minutes'] for slot in schedule)
     assert total==300
 
+
 def test_the_window_target_is_the_daily_hours_on_each_date_and_what_does_not_fit_is_a_shortfall():
-    target=week_target(config(),NOW,[],date(2030,1,9),date(2030,1,16))
+    target=week_target(config(blocks=DAYTIME),NOW,[],date(2030,1,9),date(2030,1,16))
     assert (target['budget_minutes'],target['target_minutes'],target['shortfall_minutes'])==(840,840,0)
-    only_block=config(blackouts=extra_time_blackouts([EVENING]))
-    target=week_target(only_block,NOW,[],date(2030,1,9),date(2030,1,16))
-    assert (target['budget_minutes'],target['target_minutes'],target['shortfall_minutes'])==(840,60,780)
-    assert [r['code'] for r in target['reasons']]==['limited_time']
+    target=week_target(config(),NOW,[],date(2030,1,9),date(2030,1,16))
+    assert (target['budget_minutes'],target['target_minutes'],target['shortfall_minutes'],target['reasons'])==(840,60,780,[])
 
 def automatic(sources,clock):
     model=Scripted([long_draft()],weeks=[week_draft([task('a1','Write one tested endpoint')]),

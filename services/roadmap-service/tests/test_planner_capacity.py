@@ -23,16 +23,12 @@ def test_retired_backup_blocks_are_dropped_unless_they_were_switched_on():
     assert len(kept.blocks)==5 and 'use_backup' not in kept.model_dump()
     assert Capacity(kept,NOW).report()['study']=={'preferred_minutes':990,'overflow_minutes':0,'usable_minutes':990,'budget_minutes':2280,'shortfall_minutes':1290}
 
-def test_extra_time_fills_only_what_study_blocks_cannot_and_respects_blackouts():
-    report=Capacity(config(extra_time=True),NOW).report()
-    assert [(w['preferred_minutes'],w['overflow_minutes'],w['usable_minutes']) for w in report['weeks']]==[(90,390,480),(210,510,720),(330,510,840)]
+def test_time_outside_study_blocks_is_open_for_moves_but_never_counted():
     capacity=Capacity(config(extra_time=True),NOW)
+    assert [(w['preferred_minutes'],w['overflow_minutes'],w['usable_minutes']) for w in capacity.report()['weeks']]==[(90,0,90),(210,0,210),(330,0,330)]
     assert capacity.days[date(2030,1,12)]=={'preferred':[],'overflow':[]}
     assert capacity.days[date(2030,1,10)]['overflow']==[(540,1380)]
-    assert capacity.days[date(2030,1,14)]=={'preferred':[],'overflow':[]}
     assert capacity.days[date(2030,1,21)]=={'preferred':[(1140,1260)],'overflow':[(540,1140),(1260,1380)]}
-    timed=Capacity(config(extra_time=True,blackouts=[{'frequency':'once','start_date':'2030-01-10','start_time':'12:00','end_time':'14:00'}]),NOW)
-    assert timed.days[date(2030,1,10)]['overflow']==[(540,720),(840,1380)]
 
 def test_breaks_session_length_daily_limit_and_rest_days_reduce_what_a_week_can_hold():
     evening=[{'day':d,'start_time':'18:00','duration_minutes':180} for d in range(7)]
@@ -43,7 +39,7 @@ def test_breaks_session_length_daily_limit_and_rest_days_reduce_what_a_week_can_
     assert week(weekly_minutes=420)==7*60
     assert week(rest_days_per_week=2)==5*180
     report=Capacity(config(blocks=evening[:1],blackouts=[],start_date='2030-01-14',target_date='2030-01-27'),NOW).report()
-    assert report['can_generate'] and [n['code'] for n in report['notices']]==['windows_below_target']
+    assert report['can_generate'] and report['notices']==[]
 
 def test_a_reduced_period_lowers_its_weeks_and_a_zero_hour_period_closes_its_days():
     evening=[{'day':d,'start_time':'18:00','duration_minutes':120} for d in range(7)]
@@ -80,8 +76,7 @@ def test_invalid_inputs_are_reported_as_generation_blockers():
     assert codes(start_date='2030-01-02')==['start_in_past']
     assert codes(target_date='2031-02-01')==['runway_too_long']
     assert codes(weekly_minutes=0)==['no_budget']
-    assert codes(blocks=[],extra_time=True)==['no_blocks']
-    assert codes(blocks=[BLOCKS[-1]],extra_time=True)==['no_blocks']
+    assert codes(blocks=[BLOCKS[-1]],extra_time=True)==['no_blocks','no_usable_time']
     assert codes(blocks=[])==['no_blocks','no_usable_time']
     assert codes(blocks=[BLOCKS[2]],target_date='2030-01-13')==['no_usable_time']
 

@@ -4,6 +4,11 @@ import { RoadmapPlanner } from './roadmap-planner';
 import type { Workspace } from './types';
 import { storePipHandoff } from '@/lib/pip-handoff';
 import { planner, review, roadmap, runway } from '../../../tests/fixtures/roadmap-workspace';
+vi.mock('next/navigation', async original => {
+ const { useSyncExternalStore } = await import('react');
+ const subscribe = (notify: () => void) => { window.addEventListener('popstate', notify); return () => window.removeEventListener('popstate', notify); };
+ return { ...await original<typeof import('next/navigation')>(), useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)) };
+});
 const session = vi.hoisted(() => ({ account: { id: 'owner-one' }, token: 'synthetic-token' }));
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => session }));
@@ -16,14 +21,14 @@ vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof im
  }) }));
 function state(overrides: Partial<Workspace> = {}): Workspace { return { planner: planner(), version: 0, messages: [], operation: null, active: null, draft: null, assessment: null, stale: false,
  context: { ready: true, issues: [], model_available: true, research_coverage: 'no_findings', goal: { role: 'Developer', target_type: 'specific_job' }, cv: { id: 'cv-one', name: 'synthetic.docx' }, planning_defaults: { application_date: null, weekly_hours: 6, availability_periods: [] } }, ...overrides }; }
-const openHelper = async () => fireEvent.click(await screen.findByRole('button', { name: 'Chat with Pip' }));
-beforeEach(() => { api.mockReset(); session.account = { id: 'owner-one' }; session.token = 'synthetic-token'; });
+const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); act(() => { window.history.pushState({}, '', '/roadmap?chat=1'); window.dispatchEvent(new PopStateEvent('popstate')); }); };
+beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); session.account = { id: 'owner-one' }; session.token = 'synthetic-token'; });
 it('shows why the workspace failed to load and recovers on retry', async () => {
  api.mockRejectedValueOnce(new Error('Your plan could not be loaded or saved. Retry to recover your saved work.')).mockResolvedValue(state());
  render(<RoadmapPlanner />);
  expect(await screen.findByRole('alert')).toHaveTextContent('could not be loaded');
  fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }));
- await screen.findByRole('button', { name: 'Chat with Pip' });
+ await screen.findByRole('heading', { name: 'Roadmap' });
  expect(screen.queryByRole('alert')).toBeNull();
 });
 it('gates missing CV and goal without making model requests', async () => {

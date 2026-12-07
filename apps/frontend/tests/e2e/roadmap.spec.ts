@@ -179,10 +179,9 @@ test('opens the mobile Roadmap side chat from Pip and shows his portrait beside 
  });
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/planner/runway') ? state.planner.runway : state }));
  await page.goto('/roadmap');
- const launcher = page.getByRole('button', { name: 'Chat with Pip' });
- const mascot = launcher.locator('img');
- await expect(mascot).toHaveAttribute('src', '/brand/pip-the-sprout.svg');
- await mascot.click();
+ await expect(page.getByRole('button', { name: 'Chat with Pip' })).toHaveCount(0);
+ await page.getByRole('button', { name: 'Open Pip' }).click();
+ await page.getByRole('region', { name: 'Ask Pip for help' }).getByRole('button', { name: 'Plan my roadmap' }).click();
  const chat = page.getByRole('region', { name: 'Chat with Pip' });
  await expect(chat.getByRole('heading', { name: 'Pip', exact: true })).toBeVisible();
  const thread = chat.getByRole('log');
@@ -201,7 +200,6 @@ test('opens the mobile Roadmap side chat from Pip and shows his portrait beside 
  expect(await noOverflow(page)).toBe(true);
  await page.keyboard.press('Escape');
  await expect(chat).toHaveCount(0);
- await expect(launcher).toBeFocused();
 
  const workspacePip = page.getByRole('button', { name: 'Open Pip' });
  await workspacePip.click();
@@ -270,12 +268,11 @@ test('moves Pip beside the open side chat and grows the message box up to five l
  const close = chat.getByRole('button', { name: 'Close chat with Pip' });
  await expect(close).toBeVisible();
  await close.click();
- const launcher = page.getByRole('button', { name: 'Chat with Pip' });
- await expect(launcher).toBeVisible();
  await expect.poll(async () => (await pip.boundingBox())?.x).toBeGreaterThan(1300);
  const home = await pip.boundingBox();
  if (!home) throw new Error('Pip launcher is missing');
- await launcher.click();
+ await pip.click();
+ await page.getByRole('region', { name: 'Ask Pip for help' }).getByRole('button', { name: 'Plan my roadmap' }).click();
  const box = chat.getByRole('textbox');
  await expect(box).toHaveAttribute('placeholder', 'Ask Pip!');
  const edge = await chat.boundingBox();

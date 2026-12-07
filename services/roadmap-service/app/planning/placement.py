@@ -28,7 +28,6 @@ def week_target(config,now,reserved,start,end,feedback=None):
     saved=sum(slot['duration_minutes'] for slot in reserved if start<=date.fromisoformat(str(slot['date']))<end)
     if saved:add('saved_work',f'{hours(saved)} of this week is already scheduled.')
     if sum(day in capacity.days for day in dates)<7:add('partial_week',f'Part of this week has passed or falls outside your roadmap, so your daily hours ask for {hours(budget)}.')
-    if room<budget:add('limited_time',f'Your blocked-out times, session length and breaks leave room for {hours(room)} of the {hours(budget)} your daily hours ask for. Unblock some time to reach it.')
     result={'weekly_minutes':agreed,'budget_minutes':budget,'target_minutes':room,'shortfall_minutes':budget-room,'reasons':reasons}
     if (feedback or {}).get('time_available') in ('busier','freer'):result['adjusted_minutes']=Placer(config,now,reserved,start,end,feedback).room()
     return result
@@ -38,5 +37,5 @@ def slot_limit(config,now,reserved,start,end,feedback=None):
     placer=Placer(config,now,reserved,start,end,feedback);longest=0
     for day in placer.days():
         room=max(0,placer.capacity.day_limit(day)-placer.day_used.get(day,0))
-        longest=max(longest,min(room,max((high-low for low,high,_ in placer.capacity.eligible(day) or []),default=0)))
+        longest=max(longest,min(room,max((high-low for low,high,_ in placer.capacity.eligible(day,overflow=False) or []),default=0)))
     return min(config.preferred_session_minutes,longest)//STEP*STEP

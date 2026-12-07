@@ -130,7 +130,7 @@ The model writes actionable titles under 12 whitespace-separated words (at most 
 Each generated task also has a required `label` naming what it is for (a project, problem set, course or topic; every step of one project shares the label) and up to eight `materials`: named resources such as LeetCode problems by number and title, book chapters or documentation sections, never URLs. A project named in the learning notes, topics, goal or objective is broken into ordered step tasks. Week validation rejects a task that mentions LeetCode without a problem number. Label and materials are stored on editable tasks and returned in previews, task reads and session views; older and user-created tasks have a null label and no materials.
 
 Every new task is placed in a single study slot, so its `duration_minutes` is at least the shortest session and at most the longest free window of the week within the session length; the model splits larger work into tasks titled `Name (Part n of N)`, each later part listing the previous part as a prerequisite, and the same title never appears twice in a week. A task's step minutes add up to its duration, within five minutes or 10%. The placer puts prerequisites in earlier slots than the tasks that need them, even on the same day, and never outside the available study windows. A week's new tasks must come within one short session or 10% of the week's target minutes, whichever is larger, after routines and carried work, or less after `too_much` workload feedback. Milestone estimates guide the content but do not cap a week: when a milestone's estimate runs out, the model adds work that deepens the same goal instead of leaving hours unused. The outline plans every week with usable time as a full study week, with no rest or contingency weeks. The backend
-places sessions within study blocks first and uses extra time (09:00–23:00, always available, never inside a blackout) only when the blocks cannot hold the window's target. When the blocks can hold the work it is spread evenly over the block days; otherwise the blocks are filled first and extra time goes to the quietest days, so work is not packed into the first days of the window,
+places sessions only inside study blocks. The daily hours are a limit, so block time beyond them stays free, and work the blocks cannot hold is left unscheduled. Work is spread evenly over the block days, so it is not packed into the first days of the window,
 respecting blackouts, timezone/DST, existing work, session limits, proportional breaks,
 the daily hours, rest days, lead time and Profile reduced availability. The daily hours are
 `weekly_minutes` over seven rounded up to five minutes; no date holds more unless that week's
@@ -138,8 +138,8 @@ feedback asked for more time. Saving or previewing a longer `preferred_session_m
 rejected. A window's `budget_minutes` is the daily hours on each
 remaining date within each week's hours; `target_minutes` is what can be placed and
 `shortfall_minutes` the rest, which is never booked. Previews explain partial-window,
-saved-work and capacity shortfalls. Breaks do
-not count as study. The extra-time option is enabled for new accounts. Backup blocks
+saved work, but not a capacity shortfall. Breaks do
+not count as study. Backup blocks
 are retired: enabled saved backup blocks become ordinary study blocks; disabled ones
 are omitted on read.
 
@@ -172,8 +172,8 @@ This module is the only source of runway numbers; the frontend displays its resu
 
 - The range is start date through target date, both inclusive. The target is the last study day. It must follow the start date, within one year.
 - Weeks use the configured start day (Monday by default) in the user's IANA time zone. Partial weeks use remaining schedulable time and explain any reduction from the weekly target.
-- A date is available inside its blocks and, after them, in the 09:00–23:00 extra-time window. Overlaps merge per date, so they count once, and preferred time takes precedence over extra time. Blackouts, time already passed today, local minutes skipped by daylight saving and completed sessions are removed. Repeated local hours count once.
-- A week's usable time is `min(cap - completed minutes, merged minutes)`. Preferred time, extra-time capacity and usable time are reported separately.
+- Planning uses a date's study blocks only. A user can also move a session into the 09:00–23:00 extra-time window around them. Overlaps merge per date, so they count once. Blackouts, time already passed today, local minutes skipped by daylight saving and completed sessions are removed. Repeated local hours count once.
+- A week's usable time is `min(cap - completed minutes, placeable block minutes)`. `overflow_minutes` is always 0.
 - `interview_date` is optional. When it is empty or `interview_date_unsure` is true, the interview is assumed to fall on the target date. A chosen date before the start date or after the target date is reported as an `interview_outside_runway` runway issue, which blocks generation. `runway.resolved.interview_date` is the date in use, and is null without a target.
 - `interview_focus_days` (default 7) marks the dates from that many days before the interview date through the interview date for interview preparation; 0 turns it off. More than the roadmap's length in days (start through target) is the `interview_focus_too_long` runway issue, which blocks generation. When the window starts or ends inside a planning window, `interview_prep` and `practice` tasks are placed on its dates first, and at least half of the new-task minutes placed on those dates must be of those categories.
 - A duration resolves to a target date, with months clamped to the month's end. The target is authoritative for planning; a matching duration is reported so both controls stay synchronised.
@@ -299,7 +299,7 @@ separate from demonstrated milestone outcomes.
 Runway calculations, routine placement, week placement, fixed-slot acceptance and
 strict session moves share deterministic scheduling constraints. Explicit manual
 detail edits retain the existing conflict-warning behaviour. Free-time and backlog
-proposals honour the extra-time opt-in. Batch moves validate the final schedule,
+proposals may use the extra-time window. Batch moves validate the final schedule,
 including swaps, without retaining the old slots as false conflicts.
 
 Anytime tasks consume their day/week effort budget without occupying invented clock
