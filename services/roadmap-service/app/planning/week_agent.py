@@ -6,6 +6,8 @@ read, so it publishes without a separate review. On Premium, the next planning w
 started the same way on the first read on or after its reset day, and waits for review.
 """
 import copy
+import json
+import logging
 from datetime import date, timedelta
 from uuid import NAMESPACE_URL, uuid5
 from starlette.concurrency import run_in_threadpool as thread
@@ -22,7 +24,7 @@ from app.planning.practice import known_levels, known_skills
 from app.planning.preferences import learner_preferences
 from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
 from app.planning.tasks import ensure_tasks
-from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, other_weeks, record_fields, repeat_errors, replan_view, schedule_order_errors, step_errors
+from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, normal_title, other_weeks, poorly_done, record_fields, repeat_errors, replan_view, schedule_order_errors, step_errors
 from app.planning.week_summary import planning_stats
 from app.planning.weeks import (MAX_WEEK_BYTES, TIME_PERCENT, accept_week, apply_carry_choices, arrange, bounded_size, build_carryover, carried_minutes, carry_limit, check_basis, check_week,
     WEEK_ALLOWANCE_USED, day_of, find_window, focus_errors, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
@@ -39,7 +41,7 @@ Interview focus. settings.interview_focus, when present, is the user's focus win
 
 Sub-skills. When a brief item's closing-plan step names sub_skill, write tasks that practise or demonstrate that named sub-skill. Study tasks must list its exact name in skill_gains. Omit its parent skill from skill_gains and leave diagnostic gains empty. Prefer work with higher gap_priority first, after required diagnostics and prerequisites. Use sub_skills in the closing plan for the evaluated baseline and target.
 
-Filling the week. New tasks must total new_task_minutes, within a few minutes, so the user's weekly hours are used in full. availability lists every date that can take study, with free_minutes (the most that date can hold) and its slots (free windows). daily_limit_minutes is the most the user commits to one day, and no date takes more than its free_minutes. Size tasks so they fit those slots and spread across days within those limits, putting prerequisites on earlier dates. The service spreads sessions across every day that has study time, so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Never write the same task twice in a week. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
+Filling the week. New tasks must total new_task_minutes so the user's weekly hours are used in full. Aim for it exactly; go over only when the tasks cannot be sized to fit, and never by more than 15 minutes. availability lists every date that can take study, with free_minutes (the most that date can hold) and its slots (free windows). daily_limit_minutes is the most the user commits to one day, and no date takes more than its free_minutes. Size tasks so they fit those slots and spread across days within those limits, putting prerequisites on earlier dates. The service spreads sessions across every day that has study time, so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Never write the same task twice in a week. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
 
 Tasks. Each task has:
 - title: short and actionable, at most 11 whitespace-separated words, starting with a verb. It summarises the action and does not hold the instructions.
@@ -181,6 +183,37 @@ def brief_errors(draft,brief,outline,pending,room,stretch=1):
             errors.append(f"Tasks for brief item '{identifier}' total {minutes} minutes; size them close to {round(expected)} minutes, its share of this week.")
     return errors
 
+def salvage(draft,scope,saved,routines,pending,end,config):
+    """The usable part of a draft that failed its checks, so the week can still be shown.
+
+    Keeps tasks with a unique key and title and a started milestone that do not redo saved work
+    without a valid repeat, in an order where every kept prerequisite comes first; a task whose
+    prerequisite was dropped, or that sits in a cycle or needs saved work planned for a later week,
+    is dropped too. Unknown prerequisites are cleared, an unusable split is carried whole, and
+    later-week objective changes are dropped.
+    """
+    unfinished={task['id'] for task in pending}
+    done={(task.get('milestone_key'),normal_title(task.get('title',''))) for task in [*saved,*routines]}
+    saved={task['id']:task for task in saved};drafted={item.key for item in draft.tasks}
+    later=lambda ref:any(day_of(slot['date'])>=end for slot in saved[ref].get('schedule') or [])
+    repeats=lambda item:bool(item.repeat_reason) and item.repeat_of in saved and item.repeat_of not in unfinished and poorly_done(saved[item.repeat_of])
+    waiting=[];keys=set();titles=set()
+    for item in draft.tasks:
+        signature=(item.milestone_key,normal_title(item.title))
+        if item.key in keys or signature in titles or item.milestone_key not in scope or any(ref in saved and later(ref) for ref in item.prerequisites):continue
+        if item.repeat_of or item.repeat_reason or signature in done:
+            if not repeats(item):continue
+        keys.add(item.key);titles.add(signature);waiting.append(item)
+    for item in waiting:
+        item.prerequisites=[ref for ref in item.prerequisites if ref in drafted or ref in saved]
+    kept=[];placed=set()
+    while ready:=[item for item in waiting if all(ref in placed or ref not in drafted for ref in item.prerequisites)]:
+        for item in ready:waiting.remove(item);kept.append(item);placed.add(item.key)
+    draft.tasks=kept;draft.objective_changes=[]
+    minutes={task['id']:task['estimated_minutes'] for task in pending}
+    for entry in draft.carryover:
+        if entry.action=='split' and not (entry.minutes and shortest_session(config)<=entry.minutes<minutes.get(entry.task_id,0)):entry.action,entry.minutes='carry',None
+
 def link_items(draft,brief,outline):
     """Give each task the gap of its brief item, so a task can never claim a gap its item does not work on."""
     items={item['id']:item for item in (brief or {}).get('items',[])}
@@ -247,7 +280,16 @@ async def plan_week(app,row,account,read_context,*,mode):
         last_week=last_week_summary(existing,week),week_stats=planning_stats(existing,config,now,week),feedback=feedback,
         settings={**{k:getattr(config,k) for k in ('learning_focus','learning_notes','learning_topics')},'unfinished_default':config.unfinished_default if feedback is None else 'carry',
             'interview_date':interview_date_for(config,capacity.target),'interview_focus':{'start_date':focus[0],'interview_date':focus[1]} if focus else None}).model_dump(mode='json')
-    errors=[];previous=None;operation_id=row['pending']['id']
+    errors=[];previous=None;operation_id=row['pending']['id'];items={item['id']:item for item in (brief or {}).get('items',[])}
+    def place(draft,resolved,ids):
+        in_dependency_order(draft,resolved,ids)
+        carryover=build_carryover(draft,pending,config)
+        records=[]
+        for t in draft.tasks:
+            item=items.get(t.brief_item_id)
+            fields={**record_fields(t,resolved[t.key]),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
+            records.append(task_record(fields,ids[t.key],outline,week,catalog=catalog))
+        return (carryover,*arrange(config,now,existing,start,end,routines,carryover,records,feedback))
     for attempt in range(1,WEEK_MODEL_ATTEMPTS+1):
         request={**context,'validation_errors':errors}
         if errors:
@@ -265,19 +307,21 @@ async def plan_week(app,row,account,read_context,*,mode):
         if errors:
             log_rejection(operation_id,attempt,draft,target,errors);continue
         await set_stage(app,row,account['id'],'scheduling')
-        in_dependency_order(draft,resolved,ids)
-        items={item['id']:item for item in (brief or {}).get('items',[])}
-        carryover=build_carryover(draft,pending,config)
-        records=[]
-        for t in draft.tasks:
-            item=items.get(t.brief_item_id)
-            fields={**record_fields(t,resolved[t.key]),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
-            records.append(task_record(fields,ids[t.key],outline,week,catalog=catalog))
-        placed,unplaced=arrange(config,now,existing,start,end,routines,carryover,records,feedback)
+        carryover,placed,unplaced=place(draft,resolved,ids)
         errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit one free study slot left this week, after the tasks it depends on. Shorten or remove it." for t in unplaced]+schedule_order_errors(placed)+focus_errors(placed,focus)
         if not errors:break
         log_rejection(operation_id,attempt,draft,target,errors)
-    else:raise Problem('The proposed week did not fit your schedule. Your accepted work is unchanged. '+errors[0],502,'week_validation')
+    else:
+        await set_stage(app,row,account['id'],'scheduling')
+        drafted=len(draft.tasks)
+        salvage(draft,scope,tasks,routines,pending,end,config)
+        ids={t.key:new_task_id(operation_id,t.key) for t in draft.tasks}
+        carryover,placed,_=place(draft,link_errors(draft,tasks,end,ids)[1],ids)
+        if not placed and not any(entry['schedule'] for entry in carryover):raise Problem('The proposed week did not fit your schedule. Your accepted work is unchanged. '+errors[0],502,'week_validation')
+        logging.getLogger('uvicorn.error').warning('Week draft published in part %s',json.dumps({'operation_id':operation_id,'drafted':drafted,'placed':len(placed)}))
+        left_out=drafted-len(placed)
+        target['reasons'].append({'code':'partial_plan','message':'This week could not be planned to meet every check, so it shows the work that fits your schedule'
+            +(f'; {left_out} drafted task{"s were" if left_out>1 else " was"} left out' if left_out else '')+'. Generate the week again to try for a fuller plan.'})
     scheduled=sum(slot['duration_minutes'] for task in routines+placed for slot in task['schedule'])+sum(slot['duration_minutes'] for entry in carryover for slot in entry['schedule'])
     if time_change in TIME_PERCENT:
         target['target_minutes']=routine_minutes+carried_minutes(carryover,config)+room

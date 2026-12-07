@@ -264,6 +264,25 @@ def test_three_rejected_weeks_fail_without_touching_saved_work():
         assert state['planner']['active']==active and state['planner']['week_candidate'] is None
         assert state['planner']['retry_week']['week_start']=='2030-01-07'
 
+def test_a_week_more_than_fifteen_minutes_over_is_sent_back():
+    over=week_draft([task('a1','Write endpoints',60),task('a2','Test the endpoints',40)])
+    model=Scripted([draft()],weeks=[over,week_draft([assignment()])])
+    with client_for(model) as client:
+        state=generate(client,configure(client))
+        assert state['operation']['status']=='succeeded',state['operation']
+        assert 'room for 80' in model.sent('WeekDraft')[1]['validation_errors'][0]
+
+def test_a_week_still_failing_its_checks_after_the_last_attempt_shows_the_work_that_fits():
+    bad=week_draft([task('a1','Write endpoints',60),task('a2','Write far too much',200)])
+    model=Scripted([draft()],weeks=[bad,bad])
+    with client_for(model) as client:
+        state=generate(client,configure(client))
+        assert state['operation']['status']=='succeeded',state['operation']
+        assert len(model.sent('WeekDraft'))==2 and state['planner']['first_week']['status']=='planned'
+        assert [t['title'] for t in state['planner']['active']['editable_tasks']]==['Write endpoints']
+        reasons=state['planner']['week_blocks'][0]['target']['reasons']
+        assert any(r['code']=='partial_plan' and '1 drafted task was left out' in r['message'] for r in reasons),reasons
+
 def test_next_week_opens_on_the_planning_day_or_once_every_task_is_done():
     clock=Clock()
     with client_for(Scripted([long_draft()]),clock=clock) as client:
