@@ -12,7 +12,7 @@ vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof im
 vi.mock('@/lib/api/workspace-summary', async original => ({ ...await original<typeof import('@/lib/api/workspace-summary')>(), loadSkills: vi.fn(async () => ({ total: 0, experiences: 0, groups: [] })) }));
 vi.mock('@/features/profile/planning-preferences', async importOriginal => ({ ...await importOriginal<typeof import('@/features/profile/planning-preferences')>(), deviceTimeZone: () => 'Asia/Singapore' }));
 
-const shortRunway = () => runway({ notices: [{ code: 'windows_below_target', message: '2 of your weeks can hold less than your daily hours ask for.' }] });
+const shortRunway = () => runway({ study: { preferred_minutes: 690, backup_extra_minutes: 120, usable_minutes: 690, shortfall_minutes: 60 } });
 const overview = (): PlanOverview => ({
  target_date: '2030-01-27', summary: '', achievable_by_target: [], beyond_deadline: [], readiness: 0.72, interview_date: null, milestones: [], expectations: [], syllabus: [],
  time: { budget_minutes_per_week: 1470, budget_minutes_per_day: 210, recommended_minutes_per_day: 290, needed_minutes: 600, available_minutes: 480, blocked_minutes: 0, shortfall_minutes: 120, extra_minutes_per_week: 560, recommended_minutes_per_week: 2030, short_gap_names: [], recommendation: null },
@@ -198,5 +198,5 @@ it('restores the chosen session once typed hours make room again', async () => {
 it.each([[1260, 'up to 3 hours a day'], [630, 'up to 1h 30m a day'], [315, 'up to 45m a day']])('states the daily limit for %i weekly minutes in the study blocks hint', async (weekly_minutes, limit) => {
  served(workspace({ planner: planner({ config: config({ weekly_minutes }) }) }));
  render(<RoadmapPlanner />);
- expect(within(await stop('Recurring study blocks')).getByText(new RegExp(`you haven’t blocked out, ${limit}\\. If your plan needs more, the Overview suggests more study time\\.`))).toBeVisible();
+ expect(within(await stop('Recurring study blocks')).getByText(new RegExp(`Pip plans only in these times, ${limit}, and doesn’t need to fill them all\\. If your plan needs more, the Overview suggests more study time\\.`))).toBeVisible();
 });

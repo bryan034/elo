@@ -480,7 +480,6 @@
 .todo-day h3{font-size:15px}
 .todo-day-link{font-weight:600}
 @container (max-width:620px){.todo-list>.todo,.todo-day .todo:first-child{grid-template-columns:28px minmax(0,1fr)}.todo-when{grid-column:2;justify-content:flex-start}.todo-time{min-width:0}.todo-length{min-width:0}}
-.helper-launcher[hidden]{display:none!important}
 
 .roadmap-prerequisites{margin-bottom:24px}
 .start-hero{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px 48px;align-items:end;margin:8px 0 44px}

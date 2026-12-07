@@ -194,7 +194,7 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         week=planner['week_blocks'][0]
         assert (week['week_start'],week['target']['weekly_minutes'],week['target']['target_minutes'])==('2030-01-07',840,80)
         assert (week['target']['budget_minutes'],week['target']['shortfall_minutes'])==(840,760)
-        assert [r['code'] for r in week['target']['reasons']]==['limited_time','remaining_scope']
+        assert [r['code'] for r in week['target']['reasons']]==['remaining_scope']
         task=active['editable_tasks'][0]
         assert (task['title'],task['schedule'])==('Write one tested endpoint',[{'date':'2030-01-09','start_time':'19:00','duration_minutes':60}])
         assert (task['brief_item_id'],task['plan_ref'],task['step_id'],task['source_assignment']['gap_id'],task['requirement_refs'])==('i1','job:python','s1','python',['job:python'])

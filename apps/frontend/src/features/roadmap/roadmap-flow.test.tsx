@@ -5,6 +5,11 @@ import type { PlannedRoadmap, Workspace, PlannerConfig } from './types';
 import { blankPlanner, blockedRunway, config, planner, review, roadmap, runway, workspace } from '../../../tests/fixtures/roadmap-workspace';
 import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
 
+vi.mock('next/navigation', async original => {
+ const { useSyncExternalStore } = await import('react');
+ const subscribe = (notify: () => void) => { window.addEventListener('popstate', notify); return () => window.removeEventListener('popstate', notify); };
+ return { ...await original<typeof import('next/navigation')>(), useSearchParams: () => new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search)) };
+});
 const session = vi.hoisted(() => ({ account: { id: 'owner-one' }, token: 'synthetic-token' }));
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => session }));
@@ -30,7 +35,7 @@ const openMilestones = async () => { fireEvent.click(await screen.findByRole('bu
 const calls = (path: string) => api.mock.calls.filter(call => call[0] === path);
 const withCandidate = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ candidate: plan, candidate_review: review(plan), ...overrides }) });
 const withActive = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ active: plan, active_review: review(plan), ...overrides }) });
-const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); if (!screen.queryByRole('button', { name: 'Chat with Pip' })) { const settings = await screen.findByRole('button', { name: /Plan settings/ }); fireEvent.click(settings); } fireEvent.click(await screen.findByRole('button', { name: 'Chat with Pip' })); };
+const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); const settings = screen.queryByRole('button', { name: /Plan settings/ }); if (settings) fireEvent.click(settings); act(() => { window.history.pushState({}, '', '/roadmap?chat=1'); window.dispatchEvent(new PopStateEvent('popstate')); }); };
 beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); session.account = { id: 'owner-one' }; });
 const asPremium = () => { session.account = { id: 'owner-one', account_type: 'premium' } as typeof session.account; };
 afterEach(() => vi.useRealTimers());
@@ -89,11 +94,18 @@ it('warns only when the active CV has not completed review', async () => {
  expect(screen.queryByRole('region', { name: 'Skill evaluation status' })).toBeNull();
 });
 
+it('hides the plan and everything below it while the roadmap is generating', async () => {
+ serve(workspace({ operation: { id: 'g', kind: 'outline_generate', status: 'running', stage: 'writing' } })); render(<RoadmapPlanner />);
+ await screen.findByRole('region', { name: 'Roadmap inputs' });
+ expect(screen.queryByRole('heading', { name: 'Your plan' })).toBeNull();
+ expect(screen.queryByRole('heading', { name: 'Your runway' })).toBeNull();
+});
+
 it('keeps the page heading to its title when there is no plan yet', async () => {
  serve(workspace()); render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
  expect(screen.getByRole('heading', { name: 'Roadmap', level: 1 }).closest('header')!.querySelector('p')).toBeNull();
- expect(screen.getByRole('button', { name: 'Chat with Pip' })).toBeVisible();
+ expect(screen.queryByRole('button', { name: 'Chat with Pip' })).toBeNull();
  expect(screen.getByText('Tap any highlighted part to change it.')).toBeVisible();
 });
 
@@ -213,7 +225,7 @@ it('never sends the retired extra-time fields, even from an older saved config',
  const retired = Object.fromEntries([['allow_', '', true], ['', '_start', '09:00'], ['', '_end', '23:00']].map(([before, after, value]) => [`${before}overflow${after}`, value]));
  serve(workspace({ planner: planner({ config: { ...config(), ...retired } }) })); render(<RoadmapPlanner />);
  expect(screen.queryByRole('checkbox', { name: /extra time/ })).toBeNull();
- expect(await screen.findByText(/Pip plans in these times first\. If they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, up to 43m a day\. If your plan needs more, the Overview suggests more study time\./)).toBeVisible();
+ expect(await screen.findByText(/Pip plans only in these times, up to 43m a day, and doesn’t need to fill them all\. If your plan needs more, the Overview suggests more study time\./)).toBeVisible();
  fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
  await waitFor(() => expect(calls('/planner/config')).toHaveLength(1), { timeout: 3000 });
  for (const [, , body] of [...calls('/planner/runway'), ...calls('/planner/config')]) expect(Object.keys(body.config).filter(key => key.includes('overflow'))).toEqual([]);
@@ -331,7 +343,7 @@ it('shows calculated runway with the usable capacity without backup blocks', asy
  serve(workspace()); render(<RoadmapPlanner />);
  const runwaySection = await screen.findByRole('region', { name: 'Your runway' });
  expect(within(runwaySection).getByText('2 weeks, 5 days')).toBeVisible();
- expect(within(runwaySection).getAllByText('11 hours 30 minutes')).toHaveLength(2);
+ expect(within(runwaySection).getByText('11 hours 30 minutes')).toBeVisible();
  expect(screen.queryByText(/backup blocks/i)).toBeNull();
  expect(within(runwaySection).getByText(/first week is partial/)).toBeVisible();
 });
@@ -497,12 +509,10 @@ it('closing the helper keeps the unsent answer and the planner, and Escape close
  expect(screen.queryByRole('region', { name: 'Chat with Pip' })).not.toBeInTheDocument();
 });
 
-it('opens Pip from the launcher as a messaging thread with Pip’s turns on the left and yours on the right', async () => {
+it('opens Pip as a messaging thread with Pip’s turns on the left and yours on the right', async () => {
  const state = workspace({ messages: [{ id: 'u1', role: 'user', content: 'Six hours a week.', created_at: '2030-01-01' }, { id: 'a1', role: 'assistant', content: 'Saturdays work well.', created_at: '2030-01-01' }], operation: { id: 'm', status: 'running', stage: 'chatting' } });
  serve(state); const view = render(<RoadmapPlanner />);
- const launcher = await screen.findByRole('button', { name: 'Chat with Pip' });
- expect(launcher).toHaveAttribute('aria-expanded', 'false');
- fireEvent.click(launcher);
+ await openHelper();
  const chat = await screen.findByRole('region', { name: 'Chat with Pip' });
  expect(within(chat).getByRole('heading', { name: 'Pip' })).toBeVisible();
  expect(within(chat).getByText('Planning')).toBeVisible();
@@ -513,7 +523,6 @@ it('opens Pip from the launcher as a messaging thread with Pip’s turns on the 
  const thinking = within(chat).getByRole('status', { name: 'Pip is thinking' });
  expect(thinking.querySelector('.pip-avatar')).not.toBeNull();
  fireEvent.click(within(chat).getByRole('button', { name: 'Close chat with Pip' }));
- await waitFor(() => expect(screen.getByRole('button', { name: 'Chat with Pip' })).toHaveFocus());
 });
 
 it('opens the helper when a saved message failed, so it can be retried', async () => {

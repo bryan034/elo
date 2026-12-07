@@ -27,6 +27,7 @@ def extra_time_blackouts(blocks,use_backup=False):
         for low,high in subtract([EXTRA_TIME],spans):gaps.setdefault((low,high),[]).append(day)
     return [{'frequency':'weekly','start_date':'2029-01-01','weekdays':days,'start_time':to_clock(low),'end_time':to_clock(high)}
         for (low,high),days in sorted(gaps.items())]
+DAYTIME=[{'day':day,'start_time':'09:00','duration_minutes':480} for day in range(7)]
 def settings(extra_time=False,**changes):
     config={'start_date':'2030-01-09','target_date':'2030-01-27','time_zone':'Asia/Singapore','weekly_minutes':840,'max_carry_minutes':150,'interview_focus_days':0,'plan_day':1,'blocks':BLOCKS,
         'blackouts':[{'frequency':'once','start_date':'2030-01-12'},{'frequency':'once','start_date':'2030-01-14'}],'preferred_session_minutes':60,'break_minutes_per_hour':0,'learning_focus':['portfolio_work'],**changes}

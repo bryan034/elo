@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 import pytest
 from elo_shared.runtime import Problem
-from planner_fixtures import NOW, OWNER, assignment, draft, extra_time_blackouts, settings
+from planner_fixtures import DAYTIME, NOW, OWNER, assignment, draft, extra_time_blackouts, settings
 from test_planner_flow import (Clock, Scripted, Sources, H, accepted, accept_week, client_for,
     generate, long_draft, next_window, parts, plan_week, post, read, request, task, week_draft, RESET_DAY)
 from app.planning.capacity import Capacity
@@ -65,7 +65,7 @@ def test_completed_work_is_subtracted_from_total_milestone_scope_and_never_repea
     assert any('repeats' in e for e in errors)
 
 def test_first_week_can_be_later_than_the_next_two_weeks():
-    config=CONFIG.model_copy(update={'blackouts':[], 'blocks':[],
+    config=CONFIG.model_copy(update={'blackouts':[],
         'reduced_periods':[], 'start_date':date(2030,1,9)})
     config=PlannerConfig.model_validate({**config.model_dump(mode='json'),'blackouts':[{'frequency':'daily','start_date':'2030-01-09','end_date':'2030-01-22'}]})
     assert first_open_week({'active':None,'week_blocks':[]},outline_data(),config,NOW)==date(2030,1,21)
@@ -104,7 +104,7 @@ def capped(weekly_minutes,**changes):
 
 def test_runway_and_week_target_share_breaks_around_saved_commitments_and_rest_days():
     reserved=[{'date':'2030-01-15','start_time':'19:00','duration_minutes':60}]
-    config=capped(120,rest_days_per_week=6)
+    config=capped(120,rest_days_per_week=6,blocks=DAYTIME,blackouts=[])
     capacity=Capacity(config,NOW,reserved)
     row=next(w for w in capacity.weeks() if w['week_start']=='2030-01-14')
     target=week_target(config,NOW,reserved,START,END)
@@ -126,8 +126,6 @@ def test_outline_routines_can_split_and_combined_break_conflicts_are_rejected():
     tight=PlannerConfig.model_validate({**config.model_dump(mode='json'),'blocks':[hour],'blackouts':extra_time_blackouts([hour])})
     value['routine_rules']=[{**rule,'id':str(i),'duration_minutes':30} for i in range(2)]
     assert 'routine_conflict' in {e['code'] for e in validate_outline(Outline.model_validate(value),Capacity(tight,NOW),[],set())}
-    extra=tight.model_copy(update={'blackouts':[]})
-    assert 'routine_conflict' not in {e['code'] for e in validate_outline(Outline.model_validate(value),Capacity(extra,NOW),[],set())}
 
 @pytest.mark.parametrize('field,value', [('title','Changed title'),('completion_outcome','Changed definition'),('milestone_key','m2'),('self_rating',{'difficulty':9}),('notes',{'blocks':[]})])
 def test_preview_basis_detects_edits_to_carried_work(field,value):

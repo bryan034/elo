@@ -115,7 +115,7 @@ def availability(config,now,reserved,start,end,feedback=None):
     """Each date of the window that can take study, with the most it can hold: its free time, within the user's daily hours."""
     capacity=Capacity(config,now,reserved,feedback);days=[];day=start
     while day<end:
-        windows=capacity.eligible(day) or [] if day in capacity.days else []
+        windows=capacity.eligible(day,overflow=False) or [] if day in capacity.days else []
         free=min(capacity.day_budget(day),sum(high-low for low,high,_ in windows))
         if free:days.append({'date':day.isoformat(),'free_minutes':free,'slots':[{'start':to_clock(low),'end':to_clock(high),'kind':kind} for low,high,kind in windows]})
         day+=timedelta(days=1)
