@@ -169,11 +169,7 @@
 .token.calculated:focus-within .token-edit{opacity:1}
 .token.calculated:focus-within .token-shown{visibility:hidden}
 .roadmap-settings .token select{width:auto;cursor:pointer}
-.date-token:focus-within{min-width:8.8em}
-.roadmap-settings .date-token input[type=date]{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;min-height:0;margin:0;padding:0 .3em;line-height:inherit;opacity:0;cursor:pointer}
-.roadmap-settings .date-token input[type=date]::-webkit-calendar-picker-indicator{width:.9em;height:.9em;margin:0 0 0 .2em;padding:0}
-.roadmap-settings .date-token input[type=date]::-webkit-datetime-edit{padding:0}
-.roadmap-settings .date-token:focus-within input[type=date]{opacity:1;background:inherit;border-radius:inherit}
+.roadmap-settings .date-token input[type=date]{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;min-height:0;margin:0;padding:0;opacity:0;cursor:pointer}
 .toggle-token input{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
 .settings-suggestions{margin:6px 0 0}
 .stepper,.segmented,.weekdays{display:inline-flex;align-items:center;vertical-align:middle;max-width:100%;font-size:14px;line-height:1.4}
@@ -185,6 +181,8 @@
 .segmented{flex-wrap:wrap;gap:2px;padding:2px}
 .segmented label{position:relative;padding:3px 11px;border-radius:99px;color:var(--ink);cursor:pointer}
 .segmented label.on{background:var(--mint);font-weight:600}
+.segmented label.off,.segmented label.off input[type=radio]{cursor:default}
+.segmented label.off{color:var(--slate);opacity:.45}
 .segmented input[type=radio]{position:absolute;inset:0;margin:0;opacity:0;cursor:pointer}
 .segmented label:focus-within,.stepper :focus-visible,.weekday:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
 .roadmap-settings .segmented input.segmented-custom{width:4.4em;min-height:0;margin:0 4px;padding:1px 6px;border-radius:99px;font-size:14px}
