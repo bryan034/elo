@@ -11,7 +11,7 @@ from app.inputs import goal_skill_requirements
 from app.main import create_app
 from app.practice import practised_result
 from app.schemas import PlanBatch, SkillBatch, SkillRelevanceBatch
-from app.skills import link_profile, validate_links, validate_skill_batch
+from app.skills import current_goal_scores, link_profile, readable_outcome, validate_links, validate_skill_batch
 from tests.test_assessment import H, Interpreter, Sources, finish, workspace_version
 from tests.test_roadmap_assessment import draft, evaluation, outcome, request, settle, step
 
@@ -94,6 +94,38 @@ def test_a_goal_skill_without_sub_skills_keeps_its_level_and_gets_its_importance
     result = link_profile([job_outcome(priority='preferred')], {'skills': [profile_skill('Python', 5)]}, requirements(plain))[0]
     assert result['sub_skills'] == [] and result['importance_points'] == 2 and result['demonstrated_score'] == 5
     assert link_profile([job_outcome(priority=None)], {'skills': []}, requirements(plain))[0]['importance_points'] == 1
+
+
+@pytest.mark.parametrize('priority,points', [('required', 1), ('preferred', 3), (None, 2)])
+def test_the_goal_requirement_points_win_over_the_priority_and_the_saved_outcome(priority, points):
+    goal = requirements({**PYTHON, 'priority': priority, 'importance_points': points})
+    assert link_profile([job_outcome(priority=priority, importance_points=None)], {'skills': []}, goal)[0]['importance_points'] == points
+
+
+@pytest.mark.parametrize('invalid', [None, 0, 4, 2.0, '2', True])
+def test_missing_or_invalid_requirement_points_fall_back_to_the_priority(invalid):
+    for goal in (requirements({**PYTHON, 'priority': 'preferred', 'importance_points': invalid}), requirements({**PYTHON, 'priority': 'preferred'})):
+        assert link_profile([job_outcome(priority='preferred', importance_points=1)], {'skills': []}, goal)[0]['importance_points'] == 2
+
+
+@pytest.mark.parametrize('saved,points', [(1, 1), (2, 2), (None, 3), (0, 3), (4, 3), ('1', 3)])
+def test_saved_outcomes_keep_their_valid_points_on_every_read(saved, points):
+    result = {'job_skill_gaps': [job_outcome(importance_points=saved)]}
+    assert readable_outcome(result['job_skill_gaps'][0])['importance_points'] == points
+    for historical in (True, False):
+        assert practised_result(result, {}, historical=historical)['job_skill_gaps'][0]['importance_points'] == points
+
+
+def test_an_evaluation_saves_the_career_points_and_reads_them_back():
+    sources = sub_skill_sources()
+    sources.goal['skills'][0]['importance_points'] = 1
+    store = MemoryStore()
+    with TestClient(create_app(store, sources, SubSkillModel())) as client:
+        python = evaluate(client)['result']['job_skill_gaps'][0]
+        assert python['priority'] == 'required' and python['importance_points'] == 1
+        saved = store.load(sources.owner)['result']
+        assert saved['job_skill_gaps'][0]['importance_points'] == 1
+        assert current_goal_scores(saved)['job_skill_gaps'][0]['importance_points'] == 1
 
 
 def goal_context():

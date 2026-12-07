@@ -407,6 +407,11 @@ def _rolled_explanation(subs, level, need):
             f"Unrated sub-skills count as 0. This role targets {need:g}/10.")
 
 
+def _importance_points(source, priority):
+    points = source.get('importance_points')
+    return points if type(points) is int and 1 <= points <= 3 else priority_points(priority)
+
+
 def link_profile(outcomes, profile, requirements=()):
     """Recalculate goal levels from rated profile skills while retaining the direct estimate as a fallback.
 
@@ -425,7 +430,7 @@ def link_profile(outcomes, profile, requirements=()):
         linked = [skill for skill in skills if outcome['ref'] in skill['requirement_refs']
                   or _skill_identity(skill) in identities or any(skill is match for match in sub_matched)]
         outcome['profile_skills'] = [{k: skill[k] for k in ('name', 'canonical_skill_id', 'category', 'competence_score', 'required_score')} for skill in linked]
-        outcome.update(importance_points=priority_points(outcome.get('priority')), sub_skills=subs)
+        outcome.update(importance_points=_importance_points(by_ref.get(outcome['ref'], outcome), outcome.get('priority')), sub_skills=subs)
         direct = outcome.pop('direct_skill_score', None)
         if direct is not None:
             outcome.update(direct)
@@ -457,7 +462,7 @@ def link_profile(outcomes, profile, requirements=()):
 def readable_outcome(outcome):
     """A saved job skill outcome with the fields added since it was saved; sub-skills not in the outcome shape read as none."""
     subs = outcome.get('sub_skills') or []
-    return {**outcome, 'importance_points': priority_points(outcome.get('priority')),
+    return {**outcome, 'importance_points': _importance_points(outcome, outcome.get('priority')),
             'sub_skills': subs if all(isinstance(sub, dict) and 'weight' in sub for sub in subs) else []}
 
 
