@@ -22,9 +22,9 @@ const retiredKey = /^(allow_)?overflow(_start|_end)?$/;
 const withoutRetired = (config: PlannerConfig) => Object.keys(config).some(key => retiredKey.test(key)) ? Object.fromEntries(Object.entries(config).filter(([key]) => !retiredKey.test(key))) as PlannerConfig : config;
 
 const dailyCap = (weeklyMinutes: number | null) => weeklyMinutes ? Math.max(15, Math.floor(weeklyMinutes / 7)) : null;
-const fitSession = (config: PlannerConfig) => {
+const fitSession = (config: PlannerConfig, chosen: number) => {
  const cap = dailyCap(config.weekly_minutes);
- if (cap === null || config.preferred_session_minutes <= cap) return config;
+ if (cap === null || chosen <= cap) return { ...config, preferred_session_minutes: chosen };
  return { ...config, preferred_session_minutes: SESSION_LENGTH_PRESETS.filter(preset => preset <= cap).at(-1) ?? cap };
 };
 
@@ -33,6 +33,7 @@ export function useSettingsDraft(workspace: Workspace | null, token: string) {
  const [draft, setDraft] = useState<PlannerConfig | null>(null);
  const [preview, setPreview] = useState<{ source: PlannerConfig; runway: Runway } | null>(null);
  const [previewError, setPreviewError] = useState('');
+ const chosenSession = useRef<number | null>(null);
  const saved = useMemo(() => planner?.config ? withoutRetired(planner.config) : null, [planner?.config]);
  const config = draft || saved;
  useEffect(() => {
@@ -50,8 +51,12 @@ export function useSettingsDraft(workspace: Workspace | null, token: string) {
   config, draft, dirty: !!draft, previewError,
   runway: draft ? current || preview?.runway || planner?.runway || null : planner?.runway || null,
   calculating: !!draft && !current && !previewError,
-  update: (patch: Partial<PlannerConfig>) => { if (config) setDraft(fitSession({ ...config, ...patch })); },
-  clear: () => setDraft(null),
+  update: (patch: Partial<PlannerConfig>) => {
+   if (!config) return;
+   if (patch.preferred_session_minutes !== undefined || chosenSession.current === null) chosenSession.current = patch.preferred_session_minutes ?? config.preferred_session_minutes;
+   setDraft(fitSession({ ...config, ...patch }, chosenSession.current));
+  },
+  clear: () => { chosenSession.current = null; setDraft(null); },
   clearIf: (saved: PlannerConfig) => setDraft(current => current === saved ? null : current),
  };
 }

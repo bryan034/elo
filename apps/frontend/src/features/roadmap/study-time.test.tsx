@@ -185,6 +185,16 @@ it('disables sessions longer than the daily hours and snaps the session down whe
  await waitFor(() => expect(lastRunwayConfig().preferred_session_minutes).toBe(21));
 });
 
+it('restores the chosen session once typed hours make room again', async () => {
+ served(workspace({ planner: planner({ config: config({ weekly_minutes: 120 * 7, preferred_session_minutes: 90 }) }) }));
+ render(<RoadmapPlanner />);
+ const daily = await screen.findByRole('textbox', { name: 'Daily study hours' });
+ fireEvent.change(daily, { target: { value: '1' } });
+ await waitFor(() => expect(lastRunwayConfig().preferred_session_minutes).toBe(60));
+ fireEvent.change(daily, { target: { value: '12' } });
+ await waitFor(() => expect(lastRunwayConfig().preferred_session_minutes).toBe(90));
+});
+
 it.each([[1260, 'up to 3 hours a day'], [630, 'up to 1h 30m a day'], [315, 'up to 45m a day']])('states the daily limit for %i weekly minutes in the study blocks hint', async (weekly_minutes, limit) => {
  served(workspace({ planner: planner({ config: config({ weekly_minutes }) }) }));
  render(<RoadmapPlanner />);
