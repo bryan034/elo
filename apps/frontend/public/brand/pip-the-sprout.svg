@@ -21,6 +21,8 @@
     #cheer:target ~ g [data-pip-part^="leaf-"] { animation: pip-sway .9s ease-in-out infinite; }
     #cheer:target ~ g [data-pip-part="arm"] { animation: pip-cheer-arm .9s ease-in-out infinite; }
     #cheer:target ~ g [data-pip-part="hand"] { animation: pip-cheer-wave .45s ease-in-out infinite alternate; }
+    #thumbs-up:target ~ g [data-pip-part="arm"] { display: none; }
+    #thumbs-up:target ~ g [data-pip-part="thumbs-up"] { display: inline; }
     @keyframes pip-breathe { 50% { transform: translateY(-3px) scale(1.014, .986); } }
     @keyframes pip-blink { 46%, 52% { transform: scaleY(1); } 48%, 50% { transform: scaleY(.09); } }
     @keyframes pip-sway { 50% { transform: rotate(2.5deg); } }
@@ -187,6 +189,7 @@
   <g id="cheer"/>
   <g id="working"/>
   <g id="working-still"/>
+  <g id="thumbs-up"/>
   <g transform="translate(17 20) scale(.93) translate(-53 -87)">
     <g data-pip-part="shadow" fill="url(#elo-pip-ground)">
       <ellipse cx="304" cy="551" rx="113" ry="23"/>
@@ -204,6 +207,19 @@
           <path d="M-28-8C-23-14-19-2-14-8S-6-14-1-8S8-3 14-8" pathLength="1" stroke-dasharray="1 1.2"/>
           <path d="M-28 6C-24 0-20 12-15 6S-7 0-2 6" pathLength="1" stroke-dasharray="1 1.2"/>
         </g>
+      </g>
+    </g>
+    <g data-pip-part="thumbs-up" display="none">
+      <path d="M390 404C427 390 453 363 463 331" fill="none" stroke="url(#elo-pip-arm)" stroke-width="25" stroke-linecap="round"/>
+      <path d="M408 389C429 378 445 361 454 343" fill="none" stroke="#ebffba" stroke-opacity=".52" stroke-width="3.5" stroke-linecap="round"/>
+      <g data-pip-part="thumbs-up-hand">
+        <path d="M450 341C435 334 426 320 428 303C429 289 438 278 439 263L438 239C437 226 445 218 456 218C470 217 477 227 478 241C479 248 479 258 478 264Q477 269 482 268C492 266 503 268 510 275C515 280 518 287 515 292C520 297 520 305 516 311C519 317 516 325 511 329C511 336 506 342 499 346C486 352 463 351 450 341Z" fill="url(#elo-pip-hand)"/>
+        <ellipse cx="452" cy="243" rx="11" ry="19" transform="rotate(5 452 243)" fill="url(#elo-pip-gloss)" opacity=".8"/>
+        <ellipse cx="455" cy="300" rx="18" ry="22" transform="rotate(22 455 300)" fill="url(#elo-pip-gloss)" opacity=".56"/>
+        <ellipse cx="493" cy="279" rx="15" ry="6" transform="rotate(9 493 279)" fill="url(#elo-pip-gloss)" opacity=".72"/>
+        <ellipse cx="503" cy="299" rx="11" ry="4" fill="url(#elo-pip-gloss)" opacity=".36"/>
+        <ellipse cx="502" cy="319" rx="10" ry="4" fill="url(#elo-pip-gloss)" opacity=".26"/>
+        <path d="M514 292Q507 288 499 289M515 311Q509 307 501 308M510 329Q505 326 498 327" fill="none" stroke="#287c57" stroke-opacity=".62" stroke-width="3.5" stroke-linecap="round"/>
       </g>
     </g>
     <g transform="translate(388 388)">

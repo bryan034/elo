@@ -48,20 +48,6 @@ export function SkillsProcessing({token, title, cv, busy, cancel, review}: {toke
  </div>;
 }
 
-export function ReviewComplete({cv}: {cv: CvDetail | null}) {
- if (!cv) return null;
- const summary = cv.review_summary;
- const answered = summary?.answered_questions ?? 0, experiences = summary?.experiences ?? 0;
- const changes = summary ? [[summary.skills_added, 'added'], [summary.skills_corrected, 'corrected'], [summary.skills_removed, 'removed']]
-  .filter(([count]) => Number(count) > 0).map(([count, verb]) => verb === 'added' ? `added ${count} ${count === 1 ? 'skill' : 'skills'}` : `${verb} ${count}`) : [];
- const joined = changes.length > 1 ? `${changes.slice(0, -1).join(', ')} and ${changes[changes.length - 1]}` : changes[0];
- return <section className="ws-status ok" aria-labelledby="skills-complete-title">
-  <span className="ws-okdot" aria-hidden="true">✓</span>
-  <p><b><span id="skills-complete-title">Your CV review is complete</span>.</b> {answered ? `You answered ${answered} ${answered === 1 ? 'question' : 'questions'} across ${experiences} ${experiences === 1 ? 'experience' : 'experiences'}.${joined ? ` From your answers, Pip ${joined}.` : ' Your skills reflect your answers.'}` : 'Your skills reflect the review you completed with Pip.'}</p>
-  <Link className="go" href="/roadmap">Generate roadmap</Link><Link className="lnk" href="/jobs">Search jobs</Link>
- </section>;
-}
-
 export function useReviewTopics(token: string | undefined, cvId: string | null, version: string) {
  const [state, setState] = useState<{key: string; topics: InterviewTopic[] | null; status: InterviewStatus | null; failed: boolean} | null>(null);
  const key = `${cvId}:${version}`;
