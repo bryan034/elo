@@ -43,7 +43,7 @@
           "name": "SQL",
           "category": "language",
           "priority": "required",
-          "importance_points": 3,
+          "importance_points": 2,
           "priority_evidence": null,
           "priority_origin": null,
           "required_proficiency": null,

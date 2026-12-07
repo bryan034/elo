@@ -73,7 +73,7 @@ export type LearningItem={item_id:string;name:string;importance:'high'|'medium'|
 export type TargetExample={text:string;source_url?:string|null};
 export type ExpectationExample={name:string;source_url?:string|null};
 export type SkillExpectation={depth:string;examples:ExpectationExample[];research_id:string;written_at:string};
-export type CompetenceTarget={level:number;basis:'job_description'|'research'|'inferred';explanation:string;employer_demand?:string|null;reported_examples?:TargetExample[];rating_reason?:string|null;source_urls:string[]};
+export type CompetenceTarget={level:number;tier?:'core'|'supporting'|'peripheral'|null;basis:'job_description'|'research'|'inferred';explanation:string;employer_demand?:string|null;reported_examples?:TargetExample[];rating_reason?:string|null;source_urls:string[]};
 export type SubSkillImportance='essential'|'important'|'supporting';
 export type GoalSubSkill={
  item_id:string; name:string; canonical_skill_id:string|null; importance:SubSkillImportance; weight?:number|null;
