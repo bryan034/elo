@@ -18,7 +18,7 @@ from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
-from app.planning.capacity import Capacity, Placer, interview_focus, session_break, shortest_session, to_minute
+from app.planning.capacity import OVERRUN_MINUTES, Capacity, Placer, interview_focus, session_break, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations, week_target
 from app.planning.practice import gain_errors, save_completed_legacy_gains, known_skills, saved_gains, split_gains
@@ -307,8 +307,16 @@ def saved_ends(plan,config):
     return {task['id']:max(slot_end(slot,config) for slot in task['schedule']) for task in tasks
         if not task.get('removed') and task.get('schedule') and all(slot.get('start_time') for slot in task['schedule'])}
 
+def over_hours(placer,place):
+    """Place within the user's hours, or else up to OVERRUN_MINUTES past them."""
+    schedule=place()
+    if schedule:return schedule
+    placer.overrun=OVERRUN_MINUTES
+    try:return place()
+    finally:placer.overrun=0
+
 def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None):
-    """Place carried work, then new tasks, spread across the week's study days. What cannot fit is deferred or listed, never dropped or squeezed in.
+    """Place carried work, then new tasks, spread across the week's study days. Work goes past the user's hours, by at most OVERRUN_MINUTES, only when it fits no other way; what still cannot fit is deferred or listed, never dropped.
 
     When the interview focus starts or ends inside the week, interview preparation and practice take its dates first and other work the dates outside it.
     """
@@ -325,7 +333,7 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None
         minutes=entry['minutes'] if entry['action']=='split' else entry['estimated_minutes']
         if carried+minutes>limit:
             entry.update(action='defer',adjusted=True,reason=f'Kept in your backlog: carrying it would put more than {limit} minutes of unfinished work into one week.');continue
-        schedule=placer.place_spread(minutes)
+        schedule=over_hours(placer,lambda:placer.place_spread(minutes))
         if not schedule:
             entry.update(action='defer',adjusted=True,reason='Kept in your backlog: no free study time this week can hold it.');continue
         entry['schedule']=schedule;carried+=minutes
@@ -334,7 +342,7 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None
         blocked=any(not results.get(ident) for ident in task['prerequisites'] if ident in {t['id'] for t in tasks})
         after=max((ends[ident] for ident in task['prerequisites'] if ident in ends),default=None)
         prefer=(inside if focused(task) else outside) if mixed and task['id'] not in needed else None
-        schedule=None if blocked else placer.place_whole(task['estimated_minutes'],after,compact=task['id'] in needed or bool(task['prerequisites']),prefer=prefer)
+        schedule=None if blocked else over_hours(placer,lambda:placer.place_whole(task['estimated_minutes'],after,compact=task['id'] in needed or bool(task['prerequisites']),prefer=prefer))
         results[task['id']]=schedule
         if schedule:ends[task['id']]=slot_end(schedule[-1],config)
     placed=[{**task,'schedule':results[task['id']]} for task in tasks if results[task['id']]]
@@ -393,7 +401,7 @@ def check_week(draft,outline,config,existing,routines,pending,target,scope,*,fee
         if entry.action=='split' and not (entry.minutes and shortest_session(config)<=entry.minutes<task['estimated_minutes']):
             errors.append(f"Carryover '{entry.task_id}' is split, so minutes must be less than its {task['estimated_minutes']} minutes and at least {shortest_session(config)}.")
     room,wanted=new_task_room(draft,pending,config,target,routines,scope,feedback)
-    if new_minutes>room:errors.append(f'New tasks total {new_minutes} minutes but this week has room for {room} after routines and carried work.')
+    if new_minutes>room+OVERRUN_MINUTES:errors.append(f'New tasks total {new_minutes} minutes but this week has room for {room} after routines and carried work, and at most {OVERRUN_MINUTES} minutes more.')
     slack=max(shortest_session(config),target['target_minutes']//10)
     if not errors and new_minutes<wanted-slack:
         errors.append(f'This week is {wanted-new_minutes} minutes under the user\'s weekly hours. Add specific tasks that advance the goal until new work totals close to {room} minutes.')
@@ -585,7 +593,7 @@ def accept_week(state,source,identifier,now):
     if candidate.get('unplaced'):raise Problem('Some tasks no longer fit this week. Change a carry-over choice or generate a fresh preview.',409,'week_unplaced')
     start,end=planned_dates(candidate,config,now)
     saved_rules=Placer(config,now,reservations(base),start,end)
-    week_rules=Placer(config,now,reservations(base),start,end,candidate.get('feedback'))
+    week_rules=Placer(config,now,reservations(base),start,end,candidate.get('feedback'),overrun=OVERRUN_MINUTES)
     routine_ids=set(candidate.get('routine_task_ids',[]))
     proposed=[(task['id'] not in routine_ids,slot) for task in candidate['tasks'] for slot in task['schedule']]+[(True,slot) for entry in candidate['carryover'] if entry['action'] in ('carry','split') for slot in entry['schedule']]
     for adjustable,slot in sorted(proposed,key=lambda item:(item[0],item[1]['date'],item[1]['start_time'])):

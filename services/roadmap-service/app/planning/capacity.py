@@ -13,6 +13,7 @@ from app.schemas.roadmap import Duration
 
 MAX_RUNWAY_DAYS=366
 STEP=5
+OVERRUN_MINUTES=15
 EXTRA_TIME=(9*60,23*60)
 
 def to_minute(text):
@@ -310,10 +311,11 @@ class Placer:
     configured break after each one, and keeps every session inside a free study block. No
     date takes more than the daily hours, which are a limit: block time beyond them stays
     free. Blocks are filled in date order; after `spread`, each block day takes about an even
-    share of the work.
+    share of the work. `overrun` lets a generated week go that many minutes past each day's and
+    each week's hours.
     """
-    def __init__(self,config,now,reserved,start,end,feedback=None):
-        self.config=config;self.start=start;self.end=end
+    def __init__(self,config,now,reserved,start,end,feedback=None,overrun=0):
+        self.config=config;self.start=start;self.end=end;self.overrun=overrun
         self.capacity=Capacity(config,now,reserved,feedback)
         self.busy={};self.day_used={};self.week_used={};self.share=None;self.after=None;self.only_days=None
         for slot in reserved:
@@ -335,8 +337,8 @@ class Placer:
         return all(begin>=high+session_break(high-low,self.config) or end<=low for low,high in self.busy.get(day,[]))
     def allowed(self,day,minutes):
         week=self.capacity.week(day)
-        if self.week_used.get(week,0)+minutes>self.capacity.week_left(week):return False
-        if self.day_used.get(day,0)+minutes>self.capacity.day_limit(day):return False
+        if self.week_used.get(week,0)+minutes>self.capacity.week_left(week)+self.overrun:return False
+        if self.day_used.get(day,0)+minutes>self.capacity.day_limit(day)+self.overrun:return False
         if self.share and self.day_used.get(day,0)+minutes>self.share:return False
         if self.config.rest_days_per_week and not self.day_used.get(day):
             used=sum(1 for offset in range(7) if self.day_used.get(week+timedelta(days=offset)))

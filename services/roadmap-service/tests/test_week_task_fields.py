@@ -130,8 +130,12 @@ def test_a_repeat_is_allowed_only_when_progress_shows_the_earlier_task_was_not_d
         clock.now=RESET_DAY
         done_well=plan_week(client,state,'2030-01-14')
         errors=model.sent('WeekDraft')[-1]['validation_errors']
-        assert done_well['operation']['status']=='failed' and any('was done properly' in error for error in errors),errors
-        state=post(client,'/sessions/save',read(client),session_id=session['id'],changes={'feel':'too_hard'})
+        assert any('was done properly' in error for error in errors),errors
+        candidate=done_well['planner']['week_candidate']
+        assert done_well['operation']['status']=='succeeded' and 'b1' not in {t.get('generated_key') for t in candidate['tasks']}
+        assert any(reason['code']=='partial_plan' for reason in candidate['target']['reasons'])
+        state=post(client,'/weeks/'+candidate['id']+'/discard',done_well)
+        state=post(client,'/sessions/save',state,session_id=session['id'],changes={'feel':'too_hard'})
         repeated=plan_week(client,state,'2030-01-14')
         assert repeated['operation']['status']=='succeeded',repeated['operation']
         preview={t['generated_key']:t for t in repeated['planner']['week_candidate']['tasks']}

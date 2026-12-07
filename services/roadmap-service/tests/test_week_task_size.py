@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from planner_fixtures import NOW, settings
 from test_planner_flow import task, week_draft
 from test_week_task_fields import detailed
-from app.planning.capacity import Capacity, Placer, daily_minutes, to_minute
+from app.planning.capacity import OVERRUN_MINUTES, Capacity, Placer, daily_minutes, to_minute
 from app.planning.placement import slot_limit
 from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, schedule_order_errors, step_errors
 from app.planning.weeks import arrange
@@ -102,10 +102,21 @@ def test_placed_tasks_stay_inside_the_study_windows_with_breaks_and_daily_limits
         assert slot['duration_minutes']<=config.preferred_session_minutes
     perday={}
     for item in placed:perday[item['schedule'][0]['date']]=perday.get(item['schedule'][0]['date'],0)+item['estimated_minutes']
-    assert all(minutes<=daily_minutes(config) for minutes in perday.values())
+    assert all(minutes<=daily_minutes(config)+OVERRUN_MINUTES for minutes in perday.values())
 
 def test_a_whole_task_is_never_split_across_sessions():
     placer=Placer(CONFIG,NOW+timedelta(days=5),[],START,END)
     assert len(placer.place_whole(60))==1
     assert placer.place_whole(CONFIG.preferred_session_minutes+5) is None
     assert placer.place_whole(10) is None
+
+def test_a_day_takes_up_to_fifteen_minutes_past_its_hours_only_when_the_work_needs_it():
+    config=PlannerConfig.model_validate(settings(weekly_minutes=420,break_minutes_per_hour=10))
+    day=date(2030,1,9);place=lambda *minutes:arrange(config,NOW,None,day,day+timedelta(days=1),[],[],[record(f't{n}',m) for n,m in enumerate(minutes)])
+    assert daily_minutes(config)==60
+    placed,unplaced=place(30,30)
+    assert len(placed)==2 and not unplaced
+    placed,unplaced=place(45,30)
+    assert len(placed)==2 and not unplaced and sum(t['estimated_minutes'] for t in placed)==60+OVERRUN_MINUTES
+    placed,unplaced=place(45,35)
+    assert [t['estimated_minutes'] for t in placed]==[45] and [t['estimated_minutes'] for t in unplaced]==[35]

@@ -92,7 +92,13 @@ tasks cover between them. Each task returns the `brief_item_id` it carries out;
 the service copies the item's plan ref and step and the derived gap onto the saved task. Every
 brief item needs a task unless its work is carried over or moved to a later brief in
 `objective_changes`, and an item's tasks come within 25% of its share of the time left for new
-work. Two model attempts are made before the week fails.
+work. New tasks may total up to 15 minutes more than the time left for them; placement keeps
+each day and week within the user's hours when it can and goes up to 15 minutes past them only
+for work that does not otherwise fit. Two model attempts are made. When the second still fails a
+check, the service keeps the usable part of that draft (dropping tasks that redo saved work,
+duplicate a key or title, lose a prerequisite or do not fit, and its later-week changes), places
+it, and adds a `partial_plan` reason to the preview's `target`; the week fails only when nothing
+can be placed.
 
 The week agent sees each referenced step's sub-skill and its evaluated baseline and target.
 Study tasks for that step must include the sub-skill in `skill_gains`. The saved gain carries
