@@ -20,7 +20,9 @@ Jira references: G01/SCRUM-34, R01/SCRUM-41, R02–R09/SCRUM-42–49, E01–E07/
 ## Configure and create
 
 The fixed planner and optional settings chat collect the confirmed schedule. Chat
-patches are validated and an invalid patch leaves settings unchanged. Each chat
+patches are validated and an invalid patch leaves settings unchanged. Rest days
+and rest hours mentioned in chat are saved as blackouts; a number of rest days a
+week with no day named sets `rest_days_per_week`. Each chat
 message runs a LangGraph turn (`app/planning/chat.py`): the model answers and
 proposes settings, the patch is applied, then the graph checks the empty fields
 the form reported against the saved settings and appends one question about the

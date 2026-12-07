@@ -126,6 +126,7 @@ class SettingsPatch(Contract):
     preferred_session_minutes:int|None=None
     break_minutes_per_hour:int|None=None
     plan_day:int|None=None
+    rest_days_per_week:int|None=None
     learning_focus:list[str]|None=None
     learning_topics:list[str]|None=None
     learning_notes:str|None=None
