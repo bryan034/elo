@@ -1,5 +1,5 @@
 import pytest
-from elo_shared.skill_tree import (gap_priority, priority_points, rolled_level, rolled_target, sub_skill_target, weights)
+from elo_shared.skill_tree import (gap_priority, priority_points, rolled_level, rolled_target, sub_skill_target, tier_points, weights)
 
 
 def test_importance_sets_each_sub_skill_share():
@@ -7,7 +7,11 @@ def test_importance_sets_each_sub_skill_share():
     assert weights([]) == []
 
 
-def test_skill_priority_sets_its_share_of_the_group():
+def test_skill_tier_sets_its_share_of_the_group():
+    assert [tier_points(t) for t in ('core', 'supporting', 'peripheral', None)] == [3, 2, 1, 2]
+
+
+def test_skill_priority_sets_its_share_when_the_goal_snapshot_has_no_points():
     assert [priority_points(p) for p in ('required', 'preferred', 'suggested', 'unspecified', None)] == [3, 2, 1, 1, 1]
 
 
