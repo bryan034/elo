@@ -209,7 +209,7 @@ Assessment owns the gaps and their closing plans. The model owns milestone order
 
 `app/planning/validator.py`, `app/planning/briefs.py` and `check_objectives` return every error, and the errors plus the rejected output go back to the model once. A failure leaves the active plan, any earlier candidate and settings unchanged. Checks:
 
-- **Milestones:** unique keys, valid windows inside the runway, known acyclic prerequisites finishing first, and retained if they have completed sessions. For every date range, the remaining effort of milestones wholly inside it must fit usable capacity.
+- **Milestones:** unique keys, valid windows inside the runway, known acyclic prerequisites finishing first, and retained if they have completed sessions. Generation aims for one milestone every two to four weeks. Windows cover at most 28 calendar days, including both dates, with an exception for milestones with completed work. When work fits, a six-week or longer runway requires at least three milestones. Shorter runways require one milestone per full two weeks, with a minimum of one. Large gaps can span multiple milestones with distinct demonstrable outcomes. For every date range, the remaining effort of milestones wholly inside it must fit usable capacity.
 - **Gaps:** only derived gaps may be named, and every gap is in a milestone or `beyond_deadline`, or its requirement is excluded with an exact quote from the current user message.
 - **Briefs:** see Weekly planning. The backend derives `fits_in_runway`: it is false exactly when `beyond_deadline` lists work, and any value in a draft is replaced.
 

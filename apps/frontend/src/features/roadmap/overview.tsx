@@ -10,7 +10,6 @@ type SyllabusRow = PlanOverview['syllabus'][number];
 type Week = PlanOverview['weeks'][number];
 
 const TABLE_ROWS = 5;
-const PRIORITISED_ROWS = 4;
 const BEHIND_ROWS = 3;
 const WEEK_CARDS = 4;
 const IMPORTANCE_PIPS: Record<OverviewImportance, number> = { essential: 3, important: 2, supporting: 1 };
@@ -33,7 +32,6 @@ const clock = (minutes: number) => {
  const total = Math.max(0, Math.round(minutes)); const hours = Math.floor(total / 60); const rest = total % 60;
  return hours ? (rest ? `${hours}h ${rest}m` : `${hours}h`) : `${rest}m`;
 };
-const hoursOf = (minutes: number) => minutes < 60 ? `${Math.round(minutes)}m` : `${Number((minutes / 60).toFixed(1))}h`;
 const weekRange = (first: number, last: number) => first === last ? `week ${first + 1}` : `weeks ${first + 1}–${last + 1}`;
 const tone = (status: ExpectationStatus, kind?: OverviewKind) => status === 'on_track' ? (kind === 'interview_preparation' ? 'prep' : 'core') : status;
 
@@ -73,6 +71,33 @@ function TimeSummary({ overview, openSettings }: { overview: PlanOverview; openS
  </section>;
 }
 
+function Milestones({ overview, today }: { overview: PlanOverview; today: string }) {
+ const { milestones, target_date: target } = overview;
+ const current = milestones.find(item => item.start_date <= today && today <= item.target_date)
+  ?? milestones.find(item => today <= item.target_date);
+ const visible = milestones.filter(item => !item.locked);
+ const lockedCount = milestones.length - visible.length;
+ const count = `${milestones.length} ${milestones.length === 1 ? 'milestone' : 'milestones'}`;
+ return <section className="rv-card" aria-labelledby="ov-milestones-h">
+  <div className="ov-head ov-ms-head"><h2 id="ov-milestones-h">Milestones</h2>{milestones.length > 0 && <span className="ov-small">{count}{target && ` · ready by ${shortDate(target)}`}</span>}</div>
+  {milestones.length === 0 && <p className="rv-empty">Milestones appear once your roadmap is ready.</p>}
+  {visible.length > 0 && <ol className="ov-ms-route" role="list">{visible.map((item, index) => {
+   const here = item === current;
+   return <li key={item.key} aria-current={here ? 'step' : undefined}>
+    <span className="ov-ms-dot" aria-hidden="true">{index + 1}</span>
+    <div className="ov-ms-detail">
+     <p className="ov-small">{shortDate(item.start_date)} – {shortDate(item.target_date)}{here && <span className="ov-ms-here"> · You are here</span>}</p>
+     <div><h3>{item.name}</h3><p className="ov-small">{item.outcome}</p></div>
+    </div>
+   </li>;
+  })}</ol>}
+  {lockedCount > 0 && <div className="ov-ms-locked"><LockedPreview
+   summary={`${lockedCount} more ${lockedCount === 1 ? 'milestone' : 'milestones'}`}
+   label={`${lockedCount === 1 ? `Milestone ${visible.length + 1} is a Premium feature` : `${lockedCount} more milestones are a Premium feature`}. Upgrade to Premium`}
+  /></div>}
+ </section>;
+}
+
 function TaskBreakdown({ overview, today }: { overview: PlanOverview; today: string }) {
  const { weeks, syllabus } = overview;
  const rows = syllabus.filter(row => row.first_week <= row.last_week && row.last_week >= 0 && row.first_week < weeks.length);
@@ -109,19 +134,6 @@ function GanttRow({ row, weeks, nowIndex, interview }: { row: SyllabusRow; weeks
   {weeks.map((week, index) => <i key={week.week_start} className={`ov-g-cell${index === nowIndex ? ' now' : ''}${index === interview ? ' interview' : ''}`} style={{ gridColumn: index + 2 }} aria-hidden="true" />)}
   <span className={`ov-g-bar ${tone(row.status, row.kind)}`} role="img" style={{ gridColumn: `${first + 2} / ${last + 3}` }} aria-label={`${row.name}: ${weekRange(first, last)} (${dates}). ${kind}${statusLabel[row.status]}.`} />
  </li>;
-}
-
-function Prioritised({ expectations }: { expectations: Expectation[] }) {
- const top = [...expectations].sort((a, b) => a.priority - b.priority).slice(0, PRIORITISED_ROWS);
- const peak = Math.max(...top.map(item => item.planned_minutes), 1);
- return <section className="rv-card" aria-labelledby="ov-pri-h">
-  <h2 id="ov-pri-h">Prioritised in this plan</h2>
-  {top.length === 0 ? <p className="rv-empty">No skills are prioritised yet.</p> : <ul className="ov-bars">{top.map(item => <li key={item.gap_id}>
-   <span className="ov-bar-name">{item.name}</span>
-   <span className="ov-track" aria-hidden="true"><i className={tone('on_track', item.kind)} style={{ width: `${Math.max(item.planned_minutes / peak, 0.03) * 100}%` }} /></span>
-   <b>{hoursOf(item.planned_minutes)}</b>
-  </li>)}</ul>}
- </section>;
 }
 
 function Chevron({ open }: { open: boolean }) {
@@ -180,7 +192,7 @@ function SkillsTable({ expectations, target }: { expectations: Expectation[]; ta
    <div className="ov-table-scroll">
     <table className="ov-table">
      <caption className="visually-hidden">Skill levels from 0 to 10, now and projected at your target date</caption>
-     <thead><tr><th scope="col">Skill</th><th scope="col">Importance to goal</th><th scope="col">Now</th><th scope="col">Target</th><th scope="col">Projected</th><th scope="col">Hours left</th><th scope="col">Status</th></tr></thead>
+     <thead><tr><th scope="col">Skill</th><th scope="col">Importance to goal</th><th scope="col">Now</th><th scope="col">Target</th><th scope="col">Projected</th><th scope="col">Status</th></tr></thead>
      <tbody>{shown.map(item => {
       const subs = [...item.sub_skills].sort((a, b) => a.coverage - b.coverage);
       const expanded = open.has(item.gap_id);
@@ -191,7 +203,6 @@ function SkillsTable({ expectations, target }: { expectations: Expectation[]; ta
         <td>{item.baseline === null ? '–' : level(item.baseline)}</td>
         <td>{item.target === null ? '–' : level(item.target)}</td>
         <td><span className="ov-mini" aria-hidden="true"><i className={item.status} style={{ width: percent(item.coverage) }} /></span> {item.projected === null ? percent(item.coverage) : level(item.projected)}</td>
-        <td>{hoursOf(item.needed_minutes)}</td>
         <td><span className={`ov-chip ${item.status}`}>{statusLabel[item.status]}</span></td>
        </tr>
        {expanded && subs.map(sub => <tr key={`${item.gap_id}:${sub.name}`} className="ov-sub-row">
@@ -200,7 +211,6 @@ function SkillsTable({ expectations, target }: { expectations: Expectation[]; ta
         <td>{sub.baseline === null ? '–' : level(sub.baseline)}</td>
         <td>{sub.target === null ? '–' : level(sub.target)}</td>
         <td><span className="ov-mini" aria-hidden="true"><i className={sub.status} style={{ width: percent(sub.coverage) }} /></span> {sub.projected === null ? percent(sub.coverage) : level(sub.projected)}</td>
-        <td>{hoursOf(sub.needed_minutes)}</td>
         <td><span className={`ov-chip ${sub.status}`}>{statusLabel[sub.status]}</span></td>
        </tr>)}
       </Fragment>;
@@ -212,6 +222,13 @@ function SkillsTable({ expectations, target }: { expectations: Expectation[]; ta
  </section>;
 }
 
+function LockedPreview({ label, summary }: { label: string; summary?: string }) {
+ return <button type="button" className="ov-wk locked" aria-label={label} onClick={() => openPremium('plan')}>
+  <span className="ov-wk-blur" aria-hidden="true">{summary && <span>{summary}</span>}<i /><i /><i className="short" /></span>
+  <span className="ov-wk-lock"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>Upgrade to Premium</span>
+ </button>;
+}
+
 function WeekCards({ weeks, today }: { weeks: Week[]; today: string }) {
  const [more, setMore] = useState(false);
  const shown = more ? weeks : weeks.slice(0, WEEK_CARDS);
@@ -219,10 +236,7 @@ function WeekCards({ weeks, today }: { weeks: Week[]; today: string }) {
   <ol className="ov-weeks">{shown.map((week, index) => {
    const number = index + 1;
    if (week.locked) return <li key={week.week_start}>
-    <button type="button" className="ov-wk locked" aria-label={`Week ${number} is a Premium feature. Upgrade to Premium`} onClick={() => openPremium('plan')}>
-     <span className="ov-wk-blur" aria-hidden="true"><i /><i /><i className="short" /></span>
-     <span className="ov-wk-lock"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>Upgrade to Premium</span>
-    </button>
+    <LockedPreview label={`Week ${number} is a Premium feature. Upgrade to Premium`} />
    </li>;
    const now = week.start_date <= today && today <= week.end_date;
    return <li key={week.week_start}>
@@ -242,11 +256,9 @@ export function Overview({ overview, today, openSettings }: { overview: PlanOver
  if (!overview) return <section className="rv-card ov-empty" aria-labelledby="ov-empty-h"><h2 id="ov-empty-h">Overview</h2><p className="rv-empty" style={{ margin: 0 }}>Your overview appears once your roadmap and its first week are ready.</p></section>;
  return <div className="ov">
   <TimeSummary overview={overview} openSettings={openSettings} />
+  <Milestones overview={overview} today={today} />
   <TaskBreakdown overview={overview} today={today} />
-  <div className="ov-pair">
-   <Prioritised expectations={overview.expectations} />
-   <Behind expectations={overview.expectations} target={overview.target_date} />
-  </div>
+  <Behind expectations={overview.expectations} target={overview.target_date} />
   <SkillsTable expectations={overview.expectations} target={overview.target_date} />
   <section className="rv-card" aria-labelledby="ov-weeks-h">
    <div className="ov-head"><h2 id="ov-weeks-h">Week by week</h2><span className="ov-small">What each week covers.{overview.weeks.some(week => week.locked) ? ' Free plan shows the first 2 weeks.' : ''}</span></div>

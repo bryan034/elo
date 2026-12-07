@@ -8621,7 +8621,8 @@
           },
           "name": {
             "type": "string",
-            "title": "Name"
+            "title": "Name",
+            "description": "Blank when the milestone is locked."
           },
           "start_date": {
             "type": "string",
@@ -8633,14 +8634,16 @@
           },
           "outcome": {
             "type": "string",
-            "title": "Outcome"
+            "title": "Outcome",
+            "description": "Blank when the milestone is locked."
           },
           "gap_names": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Gap Names"
+            "title": "Gap Names",
+            "description": "Blank when the milestone is locked."
           },
           "estimated_minutes": {
             "type": "integer",
@@ -8655,6 +8658,12 @@
               "overdue"
             ],
             "title": "Status"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked",
+            "description": "True for milestones after the first on the free plan.",
+            "default": false
           },
           "tasks_total": {
             "type": "integer",

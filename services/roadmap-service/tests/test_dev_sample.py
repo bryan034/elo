@@ -30,6 +30,8 @@ def test_sample_route_starts_a_generation_that_activates_a_roadmap_with_a_planne
         assert planner['first_week']['status'] == 'planned' and state['operation']['id'] != operation['id']
         assert planner['active']
         assert planner['outline_active']['status'] == 'accepted'
+        assert len(planner['outline_active']['milestones']) >= 3
+        assert not planner['outline_active'].get('partial_review')
         assert planner['active_sessions'] and planner['week_blocks'][0]['status'] == 'accepted'
         assert {task['category'] for task in planner['active']['editable_tasks']} == {'practice'}
         gaps = {gap['requirement_ref']: gap for gap in planner['outline_active']['gaps']}

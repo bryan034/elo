@@ -767,13 +767,14 @@ class FirstWeek(Contract):
 
 class OverviewMilestone(Contract):
     key:str
-    name:str
+    name:str=Field(description='Blank when the milestone is locked.')
     start_date:str
     target_date:str
-    outcome:str
-    gap_names:list[str]
+    outcome:str=Field(description='Blank when the milestone is locked.')
+    gap_names:list[str]=Field(description='Blank when the milestone is locked.')
     estimated_minutes:int
     status:Literal['completed','in_progress','upcoming','overdue']
+    locked:bool=Field(default=False,description='True for milestones after the first on the free plan.')
     tasks_total:int
     tasks_completed:int
 class OverviewSubSkill(Contract):

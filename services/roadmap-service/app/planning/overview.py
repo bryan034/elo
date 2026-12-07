@@ -150,8 +150,11 @@ def milestones_for(source,tasks,today):
         status,total,completed=milestone_status(milestone,tasks,today)
         rows.append({'key':milestone['key'],'name':milestone['title'],'start_date':str(milestone['projected_start']),'target_date':str(milestone['projected_end']),
             'outcome':milestone['demonstrable_outcome'],'gap_names':[names[i] for i in milestone.get('gap_ids') or [] if i in names],
-            'estimated_minutes':milestone['estimated_minutes'],'status':status,'tasks_total':total,'tasks_completed':completed})
+            'estimated_minutes':milestone['estimated_minutes'],'status':status,'locked':False,'tasks_total':total,'tasks_completed':completed})
     return rows
+
+def lock_milestones(rows):
+    return [{**row,'locked':True,'name':'','outcome':'','gap_names':[]} if index else row for index,row in enumerate(rows)]
 
 def covers_for(plans,items):
     """The distinct names a week's brief items work on, in item order: the step's sub-skill, else its closing plan's name."""
@@ -221,8 +224,10 @@ def overview_view(plan,outline,config,runway,weeks,*,free=False):
     resolved=runway.get('resolved') or {};target=resolved.get('target_date');today=resolved.get('today') or ''
     names={g['id']:g['name'] for g in source.get('gaps') or []}
     deadline=source.get('deadline_outcome') or {}
+    milestone_rows=milestones_for(source,tasks,today)
     week_rows=weeks_for(source,weeks,outline)
     return {'target_date':target,'interview_date':resolved.get('interview_date'),'readiness':readiness_for(rows),'summary':summary_for(rows,time,target,deadline),'achievable_by_target':list(deadline.get('achievable_by_target') or []),
         'beyond_deadline':[{'title':e['title'],'reason':e['reason'],'gap_names':[names[i] for i in e.get('gap_ids') or [] if i in names],'estimated_minutes':e['estimated_minutes']}
             for e in source.get('beyond_deadline') or []],
-        'milestones':milestones_for(source,tasks,today),'expectations':rows,'time':time,'weeks':lock_weeks(week_rows) if free else week_rows,'syllabus':syllabus_for(source,weeks,rows)}
+        'milestones':lock_milestones(milestone_rows) if free else milestone_rows,'expectations':rows,'time':time,
+        'weeks':lock_weeks(week_rows) if free else week_rows,'syllabus':syllabus_for(source,weeks,rows)}
