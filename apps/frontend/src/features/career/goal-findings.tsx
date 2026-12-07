@@ -14,7 +14,7 @@ const SENTIMENT_FIELDS=['candidate_experience','difficulty'];
 const HIDDEN_FIELDS=['work_life_balance'];
 
 type Row={finding:IntelligenceFinding;tag?:string};
-type Pay={label:string;finding:IntelligenceFinding;estimate:boolean};
+type Pay={label:string;finding?:IntelligenceFinding;estimate:boolean};
 type Section={id:string;title:string;count:string;body:ReactNode;action?:{label:string;href:string};wide?:boolean};
 
 const plain=(value:string)=>value.replace(/\*\*/g,'');
@@ -43,7 +43,7 @@ function payFigures(goal:SavedGoal,research:OpportunityView):Pay[]{
  const compensation=bestOf(findingsOf(research,'internship_insights',['compensation']));
  const fullTime=internship?bestOf(findingsOf(research,'career_progression',['conversion_salary'])):compensation;
  const figures:[string,IntelligenceFinding|undefined][]=internship?[['Intern pay',compensation],['Full-time pay',fullTime]]:[['Pay',fullTime]];
- return figures.flatMap(([label,finding])=>finding?[{label,finding,estimate:!certain(finding)}]:[]);
+ return figures.some(([,finding])=>finding)?figures.map(([label,finding])=>({label,finding,estimate:!!finding&&!certain(finding)})):[];
 }
 
 export function stagesOf(findings:IntelligenceFinding[]){
@@ -81,10 +81,9 @@ function Skills({skills}:{skills:ReviewSkill[]}){
 }
 
 function PayRows({pay,sources}:{pay:Pay[];sources:ResearchSource[]}){
- return <ul className="findings-rows">{pay.map(({label,finding,estimate})=><li key={finding.finding_id}>
+ return <ul className="findings-rows">{pay.map(({label,finding,estimate})=><li key={label}>
   <span className="findings-label">{estimate?`${label} (estimate)`:label}</span>
-  <p><FindingText value={finding.value}/></p>
-  <Meta finding={finding} sources={sources}/>
+  {finding?<><p><FindingText value={finding.value}/></p><Meta finding={finding} sources={sources}/></>:<p>No {label.toLowerCase()} found.</p>}
  </li>)}</ul>;
 }
 
@@ -128,7 +127,7 @@ export function findingSections(goal:SavedGoal,research:OpportunityView):Section
   culture.length>0&&{id:'culture',title:'Company culture',count:plural(points(culture).length,'point'),body:rows(culture),action:{label:'About the role',href:ROLE_PAGE}},
   progression.length>0&&{id:'progression',title:'Career progression',count:plural(points(progression).length,'point'),body:rows(progression),action:{label:'About the role',href:ROLE_PAGE}},
   conversion.length>0&&{id:'conversion',title:'Intake & conversion',count:plural(conversionRows(conversion).length,'point'),body:<Rows rows={conversionRows(conversion)} sources={sources}/>,action:{label:'About the role',href:ROLE_PAGE}},
-  pay.length>0&&{id:'pay',title:'Pay',count:plural(pay.length,'figure'),body:<PayRows pay={pay} sources={sources}/>,action:{label:'About the role',href:ROLE_PAGE}},
+  pay.length>0&&{id:'pay',title:'Pay',count:plural(pay.filter(({finding})=>finding).length,'figure'),body:<PayRows pay={pay} sources={sources}/>,action:{label:'About the role',href:ROLE_PAGE}},
   sentiment.length>0&&{id:'sentiment',title:'General sentiment',count:plural(points(sentiment).length,'point'),body:rows(sentiment),action:{label:'Interview preparation',href:INTERVIEW_PAGE}},
  ];
  return sections.filter((section):section is Section=>!!section);

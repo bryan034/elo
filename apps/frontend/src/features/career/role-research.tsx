@@ -10,8 +10,8 @@ type Categories=OpportunityView['categories'];
 export const roleCategories=['internship_insights','career_progression','conversion_outcomes','company_intelligence'] as const;
 type Category=typeof roleCategories[number];
 export type GoalBasics={requirements:string[];duties:string[]};
-type Topic={category:Category;field:string;title:string;internTitle?:string};
-type Chapter={id:string;title:string;goal?:keyof GoalBasics;stats?:boolean;topics:Topic[]};
+type Topic={category:Category;field:string;title:string;internTitle?:string;internOnly?:boolean};
+type Chapter={id:string;title:string;goal?:keyof GoalBasics;stats?:boolean;internColumns?:boolean;topics:Topic[]};
 type Block={kind:'stat';topic:Topic;finding:IntelligenceFinding;figure:string}|{kind:'conflict'|'row';topic:Topic;findings:IntelligenceFinding[]};
 
 const topic=(category:Category,field:string,title:string,internTitle?:string):Topic=>({category,field,title,internTitle});
@@ -29,9 +29,9 @@ const chapters:Chapter[]=[
   topic('company_intelligence','work_life_balance','Company hours'),
   topic('internship_insights','benefits','Benefits'),
  ]},
- {id:'role-pay',title:'What it pays',stats:true,topics:[
+ {id:'role-pay',title:'What it pays',stats:true,internColumns:true,topics:[
   topic('internship_insights','compensation','Pay range','Intern pay'),
-  topic('career_progression','conversion_salary','Next-level pay','Full-time pay'),
+  {...topic('career_progression','conversion_salary','Full-time pay'),internOnly:true},
  ]},
  {id:'role-next',title:'What comes next',stats:true,topics:[
   topic('conversion_outcomes','conversion_rate','Conversion rate'),
@@ -55,6 +55,7 @@ function topicFindings(categories:Categories,item:Topic){
 function chapterBlocks(chapter:Chapter,categories:Categories,internship=false):Block[]{
  const stats:Block[]=[],rest:Block[]=[];
  for(const listed of chapter.topics){
+  if(listed.internOnly&&!internship)continue;
   const item=internship&&listed.internTitle?{...listed,title:listed.internTitle}:listed;
   const findings=topicFindings(categories,item);
   const groups=new Map<string,IntelligenceFinding[]>();
@@ -74,8 +75,8 @@ function chapterBlocks(chapter:Chapter,categories:Categories,internship=false):B
 
 const blockFindings=(block:Block)=>block.kind==='stat'?[block.finding]:block.findings;
 
-export function roleSources(categories:Categories,available:ResearchSource[]):FindingSource[]{
- return findingSources(chapters.flatMap(chapter=>chapterBlocks(chapter,categories).flatMap(blockFindings)),available);
+export function roleSources(categories:Categories,available:ResearchSource[],employmentType?:EmploymentType):FindingSource[]{
+ return findingSources(chapters.flatMap(chapter=>chapterBlocks(chapter,categories,employmentType==='internship').flatMap(blockFindings)),available);
 }
 
 function Finding({finding,numbers,inConflict=false}:{finding:IntelligenceFinding;numbers:Map<string,number>;inConflict?:boolean}){
@@ -122,6 +123,19 @@ function Blocks({blocks,numbers}:{blocks:Block[];numbers:Map<string,number>}){
  </>;
 }
 
+function Columns({topics,blocks,numbers}:{topics:Topic[];blocks:Block[];numbers:Map<string,number>}){
+ return <div className="role-columns">{topics.map(item=>{
+  const title=item.internTitle||item.title;
+  const own=blocks.filter(block=>block.topic.field===item.field);
+  return <div key={item.field} className="role-column">
+   {own.length>0?<Blocks blocks={own} numbers={numbers}/>:<div className="role-missing">
+    <span className="role-stat-label">{title}</span>
+    <p>No {title.toLowerCase()} found.</p>
+   </div>}
+  </div>;
+ })}</div>;
+}
+
 export function RoleResearch({categories,sources,goal,employmentType='unknown'}:{categories:Categories;sources:FindingSource[];goal?:GoalBasics;employmentType?:EmploymentType}){
  const numbers=new Map(sources.map(source=>[source.source_id,source.index]));
  const content=chapters.map(chapter=>({...chapter,blocks:chapterBlocks(chapter,categories,employmentType==='internship'),basics:chapter.goal?goal?.[chapter.goal]||[]:[]}))
@@ -135,7 +149,7 @@ export function RoleResearch({categories,sources,goal,employmentType='unknown'}:
      <div className="role-chapter-body">
       {chapter.goal==='requirements'&&chapter.basics.length>0&&<ul className="role-points role-checks">{chapter.basics.map((item,index)=><li key={`${index}-${item}`}>{item}</li>)}</ul>}
       {chapter.goal==='duties'&&chapter.basics.length>0&&<Duties duties={chapter.basics}/>}
-      <Blocks blocks={chapter.blocks} numbers={numbers}/>
+      {chapter.internColumns&&employmentType==='internship'?<Columns topics={chapter.topics} blocks={chapter.blocks} numbers={numbers}/>:<Blocks blocks={chapter.blocks} numbers={numbers}/>}
      </div>
     </section>)}
    </div>
