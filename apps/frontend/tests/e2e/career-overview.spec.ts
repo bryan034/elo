@@ -1,4 +1,4 @@
-import {careerFixture,jdTasks,test} from './career-fixture';
+import {careerFixture,expectGoalFindings,jdTasks,test} from './career-fixture';
 import {mockEmptyConversation} from '../fixtures/cv-ui';
 import {policy,emptyDeclarations} from '../fixtures/cv';
 import {expect} from '@playwright/test';
@@ -73,7 +73,7 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  await page.getByRole('textbox',{name:'Job description',exact:true}).fill('A Data Engineer builds data pipelines. Python is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();
  await expect(page).toHaveURL(/\/career-goal\/chat\?source=jd$/);
- await expect(page.getByRole('log')).toContainText('Let’s look at Data Engineer');
+ await expectGoalFindings(page.getByRole('log'),'Data Engineer');
  await page.getByRole('button',{name:'← Career Goal',exact:true}).click();
  await expect(page.getByRole('heading',{name:'Data Engineer',exact:true})).toBeVisible();
  expect(extractions).toBe(1);

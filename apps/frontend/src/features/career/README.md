@@ -64,7 +64,13 @@ The JD chat stays mounted after its temporary input is cleared, including when a
 older workspace read is still pending. Research reads continue for pending/running
 categories even in a finished historical snapshot, and reload when the workspace
 phase changes. Completion automatically starts the summary operation and displays
-its reply without a page refresh. The setup card renders the task statuses and details Career returns. The active task stays in progress during a provider cooldown. The checklist disappears once the summary arrives.
+the goal conversation without a page refresh. When the saved research has findings, Pip's
+first message is the findings cards (`goal-findings.tsx`): What you’ll do (up to five duties),
+Skills required, Interview process, then Company culture, Career progression, Intake &
+conversion (role-specific findings first, otherwise labelled company-wide), Pay and General
+sentiment. Only sections with saved data appear; the first three start expanded and cards
+side by side open together. A closing message then points to the Career Goal page. Failed
+research, or research without findings, shows the summary reply instead. The setup card renders the task statuses and details Career returns. The active task stays in progress during a provider cooldown. The checklist disappears once the summary arrives.
 
 Career chats give the conversation at least 70% of the screen height, on any screen size. Short screens scroll the page rather than shrinking it.
 
