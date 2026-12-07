@@ -1,12 +1,12 @@
 """Development-only canned roadmap answers and settings, derived from the planning context so they pass the usual validation."""
 from datetime import date, timedelta
 from elo_shared.skills import normalize
+from app.planning.validator import minimum_milestones
 from app.schemas.roadmap import OutlineDraft
 from app.schemas.weeks import WeekDraft
 
 SAMPLE_BLOCKS = [{'day': 0, 'start_time': '19:30', 'duration_minutes': 90}, {'day': 2, 'start_time': '19:30', 'duration_minutes': 90},
                  {'day': 5, 'start_time': '10:00', 'duration_minutes': 180}]
-MILESTONES = 3
 SHORTEST = 25
 
 
@@ -51,8 +51,8 @@ def _outline(context):
     rows = context['weekly_capacity']
     gaps = context['gaps'][:20]
     plans = {plan['ref']: plan for plan in context['closing_plans']}
-    size = max(1, -(-len(rows) // MILESTONES))
-    groups = [rows[index:index + size] for index in range(0, len(rows), size)]
+    count = max(minimum_milestones((target - start).days), (len(rows) + 3) // 4)
+    groups = [rows[i * len(rows) // count:(i + 1) * len(rows) // count] for i in range(count)]
     milestones, owners, beyond = [], [], set()
     for number, group in enumerate(groups, 1):
         effort = sum(row['usable_minutes'] for row in group)

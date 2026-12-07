@@ -16,6 +16,7 @@ vi.mock('@/lib/api/workspace-summary', async original => ({ ...await original<ty
 
 const sub = (name: string, changes: Partial<PlanOverview['expectations'][number]['sub_skills'][number]> = {}): PlanOverview['expectations'][number]['sub_skills'][number] => ({ name, canonical_skill_id: null, importance: 'important', weight: 0.4, baseline: 1, target: 4, projected: 2, coverage: 0.5, needed_minutes: 120, status: 'at_risk', ...changes });
 const week = (start: string, changes: Partial<PlanOverview['weeks'][number]> = {}): PlanOverview['weeks'][number] => ({ week_start: start, start_date: start, end_date: addDays(start, 6), objective: `Objective ${start}`, expected_outcome: `Outcome ${start}`, topic: `Topic ${start.slice(5)}`, minutes: 120, planned: false, status: 'projected', milestone_key: 'm1', milestone_name: 'Build a Python API', gap_names: ['Python'], covers: [], locked: false, tasks_total: 0, tasks_completed: 0, ...changes });
+const milestone = (key: string, start: string, changes: Partial<PlanOverview['milestones'][number]> = {}): PlanOverview['milestones'][number] => ({ key, name: `Complete ${key}`, start_date: start, target_date: addDays(start, 6), outcome: `Demonstrate ${key}`, gap_names: [], estimated_minutes: 120, status: 'upcoming', tasks_total: 1, tasks_completed: 0, ...changes });
 const expectation = (name: string, changes: Partial<PlanOverview['expectations'][number]> = {}): PlanOverview['expectations'][number] => ({ gap_id: name.toLowerCase(), name, priority: 1, baseline: 2, projected: 4, target: 4, baseline_summary: '', target_summary: '', coverage: 1, closes: true, needed_minutes: 600, beyond_minutes: 0, planned_minutes: 600, status: 'on_track', kind: 'job_skill', importance: null, sub_skills: [], ...changes });
 const overview = (changes: Partial<PlanOverview> = {}): PlanOverview => ({
  target_date: '2030-02-06', summary: '', achievable_by_target: [], beyond_deadline: [], readiness: 0.72, interview_date: null,
@@ -143,13 +144,56 @@ it('shows a calm study time summary without a button when the study time covers 
  expect(screen.queryByRole('region', { name: 'More study time would help' })).toBeNull();
 });
 
+it('lists milestones in order with their outcomes and marks the current step', () => {
+ show$({ milestones: [milestone('a Python API', '2030-01-07'), milestone('a SQL report', '2030-01-14')] });
+ const card = screen.getByRole('region', { name: 'Milestones' });
+ expect(card).toHaveTextContent('2 milestones · ready by 6 Feb');
+ expect(card.previousElementSibling).toHaveTextContent('More study time would help');
+ expect(card.nextElementSibling).toHaveTextContent('Task breakdown');
+ const steps = within(card).getAllByRole('listitem');
+ expect(steps[0]).toHaveTextContent('7 Jan – 13 Jan · You are here');
+ expect(steps[0]).toHaveTextContent('Complete a Python APIDemonstrate a Python API');
+ expect(steps[0]).toHaveAttribute('aria-current', 'step');
+ expect(steps[1]).toHaveTextContent('Complete a SQL reportDemonstrate a SQL report');
+ expect(steps[1]).not.toHaveAttribute('aria-current');
+});
+
+it('marks the next milestone when today falls between milestones', () => {
+ show$({ target_date: null, milestones: [milestone('a Python API', '2030-01-01'), milestone('a SQL report', '2030-01-14')] });
+ const card = screen.getByRole('region', { name: 'Milestones' });
+ expect(card).toHaveTextContent('2 milestones');
+ expect(card).not.toHaveTextContent('ready by');
+ const steps = within(card).getAllByRole('listitem');
+ expect(steps[0]).not.toHaveAttribute('aria-current');
+ expect(steps[1]).toHaveAttribute('aria-current', 'step');
+});
+
+it('groups locked milestones into one upgrade button without rendering their details', () => {
+ show$({ milestones: [
+  milestone('a Python API', '2030-01-07'),
+  milestone('a SQL report', '2030-01-14', { locked: true, name: '', outcome: '' }),
+  milestone('a dashboard', '2030-01-21', { locked: true }),
+ ] });
+ const card = screen.getByRole('region', { name: 'Milestones' });
+ expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(1);
+ expect(card).not.toHaveTextContent('Complete a dashboard');
+ expect(card).not.toHaveTextContent('Demonstrate a dashboard');
+ const button = within(card).getByRole('button', { name: '2 more milestones are a Premium feature. Upgrade to Premium' });
+ expect(button).toHaveTextContent('Upgrade to Premium');
+ fireEvent.click(button);
+ expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
+});
+
 it('draws the task breakdown with a text alternative for every bar and marks this week and the interview', () => {
- const { container } = show$({ interview_date: '2030-01-22' });
+ const longName = 'Design and document production-ready JavaScript APIs';
+ const syllabusRows = overview().syllabus.map(row => row.gap_id === 'javascript' ? { ...row, name: longName } : row);
+ const { container } = show$({ interview_date: '2030-01-22', syllabus: syllabusRows });
  const syllabus = screen.getByRole('region', { name: 'Task breakdown' });
  expect(within(syllabus).getByRole('img', { name: 'Python: weeks 1–2 (7 Jan – 20 Jan). Job skill. On track.' })).toBeVisible();
  expect(within(syllabus).getByRole('img', { name: 'SQL: weeks 2–3 (14 Jan – 27 Jan). Job skill. At risk.' })).toBeVisible();
  expect(within(syllabus).getByRole('img', { name: 'Mock interviews: week 3 (21 Jan – 27 Jan). Interview prep. On track.' })).toBeVisible();
- expect(within(syllabus).getByRole('img', { name: /JavaScript: week 3.*Behind\./ })).toBeVisible();
+ expect(within(syllabus).getByText(longName)).toBeVisible();
+ expect(within(syllabus).getByRole('img', { name: `${longName}: week 3 (21 Jan – 27 Jan). Job skill. Behind.` })).toBeVisible();
  expect(container.querySelector('.ov-g-head .now')).toHaveTextContent('W1');
  expect(container.querySelectorAll('.ov-g-row').length).toBe(4);
  expect(container.querySelector('.ov-g-cell.interview')).not.toBeNull();
@@ -162,14 +206,9 @@ it('omits the interview marker when the date falls outside the weeks', () => {
  expect(screen.queryByText(/Interview 1 May/)).toBeNull();
 });
 
-it('lists the four highest priorities with their planned hours', () => {
- show$();
- const card = screen.getByRole('region', { name: 'Prioritised in this plan' });
- expect(within(card).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Python38h', 'SQL20h', 'Mock interviews10h', 'JavaScript5h']);
-});
-
 it('lists what is likely to fall behind, worst first, and says so when nothing is', () => {
  const first = show$();
+ expect(screen.queryByRole('heading', { name: 'Prioritised in this plan' })).not.toBeInTheDocument();
  const card = screen.getByRole('region', { name: 'Likely to fall behind' });
  expect(within(card).getAllByRole('listitem').map(item => item.textContent)).toEqual(['JavaScript41%Behind', 'SQL63%At risk']);
  expect(within(card).getByText('% of target reached by 6 Feb at current pace')).toBeVisible();
@@ -214,12 +253,13 @@ it('shows the five lowest-coverage skills in a table and the rest behind a toggl
  const extra = ['Go', 'Rust', 'Kotlin'].map((name, index) => expectation(name, { priority: 5 + index, coverage: 0.95 + index / 100 }));
  show$({ expectations: [...overview().expectations, ...extra] });
  const skills = screen.getByRole('region', { name: 'What you can reach by 6 Feb' });
+ expect(within(skills).queryByRole('columnheader', { name: 'Hours left' })).not.toBeInTheDocument();
  const names = () => within(skills).getAllByRole('rowheader').map(cell => cell.textContent);
  expect(names()).toEqual(['JavaScript', 'SQL', 'Mock interviews', 'Go', 'Rust']);
  const sql = within(skills).getByRole('row', { name: /SQL/ });
- expect(within(sql).getAllByRole('cell').map(cell => cell.textContent?.trim())).toEqual(['–', '2', '5', '3.5', '14h', 'At risk']);
+ expect(within(sql).getAllByRole('cell').map(cell => cell.textContent?.trim())).toEqual(['–', '2', '5', '3.5', 'At risk']);
  const prep = within(skills).getByRole('row', { name: /Mock interviews/ });
- expect(within(prep).getAllByRole('cell').map(cell => cell.textContent?.trim())).toEqual(['–', '–', '–', '90%', '2h', 'On track']);
+ expect(within(prep).getAllByRole('cell').map(cell => cell.textContent?.trim())).toEqual(['–', '–', '–', '90%', 'On track']);
  fireEvent.click(within(skills).getByRole('button', { name: 'Show all 7 skills' }));
  expect(names().length).toBe(7);
  fireEvent.click(within(skills).getByRole('button', { name: 'Show fewer skills' }));
@@ -237,6 +277,7 @@ it('shows importance with the sub-skill weight, and a dash when there is none', 
  expect(screen.queryByText('Joins')).toBeNull();
  fireEvent.click(within(skills).getByRole('button', { name: 'SQL, show sub-skills' }));
  expect(cell(/Joins/)).toHaveTextContent('Essential · 45%');
+ expect(within(within(skills).getByRole('row', { name: /Joins/ })).getAllByRole('cell')).toHaveLength(5);
  expect(cell(/Indexes/)).toHaveTextContent('Supporting · 15%');
  fireEvent.click(within(skills).getByRole('button', { name: 'SQL, hide sub-skills' }));
  expect(screen.queryByText('Joins')).toBeNull();
@@ -280,7 +321,7 @@ it('explains each empty part instead of leaving it blank', () => {
  expect(screen.getByText('Skill targets are not available for this roadmap.')).toBeVisible();
  expect(screen.getByText('No task breakdown is available for this roadmap.')).toBeVisible();
  expect(screen.getByText('No weekly outline is available for this roadmap.')).toBeVisible();
- expect(screen.getByText('No skills are prioritised yet.')).toBeVisible();
+ expect(screen.getByText('Milestones appear once your roadmap is ready.')).toBeVisible();
 });
 
 it('waits for the roadmap when there is no overview yet', () => {

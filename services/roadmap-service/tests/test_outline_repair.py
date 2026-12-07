@@ -1,5 +1,6 @@
 """A rejected outline is sent back once for repair; if the repair still fails, elo repairs it itself and still returns a roadmap."""
 import logging
+from planner_fixtures import draft, milestone
 from test_planner_flow import Scripted, client_for, configure, generate, long_draft, objectives
 from app.planning.outlines import OUTLINE_INSTRUCTIONS
 
@@ -57,3 +58,18 @@ def test_checks_the_repair_cannot_fix_are_recorded_and_not_enforced_on_acceptanc
     assert state['operation']['status']=='succeeded',state['operation']
     outline=state['planner']['outline_active']
     assert outline['status']=='accepted' and [e['code'] for e in outline['partial_review']['unresolved']]==['brief_task_uncovered']
+
+def test_milestone_cadence_is_retried_and_unresolved_issues_are_saved_on_acceptance():
+    target='2030-02-20'
+    def write(context):
+        minutes=sum(row['usable_minutes'] for row in context['weekly_capacity'])
+        return draft(milestones=[milestone(estimated_minutes=minutes,projected_end=target)])
+    model=Scripted([write,write])
+    with client_for(model) as client:
+        state=generate(client,configure(client,target_date=target))
+    assert state['operation']['status']=='succeeded',state['operation']
+    expected={'milestone_too_long','too_few_milestones'}
+    assert {e['code'] for e in model.sent('OutlineDraft')[1]['validation_errors']}==expected
+    outline=state['planner']['outline_active']
+    assert outline['status']=='accepted' and outline['generation']['prompt_version']=='roadmap-outline-v8'
+    assert {e['code'] for e in outline['partial_review']['unresolved']}==expected

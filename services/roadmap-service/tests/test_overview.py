@@ -97,8 +97,27 @@ def test_milestones_are_dated_and_carry_their_status():
     value=overview(base,usable=1000,active={**base,'editable_tasks':tasks})
     assert [(m['key'],m['target_date'],m['status'],m['gap_names']) for m in value['milestones']]==[
         ('m1','2030-01-20','completed',['Python']),('m2','2030-02-03','in_progress',['SQL']),('m3','2030-02-06','upcoming',['Python'])]
+    assert [m['locked'] for m in value['milestones']]==[False,False,False]
+    assert [(m['name'],m['outcome']) for m in value['milestones']]==[(m['title'],m['demonstrable_outcome']) for m in (first,second,third)]
     late=overview_view(None,base,PlannerConfig(weekly_minutes=300),runway(1000,today='2030-02-04'),[])
     assert [m['status'] for m in late['milestones']]==['overdue','overdue','upcoming']
+
+def test_a_free_account_sees_only_the_first_sorted_milestone_in_detail():
+    first=milestone('m1')
+    second=milestone('m2',title='Query data',projected_start='2030-01-14')
+    third=milestone('m3',title='Ship it',projected_end='2030-02-06')
+    base=source([plan('job:python','Python',1,PYTHON)],milestones=[third,second,first])
+    task={'id':'t1','status':'completed','milestone_key':'m2','estimated_minutes':60,'removed':False,'origin':'generated'}
+    active={**base,'editable_tasks':[task]}
+    free=overview(base,usable=1000,active=active,free=True)
+    visible,*locked=free['milestones']
+    assert (visible['key'],visible['name'],visible['outcome'],visible['gap_names'])==('m1',first['title'],first['demonstrable_outcome'],['Python'])
+    assert visible['locked'] is False
+    assert locked==[
+        {'key':m['key'],'name':'','start_date':m['projected_start'],'target_date':m['projected_end'],'outcome':'','gap_names':[],
+            'estimated_minutes':m['estimated_minutes'],'status':status,'locked':True,'tasks_total':count,'tasks_completed':count}
+        for m,status,count in ((second,'in_progress',1),(third,'upcoming',0))]
+    PlanOverview.model_validate(free)
 
 def test_no_closing_plans_leaves_expectations_empty_and_the_summary_from_the_outline():
     value=overview(source([]),usable=300)

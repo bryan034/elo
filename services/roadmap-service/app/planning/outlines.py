@@ -33,6 +33,8 @@ from app.schemas.planner import Workspace
 
 ASSESSMENT_WAIT_SECONDS=300
 OUTLINE_MODEL_ATTEMPTS=2
+OUTLINE_PROMPT_VERSION='roadmap-outline-v8'
+PRE_CADENCE_PROMPT_VERSIONS={None,*(f'roadmap-outline-v{version}' for version in range(1,8))}
 ROADMAP_ASSESSMENT='/internal/v1/assessments/roadmap'
 ASSESSMENT_POLL_SECONDS=2
 OUTLINE_INSTRUCTIONS='''Create a milestone outline and weekly briefs for the user's career goal from the supplied closing plans and capacity.
@@ -41,7 +43,7 @@ Closing plans. closing_plans holds Assessment's plan for each gap: the baseline 
 
 Sub-skills. A layered plan lists its open sub_skills with their baseline_level, target_level, weight and gap_priority (weight × missing levels), in descending gap_priority. Prefer higher gap_priority work earlier across plans while respecting prerequisites, diagnostics and the interview date. For any step with a sub_skill, name that sub-skill in the brief item and make its deliverable demonstrate that sub-skill. Use the parent gap id for the item's week and milestone.
 
-Milestones. Return milestones with prerequisite order, demonstrable outcomes, dates, effort and gap_ids. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Size milestone estimated_minutes so the weeks inside each milestone can be filled.
+Milestones. Return milestones with prerequisite order, demonstrable outcomes, dates, effort and gap_ids. Plan one milestone every 2–4 weeks, with at most 28 days per window including both dates and at least three milestones for a runway of six weeks or more (one per full two weeks on shorter runways, with a minimum of one when work fits). Split large gaps across milestones with distinct demonstrable outcomes. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Size milestone estimated_minutes so the weeks inside each milestone can be filled.
 
 Weekly briefs. Return weeks: one brief for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week; never add rest or contingency weeks, because the user chooses rest through their study times. Each brief has objective (the week's focus), an expected_outcome (one short sentence the user could observe), estimated_minutes (the total of its items, within that week's usable_minutes), the milestone_key it advances (weeks with positive effort fall inside that milestone's dates), gap_ids (every gap its items work on, all within that milestone's gap_ids), planner_notes and items. A week's briefs for one milestone must not total more than the milestone's estimated_minutes.
 - items: the work of the week, each part of one closing-plan step: id (unique within the week), title, plan_ref (the plan's ref), step_id (a step of that plan), task_ids (tasks of that step done this week; a task may continue over several weeks), minutes, done_when (what finishing this item shows), and a deliverable with its quantity. The items of a week total at most its usable_minutes and at least 90% of it. A week without usable_minutes has no items.
@@ -110,7 +112,7 @@ def permitted_refs(outline,plans):
     if plans:return {plan['ref'] for plan in plans}
     return {r['ref'] for section in ('job_skill_gaps','interview_prep_gaps') for r in (outline.get('assessment') or {}).get(section,[])}
 
-def validate_outline(draft, capacity, plans, permitted, completed=(), instruction=None, existing=None, authorized_exclusions=(), require_weeks=False, partial_review=None, brief_minutes=False):
+def validate_outline(draft, capacity, plans, permitted, completed=(), instruction=None, existing=None, authorized_exclusions=(), require_weeks=False, partial_review=None, brief_minutes=False, check_cadence=True):
     """Every problem with an outline. Brief minutes are checked against capacity only when the outline is written, since usable time shrinks as the week passes."""
     plan=draft.model_copy(deep=True)
     tasks=ensure_tasks(copy.deepcopy(existing)) if existing else []
@@ -124,8 +126,7 @@ def validate_outline(draft, capacity, plans, permitted, completed=(), instructio
         milestone.estimated_minutes=max(0,milestone.estimated_minutes-allocated.get(milestone.key,0))
     known_ids={task['id'] for task in tasks}
     retained={s['milestone_key'] for s in completed}
-    work_markers=[*completed,*[{'milestone_key':key,'duration_minutes':minutes} for key,minutes in allocated.items()]]
-    errors=check_milestones(plan,capacity,work_markers,retained)
+    errors=check_milestones(plan,capacity,completed,retained,allocated=allocated,check_cadence=check_cadence)
     for milestone in draft.milestones:
         if saved_effort.get(milestone.key,0)>milestone.estimated_minutes:
             errors.append(issue('milestone_effort_below_saved_work',f"Milestone '{milestone.key}' estimates less effort than its saved tasks."))
@@ -202,7 +203,7 @@ def draft_from_outline(outline):
         for checkpoint in m.get('checkpoints',[]):checkpoint.pop('reached_at',None)
     return Outline.model_validate(data)
 
-def build_outline(draft,result,config,first_week,operation_id,attempts,active,progress_plan=None,clamped=(),*,plans=(),roadmap_assessment_id=None):
+def build_outline(draft,result,config,first_week,operation_id,attempts,active,progress_plan=None,clamped=(),*,plans=(),roadmap_assessment_id=None,prompt_version=OUTLINE_PROMPT_VERSION):
     data=draft.model_dump(mode='json')
     previous={m['key']:m for m in (active or {}).get('milestones',[])}
     previous.update({m['key']:m for m in (progress_plan or {}).get('milestones',[])})
@@ -230,7 +231,7 @@ def build_outline(draft,result,config,first_week,operation_id,attempts,active,pr
         'assessment':{k:result.get(k) for k in ASSESSMENT_FIELDS},'config':config.model_dump(mode='json'),
         'config_hash':config_digest(config),'confirmations_hash':digest({}),'base_active_id':(active or {}).get('id'),
         'base_progress_hash':digest(progress_plan),'closing_plans':copy.deepcopy(list(plans)),'roadmap_assessment_id':roadmap_assessment_id,
-        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v7','attempts':attempts,
+        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':prompt_version,'attempts':attempts,
             **({'clamped_milestones':list(clamped)} if clamped else {})}}
 
 async def closing_plans(app,account,result):
@@ -385,7 +386,8 @@ def accept_outline(state,source,identifier,now,*,premium):
     progress=progress_for_target(state['active'],source)
     capacity=Capacity(current_config,now,outline_reservations(progress))
     plans=candidate.get('closing_plans') or []
-    errors=validate_outline(draft_from_outline(candidate),capacity,plans,permitted_refs(candidate,plans),completed_sessions(progress),existing=progress,authorized_exclusions=authorized_exclusions(candidate),require_weeks=bool(candidate.get('weeks')),partial_review=candidate.get('partial_review'))
+    prompt_version=(candidate.get('generation') or {}).get('prompt_version')
+    errors=validate_outline(draft_from_outline(candidate),capacity,plans,permitted_refs(candidate,plans),completed_sessions(progress),existing=progress,authorized_exclusions=authorized_exclusions(candidate),require_weeks=bool(candidate.get('weeks')),partial_review=candidate.get('partial_review'),check_cadence=prompt_version not in PRE_CADENCE_PROMPT_VERSIONS)
     errors=enforced(errors,candidate.get('partial_review'))
     if errors:raise Problem(' '.join(e['message'] for e in errors[:3]),409,errors[0]['code'])
     if active:
@@ -452,11 +454,12 @@ def register_outline_routes(app,context,mutate,worker,evaluate):
                 placed={key for m in [*outline.milestones,*outline.beyond_deadline] for key in m.gap_ids}
                 covered={g.requirement_ref for g in outline.gaps if g.id in placed}|{e.requirement_ref for e in outline.exclusions}
                 partial_review['uncovered_requirements']=[ref for ref in partial_review['uncovered_requirements'] if ref not in covered]
-            errors=validate_outline(outline,capacity,plans,permitted_refs(original,plans),completed_sessions(state['active']),existing=state['active'],authorized_exclusions=authorized_exclusions(original),require_weeks=bool(original.get('weeks')),partial_review=partial_review)
+            prompt_version=(original.get('generation') or {}).get('prompt_version')
+            errors=validate_outline(outline,capacity,plans,permitted_refs(original,plans),completed_sessions(state['active']),existing=state['active'],authorized_exclusions=authorized_exclusions(original),require_weeks=bool(original.get('weeks')),partial_review=partial_review,check_cadence=prompt_version not in PRE_CADENCE_PROMPT_VERSIONS)
             errors=enforced(errors,partial_review)
             if errors:raise Problem(' '.join(e['message'] for e in errors[:3]),422,errors[0]['code'])
             state['outline_candidate']=build_outline(outline,original['assessment'],PlannerConfig.model_validate(original['config']),original['first_planning_week'],str(body.mutation_id),0,active,state['active'],
-                plans=plans,roadmap_assessment_id=original.get('roadmap_assessment_id'))
+                plans=plans,roadmap_assessment_id=original.get('roadmap_assessment_id'),prompt_version=prompt_version)
             if partial_review:state['outline_candidate']['partial_review']=partial_review
             state['week_candidate']=None
             return row

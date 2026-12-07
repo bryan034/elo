@@ -1,5 +1,6 @@
 """Outline checks: milestones, gaps and weekly objectives. Tasks are checked when a week is planned."""
 from datetime import date
+import pytest
 from planner_fixtures import NOW, assessment, closing_plan, draft, gap, milestone, settings
 from app.planning.capacity import Capacity
 from app.planning.outlines import permitted_refs, validate_outline
@@ -8,10 +9,10 @@ from app.schemas.roadmap import Outline, PlannerConfig
 def outline(**changes):
     value=draft(**changes);value.pop('assignments')
     return value
-def codes(output,*,config=None,completed=(),instruction=None,plans=(),require_weeks=False):
+def codes(output,*,config=None,completed=(),instruction=None,plans=(),require_weeks=False,existing=None):
     """Validation codes. Without plans the outline is checked as one saved before closing plans existed."""
     capacity=Capacity(PlannerConfig.model_validate(config or settings()),NOW,completed)
-    errors=validate_outline(Outline.model_validate(output),capacity,list(plans),permitted_refs({'assessment':assessment()},list(plans)),completed,instruction,require_weeks=require_weeks)
+    errors=validate_outline(Outline.model_validate(output),capacity,list(plans),permitted_refs({'assessment':assessment()},list(plans)),completed,instruction,require_weeks=require_weeks,existing=existing)
     return {e['code'] for e in errors}
 def objective(week='2030-01-07',**changes):
     return {'week_start':week,'objective':'Write and test one endpoint.','expected_outcome':'A passing endpoint test.','estimated_minutes':60,'milestone_key':'m1','gap_ids':['python'],**changes}
@@ -45,6 +46,46 @@ def test_milestone_structure_errors():
     assert 'prerequisite_cycle' in codes(outline(milestones=cycle))
     order=[milestone('m1',projected_end='2030-01-27'),milestone('m2',prerequisite_keys=['m1'],projected_end='2030-01-20')]
     assert 'prerequisite_order' in codes(outline(milestones=order))
+
+def test_six_week_runway_requires_three_milestones_even_for_one_gap():
+    config=settings(target_date='2030-02-20')
+    first=milestone(projected_end='2030-01-22')
+    second=milestone('m2',projected_start='2030-01-23',projected_end='2030-02-05',demonstrable_outcome='API returns validated results.')
+    third=milestone('m3',projected_start='2030-02-06',projected_end='2030-02-20',demonstrable_outcome='A deployment with a passing smoke test.')
+    assert codes(outline(milestones=[first,second]),config=config)=={'too_few_milestones'}
+    assert codes(outline(milestones=[first,second,third]),config=config)==set()
+
+@pytest.mark.parametrize('target,minimum',[('2030-01-14',1),('2030-02-05',1),('2030-02-06',2),('2030-02-19',2)])
+def test_shorter_runway_requires_only_the_milestones_that_fit(target,minimum):
+    first=milestone(projected_end=min(target,'2030-01-22'),estimated_minutes=90)
+    second=milestone('m2',projected_start='2030-01-23',projected_end=target,estimated_minutes=60)
+    config=settings(target_date=target)
+    assert codes(outline(milestones=[first]),config=config)==({'too_few_milestones'} if minimum==2 else set())
+    if minimum==2:assert codes(outline(milestones=[first,second]),config=config)==set()
+
+def test_milestone_window_counts_both_dates_and_preserves_completed_work():
+    config=settings(target_date='2030-02-06')
+    early=milestone('earlier',projected_end='2030-01-20',estimated_minutes=60)
+    window=milestone('window',projected_end='2030-02-05',estimated_minutes=60)
+    assert codes(outline(milestones=[early,window]),config=config)==set()
+    window['projected_end']='2030-02-06'
+    assert codes(outline(milestones=[early,window]),config=config)=={'milestone_too_long'}
+    session={'id':'done','milestone_key':'window','date':'2030-01-09','start_time':'19:00','duration_minutes':60,'status':'completed'}
+    assert codes(outline(milestones=[early,window]),config=config,completed=[session])==set()
+    scheduled={'editable_tasks':[{'id':'scheduled','milestone_key':'window','estimated_minutes':60,'schedule':[session],'status':'not_started'}]}
+    assert codes(outline(milestones=[early,window]),config=config,existing=scheduled)=={'milestone_too_long'}
+
+def test_finished_outline_needs_no_additional_milestones():
+    session={'id':'done','milestone_key':'m1','date':'2030-01-09','start_time':'19:00','duration_minutes':60,'status':'completed'}
+    existing={'editable_tasks':[{'id':'done','milestone_key':'m1','estimated_minutes':60,'schedule':[session],'status':'completed'}]}
+    assert codes(outline(milestones=[milestone(estimated_minutes=60)]),config=settings(target_date='2030-02-20'),completed=[session],existing=existing)==set()
+
+def test_no_milestones_required_when_all_work_is_beyond_the_deadline():
+    later={'title':'Python depth','gap_ids':['python'],'reason':'No time before the target.','estimated_minutes':60}
+    assert codes(outline(milestones=[],beyond_deadline=[later]),config=settings(target_date='2030-02-20',weekly_minutes=0))==set()
+
+def test_missing_target_skips_milestone_count():
+    assert 'too_few_milestones' not in codes(outline(),config=settings(target_date=None))
 
 def test_milestone_effort_must_fit_capacity_through_its_window_alone_and_together():
     assert 'milestone_capacity_exceeded' in codes(outline(milestones=[milestone(projected_end='2030-01-13',estimated_minutes=91)]))
