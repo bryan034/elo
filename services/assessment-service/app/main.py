@@ -41,16 +41,26 @@ def check_input_revision(snapshot, expected_hash, automatic):
         raise Problem('Your inputs changed during assessment. Refresh and retry.',409,'inputs_changed')
 
 async def judge_requirements(model,requirements,evidence,refining=None):
-    """Compare one batch of at most eight requirements with the evidence, repairing rejected output once."""
+    """Compare one batch of at most eight requirements with the evidence, repairing rejected output once.
+
+    When the repair is still rejected, the components that break a rule are kept as uncertain rather than failing
+    the whole evaluation."""
     model_context={'requirements':requirements,'evidence':model_evidence(evidence,requirements)}
     schema=batch_schema(requirements,evidence)
+    log=logging.getLogger('uvicorn.error')
     for attempt in range(2):
         output=await model.generate(schema,INSTRUCTIONS,model_context)
         try:
             return validate_batch(output,requirements,evidence)
         except Problem as error:
-            if error.code!='assessment_output' or attempt:
+            if error.code!='assessment_output':
                 raise
+            log.warning('Evidence batch rejected on attempt %d: %s',attempt+1,error.detail)
+            if attempt:
+                downgraded=[]
+                results=validate_batch(output,requirements,evidence,downgraded)
+                log.warning('Evidence batch kept with %d component(s) marked uncertain',len(downgraded))
+                return results
             if refining:await refining()
             model_context={**model_context,'validation_feedback':getattr(error,'feedback',None) or error.detail,
                            'previous_output':output.model_dump(mode='json')}

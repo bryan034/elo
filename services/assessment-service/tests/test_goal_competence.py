@@ -46,6 +46,37 @@ def test_unknown_attribution_can_support_a_score_but_leaves_the_match_uncertain(
         validate_batch(value, [REQUIREMENT], evidence)
 
 
+def test_uncertain_support_feedback_names_the_records_and_downgrade_keeps_the_level():
+    ref = 'cv:item1:claim:0'
+    evidence = {ref: {'text': 'I compared indexing trade-offs.', 'attribution': 'personal', 'support_uncertain': True}}
+    value = batch([ref], demonstrated_level=6)
+    value.outcomes[0].components[0].status = 'supported'
+    with pytest.raises(OutputProblem) as error:
+        validate_batch(value, [REQUIREMENT], evidence)
+    assert repr(ref) in error.value.feedback and 'support_uncertain=true' in error.value.feedback
+    downgraded = []
+    [outcome] = validate_batch(value, [REQUIREMENT], evidence, downgraded)
+    assert len(downgraded) == 1 and outcome['components'][0]['status'] == 'uncertain'
+    assert outcome['match_status'] == 'uncertain' and outcome['score_status'] == 'estimated'
+
+
+def test_downgrade_keeps_valid_components_and_corrects_an_unbacked_canonical_mapping():
+    value = Batch(outcomes=[{'requirement_ref': 'job:req1', 'mapping_method': 'canonical', 'mapping_reason': 'Same.',
+        'components': [{'dimension': 'capability', 'status': 'supported', 'explanation': 'Built it.', 'evidence_refs': ['cv:item1:claim:0']},
+                       {'dimension': 'proficiency', 'status': 'supported', 'explanation': 'Advanced.', 'evidence_refs': ['cv:item1:claim:0'],
+                        'support_quote': 'not in the text'}]}])
+    downgraded = []
+    [outcome] = validate_batch(value, [{**REQUIREMENT, 'canonical_skill_id': 'language.python'}], EVIDENCE, downgraded)
+    assert [c['status'] for c in outcome['components']] == ['supported', 'uncertain']
+    assert outcome['components'][1]['support_quote'] is None
+    assert outcome['mapping_method'] == 'semantic' and outcome['match_status'] == 'partial' and len(downgraded) == 2
+
+
+def test_downgrade_never_hides_a_missing_requirement():
+    with pytest.raises(OutputProblem, match='exactly once'):
+        validate_batch(batch([]), [REQUIREMENT, {**REQUIREMENT, 'ref': 'job:req2'}], EVIDENCE, [])
+
+
 def test_only_a_required_level_leaves_the_score_unknown():
     [outcome] = validate_batch(batch([], required_level=8), [REQUIREMENT], EVIDENCE)
     assert outcome['competence_score'] is None and outcome['scoring_rubric_version'] == 'evidence-role-v6'

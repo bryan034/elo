@@ -38,7 +38,7 @@ export function EvaluationHandoff({ comparison, title, footer, dark }: { compari
    ? friendlyOperationError(current?.operation?.error, 'Pip couldn’t finish evaluating your skills.')
    : 'Your skills evaluation is temporarily unavailable.';
   return <ProcessingCard dark={dark} title={title} tasks={[{id: 'evaluation', label: 'Compare your skills with your goal', status: 'failed'}]}
-   footer={<button type="button" className="btn sm" disabled={comparison.busy || (canRetryRun && !!current?.operation?.retry_after)}
+   footer={<button type="button" className="btn sm processing-action" disabled={comparison.busy || (canRetryRun && !!current?.operation?.retry_after)}
     onClick={phase === 'blocked' && canRetryRun ? () => void comparison.compare() : comparison.retry}>{phase === 'blocked' && canRetryRun ? 'Retry evaluation' : 'Check evaluation'}</button>}>
    <p role="alert">{phase === 'error' ? comparison.error : error}</p>
   </ProcessingCard>;
