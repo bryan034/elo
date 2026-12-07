@@ -79,7 +79,7 @@ def test_the_week_agent_input_has_deliverables_daily_limit_and_slots():
     assert sent['availability'] and all(day['slots'] and day['free_minutes']<=sent['daily_limit_minutes'] for day in sent['availability'])
 
 def test_availability_lists_each_dates_slots_within_the_daily_limit():
-    config=PlannerConfig.model_validate(settings(blocks=[{'day':1,'start_time':'18:00','duration_minutes':45},{'day':3,'start_time':'18:00','duration_minutes':90}],max_daily_minutes=60))
+    config=PlannerConfig.model_validate(settings(blocks=[{'day':1,'start_time':'18:00','duration_minutes':45},{'day':3,'start_time':'18:00','duration_minutes':90}],weekly_minutes=420))
     days=availability(config,NOW+timedelta(days=5),[],date(2030,1,15),date(2030,1,22))
     assert days
     for day in days:
@@ -88,7 +88,7 @@ def test_availability_lists_each_dates_slots_within_the_daily_limit():
     assert days[0]['date']=='2030-01-15' and days[0]['slots'][0]=={'start':'18:00','end':'18:45','kind':'preferred'}
 
 def test_placed_tasks_never_exceed_a_days_limit():
-    config=PlannerConfig.model_validate(settings(max_daily_minutes=90,weekly_minutes=600))
+    config=PlannerConfig.model_validate(settings(weekly_minutes=630))
     tasks=[{'id':f't{n}','generated_key':f't{n}','estimated_minutes':45,'prerequisites':[],'schedule':[]} for n in range(10)]
     placed,_=arrange(config,NOW+timedelta(days=5),None,date(2030,1,15),date(2030,1,22),[],[],tasks)
     perday={}

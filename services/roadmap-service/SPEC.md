@@ -103,8 +103,16 @@ two attempts it is `failed` with the last error. Send
 `retry_first_week: true` to `POST /planner/weeks/generate` to publish a failed first week
 against the saved outline. Accepting a hand-planned preview of that week also marks it `planned`.
 
-`POST /planner/weeks/generate` takes `week_start`, optional `feedback` (workload,
-difficulty and note), and `revision` for an already accepted week. `week_start` names a
+`POST /planner/weeks/generate` takes `week_start`, optional `feedback`, and `revision` for an
+already accepted week. Feedback holds `workload`, `difficulty`, `note`, `confidence`,
+`time_available`, `adjust_days` and `skip_task_ids`, and is saved only with that week, never in
+settings. `too_much` workload accepts 70% of the new-task time. `busier` plans 75% of it and halves
+the daily hours on the `adjust_days` weekdays. `freer` plans up to 125% of it, raises the weekly
+hours by a quarter, and allows 1.5 times the daily hours on those weekdays, or 1.25 times on every
+day when none is listed; blocked-out time and reduced periods still apply. With any feedback,
+unfinished tasks are carried or split into the week and only those in `skip_task_ids` are deferred,
+whatever the model or `unfinished_default` says. `week_planning` lists the `unfinished` tasks and
+the window's outline objective as `focus`. `week_start` names a
 planning window (`app/planning/weeks.py`, `windows`). Free windows are seven days from their
 first day. Premium windows run through the first reset day (`plan_day`, defaulting to the last
 day of the week) at least seven days out, between 7 and 13 days. Each window starts where the
@@ -123,8 +131,9 @@ Every new task is placed in a single study slot, so its `duration_minutes` is at
 places sessions within study blocks first and uses extra time (09:00–23:00, always available, never inside a blackout) only when the blocks cannot hold the window's target. When the blocks can hold the work it is spread evenly over the block days; otherwise the blocks are filled first and extra time goes to the quietest days, so work is not packed into the first days of the window,
 respecting blackouts, timezone/DST, existing work, session limits, proportional breaks,
 the daily hours, rest days, lead time and Profile reduced availability. The daily hours are
-`max_daily_minutes` when set, otherwise `weekly_minutes` over seven rounded up to five
-minutes; no date ever holds more. A window's `budget_minutes` is the daily hours on each
+`weekly_minutes` over seven rounded up to five minutes; no date holds more unless that week's
+feedback asked for more time. Saving or previewing a longer `preferred_session_minutes` is
+rejected. A window's `budget_minutes` is the daily hours on each
 remaining date within each week's hours; `target_minutes` is what can be placed and
 `shortfall_minutes` the rest, which is never booked. Previews explain partial-window,
 saved-work and capacity shortfalls. Breaks do
@@ -164,6 +173,7 @@ This module is the only source of runway numbers; the frontend displays its resu
 - A date is available inside its blocks and, after them, in the 09:00–23:00 extra-time window. Overlaps merge per date, so they count once, and preferred time takes precedence over extra time. Blackouts, time already passed today, local minutes skipped by daylight saving and completed sessions are removed. Repeated local hours count once.
 - A week's usable time is `min(cap - completed minutes, merged minutes)`. Preferred time, extra-time capacity and usable time are reported separately.
 - `interview_date` is optional. When it is empty or `interview_date_unsure` is true, the interview is assumed to fall on the target date. A chosen date before the start date or after the target date is reported as an `interview_outside_runway` runway issue, which blocks generation. `runway.resolved.interview_date` is the date in use, and is null without a target.
+- `interview_focus_days` (default 7) marks the dates from that many days before the interview date through the interview date for interview preparation; 0 turns it off. More than the roadmap's length in days (start through target) is the `interview_focus_too_long` runway issue, which blocks generation. When the window starts or ends inside a planning window, `interview_prep` and `practice` tasks are placed on its dates first, and at least half of the new-task minutes placed on those dates must be of those categories.
 - A duration resolves to a target date, with months clamped to the month's end. The target is authoritative for planning; a matching duration is reported so both controls stay synchronised.
 
 Current Profile reduced periods lower the weekly target when enabled; zero-hour periods remove their affected dates. A malformed or out-of-range period is skipped on its own; at most the 100 latest-ending periods are applied. Publication rechecks current availability and evaluation freshness, even when the evidence hash has not changed.
@@ -231,7 +241,7 @@ Each `assignments` item is one to-do: `date`, `start_time`, `duration_minutes`, 
 
 ## Persistence and recovery
 
-Saved settings cannot hold the removed `buffer_percent`, `checkin_day`, `checkin_time` or `blackout_dates` fields. `PlannerConfig` rejects them in requests and on read, and new records are written from that model. Earlier records are cleaned once at service start by `app/planning/retired_settings.py`, across workspace settings, previews, active plans and `roadmaps` snapshots. This is the one exception to snapshots being immutable: it removes only fields that never affected a plan, and leaves schedules, progress and workspace versions unchanged. The service does not start if this cleanup cannot reach MongoDB. Any other unexpected saved field still fails validation, so corruption is not hidden.
+Saved settings cannot hold the removed `buffer_percent`, `checkin_day`, `checkin_time`, `blackout_dates` or `max_daily_minutes` fields. `PlannerConfig` rejects them in requests and on read, and new records are written from that model. Earlier records are cleaned once at service start by `app/planning/retired_settings.py`, across workspace settings, previews, active plans and `roadmaps` snapshots. This is the one exception to snapshots being immutable: it removes only retired settings, and leaves saved schedules, progress and workspace versions unchanged. The service does not start if this cleanup cannot reach MongoDB. Any other unexpected saved field still fails validation, so corruption is not hidden.
 
 `workspaces` is a private operational owner document holding chat, `planner` (config, candidate, active, confirmations), receipts and one leased operation. Each accepted or progressed plan is saved as an immutable `roadmaps` snapshot before the pointer CAS. UUID mutation IDs plus expected workspace revisions protect edits, retries and lost responses. Failed operations retain their exact request for retry, without duplicating a user message.
 

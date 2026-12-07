@@ -89,7 +89,7 @@ def _outline(context):
 
 def _task(number, item, minutes, milestone_key, skills):
     skill = item.get('sub_skill') or skills.get(normalize(item['title'])) or next(iter(skills.values()), None)
-    return {'key': f't{number}', 'milestone_key': milestone_key, 'brief_item_id': item['id'],
+    return {'key': f't{number}', 'milestone_key': milestone_key, 'brief_item_id': item['id'], 'category': 'practice',
             'title': f'Practice session {number}: {_words(item["title"], 4)}', 'label': item['title'][:160],
             'description': '1. Pick one small exercise for this step. 2. Work through it step by step. 3. Check the result against: ' + item['done_when'],
             'instructions': 'Work through one focused exercise on ' + item['title'] + '.', 'completion_outcome': item['done_when'],

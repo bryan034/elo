@@ -16,7 +16,7 @@ from elo_shared.skills import normalize
 from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, prioritize_plans, sub_skill_focus, sub_skills_by_ref
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
-from app.planning.capacity import daily_minutes, interview_date_for, shortest_session, to_clock
+from app.planning.capacity import interview_date_for, interview_focus, shortest_session, to_clock
 from app.planning.placement import reservations, slot_limit, week_target
 from app.planning.practice import known_levels, known_skills
 from app.planning.preferences import learner_preferences
@@ -24,8 +24,8 @@ from app.planning.state import planner_state, planning_source_changed, saved_con
 from app.planning.tasks import ensure_tasks
 from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, other_weeks, record_fields, repeat_errors, replan_view, schedule_order_errors, step_errors
 from app.planning.week_summary import planning_stats
-from app.planning.weeks import (MAX_WEEK_BYTES, accept_week, arrange, bounded_size, build_carryover, carry_limit, check_basis, check_week,
-    WEEK_ALLOWANCE_USED, day_of, find_window, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
+from app.planning.weeks import (MAX_WEEK_BYTES, TIME_PERCENT, accept_week, apply_carry_choices, arrange, bounded_size, build_carryover, carried_minutes, carry_limit, check_basis, check_week,
+    WEEK_ALLOWANCE_USED, day_of, find_window, focus_errors, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
     task_record, unfinished, week_basis, week_block)
 from app.schemas.weeks import WeekDraft, WeekHandoff
 
@@ -34,6 +34,8 @@ WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
 WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. Write only this week's tasks; the service schedules them, so never give dates or times.
 
 The brief. brief says what this week is for: its objective, expected_outcome, focus, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Each item has a deliverable, the concrete result the user must have by the end of the week, with its quantity and unit when countable. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly, and trace to its deliverable. Break each deliverable into slot-sized tasks that together cover all of it, such as 12 problems split across several sessions, and give every item at least one task. Size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item and its deliverable quantity down by the same share, and keep the deliverable's meaning. Follow planner_notes. settings.interview_date is when the user's interview is, or their target date when they are unsure. Interview-preparation work should build towards it and peak in the weeks just before it, core skills the interview tests should be covered before it, and work after an interview that falls before the target date is lower priority. next_briefs shows the next two weeks, so leave their work to them.
+
+Interview focus. settings.interview_focus, when present, is the user's focus window before the interview: from start_date to interview_date, both inclusive. On dates inside it, give most new-task time to tasks of category interview_prep or practice, such as mock interviews, timed problems and rehearsing answers, and keep other work light. When this week reaches into the window, at least half of the new-task minutes the service places on those dates must be interview_prep or practice, so write enough such tasks to fill at least half of the free_minutes of those dates. This changes the mix of tasks, never daily_limit_minutes.
 
 Sub-skills. When a brief item's closing-plan step names sub_skill, write tasks that practise or demonstrate that named sub-skill. Study tasks must list its exact name in skill_gains. Omit its parent skill from skill_gains and leave diagnostic gains empty. Prefer work with higher gap_priority first, after required diagnostics and prerequisites. Use sub_skills in the closing plan for the evaluated baseline and target.
 
@@ -70,9 +72,11 @@ Repeating. Repeat an earlier task only when progress shows it was not done prope
 
 Re-planning. When replan_request is present, the user asked to reshape one task, task_id and title, giving reasons (too_long, too_hard, no_time, missing_prerequisite or other) and a note. Write this week again with that task reshaped to answer the request: shorter for too_long or no_time, easier with smaller steps for too_hard, split into smaller tasks when it is large, or with a prerequisite task first for missing_prerequisite. Keep the rest of the week as it is, and keep to the brief and new_task_minutes.
 
-Unfinished work. For every task in progress.unfinished return one carryover entry with its task_id, a short reason the user can read, and an action: carry (do the whole task this week), split (do `minutes` of it this week and leave the rest in the backlog), defer (leave it in the backlog for a later week) or drop (it is no longer worth doing). Saved sessions, including missed sessions, already count against the capacity of their scheduled week. Carried work also uses this week's available hours. Subtract any carried or split minutes scheduled this week from new_task_minutes, and carry at most carry_limit_minutes. Follow settings.unfinished_default when it is carry or defer unless the progress clearly argues otherwise. A carried task that belongs to one of this week's brief items counts as work on that item.
+Unfinished work. For every task in progress.unfinished return one carryover entry with its task_id, a short reason the user can read, and an action: carry (do the whole task this week), split (do `minutes` of it this week and leave the rest in the backlog), defer (leave it in the backlog for a later week) or drop (it is no longer worth doing). Saved sessions, including missed sessions, already count against the capacity of their scheduled week. Carried work also uses this week's available hours. Subtract any carried or split minutes scheduled this week from new_task_minutes, and carry at most carry_limit_minutes. Follow settings.unfinished_default when it is carry or defer unless the progress clearly argues otherwise. When feedback is present the user has already chosen: defer every task in feedback.skip_task_ids, and carry or split every other unfinished task. A carried task that belongs to one of this week's brief items counts as work on that item.
 
 Later weeks. Only when this week's progress means a later brief no longer makes sense, return objective_changes for those weeks with the full replacement brief, including its one-sentence expected_outcome, focus (at most three short points), items and planner_notes, and a reason. When this week cannot hold a brief item, move it into a later week's items in objective_changes with a reason instead of writing a task for it. Otherwise return none.
+
+This week's feedback. feedback.confidence is how confident the user feels going into the week: when low, favour consolidation, smaller steps and review; when high, raise the difficulty. feedback.time_available says the user has less time (busier) or more (freer) this week only, and feedback.adjust_days lists the weekdays affected, Monday 0. new_task_minutes, availability and daily_limit_minutes already include that change, so follow them.
 
 summary explains, in two or three sentences addressed to the user, what this week focuses on and how last week's results shaped it. Do not invent proficiency or guarantees. If validation_errors is present, fix every listed error and return the complete corrected week.'''
 WEEK_MODEL_ATTEMPTS=2
@@ -107,9 +111,9 @@ def prioritized_brief(brief,plans):
     if priorities:items.sort(key=lambda entry:(not entry[1],-entry[2]))
     return {**brief,'items':[item for item,_,_ in items]}
 
-def availability(config,now,reserved,start,end):
+def availability(config,now,reserved,start,end,feedback=None):
     """Each date of the window that can take study, with the most it can hold: its free time, within the user's daily hours."""
-    capacity=Capacity(config,now,reserved);days=[];day=start
+    capacity=Capacity(config,now,reserved,feedback);days=[];day=start
     while day<end:
         windows=capacity.eligible(day) or [] if day in capacity.days else []
         free=min(capacity.day_budget(day),sum(high-low for low,high,_ in windows))
@@ -137,7 +141,7 @@ def window_brief(briefs,start,end,minutes):
     merged['estimated_minutes']=sum(item['minutes'] for item in merged['items'])
     return merged
 
-def brief_errors(draft,brief,outline,pending,room):
+def brief_errors(draft,brief,outline,pending,room,stretch=1):
     """Every task names an item of this week's brief, every item is done, carried or moved to a later week, and each item's tasks fit its share of the time left for new work."""
     plans={plan['ref']:plan for plan in outline.get('closing_plans') or []};gap_of=gap_ids(list(plans.values()))
     milestones={m['key']:m for m in outline['milestones']};errors=[]
@@ -170,7 +174,7 @@ def brief_errors(draft,brief,outline,pending,room):
             errors.append(f"Brief item '{identifier}' has no task. Write at least one task for it, or move it to a later week's items in objective_changes with a reason.")
     total=sum(items[identifier]['minutes'] for identifier in worked)
     outside=sum(task.duration_minutes for task in draft.tasks if task.brief_item_id not in items)
-    share=min(1,max(0,room-outside)/total) if total else 1
+    share=min(stretch,max(0,room-outside)/total) if total else 1
     for identifier,minutes in worked.items():
         expected=items[identifier]['minutes']*share
         if abs(minutes-expected)>max(10,expected*ITEM_TOLERANCE):
@@ -205,7 +209,7 @@ async def plan_week(app,row,account,read_context,*,mode):
     pending=unfinished(existing,Capacity(config,now))
     routines=routine_occurrences(outline,config,start,end,now,existing)
     reserved=reservations(existing)
-    target={'week_start':week.isoformat(),**week_target(config,now,reserved,start,end)}
+    target={'week_start':week.isoformat(),**week_target(config,now,reserved,start,end,feedback)}
     scope=remaining_scope(outline,existing,routines,end)
     plans=outline.get('closing_plans') or []
     first=not state.get('week_blocks') and not state.get('month_blocks') and not (existing or {}).get('editable_tasks')
@@ -216,23 +220,33 @@ async def plan_week(app,row,account,read_context,*,mode):
         'difficulty':(t.get('self_rating') or {}).get('difficulty'),'confidence':(t.get('self_rating') or {}).get('confidence'),'feel':(t.get('self_rating') or {}).get('feel')}
     briefs=sorted(outline.get('weeks',[]),key=lambda w:w['week_start'])
     routine_minutes=sum(t['estimated_minutes'] for t in routines);catalog=known_skills(outline,source)
-    longest=slot_limit(config,now,reserved,start,end)
-    brief=window_brief(window['briefs'],start,end,max(0,target['target_minutes']-routine_minutes))
+    longest=slot_limit(config,now,reserved,start,end,feedback)
+    time_change=(feedback or {}).get('time_available')
+    new_minutes_target=max(0,target['target_minutes']-routine_minutes)
+    if time_change in TIME_PERCENT:
+        planned=WeekDraft(summary='Planned carry-over.')
+        apply_carry_choices(planned,pending,feedback)
+        new_minutes_target=carried_minutes(build_carryover(planned,pending,config),config)+new_task_room(planned,pending,config,target,routines,scope,feedback)[0]
+    capacity=Capacity(config,now,reserved,feedback)
+    focus=interview_focus(config,capacity.target)
+    brief=window_brief(window['briefs'],start,end,new_minutes_target)
     handoff=handoff_plans(plans,(brief or {}).get('items',[]),sub_skills_by_ref(outline.get('assessment')))
     brief=prioritized_brief(brief,handoff)
     last_brief=max([w['week_start'] for w in window['briefs']],default=week.isoformat())
     context=WeekHandoff(week_start=week.isoformat(),start_date=start.isoformat(),end_exclusive=end.isoformat(),time_zone=config.time_zone,goal=source.get('goal'),
         brief=brief,next_briefs=[w for w in briefs if w['week_start']>last_brief][:2],closing_plans=handoff,
         milestones=[m for m in outline['milestones'] if m['key'] in scope],gaps=[{k:g.get(k) for k in ('id','name','requirement_ref','status')} for g in outline['gaps']],
-        remaining_scope=scope,target_minutes=target['target_minutes'],new_task_minutes=max(0,target['target_minutes']-routine_minutes),
-        carry_limit_minutes=carry_limit(config),session_minutes=longest,min_task_minutes=shortest_session(config),daily_limit_minutes=daily_minutes(config),availability=availability(config,now,reserved,start,end),
+        remaining_scope=scope,target_minutes=routine_minutes+new_minutes_target if time_change in TIME_PERCENT else target['target_minutes'],new_task_minutes=new_minutes_target,
+        carry_limit_minutes=carry_limit(config),session_minutes=longest,min_task_minutes=shortest_session(config),
+        daily_limit_minutes=max(capacity.day_limit(start+timedelta(days=n)) for n in range((end-start).days)),availability=availability(config,now,reserved,start,end,feedback),
         routines=[{'title':t['title'],'minutes':t['estimated_minutes']} for t in routines],diagnostics_needed=diagnostics,
         skills=[skill['name'] for skill in catalog.values()],skill_levels=known_levels(catalog,source),
         progress={'completed':[summary(t) for t in tasks if t['status']=='completed'][-40:],'in_progress':[summary(t) for t in tasks if t['status']=='in_progress'],
             'unfinished':[summary(t) for t in pending],'removed':[t['title'] for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if t.get('removed')][-20:]},
         other_weeks=other_weeks([t for t in tasks if not t.get('routine_rule_id')],week),replan_request=replan_view(active,body['replan_request']) if body.get('replan_request') else None,
         last_week=last_week_summary(existing,week),week_stats=planning_stats(existing,config,now,week),feedback=feedback,
-        settings={**{k:getattr(config,k) for k in ('learning_focus','learning_notes','learning_topics','unfinished_default')},'interview_date':interview_date_for(config,Capacity(config,now).target)}).model_dump(mode='json')
+        settings={**{k:getattr(config,k) for k in ('learning_focus','learning_notes','learning_topics')},'unfinished_default':config.unfinished_default if feedback is None else 'carry',
+            'interview_date':interview_date_for(config,capacity.target),'interview_focus':{'start_date':focus[0],'interview_date':focus[1]} if focus else None}).model_dump(mode='json')
     errors=[];previous=None;operation_id=row['pending']['id']
     for attempt in range(1,WEEK_MODEL_ATTEMPTS+1):
         request={**context,'validation_errors':errors}
@@ -241,10 +255,11 @@ async def plan_week(app,row,account,read_context,*,mode):
         draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS+learner_preferences(config),request)
         previous=draft.model_dump(mode='json')
         link_items(draft,brief,outline)
+        apply_carry_choices(draft,pending,feedback)
         room,wanted=new_task_room(draft,pending,config,target,routines,scope,feedback)
         ids={t.key:new_task_id(operation_id,t.key) for t in draft.tasks}
         link_failures,resolved=link_errors(draft,tasks,end,ids)
-        errors=(check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)+brief_errors(draft,brief,outline,pending,wanted)
+        errors=(check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)+brief_errors(draft,brief,outline,pending,wanted,TIME_PERCENT['freer']/100 if time_change=='freer' else 1)
             +step_errors(draft)+(length_errors(draft,longest,shortest_session(config)) if longest else [])+duplicate_errors(draft)+link_failures+repeat_errors(draft,tasks,pending))
         if errors:
             log_rejection(operation_id,attempt,draft,target,errors);continue
@@ -257,12 +272,16 @@ async def plan_week(app,row,account,read_context,*,mode):
             item=items.get(t.brief_item_id)
             fields={**record_fields(t,resolved[t.key]),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
             records.append(task_record(fields,ids[t.key],outline,week,catalog=catalog))
-        placed,unplaced=arrange(config,now,existing,start,end,routines,carryover,records)
-        errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit one free study slot left this week, after the tasks it depends on. Shorten or remove it." for t in unplaced]+schedule_order_errors(placed)
+        placed,unplaced=arrange(config,now,existing,start,end,routines,carryover,records,feedback)
+        errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit one free study slot left this week, after the tasks it depends on. Shorten or remove it." for t in unplaced]+schedule_order_errors(placed)+focus_errors(placed,focus)
         if not errors:break
         log_rejection(operation_id,attempt,draft,target,errors)
     else:raise Problem('The proposed week did not fit your schedule. Your accepted work is unchanged. '+errors[0],502,'week_validation')
     scheduled=sum(slot['duration_minutes'] for task in routines+placed for slot in task['schedule'])+sum(slot['duration_minutes'] for entry in carryover for slot in entry['schedule'])
+    if time_change in TIME_PERCENT:
+        target['target_minutes']=routine_minutes+carried_minutes(carryover,config)+room
+        del target['adjusted_minutes']
+        target['reasons'].append({'code':time_change+'_week','message':f"You said you have {'less' if time_change=='busier' else 'more'} time this week, so it is planned {'lighter' if time_change=='busier' else 'fuller'}. Your settings are unchanged."})
     if scheduled<target['target_minutes']:
         code='lighter_workload' if feedback and feedback.get('workload')=='too_much' else 'remaining_scope'
         target['reasons'].append({'code':code,'message':f"This preview schedules {scheduled} minutes against {target['target_minutes']} available minutes. "+('Your workload feedback calls for a lighter week.' if code=='lighter_workload' else 'The remaining scoped tasks do not fill the target exactly; no filler work was added. Review workload, scope or deadline if needed.')})
@@ -278,7 +297,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
         'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
-        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v8'}}
+        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v9'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
     if limited_week(latest,outline,week):
