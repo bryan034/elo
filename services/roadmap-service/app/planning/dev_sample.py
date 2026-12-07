@@ -40,7 +40,7 @@ def _briefs(rows, plans):
         entries = planned[row['week_start']] if row['usable_minutes'] else []
         share = [row['usable_minutes'] // len(entries) + (index < row['usable_minutes'] % len(entries)) for index in range(len(entries))] if entries else []
         items[row['week_start']] = [{'id': f'i{index + 1}', 'title': _words(step['title'], 11), 'plan_ref': plan['ref'], 'step_id': step['id'],
-                                     'task_ids': [task['id'] for task in step['tasks']], 'minutes': minutes, 'done_when': step['done_when'], 'deliverable': 'Complete ' + _words(step['title'], 8) + ' with ' + str(max(1, len(step['tasks']))) + ' worked tasks', 'quantity': max(1, len(step['tasks'])), 'unit': 'tasks'}
+                                     'task_ids': [task['id'] for task in step['tasks']], 'minutes': minutes, 'done_when': step['done_when'], 'deliverable': 'Complete ' + _words(step['title'], 8) + ' with ' + str(max(1, len(step['tasks']))) + ' worked tasks', 'quantity': max(1, len(step['tasks']))}
                                     for index, ((plan, step), minutes) in enumerate(zip(entries, share))]
     return items, unplaced
 

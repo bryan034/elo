@@ -61,7 +61,7 @@ def brief_items(found,row,context,started):
         started.add(plan['ref'])
     total=row['usable_minutes']
     return [{'id':f'i{n+1}','title':step['title'],'plan_ref':plan['ref'],'step_id':step['id'],'task_ids':tasks,
-        'minutes':total//len(chosen)+(n<total%len(chosen)),'done_when':step['done_when'],'deliverable':'Finish '+str(len(tasks) or 1)+' tested API tasks','quantity':len(tasks) or 1,'unit':'tasks'} for n,(plan,step,tasks) in enumerate(chosen)]
+        'minutes':total//len(chosen)+(n<total%len(chosen)),'done_when':step['done_when'],'deliverable':'Finish '+str(len(tasks) or 1)+' tested API tasks','quantity':len(tasks) or 1} for n,(plan,step,tasks) in enumerate(chosen)]
 def objectives(item,context):
     """A weekly brief for each week a milestone covers, sharing out its estimate, with items filling the week's usable time."""
     left={m['key']:m['estimated_minutes'] for m in item['milestones']};weeks=[];started=set()

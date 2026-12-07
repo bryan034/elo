@@ -15,11 +15,13 @@ def deliverable_errors(label,item):
     text=(item.deliverable or '').strip()
     if not text:return [issue('brief_deliverable_missing',f"{label} item '{item.id}' needs a deliverable: a short imperative with its amount, such as 'Solve 12 LeetCode easy array problems'.")]
     errors=[]
-    if (item.quantity is None)!=(item.unit is None):errors.append(issue('brief_deliverable_quantity',f"{label} item '{item.id}' must give quantity and unit together, or neither."))
-    elif item.quantity is not None and not re.search(rf'(?<!\d){item.quantity}(?!\d)',text):errors.append(issue('brief_deliverable_quantity',f"{label} item '{item.id}' deliverable must state its quantity {item.quantity} {item.unit}."))
     if len(text.split())<3 or (VAGUE_START.match(text) and item.quantity is None and not re.search(r'\d',text)):
         errors.append(issue('brief_deliverable_vague',f"{label} item '{item.id}' deliverable '{text}' is vague. Name something countable or checkable the user produces, such as 'Solve 12 LeetCode easy array problems' or 'Build a command-line calculator in Python with tests'."))
     return errors
+
+def settle_quantity(item):
+    """Clear a quantity the deliverable text does not state, so the count never contradicts what the user reads."""
+    if item.quantity is not None and not re.search(rf'(?<!\d){item.quantity}(?!\d)',item.deliverable or ''):item.quantity=None
 
 def slug(text):
     return re.sub(r'[^a-z0-9]+','-',text.lower()).strip('-')[:80].rstrip('-')
@@ -93,9 +95,8 @@ def check_briefs(draft,plans,rows,excluded=(),check_minutes=True):
         for key in sorted({k for k in ids if ids.count(k)>1}):errors.append(issue('brief_item_repeated',f"{label} uses item id '{key}' more than once."))
         milestone=milestones.get(week.milestone_key)
         for item in week.items:
-            if check_minutes:errors.extend(deliverable_errors(label,item))
             found=item_errors(label,item,lookup,gap_of,set(week.gap_ids),set(milestone.gap_ids) if milestone else None)
-            errors.extend(found)
+            errors.extend({**error,'week':week.week_start.isoformat(),'item':item.id} for error in (deliverable_errors(label,item) if check_minutes else [])+found)
             if found:continue
             covered.update((item.plan_ref,task_id) for task_id in item.task_ids)
             first_week.setdefault((item.plan_ref,item.step_id),week.week_start)

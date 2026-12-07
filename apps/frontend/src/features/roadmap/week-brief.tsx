@@ -5,26 +5,19 @@ import type { FirstWeek, Planner, WeeklyObjective } from './types';
 export function weekBrief(planner: Planner, weekStart: string): WeeklyObjective | undefined {
  return planner.weeks?.find(week => week.week_start === weekStart) ?? planner.outline_active?.weeks?.find(week => week.week_start === weekStart);
 }
-export function briefCounts(week: WeeklyObjective) {
- const totals = new Map<string, { quantity: number; unit: string }>();
- for (const item of week.items ?? []) {
-  const unit = item.unit?.trim();
-  if (!item.quantity || !unit) continue;
-  const key = unit.toLowerCase();
-  totals.set(key, { quantity: (totals.get(key)?.quantity ?? 0) + item.quantity, unit: totals.get(key)?.unit ?? unit });
- }
- return [...totals.values()];
+export function briefDeliverables(week: WeeklyObjective) {
+ return (week.items ?? []).map(item => (item.deliverable ?? item.title).trim()).filter(Boolean);
 }
 
 export function WeekBrief({ week, planWeek, frozen = false }: { week: WeeklyObjective; planWeek?: { label: string; run: () => void } | null; frozen?: boolean }) {
  const id = `brief-${week.week_start}`;
- const counts = briefCounts(week);
+ const deliverables = briefDeliverables(week);
  const focus = (week.focus ?? []).slice(0, 3);
  return <section className="rv-card rv-brief" aria-labelledby={id}>
   <h2 id={id} className="rv-brief-kicker"><i aria-hidden="true" />This week’s brief</h2>
   <p className="rv-brief-outcome">{week.expected_outcome}</p>
-  {counts.length > 0 && <div className="rv-brief-block"><p className="rv-lab">This week you’ll do</p>
-   <ul className="rv-brief-counts">{counts.map(count => <li key={count.unit.toLowerCase()}><b>{count.quantity}</b><span>{count.unit}</span></li>)}</ul></div>}
+  {deliverables.length > 0 && <div className="rv-brief-block"><p className="rv-lab">This week you’ll do</p>
+   <ul className="rv-brief-focus">{deliverables.map((text, i) => <li key={`${i}:${text}`}>{text}</li>)}</ul></div>}
   {focus.length > 0 && <div className="rv-brief-block"><p className="rv-lab">Focus on</p>
    <ul className="rv-brief-focus">{focus.map(point => <li key={point}>{point}</li>)}</ul></div>}
   {planWeek && <button type="button" className="rv-btn sm pri rv-brief-action" disabled={frozen} onClick={planWeek.run}>{planWeek.label}</button>}

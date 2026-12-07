@@ -411,10 +411,6 @@ span.rv-more{pointer-events:none}
 .rv-brief-kicker i{width:8px;height:8px;border-radius:50%;background:var(--mint)}
 .rv-brief-outcome{margin:0;font-size:20px;font-weight:600;line-height:1.4;letter-spacing:-.01em}
 .rv-brief-block{display:flex;flex-direction:column;gap:10px;padding-top:16px;border-top:1px solid var(--rv-hair)}
-.rv-brief-counts{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
-.rv-brief-counts li{display:flex;align-items:baseline;gap:8px;padding:10px 14px;border:1px solid var(--mint-line);border-radius:14px;background:var(--mint-mist)}
-.rv-brief-counts b{font-size:22px;line-height:1;color:var(--forest);font-variant-numeric:tabular-nums}
-.rv-brief-counts span{font-size:14px}
 .rv-brief-focus{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .rv-brief-focus li{position:relative;padding-left:16px;font-size:15px;line-height:1.45}
 .rv-brief-focus li::before{content:"";position:absolute;left:0;top:.55em;width:6px;height:6px;border-radius:50%;background:var(--mint)}

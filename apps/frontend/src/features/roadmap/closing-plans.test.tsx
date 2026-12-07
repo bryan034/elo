@@ -45,7 +45,7 @@ function state(): Workspace {
  const result = workspace({ planner: planner({ active: value, active_review: review(value), weeks: [{ week_start: '2030-01-07', objective: 'Build a first endpoint', expected_outcome: 'A passing test', estimated_minutes: 120, milestone_key: 'm1', gap_ids: ['python'], status: 'planned',
   items: [{ id: 'b1', title: 'Write the endpoint', plan_ref: 'job:python', step_id: 's1', task_ids: ['t1'], minutes: 60, done_when: 'It responds.' }] },
   { week_start: '2030-01-14', objective: 'Validate every request', expected_outcome: 'Bad input is rejected with clear errors', estimated_minutes: 200, milestone_key: 'm1', gap_ids: ['python'], status: 'projected', focus: ['Request validation', 'Clear error messages'], planner_notes: 'Keep it light after week 1.',
-   items: [{ id: 'b2', title: 'Add validation', plan_ref: 'job:python', step_id: 's2', task_ids: ['t3'], minutes: 45, done_when: 'Bad input is rejected.', quantity: 3, unit: 'endpoints' }, { id: 'b3', title: 'Practise one design', plan_ref: 'interview:system-design', step_id: 'd1', task_ids: ['d1t'], minutes: 60, done_when: 'You talk it through.', quantity: 1, unit: 'mock interview' }] }] }) });
+   items: [{ id: 'b2', title: 'Add validation', plan_ref: 'job:python', step_id: 's2', task_ids: ['t3'], minutes: 45, done_when: 'Bad input is rejected.', deliverable: 'Validate 3 endpoints', quantity: 3 }, { id: 'b3', title: 'Practise one design', plan_ref: 'interview:system-design', step_id: 'd1', task_ids: ['d1t'], minutes: 60, done_when: 'You talk it through.', deliverable: 'Run 1 mock interview', quantity: 1 }] }] }) });
  result.context.skill_levels = [{ name: 'Python', canonical_skill_id: null, level: 3 }];
  return result;
 }
@@ -108,7 +108,7 @@ it('shows the brief for a week whose tasks are not written yet', async () => {
  expect(brief).toHaveTextContent('Bad input is rejected with clear errors');
 
  const lists = within(brief).getAllByRole('list');
- expect(lists[0].textContent).toBe('3endpoints1mock interview');
+ expect(lists[0].textContent).toBe('Validate 3 endpointsRun 1 mock interview');
  expect(lists[1].textContent).toBe('Request validationClear error messages');
  expect(brief).not.toHaveTextContent('Detailed tasks are written');
  expect(brief.compareDocumentPosition(screen.getByRole('heading', { name: /Week of/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

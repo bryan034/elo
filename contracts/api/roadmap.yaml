@@ -5174,21 +5174,7 @@
               }
             ],
             "title": "Quantity",
-            "description": "How many units the deliverable asks for, when it is countable."
-          },
-          "unit": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Unit",
-            "description": "What quantity counts, such as 'problems' or 'pages'."
+            "description": "How many of something the deliverable asks for, as stated in its text, when it is countable."
           }
         },
         "additionalProperties": false,
@@ -8216,7 +8202,8 @@
               "week",
               "routine",
               "exclusion",
-              "beyond_deadline"
+              "beyond_deadline",
+              "brief_item"
             ],
             "title": "Kind"
           },
@@ -9089,6 +9076,14 @@
             },
             "type": "array",
             "title": "Uncovered Requirements"
+          },
+          "unresolved": {
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedOutlineCheck"
+            },
+            "type": "array",
+            "title": "Unresolved",
+            "description": "Checks the repaired outline still fails. Their codes are not enforced again when it is accepted or edited."
           }
         },
         "additionalProperties": false,
@@ -9097,7 +9092,7 @@
           "omitted_items"
         ],
         "title": "PartialOutlineReview",
-        "description": "Backend-recorded omissions after two outline attempts; shown before explicit acceptance."
+        "description": "Backend-recorded repairs after two outline attempts; shown before explicit acceptance."
       },
       "Plan": {
         "properties": {
@@ -15129,6 +15124,25 @@
           "minutes"
         ],
         "title": "UnfinishedTask"
+      },
+      "UnresolvedOutlineCheck": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "UnresolvedOutlineCheck"
       },
       "WeekAllowance": {
         "properties": {
