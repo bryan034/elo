@@ -220,15 +220,15 @@ function Road({ index, travelled }: { index: number; travelled: boolean }) {
 
 type StopSpec = { name: string; filled: boolean; required: boolean; content: ReactNode; todo?: string; codes?: string[]; flag?: string };
 export type StudyChange = StudyTimeChange & { dismissed: boolean };
-const windowsShort = (runway: Runway) => !!runway.notices?.some(notice => notice.code === 'windows_below_target') || (runway.study.shortfall_minutes ?? 0) > 0;
+const windowsShort = (runway: Runway) => (runway.study.shortfall_minutes ?? 0) > 0;
 const restatedCodes = new Set(['missing_target', 'no_budget', 'no_blocks']);
 const breakPresets = [0, 5, 10, 15];
 type Blocker = { text: string; action?: ReactNode };
 
 export type AutosaveState = 'idle' | 'saving' | 'saved' | 'failed';
-export function SettingsPanel({ workspace, settings, evaluation, premium, frozen, generate, save, autosave, returnToReview, studyChange = null, dismissStudyChange }: {
+export function SettingsPanel({ processing = false, workspace, settings, evaluation, premium, frozen, generate, save, autosave, returnToReview, studyChange = null, dismissStudyChange }: {
  workspace: Workspace; settings: ReturnType<typeof useSettingsDraft>; evaluation: Comparison; premium: boolean; frozen: boolean;
- generate: () => void; save: () => void; autosave: AutosaveState; returnToReview: (() => void) | null; studyChange?: StudyChange | null; dismissStudyChange?: () => void;
+ generate: () => void; save: () => void; autosave: AutosaveState; returnToReview: (() => void) | null; studyChange?: StudyChange | null; dismissStudyChange?: () => void; processing?: boolean;
 }) {
  const { context, planner } = workspace;
  const { config, runway, update } = settings;
@@ -308,8 +308,8 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
    {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
   { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? (config.blackouts.length ? 'Add study times or unblock some time so the extra hours fit.' : 'Add study times so the extra hours fit.') : undefined, content: <>
-   <p className="road-clause">mostly at these times each week:</p>
-   <p className="small road-hint">Pip plans in these times first. If they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, up to {studyLimit(config.weekly_minutes)} a day. If your plan needs more, the Overview suggests more study time.</p>
+   <p className="road-clause">at these times each week:</p>
+   <p className="small road-hint">Pip plans only in these times, up to {studyLimit(config.weekly_minutes)} a day, and doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}
@@ -355,6 +355,7 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
    </InputTile>
   </section>
 
+  {!processing && <>
   <div className="road-intro"><h2>Your plan</h2><p className="small">Tap any highlighted part to change it.</p></div>
   <ol className="plan-road">
    {stops.map((stop, index) => {
@@ -379,12 +380,10 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
        <dl className="runway-stats">
         <div className="runway-lead"><dt>Usable study time</dt><dd>{hours(runway.study.usable_minutes)}</dd></div>
         <div><dt>Calendar time</dt><dd>{runway.calendar.label}</dd></div>
-        <div><dt>From preferred blocks</dt><dd>{hours(runway.study.preferred_minutes)}</dd></div>
        </dl>
        {runway.calendar.partial_first_week && <p className="small">Your first week is partial, so it only counts time from {longDate(start)}.</p>}
       </div>}
      </div>
-     {runway.weeks.filter(week => !week.partial && week.usable_minutes < week.weekly_cap).map(week => <p key={week.week_start} className="small">Week of {longDate(week.week_start)}: {hours(week.usable_minutes)} fits your available time, below your {hours(week.weekly_cap)} target. Add study time or lower the workload before generation.</p>)}
      {settings.calculating && <p role="status" className="small">Recalculating…</p>}
      {blockers.length > 0 && <div className="settings-blockers"><h3>Finish your plan to generate</h3><ul>{blockers.map((blocker, i) => <li key={i}>{blocker.text}{blocker.action}</li>)}</ul></div>}
      <div className="plan-actions">
@@ -397,5 +396,6 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
     </section>
    </li>
   </ol>
+  </>}
  </div>;
 }

@@ -3,12 +3,11 @@ from datetime import date, datetime, timezone
 from app.planning.capacity import Placer, session_lengths
 from app.planning.placement import week_target
 from app.schemas.roadmap import PlannerConfig
-from planner_fixtures import extra_time_blackouts
+from planner_fixtures import DAYTIME
 
 NOW=datetime(2030,1,13,0,0,tzinfo=timezone.utc)
 WEEK=(date(2030,1,14),date(2030,1,21))
 EVENING={'day':0,'start_time':'18:00','duration_minutes':180}
-BLOCK_ONLY=extra_time_blackouts([EVENING])
 def config(**changes):
     return PlannerConfig.model_validate({'start_date':'2030-01-07','target_date':'2030-02-10','time_zone':'Asia/Singapore','weekly_minutes':4200,
         'blocks':[EVENING],'preferred_session_minutes':60,**changes})
@@ -31,13 +30,13 @@ def test_sessions_never_exceed_the_limit_and_each_is_followed_by_ten_minutes_per
     assert times(long.place(180))==[('14','18:00',90),('14','19:45',90)]
 
 def test_work_that_cannot_fit_is_not_half_placed():
-    filled=placer(blackouts=BLOCK_ONLY)
+    filled=placer()
     assert filled.place(400) is None and not any(filled.busy.values()) and not any(filled.week_used.values())
     assert times(filled.place(60))==[('14','18:00',60)]
 
 def test_saved_sessions_keep_a_break_on_both_sides():
     saved=[{'date':'2030-01-14','start_time':'19:00','duration_minutes':60}]
-    split=placer(saved,blackouts=BLOCK_ONLY).place(60)
+    split=placer(saved).place(60)
     assert sum(slot['duration_minutes'] for slot in split)==60
     assert all(slot['duration_minutes']<=60 for slot in split)
     assert split[-1]['start_time']=='20:10'
@@ -45,47 +44,44 @@ def test_saved_sessions_keep_a_break_on_both_sides():
     assert times(placer(saved).place(50))==[('14','18:00',50)]
     assert times(placer(saved,break_minutes_per_hour=0).place(60))==[('14','18:00',60)]
 
-def test_extra_time_is_used_only_when_study_blocks_are_full_and_spreads_over_quiet_days():
-    extra=placer()
-    first=[times(extra.place(60))[0] for _ in range(2)]
-    assert first==[('14','18:00',60),('14','19:10',60)]
-    later=[times(extra.place(60))[0] for _ in range(3)]
-    assert later==[('15','09:00',60),('16','09:00',60),('17','09:00',60)]
-    assert times(placer(blocks=[]).place(60))==[('14','09:00',60)]
-    assert placer(blocks=[],blackouts=extra_time_blackouts([])).place(60) is None
+def test_sessions_stay_inside_study_blocks():
+    evening=placer()
+    assert [times(evening.place(60))[0] for _ in range(2)]==[('14','18:00',60),('14','19:10',60)]
+    assert evening.place(60) is None
+    assert placer(blocks=[]).place(60) is None
 
 def test_blackouts_and_zero_hour_periods_are_never_scheduled():
     rules=[{'frequency':'once','start_date':'2030-01-14'},{'frequency':'once','start_date':'2030-01-15','start_time':'09:00','end_time':'12:00'}]
-    blocked=placer(blackouts=rules,reduced_periods=[{'start_date':'2030-01-16','end_date':'2030-01-16','weekly_minutes':0}])
+    blocked=placer(blocks=DAYTIME,blackouts=rules,reduced_periods=[{'start_date':'2030-01-16','end_date':'2030-01-16','weekly_minutes':0}])
     assert times(blocked.place(60))==[('15','12:00',60)]
-    assert times(blocked.place(60))==[('17','09:00',60)]
+    assert times(blocked.place(60))==[('15','13:10',60)]
 
 def test_daily_limit_rest_days_weekly_hours_and_notice_are_enforced():
-    daily=placer(weekly_minutes=420)
+    daily=placer(blocks=DAYTIME,weekly_minutes=420)
     assert [times(daily.place(60))[0][0] for _ in range(3)]==['14','15','16']
-    resting=placer(blocks=[],rest_days_per_week=5)
-    days={times(resting.place(60))[0][0] for _ in range(6)}
-    assert len(days)==2
-    capped=placer(reduced_periods=[{'start_date':'2030-01-14','end_date':'2030-01-20','weekly_minutes':120}])
+    resting=placer(blocks=DAYTIME,weekly_minutes=420,rest_days_per_week=5)
+    days={times(resting.place(60))[0][0] for _ in range(2)}
+    assert len(days)==2 and resting.place(60) is None
+    capped=placer(blocks=DAYTIME,reduced_periods=[{'start_date':'2030-01-14','end_date':'2030-01-20','weekly_minutes':120}])
     assert capped.place(60) and capped.place(60) and capped.place(25) is None
-    soon=Placer(config(blocks=[],lead_minutes=180),NOW,[],date(2030,1,13),date(2030,1,14))
+    soon=Placer(config(blocks=DAYTIME,lead_minutes=180),NOW,[],date(2030,1,13),date(2030,1,14))
     assert times(soon.place(60))==[('13','11:00',60)]
 
-def test_the_week_target_is_the_agreed_hours_unless_less_can_be_placed_and_says_why():
-    full=week_target(config(weekly_minutes=2100),NOW,[],*WEEK)
+def test_the_week_target_is_the_agreed_hours_unless_less_can_be_placed():
+    full=week_target(config(blocks=DAYTIME,weekly_minutes=2100),NOW,[],*WEEK)
     assert (full['budget_minutes'],full['target_minutes'],full['shortfall_minutes'],full['reasons'])==(2100,2100,0,[])
-    tight=week_target(config(weekly_minutes=2100,blackouts=BLOCK_ONLY),NOW,[],*WEEK)
-    assert tight['target_minutes']==160 and [r['code'] for r in tight['reasons']]==['limited_time'] and '2h 40m' in tight['reasons'][0]['message']
-    partial=week_target(config(weekly_minutes=2100,target_date='2030-01-14',blackouts=BLOCK_ONLY),NOW,[],date(2030,1,14),date(2030,1,15))
-    assert [r['code'] for r in partial['reasons']]==['partial_week','limited_time'] and (partial['budget_minutes'],partial['target_minutes'],partial['shortfall_minutes'])==(300,160,140)
-    reduced=week_target(config(weekly_minutes=2100,reduced_periods=[{'start_date':'2030-01-15','end_date':'2030-01-16','weekly_minutes':120}]),NOW,[],*WEEK)
+    tight=week_target(config(weekly_minutes=2100),NOW,[],*WEEK)
+    assert (tight['target_minutes'],tight['reasons'])==(160,[])
+    partial=week_target(config(weekly_minutes=2100,target_date='2030-01-14'),NOW,[],date(2030,1,14),date(2030,1,15))
+    assert [r['code'] for r in partial['reasons']]==['partial_week'] and (partial['budget_minutes'],partial['target_minutes'],partial['shortfall_minutes'])==(300,160,140)
+    reduced=week_target(config(blocks=DAYTIME,weekly_minutes=2100,reduced_periods=[{'start_date':'2030-01-15','end_date':'2030-01-16','weekly_minutes':120}]),NOW,[],*WEEK)
     assert reduced['target_minutes']==120 and [r['code'] for r in reduced['reasons']]==['reduced_availability']
-    saved=[{'date':'2030-01-14','start_time':'18:00','duration_minutes':60}]
-    busy=week_target(config(weekly_minutes=2100),NOW,saved,*WEEK)
+    saved=[{'date':'2030-01-14','start_time':'09:00','duration_minutes':60}]
+    busy=week_target(config(blocks=DAYTIME,weekly_minutes=2100),NOW,saved,*WEEK)
     assert busy['target_minutes']==2040 and [r['code'] for r in busy['reasons']]==['saved_work']
 
 def test_capacity_search_is_bounded_by_daily_limits_and_occupied_rest_days():
-    plan=placer(blocks=[],preferred_session_minutes=480,
+    plan=placer(blocks=DAYTIME,preferred_session_minutes=480,
         weekly_minutes=420,rest_days_per_week=6)
     calls=0;find=plan.find
     def counted(*args,**kwargs):

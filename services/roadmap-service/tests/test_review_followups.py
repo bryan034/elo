@@ -111,9 +111,9 @@ def test_weekly_objective_errors_quote_the_usable_minutes_being_checked():
 
 
 class LinearPlacer(Placer):
-    def longest_fit(self,low,high,kind):
+    def longest_fit(self,low,high):
         for length in range(high,low-1,-1):
-            if self.find(length,kind=kind):return length
+            if self.find(length):return length
         return None
 
 
@@ -125,4 +125,4 @@ def test_the_capacity_search_matches_a_one_minute_search(changes):
     start,end=date(2030,1,9),date(2030,1,28)
     for first in (start,date(2030,1,14),date(2030,1,21)):
         last=min(end,first+timedelta(days=7))
-        assert Placer(config,NOW,reserved,first,last).room_details()==LinearPlacer(config,NOW,reserved,first,last).room_details()
+        assert Placer(config,NOW,reserved,first,last).room()==LinearPlacer(config,NOW,reserved,first,last).room()

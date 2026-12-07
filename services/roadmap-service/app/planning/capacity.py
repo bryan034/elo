@@ -221,36 +221,35 @@ class Capacity:
         result={}
         for week,days in weeks.items():
             start=max(first,min(days));end=min(last,max(days))+timedelta(days=1)
-            result[week]=Placer(self.config,self.now,self.reserved,start,end).room_details()
+            result[week]=Placer(self.config,self.now,self.reserved,start,end).room()
         self._capacity_cache[key]=result
         return result
     def between(self,first,last):
         """Usable minutes from first to last, inclusive, honouring each week's remaining target."""
-        return sum(min(self.week_left(week),preferred+overflow) for week,(preferred,overflow) in self._week_minutes(first,last).items())
+        return sum(min(self.week_left(week),minutes) for week,minutes in self._week_minutes(first,last).items())
     def weeks(self):
         result=[]
         if not self.target or self.target<self.start or not self.days and (self.target-self.start).days>MAX_RUNWAY_DAYS:return result
         rows=self._week_minutes(self.start,self.target)
         week=self.week(self.start)
         while week<=self.target:
-            preferred,overflow=rows.get(week,(0,0))
-            left=self.week_left(week);usable=min(left,preferred+overflow)
+            usable=min(self.week_left(week),rows.get(week,0))
             asked=self.budget(max(week,self.start),min(week+timedelta(days=6),self.target))
             result.append({'week_start':week.isoformat(),'weekly_cap':self.cap_for(week),'completed_minutes':self.completed_by_week.get(week,0),
-                'preferred_minutes':min(left,preferred),'overflow_minutes':usable-min(left,preferred),'usable_minutes':usable,
+                'preferred_minutes':usable,'overflow_minutes':0,'usable_minutes':usable,
                 'budget_minutes':asked,'shortfall_minutes':max(0,asked-usable),
                 'partial':week<self.start or week+timedelta(days=6)>self.target,'reduced':bool(self.reduced_for(week))})
             week+=timedelta(days=7)
         return result
     def windows_for_week(self,week):
-        """Exact eligible windows for one week, study blocks before extra time."""
+        """Free study-block windows for one week."""
         result=[]
         for offset in range(7):
             day=week+timedelta(days=offset)
             if day not in self.days:continue
-            for start,end,kind in self.eligible(day):
+            for start,end,kind in self.eligible(day,overflow=False):
                 result.append({'date':day.isoformat(),'start_time':to_clock(start),'end_time':to_clock(end),'kind':kind,'minutes':end-start})
-        return sorted(result,key=lambda w:({'preferred':0,'overflow':1}[w['kind']],w['date'],w['start_time']))
+        return result
     def report(self,allow_past_start=False):
         config=self.config;issues=[];notices=[]
         add=lambda code,message:issues.append({'code':code,'message':message})
@@ -276,10 +275,6 @@ class Capacity:
         study={key:sum(w[key] for w in weeks) for key in ('preferred_minutes','overflow_minutes','usable_minutes','budget_minutes','shortfall_minutes')}
         if dates_valid and config.weekly_minutes and not study['usable_minutes']:
             add('no_usable_time','No usable study time remains between these dates.')
-        short=[w for w in weeks if not w['partial'] and w['shortfall_minutes']]
-        if short and study['usable_minutes']:
-            least=min(w['usable_minutes'] for w in short)
-            notices.append({'code':'windows_below_target','message':f"{len(short)} of your weeks can hold less than your daily hours ask for (as little as {least//60}h {least%60:02d}m) once session length, breaks and blocked-out times are counted. Unblock some time or add study blocks to reach them."})
         if any(w['reduced'] for w in weeks):
             notices.append({'code':'reduced_periods','message':'Weeks that overlap a reduced-availability period in your Profile use its lower weekly hours.'})
         calendar=None
@@ -312,16 +307,15 @@ class Placer:
 
     The model decides what to study and for how long; the placer alone decides when. It
     splits work into sessions no longer than the configured session length, leaves the
-    configured break after each one, and keeps every session inside a free window from
-    `Capacity`. No date takes more than the daily hours. Study blocks are filled first, in
-    date order; extra time is used only when they are full, and is spread across the least
-    busy days. After `spread`, each day takes about an even share of the work: across the
-    days with study blocks when the blocks can hold it all, otherwise across every open day.
+    configured break after each one, and keeps every session inside a free study block. No
+    date takes more than the daily hours, which are a limit: block time beyond them stays
+    free. Blocks are filled in date order; after `spread`, each block day takes about an even
+    share of the work.
     """
     def __init__(self,config,now,reserved,start,end,feedback=None):
         self.config=config;self.start=start;self.end=end
         self.capacity=Capacity(config,now,reserved,feedback)
-        self.busy={};self.day_used={};self.week_used={};self.share=None;self.blocks_only=False;self.after=None;self.only_days=None
+        self.busy={};self.day_used={};self.week_used={};self.share=None;self.after=None;self.only_days=None
         for slot in reserved:
             day=date.fromisoformat(str(slot['date']))
             if slot.get('start_time') is not None:
@@ -348,15 +342,14 @@ class Placer:
             used=sum(1 for offset in range(7) if self.day_used.get(week+timedelta(days=offset)))
             if used>=7-self.config.rest_days_per_week:return False
         return True
-    def slot(self,day,minutes,kind):
+    def slot(self,day,minutes):
         if not self.start<=day<self.end or day not in self.capacity.days or day<self.earliest[0]:return None
         if self.after and day<self.after[0]:return None
         if self.only_days is not None and day not in self.only_days:return None
         if not self.allowed(day,minutes):return None
         floor=self.earliest[1] if day==self.earliest[0] else 0
         if self.after and day==self.after[0]:floor=max(floor,self.after[1])
-        for low,high,found in self.capacity.eligible(day) or []:
-            if found!=kind:continue
+        for low,high,_ in self.capacity.eligible(day,overflow=False) or []:
             begin=-(-max(low,floor)//STEP)*STEP
             while begin+minutes<=high:
                 if self.clear(day,begin,minutes):return begin
@@ -364,15 +357,10 @@ class Placer:
                     if begin<high+session_break(high-low,self.config) and begin+minutes+session_break(minutes,self.config)>low]
                 begin=-(-max([begin+STEP,*conflicts])//STEP)*STEP
         return None
-    def find(self,minutes,only=None,kind=None):
-        """The next session time: the earliest study block, otherwise extra time on the least busy day. After `spread` finds the blocks can hold the work, only blocks."""
-        kind=kind or ('preferred' if self.blocks_only else None)
-        days=[only] if only else list(self.days())
-        for day in days if kind!='overflow' else []:
-            begin=self.slot(day,minutes,'preferred')
-            if begin is not None:return day,begin
-        for day in sorted(days,key=lambda item:(self.day_used.get(item,0),item)) if kind!='preferred' else []:
-            begin=self.slot(day,minutes,'overflow')
+    def find(self,minutes,only=None):
+        """The earliest session time in a study block."""
+        for day in [only] if only else self.days():
+            begin=self.slot(day,minutes)
             if begin is not None:return day,begin
         return None
     def take(self,day,begin,minutes):
@@ -395,44 +383,37 @@ class Placer:
         inside=sum(high-low for low,high,_ in self.capacity.eligible(day,overflow=False) or [])
         return min(inside,max(0,self.capacity.day_limit(day)-self.day_used.get(day,0)))
     def spread(self,minutes):
-        """Set the most each day should hold so `minutes` of new work spreads evenly: over the study-block days when their blocks can hold it all, otherwise over every open day."""
-        days=[day for day in self.days() if self.capacity.eligible(day)]
-        if not days:self.share=None;self.blocks_only=False;return
-        room={day:self.block_room(day) for day in days}
-        self.blocks_only=sum(room.values())>=minutes
-        if not self.blocks_only:
-            total=sum(self.day_used.get(day,0) for day in days)+minutes
-            self.share=max(self.config.preferred_session_minutes,-(-total//len(days)//STEP)*STEP);return
+        """Set the most each day should hold so `minutes` of new work spreads evenly over the study-block days."""
+        room={day:self.block_room(day) for day in self.days()}
+        minutes=min(minutes,sum(room.values()))
         level=self.config.preferred_session_minutes
-        while sum(min(room[day],max(0,level-self.day_used.get(day,0))) for day in days)<minutes:level+=STEP
+        while sum(min(room[day],max(0,level-self.day_used.get(day,0))) for day in room)<minutes:level+=STEP
         self.share=level
     def place_spread(self,minutes):
-        """Place whole sessions within each day's share; when the shares are full, in study blocks before extra time, anywhere the rules allow."""
-        saved=(self.share,self.blocks_only)
+        """Place whole sessions within each day's share; when the shares are full, anywhere the rules allow."""
+        share=self.share
         try:
-            for share,blocks_only,fragment in dict.fromkeys(((*saved,False),(None,saved[1],True),(None,False,True))):
-                self.share,self.blocks_only=share,blocks_only
+            for self.share,fragment in dict.fromkeys(((share,False),(None,True))):
                 schedule=self.place(minutes,fragment=fragment)
                 if schedule:return schedule
             return None
-        finally:self.share,self.blocks_only=saved
+        finally:self.share=share
     def place_whole(self,minutes,after=None,compact=False,prefer=None):
         """Place a task as one session that starts at or after `after` (a date and a minute of the day); None when no single window holds it. Linked work, `compact`, takes the earliest time instead of an even daily share, so a chain of tasks keeps room to follow. The dates in `prefer` are tried before any other."""
-        saved=(self.share,self.blocks_only,self.after)
+        saved=(self.share,self.after)
         if minutes<shortest_session(self.config) or minutes>self.config.preferred_session_minutes:return None
         self.after=after
         try:
             for days in ((prefer,None) if prefer else (None,)):
                 self.only_days=days
-                for share,blocks_only in dict.fromkeys(((None,saved[1]),(None,False)) if compact else ((saved[0],saved[1]),(None,saved[1]),(None,False))):
-                    self.share,self.blocks_only=share,blocks_only
+                for self.share in dict.fromkeys((None,) if compact else (saved[0],None)):
                     found=self.find(minutes)
                     if found:
                         self.take(*found,minutes)
                         return [{'date':found[0].isoformat(),'start_time':to_clock(found[1]),'duration_minutes':minutes}]
             return None
         finally:
-            self.share,self.blocks_only,self.after=saved
+            self.share,self.after=saved
             self.only_days=None
     def place(self,minutes,only=None,fragment=True):
         """Place all of a task, splitting further when shorter windows require it and `fragment` allows."""
@@ -462,20 +443,20 @@ class Placer:
                 rollback();return None
             self.take(*found,length);taken.append((*found,length));remaining-=length
         return [{'date':day.isoformat(),'start_time':to_clock(begin),'duration_minutes':size} for day,begin,size in sorted(taken)]
-    def longest_fit(self,low,high,kind):
+    def longest_fit(self,low,high):
         """The longest session from low to high minutes that fits somewhere, or None. A shorter session fits wherever a longer one does."""
-        if high<low or not self.find(low,kind=kind):return None
+        if high<low or not self.find(low):return None
         while low<high:
             middle=(low+high+1)//2
-            if self.find(middle,kind=kind):low=middle
+            if self.find(middle):low=middle
             else:high=middle-1
         return low
-    def room_details(self):
+    def room(self):
         """Measure placeable study time, restoring all reservations afterwards."""
-        best=(0,0);minimum=shortest_session(self.config)
+        best=0;minimum=shortest_session(self.config)
         days=list(self.days());by_week={};longest=0
         for day in days:
-            spans=self.capacity.eligible(day) or []
+            spans=self.capacity.eligible(day,overflow=False) or []
             available=sum(high-low for low,high,_ in spans)
             available=min(available,max(0,self.capacity.day_limit(day)-self.day_used.get(day,0)))
             longest=max(longest,min(available,max((high-low for low,high,_ in spans),default=0)))
@@ -491,20 +472,14 @@ class Placer:
         limit=min(self.config.preferred_session_minutes,longest,max(self.capacity.week_left(week) for week in by_week))
         seeds=[limit,*range(self.config.preferred_session_minutes,minimum-1,-STEP),minimum]
         for maximum in dict.fromkeys(seed for seed in seeds if minimum<=seed<=limit):
-            taken=[];preferred=0;overflow=0
-            for kind in ('preferred','overflow'):
-                length=maximum
-                while length is not None:
-                    found=self.find(length,kind=kind)
-                    if not found:
-                        length=self.longest_fit(minimum,length-1,kind)
-                        continue
-                    self.take(*found,length);taken.append((*found,length))
-                    if kind=='preferred':preferred+=length
-                    else:overflow+=length
+            taken=[];length=maximum
+            while length is not None:
+                found=self.find(length)
+                if not found:
+                    length=self.longest_fit(minimum,length-1)
+                    continue
+                self.take(*found,length);taken.append((*found,length))
             for day,begin,size in taken:self.release(day,begin,size)
-            if (preferred+overflow,preferred)>(sum(best),best[0]):best=(preferred,overflow)
-            if sum(best)>=ceiling:break
+            best=max(best,sum(size for _,_,size in taken))
+            if best>=ceiling:break
         return best
-    def room(self):
-        return sum(self.room_details())
