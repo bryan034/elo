@@ -13,13 +13,12 @@ export function CvProcessingProgress({cv, destination = 'review', footer}: {
 }) {
  const failed = cv.status === 'failed';
  const title = failed ? 'CV processing failed' : destination === 'review' ? 'Preparing your review' : 'Reading your CV';
- const next = {
+ const next: Record<'review' | 'results', string> = {
   review: 'Your first question will be here when Pip finishes preparing your review.',
   results: 'Your results will be here when Pip finishes reading your CV.',
-  'skills-profile': 'Your Skills Profile will be here when Pip finishes reading your CV.',
  };
- const message = failed ? cv.error?.message ?? 'This CV could not be processed.' : `You can leave this page. ${next[destination]}`;
+ const message = failed ? cv.error?.message ?? 'This CV could not be processed.' : destination === 'skills-profile' ? null : `You can leave this page. ${next[destination]}`;
  return <div className="cv-processing-progress">
-  <ProcessingCard dark={!failed} title={title} tasks={cv.tasks ?? []} footer={<><p>{message}</p>{footer}</>}/>
+  <ProcessingCard dark={!failed} title={title} tasks={cv.tasks ?? []} footer={message || footer ? <>{message && <p>{message}</p>}{footer}</> : undefined}/>
  </div>;
 }

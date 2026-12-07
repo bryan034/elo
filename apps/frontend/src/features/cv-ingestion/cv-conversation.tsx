@@ -72,8 +72,8 @@ function AnswerHints({hints}: {hints?: string[]}) {
  return <div className="cv-answer-hints"><p>Your answer can cover</p><ul>{hints.map(hint => <li key={hint}>{hint}</li>)}</ul></div>;
 }
 
-export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSummary, onReviewLater = onOpenSummary, unavailable = false, hidden = false, purpose, autoReview = false, onActivityChanged, draft: persistedDraft, onDraftChange, reviewProcessing}: {
- cvId: string | null; detail: CvDetail | null; token: string; onChanged: () => Promise<void>; onOpenSummary: () => void; unavailable?: boolean; hidden?: boolean; purpose?: 'skills_profile'; autoReview?: boolean; onActivityChanged?: (active: boolean) => void; draft?: string; onDraftChange?: Dispatch<SetStateAction<string>>; reviewProcessing?: React.ReactNode;
+export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSummary, onReviewLater = onOpenSummary, unavailable = false, hidden = false, purpose, autoReview = false, onActivityChanged, onReady, draft: persistedDraft, onDraftChange, reviewProcessing}: {
+ cvId: string | null; detail: CvDetail | null; token: string; onChanged: () => Promise<void>; onOpenSummary: () => void; unavailable?: boolean; hidden?: boolean; purpose?: 'skills_profile'; autoReview?: boolean; onActivityChanged?: (active: boolean) => void; onReady?: () => void; draft?: string; onDraftChange?: Dispatch<SetStateAction<string>>; reviewProcessing?: React.ReactNode;
  onReviewLater?: (unconfirmed: boolean) => void;
 }) {
  const uploadedReview = Boolean(cvId && purpose === 'skills_profile');
@@ -304,6 +304,8 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
  const [queued, setQueued] = useState(false);
  const working = Boolean(busy) || pending || awaitingFirstQuestion;
  const thinking = busy === 'message' || (!historical && (conversation?.messages.some(message => message.actions.some(action => awaitsReply(action, Boolean(purpose)))) ?? false));
+ const reviewReady = !loading && !working && !thinking;
+ useEffect(() => {if (reviewReady) onReady?.();}, [reviewReady, onReady]);
  const canType = !(unavailable || resumeBlocked || !conversation || conversation.read_only || historical || unconfirmedMessage);
  function sendOrQueue() {if (!draft.trim()) return; if (working) setQueued(true); else void send(draft);}
  useEffect(() => {

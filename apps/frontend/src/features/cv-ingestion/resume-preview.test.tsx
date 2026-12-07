@@ -280,22 +280,6 @@ it('warns again when a saved review belongs to an older effective CV version',as
  try{renderWorkspace();fireEvent.click(within(await openCvMenu()).getByRole('menuitem',{name:'Make active: Changed.pdf'}));expect(confirm).toHaveBeenCalledTimes(1);expect(cvApi.select).not.toHaveBeenCalled();}finally{confirm.mockRestore();}
 });
 
-it('does not start an interview in a hidden review after processing finishes',async()=>{
- const source={...savedCv('hidden-review'),status:'processing' as const};let accepted=false,complete=false;
- vi.mocked(cvApi.list).mockImplementation(async()=>({cvs:accepted?[{...source,status:complete?'ready':'processing'}]:[],selection:{cv_id:null,version:0}}));
- vi.mocked(cvApi.upload).mockImplementation(async()=>{accepted=true;return source;});
- vi.mocked(cvApi.get).mockImplementation(async()=>({...source,status:complete?'ready':'processing'}));
- vi.mocked(cvApi.conversation).mockResolvedValue({...emptyConversation,cv_id:source.id});
- renderWorkspace();fireEvent.change(await screen.findByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});fireEvent.click(screen.getByRole('button',{name:'Analyse CV'}));
- await screen.findByRole('region',{name:'Reading your CV'});
- fireEvent.click(screen.getByRole('button',{name:'Save and review later'}));
- complete=true;
- await waitFor(()=>expect(cvApi.openConversation).toHaveBeenCalled(),{timeout:5000});
- expect(cvApi.sendMessage).not.toHaveBeenCalled();
- fireEvent.click(within(screen.getByRole('region',{name:'Saved CVs'})).getByRole('button',{name:'Review CV'}));
- await waitFor(()=>expect(cvApi.sendMessage).toHaveBeenCalledWith('conversation',expect.objectContaining({command:'review'}),'synthetic-session',expect.any(AbortSignal)));
-});
-
 it('reopens the exact older CV and checks its current question before accepting another answer',async()=>{
  const recent={...savedCv('recent-baseline'),file_name:'Recent baseline.pdf'};
  const older={...savedCv('older-reviewed'),file_name:'Earlier review.pdf'};

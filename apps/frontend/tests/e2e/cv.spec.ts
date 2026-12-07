@@ -117,10 +117,6 @@ test('upload opens the review and save for later restores the same question afte
  await expect(checklist.getByText('Read your saved file')).toBeVisible();
  await progress.screenshot({path:testInfo.outputPath('cv-reading-desktop.png')});
  expect(opens).toBe(0);expect(reviewStarts).toBe(0);
- await page.getByRole('button',{name:'Save and review later'}).click();
- await expect(page.getByRole('heading',{name:'Skills Profile',exact:true})).toBeVisible();
- const reviewShortcut=cvRegion.getByRole('button',{name:'Open review'});
- await reviewShortcut.click();
  await expect(step).toHaveText('Step 1 of 4: Read your saved file');
  await page.reload();
  await expect(step).toHaveText('Step 1 of 4: Read your saved file');

@@ -29,7 +29,7 @@ export function FirstUploadNextSteps() {
  </aside>;
 }
 
-export function SkillsProcessing({token, title, cv, busy, cancel, review, later}: {token?: string; title: ReactNode; cv: CvSummary; busy: boolean; cancel: () => void; review?: () => void; later?: () => void}) {
+export function SkillsProcessing({token, title, cv, busy, cancel, review}: {token?: string; title: ReactNode; cv: CvSummary; busy: boolean; cancel: () => void; review?: () => void}) {
  const comparison = useComparison(token, `processing:${cv.id}`);
  const goalRole = comparison.context?.goal?.role;
  const name = cv.display_name ?? cv.file_name;
@@ -41,7 +41,7 @@ export function SkillsProcessing({token, title, cv, busy, cancel, review, later}
    <div className="card skills-run-file">
     <Icon name="doc"/>
     <div><h2 id="skills-read-title">{name}</h2><p>Uploaded {formatDate(cv.created_at)}</p></div>
-    <span className="skills-run-actions">{review && <button type="button" className="btn sm" disabled={busy} onClick={review}>Open review</button>}{later && <button type="button" className="btn sm" disabled={busy} onClick={later}>Save and review later</button>}<button type="button" className="btn sm" disabled={busy} onClick={cancel}>Cancel upload</button></span>
+    <span className="skills-run-actions">{review && <button type="button" className="btn sm" disabled={busy} onClick={review}>Open review</button>}<button type="button" className="btn sm" disabled={busy} onClick={cancel}>Cancel upload</button></span>
    </div>
    <CvProcessingProgress cv={cv} destination="skills-profile"/>
   </section>
