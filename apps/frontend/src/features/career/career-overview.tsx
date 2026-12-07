@@ -17,6 +17,7 @@ import {OTHER_SKILLS,groupSkills,type SkillGroupMap} from '@/lib/skill-groups';
 import '@/styles/goal.css';
 import '@/styles/workspace-pages.css';
 import { announceInputsChanged, goalEvaluationPending, useComparison, withSavedEvaluation } from '@/features/assessment/comparison';
+import {RoadmapReadyBanner} from '@/features/assessment/roadmap-ready-banner';
 import { EvaluationHandoff, evaluationHandoffFailed } from '@/features/assessment/evaluation-progress';
 import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, namesSkill, ratingExplanation, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
 import { NextStepNote } from '@/features/assessment/next-step';
@@ -341,6 +342,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   finally{setDeleting(false);}
  }
  return <section className={`page on ws-page goal-overview career-briefing${view==='role'?' is-wide':''}`}>
+  <RoadmapReadyBanner token={token} comparison={comparison}/>
   <section className="ws-hero ws-goal" id="target" aria-label="Your target role">
    <div>
     <div className="ws-eyebrow">Working towards</div>

@@ -108,24 +108,13 @@ it('shows a page-level reading screen with real progress and Pip while the only 
  expect(screen.getByRole('heading',{name:'Upload a new CV'})).toBeInTheDocument();
 });
 
-it('says the review is complete and points at the roadmap and jobs once the active CV is reviewed',async()=>{
- const reviewed={...savedCv('done'),profile_reviewed_effective_version:1};
- vi.mocked(cvApi.list).mockResolvedValue({cvs:[reviewed],selection:{cv_id:'done',version:1}});vi.mocked(cvApi.get).mockResolvedValue(reviewed);
- render(<ResumePreview/>);
- const banner=await screen.findByRole('region',{name:'Your CV review is complete'});
- expect(within(banner).getByRole('link',{name:'Generate roadmap'})).toHaveAttribute('href','/roadmap');
- expect(within(banner).getByRole('link',{name:'Search jobs'})).toHaveAttribute('href','/jobs');
-});
-
-it('reports what the review changed and shows the review note in the skill panel, from the backend summary',async()=>{
+it('shows the review note in the skill panel, from the backend summary',async()=>{
  const reviewed={...savedCv('done'),profile_reviewed_effective_version:1,review_summary:{answered_questions:21,experiences:8,skills_added:3,skills_corrected:2,skills_removed:1,added_skill_ids:[],skill_notes:{python:'You wrote the ETL scripts yourself.'}}};
  vi.mocked(cvApi.list).mockResolvedValue({cvs:[reviewed],selection:{cv_id:'done',version:1}});vi.mocked(cvApi.get).mockResolvedValue(reviewed);
  vi.mocked(cvApi.skills).mockImplementation(async (_token,_signal,id) => id ? {
   ...emptySkillList, cv_id:id, cv_version:1, skills:[{key:'python',name:'Python',basis:'none',sources:[],note:'You wrote the ETL scripts yourself.'}],
  } : emptySkillList);
  render(<ResumePreview/>);
- const banner=await screen.findByRole('region',{name:'Your CV review is complete'});
- expect(banner).toHaveTextContent('You answered 21 questions across 8 experiences. From your answers, Pip added 3 skills, corrected 2 and removed 1.');
  fireEvent.click(await screen.findByRole('button',{name:/^Python/}));
  const panel=screen.getByRole('region',{name:'Chat with Pip about Python'});
  expect(within(panel).getByText(/You wrote the ETL scripts yourself\./)).toBeVisible();
@@ -147,7 +136,7 @@ it('shows a finishing state once every topic is reviewed or skipped, then the pr
  expect(screen.queryByText('Review not finished')).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Finish your CV review to build your profile'})).not.toBeInTheDocument();
  marked=true;
- expect(await screen.findByRole('region',{name:'Your CV review is complete'},{timeout:5000})).toBeVisible();
+ expect(await screen.findByRole('navigation',{name:'How the pages connect'},{timeout:5000})).toBeVisible();
  expect(screen.queryByText('Finishing your review')).not.toBeInTheDocument();
 },10000);
 
@@ -196,7 +185,7 @@ it('can use the CV as written before any review topics are available',async()=>{
  expect(within(review).getByRole('button',{name:'Start review'})).toBeVisible();
  fireEvent.click(within(review).getByRole('button',{name:'Use my CV as written'}));
  expect(within(review).getByRole('button',{name:'Saving…'})).toBeDisabled();
- expect(await screen.findByRole('region',{name:'Your CV review is complete'})).toBeVisible();
+ expect(await screen.findByRole('navigation',{name:'How the pages connect'})).toBeVisible();
  expect(cvApi.saveCvProfile).toHaveBeenCalledWith(cv.id,expect.objectContaining({expected_version:cv.version}),'synthetic-token',expect.any(AbortSignal));
  expect(cvApi.openConversation).not.toHaveBeenCalled();
 });

@@ -35,7 +35,6 @@ it('shows the Pip loading page instead of skill levels while the evaluation runs
  expect(await screen.findByRole('heading',{name:'Skills Profile'})).toBeInTheDocument();
  await waitFor(()=>expect(cvApi.skills).toHaveBeenCalled());
  expect(screen.queryByText('SQL')).not.toBeInTheDocument();
- expect(screen.queryByText(/Your CV review is complete/)).not.toBeInTheDocument();
 });
 
 it('shows the skills overview once the evaluation is idle',async()=>{

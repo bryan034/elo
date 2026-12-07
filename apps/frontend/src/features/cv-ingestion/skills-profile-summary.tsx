@@ -15,7 +15,8 @@ import type { CvDetail, CvSummary, Declarations, SkillsProfile } from './types';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
-import { ReviewComplete, ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
+import { RoadmapReadyBanner } from '@/features/assessment/roadmap-ready-banner';
+import { ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
 import { friendlyOperationError } from '@/lib/errors';
 
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
@@ -88,7 +89,6 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  if (evaluating) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}</div></header>
   <EvaluationHandoff dark comparison={comparison} title="Pip is evaluating your skills" footer={<p>Your skill levels will be ready when Pip finishes comparing them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}. You can leave this page and come back.</p>}/></div>;
  if (token && !error && (!profile || evaluation.phase === 'loading' || skillSection.state.status === 'loading' || goalSection.state.status === 'loading')) return <div className="ws-page">
-  <ReviewComplete cv={cv && reviewed && cv.status === 'ready' && evaluation.phase !== 'loading' ? cv : null}/>
   <div className="ws-head"><div>{title}</div></div>
   <PageFlow current="/cv">Your skills are measured against your Career Goal. Anything below its target becomes a task in your Roadmap, and finishing tasks raises your levels here.</PageFlow>
   <CardSkeleton label="Loading your skills profile…"/>
@@ -102,7 +102,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  const panelCvId = shownCv === undefined ? cv?.id : shownCv?.id;
  const evidenceNote = [unexplored.length ? `Not yet explored: ${unexplored.join(', ')}.` : '', answered.length ? `${answered.join('; ')}.` : ''].filter(Boolean).join(' ');
  return <div className="ws-page">
-  <ReviewComplete cv={cv && reviewed && cv.status === 'ready' ? cv : null}/>
+  <RoadmapReadyBanner token={token} comparison={comparison}/>
   <div className="ws-head">
    <div>
     {title}
