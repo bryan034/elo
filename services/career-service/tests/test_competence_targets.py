@@ -3,10 +3,17 @@ from datetime import timedelta
 from types import SimpleNamespace as NS
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
+from app.api.v1.assessment_input import router as assessment_router
+from app.api.v1.dependencies import owner, plan
+from app.api.v1.goals import router as goals_router
+from app.api.v1.workspace import router as workspace_router
 from app.domain.competence import calibrated_goal, target_for
 from app.repositories.goals import now
-from app.schemas.jd import JDExtraction, ReviewSkill
+from app.schemas.analysis import CareerGoal
+from app.schemas.jd import GoalContent, JDExtraction, ReviewSkill
 
 
 def skill(name='Tessera mapping', **values):
@@ -15,6 +22,14 @@ def skill(name='Tessera mapping', **values):
 
 def goal(role='Facet Analyst', seniority=None, employment='unknown', skills=(), company=None, field=None):
     return JDExtraction(role=role, field=field, company=company, seniority_level=seniority, employment_type=employment, skills=list(skills))
+
+
+def targeted(target_type, skills=()):
+    return GoalContent(**goal(skills=skills).model_dump(), _id='0' * 24, version=1, target_type=target_type, generation=None)
+
+
+def guidance(name='Tessera mapping', **values):
+    return skill(name, **{'priority': 'suggested', 'origin': 'generated_guidance', **values})
 
 
 @pytest.mark.parametrize('role,seniority,employment,levels', [
@@ -57,18 +72,43 @@ def test_unrated_skills_without_centrality_count_as_supporting():
     assert target.level == 5 and 'a supporting skill' in target.explanation
 
 
-def test_a_fresh_rating_can_lift_the_skill_centrality():
-    listed = skill(priority='preferred', centrality='peripheral')
-    assert target_for(listed, goal=goal()).level == 4
+DUTIES_NOTE = 'How central this skill is follows the job description’s duties.'
+
+
+@pytest.mark.parametrize('centrality,rating,level', [
+    ('peripheral', 'core', 4), ('supporting', 'core', 5), ('core', 'supporting', 7), ('core', 'peripheral', 7), ('supporting', 'peripheral', 5),
+])
+def test_a_specific_job_follows_duty_centrality_over_a_higher_or_lower_research_tier(centrality, rating, level):
+    listed = skill(priority='preferred', centrality=centrality)
+    for job in (None, goal(), targeted('specific_job')):
+        target = target_for(listed, report(rating), job)
+        assert (target.level, target.tier) == (level, centrality)
+        assert target.explanation.startswith(f'{DUTIES_NOTE} Interviews test scripting.')
+        assert target.rating_reason == f'{DUTIES_NOTE} Interviews test scripting.'
+
+
+def test_an_agreeing_research_tier_adds_no_duties_note():
+    target = target_for(skill(centrality='core'), report('core'), goal())
+    assert target.rating_reason == 'Interviews test scripting.' and DUTIES_NOTE not in target.explanation
+
+
+def test_a_fresh_rating_sets_the_tier_of_a_job_skill_without_centrality():
+    listed = skill(priority='preferred')
+    assert target_for(listed, goal=goal()).level == 5
     assert target_for(listed, report('core'), goal()).level == 7
     assert target_for(listed, report('core', status='partial'), goal()).level == 7
-    assert target_for(listed, report('core', expired=True), goal()).level == 4
+    assert target_for(listed, report('peripheral'), goal()).level == 4
+    assert target_for(listed, report('core', expired=True), goal()).level == 5
 
 
-@pytest.mark.parametrize('centrality,rating,level', [('core', 'supporting', 7), ('core', 'peripheral', 7), ('supporting', 'peripheral', 5)])
-def test_a_fresh_rating_never_lowers_the_duty_judged_centrality(centrality, rating, level):
-    listed = skill(priority='preferred', centrality=centrality)
-    assert target_for(listed, report(rating), goal()).level == level
+def test_exploration_takes_the_higher_of_research_and_centrality():
+    exploring = targeted('career_exploration')
+    low = guidance(centrality='peripheral')
+    assert target_for(low, goal=exploring).level == 4
+    raised = target_for(low, report('core'), exploring)
+    assert (raised.level, raised.tier) == (7, 'core') and DUTIES_NOTE not in raised.explanation
+    assert target_for(low, report('core', expired=True), exploring).level == 4
+    assert target_for(guidance(centrality='core'), report('peripheral'), exploring).level == 7
 
 
 @pytest.mark.parametrize('research', [False, True])
@@ -89,22 +129,11 @@ def test_weights_add_up_and_clamp_at_the_top_of_the_scale():
     assert target_for(skill(priority='unspecified'), report('peripheral'), senior).level == 6
 
 
-@pytest.mark.parametrize('wording,level,basis', [
-    ('Expert Tessera mapping', 9, 'job_description'),
-    ('Authoritative Tessera mapping', 9, 'job_description'),
-    ('Advanced Tessera mapping', 7, 'job_description'),
-    ('In-depth Tessera mapping', 7, 'job_description'),
-    ('Proficient in Tessera mapping', 5, 'job_description'),
-    ('Working knowledge of Tessera mapping', 5, 'job_description'),
-    ('Basic Tessera mapping', 3, 'job_description'),
-    ('Foundational Tessera mapping', 3, 'job_description'),
-    ('Basic technical proficiency in Tessera mapping', 3, 'job_description'),
-    ('Basic through advanced Tessera mapping', 4, 'inferred'),
-    ('Exposure through mastery of Tessera mapping', 4, 'inferred'),
-])
-def test_stated_employer_wording_is_a_floor_or_basic_ceiling(wording, level, basis):
-    target = target_for(skill(evidence=wording, priority='preferred', centrality='peripheral'), goal=goal())
-    assert (target.level, target.basis) == (level, basis)
+@pytest.mark.parametrize('wording', ['Expert Tessera mapping', 'Advanced Tessera mapping', 'Basic Tessera mapping'])
+def test_wording_without_a_required_proficiency_sets_no_bound(wording):
+    target = target_for(skill(evidence=wording, context=wording, priority='preferred', centrality='peripheral'), goal=goal())
+    assert (target.level, target.basis) == (4, 'inferred')
+    assert 'The job description asks' not in target.explanation
 
 
 @pytest.mark.parametrize('proficiency,wording,level', [
@@ -120,27 +149,8 @@ def test_structured_proficiency_alone_sets_the_bound(proficiency, wording, level
 
 
 def test_a_floor_already_met_keeps_the_weighted_basis():
-    target = target_for(skill(evidence='Proficiency in Tessera mapping'), goal=goal())
+    target = target_for(skill(required_proficiency='intermediate'), goal=goal())
     assert (target.level, target.basis) == (5, 'inferred')
-
-
-@pytest.mark.parametrize('evidence,context,name,level,basis', [
-    ('Proficient in Facet indexing and basic proficiency in Tessera mapping', None, 'Tessera mapping', 4, 'job_description'),
-    ('Expert Facet indexing, advanced Layer checking or Tessera mapping', None, 'Tessera mapping', 7, 'job_description'),
-    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Layer checking', 4, 'job_description'),
-    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Tessera mapping', 4, 'job_description'),
-    ('Basic Layer checking, Tessera mapping and Facet indexing', None, 'Facet indexing', 4, 'job_description'),
-    ('Expert Facet indexing.', 'Tessera mapping', 'Tessera mapping', 5, 'inferred'),
-    ('Expert Facet indexing; Tessera mapping', None, 'Tessera mapping', 5, 'inferred'),
-    ('Expert Facet indexing\nTessera mapping', None, 'Tessera mapping', 5, 'inferred'),
-    ('Facet indexing', 'Expert Facet indexing but basic Tessera mapping', 'Tessera mapping', 4, 'job_description'),
-    ('Tessera mapping while advanced Facet indexing', None, 'Tessera mapping', 5, 'inferred'),
-    ('Basic exposure to the tools', None, 'Tessera mapping', 4, 'job_description'),
-    ('Basic exposure in the lab and advanced use in the workshop', None, 'Tessera mapping', 5, 'inferred'),
-])
-def test_wording_bounds_are_scoped_to_the_skill_clause(evidence, context, name, level, basis):
-    target = target_for(skill(name, evidence=evidence, context=context), goal=goal())
-    assert (target.level, target.basis) == (level, basis)
 
 
 @pytest.mark.parametrize('origin', ['user_declaration', 'generated_guidance', 'market_research'])
@@ -196,28 +206,24 @@ def test_a_research_rating_counts_once_and_keeps_its_sources_and_rationale():
 
 
 def test_an_employer_floor_binds_even_for_core_skills():
-    target = target_for(skill(evidence='Expert Tessera mapping'), report('core'), goal())
+    target = target_for(skill(required_proficiency='expert'), report('core'), goal())
     assert (target.level, target.basis) == (9, 'job_description')
 
 
-@pytest.mark.parametrize('rating,basis', [(None, 'inferred'), ('core', 'research')])
-def test_core_skills_skip_the_basic_ceiling_and_explain_why(rating, basis):
-    listed = skill(centrality='supporting' if rating else 'core', required_proficiency='beginner')
-    target = target_for(listed, report(rating) if rating else None, goal())
-    assert (target.level, target.basis) == (7, basis)
-    assert 'asks for basic understanding to apply' in target.explanation
-    assert 'main duties rely on this skill, so the target aims higher' in target.explanation
+@pytest.mark.parametrize('centrality,level,reason', [
+    ('core', 7, 'main duties rely on this skill'), ('supporting', 5, 'duties use this skill regularly'),
+])
+@pytest.mark.parametrize('priority', ['required', 'preferred'])
+def test_a_basic_requirement_never_caps_a_skill_the_duties_use(centrality, level, reason, priority):
+    target = target_for(skill(centrality=centrality, priority=priority, required_proficiency='beginner'), goal=goal())
+    assert (target.level, target.basis) == (level, 'inferred')
+    assert target.explanation.startswith('The job description asks only for basic understanding to apply, but the role’s '
+                                         f'{reason}, so the target follows the role.')
 
 
-def test_a_fresh_supporting_rating_keeps_a_listed_core_skill_above_the_basic_ceiling():
-    target = target_for(skill(centrality='core', evidence='Basic Tessera mapping'), report('supporting'), goal())
-    assert (target.level, target.basis) == (7, 'research')
-    assert 'main duties rely on this skill' in target.explanation
-
-
-@pytest.mark.parametrize('centrality,level', [('peripheral', 3), ('supporting', 4)])
-def test_basic_wording_caps_supporting_skills_one_level_above_peripheral(centrality, level):
-    target = target_for(skill(evidence='Basic technical proficiency in Tessera mapping', priority='preferred', centrality=centrality), goal=goal())
+@pytest.mark.parametrize('priority,level', [('preferred', 3), ('required', 4)])
+def test_a_basic_requirement_caps_a_peripheral_skill_higher_when_required(priority, level):
+    target = target_for(skill(priority=priority, centrality='peripheral', required_proficiency='beginner'), goal=goal('Senior Facet Analyst'))
     assert (target.level, target.basis) == (level, 'job_description')
     assert target.explanation.startswith(f'The job description asks only for basic understanding, so the target stops at {level}.')
 
@@ -232,10 +238,10 @@ def test_the_estimate_names_the_employment_type_inferred_by_research():
 def test_long_stored_rationale_keeps_the_employer_bound_first():
     research = report('supporting')
     research.intelligence.skill_levels[0].rationale = 'Candidate interview feedback. ' * 25
-    target = target_for(skill(evidence='Basic Tessera mapping'), research, goal(employment='internship'))
+    target = target_for(skill(centrality='peripheral', required_proficiency='beginner'), research, goal(employment='internship'))
     assert (target.level, target.basis) == (4, 'job_description')
-    assert target.explanation.startswith('The job description asks only for basic understanding, so the target stops at 4.')
-    assert target.rating_reason.startswith('The job description asks only for basic understanding, so the target stops at 4.')
+    bound = f'The job description asks only for basic understanding, so the target stops at 4. {DUTIES_NOTE}'
+    assert target.explanation.startswith(bound) and target.rating_reason.startswith(bound)
     assert len(target.explanation) <= 600 and target.explanation.endswith('…')
 
 
@@ -325,3 +331,51 @@ def test_confirming_judged_importance_recomputes_the_target_explanation():
     assert after.skills[0].priority_origin == 'user_declaration'
     assert (saved.skills[0].competence_target.level, after.skills[0].competence_target.level) == (4, 5)
     assert 'treated as a supporting skill' in after.skills[0].competence_target.explanation
+
+
+def test_importance_points_follow_the_duty_tier_with_the_required_lift():
+    listed = [skill(centrality='core', priority='preferred'), skill('Facet indexing', centrality='supporting'),
+              skill('Layer checking', priority='preferred', centrality='peripheral'), skill('Grout sealing', centrality='peripheral'),
+              skill('Tile cutting', priority='preferred'),
+              skill('Glaze mixing', centrality='peripheral', priority_origin='generated_guidance')]
+    assert [s.importance_points for s in listed] == [3, 2, 1, 2, 2, 1]
+    assert [s.importance_points for s in calibrated_goal(goal(skills=listed)).skills] == [3, 2, 1, 2, 2, 1]
+
+
+def test_exploration_points_follow_a_research_raised_tier():
+    saved = targeted('career_exploration', [guidance(centrality='peripheral')])
+    assert saved.skills[0].importance_points == 1
+    assert calibrated_goal(saved, report('core')).skills[0].importance_points == 3
+    job = targeted('specific_job', [skill(priority='preferred', centrality='peripheral')])
+    assert calibrated_goal(job, report('core')).skills[0].importance_points == 1
+
+
+@pytest.mark.parametrize('target_type,centrality,points', [
+    ('career_exploration', 'peripheral', 3), ('specific_job', None, 3), ('specific_job', 'peripheral', 1),
+])
+def test_calibrated_points_survive_every_goal_response(target_type, centrality, points):
+    owner_id = '11111111-1111-4111-8111-111111111111'
+    listed = guidance(centrality=centrality, item_id='a')
+    exploring = target_type == 'career_exploration'
+    saved = CareerGoal.model_validate({'_id': '0' * 24, 'user_id': owner_id, 'version': 1, 'skill_mapping_version': 'skills-v1',
+        'created_at': now(), 'updated_at': now(), 'target_type': target_type, 'field': 'Craft', 'role': 'Facet Analyst',
+        'skills': [{**listed.model_dump(), 'version': 1}], 'requirements_source': 'career_exploration' if exploring else 'pasted_jd',
+        'generation_version': 'test', 'readiness': 'pending'})
+    research = report('core')
+    research.model_dump = lambda **_: None
+    def current(_, *, for_assessment=False):
+        return {'selection_version': 1, 'goal': saved, **({'research_pending': False} if for_assessment else {})}
+    goals = NS(current=current, goal_allowance=lambda *_: None)
+    app = FastAPI()
+    for router in (goals_router, workspace_router, assessment_router):
+        app.include_router(router)
+    app.dependency_overrides.update({owner: lambda: owner_id, plan: lambda: 'premium'})
+    app.state.goal_store = goals
+    app.state.workspace_store = NS(goals=goals, row=lambda _: {})
+    app.state.research_store = NS(read=lambda *_, **__: research)
+    app.state.sub_skills = None
+    client = TestClient(app)
+    served = [client.get('/api/v1/career/goals/current').json()['goal'],
+              client.get('/api/v1/career/workspace').json()['current']['goal'],
+              client.get('/api/v1/career/assessment-input').json()['goal']]
+    assert [g['skills'][0]['importance_points'] for g in served] == [points] * 3
