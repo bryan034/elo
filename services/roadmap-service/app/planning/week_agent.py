@@ -13,7 +13,7 @@ from elo_shared.dev_sample import SAMPLE
 from elo_shared.plans import account_type, singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
 from elo_shared.skills import normalize
-from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, prioritize_plans, sub_skill_focus, sub_skills_by_ref
+from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, prioritize_plans, settle_quantity, sub_skill_focus, sub_skills_by_ref
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
 from app.planning.capacity import interview_date_for, interview_focus, shortest_session, to_clock
@@ -33,7 +33,7 @@ WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
 
 WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. Write only this week's tasks; the service schedules them, so never give dates or times.
 
-The brief. brief says what this week is for: its objective, expected_outcome, focus, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Each item has a deliverable, the concrete result the user must have by the end of the week, with its quantity and unit when countable. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly, and trace to its deliverable. Break each deliverable into slot-sized tasks that together cover all of it, such as 12 problems split across several sessions, and give every item at least one task. Size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item and its deliverable quantity down by the same share, and keep the deliverable's meaning. Follow planner_notes. settings.interview_date is when the user's interview is, or their target date when they are unsure. Interview-preparation work should build towards it and peak in the weeks just before it, core skills the interview tests should be covered before it, and work after an interview that falls before the target date is lower priority. next_briefs shows the next two weeks, so leave their work to them.
+The brief. brief says what this week is for: its objective, expected_outcome, focus, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Each item has a deliverable, the concrete result the user must have by the end of the week, with its quantity when countable. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly, and trace to its deliverable. Break each deliverable into slot-sized tasks that together cover all of it, such as 12 problems split across several sessions, and give every item at least one task. Size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item and its deliverable quantity down by the same share, and keep the deliverable's meaning. Follow planner_notes. settings.interview_date is when the user's interview is, or their target date when they are unsure. Interview-preparation work should build towards it and peak in the weeks just before it, core skills the interview tests should be covered before it, and work after an interview that falls before the target date is lower priority. next_briefs shows the next two weeks, so leave their work to them.
 
 Interview focus. settings.interview_focus, when present, is the user's focus window before the interview: from start_date to interview_date, both inclusive. On dates inside it, give most new-task time to tasks of category interview_prep or practice, such as mock interviews, timed problems and rehearsing answers, and keep other work light. When this week reaches into the window, at least half of the new-task minutes the service places on those dates must be interview_prep or practice, so write enough such tasks to fill at least half of the free_minutes of those dates. This changes the mix of tasks, never daily_limit_minutes.
 
@@ -254,6 +254,7 @@ async def plan_week(app,row,account,read_context,*,mode):
             await set_stage(app,row,account['id'],'correcting');request['previous_output']=previous
         draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS+learner_preferences(config),request)
         previous=draft.model_dump(mode='json')
+        for item in (item for change in draft.objective_changes for item in change.items):settle_quantity(item)
         link_items(draft,brief,outline)
         apply_carry_choices(draft,pending,feedback)
         room,wanted=new_task_room(draft,pending,config,target,routines,scope,feedback)

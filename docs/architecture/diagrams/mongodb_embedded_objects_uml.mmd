@@ -1075,6 +1075,8 @@ class BriefItem {
     +String[] task_ids
     +Integer minutes
     +String done_when
+    +String deliverable?
+    +Integer quantity?
 }
 class RoadmapWeeklyObjective {
     +Date week_start
@@ -1096,6 +1098,7 @@ BriefItem --> ClosingPlanTask : task_ids
 class PartialOutlineReview {
     +Object[] omitted_items [kind/id/title/reason/requirement_ref]
     +String[] uncovered_requirements
+    +Object[] unresolved [code/message]
 }
 RoadmapOutline *-- PartialOutlineReview : reviewed omissions
 

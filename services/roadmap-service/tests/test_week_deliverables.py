@@ -5,7 +5,7 @@ import pytest
 from planner_fixtures import NOW, settings
 from test_briefs import ROWS, fitting, item, outline, step, two_steps, week
 from test_planner_flow import H, Scripted, client_for, configure, generate, long_draft
-from app.planning.briefs import check_briefs, deliverable_of
+from app.planning.briefs import check_briefs, deliverable_of, settle_quantity
 from app.planning.capacity import Capacity, to_minute
 from app.planning.week_agent import WEEK_INSTRUCTIONS, availability, window_brief
 from app.planning.outlines import OUTLINE_INSTRUCTIONS
@@ -22,12 +22,12 @@ def with_deliverable(weeks,**changes):
     weeks[0]['items'][0].update(changes);return weeks
 
 def test_quantified_deliverables_sized_to_the_week_are_accepted():
-    assert codes(with_deliverable(fitting(),deliverable='Solve 12 LeetCode easy array problems',quantity=12,unit='problems'))==set()
-    assert codes(with_deliverable(fitting(),deliverable='Build a command-line calculator in Python with tests',quantity=None,unit=None))==set()
+    assert codes(with_deliverable(fitting(),deliverable='Solve 12 LeetCode easy array problems',quantity=12))==set()
+    assert codes(with_deliverable(fitting(),deliverable='Build a command-line calculator in Python with tests',quantity=None))==set()
 
 @pytest.mark.parametrize('text',['Study arrays','Review SQL joins and indexes','Practise Python','Learn'])
 def test_a_vague_deliverable_is_rejected_with_an_example(text):
-    errors=check_briefs(outline(with_deliverable(fitting(),deliverable=text,quantity=None,unit=None)),[two_steps()],ROWS)
+    errors=check_briefs(outline(with_deliverable(fitting(),deliverable=text,quantity=None)),[two_steps()],ROWS)
     vague=[e for e in errors if e['code']=='brief_deliverable_vague']
     assert len(vague)==1 and 'Solve 12 LeetCode easy array problems' in vague[0]['message']
 
@@ -35,9 +35,16 @@ def test_a_missing_deliverable_is_rejected():
     weeks=fitting();del weeks[0]['items'][0]['deliverable']
     assert codes(weeks)=={'brief_deliverable_missing'}
 
-def test_a_quantity_needs_its_unit_and_must_appear_in_the_text():
-    assert codes(with_deliverable(fitting(),quantity=3,unit=None))=={'brief_deliverable_quantity'}
-    assert codes(with_deliverable(fitting(),deliverable='Solve twelve array problems',quantity=12,unit='problems'))=={'brief_deliverable_quantity'}
+@pytest.mark.parametrize('text,quantity,kept',[('Solve 12 array problems',12,12),('Solve twelve array problems',12,None),('Complete a 30-minute coding diagnostic',2,None),('Solve 120 problems',12,None)])
+def test_a_quantity_the_deliverable_does_not_state_is_cleared_instead_of_rejected(text,quantity,kept):
+    parsed=BriefItem.model_validate({**item(),'deliverable':text,'quantity':quantity})
+    settle_quantity(parsed)
+    assert parsed.quantity==kept
+    assert codes(with_deliverable(fitting(),deliverable=text,quantity=quantity))<={'brief_deliverable_vague'}
+
+def test_an_item_saved_with_a_unit_still_loads_without_it():
+    parsed=BriefItem.model_validate({**item(),'unit':'endpoints'})
+    assert 'unit' not in parsed.model_dump() and parsed.quantity==2
 
 def test_deliverable_minutes_over_the_weeks_usable_minutes_are_rejected():
     weeks=fitting();weeks[0]['items'][0]['minutes']=85
@@ -49,7 +56,7 @@ def test_deliverables_are_not_required_when_minutes_are_not_checked():
     assert check_briefs(outline(weeks),[two_steps()],ROWS,check_minutes=False)==[]
 
 def test_an_outline_saved_without_deliverables_still_loads_and_reads_as_its_title():
-    saved=item();del saved['deliverable'];del saved['quantity'];del saved['unit']
+    saved=item();del saved['deliverable'];del saved['quantity']
     parsed=BriefItem.model_validate(saved)
     assert parsed.deliverable is None and deliverable_of(parsed)==parsed.title
     assert deliverable_of(saved)==saved['title']

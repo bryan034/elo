@@ -17,6 +17,7 @@ from app.planning.capacity import Capacity, interview_focus
 from app.planning.briefs import check_briefs, derived_gaps, prioritize_plans, prioritize_steps, sub_skill_focus, sub_skills_by_ref
 from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
+from app.planning.outline_repair import drop_routines, repair_outline, settle_quantities
 from app.planning.placement import reservations
 from app.planning.preferences import learner_preferences
 from app.planning.goal_alignment import assessment_matches, goal_alignment
@@ -43,8 +44,8 @@ Sub-skills. A layered plan lists its open sub_skills with their baseline_level, 
 Milestones. Return milestones with prerequisite order, demonstrable outcomes, dates, effort and gap_ids. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Size milestone estimated_minutes so the weeks inside each milestone can be filled.
 
 Weekly briefs. Return weeks: one brief for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week; never add rest or contingency weeks, because the user chooses rest through their study times. Each brief has objective (the week's focus), an expected_outcome (one short sentence the user could observe), estimated_minutes (the total of its items, within that week's usable_minutes), the milestone_key it advances (weeks with positive effort fall inside that milestone's dates), gap_ids (every gap its items work on, all within that milestone's gap_ids), planner_notes and items. A week's briefs for one milestone must not total more than the milestone's estimated_minutes.
-- items: the work of the week, each part of one closing-plan step: id (unique within the week), title, plan_ref (the plan's ref), step_id (a step of that plan), task_ids (tasks of that step done this week; a task may continue over several weeks), minutes, done_when (what finishing this item shows), and a deliverable with its quantity and unit. The items of a week total at most its usable_minutes and at least 90% of it. A week without usable_minutes has no items.
-- deliverable: what the user produces with the item's minutes, a short imperative with a concrete, countable target tied to the career goal and the item's step, such as 'Solve 12 LeetCode easy array and hash-map problems', 'Build a command-line calculator in Python with tests' or 'Read chapters 3-4 of Designing Data-Intensive Applications and write a one-page summary'. Set quantity and unit (for example 12 and 'problems') whenever the work is countable, and state the quantity in the deliverable text. Never write a topic to study such as 'Study arrays' or 'Review SQL'. Size every deliverable to the hours the user can study: derive the amount from the item's minutes at a realistic pace, so a week with 4 usable hours holds roughly four hours of deliverables, never a week of work squeezed into fewer hours, and give a lighter week fewer or smaller deliverables.
+- items: the work of the week, each part of one closing-plan step: id (unique within the week), title, plan_ref (the plan's ref), step_id (a step of that plan), task_ids (tasks of that step done this week; a task may continue over several weeks), minutes, done_when (what finishing this item shows), and a deliverable with its quantity. The items of a week total at most its usable_minutes and at least 90% of it. A week without usable_minutes has no items.
+- deliverable: what the user produces with the item's minutes, a short imperative with a concrete, countable target tied to the career goal and the item's step, such as 'Solve 12 LeetCode easy array and hash-map problems', 'Build a command-line calculator in Python with tests' or 'Read chapters 3-4 of Designing Data-Intensive Applications and write a one-page summary'. Set quantity (for example 12) whenever the work is countable, and write that same number in digits in the deliverable text. Leave quantity empty for a diagnostic or any single piece of work that has nothing to count. Never write a topic to study such as 'Study arrays' or 'Review SQL'. Size every deliverable to the hours the user can study: derive the amount from the item's minutes at a realistic pace, so a week with 4 usable hours holds roughly four hours of deliverables, never a week of work squeezed into fewer hours, and give a lighter week fewer or smaller deliverables.
 - Cover every task of every closing plan in at least one item, unless the plan's gap is in beyond_deadline or excluded.
 - Begin each plan's steps in order: a step may start in the same week as the step before it or later, never earlier. Put diagnostic steps first.
 - topic: a short syllabus label for the week, at most 32 characters, naming what it covers such as 'Java + data structures' or 'Mock interviews'. Give every week a topic.
@@ -52,6 +53,7 @@ Weekly briefs. Return weeks: one brief for every entry in weekly_capacity throug
 - planner_notes tell the planner who writes the week's tasks what it must know: dependencies, what should already be done, and what to stress.
 The interview. interview_date is when the user's interview is, or the target date when they are unsure or have not chosen one. Build interview-preparation gaps (closing plans of kind interview_preparation) up to the interview and let them peak in the weeks just before it. Cover the core job skills the interview tests before it. When interview_date is earlier than the target date, work after it is lower priority: place it only once the pre-interview work is covered.
 interview_focus, when present, is the window the user keeps mainly for interview preparation, from start_date to interview_date, both inclusive. In weeks with dates inside it, give most item minutes for those dates to interview preparation and practice of what the interview tests, and keep other new work light. Plan heavier learning and project work before start_date. This changes what those weeks hold, never their usable_minutes.
+Repair. When validation_errors and previous_output are present, your previous outline failed elo's checks. Repair it: return previous_output with only the changes each listed error needs, and keep everything the errors do not name as it was.
 Do not write tasks, dates or times inside a week; the week's tasks are written when the week is planned. Later weeks are projections that are refined as the user progresses.
 
 Other rules. Include routine rules only where the user requested recurring practice; show weekdays, duration, topic progression and difficulty. Keep each combined activity, difficulty and topic title under 12 whitespace-separated words (at most 11), summarising the action. Routine effort is included in its milestone estimate, not additional effort. Keep work within the runway and capacity. Preserve completed work and milestone keys. An exclusion's requirement_ref must be one of permitted_requirement_refs, and an exclusion requires an exact quote from the user's instruction. Correct all validation errors when supplied.'''
@@ -228,7 +230,7 @@ def build_outline(draft,result,config,first_week,operation_id,attempts,active,pr
         'assessment':{k:result.get(k) for k in ASSESSMENT_FIELDS},'config':config.model_dump(mode='json'),
         'config_hash':config_digest(config),'confirmations_hash':digest({}),'base_active_id':(active or {}).get('id'),
         'base_progress_hash':digest(progress_plan),'closing_plans':copy.deepcopy(list(plans)),'roadmap_assessment_id':roadmap_assessment_id,
-        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v6','attempts':attempts,
+        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v7','attempts':attempts,
             **({'clamped_milestones':list(clamped)} if clamped else {})}}
 
 async def closing_plans(app,account,result):
@@ -264,6 +266,35 @@ def model_plans(plans,sub_skills=None):
 
 def model_outline(outline):
     return {k:v for k,v in outline.items() if k not in ('assessment','closing_plans')} if outline else None
+
+def log_rejection(operation_id,attempt,draft,errors):
+    """Log a rejected outline draft's error codes and the brief items the errors name, with their deliverables."""
+    named={(e['week'],e['item']) for e in errors if 'item' in e}
+    items=[{'week':week.week_start.isoformat(),'id':item.id,'title':item.title,'deliverable':item.deliverable,'quantity':item.quantity,'minutes':item.minutes}
+        for week in draft.weeks for item in week.items if (week.week_start.isoformat(),item.id) in named]
+    logging.getLogger('uvicorn.error').warning('Outline draft rejected %s',json.dumps({'operation_id':operation_id,'attempt':attempt,
+        'codes':sorted({e['code'] for e in errors}),'items':items[:20]}))
+
+def salvage_outline(draft,capacity,plans,permitted,check,instruction=None,authorized=()):
+    """Repair an outline after its last attempt failed, so generation still returns a roadmap.
+
+    Broken references are dropped and listed as omissions; the checks still failing are recorded as unresolved and not enforced again.
+    """
+    draft,omitted=repair_outline(draft,capacity,plans,permitted,instruction,authorized)
+    review=lambda:{'omitted_items':omitted,'uncovered_requirements':[],'unresolved':[]}
+    errors=check(draft,review())
+    if draft.routine_rules and any(e['code'].startswith('routine_') for e in errors):
+        drop_routines(draft,omitted);errors=check(draft,review())
+    placed={g for holder in [*draft.milestones,*draft.beyond_deadline] for g in holder.gap_ids}
+    excluded={e.requirement_ref for e in draft.exclusions}
+    uncovered=sorted({gap.requirement_ref for gap in draft.gaps if gap.id not in placed and gap.requirement_ref not in excluded})
+    final={'omitted_items':omitted,'uncovered_requirements':uncovered,'unresolved':[]}
+    final['unresolved']=[{'code':e['code'],'message':e['message']} for e in check(draft,final)]
+    return draft,final
+
+def enforced(errors,partial_review):
+    waived={e['code'] for e in (partial_review or {}).get('unresolved',[])}
+    return [e for e in errors if e['code'] not in waived]
 
 async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,instruction=None,user_message=None,into=None):
     """Write and validate an outline preview into `into`, or into the planner state.
@@ -302,18 +333,25 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
         'interview_focus':{'start_date':focus[0].isoformat(),'interview_date':focus[1].isoformat()} if focus else None,'runway':{k:report[k] for k in ('calendar','study')},'weekly_capacity':report['weeks'],
         'completed_work':completed,'current_outline':model_outline(state['outline_candidate'] or accepted),
         'instruction':instruction,'user_message':user_message,'permitted_requirement_refs':permitted}
-    errors=[];previous=None;clamped=[]
+    errors=[];previous=None;clamped=[];partial_review=None;best=None
+    check=lambda draft,review=None:validate_outline(draft,capacity,plans,set(permitted),completed,user_message,active,exclusions,require_weeks=True,brief_minutes=True,partial_review=review)
     for attempt in range(1,OUTLINE_MODEL_ATTEMPTS+1):
         request={**context,'attempt':attempt}
         if errors:
             await set_stage(app,row,owner,'correcting');request.update(validation_errors=errors,previous_output=previous)
         written=await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS+learner_preferences(config),request)
         draft,clamped=clamp_to_start(Outline.model_validate({**written.model_dump(mode='json'),'gaps':gaps}),capacity,completed)
-        errors=validate_outline(draft,capacity,plans,set(permitted),completed,user_message,active,exclusions,require_weeks=True,brief_minutes=True)
+        settle_quantities(draft)
+        errors=check(draft)
         if not errors:break
-        logging.getLogger('uvicorn.error').warning('Outline draft rejected %s',json.dumps({'operation_id':operation_id,'attempt':attempt,'codes':sorted({e['code'] for e in errors})}))
+        log_rejection(operation_id,attempt,draft,errors)
+        if not best or len(errors)<=len(best[2]):best=(draft,clamped,errors)
         previous=written.model_dump(mode='json')
-    else:raise Problem(('Could not produce a valid outline after two attempts. '+' '.join(e['message'] for e in errors[:3]))[:1500],502,'outline_validation')
+    else:
+        draft,clamped,_=best
+        draft,partial_review=salvage_outline(draft,capacity,plans,set(permitted),check,user_message,exclusions)
+        logging.getLogger('uvicorn.error').warning('Outline repaired after rejected drafts %s',json.dumps({'operation_id':operation_id,
+            'omitted':[f"{item['kind']}:{item['id']}" for item in partial_review['omitted_items']],'unresolved':sorted({e['code'] for e in partial_review['unresolved']})}))
     latest=await app.state.upstream.account(account['token']);fresh=await read_context(latest)
     if latest['id']!=owner:raise Problem('Your account changed while preparing this outline.',401,'session')
     if planning_source_changed(source,fresh):raise Problem('Your evidence, goal, evaluation or availability changed. Retry with the latest inputs.',409,'inputs_changed')
@@ -327,6 +365,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     state['outline_candidate']=build_outline(draft,result,config,report['first_planning_week'],operation_id,attempt,accepted,active,
         [key for key in clamped if key in retained],plans=plans,roadmap_assessment_id=roadmap_assessment_id)
     state['outline_candidate']['base_progress_hash']=digest(saved_plan)
+    if partial_review:state['outline_candidate']['partial_review']=partial_review
     state['week_candidate']=None
     row['assessment']={k:result.get(k) for k in ASSESSMENT_FIELDS}
 
@@ -347,6 +386,7 @@ def accept_outline(state,source,identifier,now,*,premium):
     capacity=Capacity(current_config,now,outline_reservations(progress))
     plans=candidate.get('closing_plans') or []
     errors=validate_outline(draft_from_outline(candidate),capacity,plans,permitted_refs(candidate,plans),completed_sessions(progress),existing=progress,authorized_exclusions=authorized_exclusions(candidate),require_weeks=bool(candidate.get('weeks')),partial_review=candidate.get('partial_review'))
+    errors=enforced(errors,candidate.get('partial_review'))
     if errors:raise Problem(' '.join(e['message'] for e in errors[:3]),409,errors[0]['code'])
     if active:
         history=state.setdefault('outline_history',[])
@@ -413,6 +453,7 @@ def register_outline_routes(app,context,mutate,worker,evaluate):
                 covered={g.requirement_ref for g in outline.gaps if g.id in placed}|{e.requirement_ref for e in outline.exclusions}
                 partial_review['uncovered_requirements']=[ref for ref in partial_review['uncovered_requirements'] if ref not in covered]
             errors=validate_outline(outline,capacity,plans,permitted_refs(original,plans),completed_sessions(state['active']),existing=state['active'],authorized_exclusions=authorized_exclusions(original),require_weeks=bool(original.get('weeks')),partial_review=partial_review)
+            errors=enforced(errors,partial_review)
             if errors:raise Problem(' '.join(e['message'] for e in errors[:3]),422,errors[0]['code'])
             state['outline_candidate']=build_outline(outline,original['assessment'],PlannerConfig.model_validate(original['config']),original['first_planning_week'],str(body.mutation_id),0,active,state['active'],
                 plans=plans,roadmap_assessment_id=original.get('roadmap_assessment_id'))

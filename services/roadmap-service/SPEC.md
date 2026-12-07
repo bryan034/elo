@@ -45,7 +45,14 @@ The Generate endpoint requires a current Evaluation before it queues work. It re
 using it. The worker posts the Evaluation's ID and input hash to Assessment's
 `/internal/v1/assessments/roadmap` and polls every two seconds for up to five minutes.
 If Assessment fails, generation returns its error code. The outline model receives the
-closing plans and gets one correction attempt after validation rejects a draft.
+closing plans. When validation rejects a draft, the model gets one repair attempt with the
+errors and its previous output, and each rejection is logged with its error codes and the
+deliverables of the brief items they name. If the repair also fails, the service repairs the
+draft with fewer errors itself (`app/planning/outline_repair.py`) instead of failing: it drops
+weeks, brief items, routines and exclusions whose references do not resolve, adds each item's
+gap to its week and milestone, and saves the outline with a `partial_review` listing the
+omissions, the requirements left uncovered and the checks still failing (`unresolved`). Those
+unresolved check codes are not enforced again when the outline is accepted or edited.
 
 The service derives the outline's gaps from the closing plans, one per plan (`app/planning/briefs.py`):
 the id is a slug of the plan ref, the status is `unknown` with a diagnostic when the plan has no
@@ -54,7 +61,8 @@ beyond-deadline work, requested routines and one brief per capacity week: an obj
 outcome, an optional short `topic` (a syllabus label of at most 32 characters), up to three short `focus` points, milestone, gaps, `planner_notes` and `items`, each part of one closing-plan step with its
 task ids, minutes, done-when check and a `deliverable`: a short imperative naming a concrete,
 countable result tied to the goal (for example "Solve 12 LeetCode easy array problems"), with
-optional `quantity` and `unit` that the text must state. Deliverables are sized to the week's
+an optional `quantity`. A quantity the deliverable text does not state in digits is cleared
+rather than rejected, and items saved with the retired `unit` drop it on read. Deliverables are sized to the week's
 usable hours. Outlines saved before deliverables carry none and read as the item title.
 Validation adds to the milestone and week checks: each item has a non-vague deliverable (checked
 when the outline is written), items total at most each week's usable minutes and at least 90% of
@@ -62,8 +70,7 @@ them (checked when the outline is written), every
 reference resolves, every plan task is in an item or the plan's gap is beyond the deadline or
 excluded, each plan starts its steps in order, and each item's gap is in its week's and
 milestone's gaps. Outlines saved before closing plans keep their own gaps and are checked
-without briefs. Earlier `partial_review` outlines stay readable; generation no longer recovers
-partial outlines.
+without briefs. Earlier `partial_review` outlines stay readable.
 
 Closing-plan steps can name a `sub_skill`. The outline receives open sub-skills in descending
 `gap_priority`, the weight times the missing levels computed by Assessment. It uses that order

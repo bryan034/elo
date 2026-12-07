@@ -253,8 +253,13 @@ class BriefItem(Contract):
     done_when:PlanText
     deliverable:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=200)]|None=Field(default=None,
         description="What the user produces with this item's minutes, as a short imperative with its amount, such as 'Solve 12 LeetCode easy array problems'. Absent on outlines saved before deliverables; read it as the title.")
-    quantity:int|None=Field(default=None,strict=True,ge=1,le=1000,description='How many units the deliverable asks for, when it is countable.')
-    unit:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=60)]|None=Field(default=None,description="What quantity counts, such as 'problems' or 'pages'.")
+    quantity:int|None=Field(default=None,strict=True,ge=1,le=1000,description='How many of something the deliverable asks for, as stated in its text, when it is countable.')
+    @model_validator(mode='before')
+    @classmethod
+    def without_unit(cls,data):
+        """Items saved before units were retired drop their unit."""
+        if isinstance(data,dict) and 'unit' in data:data={k:v for k,v in data.items() if k!='unit'}
+        return data
 class WeekObjective(Contract):
     """What one week of the roadmap is for. A projection until that week's tasks are generated and accepted."""
     week_start:date
@@ -602,15 +607,19 @@ class SavedWeekObjective(WeekObjective):
     model_config=ConfigDict(extra='allow')
     revised_reason:str|None=None
 class OmittedOutlineItem(Contract):
-    kind:Literal['gap','milestone','week','routine','exclusion','beyond_deadline']
+    kind:Literal['gap','milestone','week','routine','exclusion','beyond_deadline','brief_item']
     id:str
     title:str
     reason:str
     requirement_ref:str|None=None
+class UnresolvedOutlineCheck(Contract):
+    code:str
+    message:str
 class PartialOutlineReview(Contract):
-    """Backend-recorded omissions after two outline attempts; shown before explicit acceptance."""
+    """Backend-recorded repairs after two outline attempts; shown before explicit acceptance."""
     omitted_items:list[OmittedOutlineItem]
     uncovered_requirements:list[str]=Field(default_factory=list)
+    unresolved:list[UnresolvedOutlineCheck]=Field(default_factory=list,description='Checks the repaired outline still fails. Their codes are not enforced again when it is accepted or edited.')
 class SavedOutline(SavedRecord):
     partial_review:PartialOutlineReview|None=None
     id:str
