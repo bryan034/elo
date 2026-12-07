@@ -61,7 +61,7 @@ export function OpportunityIntelligence({goalId,section='interview',goal,goalVer
  const pending=states.some(v=>['pending','running'].includes(v.status));
  const interview=data?.categories.interview_intelligence;
  const suggestions=useInterviewPrep(token,goalId,section==='interview'&&!!interview,!!interview&&!['pending','running'].includes(interview.status),goalVersion);
- const sources=section==='interview'?interviewSources(interview,data?.sources||[],data?.interview_story):roleSources(data?.categories||{},data?.sources||[]);
+ const sources=section==='interview'?interviewSources(interview,data?.sources||[],data?.interview_story):roleSources(data?.categories||{},data?.sources||[],data?.employment_type);
  const notices:string[]=[];
  if(states.some(v=>v.status==='not_applicable'))notices.push('No company is specified, so employer-specific research was skipped.');
  const title=section==='interview'?'Interview preparation':'About the role';

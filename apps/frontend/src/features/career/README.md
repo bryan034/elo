@@ -71,7 +71,7 @@ conversion (role-specific findings first, otherwise labelled company-wide), Pay 
 sentiment. Skills required lists skill names only. Each other section shows at most three
 points, spread across its topics; work-life balance findings are not shown. Pay shows intern and
 full-time pay for internships and only the role's pay otherwise, labelled an estimate unless the
-figure is high-confidence and specific to the role. Only sections with saved data appear; the first three start expanded and cards
+figure is high-confidence and specific to the role. For internships, intern pay is listed first and a missing figure says it was not found. Only sections with saved data appear; the first three start expanded and cards
 side by side open together. A closing message then points to the Career Goal page. Failed
 research, or research without findings, shows the summary reply instead. The setup card renders the task statuses and details Career returns. The active task stays in progress during a provider cooldown. The checklist disappears once the summary arrives.
 
@@ -128,7 +128,7 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   requirements verbatim, as bullets), **Your day-to-day** (duties verbatim, numbered from 1, three shown then
   "Show N more duties" when there are more than three, then projects), **The people around you** (mentorship, team culture,
   management, company culture), **The pace** (intern hours, company hours, benefits), **What it pays**
-  (**Intern pay** for internships, otherwise **Pay range**, and full-time pay) and **What comes next** (conversion rate, past cohorts, full-time route,
+  (internships show **Intern pay** and **Full-time pay** side by side, saying when one was not found; other roles show only **Pay range**) and **What comes next** (conversion rate, past cohorts, full-time route,
   career path, offer acceptance). Each topic is a labelled row listing its original findings as
   bullets with citations and qualifiers inline. Findings in one conflict group sit side by side as "One report" and
   "Another report". In the pay and next chapters, a finding whose text already bolds a figure containing

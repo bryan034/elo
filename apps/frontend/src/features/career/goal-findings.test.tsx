@@ -77,6 +77,18 @@ describe('GoalFindings',()=>{
   expect(body('Career progression')).not.toHaveTextContent('SGD 5,000');
  });
 
+ it('lists intern pay first and says when it was not found',()=>{
+  render(<GoalFindings goal={{...goal,employment_type:'internship'}} research={view({
+   career_progression:category([finding('conversion_salary','**SGD 5,000** per month')]),
+  })}/>);
+  expect(section('Pay')).toHaveTextContent('1 figure');
+  fireEvent.click(section('Pay'));
+  const rows=within(body('Pay')).getAllByRole('listitem');
+  expect(rows[0]).toHaveTextContent('Intern payNo intern pay found.');
+  expect(rows[1]).toHaveTextContent('Full-time pay');
+  expect(document.querySelector('.findings-tiles')).not.toHaveTextContent('Intern pay');
+ });
+
  it('shows only the full-time figure for full-time roles',()=>{
   render(<GoalFindings goal={{...goal,employment_type:'full_time'}} research={view({
    internship_insights:category([finding('compensation','**SGD 6,000** per month',{confidence:'high'})]),

@@ -50,6 +50,7 @@ const chapterOf:Record<string,string>={projects:'Your day-to-day',mentorship:'Th
  work_life_balance:'The pace',benefits:'The pace',compensation:'What it pays',conversion_salary:'What it pays',conversion_rate:'What comes next',historical_cohort:'What comes next',full_time_role:'What comes next',career_path:'What comes next',offer_acceptance:'What comes next'};
 
 it('tells every role finding verbatim in its chapter without requesting a summary',async()=>{
+ research.employment_type='internship';
  renderRole();
  await screen.findByRole('region',{name:'The people around you'});
  expect([...document.querySelectorAll('.role-chapter h3')].map(heading=>heading.textContent)).toEqual(['Getting in','Your day-to-day','The people around you','The pace','What it pays','What comes next']);
@@ -109,6 +110,17 @@ it('shows a bolded figure as a large number above its full finding',async()=>{
  expect(within(panel('What comes next')).getByText('Past cohorts').tagName).toBe('DT');
 });
 
+it('splits internship pay into intern and full-time columns',async()=>{
+ research.employment_type='internship';
+ research.categories.career_progression!.findings=research.categories.career_progression!.findings.filter(finding=>finding.field!=='conversion_salary');
+ renderRole();
+ await screen.findByRole('region',{name:'What it pays'});
+ const columns=[...document.querySelectorAll('.role-column')];
+ expect(columns).toHaveLength(2);
+ expect(columns[0]).toHaveTextContent('Intern pay');
+ expect(columns[1]).toHaveTextContent('Full-time payNo full-time pay found.');
+});
+
 it('shows no more-toggle when three duties or fewer were saved',async()=>{
  render(<OpportunityIntelligence section="role" goalId="goal" goal={{...roleGoal,duties:roleGoal.duties.slice(0,3)}}/>);
  const day=within(await screen.findByRole('region',{name:'Your day-to-day'}));
@@ -134,6 +146,7 @@ it('keeps a bolded phrase without a number as a row rather than a large figure',
 });
 
 it('numbers only role sources in reading order and resolves every citation',async()=>{
+ research.employment_type='internship';
  research.sources=[...research.sources!].reverse();
  renderRole();
  await screen.findByRole('region',{name:'Sources'});

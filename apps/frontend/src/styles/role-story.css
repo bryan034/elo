@@ -41,6 +41,13 @@
 .role-stat p{margin:0;font-size:14.5px;line-height:1.5;color:var(--slate);overflow-wrap:anywhere}
 .role-stat .role-qual{display:block;margin:2px 0 0}
 
+.role-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 32px;align-items:start}
+.role-column{display:flex;flex-direction:column;gap:22px;min-width:0}
+.role-column .role-row{grid-template-columns:minmax(0,1fr)}
+.role-column .role-row dt,.role-column .role-row dd{grid-column:1}
+.role-missing{display:flex;flex-direction:column;gap:6px;padding-top:14px;border-top:2px solid var(--haze)}
+.role-missing p{margin:0;font-size:14.5px;color:var(--slate)}
+
 .role-toc{position:sticky;top:28px;align-self:start;font-size:13.5px}
 .role-toc p{margin:0 0 10px;font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--slate)}
 .brief .role-toc ol{margin:0;padding:0;list-style:none}
@@ -60,5 +67,6 @@
  .role-chapter h3{font-size:28px}
  .role-row{grid-template-columns:minmax(0,1fr)}
  .role-row dt,.role-row dd{grid-column:1}
+ .role-columns{grid-template-columns:minmax(0,1fr)}
  .role-box{padding:20px}
 }
