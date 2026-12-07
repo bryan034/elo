@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.runtime import Problem, authenticated, stamp, digest
 from app.planning.briefs import sub_skills_by_ref
 from app.planning.goal_alignment import require_goal_alignment
-from app.planning.capacity import Capacity, normalized
+from app.planning.capacity import Capacity, normalized, require_session_within_day
 from app.planning.practice import effective_skills
 from app.planning.outlines import register_outline_routes
 from app.planning.session_refresh import register_session_refresh
@@ -61,6 +61,7 @@ def register_planner(app,context,mutate,worker,evaluate):
     @app.post(prefix+'/runway',response_model=Runway)
     async def runway(body:RunwayRequest,request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row)
+        require_session_within_day(body.config)
         config=with_periods(body.config,account['profile'].get('availability_periods',[]))
         capacity=Capacity(config,app.state.clock(),completed_sessions(state['active']))
         return capacity.report(allow_past_start=bool(state['active'] or state['outline_active']))
@@ -68,6 +69,7 @@ def register_planner(app,context,mutate,worker,evaluate):
     @app.post(prefix+'/config',response_model=Workspace)
     async def save_config(body:SaveConfig,request:Request,account=Depends(authenticated)):
         def apply(row,source):
+            require_session_within_day(body.config)
             config=with_periods(body.config,(source.get('planning_defaults') or {}).get('availability_periods'))
             today=Capacity(config,app.state.clock()).today
             planner_state(row)['config']=normalized(config,today).model_dump(mode='json')

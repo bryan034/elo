@@ -1,7 +1,8 @@
 "use client";
 import Link from 'next/link';
 import { OutlineEditor } from './outline-editor';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { WeekCheckin } from './week-checkin';
 import type { Outline, Planner, WeeklyObjective } from './types';
 import { hours, longDate } from './settings-panel';
 import { CATEGORY_LABELS } from './roadmap-day';
@@ -33,7 +34,9 @@ function Lock() {
 export function WeeklyPlanning({ planner, frozen, change, settings, acceptBlocked, premium = false, generating = false, failure = null }: {planner: Planner; frozen: boolean; change: Change; settings: () => void; acceptBlocked?: boolean; premium?: boolean; generating?: boolean; failure?: PlanFailure | null}) {
  const [editingOutlineId, setEditingOutlineId] = useState<string | null>(null);
  const [viewingWeek, setViewingWeek] = useState(false);
- const [workload, setWorkload] = useState(''); const [difficulty, setDifficulty] = useState(''); const [note, setNote] = useState('');
+ const [checkInWeek, setCheckInWeek] = useState<string | null>(null);
+ const trigger = useRef<HTMLButtonElement>(null); const refocus = useRef(false);
+ useEffect(() => { if (!checkInWeek && refocus.current) { refocus.current = false; trigger.current?.focus(); } }, [checkInWeek]);
  const outline = planner.outline_candidate; const week = planner.week_candidate; const next = planner.week_planning;
  const outlineEditing = !!outline && editingOutlineId === outline.id;
  if (week && !outline && !viewingWeek) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
@@ -60,15 +63,20 @@ export function WeeklyPlanning({ planner, frozen, change, settings, acceptBlocke
  const locked = !!next?.week_start && detailLocked(planner, premium, next.week_start);
  const open = !!next?.available && !locked;
  if (generating) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning" aria-busy="true"><div><h2>Planning {planThis ? 'this' : 'next'} week…</h2><p className="plan-next-sub">Reading your week, rescheduling and recalibrating</p></div><div className="plan-next-bar" aria-hidden="true"><i /></div></section>;
+ const failed = failure && <div className="plan-next-error" role="alert"><p>{failure.message}</p><button type="button" className="btn" disabled={frozen || failure.disabled} onClick={failure.retry}>Try again</button></div>;
+ const weekStart = next?.week_start;
+ if (open && weekStart && checkInWeek === weekStart) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
+  <WeekCheckin planThis={planThis} unfinished={next.unfinished ?? []} focus={next.focus} disabled={frozen} close={() => { refocus.current = true; setCheckInWeek(null); }} submit={feedback => void change('/planner/weeks/generate', {week_start: weekStart, feedback}).then(accepted => { if (accepted) setCheckInWeek(null); })}/>
+  {failed}
+ </section>;
  return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
   {next && <div className="plan-next-top"><div><h2>{title}</h2>
    <p className="plan-next-sub">{open || locked ? `Week of ${longDate(next.week_start ?? next.plan_day)}` : `Opens ${longDate(next.plan_day)}, or when this week is done`}</p>
    {(open || locked) && <p className="plan-next-caption">Let Pip personalise your {planThis ? 'this' : 'next'} week's plan!</p>}</div>
-   <button type="button" className="btn primary plan-next-action" disabled={!locked && (frozen || !open)} onClick={() => locked ? openPremium('roadmap') : void change('/planner/weeks/generate', {week_start: next.week_start, feedback: {workload: workload || null, difficulty: difficulty || null, note}})}>{locked && <Lock />}{title}</button></div>}
+   <button ref={trigger} type="button" className="btn primary plan-next-action" disabled={!locked && (frozen || !open)} onClick={() => locked ? openPremium('roadmap') : setCheckInWeek(next.week_start)}>{locked && <Lock />}{title}</button></div>}
   {next?.notice && <p role="status">{next.notice}</p>}
   {next && (open || locked) && <ol className="plan-next-steps">{PLAN_STEPS.map((step, index) => <li key={step}><span className="plan-next-num" aria-hidden="true">{index + 1}</span>{step}</li>)}</ol>}
-  {failure && <div className="plan-next-error" role="alert"><p>{failure.message}</p><button type="button" className="btn" disabled={frozen || failure.disabled} onClick={failure.retry}>Try again</button></div>}
-  {open && <details className="plan-next-feedback"><summary>Add feedback (optional)</summary><div className="weekly-feedback"><label>Workload <select value={workload} onChange={e => setWorkload(e.target.value)}><option value="">Optional</option><option value="too_much">Too much</option><option value="about_right">About right</option><option value="too_light">Too light</option></select></label><label>Difficulty <select value={difficulty} onChange={e => setDifficulty(e.target.value)}><option value="">Optional</option><option value="too_hard">Too hard</option><option value="about_right">About right</option><option value="too_easy">Too easy</option></select></label><label>Anything to adjust? <textarea maxLength={500} value={note} onChange={e => setNote(e.target.value)}/></label></div></details>}
+  {failed}
   {revisions.map(block => <div key={block.id} className="plan-actions"><button className="btn ghost" disabled={frozen} onClick={() => detailLocked(planner, premium, block.week_start) ? openPremium('roadmap') : void change('/planner/weeks/generate', {week_start:block.week_start,revision:true})}>Review revised week of {longDate(block.week_start)}</button></div>)}
   {!!planner.week_blocks?.some(b => b.needs_review) && <p className="small">Your outline changed. Review affected accepted weeks before replacing future tasks.</p>}
  </section>;

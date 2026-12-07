@@ -21,10 +21,9 @@ def placed_minutes(placer,minutes):
     schedule=placer.place(minutes) or []
     return {slot['date']:sum(s['duration_minutes'] for s in schedule if s['date']==slot['date']) for slot in schedule}
 
-def test_the_daily_budget_is_the_daily_limit_or_the_hours_a_day_behind_the_weekly_budget():
+def test_the_daily_budget_is_the_hours_a_day_behind_the_weekly_budget():
     assert daily_minutes(config())==120
     assert daily_minutes(config(weekly_minutes=300))==45
-    assert daily_minutes(config(max_daily_minutes=90))==90
 
 def test_a_free_window_is_seven_days_from_its_start():
     first,second=list(windows({},config(plan_day=6),NOW,premium=False))[:2]
@@ -75,7 +74,7 @@ def test_no_date_holds_more_than_the_daily_hours_and_no_week_more_than_its_hours
     while (schedule:=placer.place(30)):
         for slot in schedule:used[slot['date']]=used.get(slot['date'],0)+slot['duration_minutes']
     assert max(used.values())<=60 and sum(used.values())==420
-    capped=Placer(config(blocks=[],max_daily_minutes=180,weekly_minutes=300),NOW,[],date(2030,1,14),date(2030,1,21))
+    capped=Placer(config(blocks=[],weekly_minutes=1260,reduced_periods=[{'start_date':'2030-01-14','end_date':'2030-01-20','weekly_minutes':300}]),NOW,[],date(2030,1,14),date(2030,1,21))
     total=0
     while (schedule:=capped.place(60)):total+=sum(slot['duration_minutes'] for slot in schedule)
     assert total==300

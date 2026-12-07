@@ -1795,6 +1795,14 @@
           "title": "Interview Date Unsure",
           "type": "boolean"
         },
+        "interview_focus_days": {
+          "default": 7,
+          "description": "Days before the interview to spend mainly on interview preparation, with other work kept light. 0 turns it off. More than the roadmap holds is a runway issue.",
+          "maximum": 3650,
+          "minimum": 0,
+          "title": "Interview Focus Days",
+          "type": "integer"
+        },
         "time_zone": {
           "default": "Asia/Singapore",
           "title": "Time Zone",
@@ -1853,20 +1861,6 @@
           "minimum": 15,
           "title": "Min Session Minutes",
           "type": "integer"
-        },
-        "max_daily_minutes": {
-          "anyOf": [
-            {
-              "maximum": 1440,
-              "minimum": 15,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Max Daily Minutes"
         },
         "lead_minutes": {
           "default": 0,

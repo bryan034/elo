@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
-from app.planning.capacity import Capacity, blackout_problem, normalized
+from app.planning.capacity import SESSION_EXCEEDS_DAY, Capacity, blackout_problem, daily_minutes, normalized, session_exceeds_day
 from app.planning.outlines import model_outline, prepare_outline
 from app.planning.planner_questions import READY, REQUIRED, next_field, open_fields, question
 from app.planning.state import completed_sessions, planner_state, saved_config
@@ -40,6 +40,10 @@ def apply_settings(config,patch,today):
         return config,f'I couldn’t apply that change because of {named}, so your settings are unchanged.'
     if any(blackout_problem(rule) for rule in updated.blackouts):
         return config,'I couldn’t apply that change because of blackouts, so your settings are unchanged.'
+    if {'weekly_minutes','preferred_session_minutes'}&values.keys() and session_exceeds_day(updated):
+        if 'preferred_session_minutes' in values or daily_minutes(updated)<15:
+            return config,SESSION_EXCEEDS_DAY+' Your settings are unchanged.'
+        updated=updated.model_copy(update={'preferred_session_minutes':daily_minutes(updated)})
     return normalized(updated,today),None
 
 Turn=TypedDict('Turn',{'model':Any,'request':dict,'reported':list[str],'asked':list[str],'editing':bool,'before':PlannerConfig,'gaps_before':list[str],'clock':Any,'today':Any,'completed':list,'allow_past_start':bool,'goal':dict|None,'defaults':dict,'output':ChatTurn,'config':PlannerConfig,'note':str|None,'gaps':list[str],'ask':str|None,'reply':str},total=False)

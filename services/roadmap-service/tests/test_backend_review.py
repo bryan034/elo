@@ -98,9 +98,13 @@ def test_work_splits_into_shorter_windows_instead_of_failing_placement():
     slots=Placer(config,NOW,[],START,END).place(80)
     assert [s['duration_minutes'] for s in slots]==[40,40]
 
+def capped(weekly_minutes,**changes):
+    period={'start_date':'2030-01-09','end_date':'2030-01-27','weekly_minutes':weekly_minutes}
+    return PlannerConfig.model_validate({**EXTRA.model_dump(mode='json'),'reduced_periods':[period],**changes})
+
 def test_runway_and_week_target_share_breaks_around_saved_commitments_and_rest_days():
     reserved=[{'date':'2030-01-15','start_time':'19:00','duration_minutes':60}]
-    config=EXTRA.model_copy(update={'rest_days_per_week':6,'weekly_minutes':120})
+    config=capped(120,rest_days_per_week=6)
     capacity=Capacity(config,NOW,reserved)
     row=next(w for w in capacity.weeks() if w['week_start']=='2030-01-14')
     target=week_target(config,NOW,reserved,START,END)
@@ -109,7 +113,7 @@ def test_runway_and_week_target_share_breaks_around_saved_commitments_and_rest_d
     assert placer.place(60)[0]['date']=='2030-01-15'
 
 def test_irregular_minute_targets_are_not_rounded_down_to_five_minutes():
-    config=EXTRA.model_copy(update={'weekly_minutes':99})
+    config=capped(99)
     assert week_target(config,NOW,[],START,END)['target_minutes']==99
 
 def test_outline_routines_can_split_and_combined_break_conflicts_are_rejected():
@@ -237,10 +241,10 @@ def test_splitting_preserves_notes_and_requires_the_remainder_before_dependants(
 
 def test_anytime_commitments_use_budget_without_fabricating_time_slots():
     from app.planning.placement import reservations
-    config=EXTRA.model_copy(update={'weekly_minutes':120})
+    config=capped(120)
     saved={'editable_tasks':[saved_task(schedule=[],anytime_date='2030-01-14',estimated_minutes=90)]}
     target=week_target(config,NOW,reservations(saved),START,END)
-    assert target['target_minutes']==30 and target['reasons'][0]['code']=='saved_work'
+    assert target['target_minutes']==30 and 'saved_work' in [reason['code'] for reason in target['reasons']]
 
 def test_split_sessions_obey_the_configured_minimum_as_well_as_maximum():
     config=EXTRA.model_copy(update={'preferred_session_minutes':30,'min_session_minutes':25})

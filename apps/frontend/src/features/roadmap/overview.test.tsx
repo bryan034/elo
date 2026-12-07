@@ -110,7 +110,7 @@ it('shows daily study, the recommendation and readiness in the study time box, a
  const change = vi.fn();
  show$({}, change);
  const box = screen.getByRole('region', { name: 'More study time would help' });
- expect(within(box).getByText('Your current plan reaches about 72% of the target by 6 Feb.')).toBeVisible();
+ expect(within(box).getByText('Adding about 1h 20m a day would reach your target by 6 Feb.')).toBeVisible();
  const daily = within(box).getByRole('heading', { name: 'Daily study' }).parentElement!;
  expect(within(daily).getByText('3h 30m')).toBeVisible();
  expect(within(daily).getByText('4h 50m')).toBeVisible();
@@ -127,6 +127,7 @@ it('leaves out the daily recommendation when none is available', () => {
  const change = vi.fn();
  show$({ time: { ...overview().time, recommended_minutes_per_day: null } }, change);
  const box = screen.getByRole('region', { name: 'More study time would help' });
+ expect(within(box).getByText('Your current plan reaches about 72% of the target by 6 Feb.')).toBeVisible();
  expect(within(box).queryByText(/^\+/)).toBeNull();
  expect(within(box).queryByText(/Reaches 100%/)).toBeNull();
  fireEvent.click(within(box).getByRole('button', { name: 'Change study time' }));

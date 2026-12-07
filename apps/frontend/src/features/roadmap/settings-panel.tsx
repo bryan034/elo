@@ -21,11 +21,19 @@ const focuses: [LearningFocus, string][] = [['interview_practice', 'Interview pr
 const retiredKey = /^(allow_)?overflow(_start|_end)?$/;
 const withoutRetired = (config: PlannerConfig) => Object.keys(config).some(key => retiredKey.test(key)) ? Object.fromEntries(Object.entries(config).filter(([key]) => !retiredKey.test(key))) as PlannerConfig : config;
 
+const dailyCap = (weeklyMinutes: number | null) => weeklyMinutes ? Math.max(15, Math.floor(weeklyMinutes / 7)) : null;
+const fitSession = (config: PlannerConfig, chosen: number) => {
+ const cap = dailyCap(config.weekly_minutes);
+ if (cap === null || chosen <= cap) return { ...config, preferred_session_minutes: chosen };
+ return { ...config, preferred_session_minutes: SESSION_LENGTH_PRESETS.filter(preset => preset <= cap).at(-1) ?? cap };
+};
+
 export function useSettingsDraft(workspace: Workspace | null, token: string) {
  const planner = workspace?.planner;
  const [draft, setDraft] = useState<PlannerConfig | null>(null);
  const [preview, setPreview] = useState<{ source: PlannerConfig; runway: Runway } | null>(null);
  const [previewError, setPreviewError] = useState('');
+ const chosenSession = useRef<number | null>(null);
  const saved = useMemo(() => planner?.config ? withoutRetired(planner.config) : null, [planner?.config]);
  const config = draft || saved;
  useEffect(() => {
@@ -43,8 +51,12 @@ export function useSettingsDraft(workspace: Workspace | null, token: string) {
   config, draft, dirty: !!draft, previewError,
   runway: draft ? current || preview?.runway || planner?.runway || null : planner?.runway || null,
   calculating: !!draft && !current && !previewError,
-  update: (patch: Partial<PlannerConfig>) => { if (config) setDraft({ ...config, ...patch }); },
-  clear: () => setDraft(null),
+  update: (patch: Partial<PlannerConfig>) => {
+   if (!config) return;
+   if (patch.preferred_session_minutes !== undefined || chosenSession.current === null) chosenSession.current = patch.preferred_session_minutes ?? config.preferred_session_minutes;
+   setDraft(fitSession({ ...config, ...patch }, chosenSession.current));
+  },
+  clear: () => { chosenSession.current = null; setDraft(null); },
   clearIf: (saved: PlannerConfig) => setDraft(current => current === saved ? null : current),
  };
 }
@@ -77,6 +89,24 @@ function DailyHours({ minutes, onChange }: { minutes: number | null; onChange: (
  </span>;
 }
 
+function FocusDays({ days, max, onChange }: { days: number; max: number; onChange: (days: number) => void }) {
+ const [typed, setTyped] = useState(String(days));
+ useEffect(() => setTyped(String(days)), [days]);
+ const step = (next: number) => onChange(Math.min(max, Math.max(0, next)));
+ return <span className="stepper">
+  <button type="button" aria-label="Decrease interview focus days" disabled={days <= 0} onClick={() => step(days - 1)}>−</button>
+  <input type="text" inputMode="numeric" aria-label="Interview focus days" value={typed} onChange={event => { const text = event.target.value.replace(/\D/g, ''); if (!text) { setTyped(''); return; } const next = Math.min(max, Number(text)); setTyped(String(next)); onChange(next); }} onBlur={() => setTyped(String(days))} />
+  <button type="button" aria-label="Increase interview focus days" disabled={days >= max} onClick={() => step(days + 1)}>+</button>
+ </span>;
+}
+
+const studyLimit = (weeklyMinutes: number | null) => {
+ if (!weeklyMinutes) return 'your daily hours';
+ const total = Math.round(weeklyMinutes / 7); const whole = Math.floor(total / 60); const rest = total % 60;
+ if (!rest) return `${whole} ${whole === 1 ? 'hour' : 'hours'}`;
+ return whole ? `${whole}h ${rest}m` : `${rest}m`;
+};
+
 const blockSign = (event: KeyboardEvent<HTMLInputElement>) => { if (event.key === '-' || event.key === '+' || event.key === 'e' || event.key === 'E') event.preventDefault(); };
 
 function Segmented({ name, customName, presets, value, min, max, step, onChange }: { name: string; customName: string; presets: number[]; value: number; min: number; max: number; step: number; onChange: (value: number) => void }) {
@@ -86,9 +116,9 @@ function Segmented({ name, customName, presets, value, min, max, step, onChange 
  useEffect(() => setTyped(text => text.trim() && Number(text) === value ? text : String(value)), [value]);
  const group = useId();
  return <span className="segmented" role="radiogroup" aria-label={name}>
-  {presets.map(preset => <label key={preset} className={!custom && value === preset ? 'on' : undefined}><input type="radio" name={group} checked={!custom && value === preset} onChange={() => { setCustomOpen(false); onChange(preset); }} />{preset}</label>)}
+  {presets.map(preset => <label key={preset} className={preset > max ? 'off' : !custom && value === preset ? 'on' : undefined}><input type="radio" name={group} disabled={preset > max} checked={!custom && value === preset} onChange={() => { setCustomOpen(false); onChange(preset); }} />{preset}</label>)}
   <label className={custom ? 'on' : undefined}><input type="radio" name={group} checked={custom} onChange={() => setCustomOpen(true)} />Custom</label>
-  {custom && <input className="segmented-custom" type="number" aria-label={customName} min={min} max={max} step={step} value={typed} onKeyDown={blockSign} onChange={event => { const text = event.target.value; const number = Number(text); if (!text.trim() || !Number.isFinite(number)) { setTyped(text); return; } const next = Math.max(0, Math.round(number)); setTyped(number < 0 ? String(next) : text); onChange(next); }} />}
+  {custom && <input className="segmented-custom" type="number" aria-label={customName} min={min} max={max} step={step} value={typed} onKeyDown={blockSign} onChange={event => { const text = event.target.value; const number = Number(text); if (!text.trim() || !Number.isFinite(number)) { setTyped(text); return; } const next = Math.min(max, Math.max(0, Math.round(number))); setTyped(number < 0 || number > max ? String(next) : text); onChange(next); }} />}
  </span>;
 }
 
@@ -230,7 +260,8 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
  const lastDay = ((config.week_start_day ?? 0) + 6) % 7;
  const needsRoom = !!studyChange && windowsShort(runway);
  const interviewIssue = runway.issues.find(issue => issue.code === 'interview_outside_runway');
- const interviewAt = runway.resolved.interview_date || target;
+ const focusIssue = runway.issues.find(issue => issue.code === 'interview_focus_too_long');
+ const sessionMax = Math.min(480, dailyCap(config.weekly_minutes) ?? 480);
  const stops: StopSpec[] = [
   { name: 'Start', required: true, filled: !empty.has('start_date'), todo: 'Choose a start date of today or later.', codes: ['start_in_past'], content: <p className="road-clause">I’ll start on <DateToken name="Start date" required value={start} shown={fullDate(start)} warn={issues.has('start_in_past')} onChange={value => { if (value) update({ start_date: value }); }} /></p> },
   { name: 'Finish', required: true, filled: !empty.has('target_date'), todo: 'Choose a target date.', codes: ['missing_target', 'target_before_start', 'target_elapsed', 'runway_too_long'], content: <>
@@ -241,17 +272,25 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
   </> },
   { name: 'Interview date', required: false, filled: !empty.has('interview_date'), codes: ['interview_outside_runway'], content: <>
    {config.interview_date_unsure
-    ? <p className="road-clause">I’m not sure when my interview is.</p>
+    ? <p className="road-clause">My interview date isn’t confirmed.</p>
     : <p className="road-clause">My interview is on <DateToken name="Interview date" value={config.interview_date || ''} shown={config.interview_date ? longDate(config.interview_date) : 'choose a date'} warn={!!interviewIssue} onChange={value => update({ interview_date: value || null, interview_date_unsure: false })} />.</p>}
-   <label className="road-check"><input type="checkbox" checked={!!config.interview_date_unsure} onChange={event => update(event.target.checked ? { interview_date_unsure: true, interview_date: null } : { interview_date_unsure: false })} />Not sure</label>
-   {config.interview_date_unsure && <p className="small road-hint">We’ll plan as if your interview is at the end of your roadmap{interviewAt ? ` (${longDate(interviewAt)})` : ''}.</p>}
+   <label className="road-check"><input type="checkbox" checked={!!config.interview_date_unsure} onChange={event => update(event.target.checked ? { interview_date_unsure: true, interview_date: null } : { interview_date_unsure: false })} />Not confirmed</label>
+   {config.interview_date_unsure && <p className="small road-hint">Interview will be assumed to be on the last week of the roadmap plan.</p>}
    {interviewIssue && <p className="small road-note road-problem" role="alert">{interviewIssue.message}</p>}
+  </> },
+  { name: 'Interview focus', required: false, filled: true, codes: ['interview_focus_too_long'], content: <>
+   <p className="road-clause">I’d like to focus on interview prep for the last <FocusDays days={config.interview_focus_days ?? 7} max={runway.calendar?.days ?? Infinity} onChange={interview_focus_days => update({ interview_focus_days })} /> days before it</p>
+   <p className="small road-hint">Other tasks get lighter in that window.</p>
+   {focusIssue && <p className="small road-note road-problem" role="alert">{focusIssue.message}</p>}
   </> },
   { name: 'Daily study time', required: true, filled: !empty.has('weekly_minutes'), todo: 'Set how many hours you can study a day.', codes: ['no_budget'], flag: needsRoom ? 'Your study blocks can’t hold this many hours yet.' : undefined, content: <>
    <p className="road-clause">I can study <DailyHours minutes={config.weekly_minutes} onChange={weekly_minutes => update({ weekly_minutes })} /> hours a day</p>
    {config.weekly_minutes == null && defaults.weekly_hours != null && <div className="settings-suggestions"><button type="button" className="chip sm" onClick={() => update({ weekly_minutes: Math.round(defaults.weekly_hours! * 60) })}>Use saved {shownHours(Math.round(defaults.weekly_hours * 60))} hours a day</button></div>}
   </> },
-  { name: 'Session length', required: true, filled: config.preferred_session_minutes > 0, todo: 'Choose a session length.', content: <p className="road-clause">in <Segmented name="Preferred session in minutes" customName="Custom session minutes" presets={SESSION_LENGTH_PRESETS} min={15} max={480} step={5} value={config.preferred_session_minutes} onChange={preferred_session_minutes => update({ preferred_session_minutes })} /> minute sessions,</p> },
+  { name: 'Session length', required: true, filled: config.preferred_session_minutes > 0, todo: 'Choose a session length.', content: <>
+   <p className="road-clause">in <Segmented name="Preferred session in minutes" customName="Custom session minutes" presets={SESSION_LENGTH_PRESETS} min={15} max={sessionMax} step={5} value={config.preferred_session_minutes} onChange={preferred_session_minutes => update({ preferred_session_minutes })} /> minute sessions,</p>
+   {SESSION_LENGTH_PRESETS.some(preset => preset > sessionMax) && <p className="small road-hint">Sessions can’t be longer than your daily hours.</p>}
+  </> },
   { name: 'Breaks', required: false, filled: true, content: <>
    <p className="road-clause">resting <Segmented name="Break minutes each hour" customName="Custom break minutes" presets={breakPresets} min={0} max={30} step={1} value={config.break_minutes_per_hour ?? 10} onChange={break_minutes_per_hour => update({ break_minutes_per_hour })} /> minutes each hour of study,</p>
    <p className="small road-hint">Breaks don’t count towards study hours.</p>
@@ -259,7 +298,7 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
   { name: 'Next week planning', required: false, filled: true, content: <>
    {premium ? <>
     <p className="road-clause">and plan the next week on <Weekdays selected={config.plan_day ?? lastDay} onChange={plan_day => update({ plan_day })} /></p>
-    <p className="small road-hint">Each planning window runs for at least seven days and ends on this day. That day Pip reviews your progress and plans your next window for you to check. Finish everything early to plan it sooner.</p>
+    <p className="small road-hint">Pip automatically plans next week on this day, or when all of the week’s tasks are done.</p>
    </> : <>
     <button type="button" className="road-locked" onClick={() => openPremium('roadmap')} aria-label="Choose the day Pip plans your next week with Premium">
      <span className="road-clause">and plan the next week on <span className="weekdays" aria-hidden="true">{days.map((day, index) => <span key={day} className={`weekday${index === lastDay ? ' on' : ''}`}>{day[0]}</span>)}</span></span>
@@ -270,7 +309,7 @@ export function SettingsPanel({ workspace, settings, evaluation, premium, frozen
   </> },
   { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? (config.blackouts.length ? 'Add study times or unblock some time so the extra hours fit.' : 'Add study times so the extra hours fit.') : undefined, content: <>
    <p className="road-clause">mostly at these times each week:</p>
-   <p className="small road-hint">Pip plans in these times first. When they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, never more than your hours a day. If your plan needs more than that, the Overview recommends more study time.</p>
+   <p className="small road-hint">Pip plans in these times first. If they can’t hold your hours, Pip uses other free time between 09:00 and 23:00 that you haven’t blocked out, up to {studyLimit(config.weekly_minutes)} a day. If your plan needs more, the Overview suggests more study time.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}

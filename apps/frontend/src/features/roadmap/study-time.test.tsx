@@ -103,17 +103,18 @@ it('adds an interview date stop after the dates and saves a chosen date', async 
  await waitFor(() => expect(calls('/planner/config').at(-1)![2].config.interview_date).toBe('2030-01-20'));
 });
 
-it('plans to the end of the roadmap when Not sure is chosen and clears the date', async () => {
+it('plans to the end of the roadmap when Not confirmed is chosen and clears the date', async () => {
  const state = workspace({ planner: planner({ config: config({ interview_date: '2030-01-20' }) }) });
  served(state, input => runway({ resolved: { today: '2030-01-09', start_date: '2030-01-09', target_date: '2030-01-27', matched_duration: null, interview_date: input.interview_date ?? '2030-01-27' } }));
  render(<RoadmapPlanner />);
  const interview = await stop('Interview date');
- fireEvent.click(within(interview).getByRole('checkbox', { name: 'Not sure' }));
+ fireEvent.click(within(interview).getByRole('checkbox', { name: 'Not confirmed' }));
  await waitFor(() => expect(lastRunwayConfig()).toMatchObject({ interview_date: null, interview_date_unsure: true }));
- expect(await within(interview).findByText(/We’ll plan as if your interview is at the end of your roadmap \(.*2030.*\)\./)).toBeVisible();
- fireEvent.click(within(interview).getByRole('checkbox', { name: 'Not sure' }));
+ expect(await within(interview).findByText('Interview will be assumed to be on the last week of the roadmap plan.')).toBeVisible();
+ expect(within(interview).getByText('My interview date isn’t confirmed.')).toBeVisible();
+ fireEvent.click(within(interview).getByRole('checkbox', { name: 'Not confirmed' }));
  await waitFor(() => expect(lastRunwayConfig().interview_date_unsure).toBe(false));
- expect(within(interview).queryByText(/We’ll plan as if/)).toBeNull();
+ expect(within(interview).queryByText(/Interview will be assumed/)).toBeNull();
 });
 
 it('shows an interview date outside the runway inline', async () => {
@@ -124,7 +125,7 @@ it('shows an interview date outside the runway inline', async () => {
  expect(within(interview).getByRole('alert')).toHaveTextContent('Choose an interview date inside your roadmap.');
 });
 
-it('lists the interview date as empty only until a date or Not sure is chosen, and never requires it', () => {
+it('lists the interview date as empty only until a date or Not confirmed is chosen, and never requires it', () => {
  expect(emptyPlanFields(blankConfig(), null)).toContain('interview_date');
  expect(emptyPlanFields(config(), null)).toContain('interview_date');
  expect(emptyPlanFields(config({ interview_date: '2030-01-20' }), null)).not.toContain('interview_date');
@@ -136,4 +137,66 @@ it('lets the roadmap be created without an interview date', async () => {
  render(<RoadmapPlanner />);
  await screen.findByRole('heading', { name: 'Your runway' });
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeEnabled();
+});
+
+it('asks for 7 days of interview focus by default in its own stop, capped at the roadmap length', async () => {
+ served(workspace());
+ render(<RoadmapPlanner />);
+ const focus = await stop('Interview focus');
+ const names = screen.getAllByRole('group').map(group => group.getAttribute('aria-label'));
+ expect(names.indexOf('Interview focus')).toBe(names.indexOf('Interview date') + 1);
+ expect(within(focus).getByText('Other tasks get lighter in that window.')).toBeVisible();
+ const days = within(focus).getByRole('textbox', { name: 'Interview focus days' });
+ expect(days).toHaveValue('7');
+ fireEvent.change(days, { target: { value: '40' } });
+ expect(days).toHaveValue('19');
+ expect(within(focus).getByRole('button', { name: 'Increase interview focus days' })).toBeDisabled();
+ fireEvent.click(within(focus).getByRole('button', { name: 'Decrease interview focus days' }));
+ await waitFor(() => expect(lastRunwayConfig().interview_focus_days).toBe(18));
+ fireEvent.change(days, { target: { value: '0' } });
+ expect(within(focus).getByRole('button', { name: 'Decrease interview focus days' })).toBeDisabled();
+});
+
+it('shows an interview focus longer than the roadmap inline', async () => {
+ const tooLong = () => runway({ can_generate: false, issues: [{ code: 'interview_focus_too_long', message: 'Choose fewer interview focus days.' }] });
+ served(workspace({ planner: planner({ config: config({ interview_focus_days: 30 }), runway: tooLong() }) }), tooLong);
+ render(<RoadmapPlanner />);
+ expect(within(await stop('Interview focus')).getByRole('alert')).toHaveTextContent('Choose fewer interview focus days.');
+});
+
+it('disables sessions longer than the daily hours and snaps the session down when the hours drop', async () => {
+ served(workspace({ planner: planner({ config: config({ weekly_minutes: 120 * 7, preferred_session_minutes: 90 }) }) }));
+ render(<RoadmapPlanner />);
+ const sessions = await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' });
+ const hint = 'Sessions can’t be longer than your daily hours.';
+ expect(screen.queryByText(hint)).toBeNull();
+ const daily = screen.getByRole('textbox', { name: 'Daily study hours' });
+ fireEvent.change(daily, { target: { value: '1.25' } });
+ await waitFor(() => expect(lastRunwayConfig().preferred_session_minutes).toBe(60));
+ expect(within(sessions).getByRole('radio', { name: '90' })).toBeDisabled();
+ expect(within(sessions).getByRole('radio', { name: '60' })).toBeEnabled();
+ expect(screen.getByText(hint)).toBeVisible();
+ fireEvent.click(within(sessions).getByRole('radio', { name: 'Custom' }));
+ const custom = within(sessions).getByRole('spinbutton', { name: 'Custom session minutes' });
+ expect(custom).toHaveAttribute('max', '75');
+ fireEvent.change(custom, { target: { value: '200' } });
+ expect(custom).toHaveValue(75);
+ fireEvent.change(daily, { target: { value: '0.35' } });
+ await waitFor(() => expect(lastRunwayConfig().preferred_session_minutes).toBe(21));
+});
+
+it('restores the chosen session once typed hours make room again', async () => {
+ served(workspace({ planner: planner({ config: config({ weekly_minutes: 120 * 7, preferred_session_minutes: 90 }) }) }));
+ render(<RoadmapPlanner />);
+ const daily = await screen.findByRole('textbox', { name: 'Daily study hours' });
+ fireEvent.change(daily, { target: { value: '1' } });
+ await waitFor(() => expect(lastRunwayConfig().preferred_session_minutes).toBe(60));
+ fireEvent.change(daily, { target: { value: '12' } });
+ await waitFor(() => expect(lastRunwayConfig().preferred_session_minutes).toBe(90));
+});
+
+it.each([[1260, 'up to 3 hours a day'], [630, 'up to 1h 30m a day'], [315, 'up to 45m a day']])('states the daily limit for %i weekly minutes in the study blocks hint', async (weekly_minutes, limit) => {
+ served(workspace({ planner: planner({ config: config({ weekly_minutes }) }) }));
+ render(<RoadmapPlanner />);
+ expect(within(await stop('Recurring study blocks')).getByText(new RegExp(`you haven’t blocked out, ${limit}\\. If your plan needs more, the Overview suggests more study time\\.`))).toBeVisible();
 });

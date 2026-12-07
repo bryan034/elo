@@ -53,7 +53,7 @@ function TimeSummary({ overview, openSettings }: { overview: PlanOverview; openS
  const filled = recommended ? percent(time.budget_minutes_per_day / recommended) : '100%';
  return <section className="ov-time" aria-labelledby="ov-time-h">
   <div className="ov-time-top">
-   <div><h2 id="ov-time-h">More study time would help</h2><p>Your current plan reaches about {ready} of the target by {by}.</p></div>
+   <div><h2 id="ov-time-h">More study time would help</h2><p>{extra > 0 ? `Adding about ${clock(extra)} a day would reach your target by ${by}.` : `Your current plan reaches about ${ready} of the target by ${by}.`}</p></div>
    <button type="button" className="rv-btn pri" onClick={() => openSettings(recommended === null ? undefined : { dailyMinutes: recommended })}>Change study time</button>
   </div>
   <div className="ov-tiles">
