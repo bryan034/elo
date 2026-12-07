@@ -31,7 +31,7 @@ describe('GoalFindings',()=>{
   render(<GoalFindings goal={goal} research={view({
    interview_intelligence:category([finding('recruitment_stages','Online test',{round_number:1,round_name:'Online test'}),finding('round_format','**60-minute** SQL test',{round_number:1}),finding('recruitment_stages','Panel interview',{round_number:2}),finding('difficulty','Reported as **average**')]),
    internship_insights:category([finding('compensation','**SGD 1k–2k** per month',{confidence:'low',scope:'general'})]),
-   company_intelligence:category([finding('work_life_balance','**Hybrid** work')]),
+   company_intelligence:category([finding('work_life_balance','**Hybrid** work'),finding('company_culture','Flat teams')]),
    career_progression:category([],'completed'),
    conversion_outcomes:category([],'not_applicable'),
   })}/>);
@@ -42,14 +42,60 @@ describe('GoalFindings',()=>{
   for(const name of ['Company culture','Pay','General sentiment']){expect(section(name)).toHaveAttribute('aria-expanded','false');expect(body(name)).not.toBeVisible();}
  });
 
- it('limits duties to five, separates detailed skills and links to the skills page',()=>{
+ it('hides work-life balance findings',()=>{
+  render(<GoalFindings goal={goal} research={view({company_intelligence:category([finding('work_life_balance','**Hybrid** work'),finding('company_culture','Flat teams')])})}/>);
+  expect(screen.queryByText(/Hybrid/)).toBeNull();
+  expect(screen.queryByText(/Work-life/)).toBeNull();
+  fireEvent.click(section('Company culture'));
+  expect(body('Company culture')).toHaveTextContent('Flat teams');
+ });
+
+ it('summarises a section in three points spread across its topics',()=>{
+  render(<GoalFindings goal={goal} research={view({company_intelligence:category([
+   finding('company_culture','Culture one'),finding('company_culture','Culture two'),finding('company_culture','Culture three'),
+   finding('team_culture','Team one'),finding('management','Manager one'),
+  ])})}/>);
+  expect(section('Company culture')).toHaveTextContent('3 points');
+  fireEvent.click(section('Company culture'));
+  const points=within(body('Company culture')).getAllByRole('listitem');
+  expect(points.map(point=>point.querySelector('p')?.textContent)).toEqual(['Culture one','Team one','Manager one']);
+ });
+
+ it('shows intern and full-time pay for internships and marks uncertain figures as estimates',()=>{
+  render(<GoalFindings goal={{...goal,employment_type:'internship'}} research={view({
+   internship_insights:category([finding('compensation','**SGD 1,500** per month',{confidence:'high'}),finding('benefits','Free lunch')]),
+   career_progression:category([finding('conversion_salary','**SGD 5,000** per month',{scope:'general'}),finding('career_path','Analyst after graduation')]),
+  })}/>);
+  const tiles=document.querySelector('.findings-tiles')!;
+  expect(tiles).toHaveTextContent('Intern pay / monthSGD 1,500');
+  expect(tiles).toHaveTextContent('Full-time pay / monthSGD 5,000Estimate');
+  fireEvent.click(section('Pay'));
+  const pay=body('Pay');
+  expect(pay).toHaveTextContent('Intern pay');
+  expect(pay).toHaveTextContent('Full-time pay (estimate)');
+  expect(pay).not.toHaveTextContent('Free lunch');
+  expect(body('Career progression')).not.toHaveTextContent('SGD 5,000');
+ });
+
+ it('shows only the full-time figure for full-time roles',()=>{
+  render(<GoalFindings goal={{...goal,employment_type:'full_time'}} research={view({
+   internship_insights:category([finding('compensation','**SGD 6,000** per month',{confidence:'high'})]),
+   career_progression:category([finding('conversion_salary','**SGD 9,000** per month',{confidence:'high'})]),
+  })}/>);
+  const tiles=document.querySelector('.findings-tiles')!;
+  expect(tiles).toHaveTextContent('Pay / monthSGD 6,000');
+  expect(tiles).not.toHaveTextContent('Estimate');
+  expect(screen.queryByText(/SGD 9,000/)).toBeNull();
+ });
+
+ it('limits duties to five, lists skills by name and links to the skills page',()=>{
   render(<GoalFindings goal={goal} research={view({company_intelligence:category([finding('company_culture','Flat teams')])})}/>);
   const duties=within(body('What you’ll do')).getAllByRole('listitem');
   expect(duties).toHaveLength(5);
   expect(body('What you’ll do')).not.toHaveTextContent('Attend stand-ups');
   const skills=body('Skills required');
-  expect(skills).toHaveTextContent('Join and aggregate tables');
-  expect(within(skills).getByRole('list',{name:'Other required skills'})).toHaveTextContent('Communication');
+  expect(skills).not.toHaveTextContent('Join and aggregate tables');
+  expect(within(within(skills).getByRole('list',{name:'Required skills'})).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['SQL','Communication']);
   expect(skills).not.toHaveTextContent('Tableau');
   expect(within(skills).getByRole('link',{name:'View skills →'})).toHaveAttribute('href','/career-goal');
  });
@@ -60,7 +106,7 @@ describe('GoalFindings',()=>{
    finding('recruitment_stages','Online test',{round_number:1,confidence:'low'}),
   ])})}/>);
   const stages=within(screen.getByRole('list',{name:'Interview stages'})).getAllByRole('listitem');
-  expect(stages.map(stage=>stage.querySelector('strong')?.textContent)).toEqual(['Online test','Panel interview']);
+  expect(stages.map(stage=>stage.querySelector('.findings-stage-name')?.textContent)).toEqual(['Online test','Panel interview']);
   expect(stages[1]).toHaveTextContent('Related role');
   expect(screen.queryByText(/confidence/i)).toBeNull();
   expect(within(stages[0]).getByRole('link',{name:'example.test'})).toHaveAttribute('href','https://www.example.test/report');

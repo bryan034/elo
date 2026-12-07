@@ -593,12 +593,13 @@ it.each(['research_failed','expired'])('keeps the saved goal chat usable after r
 });
 
 
-it('shows all saved structured findings verbatim when research completes',async()=>{
+it('shows the first three saved structured findings verbatim when research completes',async()=>{
  const category=research.categories.interview_intelligence!;
  category.findings=Array.from({length:6},(_,i)=>({...category.findings[0],finding_id:'f'+String(i+1).padStart(16,'0'),value:`Structured finding ${i+1}: the team describes its interview experience.`}));
  await chat();
  const log=screen.getByRole('log');
- for(const finding of category.findings)expect(log).toHaveTextContent(finding.value);
+ for(const finding of category.findings.slice(0,3))expect(log).toHaveTextContent(finding.value);
+ for(const finding of category.findings.slice(3))expect(log).not.toHaveTextContent(finding.value);
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path==='/workspace/messages')).toBe(false);
 });
 

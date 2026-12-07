@@ -69,7 +69,7 @@ origin: official, candidate_reported or third_party.
 confidence: high, medium or low.
 round: for an interview fact about one round, its number in hiring order and a name of one to three words, such as 1 Online assessment. Number every stage the pages describe. Otherwise -.
 conflict: the same short label on facts that contradict each other, otherwise -.
-fact: one finding in at most 25 words, answer first, with **one to three key terms** in bold. Copy figures exactly and keep their currency, period, year and cohort. Turn yearly pay into monthly and show both. Keep conflicting figures on separate lines and never average them. Never turn "most" or "many" into a number.
+fact: one finding in at most 15 words, answer first, with **one to three key terms** in bold. Copy figures exactly and keep their currency, period, year and cohort. Turn yearly pay into monthly and show both. Keep conflicting figures on separate lines and never average them. Never turn "most" or "many" into a number.
 End every fact line with the citation of its one supporting page. Give up to 3 lines per field, best evidence first, except one recruitment_stages line and one round_gap line per round. Skip a field the pages do not answer.'''
 
 INTERVIEW_NOTES='''
