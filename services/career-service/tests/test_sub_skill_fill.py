@@ -397,8 +397,24 @@ def test_the_fill_prompt_carries_the_sub_skill_rules_without_asking_for_learning
     payload = adapter._payload(AIInput(stage='sub_skill_fill', context=model_context(saved, saved.skills)))
     text = payload['messages'][0]['content']
     assert 'near-synonym' in text and '2 to 8 sub_skills' in text and 'ref copied exactly' in text and 'learning_items' not in text
+    assert "role's summary and responsibilities" in text
     assert payload['response_format']['json_schema']['name'] == 'sub_skill_fill'
     assert json.loads(payload['messages'][1]['content'])['context']['fill'][0]['name'] == 'Python'
+
+
+def test_the_fill_context_carries_the_duties_each_skill_serves():
+    duty = 'Build data pipelines that feed weekly reports. ' * 10
+    saved = goal(skill('Python', centrality='core', context='Writes the pipeline code.'), skill('SQL'),
+                 summary='Analyst who automates reporting.', responsibilities=[duty, 'Present findings to managers.'])
+    context = json.loads(model_context(saved, saved.skills[:1]))
+    assert context['summary'] == 'Analyst who automates reporting.'
+    assert context['responsibilities'] == [duty.strip()[:300], 'Present findings to managers.']
+    assert context['fill'] == [{'ref': '0', 'name': 'Python', 'category': 'Technical', 'priority': 'required', 'centrality': 'core',
+                                'evidence': 'Python is required.', 'context': 'Writes the pipeline code.'}]
+    plain = goal(skill('SQL'))
+    bare = json.loads(model_context(plain, plain.skills))
+    assert bare['summary'] is None and bare['responsibilities'] == []
+    assert bare['fill'][0]['centrality'] is None and bare['fill'][0]['context'] is None
 
 
 def test_with_sub_skills_ignores_proposals_for_another_skill_version_or_a_skill_that_gained_sub_skills():
