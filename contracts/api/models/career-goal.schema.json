@@ -9,6 +9,23 @@
           "title": "Level",
           "type": "integer"
         },
+        "tier": {
+          "anyOf": [
+            {
+              "enum": [
+                "core",
+                "supporting",
+                "peripheral"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tier"
+        },
         "basis": {
           "enum": [
             "job_description",

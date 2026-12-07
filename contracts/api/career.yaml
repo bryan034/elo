@@ -3407,6 +3407,22 @@
             "minimum": 1.0,
             "title": "Level"
           },
+          "tier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "core",
+                  "supporting",
+                  "peripheral"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tier"
+          },
           "basis": {
             "type": "string",
             "enum": [

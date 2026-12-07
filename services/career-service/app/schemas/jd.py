@@ -1,8 +1,7 @@
 """Transient JD review contracts; candidates are not canonical analysis skills."""
 from elo_shared.dates import JobDate
-from elo_shared.skill_tree import priority_points
 from elo_shared.skills import resolve, MAPPING_VERSION
-from app.schemas.analysis import EmploymentType, DiscoveryEvidence, LearningItem, CompetenceTarget, SkillExpectation, Contract, Text, Evidence, SourceUrl, Proficiency, Centrality, Count, Generation, NonSkillRequirement, Document, AccountId, DomainId, SkillId, Version, Priority, SkillImportancePoints, SubSkills
+from app.schemas.analysis import EmploymentType, DiscoveryEvidence, LearningItem, CompetenceTarget, SkillExpectation, Contract, Text, Evidence, SourceUrl, Proficiency, Centrality, Count, Generation, NonSkillRequirement, Document, AccountId, DomainId, SkillId, Version, Priority, SkillImportancePoints, SubSkills, skill_points
 from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
@@ -20,7 +19,7 @@ class ReviewSkill(Contract):
     def canonical_identity(self):
         object.__setattr__(self,'canonical_skill_id',resolve(self.name,self.category))
         object.__setattr__(self,'skill_registry_version',MAPPING_VERSION)
-        object.__setattr__(self,'importance_points',priority_points(self.priority))
+        object.__setattr__(self,'importance_points',skill_points(self))
         return self
     item_id: Text | None = None
     skill_id: SkillId | None = None

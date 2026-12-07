@@ -5,7 +5,7 @@ at the API boundary.
 """
 from __future__ import annotations
 from elo_shared.skills import resolve, normalize, MAPPING_VERSION
-from elo_shared.skill_tree import MAX_SUB_SKILLS, priority_points, weights
+from elo_shared.skill_tree import DEFAULT_TIER, MAX_SUB_SKILLS, tier_points, weights
 from elo_shared.skill_groups import skill_groups
 from elo_shared.dates import JobDate
 import hashlib
@@ -166,6 +166,7 @@ class TargetExample(Contract):
 
 class CompetenceTarget(Contract):
     level: int = Field(ge=1, le=10, strict=True)
+    tier: Centrality | None = None
     basis: Literal['job_description', 'research', 'inferred']
     # A short summary of why the role needs this level; the parts below hold the detail when research rated it.
     explanation: Evidence
@@ -240,6 +241,19 @@ SubSkills = Annotated[list[SubSkill], Field(max_length=MAX_SUB_SKILLS), AfterVal
 SkillImportancePoints = Annotated[int | None, BeforeValidator(lambda _: None)]
 
 
+def duty_tier(centrality, priority, priority_origin):
+    """How central the skill is to the role's duties; a stated requirement is never peripheral."""
+    tier = centrality or DEFAULT_TIER
+    if tier == 'peripheral' and priority == 'required' and priority_origin != 'generated_guidance':
+        return DEFAULT_TIER
+    return tier
+
+
+def skill_points(skill):
+    calibrated = skill.competence_target.tier if skill.competence_target else None
+    return tier_points(calibrated or duty_tier(skill.centrality, skill.priority, skill.priority_origin))
+
+
 class TargetSkill(Contract):
     version: Version = 1
     competence_target: CompetenceTarget | None = None
@@ -252,7 +266,7 @@ class TargetSkill(Contract):
     def canonical_identity(self):
         object.__setattr__(self, 'canonical_skill_id', resolve(self.name, self.category))
         object.__setattr__(self, 'skill_registry_version', MAPPING_VERSION)
-        object.__setattr__(self, 'importance_points', priority_points(self.priority))
+        object.__setattr__(self, 'importance_points', skill_points(self))
         return self
     skill_id: SkillId | None = None
     item_id: Text | None = None
