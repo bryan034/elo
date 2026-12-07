@@ -208,6 +208,7 @@
 .findings-tiles>div{padding:10px 12px;border-radius:12px;background:var(--cloud)}
 .findings-tiles dt{font-size:11px;color:var(--slate)}
 .findings-tiles dd{margin:0;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.findings-estimate{display:block;font-size:11px;font-weight:400;color:var(--slate)}
 .findings-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch}
 .findings-row.single{grid-template-columns:minmax(0,1fr)}
 .findings-card{min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--white)}
@@ -223,22 +224,18 @@
 .findings-index{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:var(--mint);font-size:11px;font-weight:700;color:var(--ink)}
 .findings-duties{display:grid;gap:8px;margin:0;padding:0;list-style:none}
 .findings-duties li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--mint-mist)}
-.findings-skills{display:grid;margin:0;padding:0;list-style:none}
-.findings-skills li{padding:8px 0;border-top:1px solid var(--line)}
-.findings-skills li:first-child{padding-top:0;border-top:0}
-.findings-skills strong{font-size:13px}
-.findings-skills p{color:var(--slate)}
-.findings-chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none}
+.findings-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
 .findings-chips li{padding:2px 10px;border:1px solid var(--mint-line);border-radius:999px;background:var(--mint-mist);font-size:12px;color:var(--forest-ink)}
 .findings-stages{display:flex;gap:8px;margin:0;padding:0;list-style:none}
 .findings-stages li{position:relative;flex:1;min-width:0;display:grid;justify-items:center;gap:6px;text-align:center}
 .findings-stages li:not(:last-child)::after{content:"";position:absolute;top:10px;left:calc(50% + 15px);width:calc(100% - 22px);height:2px;background:var(--mint-line)}
-.findings-stages strong{display:block;font-size:13px}
+.findings-stage-name{display:block;font-size:13px}
 .findings-stages p{color:var(--slate);font-size:12px}
 .findings-stages .findings-meta{justify-content:center}
 .findings-rows{display:grid;margin:0;padding:0;list-style:none}
 .findings-rows li{padding:8px 0;border-top:1px solid var(--line)}
 .findings-rows li:first-child{padding-top:0;border-top:0}
+.findings-label{display:block;font-size:12px;font-weight:600;color:var(--slate)}
 .findings-stages+.findings-rows{margin-top:12px;padding-top:4px;border-top:1px solid var(--line)}
 .findings-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .findings-meta:empty{display:none}

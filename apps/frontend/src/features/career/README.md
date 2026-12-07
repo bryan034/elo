@@ -68,7 +68,10 @@ the goal conversation without a page refresh. When the saved research has findin
 first message is the findings cards (`goal-findings.tsx`): What you’ll do (up to five duties),
 Skills required, Interview process, then Company culture, Career progression, Intake &
 conversion (role-specific findings first, otherwise labelled company-wide), Pay and General
-sentiment. Only sections with saved data appear; the first three start expanded and cards
+sentiment. Skills required lists skill names only. Each other section shows at most three
+points, spread across its topics; work-life balance findings are not shown. Pay shows intern and
+full-time pay for internships and only the role's pay otherwise, labelled an estimate unless the
+figure is high-confidence and specific to the role. Only sections with saved data appear; the first three start expanded and cards
 side by side open together. A closing message then points to the Career Goal page. Failed
 research, or research without findings, shows the summary reply instead. The setup card renders the task statuses and details Career returns. The active task stays in progress during a provider cooldown. The checklist disappears once the summary arrives.
 

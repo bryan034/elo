@@ -142,7 +142,8 @@ Convert explicit tenure years to months; do not assign general experience to
 every tool or add overlapping periods. Retain completion and eligibility wording.
 Evidence can be a concise faithful summary; verbatim wording is NOT required.
 No user_declaration during extraction. An empty skills array is valid. Use compact JSON.
-Keep evidence and context to one short sentence each, without repetition. Preserve all distinct
+Write each responsibility as one plain, verb-first phrase of at most 12 words that names the work,
+not its purpose or audience; merge overlapping duties. Keep evidence and context to one short sentence each, without repetition. Preserve all distinct
 requirements, alternatives and conditions. Avoid unrelated learning advice. IDs, source URLs and metadata are backend-owned.
 """+SUB_SKILL_PROMPT
 
