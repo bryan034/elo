@@ -118,7 +118,7 @@ class LinearPlacer(Placer):
 
 
 @pytest.mark.parametrize('changes',[{},{'break_minutes_per_hour':10},{'break_minutes_per_hour':30,'preferred_session_minutes':95},
-    {'max_daily_minutes':70,'min_session_minutes':20},{'rest_days_per_week':2},{'preferred_session_minutes':240}])
+    {'weekly_minutes':490,'min_session_minutes':20},{'rest_days_per_week':2},{'preferred_session_minutes':240}])
 def test_the_capacity_search_matches_a_one_minute_search(changes):
     config=PlannerConfig.model_validate(settings(**changes))
     reserved=[{'date':'2030-01-14','start_time':'19:20','duration_minutes':35},{'date':'2030-01-16','start_time':None,'duration_minutes':40}]

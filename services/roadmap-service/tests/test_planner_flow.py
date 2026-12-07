@@ -192,8 +192,8 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         assert [(w['week_start'],w['status'],w['tasks_total'],w['planned_minutes']) for w in planner['weeks']]==[('2030-01-07','planned',1,60),('2030-01-14','projected',0,0),('2030-01-21','projected',0,0)]
         assert all(w['objective'] and w['expected_outcome'] and w['milestone_key']=='m1' and w['items'] for w in planner['weeks'])
         week=planner['week_blocks'][0]
-        assert (week['week_start'],week['target']['weekly_minutes'],week['target']['target_minutes'])==('2030-01-07',300,80)
-        assert (week['target']['budget_minutes'],week['target']['shortfall_minutes'])==(540,460)
+        assert (week['week_start'],week['target']['weekly_minutes'],week['target']['target_minutes'])==('2030-01-07',840,80)
+        assert (week['target']['budget_minutes'],week['target']['shortfall_minutes'])==(840,760)
         assert [r['code'] for r in week['target']['reasons']]==['limited_time','remaining_scope']
         task=active['editable_tasks'][0]
         assert (task['title'],task['schedule'])==('Write one tested endpoint',[{'date':'2030-01-09','start_time':'19:00','duration_minutes':60}])
@@ -334,7 +334,7 @@ def test_each_unfinished_task_gets_a_reviewed_decision_that_the_user_can_change(
         carryover=[{'task_id':context['progress']['unfinished'][0]['task_id'],'action':'drop','reason':'Superseded by this week.'}])
     model=Scripted([two],weeks=[week_draft(two['assignments']),drop_first,week_draft([task('c1','Write integration tests',60)])])
     with client_for(model,clock=clock) as client:
-        state=accepted(client,break_minutes_per_hour=0,weekly_minutes=360,max_carry_minutes=150)
+        state=accepted(client,break_minutes_per_hour=0)
         first,second=state['planner']['active']['editable_tasks']
         state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
@@ -418,7 +418,7 @@ def test_schedule_settings_apply_from_the_next_week_and_shape_settings_need_the_
         response=request(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
         assert response.status_code==409 and response.json()['code']=='week_stale'
         state=post(client,'/weeks/'+state['planner']['week_candidate']['id']+'/discard',state)
-        state=configure(client,state,blocks=SPREAD,blackouts=[],weekly_minutes=240)
+        state=configure(client,state,blocks=SPREAD,blackouts=[],weekly_minutes=720)
         assert 'settings' in {s['kind'] for s in state['planner']['signals']}
         response=request(client,'/weeks/generate',state,week_start='2030-01-14')
         assert response.status_code==409 and response.json()['code']=='settings_changed'
@@ -529,10 +529,10 @@ def test_reduced_periods_come_from_profile_and_lower_that_weeks_target():
         state=configure(client,reduced_periods=[{'start_date':'2030-01-21','end_date':'2030-01-22','weekly_minutes':0}])
         assert state['planner']['config']['reduced_periods']==[{'start_date':'2030-01-14','end_date':'2030-01-18','weekly_minutes':120}]
         weeks=state['planner']['runway']['weeks']
-        assert [(w['weekly_cap'],w['reduced']) for w in weeks]==[(300,False),(120,True),(300,False)]
+        assert [(w['weekly_cap'],w['reduced']) for w in weeks]==[(840,False),(120,True),(840,False)]
         assert 'reduced_periods' in [n['code'] for n in state['planner']['runway']['notices']]
         state=configure(client,state,apply_reduced_periods=False)
-        assert [w['weekly_cap'] for w in state['planner']['runway']['weeks']]==[300,300,300]
+        assert [w['weekly_cap'] for w in state['planner']['runway']['weeks']]==[840,840,840]
 
 def test_a_saved_plan_or_settings_holding_old_fields_is_rejected_on_read():
     from pydantic import ValidationError
@@ -552,7 +552,7 @@ def test_runway_is_shown_before_any_model_call_and_generation_is_gated():
         assert state['planner']['config_saved'] is False and not state['planner']['runway']['can_generate']
         assert {i['code'] for i in state['planner']['runway']['issues']}>={'missing_target','no_budget'}
         response=client.post('/api/v1/roadmaps/planner/runway',headers=H,json={'config':settings()})
-        assert response.status_code==200 and response.json()['study']=={'preferred_minutes':600,'overflow_minutes':0,'usable_minutes':600,'budget_minutes':900,'shortfall_minutes':300}
+        assert response.status_code==200 and response.json()['study']=={'preferred_minutes':630,'overflow_minutes':0,'usable_minutes':630,'budget_minutes':2280,'shortfall_minutes':1650}
         response=client.post('/api/v1/roadmaps/planner/outlines/generate',headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4())})
         assert response.status_code==409 and response.json()['code']=='generation_blocked'
         assert model.contexts==[]

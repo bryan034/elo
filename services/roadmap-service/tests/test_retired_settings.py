@@ -3,7 +3,7 @@ import copy
 from planner_fixtures import CleanableStore, FakeCollection
 from app.planning.retired_settings import PLAN_CONFIGS, WORKSPACE_CONFIGS, clean_collection, config_update, remove_retired_settings
 
-OLD={'buffer_percent':20,'checkin_day':4,'checkin_time':'18:00','allow_overflow':True,'overflow_start':'09:00','overflow_end':'23:00'}
+OLD={'max_daily_minutes':90,'buffer_percent':20,'checkin_day':4,'checkin_time':'18:00','allow_overflow':True,'overflow_start':'09:00','overflow_end':'23:00'}
 RULE={'frequency':'weekly','start_date':'2030-01-01','weekdays':[1]}
 def workspace(**config):
     plan={'id':'p1','assignments':[{'id':'a1','status':'completed'}],'config':{'time_zone':'Asia/Singapore',**config}}

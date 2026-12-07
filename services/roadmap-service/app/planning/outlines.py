@@ -13,7 +13,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, digest, launch, stamp
-from app.planning.capacity import Capacity
+from app.planning.capacity import Capacity, interview_focus
 from app.planning.briefs import check_briefs, derived_gaps, prioritize_plans, prioritize_steps, sub_skill_focus, sub_skills_by_ref
 from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
@@ -51,6 +51,7 @@ Weekly briefs. Return weeks: one brief for every entry in weekly_capacity throug
 - focus: at most three short points (a few words each) on what the user should concentrate on that week; no sentences, no repeats of the objective. A week without items may have none.
 - planner_notes tell the planner who writes the week's tasks what it must know: dependencies, what should already be done, and what to stress.
 The interview. interview_date is when the user's interview is, or the target date when they are unsure or have not chosen one. Build interview-preparation gaps (closing plans of kind interview_preparation) up to the interview and let them peak in the weeks just before it. Cover the core job skills the interview tests before it. When interview_date is earlier than the target date, work after it is lower priority: place it only once the pre-interview work is covered.
+interview_focus, when present, is the window the user keeps mainly for interview preparation, from start_date to interview_date, both inclusive. In weeks with dates inside it, give most item minutes for those dates to interview preparation and practice of what the interview tests, and keep other new work light. Plan heavier learning and project work before start_date. This changes what those weeks hold, never their usable_minutes.
 Do not write tasks, dates or times inside a week; the week's tasks are written when the week is planned. Later weeks are projections that are refined as the user progresses.
 
 Other rules. Include routine rules only where the user requested recurring practice; show weekdays, duration, topic progression and difficulty. Keep each combined activity, difficulty and topic title under 12 whitespace-separated words (at most 11), summarising the action. Routine effort is included in its milestone estimate, not additional effort. Keep work within the runway and capacity. Preserve completed work and milestone keys. An exclusion's requirement_ref must be one of permitted_requirement_refs, and an exclusion requires an exact quote from the user's instruction. Correct all validation errors when supplied.'''
@@ -227,7 +228,7 @@ def build_outline(draft,result,config,first_week,operation_id,attempts,active,pr
         'assessment':{k:result.get(k) for k in ASSESSMENT_FIELDS},'config':config.model_dump(mode='json'),
         'config_hash':config_digest(config),'confirmations_hash':digest({}),'base_active_id':(active or {}).get('id'),
         'base_progress_hash':digest(progress_plan),'closing_plans':copy.deepcopy(list(plans)),'roadmap_assessment_id':roadmap_assessment_id,
-        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v5','attempts':attempts,
+        'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':'roadmap-outline-v6','attempts':attempts,
             **({'clamped_milestones':list(clamped)} if clamped else {})}}
 
 async def closing_plans(app,account,result):
@@ -293,10 +294,12 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     report=capacity.report(allow_past_start=bool(active or accepted))
     if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
     permitted=sorted(permitted_refs({'assessment':result},plans));exclusions=authorized_exclusions(state['outline_candidate'] or accepted)
+    focus=interview_focus(config,capacity.target)
     context={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'role':result.get('role'),
         'closing_plans':model_plans(plans,sub_skills),'gaps':[{k:gap[k] for k in ('id','name','requirement_ref','status','priority')} for gap in gaps],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods','time_format','goal_unit'}),
-        'planning_start':capacity.start.isoformat(),'interview_date':report['resolved']['interview_date'],'runway':{k:report[k] for k in ('calendar','study')},'weekly_capacity':report['weeks'],
+        'planning_start':capacity.start.isoformat(),'interview_date':report['resolved']['interview_date'],
+        'interview_focus':{'start_date':focus[0].isoformat(),'interview_date':focus[1].isoformat()} if focus else None,'runway':{k:report[k] for k in ('calendar','study')},'weekly_capacity':report['weeks'],
         'completed_work':completed,'current_outline':model_outline(state['outline_candidate'] or accepted),
         'instruction':instruction,'user_message':user_message,'permitted_requirement_refs':permitted}
     errors=[];previous=None;clamped=[]

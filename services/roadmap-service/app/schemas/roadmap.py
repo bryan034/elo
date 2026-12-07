@@ -47,7 +47,7 @@ class ReducedPeriod(Contract):
     start_date:date
     end_date:date
     weekly_minutes:int=Field(strict=True,ge=0,le=10080)
-SHAPE_FIELDS=('start_date','target_date','duration','time_zone','week_start_day','weekly_minutes','learning_focus','learning_notes','learning_topics','interview_date','interview_date_unsure')
+SHAPE_FIELDS=('start_date','target_date','duration','time_zone','week_start_day','weekly_minutes','learning_focus','learning_notes','learning_topics','interview_date','interview_date_unsure','interview_focus_days')
 DISPLAY_FIELDS=('time_format','goal_unit')
 class PlannerConfig(Contract):
     """Date problems are reported as runway issues so the settings panel can explain them.
@@ -60,6 +60,7 @@ class PlannerConfig(Contract):
     duration:Duration|None=None
     interview_date:date|None=Field(default=None,description='When the interview is. Not required: when it is empty or interview_date_unsure is true, planning assumes the interview falls on the target date.')
     interview_date_unsure:bool=False
+    interview_focus_days:int=Field(default=7,strict=True,ge=0,le=3650,description='Days before the interview to spend mainly on interview preparation, with other work kept light. 0 turns it off. More than the roadmap holds is a runway issue.')
     time_zone:str='Asia/Singapore'
     weekly_minutes:int|None=Field(default=None,strict=True,ge=0,le=10080)
     blocks:list[StudyBlock]=Field(default_factory=list,max_length=28)
@@ -67,7 +68,6 @@ class PlannerConfig(Contract):
     preferred_session_minutes:int=Field(default=60,strict=True,ge=15,le=480,description='The longest single session. Longer tasks are split.')
     break_minutes_per_hour:int=Field(default=10,strict=True,ge=0,le=30,description='Rest left after a session for each hour studied.')
     min_session_minutes:int=Field(default=25,strict=True,ge=15,le=120,description='The shortest session worth scheduling.')
-    max_daily_minutes:int|None=Field(default=None,strict=True,ge=15,le=1440)
     lead_minutes:int=Field(default=0,strict=True,ge=0,le=1440,description='Notice needed before a newly planned session can start.')
     week_start_day:int=Field(default=0,strict=True,ge=0,le=6)
     plan_day:int|None=Field(default=None,strict=True,ge=0,le=6,description='Premium reset day: each planning window ends on it and the next one is planned then. Null means the last day of the week. Free windows are seven days and ignore it.')
@@ -676,6 +676,17 @@ class WeekFeedback(Contract):
     workload:Literal['too_much','about_right','too_light']|None=None
     difficulty:Literal['too_hard','about_right','too_easy']|None=None
     note:str=Field(default='',max_length=500)
+    confidence:Literal['low','ok','high']|None=Field(default=None,exclude_if=lambda value:not value)
+    time_available:Literal['busier','same','freer']|None=Field(default=None,exclude_if=lambda value:not value,
+        description='Applies to the generated week only and never changes saved settings.')
+    adjust_days:list[Annotated[int,Field(strict=True,ge=0,le=6)]]=Field(default_factory=list,max_length=7,exclude_if=lambda value:not value,
+        description='Weekdays (Monday 0) that take less time when busier, or more when freer.')
+    skip_task_ids:list[Key]=Field(default_factory=list,max_length=200,exclude_if=lambda value:not value,
+        description='Unfinished tasks to leave in the backlog. Every other unfinished task is carried into the week.')
+    @model_validator(mode='after')
+    def unique_days(self):
+        if len(set(self.adjust_days))!=len(self.adjust_days):raise ValueError('Choose each weekday once.')
+        return self
 
 class SavedWeek(SavedRecord):
     id:str
@@ -705,6 +716,10 @@ class RetryWeek(Mutation):
     revision:bool=False
     feedback:WeekFeedback|None=None
     replan_request:ReplanRequest|None=Field(default=None,exclude_if=lambda value:not value)
+class UnfinishedTask(Contract):
+    task_id:str
+    title:str
+    minutes:int
 class WeekPlanning(Contract):
     """Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.
 
@@ -720,6 +735,8 @@ class WeekPlanning(Contract):
     available:bool
     reason:Literal['week_unplanned','week_done','plan_day','waiting','preview_ready','starter_week']|None
     unfinished_count:int=0
+    unfinished:list[UnfinishedTask]=Field(default_factory=list,description='Unfinished tasks that planning this window would carry into it.')
+    focus:str|None=Field(default=None,description="The outline objective of the window's week; null when the outline has none.")
     notice:str|None=None
 class WeekOverview(SavedWeekObjective):
     """One week of the journey: its objective, and whether its tasks exist yet."""

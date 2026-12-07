@@ -10200,6 +10200,14 @@
             "title": "Interview Date Unsure",
             "default": false
           },
+          "interview_focus_days": {
+            "type": "integer",
+            "maximum": 3650.0,
+            "minimum": 0.0,
+            "title": "Interview Focus Days",
+            "description": "Days before the interview to spend mainly on interview preparation, with other work kept light. 0 turns it off. More than the roadmap holds is a runway issue.",
+            "default": 7
+          },
           "time_zone": {
             "type": "string",
             "title": "Time Zone",
@@ -10257,19 +10265,6 @@
             "title": "Min Session Minutes",
             "description": "The shortest session worth scheduling.",
             "default": 25
-          },
-          "max_daily_minutes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1440.0,
-                "minimum": 15.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Daily Minutes"
           },
           "lead_minutes": {
             "type": "integer",
@@ -10455,6 +10450,14 @@
             "title": "Interview Date Unsure",
             "default": false
           },
+          "interview_focus_days": {
+            "type": "integer",
+            "maximum": 3650.0,
+            "minimum": 0.0,
+            "title": "Interview Focus Days",
+            "description": "Days before the interview to spend mainly on interview preparation, with other work kept light. 0 turns it off. More than the roadmap holds is a runway issue.",
+            "default": 7
+          },
           "time_zone": {
             "type": "string",
             "title": "Time Zone",
@@ -10512,19 +10515,6 @@
             "title": "Min Session Minutes",
             "description": "The shortest session worth scheduling.",
             "default": 25
-          },
-          "max_daily_minutes": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 1440.0,
-                "minimum": 15.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Daily Minutes"
           },
           "lead_minutes": {
             "type": "integer",
@@ -15116,6 +15106,30 @@
         ],
         "title": "TrackedCount"
       },
+      "UnfinishedTask": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "minutes": {
+            "type": "integer",
+            "title": "Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "title",
+          "minutes"
+        ],
+        "title": "UnfinishedTask"
+      },
       "WeekAllowance": {
         "properties": {
           "monthly_limit": {
@@ -15191,6 +15205,61 @@
             "maxLength": 500,
             "title": "Note",
             "default": ""
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "ok",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "time_available": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "busier",
+                  "same",
+                  "freer"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Available",
+            "description": "Applies to the generated week only and never changes saved settings."
+          },
+          "adjust_days": {
+            "items": {
+              "type": "integer",
+              "maximum": 6.0,
+              "minimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 7,
+            "title": "Adjust Days",
+            "description": "Weekdays (Monday 0) that take less time when busier, or more when freer."
+          },
+          "skip_task_ids": {
+            "items": {
+              "type": "string",
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Skip Task Ids",
+            "description": "Unfinished tasks to leave in the backlog. Every other unfinished task is carried into the week."
           }
         },
         "additionalProperties": false,
@@ -15535,6 +15604,26 @@
             "type": "integer",
             "title": "Unfinished Count",
             "default": 0
+          },
+          "unfinished": {
+            "items": {
+              "$ref": "#/components/schemas/UnfinishedTask"
+            },
+            "type": "array",
+            "title": "Unfinished",
+            "description": "Unfinished tasks that planning this window would carry into it."
+          },
+          "focus": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Focus",
+            "description": "The outline objective of the window's week; null when the outline has none."
           },
           "notice": {
             "anyOf": [

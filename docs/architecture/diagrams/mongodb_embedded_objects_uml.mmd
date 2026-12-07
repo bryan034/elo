@@ -778,6 +778,7 @@ class PlannerConfig {
     +Object duration? [value/unit]
     +Date interview_date? [empty or unsure: assumed on the target date]
     +Boolean interview_date_unsure
+    +Integer interview_focus_days [7]
     +String time_zone [IANA]
     +Integer weekly_minutes?
     +StudyBlock[] blocks
@@ -785,7 +786,6 @@ class PlannerConfig {
     +Integer week_start_day [0]
     +Integer plan_day? [last day of week]
     +Integer min_session_minutes
-    +Integer max_daily_minutes?
     +Integer lead_minutes
     +Integer rest_days_per_week
     +Boolean apply_reduced_periods

@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from planner_fixtures import NOW, assignment
 from test_editable_tasks import by_title, definition, save
-from test_planner_flow import Clock, Scripted, accept_week, accepted, client_for, long_draft, parts, plan_week, read, task, week_draft
+from test_planner_flow import Clock, Scripted, Sources, accept_week, accepted, client_for, long_draft, parts, plan_week, read, task, week_draft
 
 
 def test_missed_sessions_reduce_the_model_budget_for_the_current_week():
@@ -17,7 +17,9 @@ def test_missed_sessions_reduce_the_model_budget_for_the_current_week():
         )
 
     model = Scripted([long_draft()], weeks=[week_draft([assignment()]), proposal(180), proposal(100)])
-    with client_for(model, clock=clock) as client:
+    sources = Sources()
+    sources.periods = [{'id': 'p1', 'start_date': '2030-01-14', 'end_date': '2030-01-27', 'weekly_hours': 5}]
+    with client_for(model, sources, clock) as client:
         state = accepted(client)
         state = save(client, 'add', state, task=definition(title='Missed practice', estimated_minutes=240,
             schedule=[{'date': day, 'start_time': time, 'duration_minutes': 60}

@@ -18,7 +18,7 @@ from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
-from app.planning.capacity import Capacity, Placer, session_break, shortest_session, to_minute
+from app.planning.capacity import Capacity, Placer, interview_focus, session_break, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.placement import reservations, week_target
 from app.planning.practice import gain_errors, save_completed_legacy_gains, known_skills, saved_gains, split_gains
@@ -27,11 +27,13 @@ from app.planning.tasks import ensure_tasks, project_assignments
 from app.schemas.base import Mutation
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted, PlannerConfig
-from app.schemas.weeks import GenerateWeek, ReviewCarryover
+from app.schemas.weeks import CarryDecision, GenerateWeek, ReviewCarryover
 
 MAX_WEEK_BYTES=128*1024
 MAX_ACTIVE_BYTES=512*1024
 MAX_UNFINISHED=40
+FOCUS_CATEGORIES=('interview_prep','practice')
+TIME_PERCENT={'busier':75,'freer':125}
 
 def bounded_size(value,limit,message):
     if len(json.dumps(value,ensure_ascii=False,separators=(',',':'),default=str).encode('utf-8'))>limit:
@@ -188,8 +190,10 @@ def planning(state,now,config=None,ignore_candidate=False,*,free=False):
     if not free:
         while plan_date>base and plan_date.weekday()!=reset_day(config):plan_date-=timedelta(days=1)
         if plan_date.weekday()!=reset_day(config):plan_date=end-timedelta(days=1)
+    pending=unfinished(active,capacity)
     result={'current_week_start':base.isoformat(),'plan_day':plan_date.isoformat(),'week_done':done,'action':None,'week_start':None,'start_date':None,'end_date':None,
-        'available':False,'reason':None,'unfinished_count':len(unfinished(active,capacity)),'notice':state.get('week_notice')}
+        'available':False,'reason':None,'unfinished_count':len(pending),'notice':state.get('week_notice'),'focus':None,
+        'unfinished':[{'task_id':task['id'],'title':task['title'],'minutes':task['estimated_minutes']} for task in pending]}
     dates=lambda window:{'week_start':window['key'],'start_date':max(window['start'],capacity.start).isoformat(),'end_date':(window['end']-timedelta(days=1)).isoformat()}
     candidate=state.get('week_candidate')
     if candidate and not ignore_candidate:
@@ -200,6 +204,7 @@ def planning(state,now,config=None,ignore_candidate=False,*,free=False):
         starter=free and following['key'] in starter_weeks(outline)[1:]
         opened=starter or done or today>=plan_date
         result.update(action='plan_next',**dates(following),available=opened,reason='starter_week' if starter else 'week_done' if done else 'plan_day' if opened else 'waiting')
+    result['focus']=next((week['objective'] for week in outline.get('weeks',[]) if week['week_start']==result['week_start']),None)
     return result
 
 def check_basis(state,source,outline,accepted=True):
@@ -302,9 +307,16 @@ def saved_ends(plan,config):
     return {task['id']:max(slot_end(slot,config) for slot in task['schedule']) for task in tasks
         if not task.get('removed') and task.get('schedule') and all(slot.get('start_time') for slot in task['schedule'])}
 
-def arrange(config,now,existing,start,end,routines,carryover,tasks):
-    """Place carried work, then new tasks, spread across the week's study days. What cannot fit is deferred or listed, never dropped or squeezed in."""
-    placer=Placer(config,now,reservations(existing)+[slot for task in routines for slot in task['schedule']],start,end)
+def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None):
+    """Place carried work, then new tasks, spread across the week's study days. What cannot fit is deferred or listed, never dropped or squeezed in.
+
+    When the interview focus starts or ends inside the week, interview preparation and practice take its dates first and other work the dates outside it.
+    """
+    placer=Placer(config,now,reservations(existing)+[slot for task in routines for slot in task['schedule']],start,end,feedback)
+    focus=interview_focus(config,placer.capacity.target)
+    inside={day for day in placer.days() if focus and focus[0]<=day<=focus[1]}
+    outside=set(placer.days())-inside;mixed=bool(inside and outside)
+    focused=lambda task:task.get('category') in FOCUS_CATEGORIES
     limit=carry_limit(config);carried=0
     placer.spread(sum(entry['minutes'] if entry['action']=='split' else entry['estimated_minutes'] for entry in carryover if entry['action'] in ('carry','split'))+sum(task['estimated_minutes'] for task in tasks))
     for entry in carryover:
@@ -318,15 +330,25 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks):
             entry.update(action='defer',adjusted=True,reason='Kept in your backlog: no free study time this week can hold it.');continue
         entry['schedule']=schedule;carried+=minutes
     ends=saved_ends(existing,config);results={};needed={ident for task in tasks for ident in task['prerequisites']}
-    for task in [*(task for task in tasks if task['id'] in needed),*sorted((task for task in tasks if task['id'] not in needed),key=lambda task:-task['estimated_minutes'])]:
+    for task in [*(task for task in tasks if task['id'] in needed),*sorted((task for task in tasks if task['id'] not in needed),key=lambda task:(mixed and not focused(task),-task['estimated_minutes']))]:
         blocked=any(not results.get(ident) for ident in task['prerequisites'] if ident in {t['id'] for t in tasks})
         after=max((ends[ident] for ident in task['prerequisites'] if ident in ends),default=None)
-        schedule=None if blocked else placer.place_whole(task['estimated_minutes'],after,compact=task['id'] in needed or bool(task['prerequisites']))
+        prefer=(inside if focused(task) else outside) if mixed and task['id'] not in needed else None
+        schedule=None if blocked else placer.place_whole(task['estimated_minutes'],after,compact=task['id'] in needed or bool(task['prerequisites']),prefer=prefer)
         results[task['id']]=schedule
         if schedule:ends[task['id']]=slot_end(schedule[-1],config)
     placed=[{**task,'schedule':results[task['id']]} for task in tasks if results[task['id']]]
     unplaced=[{**task,'schedule':[]} for task in tasks if not results[task['id']]]
     return placed,unplaced
+
+def focus_errors(tasks,focus):
+    """At least half of the new study placed inside the interview focus is interview preparation or practice."""
+    if not focus:return []
+    first,last=focus
+    inside=[(task.get('category') in FOCUS_CATEGORIES,slot['duration_minutes']) for task in tasks for slot in task['schedule'] if first<=day_of(slot['date'])<=last]
+    total=sum(minutes for _,minutes in inside);focused=sum(minutes for matches,minutes in inside if matches)
+    if focused*2>=total:return []
+    return [f'From {first} to {last}, before the interview, only {focused} of {total} new-task minutes are interview_prep or practice. At least half must be: write more of this week as interview_prep or practice tasks and keep other work light.']
 
 def planned_dates(candidate,config,now):
     """A preview's dates from today: its own window, never moved to a new one."""
@@ -404,13 +426,20 @@ def check_week(draft,outline,config,existing,routines,pending,target,scope,*,fee
         if change.estimated_minutes>available.get(change.week_start.isoformat(),0):errors.append('A revised objective exceeds that week’s available study capacity.')
     return errors[:60]
 
-def new_task_room(draft,pending,config,target,routines,scope,feedback):
-    """Minutes left for new tasks after routines and carried work, and how many of them the week should use."""
+def carried_minutes(entries,config):
+    """The unfinished work these decisions put into the week, within the carry-over limit."""
     carried=0
-    for entry in build_carryover(draft,pending,config):
+    for entry in entries:
         minutes=entry.get('minutes') if entry['action']=='split' else entry['estimated_minutes']
         if entry['action'] in ('carry','split') and minutes and carried+minutes<=carry_limit(config):carried+=minutes
-    room=max(0,target['target_minutes']-sum(t['estimated_minutes'] for t in routines)-carried)
+    return carried
+
+def new_task_room(draft,pending,config,target,routines,scope,feedback):
+    """Minutes left for new tasks after routines and carried work, and how many of them the week should use."""
+    used=sum(t['estimated_minutes'] for t in routines)+carried_minutes(build_carryover(draft,pending,config),config)
+    room=max(0,target['target_minutes']-used)
+    percent=TIME_PERCENT.get((feedback or {}).get('time_available'))
+    if percent:room=min(room*percent//100,max(0,target['adjusted_minutes']-used))
     wanted=room if scope else 0
     if feedback and feedback.get('workload')=='too_much':wanted=wanted*7//10
     return room,wanted
@@ -453,6 +482,20 @@ def log_rejection(operation_id,attempt,draft,target,errors):
     logging.getLogger('uvicorn.error').warning('Week draft rejected %s',json.dumps({'operation_id':operation_id,'attempt':attempt,
         'target_minutes':target['target_minutes'],'task_minutes':[t.duration_minutes for t in draft.tasks],'errors':errors[:5]}))
 
+def apply_carry_choices(draft,pending,feedback):
+    """With week feedback the user has chosen: every unfinished task is carried, whole or split, except the ones they left out."""
+    if feedback is None:return
+    skipped=set(feedback.get('skip_task_ids') or ())
+    chosen={entry.task_id:entry for entry in draft.carryover}
+    for task in pending:
+        entry=chosen.get(task['id'])
+        action='defer' if task['id'] in skipped else 'split' if entry and entry.action=='split' else 'carry'
+        if entry and entry.action==action:continue
+        decision=CarryDecision(task_id=task['id'],action=action,
+            reason='You chose not to carry this over.' if action=='defer' else 'Carried over from your unfinished work.')
+        if entry:draft.carryover[draft.carryover.index(entry)]=decision
+        else:draft.carryover.append(decision)
+
 def build_carryover(draft,pending,config):
     """One reviewed decision per unfinished task. A task the model skipped gets the user's default, never silence."""
     chosen={entry.task_id:entry for entry in draft.carryover}
@@ -487,7 +530,7 @@ def review_carryover(state,identifier,decisions,now,source=None):
     if candidate['basis']!=week_basis(state['outline_candidate'] or state['outline_active'],existing,day_of(candidate['start_date']),day_of(candidate['end_exclusive']),unfinished(existing,Capacity(config,now))):raise Problem('Your saved work changed. Generate a fresh preview.',409,'week_stale')
     routines=[t for t in candidate['tasks'] if t['id'] in candidate.get('routine_task_ids',[])]
     drafts=[{**t,'schedule':[]} for t in [*candidate['tasks'],*candidate.get('unplaced',[])] if t['id'] not in candidate.get('routine_task_ids',[])]
-    placed,unplaced=arrange(config,now,existing,start,end,routines,candidate['carryover'],drafts)
+    placed,unplaced=arrange(config,now,existing,start,end,routines,candidate['carryover'],drafts,candidate.get('feedback'))
     candidate['tasks']=routines+placed;candidate['unplaced']=unplaced
 
 def publish_outline(outline,active):
@@ -541,12 +584,14 @@ def accept_week(state,source,identifier,now):
     if candidate['basis']!=week_basis(outline,base,day_of(candidate['start_date']),day_of(candidate['end_exclusive']),pending) or moved!={t['id'] for t in pending}:raise stale('Your progress on this week or on its unfinished work changed.')
     if candidate.get('unplaced'):raise Problem('Some tasks no longer fit this week. Change a carry-over choice or generate a fresh preview.',409,'week_unplaced')
     start,end=planned_dates(candidate,config,now)
-    placer=Placer(config,now,reservations(base),start,end)
-    proposed=[slot for task in candidate['tasks'] for slot in task['schedule']]+[slot for entry in candidate['carryover'] if entry['action'] in ('carry','split') for slot in entry['schedule']]
-    for slot in sorted(proposed,key=lambda slot:(slot['date'],slot['start_time'])):
+    saved_rules=Placer(config,now,reservations(base),start,end)
+    week_rules=Placer(config,now,reservations(base),start,end,candidate.get('feedback'))
+    routine_ids=set(candidate.get('routine_task_ids',[]))
+    proposed=[(task['id'] not in routine_ids,slot) for task in candidate['tasks'] for slot in task['schedule']]+[(True,slot) for entry in candidate['carryover'] if entry['action'] in ('carry','split') for slot in entry['schedule']]
+    for adjustable,slot in sorted(proposed,key=lambda item:(item[0],item[1]['date'],item[1]['start_time'])):
         day=day_of(slot['date']);low=to_minute(slot['start_time'])
-        if not placer.accepts(day,low,slot['duration_minutes']):raise stale('A session has passed, its time was taken or it no longer fits your scheduling rules.')
-        placer.take(day,low,slot['duration_minutes'])
+        if not (week_rules if adjustable else saved_rules).accepts(day,low,slot['duration_minutes']):raise stale('A session has passed, its time was taken or it no longer fits your scheduling rules.')
+        for placer in (saved_rules,week_rules):placer.take(day,low,slot['duration_minutes'])
     active=publish_outline(outline,base)
     active['config']=config.model_dump(mode='json');active['config_hash']=config_digest(config)
     at=stamp();tasks={task['id']:task for task in ensure_tasks(active)}

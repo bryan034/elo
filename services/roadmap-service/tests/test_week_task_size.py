@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from planner_fixtures import NOW, settings
 from test_planner_flow import task, week_draft
 from test_week_task_fields import detailed
-from app.planning.capacity import Capacity, Placer, to_minute
+from app.planning.capacity import Capacity, Placer, daily_minutes, to_minute
 from app.planning.placement import slot_limit
 from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, schedule_order_errors, step_errors
 from app.planning.weeks import arrange
@@ -102,7 +102,7 @@ def test_placed_tasks_stay_inside_the_study_windows_with_breaks_and_daily_limits
         assert slot['duration_minutes']<=config.preferred_session_minutes
     perday={}
     for item in placed:perday[item['schedule'][0]['date']]=perday.get(item['schedule'][0]['date'],0)+item['estimated_minutes']
-    assert all(minutes<=config.max_daily_minutes for minutes in perday.values())
+    assert all(minutes<=daily_minutes(config) for minutes in perday.values())
 
 def test_a_whole_task_is_never_split_across_sessions():
     placer=Placer(CONFIG,NOW+timedelta(days=5),[],START,END)
