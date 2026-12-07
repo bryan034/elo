@@ -37,7 +37,7 @@ Current Opportunity reports are read from their interview category; archived `In
 
 ## Durability and limits
 
-Each accepted command has UUID mutation identity and expected workspace revision. Persist before model work; a per-owner leased CAS workspace fences replicas. Completed batch outputs and their captured inputs checkpoint durably, so quota/provider retries retain completed comparisons. Each requirement batch sends a compacted copy of the evidence: every evidence ref is kept, fields used only by local validation (provenance, excerpt lists) are dropped, and long texts are shortened step by step until the request fits a 124 KB budget. Model requests are capped at the shared 300 KB default. Validation and quotes are always checked against the full records. Model requests use a configured OpenAI-compatible endpoint (OpenRouter HTTPS by default), service-scoped model/key settings, schema validation and up to two schema repairs. When a batch leaves out a component the requirement needs (capability, proficiency, duration or qualification), that component is recorded as `uncertain` (not judged) instead of failing the evaluation; it can neither support the requirement nor prove a shortfall. Other rejected output gets one repair with feedback naming the requirement ref, component and fix. Provider quota errors expose safe retry delay; invalid output/failure cannot become successful uncertainty.
+Each accepted command has UUID mutation identity and expected workspace revision. Persist before model work; a per-owner leased CAS workspace fences replicas. Completed batch outputs and their captured inputs checkpoint durably, so quota/provider retries retain completed comparisons. Each requirement batch sends a compacted copy of the evidence: every evidence ref is kept, fields used only by local validation (provenance, excerpt lists) are dropped, and long texts are shortened step by step until the request fits a 124 KB budget. Model requests are capped at the shared 300 KB default. Validation and quotes are always checked against the full records. Model requests use a configured OpenAI-compatible endpoint (OpenRouter HTTPS by default), service-scoped model/key settings, schema validation and up to two schema repairs. When a batch leaves out a component the requirement needs (capability, proficiency, duration or qualification), that component is recorded as `uncertain` (not judged) instead of failing the evaluation; it can neither support the requirement nor prove a shortfall. Other rejected output gets one repair with feedback naming the requirement ref, component and fix; a component the repair still gets wrong is recorded as `uncertain`. Provider quota errors expose safe retry delay; provider failures cannot become successful uncertainty.
 
 A worker runs at most 210 seconds per execution, renewing its 240-second lease at checkpoints. Retry resumes completed batches while the captured inputs are unchanged; if the CV, goal, research or profile changed since the failure, it starts a new operation for the latest inputs. Inputs changing during a run still fail it (`inputs_changed`). Restart recovery occurs when an authenticated GET reconnects after a lease expires; no bearer is persisted. Revocable sessions and exact source revisions are checked before publishing. Immutable result insertion precedes pointer CAS; an interrupted pointer update recovers the same request-bound result, and older writers cannot replace newer pointers.
 
@@ -57,9 +57,15 @@ validation failure. The model receives the unchanged requirements and evidence,
 its rejected output and fixed local validation guidance. An unknown evidence
 reference names the requirement, component and exact rejected references in
 that guidance only; the user-facing error stays generic. A repeated reference
-within one component is collapsed rather than rejected. The corrected batch
-passes every original check before checkpointing. A second failure ends the
-operation without publishing a partial assessment. Provider, authentication and
+within one component is collapsed rather than rejected. If the corrected batch
+still breaks a component rule, each such component is saved as `uncertain`:
+unknown references are dropped and its quotes cleared, a canonical mapping no
+cited record backs becomes `semantic` (or `unresolved` without references), and
+the rest of the batch is kept. Only a batch that leaves out or repeats a
+requirement still ends the operation. A supported capability, proficiency,
+duration or independence component needs at least one cited record whose
+attribution is not `unknown` and whose support is not uncertain; the prompt states
+this rule. Provider, authentication and
 quota failures bypass this correction. Existing schema-level retries remain separate.
 
 ## Remaining boundaries

@@ -288,7 +288,7 @@ def test_dashboard_source_does_not_hide_revoked_access(status):
 
 
 @pytest.mark.parametrize('repair_succeeds', [True, False])
-def test_evidence_repair_is_bounded_and_never_publishes_rejected_batch(repair_succeeds):
+def test_evidence_repair_is_bounded_and_keeps_a_still_rejected_component_as_uncertain(repair_succeeds):
     class Repairing(Interpreter):
         def __init__(self):
             super().__init__()
@@ -316,12 +316,12 @@ def test_evidence_repair_is_bounded_and_never_publishes_rejected_batch(repair_su
     assert rejected['components'][0]['evidence_refs'] == ['cv:item1']
     assert model.contexts[1]['evidence'] == model.contexts[0]['evidence']
     assert model.contexts[1]['requirements'] == model.contexts[0]['requirements']
+    assert state['operation']['status'] == 'succeeded'
+    component = state['result']['job_skill_gaps'][0]['components'][0]
     if repair_succeeds:
-        assert state['operation']['status'] == 'succeeded'
-        assert state['result']['job_skill_gaps'][0]['components'][0]['evidence_refs'] == ['cv:item1:claim:0']
+        assert component['evidence_refs'] == ['cv:item1:claim:0']
     else:
-        assert state['operation']['status'] == 'failed' and state['result'] is None
-        assert state['operation']['error']['code'] == 'assessment_output'
+        assert component['evidence_refs'] == ['cv:item1'] and component['status'] == 'uncertain'
 
 
 def test_unknown_evidence_ref_repair_names_the_exact_reference_without_leaking_it_to_the_user():
@@ -353,7 +353,7 @@ def test_unknown_evidence_ref_repair_names_the_exact_reference_without_leaking_i
     assert state['result']['job_skill_gaps'][0]['components'][0]['evidence_refs'] == ['cv:item1:claim:0']
 
 
-def test_unrepaired_unknown_evidence_ref_keeps_a_generic_user_error():
+def test_unrepaired_unknown_evidence_ref_is_dropped_and_the_component_kept_uncertain():
     class Forging(Interpreter):
         async def generate(self, schema, instructions, context):
             value = await super().generate(schema, instructions, context)
@@ -367,9 +367,10 @@ def test_unrepaired_unknown_evidence_ref_keeps_a_generic_user_error():
             'expected_version': 0, 'mutation_id': str(uuid4()), 'allow_partial': True,
         }, headers=H)
         state = finish(client)
-    assert state['operation']['status'] == 'failed'
-    assert state['operation']['error']['detail'] == 'The assessment referenced unavailable evidence.'
-    assert 'invented-ref' not in str(state['operation']['error'])
+    assert state['operation']['status'] == 'succeeded'
+    component = state['result']['job_skill_gaps'][0]['components'][0]
+    assert component['evidence_refs'] == [] and component['status'] == 'uncertain'
+    assert 'invented-ref' not in str(state['result'])
 
 
 def test_repeated_evidence_ref_is_collapsed_instead_of_rejected():

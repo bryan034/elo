@@ -6,6 +6,8 @@
 .processing-footer p{margin:0;max-width:62ch}
 .processing-card.dark .processing-footer{border-top-color:rgb(255 255 255 / .18);color:rgb(255 255 255 / .82);font-size:13px}
 .processing-card .btn.processing-retry{margin-top:10px}
+.processing-card .btn.processing-action{display:flex;margin-left:auto;min-height:42px;padding:0 18px;border-radius:10px;background:var(--slate);border:1px solid var(--ink);color:var(--white);font-weight:600}
+.processing-card .btn.processing-action:hover:not(:disabled){background:#334155}
 
 .sk{display:block;height:14px;border-radius:8px;background:linear-gradient(90deg,var(--haze-soft) 0%,var(--snow) 50%,var(--haze-soft) 100%);background-size:200% 100%}
 .sk.thin{height:12px}.sk.dot{width:10px;height:10px;border-radius:3px}.sk.small{width:70px;height:12px}.sk.pill{width:74px;height:24px;border-radius:999px}
