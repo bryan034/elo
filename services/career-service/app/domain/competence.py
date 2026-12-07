@@ -1,16 +1,18 @@
 """Role targets on the shared 1-10 competence scale.
 
 Levels rate understanding of the subject: 1-3 basic, 4-6 moderate, 7-8 good, 9-10 expert.
-Seniority sets the baseline: entry 4, mid-level 5, senior 6. Centrality adds 3 for core, 1 for
-supporting, or 0 for peripheral; the tier is the higher of the duty-judged centrality and a fresh
-research tier. An employer requirement lifts peripheral to supporting. Experience adds 1 to 3 when
-stated. A research mention adds 1 only for skills without a fresh research tier. Employer proficiency
-can set a floor for any skill; basic wording caps peripheral skills at 3 and supporting skills at 4.
+Seniority sets the baseline: entry 4, mid-level 5, senior 6. The tier adds 3 for core, 1 for
+supporting, or 0 for peripheral. For a specific job the tier is the duty-judged centrality, with a
+fresh research tier only when there is none; for career exploration it is the higher of the two. An
+employer requirement lifts peripheral to supporting. Experience adds 1 to 3 when stated. A research
+mention adds 1 only for skills without a fresh research tier. The employer's required proficiency can
+set a floor for any skill; a basic requirement caps only a skill that was peripheral before the lift,
+at 3, or 4 when lifted.
 """
 import re
 from elo_shared.competence_scale import MIN_LEVEL, MAX_LEVEL
-from elo_shared.skill_tree import sub_skill_target
-from app.schemas.analysis import CompetenceTarget, TargetExample
+from elo_shared.skill_tree import DEFAULT_TIER, sub_skill_target, tier_points
+from app.schemas.analysis import CompetenceTarget, TargetExample, duty_tier
 from app.repositories.goals import now
 
 SENIORITY_BASE = (
@@ -25,18 +27,13 @@ ENTRY_BASE = 4
 EMPLOYMENT_LABEL = {'internship': 'internship', 'full_time': 'full-time role', 'part_time': 'part-time role',
                     'contract': 'contract role'}
 EXPERIENCE_WEIGHT = ((37, 3), (12, 2), (0, 1))
-DEFAULT_TIER = 'supporting'
 TIER_RANK = {'peripheral': 0, 'supporting': 1, 'core': 2}
 BASIC_CEILING = {'peripheral': 3, 'supporting': 4}
+BASIC_ABOVE_ROLE = {'core': 'main duties rely on this skill', 'supporting': 'duties use this skill regularly'}
+DUTIES_SET_TIER = 'How central this skill is follows the job description’s duties.'
 CENTRALITY_WEIGHT = {'core': (3, 'core to the role'), 'supporting': (1, 'a supporting skill'), 'peripheral': (0, None)}
 RESEARCH_WEIGHT = (1, 'discussed in public research')
 PROFICIENCY_BOUNDS = {'expert': (9, None), 'advanced': (7, None), 'intermediate': (5, None), 'beginner': (None, 3)}
-PROFICIENCY_WORDS = {
-    'expert': r'\b(expert|expertise|mastery|authoritative)\b',
-    'advanced': r'\b(advanced|in[- ]depth|complex)\b',
-    'intermediate': r'\b(proficient|proficiency|working knowledge)\b',
-    'beginner': r'\b(basic|beginner|exposure|foundational)\b',
-}
 NO_BOUND = (None, None)
 
 
@@ -57,39 +54,10 @@ def role_base(goal):
     return ENTRY_BASE, EMPLOYMENT_LABEL.get(getattr(goal, 'employment_type', None), 'role')
 
 
-def _proficiency_words(text):
-    text = _key(text)
-    return [level for level, pattern in PROFICIENCY_WORDS.items() if re.search(pattern, text)]
-
-
-def _skill_proficiency_words(name, text):
-    mentioned = False
-    for sentence in re.split(r'[.;\n]', text):
-        preceding = []
-        for clause in re.split(r',|\b(?:and|or|but|while)\b', sentence, flags=re.I):
-            levels = _proficiency_words(clause)
-            if _mentions(name, clause):
-                mentioned = True
-                if levels or preceding:
-                    return levels or preceding
-            if levels:
-                preceding = levels
-    if mentioned:
-        return []
-    levels = _proficiency_words(text)
-    return levels if len(levels) == 1 else []
-
-
 def stated_bounds(skill):
-    if skill.origin != 'employer':
+    if skill.origin != 'employer' or not skill.required_proficiency:
         return NO_BOUND
-    if skill.required_proficiency:
-        return PROFICIENCY_BOUNDS[skill.required_proficiency]
-    text = ' '.join(value or '' for value in (skill.evidence, skill.context))
-    levels = _skill_proficiency_words(skill.name, text)
-    if 'beginner' in levels:
-        return NO_BOUND if {'advanced', 'expert'}.intersection(levels) else PROFICIENCY_BOUNDS['beginner']
-    return PROFICIENCY_BOUNDS[levels[0]] if levels else NO_BOUND
+    return PROFICIENCY_BOUNDS[skill.required_proficiency]
 
 
 def fresh_report(research):
@@ -107,12 +75,21 @@ def finding_sources(name, categories):
     return list(dict.fromkeys(sources))
 
 
+def _exploring(goal):
+    return getattr(goal, 'target_type', None) == 'career_exploration'
+
+
+def unlifted_tier(skill, goal, research_tier):
+    if _exploring(goal):
+        return max((t for t in (research_tier, skill.centrality) if t), key=TIER_RANK.get, default=DEFAULT_TIER)
+    return skill.centrality or research_tier or DEFAULT_TIER
+
+
 def weighted_level(skill, goal, categories, research_tier):
     base, label = role_base(goal)
-    tier = max((t for t in (research_tier, skill.centrality) if t), key=TIER_RANK.get, default=DEFAULT_TIER)
-    lift = tier == 'peripheral' and skill.priority == 'required' and skill.priority_origin != 'generated_guidance'
-    if lift:
-        tier = DEFAULT_TIER
+    unlifted = unlifted_tier(skill, goal, research_tier)
+    tier = duty_tier(unlifted, skill.priority, skill.priority_origin)
+    lift = tier != unlifted
     weights = []
     months = skill.required_experience_months
     if months is not None:
@@ -125,7 +102,7 @@ def weighted_level(skill, goal, categories, research_tier):
         weights.append(RESEARCH_WEIGHT)
     level = base + sum(weight for weight, _ in weights)
     reasons = [f'{label} baseline {base}', *(f'{reason} {weight:+d}' for weight, reason in weights if weight)]
-    return max(MIN_LEVEL, min(MAX_LEVEL, level)), tier, reasons
+    return max(MIN_LEVEL, min(MAX_LEVEL, level)), tier, lift, reasons
 
 
 def research_rating(skill, research):
@@ -169,18 +146,20 @@ def target_for(skill, research=None, goal=None):
     if goal is not None and employment!='unknown' and goal.employment_type=='unknown':
         goal=goal.model_copy(update={'employment_type':employment})
     rating, cited, used = research_rating(skill, research)
-    weighted, tier, reasons = weighted_level(skill, goal, report.categories if report else None, rating.tier if rating else None)
+    weighted, tier, lifted, reasons = weighted_level(skill, goal, report.categories if report else None, rating.tier if rating else None)
     level = weighted
     floor, ceiling = stated_bounds(skill)
     note = None
     if floor and level < floor:
         level, note = floor, f'The job description asks for at least {floor}.'
-    elif ceiling and tier == 'core':
-        note = ('The job description asks for basic understanding to apply, but the role’s main duties rely on '
-                'this skill, so the target aims higher.')
+    elif ceiling and tier != 'peripheral' and not lifted:
+        note = (f'The job description asks only for basic understanding to apply, but the role’s {BASIC_ABOVE_ROLE[tier]}, '
+                'so the target follows the role.')
     elif ceiling and level > BASIC_CEILING[tier]:
         level = BASIC_CEILING[tier]
         note = f'The job description asks only for basic understanding, so the target stops at {level}.'
+    if rating and skill.centrality and not _exploring(goal) and rating.tier != skill.centrality:
+        note = f'{note} {DUTIES_SET_TIER}' if note else DUTIES_SET_TIER
     reason=_fit(rating.rationale,600) if rating else None
     facts=[f for f in (_plain_reason(r) for r in reasons) if f!='role']
     weighed='Pip weighed it from '+(f"the role: {'; '.join(facts)}." if facts else 'the role.')
@@ -189,7 +168,7 @@ def target_for(skill, research=None, goal=None):
     demand=getattr(rating,'employer_demand',None) if rating else None
     links=cited if rating else used
     basis='job_description' if level != weighted else 'research' if links else 'inferred'
-    return CompetenceTarget(level=level, basis=basis, explanation=explanation,
+    return CompetenceTarget(level=level, tier=tier, basis=basis, explanation=explanation,
                             employer_demand=_fit(demand,600) if demand else None,
                             reported_examples=reported_examples(rating, research),
                             rating_reason=_fit(f'{note} {reason}',600) if note and reason else reason,
@@ -214,7 +193,8 @@ def sub_skill_targets(skill, target):
 
 def calibrated_skill(skill, research=None, goal=None):
     target=target_for(skill,research,goal)
-    return skill.model_copy(update={'competence_target':target,'sub_skills':sub_skill_targets(skill,target)})
+    return skill.model_copy(update={'competence_target':target,'importance_points':tier_points(target.tier),
+                                    'sub_skills':sub_skill_targets(skill,target)})
 
 
 def calibrated_goal(goal, research=None):

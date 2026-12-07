@@ -84,6 +84,27 @@ def test_extraction_prompt_uses_duties_and_skill_specific_proficiency():
     assert 'Each concept appears only once' in prompt
 
 
+def test_extraction_prompt_separates_the_work_from_what_applicants_need():
+    adapter = AIAdapter(config(), None)
+    payload = adapter._payload(AIInput(stage='jd_extraction', source_text='Track exhibits during moves.'))
+    prompt = ' '.join(payload['messages'][0]['content'].split())
+    assert 'what the role will teach or develop (learning objectives' in prompt
+    assert 'only requirements say what applicants need on day one' in prompt
+    assert 'Never set it from duties or learning objectives' in prompt
+    assert 'a skill named only in duties or learning objectives stays unspecified' in prompt
+    assert 'Being listed as a requirement does not make a skill core' in prompt
+    assert 'background knowledge behind core skills' in prompt
+    assert 'suggested only by the title, field or degree' in prompt
+    assert 'A degree or field of study is a qualification condition, not a skill' in prompt
+    assert "Put a foundation that belongs to a listed skill in that skill's sub_skills" in prompt
+    assert 'Include widely used concepts and techniques the duties need even when the source does not name them' in prompt
+    assert 'how that work is tested, evaluated or debugged' in prompt
+    schema = payload['response_format']['json_schema']['schema']
+    skill = schema['$defs']['ExtractedSkill']['properties']
+    assert 'duties and learning objectives never set it' in skill['required_proficiency']['description']
+    assert 'learning objectives' in skill['centrality']['description']
+
+
 def test_role_guidance_requests_centrality_in_its_prompt_and_schema():
     adapter = AIAdapter(config(), None)
     payload = adapter._payload(AIInput(stage='role_guidance', context='{}'))

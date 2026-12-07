@@ -15,7 +15,7 @@ from app.schemas.analysis import CareerGoal, SubSkill, TargetSkill
 from app.schemas.jd import JDExtraction, ReviewSkill
 from app.workflows.opportunity.domain import rating_skills
 from app.ai.opportunity_contracts import research_question, research_prompt
-from elo_shared.skill_tree import MAX_SUB_SKILLS, priority_points, weights
+from elo_shared.skill_tree import MAX_SUB_SKILLS, weights
 
 OWNER = '11111111-1111-4111-8111-111111111111'
 PYTHON_SUBS = [{'name': 'Functions', 'importance': 'essential'}, {'name': 'OOP', 'importance': 'important'},
@@ -78,7 +78,7 @@ def test_goal_derives_weights_when_loading_legacy_or_supplied_values(supplied):
         actual = [sub.weight for sub in parsed.sub_skills]
         assert actual == expected
         assert sum(actual) == pytest.approx(1, abs=0.0002)
-        assert parsed.importance_points == priority_points(parsed.priority)
+        assert parsed.importance_points == 2
 
 
 def test_canonical_ids_resolve_from_the_registry_and_otherwise_stay_unset():

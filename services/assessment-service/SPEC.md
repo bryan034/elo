@@ -268,7 +268,10 @@ Career may break a goal skill into up to eight leaf `sub_skills`, each with an i
 `competence_target.level`, else the skill target minus 0, 1 or 2 by importance, never below 3 or the skill target when lower).
 Assessment refs them `<requirement ref>/<item_id>`. A sub-skill's weight in its skill is
 3, 2 or 1 points by importance, divided by the skill's total. Each job-skill outcome carries
-`importance_points` (its weight in its display group: required 3, preferred 2, otherwise 1)
+`importance_points` (its weight in its display group: Career's value from the goal snapshot,
+by tier core 3, supporting 2, peripheral 1; a snapshot without a whole number from 1 to 3
+falls back to the goal priority, required 3, preferred 2, otherwise 1; model output never
+sets it)
 and `sub_skills` (empty without them), each with `weight`, `required_score`,
 `demonstrated_score` (the highest level of the Skills Profile skills matched to it, null
 when none), `gap_priority` (weight × missing levels) and those `profile_skills`. A profile

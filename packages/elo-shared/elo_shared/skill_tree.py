@@ -2,12 +2,16 @@
 
 A sub-skill's importance decides its share of its skill: essential 3, important 2, supporting 1
 points, divided by the points of all the skill's sub-skills. A skill's share of its display
-group comes from its goal priority the same way. An unrated sub-skill counts as level 0.
+group comes from how central it is to the role the same way: core 3, supporting 2, peripheral 1.
+A job skill whose goal snapshot has no points uses its goal priority instead: required 3,
+preferred 2, otherwise 1. An unrated sub-skill counts as level 0.
 """
 from elo_shared.competence_scale import MIN_LEVEL, MAX_LEVEL
 
 IMPORTANCE = ('essential', 'important', 'supporting')
 IMPORTANCE_POINTS = {'essential': 3, 'important': 2, 'supporting': 1}
+TIER_POINTS = {'core': 3, 'supporting': 2, 'peripheral': 1}
+DEFAULT_TIER = 'supporting'
 PRIORITY_POINTS = {'required': 3, 'preferred': 2}
 DEFAULT_PRIORITY_POINTS = 1
 TARGET_OFFSET = {'essential': 0, 'important': 1, 'supporting': 2}
@@ -17,6 +21,10 @@ MAX_SUB_SKILLS = 8
 
 def importance_points(importance):
     return IMPORTANCE_POINTS[importance]
+
+
+def tier_points(tier):
+    return TIER_POINTS[tier or DEFAULT_TIER]
 
 
 def priority_points(priority):

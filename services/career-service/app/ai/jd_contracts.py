@@ -19,15 +19,23 @@ class ExtractedJobDate(Contract):
 
 
 SUB_SKILLS_DESCRIPTION = (
-    "Concepts someone can explain or techniques they can demonstrate. Give each an importance of essential, "
-    "important, or supporting. Give 2 to 8 for a broad skill and none for an atomic skill. List each concept "
-    "only once across goal skills and sub-skills, including near-synonyms.")
+    "Concepts someone can explain or techniques they can demonstrate, covering what a practitioner uses to do "
+    "this role's duties with the skill, including widely used ones the source does not name. Give each an "
+    "importance of essential, important, or supporting. Give 2 to 8 for a broad skill and none for an atomic "
+    "skill. List each concept only once across goal skills and sub-skills, including near-synonyms.")
 
 
 CENTRALITY_DESCRIPTION = (
-    "How central the skill is to the role's main duties, judged from what the work requires rather than from "
-    "where or how often the skill is listed: core if a main duty cannot be done without it, supporting if it "
-    "helps with some duties or is a general qualification, peripheral if it is occasional or incidental.")
+    "How central the skill is to the work the role is mainly hired to do, judged from the summary, duties and "
+    "learning objectives rather than from where or how often the skill is listed: core if a main duty cannot be "
+    "done without it, supporting if it serves a secondary duty or only part of the work, is background knowledge "
+    "behind core skills or is a general qualification, peripheral if it is occasional, incidental or suggested "
+    "only by the title, field or degree.")
+
+
+REQUIRED_PROFICIENCY_DESCRIPTION = (
+    "The level applicants must already have, set only from explicit level wording in a requirement that applies "
+    "to this skill. Null when no requirement states a level; duties and learning objectives never set it.")
 
 
 class ExtractedSkill(Contract):
@@ -42,7 +50,7 @@ class ExtractedSkill(Contract):
     origin: Literal['employer', 'generated_guidance', 'user_declaration']
     group_id: Text | None = None
     group_operator: Literal['all', 'any'] = 'all'
-    required_proficiency: Proficiency | None = None
+    required_proficiency: Proficiency | None = Field(default=None, description=REQUIRED_PROFICIENCY_DESCRIPTION)
     required_experience_months: Count | None = None
     centrality: Centrality = Field(default='supporting', description=CENTRALITY_DESCRIPTION)
     context: Evidence | None = None

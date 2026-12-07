@@ -44,16 +44,23 @@ def refs_of(goal):
     return {id(skill): str(index) for index, skill in enumerate(goal.skills)}
 
 
+def _clipped(text):
+    return (text or '')[:EVIDENCE_CHARS] or None
+
+
 def model_context(goal, targets):
-    """The model input as JSON, with each skill referred to by its reference."""
+    """The model input as JSON, with each skill referred to by its reference and the role's duties for judging sub-skills."""
     refs = refs_of(goal)
     return json.dumps({
         'role': goal.role, 'company': goal.company, 'field': goal.field, 'location': goal.location,
         'seniority_level': goal.seniority_level, 'employment_type': goal.employment_type,
+        'summary': _clipped(goal.summary),
+        'responsibilities': [_clipped(duty) for duty in goal.responsibilities],
         'skills': [{'ref': refs[id(skill)], 'name': skill.name,
                     'sub_skills': [{'name': sub.name, 'importance': sub.importance} for sub in skill.sub_skills]} for skill in goal.skills],
         'fill': [{'ref': refs[id(skill)], 'name': skill.name, 'category': skill.category, 'priority': skill.priority,
-                  'evidence': (skill.evidence or '')[:EVIDENCE_CHARS] or None} for skill in targets]},
+                  'centrality': skill.centrality, 'evidence': _clipped(skill.evidence), 'context': _clipped(skill.context)}
+                 for skill in targets]},
         separators=(',', ':'), ensure_ascii=False)
 
 
