@@ -110,7 +110,9 @@ export function findingSections(goal:SavedGoal,research:OpportunityView):Section
 }
 
 export function hasResearchFindings(research:OpportunityView){
- return research.status!=='failed'&&Object.values(research.categories).some(category=>category&&category.status!=='not_applicable'&&category.findings.length>0);
+ if(research.status==='failed')return false;
+ return (['internship_insights','career_progression','conversion_outcomes','company_intelligence'] as IntelligenceCategory[]).some(name=>findingsOf(research,name).length>0)
+  ||findingsOf(research,'interview_intelligence',[...STAGE_FIELDS,...SENTIMENT_FIELDS]).length>0;
 }
 
 function layout(sections:Section[]){

@@ -1,4 +1,4 @@
-import {test as base} from '@playwright/test';
+import {expect,test as base,type Locator} from '@playwright/test';
 import {blankPlanner, workspace} from '../fixtures/roadmap-workspace';
 import {policy} from '../fixtures/cv';
 import type {ProgressTask, ProgressTaskStatus} from '../../src/components/ui/processing-card';
@@ -38,6 +38,14 @@ export const test = base.extend({
     await use(page);
   },
 });
+
+export const findingsClosing='Here’s what I found! If you have any questions, ask me anything! All details have been saved in the Career Goal page.';
+
+export async function expectGoalFindings(log:Locator,role:string){
+  await expect(log.getByRole('heading',{level:2,name:role,exact:true})).toBeVisible();
+  await expect(log).toContainText(findingsClosing);
+  await expect(log.getByRole('link',{name:'Open Career Goal →',exact:true})).toHaveAttribute('href','/career-goal');
+}
 
 type Json=Record<string,any>;
 const reports=new Map<string,Json>();

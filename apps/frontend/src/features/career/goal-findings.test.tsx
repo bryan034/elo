@@ -93,6 +93,7 @@ describe('GoalFindings',()=>{
   expect(hasResearchFindings(view({company_intelligence:category([finding('company_culture','Flat')])}))).toBe(true);
   expect(hasResearchFindings(view({company_intelligence:category([finding('company_culture','Flat')])},'failed'))).toBe(false);
   expect(hasResearchFindings(view({company_intelligence:category([])}))).toBe(false);
+  expect(hasResearchFindings(view({interview_intelligence:category([finding('preparation_topics','Practise SQL')])}))).toBe(false);
   render(<FindingsClosing/>);
   expect(screen.getByText(FINDINGS_CLOSING)).toBeVisible();
   expect(screen.getByRole('link',{name:'Open Career Goal →'})).toHaveAttribute('href','/career-goal');

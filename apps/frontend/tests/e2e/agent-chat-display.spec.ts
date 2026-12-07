@@ -1,5 +1,5 @@
-import {careerFixture,jdTasks,test} from './career-fixture';
-import {expect} from '@playwright/test';
+import {careerFixture,expectGoalFindings,findingsClosing,jdTasks,test} from './career-fixture';
+import {expect,type Page} from '@playwright/test';
 
 test('chat hides validation diagnostics and replaces repair activity with a Markdown answer on desktop and mobile',async({page})=>{
  await page.addInitScript(()=>{localStorage.setItem('elo.access-epoch','1');sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic-session',epoch:'1'}));});
@@ -41,6 +41,7 @@ test('chat hides validation diagnostics and replaces repair activity with a Mark
  await expect(log).toContainText('Let’s look at Data Analyst');
  await expect(log.getByRole('heading',{name:'Interview findings'})).toBeVisible();
  await expect(log.locator('.agent-message').filter({has:page.getByRole('heading',{name:'Your career goal'})})).toContainText('Interview findings');
+ await expect(page.getByText(findingsClosing)).toHaveCount(0);
  await expect(log.getByRole('status')).toHaveCount(0);
  await expect(composer).toHaveValue('How should I prepare?');
  await page.getByRole('button',{name:'Send message'}).click();
@@ -134,8 +135,7 @@ test('career goal changes use guided chat without an edit form or Apply button',
  await page.screenshot({path:test.info().outputPath('guided-goal-edit-mobile.png'),fullPage:true});
 });
 
-test('typing preserves scroll position and research citations sit beside supported claims',async({page})=>{
- await page.emulateMedia({reducedMotion:'no-preference'});
+async function signIn(page:Page){
  await page.addInitScript(()=>{localStorage.setItem('elo.access-epoch','1');sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic-session',epoch:'1'}));});
  await page.route('**/api/v1/profile**',route=>{
   const path=new URL(route.request().url()).pathname;
@@ -143,8 +143,13 @@ test('typing preserves scroll position and research citations sit beside support
   if(path.endsWith('/auth/session'))return route.fulfill({json:careerFixture(route.request().url(),{id:'synthetic-account',name:'Synthetic User',email_verified:true,provider:'email'})});
   return route.fulfill({json:careerFixture(route.request().url(),{version:1,onboarding_complete:true,occupational_status:'employed',education:{}})});
  });
+}
+
+test('typing preserves scroll position while a long summary is still streaming',async({page})=>{
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await signIn(page);
  const extraction={role:'Data Analyst',field:'Data',company:null,location:'Singapore',skills:[],non_skill_requirements:[],responsibilities:[],summary:Array.from({length:80},(_,i)=>`Preparation paragraph ${i}: understand the role and practise explaining your decisions.`).join('\n\n')};
- await page.route('**/api/v1/career/**',route=>route.fulfill({json:careerFixture(route.request().url(),{session_id:'synthetic',revision:1,kind:'jd',phase:'ready',review:{review_id:'review',version:1,extraction},research:{skills:[{name:'SQL joins',interview_stage:'Technical interview',assessment_type:'SQL exercise',source_ids:['s1']}],process:{round_count:2,round_count_evidence:{source_ids:['s1'],text:'Two rounds'},stages:[]},sources:[{source_id:'s1',platform:'web',url:'https://www.example.test/interview#rounds'}]},current:{selection_version:1,goal:null},coverage:[],error:null,retry_after:null})}));
+ await page.route('**/api/v1/career/**',route=>route.fulfill({json:careerFixture(route.request().url(),{session_id:'synthetic',revision:1,kind:'jd',phase:'ready',review:{review_id:'review',version:1,extraction},research:{skills:[],sources:[]},current:{selection_version:1,goal:null},coverage:[],error:null,retry_after:null})}));
  await page.goto('/career-goal/chat?source=jd');
  const log=page.getByRole('log'),reply=log.locator('.agent-reply').first();
  await expect.poll(()=>log.evaluate(el=>el.scrollHeight-el.clientHeight),{timeout:20_000}).toBeGreaterThan(400);
@@ -156,6 +161,19 @@ test('typing preserves scroll position and research citations sit beside support
  await page.getByRole('button',{name:/Jump to latest/}).click();
  await expect.poll(()=>log.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop)).toBeLessThan(5);
  await reply.getByRole('button',{name:'Show full response'}).click();
+ await expect(reply).toHaveAttribute('aria-busy','false');
+ await expect(log).toContainText('Preparation paragraph 79');
+ await page.setViewportSize({width:390,height:844});
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test('research citations sit beside supported claims',async({page})=>{
+ await signIn(page);
+ const extraction={role:'Data Analyst',field:'Data',company:null,location:'Singapore',skills:[],non_skill_requirements:[],responsibilities:[],summary:'Analyse business data.'};
+ await page.route('**/api/v1/career/**',route=>route.fulfill({json:careerFixture(route.request().url(),{session_id:'synthetic',revision:1,kind:'jd',phase:'ready',review:{review_id:'review',version:1,extraction},research:{process:{round_count:2,round_count_evidence:{source_ids:['s1'],text:'Two rounds'},stages:[{name:'SQL joins',assessment_type:'SQL exercise',evidence:{source_ids:['s1']}}]},sources:[{source_id:'s1',platform:'web',url:'https://www.example.test/interview#rounds'}]},current:{selection_version:1,goal:null},coverage:[],error:null,retry_after:null})}));
+ await page.goto('/career-goal/chat?source=jd');
+ const log=page.getByRole('log');
+ await expectGoalFindings(log,'Data Analyst');
  const claim=log.getByRole('listitem').filter({hasText:'SQL joins'});
  await expect(claim.getByRole('link',{name:'example.test'})).toHaveAttribute('href','https://www.example.test/interview#rounds');
  await expect(log.getByRole('listitem').filter({hasText:'Reported interview rounds:'}).getByRole('link',{name:'example.test'})).toBeVisible();
