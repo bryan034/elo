@@ -161,7 +161,9 @@ export function ProgressView({ context }: { context: ViewContext }) {
  const todays = onDay(sessions, today); const doneToday = todays.filter(isDone);
  const logged = sessions.filter(isDone); const start = plan.config.start_date || plan.first_planning_week;
  const streak = studyStreak(sessions, today);
- const bars = progressBars(sessions, today, measure, group, start, plan.config.target_date || today);
+ const bars = progressBars(sessions, today, measure, group, start, plan.config.target_date || today)
+  .map(bar => bar.when === 'ahead' ? { ...bar, done: 0 } : bar);
+ const doneByToday = bars.find(bar => bar.when === 'now')?.done ?? 0;
  const studyDays = weekDates(today).filter(day => plan.config.blocks.some(block => block.day === (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7)).length || 7;
  const line = measure === 'hours' && goal ? (group === 'day' ? goal / studyDays : goal) : 0;
  const top = Math.max(...bars.map(bar => Math.max(bar.planned, bar.done)), line, 1) * 1.15;
@@ -191,11 +193,11 @@ export function ProgressView({ context }: { context: ViewContext }) {
      <div className="rv-chips"><div className="rv-seg" role="group" aria-label="Measure"><button type="button" aria-pressed={measure === 'tasks'} onClick={() => setMeasure('tasks')}>Tasks</button><button type="button" aria-pressed={measure === 'hours'} onClick={() => setMeasure('hours')}>Hours</button></div>
       <div className="rv-seg" role="group" aria-label="Group by"><button type="button" aria-pressed={group === 'day'} onClick={() => setGroup('day')}>By day</button><button type="button" aria-pressed={group === 'week'} onClick={() => setGroup('week')}>By week</button></div></div>
     </div>
-    <p className="rv-note" style={{ marginTop: 6 }}>{measure === 'tasks' && group === 'day' ? `Each bar is a running total: ${week.due} ${week.due === 1 ? 'task was' : 'tasks were'} due by tonight and ${week.done} ${week.done === 1 ? 'is' : 'are'} done. Dashed bars are what’s still ahead.` : group === 'week' ? 'Later weeks may have no dated tasks yet. Plan the next week from your milestone outline.' : `${shortLength(week.doneMinutes)} logged of ${shortLength(week.planned)} planned this week.`}</p>
+    <p className="rv-note" style={{ marginTop: 6 }}>{measure === 'tasks' && group === 'day' ? `Bars show running totals. ${week.due} ${week.due === 1 ? 'task is' : 'tasks are'} due by tonight and ${doneByToday} ${doneByToday === 1 ? 'is' : 'are'} done. Dashed bars show expected totals for upcoming days.` : group === 'week' ? 'Later weeks may have no dated tasks yet. Plan the next week from your milestone outline.' : `${shortLength(week.doneMinutes)} logged of ${shortLength(week.planned)} planned this week.`}</p>
     <div className="rv-chart" role="img" style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` }} aria-label={`${measure === 'tasks' ? 'Tasks' : 'Hours'} ${group === 'day' ? 'by day this week' : 'by week'}: ${bars.map(bar => `${label(bar)} ${show(bar.done)} of ${show(bar.planned)}`).join(', ')}`}>
      {line > 0 && <div className="rv-chart-goal" aria-hidden="true" style={{ bottom: line / top * 200 }}><span>{group === 'day' ? `${shortLength(Math.round(line))} a day` : `${shortLength(goal)} goal`}</span></div>}
      {bars.map(bar => <div className="rv-chart-col" key={bar.key}><span>{bar.when === 'ahead' ? bar.planned ? show(bar.planned) : measure === 'tasks' ? 'Not planned' : '–' : measure === 'tasks' ? `${bar.done} / ${bar.planned}` : show(bar.done)}</span>
-      <div className={`rv-chart-plan${bar.when === 'ahead' ? ' ahead' : ''}`} style={{ height: Math.max(Math.max(bar.planned, bar.done) / top * 200, 2) }}><i style={{ height: `${Math.max(bar.planned, bar.done) ? bar.done / Math.max(bar.planned, bar.done) * 100 : 0}%` }} /></div></div>)}
+      <div className={`rv-chart-plan${bar.when === 'ahead' ? ' ahead' : ''}`} style={{ height: Math.max(Math.max(bar.planned, bar.done) / top * 200, 2) }}>{bar.done > 0 && <i style={{ height: `${bar.done / Math.max(bar.planned, bar.done) * 100}%` }} />}</div></div>)}
     </div>
     <div className="rv-chart-labels" style={{ gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))` }}>{bars.map(bar => <span key={bar.key} className={bar.when === 'now' ? 'now' : undefined}>{label(bar)}</span>)}</div>
     <p className="rv-legend" style={{ marginTop: 16 }}><span><i className="rv-sw done" />{measure === 'tasks' ? 'Done' : 'Logged'}</span><span><i className="rv-sw" />{measure === 'tasks' && group === 'day' ? 'Expected by that day' : 'Planned'}</span>{line > 0 && <span><i className="rv-sw line" />Goal</span>}</p>

@@ -17,7 +17,15 @@ function Banner({token, id}: {token: string; id: string}) {
  const [dismissed, setDismissed] = useState(() => dismissedEvaluation() === id);
  const {state} = useSection(loadRoadmap, dismissed ? undefined : token);
  if (dismissed || state.status !== 'ready') return null;
- const {planner} = state.data;
+ const {planner, operation, tasks} = state.data;
+ const running = operation?.status === 'pending' || operation?.status === 'running';
+ const firstWeek = planner.first_week?.status;
+ const firstWeekTask = tasks?.find(task => task.id === 'first_week');
+ const generatingOutline = running && operation?.kind === 'outline_generate';
+ const buildingWeek = firstWeek === 'queued' || firstWeek === 'running'
+  || (running && operation?.kind === 'week_generate' && (firstWeekTask?.status === 'running'
+   || (firstWeek === 'failed' && firstWeekTask?.status === 'pending')));
+ if (generatingOutline || buildingWeek) return null;
  if (planner.active || planner.candidate || planner.outline_active || planner.outline_candidate || planner.outline_generated) return null;
  const dismiss = () => {
   try { localStorage.setItem(DISMISSED, id); } catch {}

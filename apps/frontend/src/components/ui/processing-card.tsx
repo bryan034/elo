@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PipWorking } from './pip-chat';
 
 export type ProgressTaskStatus = 'pending' | 'running' | 'done' | 'failed';
@@ -20,6 +20,65 @@ export function currentTask(tasks: ProgressTask[]) {
  return index < 0 ? null : { task: tasks[index], step: index + 1, total: tasks.length };
 }
 
+type Span = { start: number; end?: number };
+type Spans = Record<string, Span>;
+
+const timesKey = (title: string) => `elo:processing-times:${title}`;
+
+function readSpans(key: string): Spans {
+ try {
+  const value: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
+  return value && typeof value === 'object' ? value as Spans : {};
+ } catch { return {}; }
+}
+
+export function formatElapsed(ms: number) {
+ const seconds = Math.max(0, Math.floor(ms / 1000));
+ return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+/** Start/end times per top-level task, kept in localStorage so a reload keeps them. A task first
+ * seen running starts now; one that skipped straight from pending to finished starts where the
+ * previous task ended. A finished span restarts when its task runs again. */
+export function nextSpans(previous: Spans, tasks: ProgressTask[], seenPending: Set<string>, now: number): Spans {
+ const spans: Spans = {};
+ let lastEnd: number | undefined;
+ for (const task of tasks) {
+  const span = previous[task.id];
+  if (task.status === 'pending') { seenPending.add(task.id); continue; }
+  if (task.status === 'running') spans[task.id] = span && span.end === undefined ? span : { start: now };
+  else if (span) spans[task.id] = span.end === undefined ? { ...span, end: now } : span;
+  else if (seenPending.has(task.id)) spans[task.id] = { start: lastEnd ?? now, end: now };
+  lastEnd = spans[task.id]?.end ?? lastEnd;
+ }
+ return spans;
+}
+
+function useTaskTimes(title: string, tasks: ProgressTask[]) {
+ const [spans, setSpans] = useState<Spans>({});
+ const [now, setNow] = useState<number | null>(null);
+ const seenPending = useRef(new Set<string>());
+ const signature = tasks.map(task => `${task.id}:${task.status}`).join('|');
+ useEffect(() => {
+  const key = timesKey(title);
+  const current = Date.now();
+  const next = nextSpans(readSpans(key), tasks, seenPending.current, current);
+  try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
+  setSpans(next);
+  setNow(current);
+ }, [title, signature]);
+ const running = Object.values(spans).some(span => span.end === undefined);
+ useEffect(() => {
+  if (!running) return;
+  const timer = setInterval(() => setNow(Date.now()), 1000);
+  return () => clearInterval(timer);
+ }, [running]);
+ const elapsed = (span?: Span) => span && now !== null ? formatElapsed((span.end ?? Math.max(now, span.start)) - span.start) : null;
+ const all = Object.values(spans);
+ const total: Span | undefined = all.length ? { start: Math.min(...all.map(span => span.start)), end: running || tasks.some(task => task.status === 'pending') ? undefined : Math.max(...all.map(span => span.end ?? 0)) } : undefined;
+ return { task: (id: string) => elapsed(spans[id]), total: elapsed(total) };
+}
+
 function TaskMark({ status }: { status: ProgressTaskStatus }) {
  return <span className={`task-mark is-${status}`} aria-hidden="true">
   {status === 'done' && <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>}
@@ -27,7 +86,7 @@ function TaskMark({ status }: { status: ProgressTaskStatus }) {
  </span>;
 }
 
-function TaskRow({ task }: { task: ProgressTask }) {
+function TaskRow({ task, time }: { task: ProgressTask; time?: string | null }) {
  const subtasks = task.subtasks ?? [];
  const done = subtasks.filter(subtask => subtask.status === 'done').length;
  const [chosen, setChosen] = useState<boolean | null>(null);
@@ -35,7 +94,7 @@ function TaskRow({ task }: { task: ProgressTask }) {
  const listId = `task-subtasks-${task.id}`;
  return <li className={`task-row is-${task.status}`} aria-current={task.status === 'running' ? 'step' : undefined}>
   <TaskMark status={task.status} />
-  <span className="task-text">{task.label}{task.detail && <small>{task.detail}</small>}<span className="visually-hidden">, {statusText[task.status]}</span></span>
+  <span className="task-text">{task.label}<span className="visually-hidden">, {statusText[task.status]}</span>{time && <span className="task-time">{time}</span>}{task.detail && <small>{task.detail}</small>}</span>
   {subtasks.length > 0 && <button type="button" className="task-count" aria-expanded={open} aria-controls={listId} onClick={() => setChosen(!open)}>
    {done} of {subtasks.length}<span className="task-chevron" aria-hidden="true" />
   </button>}
@@ -46,18 +105,20 @@ function TaskRow({ task }: { task: ProgressTask }) {
  </li>;
 }
 
-export function TaskChecklist({ tasks, label = 'Progress' }: { tasks: ProgressTask[]; label?: string }) {
- return <ol className="task-checklist" aria-label={label}>{tasks.map(task => <TaskRow key={task.id} task={task} />)}</ol>;
+export function TaskChecklist({ tasks, label = 'Progress', time }: { tasks: ProgressTask[]; label?: string; time?: (id: string) => string | null }) {
+ return <ol className="task-checklist" aria-label={label}>{tasks.map(task => <TaskRow key={task.id} task={task} time={time?.(task.id)} />)}</ol>;
 }
 
-export function ProcessingCard({ title, tasks, dark = false, footer, children }: {
- title: string; tasks: ProgressTask[]; dark?: boolean; footer?: ReactNode; children?: ReactNode;
+export function ProcessingCard({ title, tasks, dark = false, footer, children, estimateMinutes }: {
+ title: string; tasks: ProgressTask[]; dark?: boolean; footer?: ReactNode; children?: ReactNode; estimateMinutes?: number;
 }) {
  const failed = hasFailedTask(tasks);
  const running = currentTask(tasks);
+ const times = useTaskTimes(title, tasks);
  return <section className={`processing-card${dark ? ' dark' : ''}`} aria-label={title} aria-busy={!failed}>
-  <h2>{title}</h2>
-  <TaskChecklist tasks={tasks} label={`${title} tasks`} />
+  <h2>{title}{times.total && <span className="processing-time">{times.total}</span>}</h2>
+  {estimateMinutes && !failed && running && <p className="processing-estimate">This may take up to {estimateMinutes} minutes to generate.</p>}
+  <TaskChecklist tasks={tasks} label={`${title} tasks`} time={times.task} />
   <p className="visually-hidden" role="status">{failed ? 'A task failed.' : running ? `Step ${running.step} of ${running.total}: ${running.task.label}` : tasks.length ? 'All tasks done.' : 'Waiting for task updates.'}</p>
   {children}
   <PipWorking paused={failed} />

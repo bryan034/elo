@@ -905,12 +905,33 @@ it('lists only the chosen day, with a later task shown as up next beside it', as
  expect(screen.getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
 });
 
+it('opens the selected date in Today when a Week column header is activated', async () => {
+ serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Week' }));
+ const week = screen.getByRole('region', { name: 'Week of Mon, 7 Jan 2030' });
+ const dayHeader = within(week).getByRole('button', { name: 'Open Fri, 11 Jan 2030 in Today' });
+ expect(dayHeader).toHaveTextContent('Fri 11');
+ fireEvent.click(dayHeader);
+ expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
+ expect(screen.getByRole('heading', { name: 'Fri, 11 Jan' })).toBeVisible();
+ expect(screen.getByRole('button', { name: 'Mark done: Add input validation.' })).toBeVisible();
+ expect(new URLSearchParams(window.location.search).get('date')).toBe('2030-01-11');
+});
+
 it('opens a calendar day from Month in Today', async () => {
  serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
  expect(screen.getByRole('heading', { name: 'January 2030' })).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Open Fri, 11 Jan 2030 in Today' }));
  expect(screen.getByRole('button', { name: 'Mark done: Add input validation.' })).toBeVisible();
+});
+
+it('leaves preferred study time off the Month calendar', async () => {
+ serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
+ const month = screen.getByRole('region', { name: 'January 2030' });
+ expect(within(month).getByRole('button', { name: 'Open Mon, 14 Jan 2030 in Today' })).toBeVisible();
+ expect(within(month).queryByText(/study time/i)).not.toBeInTheDocument();
 });
 
 it('marks today in Month and shows each task as a titled chip', async () => {
@@ -1216,4 +1237,29 @@ it('switches progress measures without making a model request', async () => {
  fireEvent.click(screen.getByRole('button', { name: 'By week' }));
  expect(screen.getByRole('img', { name: /^Hours by week:/ })).toBeVisible();
  expect(calls('/planner/generate')).toHaveLength(0);
+});
+
+it.each([
+ { measure: 'Tasks', group: 'By day', current: 'Wed 9 1 of 2', future: 'Fri 11 0 of 3' },
+ { measure: 'Hours', group: 'By day', current: 'Tue 8 1h of 1h', future: 'Fri 11 0m of 1h' },
+ { measure: 'Tasks', group: 'By week', current: '7–13 Jan', future: '14–20 Jan 0 of 1' },
+ { measure: 'Hours', group: 'By week', current: '7–13 Jan', future: '14–20 Jan 0m of 1h' },
+])('shows future $measure bars as outlines in $group', async ({ measure, group, current, future }) => {
+ const base = toDoPlan();
+ const assignments = [
+  base.assignments[0],
+  { ...base.assignments[1], status: 'completed' as const, completed_at: '2030-01-09T02:00:00Z' },
+  base.assignments[2],
+  { ...base.assignments[2], id: 'a4', key: 'a4', date: '2030-01-14' },
+ ];
+ serve(withActive(roadmap({ assignments }))); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Progress' }));
+ fireEvent.click(screen.getByRole('button', { name: measure }));
+ fireEvent.click(screen.getByRole('button', { name: group }));
+ const chart = screen.getByRole('img', { name: new RegExp(`^${measure} by ${group === 'By day' ? 'day' : 'week'}`) });
+ expect(chart.getAttribute('aria-label')).toContain(current);
+ expect(chart.getAttribute('aria-label')).toContain(future);
+ expect(chart.querySelector('.rv-chart-plan:not(.ahead) > i')).toBeInTheDocument();
+ expect(chart.querySelector('.rv-chart-plan.ahead')).toBeInTheDocument();
+ expect(chart.querySelector('.rv-chart-plan.ahead > i')).not.toBeInTheDocument();
 });
