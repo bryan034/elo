@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { WorkspacePip } from './workspace-pip';
 import { routePipMessage, type PipRoute } from '@/lib/api/career';
 
-const flags = vi.hoisted(() => ({ jobSearch: true }));
+const flags = vi.hoisted(() => ({ jobs: true }));
 vi.mock('@/lib/feature-flags', () => ({ featureFlags: flags }));
 
 const push = vi.hoisted(() => vi.fn());
@@ -25,7 +25,7 @@ beforeAll(() => {
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { flags.jobSearch = true; push.mockReset(); vi.mocked(routePipMessage).mockReset(); });
+beforeEach(() => { flags.jobs = true; push.mockReset(); vi.mocked(routePipMessage).mockReset(); });
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
 const chat = () => screen.getByRole('region', { name: 'Ask Pip for help' });
@@ -49,11 +49,21 @@ it('opens a side chat that asks what the user needs, focused on the composer', a
  expect(region.closest('.side-chat.helper-open')).not.toBeNull();
 });
 
-it('hides the Find jobs shortcut when job search is disabled', () => {
- flags.jobSearch = false;
+it('hides the Find jobs shortcut when jobs are disabled', () => {
+ flags.jobs = false;
  const region = open();
  expect(within(region).queryByRole('button', { name: 'Find jobs' })).not.toBeInTheDocument();
  expect(within(region).getByRole('button', { name: 'Plan my roadmap' })).toBeEnabled();
+});
+
+it('stays put when a typed message routes to disabled jobs', async () => {
+ flags.jobs = false;
+ vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Let’s look for openings.',
+  destination: { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' } });
+ open();
+ type('Find me an internship');
+ expect(await within(chat()).findByText('Jobs aren’t available yet.')).toBeInTheDocument();
+ expect(push).not.toHaveBeenCalled();
 });
 
 it('closes with Escape or the Close button and returns focus to Pip', async () => {

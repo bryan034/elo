@@ -3,9 +3,6 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {SearchJobs} from './search-jobs';
 import {JobApplicationCheck} from './application-check';
 
-const flags=vi.hoisted(()=>({jobSearch:true}));
-vi.mock('@/lib/feature-flags',()=>({featureFlags:flags}));
-
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({account:{id:'synthetic-account'},token:'synthetic-token'})}));
 vi.mock('next/link',()=>({default:({href,children,...props}:{href:string;children:React.ReactNode})=><a href={href} {...props}>{children}</a>}));
 
@@ -16,7 +13,7 @@ const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{statu
 
 let search:(url:URL)=>Response;let saved:(ReturnType<typeof application>&{deadline?:string})[];let calls:{method:string;url:URL;body?:string}[];
 beforeEach(()=>{
- flags.jobSearch=true;calls=[];saved=[];localStorage.clear();
+ calls=[];saved=[];localStorage.clear();
  search=()=>json({items:[posting('a','Data Intern'),posting('b','Backend Engineer',{job_type:'full_time',posted_at_estimated:true,application_deadline:'2026-12-01T00:00:00Z'})],total:2,next_cursor:null});
  vi.stubGlobal('fetch',vi.fn(async(input:string,init:RequestInit={})=>{
   const url=new URL(input,'http://elo.test');const method=init.method||'GET';calls.push({method,url,body:init.body as string});
@@ -61,22 +58,6 @@ describe('Search Jobs',()=>{
   fireEvent.change(form.getByRole('textbox',{name:'Employer'}),{target:{value:'Example Bank'}});
   fireEvent.change(form.getByRole('combobox',{name:'Job type'}),{target:{value:'internship'}});
  }
- it('shows saved applications and deadlines without requesting job search when disabled',async()=>{
-  flags.jobSearch=false;
-  saved=[{...application('saved',1),deadline:'2026-12-01'}];
-  render(<SearchJobs/>);
-  expect(screen.getByRole('heading',{level:1,name:'Saved jobs'})).toBeVisible();
-  expect(await screen.findByRole('heading',{name:'Data Intern'})).toBeVisible();
-  expect(screen.getByText(/1 Dec 2026/)).toBeVisible();
-  expect(screen.queryByRole('textbox',{name:'Job title or keywords'})).not.toBeInTheDocument();
-  expect(screen.queryByRole('button',{name:'Find jobs'})).not.toBeInTheDocument();
-  expect(screen.queryByRole('tab',{name:/search/i})).not.toBeInTheDocument();
-  expect(calls.map(call=>call.url.pathname)).toEqual(['/api/v1/jobs/applications']);
-  const form=await openLinkForm();
-  fillLink(form,'https://careers.example.com/roles/42');
-  fireEvent.click(form.getByRole('button',{name:'Save job'}));
-  expect(await screen.findByRole('heading',{name:'Markets Intern'})).toBeVisible();
- });
  it('saves a job from a pasted link onto the board',async()=>{
   render(<SearchJobs/>);
   const form=await openLinkForm();

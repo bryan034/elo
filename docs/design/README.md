@@ -25,7 +25,7 @@ and career briefings share the visual language without changing their APIs.
 Inter remains bundled locally. Display headings use regular/medium weights and
 tight spacing. Dark green (`#116149`) is an accessible text companion to mint;
 error and warning colours keep their semantic meaning. Desktop navigation uses a persistent left sidebar ordered by the journey
-(Home, Career Goal, Skills Profile, Roadmap, Search Jobs), with coming-soon pages below a divider. Mobile navigation expands
+(Home, Career Goal, Skills Profile, Roadmap, Search Jobs; Search Jobs is currently hidden by a feature flag), with coming-soon pages below a divider. Mobile navigation expands
 from a Menu button beside the logo and current page title; selecting a link or pressing Escape closes it. Keyboard focus and reduced-motion support are preserved.
 
 Career Discovery and Goal conversation share the full-screen chat layout, elo avatar

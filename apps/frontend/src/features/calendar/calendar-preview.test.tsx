@@ -34,7 +34,7 @@ afterEach(() => vi.unstubAllGlobals());
 test('Calendar explains its colours, shows the target date and hatches a blocked-out day', async () => {
  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(data(url)))));
  const { container } = render(<ProfileProvider><CalendarPreview /></ProfileProvider>);
- expect(await screen.findByText('Study sessions from your roadmap, saved-job deadlines and interviews.')).toBeVisible();
+ expect(await screen.findByText('Study sessions from your roadmap, deadlines and interviews.')).toBeVisible();
  const key = screen.getByRole('region', { name: 'Key' });
  for (const name of ['Study session', 'Interview', 'Application deadline', 'Blocked out']) expect(within(key).getByText(name)).toBeVisible();
  expect(within(key).getByRole('link', { name: 'Change study times in Roadmap' })).toHaveAttribute('href', '/roadmap');

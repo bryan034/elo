@@ -4,7 +4,7 @@ import { mockEmptyConversation } from '../fixtures/cv-ui';
 import { policy, emptyDeclarations } from '../fixtures/cv';
 import { featureFlags } from '../../src/lib/feature-flags';
 
-const jobsLabel = featureFlags.jobSearch ? 'Search Jobs' : 'Jobs';
+const jobsPages: string[][] = featureFlags.jobs ? [['Search Jobs','Search Jobs']] : [];
 
 const categories = [{ id: 'university', label: 'University' }, { id: 'secondary', label: 'Secondary School' }];
 test('workspace uses saved profile data, preserves navigation and leaves missing services disconnected', async ({ page },testInfo) => {
@@ -73,18 +73,13 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await page.reload();
  await expect(page.locator('.side-bottom .me')).toContainText('Synthetic College');
  await page.screenshot({path:testInfo.outputPath('home-desktop.png'),fullPage:true});
- for (const [label,heading] of [['Roadmap','Roadmap'],['Skills Profile','Skills Profile'],[jobsLabel,featureFlags.jobSearch ? 'Search Jobs' : 'Saved jobs'],['Calendar','Calendar']]) {
+ for (const [label,heading] of [['Roadmap','Roadmap'],['Skills Profile','Skills Profile'],...jobsPages,['Calendar','Calendar']]) {
   const link=page.getByRole('complementary',{name:'Workspace'}).getByRole('link',{name:label,exact:true});
   await link.click();
   await expect(link).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('heading',{level:1,name:heading})).toBeVisible();
   if(label==='Skills Profile'){await page.screenshot({path:testInfo.outputPath('skills-desktop.png'),fullPage:true});await expect(page.getByRole('heading',{name:'Upload your CV'})).toBeVisible();await expect(page.getByRole('textbox',{name:'Message Pip'})).toHaveCount(0);}
-  else if(label===jobsLabel&&!featureFlags.jobSearch){
-   await expect(page.getByRole('textbox',{name:'Job title or keywords'})).toHaveCount(0);
-   await expect(page.getByRole('button',{name:'Find jobs',exact:true})).toHaveCount(0);
-   await expect(page.getByText('0 tracked')).toBeVisible();
-  }
-  else if(label===jobsLabel){
+  else if(label==='Search Jobs'){
    await expect(page.getByRole('textbox',{name:'Job title or keywords'})).toBeVisible();
    await page.getByRole('textbox',{name:'Job title or keywords'}).fill('Data analyst');
    await page.getByRole('button',{name:'Find jobs',exact:true}).click();
@@ -139,14 +134,14 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Home',exact:true}).focus();
  await page.keyboard.press('Escape');
  await expect(page.getByRole('button',{name:'Menu',exact:true})).toBeFocused();
- for(const label of ['Home','Skills Profile',jobsLabel,'Calendar']) {
+ for(const label of ['Home','Skills Profile',...jobsPages.map(([label])=>label),'Calendar']) {
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   await expect(page.getByRole('navigation',{name:'Main navigation'})).toBeVisible();
   await page.locator('#workspace-sidebar').getByRole('link',{name:label,exact:true}).click();
   await expect(page.locator('.nav a[aria-current=page]')).toHaveText(label);
   await expect(page.getByRole('button',{name:'Menu',exact:true})).toHaveAttribute('aria-expanded','false');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-  if(label===jobsLabel&&featureFlags.jobSearch){
+  if(label==='Search Jobs'){
    await page.getByRole('textbox',{name:'Job title or keywords'}).fill('Data analyst');
    await page.getByRole('button',{name:'Find jobs',exact:true}).click();
    await expect(page.getByRole('link',{name:/Indeed/})).toBeVisible();

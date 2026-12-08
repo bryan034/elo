@@ -2,7 +2,7 @@
 
 `WorkspaceShell` provides a persistent left sidebar on desktop and a Menu button
 that expands the same navigation above content on mobile. Links follow the journey:
-Home, Career Goal, Skills Profile, Roadmap and Search Jobs. Chats & Socials and
+Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Chats & Socials and
 Calendar sit below a divider in a second **More** navigation. On mobile a title bar shows the logo and the current
 page's name next to Menu. The workspace layout renders the shell outside
 `WorkspaceGuard`, so the sidebar stays on screen while the session is checked. Selecting a link closes

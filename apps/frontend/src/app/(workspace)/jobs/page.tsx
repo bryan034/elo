@@ -1,2 +1,4 @@
+import { notFound } from 'next/navigation';
 import { SearchJobs } from '@/features/jobs/search-jobs';
-export default function JobsPage() { return <SearchJobs/>; }
+import { featureFlags } from '@/lib/feature-flags';
+export default function JobsPage() { if (!featureFlags.jobs) notFound(); return <SearchJobs/>; }
