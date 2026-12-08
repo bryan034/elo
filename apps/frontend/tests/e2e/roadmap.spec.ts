@@ -75,6 +75,46 @@ for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'
  });
 }
 
+test('edits and removes planner blocks on a narrow screen', async ({ page }) => {
+ await page.setViewportSize({ width: 390, height: 844 });
+ await signIn(page);
+ let state = workspace({ planner: { ...initial().planner, config: config({ blackouts: [] }), config_saved: true, runway: runway() } });
+ await page.route('**/api/v1/assessments/**', route => route.fulfill({ json: { version: 0, ready: true, model_available: true, issues: [], evaluation: { freshness: 'current', processing: 'idle' } } }));
+ await page.route('**/api/v1/roadmaps/**', route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/planner/runway')) return route.fulfill({ json: runway() });
+  if (path.endsWith('/planner/config')) {
+   const { config: saved, expected_version } = route.request().postDataJSON();
+   expect(expected_version).toBe(state.version);
+   state = { ...state, version: state.version + 1, planner: { ...state.planner, config: saved } };
+  }
+  return route.fulfill({ json: state });
+ });
+ await page.goto('/roadmap');
+ const study = page.getByRole('button', { name: /Edit Monday block/ });
+ await study.click();
+ await expect(study).toBeFocused();
+ expect(await noOverflow(page)).toBe(true);
+ await page.keyboard.press('Delete');
+ const undo = page.getByRole('button', { name: 'Undo', exact: true });
+ await expect(study).toHaveCount(0);
+ await expect(undo).toBeInViewport();
+ await expect(undo).toBeFocused();
+ await page.keyboard.press('Enter');
+ await expect(study).toBeVisible();
+
+ await page.getByRole('button', { name: 'Add blocked-out time' }).click();
+ const rule = page.getByRole('group', { name: 'Blackout 1' });
+ await expect(rule.getByLabel('Blackout 1 end date')).toHaveValue('2030-01-27');
+ await rule.getByRole('radio', { name: 'All day' }).check();
+ await expect(rule.getByText('Entire day will be blocked out.')).toBeVisible();
+ await expect(rule.getByLabel('Blackout 1 start time')).toHaveCount(0);
+ expect(await noOverflow(page)).toBe(true);
+ await rule.getByRole('button', { name: 'Remove blackout 1' }).click();
+ await expect(page.getByText('Blocked-out time removed')).toBeVisible();
+ await expect(undo).toHaveCount(0, { timeout: 4000 });
+});
+
 test('creates an active roadmap without review, keeps progress and settings, and works on mobile', async ({ page }) => {
  await signIn(page);
  const plan=roadmap();
