@@ -3,6 +3,9 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { WorkspacePip } from './workspace-pip';
 import { routePipMessage, type PipRoute } from '@/lib/api/career';
 
+const flags = vi.hoisted(() => ({ jobSearch: true }));
+vi.mock('@/lib/feature-flags', () => ({ featureFlags: flags }));
+
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ token: 'synthetic-session' }) }));
@@ -22,7 +25,7 @@ beforeAll(() => {
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { push.mockReset(); vi.mocked(routePipMessage).mockReset(); });
+beforeEach(() => { flags.jobSearch = true; push.mockReset(); vi.mocked(routePipMessage).mockReset(); });
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
 const chat = () => screen.getByRole('region', { name: 'Ask Pip for help' });
@@ -44,6 +47,13 @@ it('opens a side chat that asks what the user needs, focused on the composer', a
  for (const name of ['Discuss my career goal', 'Plan my roadmap', 'Improve my skills', 'Find jobs']) expect(within(region).getByRole('button', { name })).toBeInTheDocument();
  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Tell Pip what you need' })).toHaveFocus());
  expect(region.closest('.side-chat.helper-open')).not.toBeNull();
+});
+
+it('hides the Find jobs shortcut when job search is disabled', () => {
+ flags.jobSearch = false;
+ const region = open();
+ expect(within(region).queryByRole('button', { name: 'Find jobs' })).not.toBeInTheDocument();
+ expect(within(region).getByRole('button', { name: 'Plan my roadmap' })).toBeEnabled();
 });
 
 it('closes with Escape or the Close button and returns focus to Pip', async () => {

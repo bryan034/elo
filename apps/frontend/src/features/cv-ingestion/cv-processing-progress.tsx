@@ -19,6 +19,6 @@ export function CvProcessingProgress({cv, destination = 'review', footer}: {
  };
  const message = failed ? cv.error?.message ?? 'This CV could not be processed.' : destination === 'skills-profile' ? null : `You can leave this page. ${next[destination]}`;
  return <div className="cv-processing-progress">
-  <ProcessingCard dark={!failed} title={title} tasks={cv.tasks ?? []} footer={message || footer ? <>{message && <p>{message}</p>}{footer}</> : undefined}/>
+  <ProcessingCard dark={!failed} title={title} tasks={cv.tasks ?? []} estimateMinutes={2} footer={message || footer ? <>{message && <p>{message}</p>}{footer}</> : undefined}/>
  </div>;
 }

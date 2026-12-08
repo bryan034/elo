@@ -62,3 +62,7 @@
  .task-row>.task-mark.is-running{animation:task-spin 1.8s linear infinite}
  .task-subrow>.task-mark.is-running{animation:task-spin .8s linear infinite}
 }
+.processing-time,.task-time{margin-left:10px;font-size:.78em;font-weight:500;font-variant-numeric:tabular-nums;opacity:.7}
+.task-time{font-size:12px}
+.processing-estimate{margin:6px 0 14px;font-size:13px;opacity:.75}
+.processing-card.dark>h2:has(+.processing-estimate){margin-bottom:0}

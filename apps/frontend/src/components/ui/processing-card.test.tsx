@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { currentTask, failedTaskCount, ProcessingCard, type ProgressTask } from './processing-card';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { currentTask, failedTaskCount, formatElapsed, nextSpans, ProcessingCard, type ProgressTask } from './processing-card';
 
 const research: ProgressTask = { id: 'research', label: 'Research the role', status: 'running', subtasks: [
  { id: 'a', label: 'Interview expectations', status: 'done' },
@@ -60,5 +61,41 @@ describe('ProcessingCard tasks', () => {
   render(<ProcessingCard title="Skills needed" tasks={[failed]} footer={null} />);
   expect(screen.getByRole('button', { name: /of 1/ })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByText('Broken step')).toBeInTheDocument();
+ });
+});
+
+describe('ProcessingCard timers', () => {
+ beforeEach(() => { localStorage.clear(); vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); vi.setSystemTime(new Date('2026-12-08T04:00:00Z')); });
+ afterEach(() => { vi.useRealTimers(); localStorage.clear(); });
+ const step = (status: ProgressTask['status'], other: ProgressTask['status'] = 'pending'): ProgressTask[] => [
+  { id: 'one', label: 'First step', status }, { id: 'two', label: 'Second step', status: other }];
+
+ it('counts up beside the title and the running task, then freezes each finished task', () => {
+  const { rerender } = render(<ProcessingCard title="Timers" tasks={step('running')} estimateMinutes={7} />);
+  expect(screen.getByText('This may take up to 7 minutes to generate.')).toBeInTheDocument();
+  act(() => { vi.advanceTimersByTime(65_000); });
+  const first = screen.getByText('First step').closest('li')!;
+  expect(within(first).getByText('1m 5s')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /Timers/ })).toHaveTextContent('1m 5s');
+  rerender(<ProcessingCard title="Timers" tasks={step('done', 'running')} estimateMinutes={7} />);
+  act(() => { vi.advanceTimersByTime(10_000); });
+  expect(within(first).getByText('1m 5s')).toBeInTheDocument();
+  expect(within(screen.getByText('Second step').closest('li')!).getByText('0m 10s')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /Timers/ })).toHaveTextContent('1m 15s');
+  rerender(<ProcessingCard title="Timers" tasks={step('done', 'done')} estimateMinutes={7} />);
+  act(() => { vi.advanceTimersByTime(30_000); });
+  expect(screen.getByRole('heading', { name: /Timers/ })).toHaveTextContent('1m 15s');
+  expect(screen.queryByText(/This may take up to/)).toBeNull();
+ });
+
+ it('keeps start times across a reload and restarts a task that runs again', () => {
+  const seen = new Set<string>();
+  const started = nextSpans({}, step('running'), seen, 1_000);
+  expect(nextSpans(started, step('running'), seen, 5_000)).toEqual({ one: { start: 1_000 } });
+  const finished = nextSpans(started, step('done'), seen, 9_000);
+  expect(finished.one).toEqual({ start: 1_000, end: 9_000 });
+  expect(nextSpans(finished, step('running'), seen, 20_000).one).toEqual({ start: 20_000 });
+  expect(nextSpans(finished, step('done', 'done'), seen, 12_000).two).toEqual({ start: 9_000, end: 12_000 });
+  expect(formatElapsed(125_400)).toBe('2m 5s');
  });
 });

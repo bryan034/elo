@@ -91,12 +91,13 @@ it('shows a page-level reading screen with real progress and Pip while the only 
  const run=screen.getByRole('region',{name:'resume.pdf'});
  const progress=within(run).getByRole('region',{name:'Reading your CV'});
  const checklist=within(progress).getByRole('list',{name:'Reading your CV tasks'});
- expect(within(checklist).getAllByRole('listitem').map(item=>item.textContent)).toEqual([
+ expect(within(checklist).getAllByRole('listitem').map(item=>item.textContent?.replace(/\d+m \d+s$/,''))).toEqual([
   'Read your saved file, done',
   'Identify your experience and skills, in progress',
   'Check facts against your CV, not started',
   'Save your CV review, not started',
  ]);
+ await waitFor(()=>expect(within(checklist).getAllByRole('listitem')[1]).toHaveTextContent(/in progress\d+m \d+s$/));
  expect(within(progress).getByRole('status')).toHaveTextContent('Step 2 of 4: Identify your experience and skills');
  expect(within(progress).queryByText(/You can leave this page/)).not.toBeInTheDocument();
  expect(progress.querySelector('.pip-working')).toBeInTheDocument();

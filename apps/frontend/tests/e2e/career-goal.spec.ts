@@ -1,5 +1,6 @@
 import {careerFixture,expectGoalFindings,jdTasks,test} from './career-fixture';
 import {expect,type Page} from '@playwright/test';
+import {featureFlags} from '../../src/lib/feature-flags';
 async function workspace(page:Page){
  let sessionChecks=0;
  await page.addInitScript(()=>{localStorage.setItem('elo.access-epoch','1');sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic-session',epoch:'1'}));});
@@ -27,7 +28,7 @@ test('Career Goal supports three temporary inputs, recovery and responsive navig
  });
  await page.goto('/career-goal/job-description');
  await expect(page.getByRole('heading',{level:1,name:'Bring the opportunity into focus.',exact:true})).toBeVisible();
- const labels=await page.getByRole('navigation').getByRole('link').allTextContents();expect(labels.slice(0,5)).toEqual(['Home','Career Goal','Skills Profile','Roadmap','Search Jobs']);
+ const labels=await page.getByRole('navigation').getByRole('link').allTextContents();expect(labels.slice(0,5)).toEqual(['Home','Career Goal','Skills Profile','Roadmap',featureFlags.jobSearch?'Search Jobs':'Jobs']);
  await expect(page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true})).toHaveAttribute('aria-current','page');
  const pasted='Analyst 🧭\n\n• Research & SQL\n';
  await page.getByRole('textbox',{name:'Job description',exact:true}).fill(pasted);
