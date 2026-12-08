@@ -112,7 +112,7 @@ skills and keeps the saved tiers and expectations.
 | Facts for the category | `completed` | `findings_found` |
 | An answer without any lines | `completed` | `no_relevant_sources` |
 | Text without an accepted fact | `failed` | `validation_failed` / `invalid_output` |
-| Timeout | `failed` | `provider_failed` / `source_timeout` |
+| Connection timeout | `failed` | `provider_failed` / `source_timeout` |
 | Any other failure | `failed` | `provider_failed` / `source_unavailable` |
 | OpenAI HTTP 429 rate limit | `running` | Retries after the provider cooldown |
 | Research budget exhausted | `failed` | `provider_failed` and `research_budget_exhausted` |
@@ -171,14 +171,11 @@ ignored.
 | Setting | Default | Meaning |
 |---|---:|---|
 | `OPPORTUNITY_ENABLED` | true | Enables this research |
-| `OPPORTUNITY_TIMEOUT_SECONDS` | 60 | Deadline of each category request (1–120) |
 | `OPPORTUNITY_FRESHNESS_HOURS` | 168 | Freshness of complete categories |
 | `OPPORTUNITY_INCOMPLETE_HOURS` | 1 | Freshness of categories with missing fields or errors |
-| `OPPORTUNITY_RUN_SECONDS` | 300 | Deadline of one worker attempt (60–600) |
 
 It also needs `AI_ENABLED`, MongoDB, an OpenAI key and a
-search model (`gpt-6-luna` by default) with OpenAI's native web search. A fresh run can make five requests. A retry sends requests only for categories that still need work. `CAREER_RESEARCH_MAX_TOOL_CALLS`,
-`CAREER_RESEARCH_TIMEOUT_SECONDS` and `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` apply
+search model (`gpt-6-luna` by default) with OpenAI's native web search. A fresh run can make five requests. A retry sends requests only for categories that still need work. Requests and runs have no time limit. `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` applies
 to other research only.
 
 ## Report shape
@@ -195,8 +192,8 @@ Pending, running and failed states are explicit, and a finished run is not alway
 names of at most three words need no model call, which covers every report from the single request.
 Reports saved earlier may hold longer names. Those enter one `interview_round_titles` request with
 the public round names and numbers only. The result is cached in `research_contexts` rows of kind
-`round_titles`, keyed by the names. One attempt is claimed across concurrent readers and is
-bounded to 20 seconds. Failures and invalid titles show `Round N`.
+`round_titles`, keyed by the names. One attempt is claimed across concurrent readers and has
+no time limit. Failures and invalid titles show `Round N`.
 
 ## Verification
 

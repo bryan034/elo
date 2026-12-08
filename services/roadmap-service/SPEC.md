@@ -4,11 +4,10 @@ Provider configuration: the service now reads its own `*_LLM_BASE_URL`,
 `*_LLM_MODEL`, `*_LLM_API_KEY` and `*_LLM_ALLOW_HTTP`. HTTPS is required outside
 explicit development HTTP mode for synthetic fixture providers. Providers receive
 JSON Output plus the schema in the prompt; all responses still undergo the existing
-Pydantic and domain checks. Adviser chat model calls use a 55-second HTTP timeout. Outline and week
-generation calls have no read timeout (15-second connect timeout) and their operations have no time budget;
-while one runs, its 120-second lease is renewed every 30 seconds and at each checkpoint, so a stopped
-process's operation is taken over once the lease lapses. Every model call retries once after a timeout or
-connection failure; a second timeout fails with `model_timeout`. Adviser chat keeps a 240-second budget.
+Pydantic and domain checks. Model calls have no read timeout (15-second connect timeout) and operations
+have no time budget; while one runs, its 120-second lease is renewed every 30 seconds and at each
+checkpoint, so a stopped process's operation is taken over once the lease lapses. Every model call makes
+at most two attempts; if both time out while connecting it fails with `model_timeout`.
 
 
 ## Product direction — 4 November 2026
@@ -43,7 +42,7 @@ The Generate endpoint requires a current Evaluation before it queues work. It re
 409 with `assessment_required` if the Evaluation is missing or outdated, or
 `evaluation_running` while an Evaluation runs. The worker checks the Evaluation again before
 using it. The worker posts the Evaluation's ID and input hash to Assessment's
-`/internal/v1/assessments/roadmap` and polls every two seconds for up to five minutes.
+`/internal/v1/assessments/roadmap` and polls every two seconds until it finishes.
 If Assessment fails, generation returns its error code. The outline model receives the
 closing plans. When validation rejects a draft, the model gets one repair attempt with the
 errors and its previous output, and each rejection is logged with its error codes and the
@@ -272,7 +271,7 @@ Workspace `active` and `draft` remain as older untimed plans, shown read-only un
 
 ## Configuration and limits
 
-See setup for required service-scoped credentials. All model calls go through the OpenAI Python SDK with the service's own base URL, key and model. Outline and weekly planning operations have no time budget. Closing plans are polled every two seconds for at most 300 seconds. The outline model reads the closing plans without task details or input hashes; the saved plans keep them for the week planner. The provider controls output token limits. Outlines and weeks use two domain-generation attempts each. Other limits: 55-second adviser chat HTTP calls (local limits above), three worker slots, one operation per owner, 64 KiB requests, 1 MiB upstream responses and 300 KB model requests; outline requests have no size cap. Overflow is explicit, not silent truncation.
+See setup for required service-scoped credentials. All model calls go through the OpenAI Python SDK with the service's own base URL, key and model. Operations have no time budget. Closing plans are polled every two seconds until they finish. The outline model reads the closing plans without task details or input hashes; the saved plans keep them for the week planner. The provider controls output token limits. Outlines and weeks use two domain-generation attempts each. Other limits: three worker slots, one operation per owner, 64 KiB requests, 1 MiB upstream responses and 300 KB model requests; outline requests have no size cap. Overflow is explicit, not silent truncation.
 
 ## Remaining scope
 

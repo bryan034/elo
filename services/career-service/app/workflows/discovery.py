@@ -1,5 +1,6 @@
 """Resumable goal-setting and market research using existing Career stores/providers."""
 from contextlib import suppress
+from elo_shared.leases import leased
 from app.repositories.research_budget import research_budget, ResearchLimit
 from elo_shared.plans import account_type
 import asyncio
@@ -223,6 +224,8 @@ def aggregate(scope,listings,settings=None):
     return {'content':content.model_dump(mode='json'),'stats':stats,'responsibilities':responsibilities,'qualifications':qualifications,
         'listings':listings,'employers':len(employers),'coverage':'insufficient' if not skills else 'good' if count>=settings.target_listings and len(employers)>=settings.target_employers else 'limited','warnings':warnings}
 
+
+LEASE_SECONDS=120
 
 class PublicationPending(Exception):
     """Another worker is publishing this chat's goal; retry the run shortly."""
@@ -499,7 +502,7 @@ class DiscoveryEngine:
         query=' '.join(v for v in (scope.field,work,' '.join(wanted),'jobs',str(now().year)) if v)[:180]
         try:
             with research_budget(self.rows.database,row['owner'],'discovery-grounding',row['_id']+':'+key):
-                async with asyncio.timeout(30):found=await self.source.collect_query(context,query)
+                found=await self.source.collect_query(context,query)
         except (GoalError,TimeoutError,ValueError) as error:
             log.warning('discovery_grounding_skipped reason=%s',type(error).__name__)
             return []
@@ -642,7 +645,7 @@ class DiscoveryEngine:
             for attempt in range(2):
                 try:
                     with research_budget(self.rows.database,row['owner'],'discovery',row['run']):
-                        async with asyncio.timeout(30):return await self.source.collect_discovery_query(context,query)
+                        return await self.source.collect_discovery_query(context,query)
                 except (ResearchLimit,SourceRateLimit):raise
                 except (TimeoutError,GoalError):
                     if attempt:raise
@@ -720,7 +723,7 @@ class DiscoveryEngine:
         context=ResearchContext(field=scope.field,role=scope.area,location=place,seniority_level=scope.career_stage)
         try:
             with research_budget(self.rows.database,row['owner'],'discovery',row['run']):
-                async with asyncio.timeout(30):found=await self.source.collect_discovery_query(context,query)
+                found=await self.source.collect_discovery_query(context,query)
         except SourceRateLimit:raise
         except (TimeoutError,GoalError):
             await thread(self.update,row,replacement_query=None,replacement_shortfall=True,stage='assess_job_listings')
@@ -937,11 +940,13 @@ class DiscoveryEngine:
         task.add_done_callback(lambda _:self.tasks.pop(identifier,None))
 
     async def run(self,identifier):
-        seconds=300
-        row=await thread(self.rows.find_one_and_update,{'_id':identifier,'kind':'career_discovery','status':{'$in':['researching','waiting']},'next_attempt_at':{'$lte':now()},'lease_until':{'$lte':now()}},{'$set':{'lease':uuid4().hex,'lease_until':now()+timedelta(seconds=seconds+30),'status':'researching'}},return_document=ReturnDocument.AFTER)
+        row=await thread(self.rows.find_one_and_update,{'_id':identifier,'kind':'career_discovery','status':{'$in':['researching','waiting']},'next_attempt_at':{'$lte':now()},'lease_until':{'$lte':now()}},{'$set':{'lease':uuid4().hex,'lease_until':now()+timedelta(seconds=LEASE_SECONDS),'status':'researching'}},return_document=ReturnDocument.AFTER)
         if not row:return
+        async def renew():
+            await thread(self.rows.update_one,{'_id':identifier,'lease':row['lease'],'status':'researching'},
+                {'$set':{'lease_until':now()+timedelta(seconds=LEASE_SECONDS)}})
         try:
-            async with asyncio.timeout(seconds):
+            async with leased(renew,LEASE_SECONDS):
                 with tracing_context(enabled=False):await contained(self.graph.ainvoke({'id':identifier,'run':row['run'],'lease':row['lease']},config={'configurable':{'thread_id':'discovery:'+identifier+':'+row['run']}}),(AIError,SourceRateLimit,TimeoutError,ValueError,GoalError,PublicationPending))
         except asyncio.CancelledError:
             with suppress(GoalError):await thread(self.update,row,lease_until=now())

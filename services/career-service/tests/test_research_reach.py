@@ -104,7 +104,7 @@ def test_research_expands_past_irrelevant_and_duplicate_results_until_three_usef
 def test_repeated_single_source_does_not_fake_three_sources_or_repeat_assessment(flow):
     search,context_model=configure(flow,[[source('a')]])
     ingest(flow);current=wait(flow)
-    assert len(search.calls)==3 and len(set(search.calls))==3
+    assert len(search.calls)==2 and len(set(search.calls))==2
     assert len(saved_research(flow,current)['sources'])==1
     assert current['coverage'][-1]['useful_sources']==1 and current['coverage'][-1]['limit_reached']
     assert len([v for v in context_model.calls if v.stage=='research_assess'])==1
@@ -130,9 +130,9 @@ def test_assessment_quota_resumes_without_repeating_successful_search(flow):
 def test_partial_evidence_is_reused_instead_of_repeating_exhausted_searches(flow):
     search,_=configure(flow,[[source('a')]])
     ingest(flow);first=wait(flow)
-    assert len(search.calls)==3 and first['coverage'][-1]['limit_reached']
+    assert len(search.calls)==2 and first['coverage'][-1]['limit_reached']
     ingest(flow,'Another source JD. SQL is required.');second=wait(flow)
-    assert len(search.calls)==3 and second['research_id']==first['research_id']
+    assert len(search.calls)==2 and second['research_id']==first['research_id']
 
 
 def test_later_search_timeout_keeps_assessed_evidence_and_opens_chat(flow):

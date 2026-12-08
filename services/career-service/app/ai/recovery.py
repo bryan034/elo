@@ -7,7 +7,6 @@ from pydantic import ValidationError
 recover_responses = ContextVar('recover_responses', default=False)
 validation_feedback: ContextVar[dict | None] = ContextVar('validation_feedback', default=None)
 validation_progress: ContextVar[Callable[[dict | None], Any] | None] = ContextVar('validation_progress', default=None)
-validation_budget: ContextVar[Any] = ContextVar('validation_budget', default=None)
 
 
 def schema_fields(schema):

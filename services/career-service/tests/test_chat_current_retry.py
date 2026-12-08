@@ -105,7 +105,7 @@ def test_public_research_quota_rechecks_current_workspace(monkeypatch,outcome):
                 'choices':[{'finish_reason':'stop','message':{'content':output.model_dump_json()}}]})
         def search_response(request):
             searches.append(request)
-            if outcome!='unchanged' or len(searches)<4:
+            if outcome!='unchanged' or len(searches)<2:
                 return httpx.Response(429,headers={'Retry-After':'3600' if outcome in ('revision','session') else '7'})
             text='- The internship is in Singapore ([example.test](https://example.test/job)).'
             return httpx.Response(200,json=response(text,cited(text,{'https://example.test/job':'Analyst internship'})))
@@ -131,7 +131,7 @@ def test_public_research_quota_rechecks_current_workspace(monkeypatch,outcome):
                 with pytest.raises(AIError,match='stale_input'):jobs.read('owner',job.id)
                 assert len(model_calls)==len(searches)==1 and waits==[5]
             else:
-                assert len(searches)==4 and waits==[5,2]*3 and sum(waits)==21
+                assert len(searches)==2 and waits==[5,2] and sum(waits)==7
                 assert len({json.loads(request.content)['input'] for request in searches})==1
                 if outcome=='unchanged':
                     assert len(model_calls)==3

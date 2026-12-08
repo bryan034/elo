@@ -15,7 +15,7 @@ SOURCE='ExampleCo is hiring a Software Engineer Intern. Python is required. Git 
 def settings(**values):
     return AISettings(**{'enabled':True,'model':'synthetic','api_key':'synthetic',
         'base_url':'https://example.test/v1','response_mode':'json_schema_strict',
-        'context_tokens':16384,'timeout_seconds':45,**values})
+        'context_tokens':16384,**values})
 
 
 def test_extraction_constrains_the_complete_nested_contract():

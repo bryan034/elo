@@ -6,6 +6,8 @@ from pydantic import Field
 from fastapi import APIRouter,Depends,Request,Response,Header
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.leases import leased
+from app.repositories.workspace import INPUT_LEASE_SECONDS
 from app.api.v1.dependencies import owner, plan, request_key
 from app.ai.contracts import Message
 from app.workflows.activity import activity
@@ -99,11 +101,13 @@ async def ingest(body:JDSource,request:Request,account=Depends(owner),key=Depend
 async def ingest_jd(body,request,account,key,digest,account_type):
     repo=store(request)
     if not await thread(repo.claim_input,account,key,digest,account_type):return await state(request,account)
+    async def renew():await thread(repo.renew_input,account,key)
     try:
         steps=extraction_steps.get()
         result=steps.get('requirements') if steps is not None else None
         if result is None:
-            result=await request.app.state.workflow.extract(body,account,key)
+            async with leased(renew,INPUT_LEASE_SECONDS):
+                result=await request.app.state.workflow.extract(body,account,key)
             if steps is not None:steps['requirements']=result
         review=await thread(repo.reviews.create,account,key,digest,result.data,result.generation,'url' if body.source_url else body.source_kind)
         activity('saving_goal')

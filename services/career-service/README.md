@@ -20,7 +20,7 @@ per unanswered turn and reuse during answer repairs. Ambiguous/off-topic/edit re
 search. See [exact model and search settings](../../docs/setup.md#career-model-and-search-configuration).
 Synthetic tests do not establish live model quality
 or deployment verification is claimed by synthetic tests. Model calls run
-concurrently with a 60-second default / 60-second maximum deadline.
+concurrently with no time limit.
 
 ## JD inputs — J01 / J06 / J07
 
@@ -47,7 +47,7 @@ Schema compaction preserves field descriptions, including exact date wording and
 source-evidence instructions, while removing generated titles and defaults.
 The default is `json_schema_strict` for every stage,
 including routing, research planning, questions and edits. SDK retries are disabled;
-existing workflow deadlines, bounded retries and response-size limits remain in force.
+model and search loops run at most two rounds, with no time limit; response-size limits remain in force.
 
 Goal summaries use bounded corrections for invalid model output, with at most six
 repairs. Native schema modes constrain the complete nested job/skill/condition
@@ -223,7 +223,7 @@ and model skill synthesis using the configured Career providers. Greetings, usag
 help and career/job/internship questions are welcome before any fields are complete.
 Exact greetings and basic usage help work without a model call. Discovery's six
 model stages use schema-constrained generation. Valid sections survive an invalid
-section, with at most two targeted corrections after initial generation and an honest
+section, with at most one targeted correction after initial generation and an honest
 partial-result notice when some details remain unavailable. Discovery requires
 strict JSON Schema output from the configured model.
 Partial answers guide one useful follow-up at a time, building on prior messages and

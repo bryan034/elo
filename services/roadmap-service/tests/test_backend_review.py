@@ -188,10 +188,8 @@ def test_outline_checkpoint_keeps_the_long_operation_lease():
     class Store:
         def checkpoint(self,owner,row,seconds):calls.append(seconds)
     app=SimpleNamespace(state=SimpleNamespace(store=Store()))
-    asyncio.run(set_stage(app,{'pending':{'work_seconds':420}},OWNER,'writing'))
-    assert calls==[450]
-    asyncio.run(set_stage(app,{'pending':{'unbounded':True}},OWNER,'writing'))
-    assert calls==[450,LEASE_SECONDS]
+    asyncio.run(set_stage(app,{'pending':{}},OWNER,'writing'))
+    assert calls==[LEASE_SECONDS]
 
 def test_evidence_identity_survives_unrelated_progress_and_confirmation_retry():
     with client_for(Scripted([draft()])) as client:

@@ -466,8 +466,8 @@ def test_async_jd_repairs_missing_fields_without_publishing_bad_data(flow):
         client.portal.call(release.set);client.portal.call(transport.aclose)
 
 
-def test_interview_synthesis_repairs_repeatedly_without_repeating_search(flow):
-    client,db,ai,sources=flow;generate=ai.generate;failures=[2]
+def test_interview_synthesis_repairs_once_without_repeating_search(flow):
+    client,db,ai,sources=flow;generate=ai.generate;failures=[1]
     async def recover(request,operation,**kwargs):
         if request.stage=='interview_synthesis' and failures[0]:
             failures[0]-=1;ai.calls.append(request)
@@ -477,7 +477,7 @@ def test_interview_synthesis_repairs_repeatedly_without_repeating_search(flow):
     client.app.state.ai=SimpleNamespace(generate=recover,settings=ai.settings)
     ingest(flow);done=wait(flow)
     assert saved_research(flow,done) and done['error'] is None
-    assert len([r for r in ai.calls if r.stage=='interview_synthesis'])==3
+    assert len([r for r in ai.calls if r.stage=='interview_synthesis'])==2
     assert len(sources.calls)==2
 
 

@@ -21,6 +21,7 @@ from elo_shared.plans import singapore_month, singapore_month_start
 
 FREE_MONTHLY_GOALS = 1
 
+TURN_LEASE_SECONDS = 75
 
 class GoalError(Exception):
     def __init__(self, message, status=409):
@@ -133,7 +134,7 @@ class GoalStore:
         return None
 
     def claim_turn(self, identifier, owner, version, key, digest):
-        lease = {'key': key, 'hash': digest, 'expires_at': now() + timedelta(seconds=75)}
+        lease = {'key': key, 'hash': digest, 'expires_at': now() + timedelta(seconds=TURN_LEASE_SECONDS)}
         data = self.goals.find_one_and_update({'_id': ObjectId(identifier), 'user_id': owner,
             'record_type': 'exploration_draft', 'version': version,
             '$or': [{'processing': {'$exists': False}}, {'processing.expires_at': {'$lt': now()}}]},
@@ -141,6 +142,10 @@ class GoalStore:
         if not data:
             raise GoalError('This exploration changed or is processing. Reload before retrying.')
         return self.draft(identifier, owner)
+
+    def renew_turn(self, identifier, owner, key):
+        self.goals.update_one({'_id': ObjectId(identifier), 'user_id': owner, 'processing.key': key},
+            {'$set': {'processing.expires_at': now() + timedelta(seconds=TURN_LEASE_SECONDS)}})
 
     def release_turn(self, identifier, owner, key):
         self.goals.update_one({'_id': ObjectId(identifier), 'user_id': owner, 'processing.key': key}, {'$unset': {'processing': ''}})

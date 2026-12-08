@@ -30,7 +30,7 @@ def ask(reply,**kwargs):
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
             api=SourceAPIs(client,api_key='synthetic',search_model='synthetic/search',**kwargs)
-            return await api.cited_answer('system','user',country='SG',timeout=5)
+            return await api.cited_answer('system','user',country='SG')
     try:return asyncio.run(run()),requests
     except search_sources.GoalError as error:return error,requests
 
@@ -78,13 +78,13 @@ def test_a_failed_request_is_reported_once(reply,reason):
     assert isinstance(error,SearchBackendError) and error.reason==reason and len(requests)==1
 
 
-def test_the_provider_may_use_the_whole_deadline_before_its_connection_times_out():
+def test_a_search_request_has_no_read_timeout():
     allowed=[]
     def reply(request):
         allowed.append(request.extensions['timeout']['read'])
         return completion([])
-    ask(reply,search_timeout=1)
-    assert allowed==[5]
+    ask(reply)
+    assert allowed==[None]
 
 
 def test_a_rate_limit_carries_its_delay():

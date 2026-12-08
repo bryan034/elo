@@ -1,8 +1,8 @@
 """Persisted leased work; fenced publication and cleanup survive process restarts."""
 import asyncio
 import logging
-import time
 from copy import deepcopy
+from elo_shared.leases import leased_thread
 from elo_shared.model_telemetry import operation_scope
 from uuid import UUID, uuid4
 from pydantic import ValidationError
@@ -98,7 +98,6 @@ class IngestionWorker:
         token = claimed['operation']['lease_token']
         stage = claimed['operation'].get('stage', 'source_read')
         harness = None
-        deadline = time.monotonic() + max(0, claimed['operation']['lease_until'] - now())
         previous_failure = claimed['operation'].get('last_failure')
         told = {'previous_failure': previous_failure} if previous_failure else {}
         issues = []
@@ -127,17 +126,19 @@ class IngestionWorker:
             return bool(current and current['operation']['lease_token'] == token
                         and current['operation']['status'] == 'processing' and current['operation']['lease_until'] > now())
 
-        def remaining_time():
+        def require_lease():
+            if not holds_lease(): raise StaleExtraction()
+
+        def renew_lease():
             current = self.repository.get(claimed['user_id'], claimed['_id'])
             if (not current or current['operation']['lease_token'] != token
-                    or current['operation']['status'] != 'processing'
-                    or current['operation']['lease_until'] <= now()):
-                raise StaleExtraction()
-            remaining = min(deadline - time.monotonic(), current['operation']['lease_until'] - now())
-            if remaining <= 10:
-                raise ExtractionFailure('CV extraction has insufficient processing time remaining. Your upload is saved; retry later.',
-                                        stage, 'timeout')
-            return remaining - 10
+                    or current['operation']['status'] != 'processing'):
+                return
+            updated = deepcopy(current)
+            updated['operation']['lease_until'] = now() + self.settings.lease_seconds
+            bump(updated, visible=False, operational=True)
+            try: self.repository.replace(current, updated)
+            except Conflict: pass
 
         def reserve_operation_call():
             for _ in range(10):
@@ -161,21 +162,21 @@ class IngestionWorker:
             raise StaleExtraction()
 
         def call_model(blocks, candidate, feedback):
-            remaining_time()
+            require_lease()
             def invoke():
-                timeout = remaining_time()
+                require_lease()
                 if getattr(self.extractor, 'configured', True): reserve_operation_call()
                 if feedback is not None:
-                    return self.extractor.repair(blocks, candidate, feedback, timeout_seconds=timeout, **told)
-                return self.extractor.extract(blocks, timeout_seconds=timeout, **told)
+                    return self.extractor.repair(blocks, candidate, feedback, **told)
+                return self.extractor.extract(blocks, **told)
             return self.model_usage.run(claimed['user_id'], invoke,
                 configured=getattr(self.extractor, 'configured', True))
 
         def verify_evidence(blocks, refs):
-            remaining_time()
+            require_lease()
             def invoke():
                 if getattr(self.extractor, 'configured', True): reserve_operation_call()
-                return self.extractor.verify_evidence(blocks, refs, timeout_seconds=remaining_time())
+                return self.extractor.verify_evidence(blocks, refs)
             return self.model_usage.run(claimed['user_id'], invoke,
                 configured=getattr(self.extractor, 'configured', True))
 
@@ -189,14 +190,14 @@ class IngestionWorker:
 
         auto_retry_allowed = True
         try:
-            remaining_time()
+            require_lease()
             harness = ExtractionHarness(claimed['_id'], parse_original,
                 call_model, observe, verify_evidence=verify_evidence,
                 checkpointer=LatestStateSaver(self.repository.extraction_states, claimed['_id'], claimed['user_id'], holds_lease),
                 thread_id=f"{claimed['operation']['id']}:{WORKFLOW_VERSION}",
                 rewind_rejected=bool(stage == 'model_request' and previous_failure and previous_failure['category'] in REJECTED_OUTPUT),
                 allow_partial=True)
-            with operation_scope(claimed['operation']['id']):
+            with operation_scope(claimed['operation']['id']), leased_thread(renew_lease, self.settings.lease_seconds):
                 result = harness.run()
             parsed, items, metadata = result['parsed'], result['items'], result['metadata']
             parsed = {**parsed, 'notices': [*parsed.get('notices', []), *result.get('partial_notices', [])]}

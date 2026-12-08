@@ -107,10 +107,9 @@ def test_unconfigured_model_still_routes():
     assert response.status_code == 200 and response.json()['destination']['target'] == 'billing'
 
 
-def test_slow_model_falls_back(monkeypatch):
-    monkeypatch.setattr(pip_route, 'MODEL_SECONDS', 0.01)
-    response = ask(FakeAI(PipRoute(target='jobs', reply='Too late.'), delay=1), 'Update my CV')
-    assert response.json()['destination']['target'] == 'skills_profile'
+def test_a_slow_model_is_awaited():
+    response = ask(FakeAI(PipRoute(target='jobs', reply='Here are jobs.'), delay=0.05), 'Update my CV')
+    assert response.json()['destination']['target'] == 'jobs'
 
 
 def test_no_match_or_null_model_target_returns_no_destination():

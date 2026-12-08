@@ -9,9 +9,9 @@ class Settings:
     max_text_chars: int = 100_000
     original_retention_hours: int = 24
     lease_seconds: int = 180
-    max_attempts: int = 3
-    extraction_auto_retries: int = 2
-    extraction_retry_delays: tuple[int, ...] = (20, 40)
+    max_attempts: int = 2
+    extraction_auto_retries: int = 1
+    extraction_retry_delays: tuple[int, ...] = (20,)
     storage_path: str = '/tmp/elo-cv'
     max_saved_cvs_per_owner: int = 3
     max_original_bytes_per_owner: int = 100 * 1024 * 1024

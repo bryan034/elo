@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
+from elo_shared.leases import leased
 from elo_shared.runtime import application, authenticated, Problem, begin, run_operation, stamp, digest
 from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
@@ -28,7 +29,6 @@ from app.comparison_snapshots import comparison_snapshots
 AUTO_EVALUATION_DELAY=3.0
 SKILL_REFRESH_SECONDS=180
 PENDING_POLL_SECONDS=1.0
-PENDING_WAIT_SECONDS=300
 AUTO_EVALUATION_OWNERS=200
 AUTOMATIC_EVALUATION='automatic_assessment'
 
@@ -94,7 +94,7 @@ def evaluation_changed():
 def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     app=application('elo Assessment API','ASSESSMENT',store=store,upstream=upstream,model=model)
     app.state.chats=chats;app.state.practice=practice;app.state.closing=None;app.state.snapshots=None
-    app.state.auto_delay=AUTO_EVALUATION_DELAY;app.state.pending_poll=PENDING_POLL_SECONDS;app.state.pending_wait=PENDING_WAIT_SECONDS
+    app.state.auto_delay=AUTO_EVALUATION_DELAY;app.state.pending_poll=PENDING_POLL_SECONDS
     shared_lifespan=app.router.lifespan_context
     @asynccontextmanager
     async def lifespan(instance):
@@ -266,12 +266,10 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
 
     async def start_if_needed(owner,token):
         """Wait for a pending evaluation to finish, then start one when the owner's inputs need it."""
-        deadline=time.monotonic()+app.state.pending_wait
         for _ in range(3):
             row=await thread(app.state.store.load,owner)
             while row.get('pending'):
                 launch_evaluation(owner,token)
-                if time.monotonic()>=deadline:return
                 await asyncio.sleep(app.state.pending_poll)
                 row=await thread(app.state.store.load,owner)
             account=await app.state.upstream.account(token)
@@ -493,7 +491,10 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             if error.code=='conflict':raise Problem('Your workspace changed. Try again.',409,'version_conflict') from None
             raise
         try:
-            return await refresh_skill(account,body,row,result,profile,snapshot,skill,now)
+            async def renew():
+                await thread(app.state.store.renew_claim,account['id'],'skill_refresh',claim['token'],time.time()+SKILL_REFRESH_SECONDS)
+            async with leased(renew,SKILL_REFRESH_SECONDS):
+                return await refresh_skill(account,body,row,result,profile,snapshot,skill,now)
         except BaseException:
             await release_skill_refresh(account['id'],claim['token'])
             raise
@@ -659,7 +660,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             retry=failed.get('status')=='failed' and failed.get('failed_at_version')==workspace['version'] and (failed.get('body') or {}).get('input_hash')==input_hash
             run=RoadmapAssessmentRun(**failed['body']) if retry else RoadmapAssessmentRun(evaluation_id=evaluation['id'],
                 evaluation_input_hash=evaluation['input_hash'],input_hash=input_hash,mutation_id=str(uuid4()),expected_version=workspace['version'],sample=body.sample)
-            try:pending=(await thread(begin,saved_closing(),owner,run,'roadmap_assessment',300))['pending']
+            try:pending=(await thread(begin,saved_closing(),owner,run,'roadmap_assessment'))['pending']
             except Problem as error:
                 pending=(await thread(saved_closing().load,owner)).get('pending')
                 if error.code!='conflict' or not pending or pending['body']['input_hash']!=input_hash:raise

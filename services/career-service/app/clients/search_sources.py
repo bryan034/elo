@@ -1,5 +1,4 @@
 """Bounded public web search through OpenAI's native web search tool."""
-import asyncio
 import hashlib
 import html
 import json
@@ -104,7 +103,7 @@ MODEL_ID=re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,99}')
 OPENAI_BASE_URL='https://api.openai.com/v1'
 NATIVE_SEARCH_MODEL='gpt-6-luna'
 SEARCH_RESPONSE_BYTES=256*1024
-MAX_SEARCH_TIMEOUT_SECONDS=20
+MAX_TOOL_CALLS=2
 SUMMARY_LABEL='Search model summary of this page, not a quote: '
 SEARCH_PROMPT=('You are a public web research tool. Use the web search tool to search the public web for the query. '
     'Do not answer from memory. Then list what the sources say as short bullet points, one specific fact per line, '
@@ -234,12 +233,11 @@ def research_api_key():
 class SourceAPIs:
     provider='openai'
 
-    def __init__(self,client,*,metered=False,max_urls=None,api_key='',search_model='',max_tool_calls=3,search_timeout=15,effort='none'):
+    def __init__(self,client,*,metered=False,max_urls=None,api_key='',search_model='',max_tool_calls=MAX_TOOL_CALLS,effort='none'):
         self.client=client
         self.metered,self.max_urls=metered,max_urls
         self.api_key,self.search_model=api_key,search_model
         self.max_tool_calls=max_tool_calls
-        self.search_timeout=min(search_timeout,MAX_SEARCH_TIMEOUT_SECONDS)
         self.sdk=None
         self.effort=effort
 
@@ -257,8 +255,6 @@ class SourceAPIs:
             raise ValueError(f'CAREER_RESEARCH_MODEL must be an OpenAI model ID without a provider prefix, such as {NATIVE_SEARCH_MODEL}, or blank.')
         return cls(client,metered=True,max_urls=setting('CAREER_RESEARCH_MAX_URLS_PER_SEARCH',1,MAX_URLS_LIMIT),
             api_key=research_api_key(),search_model=model,
-            max_tool_calls=setting('CAREER_RESEARCH_MAX_TOOL_CALLS',1,10,3),
-            search_timeout=setting('CAREER_RESEARCH_TIMEOUT_SECONDS',5,MAX_SEARCH_TIMEOUT_SECONDS,15),
             effort=reasoning_effort('CAREER_RESEARCH_REASONING_EFFORT') or 'none')
 
     @property
@@ -312,30 +308,28 @@ class SourceAPIs:
         return {'model':self.search_model,'instructions':system,'input':user,'tools':[tool],
             'max_tool_calls':max_tool_calls,'store':False,'reasoning':{'effort':self.effort}}
 
-    async def complete_search(self,payload,timeout):
+    async def complete_search(self,payload):
         """Send one search-model request and return its JSON response; failures raise SearchBackendError."""
         if self.sdk is None:
-            self.sdk=model_client(SimpleNamespace(base_url=OPENAI_BASE_URL,api_key=SecretStr(self.api_key),
-                timeout_seconds=self.search_timeout),self.client)
+            self.sdk=model_client(SimpleNamespace(base_url=OPENAI_BASE_URL,api_key=SecretStr(self.api_key)),self.client)
         prompt_tokens = input_tokens(payload)
         budget, reserved = await self.reserve(SEARCH_TOKENS, prompt_tokens + 1)
         payload = {**payload, 'max_output_tokens': reserved - prompt_tokens}
         try:
-            async with asyncio.timeout(timeout):
-                async with completion_response(self.sdk.with_options(timeout=timeout),payload,telemetry={'service':'career','stage':'research_search'},api='responses') as response:
-                    status=response.status_code
-                    if budget is not None and HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR:
-                        await run_in_threadpool(budget.settle, reserved, 0)
-                    if status==HTTPStatus.TOO_MANY_REQUESTS:
-                        if b'insufficient_quota' in await response.aread():raise SearchBackendError('quota','OpenAI credits or usage quota are exhausted (HTTP 429).')
-                        raise SearchBackendError('rate_limited','Web search rate limit reached (HTTP 429).',response.headers.get('retry-after'))
-                    if status in (401,403):raise SearchBackendError('access','Web search credentials or access need checking.')
-                    if status>=HTTPStatus.INTERNAL_SERVER_ERROR:raise SearchBackendError('unavailable',f'Web search is temporarily unavailable (HTTP {status}). Retry shortly.')
-                    if status!=HTTPStatus.OK:raise SearchBackendError('unavailable',f'Web search failed (HTTP {status}).')
-                    data=bytearray()
-                    async for chunk in response.aiter_bytes():
-                        data.extend(chunk)
-                        if len(data)>SEARCH_RESPONSE_BYTES:raise SearchBackendError('invalid_response','The search response exceeded its limit.')
+            async with completion_response(self.sdk,payload,telemetry={'service':'career','stage':'research_search'},api='responses') as response:
+                status=response.status_code
+                if budget is not None and HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR:
+                    await run_in_threadpool(budget.settle, reserved, 0)
+                if status==HTTPStatus.TOO_MANY_REQUESTS:
+                    if b'insufficient_quota' in await response.aread():raise SearchBackendError('quota','OpenAI credits or usage quota are exhausted (HTTP 429).')
+                    raise SearchBackendError('rate_limited','Web search rate limit reached (HTTP 429).',response.headers.get('retry-after'))
+                if status in (401,403):raise SearchBackendError('access','Web search credentials or access need checking.')
+                if status>=HTTPStatus.INTERNAL_SERVER_ERROR:raise SearchBackendError('unavailable',f'Web search is temporarily unavailable (HTTP {status}). Retry shortly.')
+                if status!=HTTPStatus.OK:raise SearchBackendError('unavailable',f'Web search failed (HTTP {status}).')
+                data=bytearray()
+                async for chunk in response.aiter_bytes():
+                    data.extend(chunk)
+                    if len(data)>SEARCH_RESPONSE_BYTES:raise SearchBackendError('invalid_response','The search response exceeded its limit.')
         except (httpx.TimeoutException,TimeoutError):raise SearchBackendError('timeout','Web search timed out.') from None
         except httpx.HTTPError:raise SearchBackendError('unavailable','Could not connect to web search.') from None
         try:result=json.loads(bytes(data))
@@ -348,10 +342,10 @@ class SourceAPIs:
                 await run_in_threadpool(budget.settle, reserved, max(total, prompt_tokens))
         return completion_shape(result)
 
-    async def cited_answer(self,system,user,*,country,timeout):
+    async def cited_answer(self,system,user,*,country):
         """Use one web search request to return cited lines."""
         try:
-            return cited_lines(await self.complete_search(self.search_payload(system,user,country,max_tool_calls=1),timeout))
+            return cited_lines(await self.complete_search(self.search_payload(system,user,country,max_tool_calls=1)))
         except SearchBackendError as error:
             if error.reason=='rate_limited':raise SourceRateLimit(error.retry_after,self.provider) from None
             raise
@@ -360,7 +354,7 @@ class SourceAPIs:
 
     async def web_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False):
         payload=await self.complete_search(self.search_payload(SEARCH_PROMPT,'Search query: '+query[:500],country,
-            max_tool_calls=self.max_tool_calls),self.search_timeout)
+            max_tool_calls=self.max_tool_calls))
         return self.sources(citation_results(payload),focus=focus,evidence_chars=evidence_chars,max_sources=max_sources,discovery=discovery)
 
     async def aclose(self):

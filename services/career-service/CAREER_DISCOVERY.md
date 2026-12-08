@@ -202,9 +202,8 @@ Validation failures are isolated to independent sections: top-level fields, each
 memory list, each understanding answer, and individual recommendations, assessments
 and extracted listings. Valid sections are retained unchanged. Only failed sections
 are requested again, using a reduced schema with literal keys such as `scope` or
-`skills.1`, for at most **two correction attempts after initial generation**. Accepted
-sections cannot be overwritten by a repair. Corrections share the original operation
-deadline; no extra correction starts without enough remaining time. Worker-level
+`skills.1`, for at most **one correction attempt after initial generation**. Accepted
+sections cannot be overwritten by a repair. Worker-level
 whole-response retries do not multiply this budget. No rejected model text is replayed.
 
 After exhaustion, failed memory/understanding updates retain prior values; unsupported
@@ -232,7 +231,7 @@ Two existing LangGraph flows run inside Career:
 1. `understand_intent` → `evaluate_readiness` → `clarify_scope`, `suggest_directions`,
    `choose_direction`, `settle_turn` or `confirm_direction`:
    Python handles exact social/help turns; otherwise the model interprets the message,
-   with at most two corrections for failed sections. Python then routes the result.
+   with at most one correction for failed sections. Python then routes the result.
    Guidance replies bypass missing-field clarification. Partial answers
    retain the model's acknowledgement and follow-up; a premature research action
    falls back to one missing-topic question. Turns during or after research, and skill
@@ -383,8 +382,8 @@ No new collection or destructive migration. Existing collections gain additive d
   reconstructs research after restart or checkpoint expiry.
 
 Fresh equivalent scopes reuse evidence within the same owner's sessions (case and
-whitespace normalised) only under the current Discovery relevance policy, preserving the original freshness timestamp. A worker has a 330-second lease and a 300-second active execution
-deadline; rate limits save the actual provider/local retry time and release the worker.
+whitespace normalised) only under the current Discovery relevance policy, preserving the original freshness timestamp. A worker has no time limit and renews its 120-second lease while it runs;
+rate limits save the actual provider/local retry time and release the worker.
 A sweeper resumes due jobs. Quota resumes skip previously completed extractions.
 Model schema/reference failures use section correction before publication. Unusable
 assessment/extraction evidence then uses the one replacement-search budget described above; ordinary
@@ -458,7 +457,7 @@ legacy chat switch. Missing interview evidence is reported
 as missing. Workspace polling does not restart the legacy graph after the durable
 Opportunity worker has taken ownership. One invalid opportunity claim no longer
 throws away other independently valid citations; wholly invalid batches still fail
-bounded validation. Legacy structured recovery now stops after six repairs.
+bounded validation. Legacy structured recovery stops after one repair.
 
 ## Verification and limits
 

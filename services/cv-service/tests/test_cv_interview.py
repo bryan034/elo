@@ -1079,10 +1079,10 @@ def test_answer_recall_does_not_spend_planner_validation_retries(harness):
         return {'action': 'ask', 'reply': 'What were your responsibilities?',
                 'item_id': context['focused_source']['id'], 'targets': [{'field': 'responsibilities'}]}
 
-    provider.plans = [recall, known_target, known_target]
+    provider.plans = [recall, known_target]
     chat = send(client, chat, 'I built the Python API with guidance.')
     assert chat['active_question']['question'] == 'What was the scope of your task?', chat['messages'][-1]
-    assert len([c for c in provider.calls if c['task'] == 'cv_interview_plan']) == 5
+    assert len([c for c in provider.calls if c['task'] == 'cv_interview_plan']) == 4
     assert len([c for c in provider.calls if c['task'] == 'cv_interview_interpret']) == 1
     assert app.state.interpreter.calls == 0
 
@@ -1201,7 +1201,7 @@ def test_planner_rejections_keep_safe_bounded_diagnostics(harness, caplog):
     client, app, *_ = harness
     _, chat, provider = start(harness)
     provider.evaluation = evaluate
-    provider.plans = [{'action': 'answer', 'reply': 'Private provider wording must not be logged.'}] * 3
+    provider.plans = [{'action': 'answer', 'reply': 'Private provider wording must not be logged.'}] * 2
     answer = 'I built the Python API with guidance. Private synthetic answer.'
     chat = send(client, chat, answer)
     action = chat['messages'][-1]['actions'][0]
@@ -1210,7 +1210,7 @@ def test_planner_rejections_keep_safe_bounded_diagnostics(harness, caplog):
     stored = app.state.conversations.get('owner-a', chat['id'])
     from app.conversation.service import action_in
     assert action_in(stored, action['id'])['_interview_planning'] == [
-        {'reason': 'answer_instead_of_next_step', 'action': 'answer'}] * 3
+        {'reason': 'answer_instead_of_next_step', 'action': 'answer'}] * 2
     assert 'reason=answer_instead_of_next_step' in caplog.text
     assert answer not in caplog.text
     assert 'Private provider wording' not in caplog.text

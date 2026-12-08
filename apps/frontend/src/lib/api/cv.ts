@@ -70,7 +70,7 @@ export class CvApiError extends ApiError {
  constructor(message: string, status: number, public code?: string) { super(message,status); }
 }
 async function request<T>(path: string, token: string, signal: AbortSignal, guard: Guard<T>, init: RequestInit = {}): Promise<T> {
- const response = await fetch(`/api/v1${path}`, browserRequest({ ...init, signal:AbortSignal.any([signal,AbortSignal.timeout(45_000)]), cache:'no-store', headers:{...(init.body && !(init.body instanceof FormData) ? {'Content-Type':'application/json'} : {}),...init.headers} }, token));
+ const response = await fetch(`/api/v1${path}`, browserRequest({ ...init, signal, cache:'no-store', headers:{...(init.body && !(init.body instanceof FormData) ? {'Content-Type':'application/json'} : {}),...init.headers} }, token));
  const value: unknown = await response.json().catch(()=>null);
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired',{detail:token}));

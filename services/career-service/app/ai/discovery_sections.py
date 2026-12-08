@@ -13,7 +13,7 @@ from app.schemas.discovery import ConversationMemory, DiscoveryUnderstanding, re
 LIST_ITEM_PATH = 2
 
 MISSING=object()
-MAX_SECTION_RETRIES=2
+MAX_SECTION_RETRIES=1
 
 
 @dataclass

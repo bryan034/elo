@@ -1,5 +1,4 @@
 """Route one workspace message to a whitelisted page or chat, with a keyword fallback when the model cannot."""
-import asyncio
 import re
 from app.ai.adapter import Operation
 from app.ai.contracts import AIInput, Message
@@ -7,7 +6,6 @@ from app.ai.errors import AIError
 from app.ai.routing import chat_models
 from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
 
-MODEL_SECONDS = 15
 REVISION = 'pip_route'
 NO_MATCH = 'I’m not sure where that fits yet. Pick one of the options below and I’ll take you there.'
 KEYWORDS = tuple((target, re.compile(r'\b(?:' + '|'.join(words) + r')\b')) for target, words in (
@@ -39,10 +37,9 @@ def keyword_route(message):
 
 async def model_route(request, account, message):
     try:
-        async with asyncio.timeout(MODEL_SECONDS):
-            result = await chat_models(request.app.state).generate(
-                AIInput(stage='pip_route', conversation=[Message(role='user', content=message)]),
-                Operation(account, REVISION, 'pip_route'), current_revision=lambda: REVISION)
+        result = await chat_models(request.app.state).generate(
+            AIInput(stage='pip_route', conversation=[Message(role='user', content=message)]),
+            Operation(account, REVISION, 'pip_route'), current_revision=lambda: REVISION)
     except (AIError, TimeoutError):
         return None
     return result.data

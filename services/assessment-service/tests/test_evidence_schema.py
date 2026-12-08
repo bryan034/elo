@@ -59,7 +59,7 @@ def test_model_schema_repairs_unknown_refs_before_domain_validation(monkeypatch,
         with pytest.raises(Problem) as error:
             asyncio.run(run())
         assert error.value.code=='model_output'
-        assert len(requests)==3
+        assert len(requests)==2
     assert 'cv:item1:claim:0' in requests[0]['messages'][0]['content']
     assert 'failed local schema validation' in requests[1]['messages'][-1]['content']
 

@@ -1,5 +1,7 @@
 """Checkpointed role research with durable jobs and independently saved categories."""
 from contextlib import suppress
+from elo_shared.leases import leased
+from app.workflows.opportunity.store import LEASE_SECONDS
 from app.repositories.research_budget import research_budget, ResearchLimit
 import asyncio
 import logging
@@ -92,7 +94,7 @@ class OpportunityEngine:
             budget=f"{job['_id']}:{job.get('attempt',0)}:{category}"
             with research_budget(self.db,job['owner'],'opportunity',budget):
                 lines=await self.source.cited_answer(research_prompt([category],skills,job['public'].get('employment_type','unknown')),research_question(job['public'],now().year,skills),
-                    country=search_country(job['public']['location']),timeout=self.settings.timeout_seconds)
+                    country=search_country(job['public']['location']))
         except ResearchLimit:
             dispatched=False
             raise
@@ -255,11 +257,14 @@ class OpportunityEngine:
             cache=await thread(self.store.research.begin,context,True)
             if cache.get('processing'):
                 await thread(self.store.update,identifier,token,status='pending',next_attempt_at=now()+timedelta(seconds=5));return
-            await thread(self.store.rows.update_one,{'lease.token':cache['token']},{'$set':{'lease.expires_at':now()+timedelta(seconds=self.settings.run_seconds+60)}})
+            await thread(self.store.rows.update_one,{'lease.token':cache['token']},{'$set':{'lease.expires_at':now()+timedelta(seconds=LEASE_SECONDS)}})
             await thread(self.store.update,identifier,token,cache=cache)
             config={'configurable':{'thread_id':identifier+':'+token},'recursion_limit':20,'callbacks':[]}
+            async def renew():
+                await thread(self.store.renew,identifier,token)
+                await thread(self.store.rows.update_one,{'lease.token':cache['token']},{'$set':{'lease.expires_at':now()+timedelta(seconds=LEASE_SECONDS)}})
             with tracing_context(enabled=False):
-                async with asyncio.timeout(self.settings.run_seconds):
+                async with leased(renew,LEASE_SECONDS):
                     await self.graph.ainvoke({'job_id':identifier},config,durability='sync')
         except asyncio.CancelledError:raise
         except (GoalError,TimeoutError,ValueError) as error:

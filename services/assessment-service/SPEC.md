@@ -4,7 +4,7 @@ Provider configuration: the service now reads its own `*_LLM_BASE_URL`,
 `*_LLM_MODEL`, `*_LLM_API_KEY` and `*_LLM_ALLOW_HTTP`. HTTPS is required outside
 explicit development HTTP mode for synthetic fixture providers. Providers receive
 JSON Output plus the schema in the prompt; all responses still undergo the existing
-Pydantic and domain checks. Model calls use a 55-second HTTP timeout and retry once after a timeout or connection failure; a second timeout fails with `model_timeout`.
+Pydantic and domain checks. Model calls have no read timeout (15-second connect timeout) and make at most two attempts, whether the first fails on the connection or on its output.
 
 
 ## Scope and authority
@@ -39,7 +39,7 @@ Current Opportunity reports are read from their interview category; archived `In
 
 Each accepted command has UUID mutation identity and expected workspace revision. Persist before model work; a per-owner leased CAS workspace fences replicas. Completed batch outputs and their captured inputs checkpoint durably, so quota/provider retries retain completed comparisons. Each requirement batch sends a compacted copy of the evidence: every evidence ref is kept, fields used only by local validation (provenance, excerpt lists) are dropped, and long texts are shortened step by step until the request fits a 124 KB budget. Model requests are capped at the shared 300 KB default. Validation and quotes are always checked against the full records. Model requests use a configured OpenAI-compatible endpoint (OpenRouter HTTPS by default), service-scoped model/key settings, schema validation and up to two schema repairs. When a batch leaves out a component the requirement needs (capability, proficiency, duration or qualification), that component is recorded as `uncertain` (not judged) instead of failing the evaluation; it can neither support the requirement nor prove a shortfall. Other rejected output gets one repair with feedback naming the requirement ref, component and fix; a component the repair still gets wrong is recorded as `uncertain`. Provider quota errors expose safe retry delay; provider failures cannot become successful uncertainty.
 
-A worker runs at most 210 seconds per execution, renewing its 240-second lease at checkpoints. Retry resumes completed batches while the captured inputs are unchanged; if the CV, goal, research or profile changed since the failure, it starts a new operation for the latest inputs. Inputs changing during a run still fail it (`inputs_changed`). Restart recovery occurs when an authenticated GET reconnects after a lease expires; no bearer is persisted. Revocable sessions and exact source revisions are checked before publishing. Immutable result insertion precedes pointer CAS; an interrupted pointer update recovers the same request-bound result, and older writers cannot replace newer pointers.
+A worker has no time limit and renews its 120-second lease while it runs. Retry resumes completed batches while the captured inputs are unchanged; if the CV, goal, research or profile changed since the failure, it starts a new operation for the latest inputs. Inputs changing during a run still fail it (`inputs_changed`). Restart recovery occurs when an authenticated GET reconnects after a lease expires; no bearer is persisted. Revocable sessions and exact source revisions are checked before publishing. Immutable result insertion precedes pointer CAS; an interrupted pointer update recovers the same request-bound result, and older writers cannot replace newer pointers.
 
 Limits: 1 MiB upstream response, 120,000 UTF-8 bytes/model context, 512 KiB model response, 64 KiB request body, 4 MiB retained workspace and 1,000 mutation receipts. Excess is explicit; sources are not silently truncated. Private reads/errors use no-store; prompts, response prose, tokens and evidence are not logged. Authentication/ownership is enforced in the backend. Three concurrent executions per process; one active operation per owner.
 
@@ -201,7 +201,7 @@ needed evaluation waits: `sources_unavailable`, `inputs_missing`, `cv_review_req
 `research_pending`, `model_unavailable`, `model_quota` or `retry_required`.
 
 `POST /skills/reevaluate` holds off automatic evaluations while it runs. After its checks it
-writes a `skill_refresh` claim (`name`, `token`, `until` 180 seconds ahead) to the workspace
+writes a `skill_refresh` claim (`name`, `token`, `until` 180 seconds ahead, renewed while the request runs) to the workspace
 with a version check, and answers `409 skill_refresh_pending` while another unexpired claim
 exists. While the claim is unexpired, the background check and `/current` start nothing and
 report no `blocked_by`; `/current` reports `skill_refreshing: true`. The save of the refreshed

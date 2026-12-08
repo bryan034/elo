@@ -1,4 +1,4 @@
-"""Regression coverage for the model deadline and advert scope."""
+"""Regression coverage for advert scope."""
 import asyncio
 import json
 import httpx
@@ -8,12 +8,6 @@ from app.ai.config import AISettings
 from app.ai.jd_scope import CareerScopeError
 from app.workflows.job_identity import identify_job
 from app.ai.recovery import recover_responses
-
-
-def test_model_deadline_defaults_to_sixty_seconds(monkeypatch):
-    assert AISettings().timeout_seconds==60
-    monkeypatch.delenv('AI_TIMEOUT_SECONDS',raising=False)
-    assert AISettings.from_env().timeout_seconds==60
 
 
 @pytest.mark.parametrize('recheck_accepts', [True, False])

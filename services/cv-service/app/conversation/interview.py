@@ -31,8 +31,8 @@ from app.conversation.interview_salvage import normalize_interview_turn
 logger = logging.getLogger(__name__)
 
 TOPIC_COMMANDS = {'skip_topic', 'skip_remaining', 'review_topic'}
-MAX_PLAN_CALLS = 3
-MAX_CONTEXT_CALLS = 3
+MAX_PLAN_CALLS = 2
+MAX_CONTEXT_CALLS = 2
 SKIP_REQUEST = re.compile(r"(please\s+)?(let'?s\s+)?(skip|pass|(i\s+)?(don'?t|do\s+not)\s+(want|wish)\s+to\s+answer|(i'?d\s+)?(rather|prefer)\s+not\s+(to\s+)?(answer|say))"
                           r"(\s+(this|that|it))?(\s+(one|question))?(\s+please)?", re.I)
 

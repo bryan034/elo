@@ -1,7 +1,6 @@
 """OpenAI SDK adapter; credentials and prompts never reach the browser."""
 import json
 import os
-import time
 from urllib.parse import urlparse
 import httpx
 from httpx import Client
@@ -107,14 +106,14 @@ class Extractor:
     @property
     def configured(self): return bool(self.model and self.api_key)
 
-    def extract(self, blocks, *, timeout_seconds=None, previous_failure=None):
-        return self._generate(blocks, timeout_seconds=timeout_seconds, previous_failure=previous_failure)
+    def extract(self, blocks, *, previous_failure=None):
+        return self._generate(blocks, previous_failure=previous_failure)
 
-    def repair(self, blocks, candidate, feedback, *, timeout_seconds=None, previous_failure=None):
+    def repair(self, blocks, candidate, feedback, *, previous_failure=None):
         return self._generate(blocks, repair={'rejected_candidate': candidate, 'validation_feedback': feedback},
-                              timeout_seconds=timeout_seconds, previous_failure=previous_failure)
+                              previous_failure=previous_failure)
 
-    def verify_evidence(self, blocks, refs, *, timeout_seconds=None):
+    def verify_evidence(self, blocks, refs):
         schema = {'type': 'object', 'properties': {'supported': {'type': 'array', 'items': {'type': 'integer'}}},
                   'required': ['supported'], 'additionalProperties': False}
         prompt = ("Check whether each evidence summary is supported by its cited source block. "
@@ -133,7 +132,7 @@ class Extractor:
             'messages': [{'role': 'system', 'content': prompt}, {'role': 'user', 'content': json.dumps({
                 'source_blocks': [block for block in blocks if block['id'] in ids],
                 'summaries': [{'index': index, **ref} for index, ref in enumerate(refs)]})}]}
-        result, _ = self._complete(payload, timeout_seconds=timeout_seconds, usage_stage="evidence_verification")
+        result, _ = self._complete(payload, usage_stage="evidence_verification")
         values = result.get('supported') if isinstance(result, dict) and set(result) == {'supported'} else None
         if (not isinstance(values, list) or len(values) > len(refs)
                 or any(type(index) is not int or not 0 <= index < len(refs) for index in values)
@@ -142,7 +141,7 @@ class Extractor:
                                     'extraction_validation', 'invalid_response')
         return frozenset((refs[index]['block_id'], refs[index]['excerpt']) for index in values)
 
-    def _generate(self, blocks, *, repair=None, timeout_seconds=None, previous_failure=None):
+    def _generate(self, blocks, *, repair=None, previous_failure=None):
         if not self.configured:
             raise ExtractionFailure('CV extraction is not configured. Ask the administrator to configure the CV model, then retry this saved upload.',
                                     'model_request', 'not_configured')
@@ -155,17 +154,13 @@ class Extractor:
                    'messages': [{'role': 'system', 'content': SYSTEM + json.dumps(EXAMPLE) + ('\nSchema: ' + json.dumps(extraction_schema()) if schema_in_prompt else '') + (REPAIR_INSTRUCTIONS if repair else '') + (PREVIOUS_FAILURE_INSTRUCTIONS if previous_failure else '')},
                                 {'role': 'user', 'content': json.dumps({'source_blocks': blocks, **(repair or {}),
                                     **({'previous_attempt_failure': previous_failure} if previous_failure else {})})}]}
-        return self._complete(payload, timeout_seconds=timeout_seconds, usage_stage="extraction_repair" if repair else "extraction")
+        return self._complete(payload, usage_stage="extraction_repair" if repair else "extraction")
 
-    def _complete(self, payload, *, timeout_seconds=None, usage_stage="extraction"):
+    def _complete(self, payload, *, usage_stage="extraction"):
         stage = 'model_request'
         unavailable = 'CV extraction is temporarily unavailable or returned an invalid result. Your saved inputs are safe; retry later.'
         try:
-            timeout = min(90, timeout_seconds) if timeout_seconds is not None else 90
-            if timeout <= 0:
-                raise ExtractionFailure('CV extraction timed out. Your upload is saved; retry later.', stage, 'timeout')
-            deadline = time.monotonic() + timeout
-            request_timeout = httpx.Timeout(timeout, connect=min(10, timeout))
+            request_timeout = httpx.Timeout(None, connect=10)
             with Client(timeout=request_timeout, follow_redirects=False, trust_env=True) as client:
                 with sync_model_response(client, self.base_url, self.api_key,
                                          request_timeout, payload, telemetry={"service": "cv", "stage": usage_stage,
@@ -173,8 +168,6 @@ class Extractor:
                     response.raise_for_status()
                     data = bytearray()
                     for part in response.iter_bytes():
-                        if time.monotonic() > deadline:
-                            raise ExtractionFailure('CV extraction timed out. Your upload is saved; retry later.', stage, 'timeout')
                         data.extend(part)
                         if len(data) > 1024 * 1024:
                             raise ExtractionFailure('The model response exceeded the safe processing limit. Retry this upload.', stage, 'response_too_large')

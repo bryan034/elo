@@ -262,9 +262,9 @@ def make_due(app, identifier):
     app.state.repository.replace(current, due)
 
 
-def test_the_second_retry_waits_forty_seconds(harness):
+def test_extraction_retries_automatically_only_once(harness):
     client, app, extractor, *_ = harness
-    worker = auto_retrying(app)
+    worker = auto_retrying(app, Settings().extraction_auto_retries)
     worker.settings = replace(worker.settings, extraction_retry_delays=Settings().extraction_retry_delays)
     def times_out(*args, **kwargs): raise ExtractionFailure('Synthetic timeout.', 'model_request', 'timeout')
     extractor.extract = times_out
@@ -274,9 +274,8 @@ def test_the_second_retry_waits_forty_seconds(harness):
     assert 15 < first <= 20
     make_due(app, cv['id'])
     worker.run_once()
-    second = app.state.repository.get('owner-a', cv['id'])['operation']['retry_at'] - now()
-    assert 35 < second <= 40
-    assert app.state.repository.get('owner-a', cv['id'])['operation']['auto_retries'] == 2
+    operation = app.state.repository.get('owner-a', cv['id'])['operation']
+    assert operation['status'] == 'failed' and operation['auto_retries'] == 1
 
 
 def test_a_temporary_failure_retries_automatically_after_a_delay_and_resumes(harness):

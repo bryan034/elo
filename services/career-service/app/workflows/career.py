@@ -3,6 +3,7 @@
 The resumable graph contains only owner-scoped record references and bounded
 public evidence.
 """
+from elo_shared.leases import leased
 from app.repositories.research_budget import research_budget, ResearchLimit
 import asyncio
 import operator
@@ -18,7 +19,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from app.ai.adapter import Operation
 from app.ai.errors import AIError
 from app.ai.waiting import quota_progress
-from app.ai.recovery import recover_responses,validation_progress,validation_budget
+from app.ai.recovery import recover_responses,validation_progress
 from app.workflows.structured import structured_node
 from app.workflows import research_search
 from app.workflows.job_identity import identify_job
@@ -163,8 +164,8 @@ class CareerWorkflow:
                 await research_search.renew(self,state)
                 query=research_search.next_query(state,context_for(goal))
                 if query is None:raise GoalError('No additional distinct interview searches could be planned.',503)
-                sources=await asyncio.wait_for(provider.collect_query(context_for(goal),query),40)
-            else:sources=await asyncio.wait_for(provider.collect(context_for(goal),state.get('round',0)),40)
+                sources=await provider.collect_query(context_for(goal),query)
+            else:sources=await provider.collect(context_for(goal),state.get('round',0))
             batch=normalize_batch(sources);sources=batch.sources
             if state.get('smart_search'):
                 return {'sources':[s.model_dump(mode='json') for s in sources],
@@ -257,9 +258,9 @@ class CareerWorkflow:
                 return
         config=self.config(owner,w);session=w['session_id'];run=w['run_id']
         lease_seconds=180
-        leased=await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run,'$or':[{'workspace.worker_until':{'$exists':False}},{'workspace.worker_until':{'$lt':now()}}]},
+        claimed=await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run,'$or':[{'workspace.worker_until':{'$exists':False}},{'workspace.worker_until':{'$lt':now()}}]},
             {'$set':{'workspace.worker_until':now()+timedelta(seconds=lease_seconds)}})
-        if not leased.matched_count:return
+        if not claimed.matched_count:return
         try:
             await thread(self.workspaces.phase,owner,session,run,'researching',error=None)
             state=await self.graph.aget_state(config)
@@ -284,14 +285,16 @@ class CareerWorkflow:
                 token=(snapshot.values.get('cache') or {}).get('token')
                 if token:await thread(self.db.research_contexts.update_one,{'lease.token':token},
                     {'$set':{'lease.expires_at':now()+timedelta(seconds=lease_seconds)}})
+            async def renew():
+                expires=now()+timedelta(seconds=lease_seconds)
+                await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run},{'$set':{'workspace.worker_until':expires}})
+                token=((await self.graph.aget_state(config)).values.get('cache') or {}).get('token')
+                if token:await thread(self.db.research_contexts.update_one,{'lease.token':token},{'$set':{'lease.expires_at':expires}})
             recovery=recover_responses.set(True);observer=validation_progress.set(repairing)
             try:
                 with tracing_context(enabled=False):
-                    seconds=180 if research_search.enabled(self) or state.values.get('smart_search') else 60
-                    async with asyncio.timeout(seconds) as budget:
-                        timer=validation_budget.set(budget)
-                        try:await self.graph.ainvoke(value,config=config,durability='sync')
-                        finally:validation_budget.reset(timer)
+                    async with leased(renew,lease_seconds/2):
+                        await self.graph.ainvoke(value,config=config,durability='sync')
             finally:
                 validation_progress.reset(observer);recover_responses.reset(recovery)
         except asyncio.CancelledError:

@@ -93,7 +93,7 @@ def test_repeated_summary_failure_is_bounded_and_displays_only_saved_evidence():
         request,body,_,calls,_=environment('PRIVATE_DISCARDED_VALUE',references=('missing_fact',))
         jobs=Operations();accepted=jobs.submit('owner','key','snapshot','summary',lambda:summarize(request,'owner',body))
         job=jobs.jobs[accepted['operation_id']];await job.task
-        assert job.status=='succeeded' and len(calls)==7
+        assert job.status=='succeeded' and len(calls)==2
         assert job.validation_feedback is None
         assert 'PRIVATE_DISCARDED_VALUE' not in json.dumps(job.view())
         reply=jobs.read('owner',job.id)['result']['reply']

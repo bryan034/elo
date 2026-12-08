@@ -398,7 +398,7 @@ async def resume_first_week(app,account,row,worker):
             body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,entry['outline_id']+':first-week:'+str(attempt))),
                 'week_start':entry['week_start'],'revision':False,'feedback':None}
             updated['pending']={'id':body['mutation_id'],'body':body,'kind':'week_generate','hash':digest({'kind':'week_generate','payload':body}),
-                'status':'pending','stage':'preparing','lease':0,'unbounded':True,'first_week':True}
+                'status':'pending','stage':'preparing','lease':0,'first_week':True}
             entry.update(status='running',attempts=attempt,operation_id=body['mutation_id'])
     try:saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
     except Problem:return await thread(app.state.store.load,account['id'])
@@ -435,7 +435,7 @@ async def resume_next_window(app,account,row,worker):
     updated=copy.deepcopy(row);state=planner_state(updated);outline=state['outline_active']
     body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,outline['id']+':next-window:'+key)),'week_start':key,'revision':False,'feedback':None}
     updated['pending']={'id':body['mutation_id'],'body':body,'kind':'week_generate','hash':digest({'kind':'week_generate','payload':body}),
-        'status':'pending','stage':'preparing','lease':0,'unbounded':True}
+        'status':'pending','stage':'preparing','lease':0}
     state['next_window']={'outline_id':outline['id'],'week_start':key,'operation_id':body['mutation_id']}
     try:saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
     except Problem:return await thread(app.state.store.load,account['id'])

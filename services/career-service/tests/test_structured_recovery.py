@@ -9,12 +9,12 @@ from app.ai.adapter import AIAdapter, Operation
 from app.ai.errors import AIError
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput
-from app.ai.recovery import recover_responses,validation_progress,validation_budget
+from app.ai.recovery import recover_responses,validation_progress
 from app.ai.waiting import quota_progress
 from app.workflows.structured import structured_node
 
 
-def test_graph_repairs_repeated_schema_json_and_truncated_responses_then_displays_only_valid_output():
+def test_graph_repairs_one_invalid_response_across_a_quota_wait_and_displays_only_valid_output():
     async def run():
         calls=[];feedback=[];waits=[]
         valid={'role':'Analyst','field':'Data','company':None,'skills':[]}
@@ -24,11 +24,7 @@ def test_graph_repairs_repeated_schema_json_and_truncated_responses_then_display
         def provider(request):
             calls.append(json.loads(request.content))
             if len(calls)==1:return response({'role':'PRIVATE_FAILED_VALUE','field':'Data','skills':[],'untrusted-secret-key':'DO_NOT_REUSE'})
-            if len(calls)==2:return response({**valid,'skills':[{'name':'SQL','priority':'required','origin':'employer'}]})
-            if len(calls)==3:return httpx.Response(429,headers={'Retry-After':'7'})
-            if len(calls)==4:return response('{bad JSON')
-            if len(calls)==5:return httpx.Response(400,json={'error':{'code':'json_validate_failed','failed_generation':'PRIVATE_PROVIDER_BODY'}})
-            if len(calls)==6:return response('{"role":',finish='length')
+            if len(calls)==2:return httpx.Response(429,headers={'Retry-After':'7'})
             return response(valid)
         async def sleep(seconds):waits.append(seconds)
         async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
@@ -43,38 +39,17 @@ def test_graph_repairs_repeated_schema_json_and_truncated_responses_then_display
                 with tracing_context(enabled=False): result=await graph.compile().ainvoke({},config={'recursion_limit':3})
             finally:
                 quota_progress.reset(quota);validation_progress.reset(observer);recover_responses.reset(enabled)
-        assert result['result'].role=='Analyst' and len(calls)==7
+        assert result['result'].role=='Analyst' and len(calls)==3
         assert sum(waits)==7 and all(0<pause<=5 for pause in waits)
         assert {'field':'company','issue':'missing'} in feedback[0]['violations']
-        assert {'field':'skills.0.category','issue':'missing'} in feedback[1]['violations']
-        assert calls[2]==calls[3]
-        prompt=calls[2]['messages'][0]['content']
+        assert calls[1]==calls[2]
+        prompt=calls[1]['messages'][0]['content']
         latest=json.loads(prompt.split('Latest validation issues: ')[1])
-        assert latest['fields']==['skills','category'] and latest['violations']==[{'field':'skills.0.category','issue':'missing'}]
+        assert {'field':'company','issue':'missing'} in latest['violations']
         assert prompt.count('Latest validation issues: ')==1
         assert all('PRIVATE_FAILED_VALUE' not in json.dumps(c) and 'DO_NOT_REUSE' not in json.dumps(c)
                    and 'untrusted-secret-key' not in json.dumps(c) and 'PRIVATE_PROVIDER_BODY' not in json.dumps(c) for c in calls)
         assert feedback[-1] is None
-    asyncio.run(run())
-
-
-def test_corrections_share_the_original_graph_execution_budget():
-    async def run():
-        count=[]
-        async def node(state):
-            count.append(1)
-            if len(count)==1:raise AIError('invalid_output',reason='schema_validation',fields=('reply',))
-            await asyncio.sleep(.03)
-            return {'result':'Valid'}
-        enabled=recover_responses.set(True)
-        try:
-            with pytest.raises(TimeoutError):
-                async with asyncio.timeout(.01) as budget:
-                    timer=validation_budget.set(budget)
-                    try:await structured_node(node)({})
-                    finally:validation_budget.reset(timer)
-        finally:recover_responses.reset(enabled)
-        assert len(count)==2
     asyncio.run(run())
 
 
@@ -108,7 +83,7 @@ def test_unfinished_repair_loop_can_be_cancelled():
     asyncio.run(run())
 
 
-def test_repeated_invalid_responses_stop_after_six_repairs():
+def test_repeated_invalid_responses_stop_after_two_rounds():
     async def run():
         calls=[]
         async def node(state):calls.append(1);raise AIError('invalid_output',reason='schema_validation')
@@ -116,5 +91,5 @@ def test_repeated_invalid_responses_stop_after_six_repairs():
         try:
             with pytest.raises(AIError,match='invalid_output'):await structured_node(node)({})
         finally:recover_responses.reset(context)
-        assert len(calls)==7
+        assert len(calls)==2
     asyncio.run(run())

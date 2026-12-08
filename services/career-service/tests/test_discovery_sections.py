@@ -43,11 +43,11 @@ def test_every_discovery_stage_uses_schema_constraints(stage):
     assert set(schema['required'])==set(schema['properties'])
 
 
-def test_bad_scope_does_not_discard_reply_and_has_only_two_targeted_retries():
+def test_bad_scope_does_not_discard_reply_and_has_only_one_targeted_retry():
     first={'action':'ANSWER','scope':42,'question':None,'reply':'Analysts interpret information to help decisions.'}
     result,calls=generate('discovery_turn',{},[first,{'scope':False,'reply':'OVERWRITE'}, {'scope':False}])
     assert result.data.reply==first['reply'] and result.data.scope is None
-    assert result.failed_sections==('scope',) and len(calls)==3
+    assert result.failed_sections==('scope',) and len(calls)==2
     for _,payload in calls[1:]:
         assert set(payload['response_format']['json_schema']['schema']['properties'])=={'scope'}
     assert 'OVERWRITE' not in json.dumps(calls)
@@ -61,12 +61,12 @@ def test_each_understanding_answer_and_memory_list_can_recover_independently():
     result,calls=generate('discovery_turn',{'memory':previous},[first,
         {'memory.preferences':['Flexible hours'],'understanding.career_stage':False},
         {'understanding.career_stage':False,'memory.preferences':['OVERWRITE']}])
-    assert len(calls)==3 and result.failed_sections==('understanding.career_stage',)
+    assert len(calls)==2 and result.failed_sections==('understanding.career_stage',)
     assert result.data.memory.preferences==['Flexible hours'] and result.data.memory.interests==['Finance']
     assert result.data.understanding.field.value=='Finance'
     assert result.data.understanding.career_stage.status=='unanswered'
     assert result.data.action=='ANSWER'
-    assert set(calls[-1][1]['response_format']['json_schema']['schema']['properties'])=={'understanding.career_stage'}
+    assert set(calls[-1][1]['response_format']['json_schema']['schema']['properties'])=={'memory.preferences','understanding.career_stage'}
 
 
 def skill(name='SQL',ref=0):
@@ -82,7 +82,7 @@ def test_valid_recommendations_survive_another_invalid_recommendation(fixed):
     assert result.data.skills[0].name=='SQL' and result.data.responsibility_refs==[0]
     assert result.data.specialisations==['Data work']
     assert len(result.data.skills)==(2 if fixed else 1)
-    assert len(calls)==(2 if fixed else 3)
+    assert len(calls)==2
     assert result.failed_sections==(() if fixed else ('skills.1',))
     assert set(calls[1][1]['response_format']['json_schema']['schema']['properties'])=={'skills.1'}
 
@@ -104,16 +104,16 @@ def test_valid_assessment_survives_rejected_sibling_without_inventing_relevance(
     first={'sources':[{'ref':0,'relevant':True,'score':3,'quote':'Data work.'},
         {'ref':99,'relevant':True,'score':3,'quote':'Data work.'}]}
     result,calls=generate('discovery_assess',{'sources':[{},{}]},[first,{'sources.1':False}])
-    assert len(calls)==3 and result.failed_sections==('sources.1',)
+    assert len(calls)==2 and result.failed_sections==('sources.1',)
     assert result.data.sources[0].relevant is True
     assert result.data.sources[1].ref==1 and result.data.sources[1].relevant is False
     assert result.data.sources[1].quote is None
 
 
-def test_omitted_assessment_gets_two_retries_without_discarding_the_completed_one():
+def test_omitted_assessment_gets_one_retry_without_discarding_the_completed_one():
     first={'sources':[{'ref':1,'relevant':True,'score':3,'quote':'Data work.'}]}
     result,calls=generate('discovery_assess',{'sources':[{},{}]},[first,{'sources.1':False}])
-    assert len(calls)==3 and result.failed_sections==('sources.1',)
+    assert len(calls)==2 and result.failed_sections==('sources.1',)
     assert result.data.sources[0].ref==1 and result.data.sources[0].relevant
     assert result.data.sources[1].ref==0 and not result.data.sources[1].relevant
 
@@ -123,7 +123,7 @@ def test_invalid_question_references_do_not_discard_extracted_listing():
         'requirements':[{'kind':'skill','name':'SQL','quote':'SQL required.'}]}
     first={'listings':[listing],'question':'Which work appeals?','question_refs':[42]}
     result,calls=generate('discovery_extract',{'sources':[{'title':'Analyst','excerpt':'SQL required.'}]},[first,{'question_refs':[42]}])
-    assert len(calls)==3 and result.data.listings[0].job_title=='Analyst'
+    assert len(calls)==2 and result.data.listings[0].job_title=='Analyst'
     assert result.data.question is None and result.data.question_refs==[]
     assert result.failed_sections==('question_refs',)
 
@@ -139,7 +139,7 @@ def test_truncated_repairs_do_not_discard_the_initial_valid_reply():
     truncated=httpx.Response(200,json={'choices':[{'finish_reason':'length','message':{'content':'{"scope":'}}]})
     result,calls=generate('discovery_turn',{},[
         {'action':'ANSWER','scope':42,'question':None,'reply':'We can compare careers.'},truncated])
-    assert len(calls)==3 and result.failed_sections==('scope',)
+    assert len(calls)==2 and result.failed_sections==('scope',)
     assert result.data.reply=='We can compare careers.'
 
 
@@ -153,7 +153,7 @@ def test_discovery_requires_strict_schema_output(mode):
 def test_unresolved_classification_cannot_publish_an_unrelated_answer():
     result,calls=generate('discovery_turn',{},[
         {'action':'invented','scope':None,'question':None,'reply':'Here is a recipe.'},{'action':'invented'}])
-    assert len(calls)==3 and 'recipe' not in result.data.reply
+    assert len(calls)==2 and 'recipe' not in result.data.reply
     assert result.data.action=='ANSWER' and result.failed_sections==('action',)
 
 
@@ -172,38 +172,21 @@ def test_unresolved_scope_preserves_previous_goal_and_skill_exclusions():
 
 def test_partial_plan_keeps_valid_titles_without_inventing_search_queries():
     result,calls=generate('discovery_plan',{},[{'related_roles':['Analyst'],'queries':42},{'queries':False}])
-    assert len(calls)==3 and result.data.related_roles==['Analyst'] and result.data.queries==[]
+    assert len(calls)==2 and result.data.related_roles==['Analyst'] and result.data.queries==[]
 
 
 def test_whole_collection_repair_still_checks_each_source_reference():
     result,calls=generate('discovery_assess',{'sources':[{}]},[
         {'sources':42},{'sources':[{'ref':99,'relevant':True,'score':3,'quote':'Data work.'}]}])
-    assert len(calls)==3 and result.failed_sections==('sources',)
+    assert len(calls)==2 and result.failed_sections==('sources',)
     assert result.data.sources[0].ref==0 and not result.data.sources[0].relevant
 
 
 def test_empty_citation_list_is_retried_when_a_question_requires_sources():
     result,calls=generate('discovery_extract',{'sources':[{}]},[
         {'listings':[],'question':'What work interests you?','question_refs':[]},{'question_refs':[]}])
-    assert len(calls)==3 and result.failed_sections==('question_refs',)
+    assert len(calls)==2 and result.failed_sections==('question_refs',)
     assert result.data.question is None
-
-
-def test_no_correction_starts_after_the_remaining_time_budget_is_too_small():
-    calls=[];clock=[0]
-    def handler(request):
-        calls.append(request)
-        clock[0]=59
-        return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':json.dumps({
-            'action':'ANSWER','scope':42,'question':None,'reply':'We can explore careers.'})}}]})
-    async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            adapter=AIAdapter(settings(timeout_seconds=60),client,clock=lambda:clock[0])
-            return await adapter.generate(AIInput(stage='discovery_turn',context='{}'),
-                Operation('synthetic-owner','1','discovery_turn'),current_revision=lambda:'1')
-    result=asyncio.run(run())
-    assert len(calls)==1 and result.failed_sections==('scope',)
-    assert result.data.reply=='We can explore careers.'
 
 
 def test_stale_input_is_not_hidden_by_a_partial_result():
@@ -221,16 +204,16 @@ def test_stale_input_is_not_hidden_by_a_partial_result():
     assert len(calls)==1
 
 
-def test_operation_deadline_during_repair_keeps_valid_sections():
+def test_connection_timeout_during_repair_keeps_valid_sections():
     calls=[]
     async def handler(request):
         calls.append(request)
-        if len(calls)>1:await asyncio.sleep(2)
+        if len(calls)>1:raise httpx.ConnectTimeout('synthetic',request=request)
         return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':json.dumps({
             'action':'ANSWER','scope':42,'question':None,'reply':'We can compare careers.'})}}]})
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            return await AIAdapter(settings(timeout_seconds=1),client).generate(AIInput(stage='discovery_turn',context='{}'),
+            return await AIAdapter(settings(),client).generate(AIInput(stage='discovery_turn',context='{}'),
                 Operation('synthetic-owner','1','discovery_turn'),current_revision=lambda:'1')
     result=asyncio.run(run())
     assert len(calls)==2 and result.failed_sections==('scope',)

@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from elo_shared.dev_reset import dev_reset_enabled, reset_owner_data
-from elo_shared.model_sdk import async_model_response, effort_parameter, reasoning_effort, resolve_model_api_key
+from elo_shared.model_sdk import async_model_response, effort_parameter, reasoning_effort, resolve_model_api_key, MODEL_TIMEOUT
 from elo_shared.model_telemetry import fingerprint, operation_scope
 from elo_shared.model_errors import ModelResponseError, raise_for_completion_error
 from bson import BSON
@@ -76,8 +76,7 @@ class Upstream:
 MAX_CONTEXT_BYTES=300000
 GENERATION_SCHEMAS=frozenset({'OutlineDraft','WeekDraft'})
 UNCAPPED_SCHEMAS=frozenset({'OutlineDraft'})
-GENERATION_TIMEOUT=httpx.Timeout(None,connect=15)
-UNBOUNDED='unbounded'
+MODEL_ROUNDS=2
 LEASE_SECONDS=120
 
 class Model:
@@ -88,8 +87,7 @@ class Model:
         development_http=parsed.scheme=='http' and os.getenv('APP_ENV')=='development' and os.getenv(prefix+'_LLM_ALLOW_HTTP')=='true'
         if (parsed.scheme!='https' and not development_http) or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
             raise ValueError(prefix+'_LLM_BASE_URL requires HTTPS or explicitly enabled development HTTP, without credentials, query or fragment.')
-        self.timeout=55
-        self.generation_timeout=GENERATION_TIMEOUT
+        self.timeout=MODEL_TIMEOUT
         self.reasoning_effort=reasoning_effort(prefix+'_LLM_REASONING_EFFORT')
         self.generation_effort=reasoning_effort(prefix+'_GENERATION_REASONING_EFFORT',prefix+'_LLM_REASONING_EFFORT')
     @property
@@ -109,14 +107,14 @@ class Model:
         response_format={'type':'json_object'}
         messages[0]['content']+='\nJSON schema: '+json.dumps(original,separators=(',',':'))
         generation=schema.__name__ in GENERATION_SCHEMAS
-        attempt=0;reason='initial';retried=False
-        while attempt<3:
+        reason='initial'
+        for round_number in range(MODEL_ROUNDS):
             try:
                 effort=self.generation_effort if generation else self.reasoning_effort
                 payload={'model':os.getenv(self.prefix+'_LLM_MODEL','openai/gpt-4o-mini'), 'messages':messages,
                          'response_format':response_format, **effort_parameter(effort)}
                 async with async_model_response(self.client,self.base_url,
-                    self.api_key,self.generation_timeout if generation else self.timeout,payload, telemetry={"service": self.prefix.lower(),
+                    self.api_key,self.timeout,payload, telemetry={"service": self.prefix.lower(),
                     "stage": schema.__name__, "prompt_version": fingerprint(instructions),
                     "schema_version": fingerprint(original), "attempt_reason": reason}) as response:
                     if response.status_code == 429:
@@ -144,13 +142,13 @@ class Model:
             except (ValueError, KeyError, TypeError, IndexError):
                 pass
             except httpx.HTTPError as exc:
-                if not retried:
-                    retried=True;reason='transport_retry'
+                if round_number+1<MODEL_ROUNDS:
+                    reason='transport_retry'
                     continue
                 if isinstance(exc,httpx.TimeoutException):
                     raise Problem('The adviser took too long to respond. Retry the saved operation.',503,'model_timeout') from None
                 raise Problem('The adviser connection failed. Retry the saved operation.',503,'model_provider') from None
-            attempt+=1;reason='schema_retry'
+            reason='schema_retry'
         raise Problem('The adviser could not produce a valid response. Retry without re-entering your message.',502,'model_output')
 
 class Store:
@@ -181,6 +179,9 @@ class Store:
     def renew(self, owner, nonce, seconds):
         if self.rows is None: raise Problem('Service storage is not configured.', 503, 'storage')
         self.rows.update_one({'_id':owner,'pending.token':nonce},{'$set':{'pending.lease':time.time()+seconds}})
+    def renew_claim(self, owner, field, token, until):
+        if self.rows is None: raise Problem('Service storage is not configured.', 503, 'storage')
+        self.rows.update_one({'_id':owner,field+'.token':token},{'$set':{field+'.until':until}})
     def checkpoint(self, owner, row, seconds=240):
         row['pending']['lease']=time.time()+seconds
         saved=self.cas(owner,row['version'],row)
@@ -220,6 +221,10 @@ class MemoryStore(Store):
         with self.lock:
             pending=(self.data.get(owner) or {}).get('pending')
             if pending and pending.get('token')==nonce:pending['lease']=time.time()+seconds
+    def renew_claim(self,owner,field,token,until):
+        with self.lock:
+            claim=(self.data.get(owner) or {}).get(field)
+            if claim and claim.get('token')==token:claim['until']=until
     def save_result(self,owner,result):
         key=(owner,result['id'])
         if key in self.results:
@@ -315,7 +320,7 @@ def operation_view(row):
     if source.get('retry_at'):value['retry_after']=max(0,math.ceil(source['retry_at']-time.time()))
     return value or None
 
-def begin(store,owner,body,kind,work_seconds=None,bind_kind=False):
+def begin(store,owner,body,kind,bind_kind=False):
     row=store.load(owner); payload=body.model_dump(mode='json'); key=payload['mutation_id']; fingerprint=digest({'kind':kind,'payload':payload}) if bind_kind else digest(payload)
     receipt=next((r for r in row['receipts'] if r['id']==key),None)
     if receipt:
@@ -335,8 +340,7 @@ def begin(store,owner,body,kind,work_seconds=None,bind_kind=False):
     if retry and failed.get('failed_at_version')!=row['version']: raise Problem('The workspace changed after this failure. Start a new request.')
     if not retry and kind=='message': row['messages'].append({'id':key,'role':'user','content':payload['message'],'created_at':stamp()})
     row['pending']={'id':key,'body':payload,'kind':kind,'hash':fingerprint,'status':'pending','stage':'preparing','lease':0,
-        **({'checkpoint':failed['checkpoint']} if retry and failed.get('checkpoint') else {}),
-        **({'unbounded':True} if work_seconds==UNBOUNDED else {'work_seconds':work_seconds} if work_seconds else {})}
+        **({'checkpoint':failed['checkpoint']} if retry and failed.get('checkpoint') else {})}
     return store.cas(owner,row['version'],row)
 
 async def renewing(store,owner,nonce,work):
@@ -356,9 +360,7 @@ async def run_operation(app,owner,token,worker):
     async with app.state.slots:
         row=await run_in_threadpool(app.state.store.load,owner); pending=row.get('pending')
         if not pending or pending.get('lease',0)>time.time(): return
-        unbounded=pending.get('unbounded',False)
-        worker_seconds=pending.get('work_seconds',210)
-        nonce=str(uuid4()); pending.update(lease=time.time()+(LEASE_SECONDS if unbounded else worker_seconds+30),token=nonce,status='running')
+        nonce=str(uuid4()); pending.update(lease=time.time()+LEASE_SECONDS,token=nonce,status='running')
         try: row=await run_in_threadpool(app.state.store.cas,owner,row['version'],row)
         except Problem: return
         try:
@@ -366,8 +368,7 @@ async def run_operation(app,owner,token,worker):
             if account['id']!=owner: raise Problem('The account changed.',401,'session')
             working=copy.deepcopy(row)
             with operation_scope(pending['id']):
-                work=worker(working,account)
-                updated=await (renewing(app.state.store,owner,nonce,work) if unbounded else asyncio.wait_for(work,timeout=worker_seconds))
+                updated=await renewing(app.state.store,owner,nonce,worker(working,account))
             account=await app.state.upstream.account(token)
             if account['id']!=owner: raise Problem('The account changed.',401,'session')
             current=await run_in_threadpool(app.state.store.load,owner)

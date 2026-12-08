@@ -13,6 +13,8 @@ EXPLORATION_LIFETIME = timedelta(hours=24)
 def research_thread_id(owner,session,run):
     return f'career-v2:{owner}:{session}:{run}'
 
+INPUT_LEASE_SECONDS=75
+
 class WorkspaceStore:
     def __init__(self,goals,reviews):self.goals,self.reviews,self.rows=goals,reviews,goals.state
 
@@ -57,7 +59,7 @@ class WorkspaceStore:
             return False
         incoming=row.get('incoming',{})
         if incoming.get('key')==key and incoming.get('until',now())>now():raise GoalError('This description is already being extracted. Retry shortly.')
-        self.rows.update_one({'_id':owner},{'$set':{'incoming':{'key':key,'hash':digest,'until':now()+timedelta(seconds=75)},'active_discovery':None}})
+        self.rows.update_one({'_id':owner},{'$set':{'incoming':{'key':key,'hash':digest,'until':now()+timedelta(seconds=INPUT_LEASE_SECONDS)},'active_discovery':None}})
         return True
 
     def activate(self,owner,session,review,*,input_key=None,digest=None,keep_run=False,chat_receipt=None,
@@ -184,6 +186,9 @@ class WorkspaceStore:
     def research_version(self,research_id):
         row=self.goals.db.interview_research.find_one({'_id':ObjectId(research_id)},{'version':1})
         return row['version'] if row else None
+
+    def renew_input(self,owner,key):
+        self.rows.update_one({'_id':owner,'incoming.key':key},{'$set':{'incoming.until':now()+timedelta(seconds=INPUT_LEASE_SECONDS)}})
 
     def release_input(self,owner,key):
         self.rows.update_one({'_id':owner,'incoming.key':key},{'$unset':{'incoming':''}})
