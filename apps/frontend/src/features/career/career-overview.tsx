@@ -341,7 +341,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   }catch(cause){setDeleteError(cause instanceof Error?cause.message:'Could not delete your career goal. Try again.');}
   finally{setDeleting(false);}
  }
- return <section className={`page on ws-page goal-overview career-briefing${view==='role'?' is-wide':''}`}>
+ return <section className={`page on ws-page goal-overview career-briefing${view==='skills'?'':' is-wide'}`}>
   <RoadmapReadyBanner token={token} comparison={comparison}/>
   <section className="ws-hero ws-goal" id="target" aria-label="Your target role">
    <div>

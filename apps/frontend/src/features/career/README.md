@@ -120,13 +120,15 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   `research-brief.tsx`) share numbered citations, the Conflicting reports tag and one
   disclaimer ("Pip can get details wrong, so check the sources").
   Both tabs render saved category findings from `/goals/{id}/opportunity-research` directly,
-  including available findings while research runs. Neither requests a separate brief or summary
-  or condenses the findings for display. The backend may shorten overlong round names once as described below. Both headers show the research date and source count.
+  including available findings while research runs. Neither requests a separate brief or condenses
+  the findings for display; About the role summarises only the saved goal's requirements and duties. The backend may shorten overlong round names once as described below. Both headers show the research date and source count.
   Neither tab has a research-start or refresh action. Existing saved findings work without regeneration.
+- Requirements and duties come condensed from `/goals/{id}/role-summary` (up to five bullets each with bold key
+  terms), requested once per goal version. Until it is ready, or if it fails, the saved text shows verbatim.
+  Both lists show three items, then "Show N more requirements" or "Show N more duties".
 - About the role (`role-research.tsx`, styles in `role-story.css`) reads as a story in chapters, each
   with its large forest-green title beside its content and a sticky **Sections** list: **Getting in** (the saved goal's
-  requirements verbatim, as bullets), **Your day-to-day** (duties verbatim, numbered from 1, three shown then
-  "Show N more duties" when there are more than three, then projects), **The people around you** (mentorship, team culture,
+  requirements as bullets), **Your day-to-day** (duties numbered from 1, then projects), **The people around you** (mentorship, team culture,
   management, company culture), **The pace** (intern hours, company hours, benefits), **What it pays**
   (internships show **Intern pay** and **Full-time pay** side by side, saying when one was not found; other roles show only **Pay range**) and **What comes next** (conversion rate, past cohorts, full-time route,
   career path, offer acceptance). Each topic is a labelled row listing its original findings as
@@ -151,17 +153,14 @@ Refine goal and Set a new goal): **Skills needed** (`/career-goal`), **Interview
   the saved findings verbatim, their citations and qualifiers: questions as quote cards, the other
   beats as bullet points; a beat with no findings is labelled rather than filled. Findings without
   a round appear as sections only when no rounds are reported, as one **Interview process**
-  section. A sticky **Sections** list mirrors the numbering. `story-vine.tsx` draws a decorative
-  (aria-hidden) vine that grows with scroll progress through the story, its tip staying near the
-  middle of the viewport, and reaches the end of the pole when the story's end scrolls into view
-  or the page reaches its bottom. It retracts when the reader scrolls up.
-  With reduced motion, leaves appear at full size as the tip passes them. Display titles come from the API
+  section. A sticky **Sections** list mirrors the numbering. A static pole runs behind the numbered circles. Display titles come from the API
   (`round_titles`, 1–3 words); missing topics are not listed.
 - Interview predictions come from `/goals/{id}/interview-prep`. When it reports `missing` and the
   interview research has settled, the tab requests it once with the goal's `expected_version`; a
   `researching` result is re-read after research settles. Failures show nothing extra. Predicted
-  questions appear under **Likely questions** with **Prepare:** and **Why:** lines (JD skill, JD duty
-  or similar interview, with citations for similar interviews' known sources); predicted topics
+  questions appear under **Likely questions** in bold with a **Prepare:** line (similar interviews keep
+  citations for their known sources), three to a row when the story is wide enough and one when it is not or
+  Pip's chat is open; predicted topics
   follow **How to prepare**; headline predictions sit under **What to expect**. Predicted items carry
   no tag; predicted questions use dashed cards, and they replace a round's empty text.
 - Findings where sources disagree carry **Conflicting reports**. A settled section with no data is hidden.

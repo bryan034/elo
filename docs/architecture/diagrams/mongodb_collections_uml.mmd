@@ -100,8 +100,7 @@ class interview_prep_suggestions {
 class role_summaries {
     +String _id [owner:goal_id, one record per goal]
     +Number goal_version
-    +String research_id?
-    +RoleSummary summary [short cited bullets per About the role card; no raw CV/JD text]
+    +RoleSummary summary [short cited bullets for requirements and duties; no raw CV/JD text]
 }
 
 class sub_skill_fills {
@@ -177,7 +176,7 @@ note for career_goals "Exactly one goal per account (record_type goal, unique us
 note for interview_prep_suggestions "Private, owner-scoped AI fills for interview questions/preparation the saved research left empty; replaced per goal version and research revision. Labelled as AI-generated; never shared and never stored in interview_research."
 
 note for sub_skill_fills "Private, owner-scoped state of the background pass that asks the Career model for sub-skills of goal skills that have none: a lease so one pass runs per goal, and the attempt for each skill item and version so an atomic skill is not asked again. Holds no skill names or goal text."
-note for role_summaries "Private, owner-scoped AI digest of the About the role cards plus AI-made cards for topics no source covered, replaced per goal version and research revision. Digest bullets cite card items; generated cards are labelled AI-made. Never shared and never stored in interview_research."
+note for role_summaries "Private, owner-scoped AI digest of the goal's requirements and duties for About the role, replaced per goal version. Digest bullets cite card items. Never shared."
 
 note for research_briefs "Private, owner-scoped version 2 briefs retained for the existing API; the web app renders interview_research findings directly for both research tabs and never requests these briefs. Replaced per goal version, research revision and format. Never shared and never stored in interview_research."
 
