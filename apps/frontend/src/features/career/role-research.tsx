@@ -41,7 +41,7 @@ const chapters:Chapter[]=[
   topic('conversion_outcomes','offer_acceptance','Offer acceptance'),
  ]},
 ];
-const VISIBLE_DUTIES=3;
+const VISIBLE_POINTS=3;
 const figureOf=(value:string)=>{
  const figure=value.match(/\*\*([^*\n]+)\*\*/)?.[1]?.trim();
  return figure&&/\d/.test(figure)?figure:undefined;
@@ -89,12 +89,14 @@ function Finding({finding,numbers,inConflict=false}:{finding:IntelligenceFinding
  </>;
 }
 
-function Duties({duties}:{duties:string[]}){
+function GoalPoints({goal,items}:{goal:keyof GoalBasics;items:string[]}){
  const [open,setOpen]=useState(false);
- const extra=duties.length-VISIBLE_DUTIES;
+ const extra=items.length-VISIBLE_POINTS;
+ const [one,many]=goal==='duties'?['duty','duties']:['requirement','requirements'];
+ const List=goal==='duties'?'ol':'ul';
  return <>
-  <ol className="role-duties" id="role-duties">{(open?duties:duties.slice(0,VISIBLE_DUTIES)).map((duty,index)=><li key={`${index}-${duty}`}>{duty}</li>)}</ol>
-  {extra>0&&<Toggle expanded={open} controls="role-duties" onClick={()=>setOpen(value=>!value)}>{open?'Show fewer duties':`Show ${extra} more ${extra===1?'duty':'duties'}`}</Toggle>}
+  <List className={goal==='duties'?'role-duties':'role-points role-checks'} id={`role-${goal}`}>{(open?items:items.slice(0,VISIBLE_POINTS)).map((item,index)=><li key={`${index}-${item}`}>{goal==='duties'?<span><FindingText value={item}/></span>:<FindingText value={item}/>}</li>)}</List>
+  {extra>0&&<Toggle expanded={open} controls={`role-${goal}`} onClick={()=>setOpen(value=>!value)}>{open?`Show fewer ${many}`:`Show ${extra} more ${extra===1?one:many}`}</Toggle>}
  </>;
 }
 
@@ -147,8 +149,7 @@ export function RoleResearch({categories,sources,goal,employmentType='unknown'}:
     {content.map(chapter=><section key={chapter.id} id={chapter.id} className="role-chapter" aria-labelledby={`${chapter.id}-title`}>
      <h3 id={`${chapter.id}-title`}><Title text={chapter.title}/></h3>
      <div className="role-chapter-body">
-      {chapter.goal==='requirements'&&chapter.basics.length>0&&<ul className="role-points role-checks">{chapter.basics.map((item,index)=><li key={`${index}-${item}`}>{item}</li>)}</ul>}
-      {chapter.goal==='duties'&&chapter.basics.length>0&&<Duties duties={chapter.basics}/>}
+      {chapter.goal&&chapter.basics.length>0&&<GoalPoints goal={chapter.goal} items={chapter.basics}/>}
       {chapter.internColumns&&employmentType==='internship'?<Columns topics={chapter.topics} blocks={chapter.blocks} numbers={numbers}/>:<Blocks blocks={chapter.blocks} numbers={numbers}/>}
      </div>
     </section>)}

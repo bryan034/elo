@@ -19,8 +19,9 @@
 .story-round-tags .is-timing{color:var(--ink)}
 .story-round-tags .story-flag-label{padding:0;background:none;color:var(--slate)}
 
-.story-layout{display:grid;grid-template-columns:minmax(0,720px) 210px;justify-content:space-between;gap:56px;margin-top:24px}
-.story-path{position:relative;display:flex;flex-direction:column}
+.story-layout{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:56px;margin-top:24px}
+.story-path{position:relative;display:flex;flex-direction:column;container-type:inline-size}
+.story-path::before{content:'';position:absolute;left:17px;top:0;bottom:0;width:6px;border-radius:3px;background:linear-gradient(90deg,var(--haze-strong),var(--haze-soft) 36%,var(--haze-strong) 75%,color-mix(in srgb,var(--haze-strong) 64%,var(--slate)))}
 .story-section{position:relative;padding:0 0 52px 68px;scroll-margin-top:100px}
 .story-section:last-child{padding-bottom:0}
 .story-node{position:absolute;left:0;top:0;z-index:1;width:40px;height:40px;font-size:13px;transition:box-shadow .2s}
@@ -47,7 +48,9 @@
 .story-point .brief-card-label,.story-ask .brief-card-label{display:block;margin-top:4px;font-size:12px;color:var(--slate)}
 .story-empty{margin:0;font-size:14.5px;color:var(--slate)}
 .story-predict-title{margin:4px 0 0;font-size:13px;font-weight:600;color:var(--slate)}
-.story-ask.is-predicted{background:none;border:1px dashed var(--haze-strong)}
+.story-ask.is-predicted{padding:14px 16px;background:none;border:1px dashed var(--haze-strong)}
+.story-ask.is-predicted::before{content:none}
+.story-ask.is-predicted>p:first-child{font-weight:600}
 .story-point.is-predicted::before{background:none;border:1px dashed var(--haze-strong)}
 .story-point .story-predict-line,.story-ask .story-predict-line{margin-top:4px;font-size:13.5px;line-height:1.5;color:var(--slate)}
 .story-predict-line>span:first-child{font-weight:600;color:var(--ink)}
@@ -61,6 +64,13 @@
 .story-toc a:hover{color:var(--ink)}
 .story-toc a.is-active{border-left-color:var(--ink);color:var(--ink);font-weight:500}
 .story-toc a.is-active span{color:var(--forest)}
+
+@container (min-width:860px){
+ .brief .story-beat .story-asks:has(>.is-predicted){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.app>main:has(.side-chat-dock.helper-open) .story-layout{grid-template-columns:minmax(0,1fr)}
+.app>main:has(.side-chat-dock.helper-open) .story-toc{display:none}
+.app>main:has(.side-chat-dock.helper-open) .brief .story-beat .story-asks{grid-template-columns:minmax(0,1fr)}
 
 @media (prefers-reduced-motion:reduce){.story-node{transition:none}}
 @media (max-width:960px){

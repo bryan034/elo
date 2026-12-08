@@ -1,22 +1,27 @@
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {OpportunityIntelligence} from './opportunity-intelligence';
-import {careerApi,type InterviewPrepView,type InterviewSuggestion,type OpportunityView} from '@/lib/api/career';
+import {careerApi,type InterviewPrepView,type InterviewSuggestion,type OpportunityView,type RoleSummaryView} from '@/lib/api/career';
 import {roleGoal,roleResearch,roleResearchSources} from '../../../tests/fixtures/role-research';
 import {interviewResearch,interviewResearchSources,interviewStory} from '../../../tests/fixtures/interview-research';
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-token'})}));
 vi.mock('@/lib/api/career',()=>({careerApi:vi.fn()}));
-vi.mock('./story-vine',()=>({StoryVine:()=><svg aria-hidden="true" data-testid="story-vine"/>}));
 
 const base={status:'completed' as const,findings:[],missing_fields:[],warnings:[],error_code:null,researched_at:'2026-11-21T08:00:00Z',expires_at:null,searches:1,model_calls:1,latency_ms:100,estimated_cost_usd:null};
 let research:OpportunityView;
 let prep:InterviewPrepView;
+let roleSummary:RoleSummaryView|null;
 let progress:{result_version:string;finished:boolean};
 const scrolled=vi.fn();
 function mockApi(overrides:{fail?:boolean;prepFail?:boolean;onPost?:()=>InterviewPrepView}={}){
  vi.mocked(careerApi).mockImplementation(async(path:string,_token,init)=>{
   if(path.endsWith('/progress'))return progress as never;
-  if(path.includes('/v2/')||path.endsWith('/role-summary'))throw new Error('No summary should be requested.');
+  if(path.includes('/v2/'))throw new Error('No brief should be requested.');
+  if(path.endsWith('/role-summary')){
+   if(!roleSummary)throw new Error('unavailable');
+   if(init?.method==='POST')return roleSummary as never;
+   return {status:'missing',summary:null} as never;
+  }
   if(path.endsWith('/interview-prep')){
    if(overrides.prepFail)throw new Error('unavailable');
    if(init?.method==='POST'&&overrides.onPost)return overrides.onPost() as never;
@@ -31,6 +36,7 @@ const suggestions=(items:InterviewSuggestion[])=>({goal_id:'goal',goal_version:7
 const prepCalls=()=>vi.mocked(careerApi).mock.calls.filter(call=>call[0].endsWith('/interview-prep'));
 afterEach(()=>{vi.unstubAllGlobals();});
 beforeEach(()=>{
+ roleSummary=null;
  prep={status:'ready',suggestions:null};
  progress={result_version:'v1',finished:true};
  vi.resetAllMocks();
@@ -71,7 +77,22 @@ it('lists the chapters in a Sections menu without numbers',async()=>{
  expect(nav.getByRole('link',{name:'Getting in'})).toHaveAttribute('href','#role-getting-in');
 });
 
-it('keeps the saved eligibility and duties verbatim, numbering duties from 1',async()=>{
+it('shows condensed requirements and duties with bold terms, three at first',async()=>{
+ const card=(card_id:'eligibility'|'work',texts:string[])=>({card_id,bullets:texts.map(text=>({text,refs:['ref']}))});
+ roleSummary={status:'ready',summary:{goal_version:7,cards:[card('eligibility',['A **degree**','Six months','Eligible to work','Evening shifts','Own laptop']),card('work',['Builds **dashboards**'])]}};
+ render(<OpportunityIntelligence section="role" goalId="goal" goal={roleGoal} goalVersion={7}/>);
+ expect((await screen.findByText('degree')).tagName).toBe('STRONG');
+ const entry=within(panel('Getting in'));
+ expect(entry.getAllByRole('listitem').map(item=>item.textContent)).toEqual(['A degree','Six months','Eligible to work']);
+ fireEvent.click(entry.getByRole('button',{name:'Show 2 more requirements'}));
+ expect(entry.getAllByRole('listitem')).toHaveLength(5);
+ expect(within(panel('Your day-to-day')).getByText('dashboards').tagName).toBe('STRONG');
+ const posts=vi.mocked(careerApi).mock.calls.filter(call=>call[0].endsWith('/role-summary')&&call[2]?.method==='POST');
+ expect(posts).toHaveLength(1);
+ expect(JSON.parse(String(posts[0][2]!.body))).toEqual({expected_version:7});
+});
+
+it('keeps the saved eligibility and duties verbatim without a summary, numbering duties from 1',async()=>{
  renderRole();
  const entry=within(await screen.findByRole('region',{name:'Getting in'}));
  expect(entry.getAllByRole('listitem').map(item=>item.textContent)).toEqual(roleGoal.requirements);
@@ -315,7 +336,6 @@ it('numbers rounds, How it felt and Sources in chronological order on the pole a
  const titles=['HR call','Technical interview','Final interview','How it felt','Sources'];
  expect([...document.querySelectorAll('.story-section')].map(item=>item.querySelector('.story-node')!.textContent+item.querySelector('h3')!.textContent)).toEqual(titles.map((title,index)=>`${index+1}${title}`));
  expect(within(screen.getByRole('navigation',{name:'Sections'})).getAllByRole('link').map(link=>link.textContent)).toEqual(titles.map((title,index)=>`${index+1}${title}`));
- expect(screen.getByTestId('story-vine')).toHaveAttribute('aria-hidden','true');
 });
 
 it('gives every round the same three beats and labels the ones the sources do not cover',async()=>{
@@ -480,7 +500,7 @@ it('falls back to predicted duration and wait as plain timings, never after the 
  expect(screen.getByRole('note')).not.toHaveTextContent('AI suggestions');
 });
 
-it('shows predicted questions with prep and reasons, predicted topics and headline predictions without estimate tags',async()=>{
+it('shows predicted questions with prep but no reasons, predicted topics and headline predictions without estimate tags',async()=>{
  prep={status:'ready',suggestions:suggestions([
   suggestion({round_number:1,field:'interview_questions',value:'Why do you want **this role**?',prep:'Link your motivation to the team\'s work.',basis:'jd_duty',ref_label:'Support monthly reporting'}),
   suggestion({round_number:3,field:'interview_questions',value:'Walk us through a past project.',basis:'similar_interview',ref_label:'Analyst intern at a bank',source_ids:['interview-source-5','unknown-source']}),
@@ -495,14 +515,14 @@ it('shows predicted questions with prep and reasons, predicted topics and headli
  expect(question).toHaveClass('is-predicted');
  expect(question).toHaveTextContent('Why do you want this role?Prepare');
  expect(question).toHaveTextContent("Prepare: Link your motivation to the team's work.");
- expect(question).toHaveTextContent('Why: JD duty · Support monthly reporting');
+ expect(question).not.toHaveTextContent('JD duty');
  const final=section('3. Final interview');
  const similar=beat(final,'What they ask').getByText('Walk us through a past project.').closest('li')!;
- expect(similar).toHaveTextContent('Why: Similar interview · Analyst intern at a bank');
+ expect(similar).not.toHaveTextContent('Similar interview');
  expect(within(similar).getAllByRole('link').map(link=>link.getAttribute('aria-label'))).toEqual(['Source 4: Interview report 5']);
  const prepare=beat(final,'How to prepare');
  expect(prepare.queryByText('Nothing specific reported for this round.')).toBeNull();
- expect(prepare.getByText('stakeholder').closest('li')).toHaveTextContent('Review stakeholder stories.Why: JD skill · Communication');
+ expect(prepare.getByText('stakeholder').closest('li')).toHaveTextContent(/^Review stakeholder stories\.$/);
  expect(beat(section('2. Technical interview'),'What they ask').queryByText('Likely questions')).toBeNull();
  const expectLine=screen.getByRole('heading',{name:'What to expect'}).parentElement!;
  expect(within(expectLine).getByText('moderate').closest('li')).toHaveTextContent(/^Likely moderate difficulty$/);
