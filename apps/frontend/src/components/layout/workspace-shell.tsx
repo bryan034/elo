@@ -13,7 +13,7 @@ const nav = [
  { href: '/career-goal', label: 'Career Goal', icon: 'brief' },
  { href: '/cv', label: 'Skills Profile', icon: 'doc' },
  { href: '/roadmap', label: 'Roadmap', icon: 'road' },
- { href: '/jobs', label: featureFlags.jobSearch ? 'Search Jobs' : 'Jobs', icon: 'search' },
+ ...(featureFlags.jobs ? [{ href: '/jobs', label: 'Search Jobs', icon: 'search' }] : []),
 ];
 const more = [
  { href: '/chats-socials', label: 'Chats & Socials', icon: 'chat' },

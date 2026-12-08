@@ -72,8 +72,9 @@ export function PipHelperChat({ id, onClose, footer }: { id: string; onClose: (r
   try {
    const answer = await routePipMessage(message, token, abort.signal);
    if (abort.signal.aborted) return;
-   push({ from: 'pip', text: answer.reply });
-   if (answer.destination) go(answer.destination, message);
+   const unavailable = !featureFlags.jobs && answer.destination?.target === 'jobs';
+   push({ from: 'pip', text: unavailable ? 'Jobs aren’t available yet.' : answer.reply });
+   if (answer.destination && !unavailable) go(answer.destination, message);
    else setShowReplies(true);
   } catch (cause) {
    if (abort.signal.aborted) return;
@@ -96,7 +97,7 @@ export function PipHelperChat({ id, onClose, footer }: { id: string; onClose: (r
     {busy && <SideChatThinking />}
     {(showReplies || failedMessage) && <div className="adviser-starters side-chat-replies">
      {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage, true)}>Try again</button>}
-     {quickReplies.filter(option => featureFlags.jobSearch || option.destination.target !== 'jobs').map(option => <button key={option.label} type="button" disabled={busy} onClick={() => choose(option)}>{option.label}</button>)}
+     {quickReplies.filter(option => featureFlags.jobs || option.destination.target !== 'jobs').map(option => <button key={option.label} type="button" disabled={busy} onClick={() => choose(option)}>{option.label}</button>)}
     </div>}
    </div>
    <SideChatComposer id={composerId} label="Tell Pip what you need" value={draft} onChange={setDraft} onSend={() => void ask(draft.trim())}

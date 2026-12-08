@@ -6,7 +6,6 @@ import {useProfile} from '@/features/profile/profile-provider';
 import {JobsError,externalSearches,listApplications,readJobFilters,removeApplication,saveApplication,saveJobLink,searchJobs,updateApplication,updateApplicationDetails,
  type Application,type ApplicationStatus,type ExternalSearch,type FilterOption,type FilterOptions,type JobFilters,type JobLink,type JobType,type Posting} from '@/lib/api/jobs';
 import {loadGoal,useSection} from '@/lib/api/workspace-summary';
-import {featureFlags} from '@/lib/feature-flags';
 import {APPLICATION_RECORDED,noteApplyVisit} from './application-check';
 import {upgradeInstead} from '@/features/career/goal-limit';
 import {allowanceUsed} from '@/lib/api/premium';
@@ -54,21 +53,20 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
  const [loading,setLoading]=useState(false);const [more,setMore]=useState(false);const [error,setError]=useState('');
  const [applications,setApplications]=useState<Application[]>([]);const [trackerError,setTrackerError]=useState('');
  const [retry,setRetry]=useState(0);
- const searchEnabled=featureFlags.jobSearch;
- const keywords=searchEnabled?applied?.keywords??'':'';
- const filters=useMemo(()=>searchEnabled&&applied?{...toFilters(applied.keywords,applied.choices),sort:applied.sort}:null,[searchEnabled,applied]);
+ const keywords=applied?.keywords??'';
+ const filters=useMemo(()=>applied?{...toFilters(applied.keywords,applied.choices),sort:applied.sort}:null,[applied]);
  const latest=useRef(0);
- const goal=useSection(loadGoal,searchEnabled?token:undefined);
+ const goal=useSection(loadGoal,token);
  const premium=useProfile().account?.account_type==='premium';
  const goalLimited=!premium&&goal.state.status==='ready'&&allowanceUsed(goal.state.data.goal_allowance);
  const [sites,setSites]=useState<ExternalSearch[]>([]);
 
  useEffect(()=>{
   const controller=new AbortController();
-  if(searchEnabled)readJobFilters(token,controller.signal).then(setOptions).catch(()=>{});
+  readJobFilters(token,controller.signal).then(setOptions).catch(()=>{});
   listApplications(token,controller.signal).then(setApplications).catch(problem=>{if(!controller.signal.aborted)setTrackerError(explanation(problem));});
   return ()=>controller.abort();
- },[token,retry,searchEnabled]);
+ },[token,retry]);
 
  useEffect(()=>{
   const request=++latest.current;
@@ -141,7 +139,7 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
  const filtered=Boolean(draft)||JSON.stringify(choices)!==JSON.stringify(NO_CHOICES);
 
  return <section className="page on job-search-page">
-  {searchEnabled&&<div className="job-hero">
+  <div className="job-hero">
    <h1>Search Jobs</h1>
    <form className="job-search-form" onSubmit={submit}>
     <label htmlFor="job-keywords" className="job-field"><Icon name="search"/><span className="cv-visually-hidden">Role or skills</span><input id="job-keywords" name="keywords" value={draft} maxLength={120} placeholder="Job title or keywords" aria-label="Job title or keywords" onChange={event=>setDraft(event.target.value)}/></label>
@@ -151,9 +149,9 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
    {goalTerms.length>0&&<div className="job-try" role="group" aria-label="Searches from your goal"><span>Try</span>{goalTerms.map(term=><button type="button" key={term} onClick={()=>tryTerm(term)}>{term}</button>)}</div>}
    {sites.length>0&&<div className="job-open-on" aria-label="Search other job sites" role="group"><span>Open on</span>{sites.filter(site=>httpsOnly(site.url)).map(site=><a key={site.name} href={site.url} target="_blank" rel="noopener noreferrer">{site.name}<span aria-hidden="true"> ↗</span><span className="cv-visually-hidden">Opens in a new tab</span></a>)}</div>}
    <p className="job-hero-note" id="job-location-note"><Icon name="lock"/>Only your search terms leave elo. Your CV stays here.</p>
-  </div>}
+  </div>
   {trackerError&&<p className="small" role="alert">{trackerError}</p>}
-  {searchEnabled&&applied&&<div className="job-panel job-find-layout">
+  {applied&&<div className="job-panel job-find-layout">
    <div className="job-search-panel" aria-label="Filters" role="group">
     <h2>Filters</h2>
     <div className="job-filters">
@@ -197,7 +195,7 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
    </div>
   </div>}
   <Tracker items={applications} onStatus={changeStatus} onRemove={remove} onSaveLink={link=>saveJobLink(token,link)} onSaved={remember} onDetails={async(item,fields)=>{try{remember(await updateApplicationDetails(token,item,fields));}catch(problem){await recover(problem);throw problem;}}}/>
-  {searchEnabled&&<aside className="job-handoff"><p><strong>Found a role you like?</strong> Use its job description to set your Career Goal.</p><Link className="btn pri" href="/career-goal/job-description?new=1" onClick={upgradeInstead(goalLimited)}>Set as Career Goal<span aria-hidden="true"> ›</span></Link></aside>}
+  <aside className="job-handoff"><p><strong>Found a role you like?</strong> Use its job description to set your Career Goal.</p><Link className="btn pri" href="/career-goal/job-description?new=1" onClick={upgradeInstead(goalLimited)}>Set as Career Goal<span aria-hidden="true"> ›</span></Link></aside>
  </section>;
 }
 
@@ -268,7 +266,7 @@ function Tracker({items,onStatus,onRemove,onSaveLink,onSaved,onDetails}:{onDetai
  }
  const columns=COLUMNS.filter(column=>column.name!=='Closed'||items.some(item=>column.statuses.includes(item.status)));
  return <section className="job-board" id="saved-jobs" aria-labelledby="job-board-title">
-  <header>{featureFlags.jobSearch?<h2 id="job-board-title">Saved jobs</h2>:<h1 id="job-board-title">Saved jobs</h1>}<span>{items.length} tracked</span><button ref={opener} type="button" className="btn pri" aria-expanded={adding} onClick={()=>{setMessage('');setAdding(value=>!value);}}>+ Save a job</button></header>
+  <header><h2 id="job-board-title">Saved jobs</h2><span>{items.length} tracked</span><button ref={opener} type="button" className="btn pri" aria-expanded={adding} onClick={()=>{setMessage('');setAdding(value=>!value);}}>+ Save a job</button></header>
   {message&&<p className="small job-link-message" role="status">{message}</p>}
   {adding&&<SaveLinkForm onSubmit={saveLink} onCancel={close}/>}
   <div className="job-board-columns" style={{gridTemplateColumns:`repeat(${columns.length},minmax(210px,1fr))`}}>{columns.map((column,index)=>{

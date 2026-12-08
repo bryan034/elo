@@ -13,7 +13,7 @@ beforeEach(() => { path.current = '/cv'; session.checking = false; });
 it('orders the sidebar by the journey and puts supporting pages below a divider', () => {
  render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
  const main = within(screen.getByRole('navigation', { name: 'Main navigation' })).getAllByRole('link').map(link => link.textContent);
- expect(main).toEqual(['Home', 'Career Goal', 'Skills Profile', 'Roadmap', 'Jobs']);
+ expect(main).toEqual(['Home', 'Career Goal', 'Skills Profile', 'Roadmap']);
  const more = within(screen.getByRole('navigation', { name: 'More' })).getAllByRole('link').map(link => link.textContent);
  expect(more).toEqual(['Chats & Socials', 'Calendar']);
  expect(screen.getByRole('separator')).toBeInTheDocument();
@@ -35,11 +35,11 @@ it('hides navigation while the session is being rechecked', () => {
  expect(screen.queryByRole('link', { name: 'Career Goal' })).not.toBeInTheDocument();
 });
 
-it('gives phones a tab bar with the five journey pages in sidebar order', () => {
+it('gives phones a tab bar with the journey pages in sidebar order', () => {
  path.current = '/career-goal/interview';
  render(<WorkspaceShell><p>Page</p></WorkspaceShell>);
  const tabs = within(screen.getByRole('navigation', { name: 'Main sections' })).getAllByRole('link');
- expect(tabs.map(link => link.textContent)).toEqual(['Home', 'Goal', 'Skills', 'Roadmap', 'Jobs']);
+ expect(tabs.map(link => link.textContent)).toEqual(['Home', 'Goal', 'Skills', 'Roadmap']);
  expect(tabs[1]).toHaveAttribute('aria-current', 'page');
 });
 

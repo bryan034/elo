@@ -1,5 +1,5 @@
 export const featureFlags = {
-  jobSearch: false,
+  jobs: false,
   settings: false,
   roadmapSettings: false,
 } as const;

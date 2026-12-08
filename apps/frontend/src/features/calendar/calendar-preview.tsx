@@ -8,6 +8,7 @@ import { addDays, addMonths, clockRange, fullDate, monthKey, monthTitle, monthWe
 import { planSessions } from '@/features/roadmap/roadmap-day';
 import type { BlackoutRule, Session } from '@/features/roadmap/types';
 import { loadGoal, loadRoadmap, loadApplications, useSection } from '@/lib/api/workspace-summary';
+import { featureFlags } from '@/lib/feature-flags';
 import '@/styles/calendar.css';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 
@@ -74,7 +75,7 @@ function MiniMonth({ focus, today, onPick }: { focus: string; today: string; onP
 
 export function CalendarPreview() {
  const { token } = useProfile();
- const applications=useSection(loadApplications,token);
+ const applications=useSection(loadApplications,featureFlags.jobs?token:undefined);
  const [view, setView] = useState<View>('Week');
  const [today, setToday] = useState<string | null>(null);
  const [focus, setFocus] = useState<string | null>(null);
@@ -103,7 +104,7 @@ export function CalendarPreview() {
  const failure = [roadmap, goal].find(section => section.state.status === 'error');
  return <section className="page on calendar-page">
   <div className="cal-title">
-   <div className="cal-title-name"><h1>Calendar</h1><p>Study sessions from your roadmap, saved-job deadlines and interviews.</p></div>
+   <div className="cal-title-name"><h1>Calendar</h1><p>Study sessions from your roadmap, {featureFlags.jobs ? 'saved-job deadlines' : 'deadlines'} and interviews.</p></div>
    <div className="cal-controls">
     <div className="cal-views" role="group" aria-label="Calendar view">{views.map(name => <button key={name} type="button" className={view === name ? 'on' : ''} aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}</div>
 
