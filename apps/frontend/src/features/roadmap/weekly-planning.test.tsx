@@ -106,14 +106,11 @@ it('retries a failed weekly generation using the exact saved mutation',async()=>
  const retry={expected_version:0,mutation_id:'saved-week-request',week_start:'2030-01-14',feedback:{workload:'too_much',note:'More time'}};
  serve(workspace({operation:{id:'saved-week-request',status:'failed',stage:'writing',error:{code:'model_provider',detail:'Provider unavailable.'}},planner:planner({outline_active:outline(),retry_week:retry})}));render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Try again'}));await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toEqual(retry));
 });
-it('labels a partial roadmap and lists omissions before acceptance', async()=>{
+it('accepts a repaired roadmap without a partial notice', async()=>{
  const partial={...outline(),partial_review:{omitted_items:[{kind:'gap',id:'bad',title:'Preferred infrastructure',reason:'Unknown assessment reference.'}],uncovered_requirements:['job:missing'],unresolved:[{code:'brief_task_uncovered',message:'Plan job:python tasks t2 are in no week item.'}]}};
  serve(workspace({planner:planner({outline_candidate:partial,week_candidate:week()})}));render(<RoadmapPlanner/>);
- expect(await screen.findByRole('status',{name:'Partial roadmap'})).toHaveTextContent('Two generation attempts');
- fireEvent.click(screen.getByText('What was omitted (1)'));expect(screen.getByText('Preferred infrastructure')).toBeVisible();
- expect(screen.getByText(/1 evaluation priority is not covered/)).toBeVisible();
- fireEvent.click(screen.getByText('Checks still open (1)'));expect(screen.getByText('Plan job:python tasks t2 are in no week item.')).toBeVisible();
- expect(screen.getByRole('button',{name:'Accept roadmap and first week'})).toBeEnabled();
+ expect(await screen.findByRole('button',{name:'Accept roadmap and first week'})).toBeEnabled();
+ expect(screen.queryByText('Partial roadmap')).not.toBeInTheDocument();
 });
 function thirdWeek(): Workspace {const p=roadmap();const o=outline();return workspace({planner:planner({active:p,active_review:review(p),outline_active:{...o,weeks:[...o.weeks!,{week_start:'2030-01-21',start_date:'2030-01-21',end_date:'2030-01-27',objective:'Ship the service',expected_outcome:'It runs',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]},week_planning:{action:'plan_next',week_start:'2030-01-21',available:true,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});}
 it('locks the plan button for a later week and opens Premium instead of generating it',async()=>{

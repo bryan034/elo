@@ -6,7 +6,7 @@ import { Backlog } from './backlog';
 import { Overview, markOverviewShown, overviewShown } from './overview';
 import { WeekOverview, markWeekOverviewShown, weekOverviewShown } from './week-overview';
 import { MilestonesView, ProgressView } from './progress-views';
-import { LockedWeek, PartialOutlineNotice, detailLocked } from './weekly-planning';
+import { LockedWeek, detailLocked } from './weekly-planning';
 import { fullDate, weekStart } from './roadmap-calendar';
 import { currentMilestone, daysBetween, planSessions } from './roadmap-day';
 import type { SkillOption } from './task-form';
@@ -85,7 +85,6 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
    </button>
   </header>
   {notices}
-  <PartialOutlineNotice outline={planner.outline_active}/>
   {weeklyPlanning}
   <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
