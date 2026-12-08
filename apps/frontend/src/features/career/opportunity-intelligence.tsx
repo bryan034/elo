@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
 import {useProfile} from '@/features/profile/profile-provider';
-import {careerApi,type OpportunityView,type OpportunityAvailabilityIssue,type IntelligenceCategory,type InterviewPrepView,type InterviewSuggestions} from '@/lib/api/career';
+import {careerApi,type OpportunityView,type OpportunityAvailabilityIssue,type IntelligenceCategory,type InterviewPrepView,type InterviewSuggestions,type RoleSummaryView} from '@/lib/api/career';
 import {formatDayMonthYear} from '@/lib/format';
 import {InterviewResearch,interviewSources} from './interview-research';
 import {RoleResearch,roleCategories,roleSources,type GoalBasics} from './role-research';
@@ -40,6 +40,33 @@ function useInterviewPrep(token:string|null|undefined,goalId:string,enabled:bool
  return enabled?suggestions:null;
 }
 
+function useRoleSummary(token:string|null|undefined,goalId:string,enabled:boolean,goalVersion:number|undefined){
+ const [summary,setSummary]=useState<RoleSummaryView['summary']>(null);
+ const requested=useRef<string|null>(null);
+ useEffect(()=>{
+  if(!token||!enabled||goalVersion==null)return;
+  const abort=new AbortController();
+  const path=`/goals/${goalId}/role-summary`,attempt=`${goalId}:${goalVersion}`;
+  async function read(init:RequestInit={}){try{
+   const view=await careerApi<RoleSummaryView>(path,token!,{...init,signal:abort.signal});
+   if(abort.signal.aborted)return;
+   if(view.status==='ready'){setSummary(view.summary);return;}
+   if(requested.current!==attempt){
+    requested.current=attempt;
+    return read({method:'POST',body:JSON.stringify({expected_version:goalVersion})});
+   }
+  }catch{}}
+  void read();
+  return()=>abort.abort();
+ },[token,goalId,enabled,goalVersion]);
+ return summary?.goal_version===goalVersion?summary:null;
+}
+
+function condensed(goal:GoalBasics,summary:RoleSummaryView['summary']):GoalBasics{
+ const bullets=(card:'eligibility'|'work',saved:string[])=>summary?.cards.find(item=>item.card_id===card)?.bullets.map(bullet=>bullet.text)||saved;
+ return {requirements:bullets('eligibility',goal.requirements),duties:bullets('work',goal.duties)};
+}
+
 export function OpportunityIntelligence({goalId,section='interview',goal,goalVersion}:{goalId:string;section?:Section;goal?:GoalBasics;goalVersion?:number}){
  const {token}=useProfile();const [data,setData]=useState<OpportunityView>(),[error,setError]=useState(''),[attempt,setAttempt]=useState(0);
  const path=`/goals/${goalId}/opportunity-research`;
@@ -61,6 +88,7 @@ export function OpportunityIntelligence({goalId,section='interview',goal,goalVer
  const pending=states.some(v=>['pending','running'].includes(v.status));
  const interview=data?.categories.interview_intelligence;
  const suggestions=useInterviewPrep(token,goalId,section==='interview'&&!!interview,!!interview&&!['pending','running'].includes(interview.status),goalVersion);
+ const summary=useRoleSummary(token,goalId,section==='role'&&!!(goal?.requirements.length||goal?.duties.length),goalVersion);
  const sources=section==='interview'?interviewSources(interview,data?.sources||[],data?.interview_story):roleSources(data?.categories||{},data?.sources||[],data?.employment_type);
  const notices:string[]=[];
  if(states.some(v=>v.status==='not_applicable'))notices.push('No company is specified, so employer-specific research was skipped.');
@@ -86,6 +114,6 @@ export function OpportunityIntelligence({goalId,section='interview',goal,goalVer
   {pending&&<p role="status" className="notice">{states.some(v=>['rate_limited','source_rate_limited'].includes(v.error_code||''))?`Waiting for the AI allowance${data?.retry_after?`; resuming in about ${data.retry_after} seconds`:''}.`:'Researching…'} Available findings stay visible.</p>}
   {notices.map(notice=><p key={notice} className="notice">{notice}</p>)}
   {section==='interview'&&interview&&<InterviewResearch result={interview} sources={sources} story={data?.interview_story} suggestions={suggestions}/>}
-  {section==='role'&&<RoleResearch categories={data?.categories||{}} sources={sources} goal={goal} employmentType={data?.employment_type}/>}
+  {section==='role'&&<RoleResearch categories={data?.categories||{}} sources={sources} goal={goal&&condensed(goal,summary)} employmentType={data?.employment_type}/>}
  </section>;
 }

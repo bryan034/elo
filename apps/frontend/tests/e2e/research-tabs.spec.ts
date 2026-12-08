@@ -26,7 +26,8 @@ async function mockCareer(page:Page,requests:{researchWrites?:number;summaryCall
    if(route.request().method()==='POST')requests.prepWrites=(requests.prepWrites||0)+1;
    return route.fulfill({json:interviewPrep});
   }
-  if(path.includes('/v2/')||path.endsWith('/role-summary')){requests.summaryCalls=(requests.summaryCalls||0)+1;return route.fulfill({status:503,json:{detail:'No research summary should be requested.'}});}
+  if(path.endsWith('/role-summary'))return route.fulfill({status:503,json:{detail:'Summary unavailable.'}});
+  if(path.includes('/v2/')){requests.summaryCalls=(requests.summaryCalls||0)+1;return route.fulfill({status:503,json:{detail:'No research summary should be requested.'}});}
   if(path.endsWith('/context/assessment'))return route.fulfill({json:careerFixture(route.request().url(),{status:'evaluated',cv_uploaded:true,skills_evaluated:true})});
   if(path.endsWith('/opportunity-research/progress'))return route.fulfill({json:{status:'completed',finished:true,result_version:'v1',categories:{}}});
   if(path.endsWith('/opportunity-research')){
@@ -72,7 +73,7 @@ async function capture(page:Page,name:string){
  await page.setViewportSize({width:1280,height:900});
 }
 
-test('About the role displays saved findings, goal details and citations without a summary on desktop and phone',async({page})=>{
+test('About the role displays saved findings, goal details and citations with the saved goal text when no summary is available, on desktop and phone',async({page})=>{
  const requests:{researchWrites?:number;summaryCalls?:number;prepWrites?:number}={};
  await mockCareer(page,requests);
  await page.setViewportSize({width:1280,height:900});
@@ -109,7 +110,7 @@ test('About the role displays saved findings, goal details and citations without
  expect(requests.prepWrites||0).toBe(0);
 });
 
-test('Interview preparation tells the rounds as a numbered story with a growing vine on desktop and phone',async({page})=>{
+test('Interview preparation tells the rounds as a numbered story along a pole on desktop and phone',async({page})=>{
  const requests:{researchWrites?:number;summaryCalls?:number;prepWrites?:number}={};
  await mockCareer(page,requests);
  await page.setViewportSize({width:1280,height:900});
@@ -121,7 +122,7 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  const predicted=technical.locator('.story-ask.is-predicted');
  await expect(predicted).toContainText('How would you evaluate a GenAI delivery pilot?');
  await expect(predicted).toContainText('Outline one pilot with its success metrics');
- await expect(predicted).toContainText('Coordinate GenAI projects');
+ await expect(predicted).not.toContainText('Coordinate GenAI projects');
  await expect(page.getByText('Estimated',{exact:true})).toHaveCount(0);
  await expect(page.getByRole('region',{name:'1. HR call'})).toContainText(interviewResearch.findings[8].value);
  await expect(page.getByRole('region',{name:'3. Final interview'})).toContainText('Nothing specific reported for this round.');
@@ -143,43 +144,24 @@ test('Interview preparation tells the rounds as a numbered story with a growing 
  expect(nodes).toHaveLength(5);
  expect(new Set(nodes).size).toBe(1);
 
- const vine=page.locator('.story-vine');
- await expect(vine).toHaveAttribute('aria-hidden','true');
- const tip=async()=>vine.locator('[data-vine-tip]').evaluateAll(items=>items.map(item=>item.getAttribute('transform')));
- const before=await tip();
  await rounds.nth(2).click();
  await expect(page.getByRole('navigation',{name:'Sections'}).getByRole('link',{name:'Final interview',exact:true})).toHaveAttribute('aria-current','location');
- await expect.poll(tip).not.toEqual(before);
  await capture(page,'interview-story');
 
- const vineTip=()=>vine.evaluate(svg=>{
-  const {top,height}=svg.getBoundingClientRect();
-  const match=svg.querySelector('[data-vine-tip]')?.getAttribute('transform')?.match(/ ([\d.]+)\)$/);
-  const length=match?Number(match[1]):0;
-  return {length,height,screenY:top+length};
- });
+
+ const asks=technical.locator('.story-beat .story-asks').last();
+ const columns=()=>asks.evaluate(list=>getComputedStyle(list).gridTemplateColumns.split(' ').length);
+ await page.setViewportSize({width:1600,height:900});
+ await expect.poll(columns).toBe(3);
  for(const width of [390,1280]){
   await page.setViewportSize({width,height:900});
-  await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
-  await expect.poll(async()=>{const {length,height}=await vineTip();return Math.abs(height-length);}).toBeLessThan(1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  }
 
  await page.getByRole('region',{name:'4. How it felt'}).getByRole('link',{name:'Source 7: Interview report 7'}).click();
  await expect(page.locator('#interview-src-7')).toHaveClass(/is-flash/);
  await expect(page.locator('#interview-src-7 a')).toBeFocused();
  await citationsResolve(page,'interview',[0,3,1,2,4,5,6].map(index=>interviewResearchSources[index].title!));
- await page.evaluate(()=>scrollTo(0,0));
- await page.evaluate(()=>scrollTo(0,document.querySelector('.story-path')!.getBoundingClientRect().top+scrollY));
- await expect.poll(async()=>{const {length,height}=await vineTip();return length>0&&length<height;}).toBe(true);
- const reading=await vineTip();
- expect(reading.screenY).toBeGreaterThan(0);
- expect(reading.screenY).toBeLessThan(900-100);
- await page.mouse.move(640,880);
- await page.evaluate(()=>scrollBy(0,200));
- await expect.poll(async()=>(await vineTip()).length).toBeGreaterThan(reading.length);
- const grown=await vineTip();
- await page.mouse.move(640,40);
- await expect.poll(async()=>(await vineTip()).length).toBe(grown.length);
  await page.evaluate(()=>scrollTo(0,0));
  await expect(rounds.nth(2)).toHaveClass(/is-selected/);
  await expect(rounds.nth(2)).toHaveAttribute('aria-current','true');

@@ -1,15 +1,13 @@
 "use client";
-import {useEffect,useRef,useState,type MouseEvent} from 'react';
+import {useEffect,useState,type MouseEvent} from 'react';
 import type {GapField,IntelligenceFinding,IntelligenceResult,InterviewStory,InterviewSuggestion,InterviewSuggestions,ResearchSource,StoryBeats,StoryRound} from '@/lib/api/career';
 import {CitationChips,CitationProvider,SourceList} from './research-brief';
 import {FindingCard,FindingText,findingCitations,findingSources,type FindingSource} from './research-findings';
-import {StoryVine} from './story-vine';
 import '@/styles/interview-story.css';
 
 const beatFields={happens:['round_format','recruitment_stages','difficulty','application_timeline'],asks:['interview_questions'],prepare:['preparation_topics']};
 const empty:StoryBeats={happens:[],asks:[],prepare:[]};
 const headlineFields:GapField[]=['recruitment_stages','application_timeline','difficulty'];
-const basisLabels={jd_skill:'JD skill',jd_duty:'JD duty',similar_interview:'Similar interview'};
 const timeUnit=/\b(?:minutes?|mins?|hours?|hrs?|days?|weeks?|months?)\b/i;
 const timeSpan=/\d+(?:\s*[–-]\s*\d+)?\s*(?:minutes?|mins?|hours?|hrs?|business days?|days?|weeks?|months?)\b/i;
 const reducedMotion=()=>typeof window!=='undefined'&&!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -76,11 +74,9 @@ function TimingText({timing}:{timing:Timing}){
 
 function Prediction({item,numbers,className}:{item:InterviewSuggestion;numbers:Map<string,number>;className:string}){
  const citations=item.basis==='similar_interview'?item.source_ids.flatMap(id=>numbers.has(id)?[numbers.get(id)!]:[]):[];
- const basis=item.basis&&basisLabels[item.basis];
  return <li className={`${className} is-predicted`}>
-  <p><FindingText value={item.value}/></p>
+  <p><FindingText value={item.value}/><CitationChips citations={citations}/></p>
   {item.prep&&<p className="story-predict-line"><span>Prepare:</span> <FindingText value={item.prep}/></p>}
-  {basis&&<p className="story-predict-line"><span>Why:</span> {item.ref_label?`${basis} · ${item.ref_label}`:basis}<CitationChips citations={citations}/></p>}
  </li>;
 }
 
@@ -111,7 +107,6 @@ export function InterviewResearch({result,sources,story,suggestions}:{result:Int
  const rounds=sections.filter(section=>section.kind==='round');
  const active=useActiveSection(sections.map(section=>section.id));
  const [selected,setSelected]=useState<string|null>(null);
- const path=useRef<HTMLDivElement>(null);
  const running=['pending','running'].includes(result.status);
  const waiting=(text:string)=>running?'Research is still in progress.':text;
  const overviewCitations=[...new Set(pick(resolved.overview_ids||[]).flatMap(finding=>findingCitations(finding,numbers)))].sort((x,y)=>x-y);
@@ -161,8 +156,7 @@ export function InterviewResearch({result,sources,story,suggestions}:{result:Int
    </li>;
   })}</ol></nav>}
   {sections.length>0&&<div className="story-layout">
-   <div className="story-path" ref={path}>
-    <StoryVine container={path}/>
+   <div className="story-path">
     {sections.map(section=>{
      const duration=section.round?durationOf(section.round):[];
      const wait=section.round&&section.round!==rounds[rounds.length-1]?.round?waitOf(section.round):[];
