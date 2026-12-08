@@ -110,15 +110,6 @@ def test_failures_report_the_provider_error_after_one_request(reply,reason):
         assert 'temporarily unavailable' in str(error.value).casefold()
 
 
-def test_response_has_a_total_deadline():
-    async def slow(request):
-        await asyncio.sleep(1)
-        return httpx.Response(200,json=answer())
-    calls=[]
-    with pytest.raises(SearchBackendError) as error:sources_for(slow,calls=calls,search_timeout=0.05)
-    assert error.value.reason=='timeout' and len(calls)==1
-
-
 def test_close_releases_the_sdk_client():
     async def run():
         async with httpx.AsyncClient(transport=transport(httpx.Response(200,json=answer()),[])) as client:
@@ -176,7 +167,7 @@ def test_cited_line_strips_markup_and_rejects_bad_offsets():
 def clear(monkeypatch):
     for name in ('CAREER_RESEARCH_MODEL','CAREER_RESEARCH_API_KEY','OPENROUTER_API_KEY',
                  'CAREER_LLM_API_KEY','CAREER_LLM_BASE_URL','CAREER_LLM_MODEL',
-                 'CAREER_RESEARCH_MAX_TOOL_CALLS','CAREER_RESEARCH_TIMEOUT_SECONDS','CAREER_RESEARCH_REASONING_EFFORT'):
+                 'CAREER_RESEARCH_MAX_URLS_PER_SEARCH','CAREER_RESEARCH_REASONING_EFFORT'):
         monkeypatch.delenv(name,raising=False)
 
 
@@ -185,11 +176,9 @@ def test_environment_loads_configured_search_settings(monkeypatch):
     monkeypatch.setenv('CAREER_RESEARCH_API_KEY','synthetic-research')
     monkeypatch.setenv('CAREER_RESEARCH_MODEL','gpt-6-luna-mini')
     monkeypatch.setenv('CAREER_RESEARCH_REASONING_EFFORT','low')
-    monkeypatch.setenv('CAREER_RESEARCH_MAX_TOOL_CALLS','4')
-    monkeypatch.setenv('CAREER_RESEARCH_TIMEOUT_SECONDS','15')
     api=SourceAPIs.from_environment(None)
     assert api.api_key=='synthetic-research'
-    assert (api.search_model,api.max_tool_calls,api.search_timeout)==('gpt-6-luna-mini',4,15)
+    assert (api.search_model,api.max_tool_calls)==('gpt-6-luna-mini',2)
     assert api.provider=='openai'
     assert api.search_payload('system','user','ALL',max_tool_calls=1)['reasoning']=={'effort':'low'}
 
@@ -201,7 +190,7 @@ def test_environment_defaults_to_luna_independently_of_the_career_model(monkeypa
     monkeypatch.setenv('CAREER_LLM_MODEL','@preset/synthetic-career')
     if research_model is not None:monkeypatch.setenv('CAREER_RESEARCH_MODEL',research_model)
     api=SourceAPIs.from_environment(None)
-    assert (api.search_model,api.max_tool_calls,api.search_timeout)==(MODEL,3,15)
+    assert (api.search_model,api.max_tool_calls)==(MODEL,2)
     assert api.configured
 
 
@@ -227,7 +216,7 @@ def test_career_key_is_reused_only_for_an_openai_model_endpoint(monkeypatch,base
     assert SourceAPIs.from_environment(None).api_key==expected
 
 
-@pytest.mark.parametrize('name,value',[('CAREER_RESEARCH_MAX_TOOL_CALLS','0'),('CAREER_RESEARCH_TIMEOUT_SECONDS','21')])
+@pytest.mark.parametrize('name,value',[('CAREER_RESEARCH_MAX_URLS_PER_SEARCH','0')])
 def test_invalid_search_settings_fail_startup_without_echoing_values(monkeypatch,name,value):
     clear(monkeypatch)
     monkeypatch.setenv(name,value)

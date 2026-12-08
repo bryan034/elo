@@ -1,6 +1,5 @@
 """Bounded provider for conversational routing; model output never executes directly."""
 import json
-import time
 from urllib.parse import urlparse
 import httpx
 from httpx import Client
@@ -115,17 +114,14 @@ class ConversationRouter(Extractor):
             'messages': [{'role': 'system', 'content': SKILL_LEVEL_SYSTEM + '\nSchema: ' + json.dumps(SkillLevelReview.model_json_schema(), **options)},
                          {'role': 'user', 'content': json.dumps(context, **options)}]}
         try:
-            timeout = 20
-            deadline = time.monotonic() + timeout + 5
-            with Client(timeout=httpx.Timeout(timeout, connect=5), follow_redirects=False, trust_env=True) as client:
+            with Client(timeout=httpx.Timeout(None, connect=5), follow_redirects=False, trust_env=True) as client:
                 with sync_model_response(client, self.base_url, self.api_key,
-                                         httpx.Timeout(timeout, connect=5), payload,
+                                         httpx.Timeout(None, connect=5), payload,
                                          telemetry={'service': 'cv', 'stage': 'cv_skill_levels',
                                                     'prompt_version': 'cv-skill-levels-4', 'schema_version': '1'}) as response:
                     response.raise_for_status()
                     data = bytearray()
                     for part in response.iter_bytes():
-                        if time.monotonic() > deadline: raise ValueError('Skill level evaluation timed out.')
                         data.extend(part)
                         if len(data) > 256 * 1024: raise ValueError('Skill level evaluation exceeded its limit.')
             envelope = json.loads(data)
@@ -161,18 +157,15 @@ class ConversationRouter(Extractor):
             'messages': [{'role': 'system', 'content': PIP_VOICE + NEUTRAL_QUESTIONS + system + '\nSchema: ' + json.dumps(schema.model_json_schema(), **json_options)},
                          {'role': 'user', 'content': json.dumps(model_context, **json_options)}]}
         try:
-            timeout=20
-            deadline = time.monotonic() + timeout + 5
-            with Client(timeout=httpx.Timeout(timeout, connect=5), follow_redirects=False, trust_env=True) as client:
+            with Client(timeout=httpx.Timeout(None, connect=5), follow_redirects=False, trust_env=True) as client:
                 with sync_model_response(client, self.base_url, self.api_key,
-                                         httpx.Timeout(timeout, connect=5), payload,
+                                         httpx.Timeout(None, connect=5), payload,
                                          telemetry={"service": "cv", "stage": context.get("task", "conversation"),
                                                     "prompt_version": prompt_version,
                                                     "schema_version": "1"}) as response:
                     response.raise_for_status()
                     data = bytearray()
                     for part in response.iter_bytes():
-                        if time.monotonic() > deadline: raise ValueError('Chat interpretation timed out. Your message is saved; retry.')
                         data.extend(part)
                         if len(data) > 256 * 1024: raise ValueError('Chat interpretation exceeded its limit. Your message is saved; retry.')
             envelope = json.loads(data)

@@ -63,7 +63,7 @@ def test_model_endpoint_json_contract_and_credentials(monkeypatch,prefix,base,mo
             assert (await adviser.generate(Answer,'Answer the question.',{'question':'Synthetic question'})).reply=='Synthetic answer'
         request=calls[0];payload=json.loads(request.content)
         assert str(request.url)==base+'/chat/completions'
-        assert request.headers['authorization']=='Bearer preserved-cloud-key' and adviser.timeout==55
+        assert request.headers['authorization']=='Bearer preserved-cloud-key' and request.extensions['timeout']['read'] is None
         assert payload['model']==model
         assert payload['response_format']=={'type':'json_object'}
         assert 'JSON schema:' in payload['messages'][0]['content']
@@ -183,7 +183,7 @@ def test_schema_repairs_ignore_retired_daily_allowance(monkeypatch, tmp_path, pr
                 await Model(client, prefix).generate(Answer, 'Answer.', {})
             assert denied.value.code == 'model_output' and denied.value.status == 502
     asyncio.run(exercise())
-    assert len(calls) == 3
+    assert len(calls) == 2
 
 
 def _transport(monkeypatch, failures, error):
@@ -219,7 +219,7 @@ def test_a_second_transport_failure_reports_its_cause(monkeypatch, error, code):
     assert len(calls) == 2
 
 
-def test_generation_has_no_read_timeout_and_outlines_have_no_request_cap(monkeypatch):
+def test_no_model_call_has_a_read_timeout_and_outlines_have_no_request_cap(monkeypatch):
     from elo_shared.runtime import Problem
     monkeypatch.setenv('ROADMAP_LLM_API_KEY', 'synthetic-key')
     OutlineDraft = type('OutlineDraft', (Answer,), {})
@@ -239,4 +239,4 @@ def test_generation_has_no_read_timeout_and_outlines_have_no_request_cap(monkeyp
             assert caught.value.code == 'model_context'
     asyncio.run(run())
     assert timeouts[0]['read'] is None and timeouts[0]['connect'] == 15
-    assert timeouts[1]['read'] == 55
+    assert timeouts[1]['read'] is None

@@ -5,7 +5,7 @@ from uuid import NAMESPACE_URL, uuid5
 from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import account_type
-from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, launch, stamp
+from elo_shared.runtime import ErrorView, Problem, authenticated, begin, launch, stamp
 from app.planning.sessions import locate
 from app.planning.state import planner_state, roadmap_operation_view, saved_config
 from app.planning.goal_alignment import assessment_matches, goal_alignment
@@ -160,6 +160,6 @@ def register_task_routes(app,context,mutate,worker):
             row=await thread(app.state.store.cas,account['id'],row['version'],row)
         generate=GenerateWeek(expected_version=body.expected_version+1,mutation_id=body.mutation_id,week_start=week,revision=True,
             replan_request=ReplanRequest(task_id=body.task_id,**reason))
-        row=await thread(begin,app.state.store,account['id'],generate,'week_generate',UNBOUNDED,True)
+        row=await thread(begin,app.state.store,account['id'],generate,'week_generate',True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         return {'version':row['version'],'operation':roadmap_operation_view(row)}

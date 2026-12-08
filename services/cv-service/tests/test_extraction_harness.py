@@ -1,6 +1,7 @@
 """Real LangGraph orchestration with synthetic provider/document boundaries."""
 from copy import deepcopy
 from dataclasses import replace
+import time
 import json
 import logging
 
@@ -261,15 +262,15 @@ def test_repair_can_run_after_the_retired_daily_attempt_limit(harness, monkeypat
     assert len(calls) == 2
 
 
-@pytest.mark.parametrize('change', ['short_lease', 'lost_lease', 'expired_lease'])
-def test_repair_requires_time_and_live_lease(harness, monkeypatch, change):
+@pytest.mark.parametrize('change', ['lost_lease', 'expired_lease'])
+def test_repair_requires_a_live_lease(harness, monkeypatch, change):
     invalid, _ = candidates()
     def change_lease(attempt):
         if attempt != 1: return
         old = app.state.repository.get('owner-a', queued['id'])
         current = deepcopy(old)
         if change == 'lost_lease': current['operation']['lease_token'] = 'new-worker-token'
-        else: current['operation']['lease_until'] = now() + (9 if change == 'short_lease' else -1)
+        else: current['operation']['lease_until'] = now() - 1
         current['revision'] += 1
         app.state.repository.replace(old, current)
     client, app, queued, calls = setup_provider(harness, monkeypatch, [invalid], change_lease)
@@ -277,11 +278,20 @@ def test_repair_requires_time_and_live_lease(harness, monkeypatch, change):
     result = read_result(client, queued)
     assert len(calls) == 1
     assert result['items'] == [] and result['extraction_version'] == 0
-    if change == 'short_lease':
-        assert result['status'] == 'failed' and result['error']['failure_category'] == 'timeout'
-        assert result['error']['failure_stage'] == 'model_repair'
-    else:
-        assert result['status'] == 'processing' and result['error'] is None
+    assert result['status'] == 'processing' and result['error'] is None
+
+
+def test_a_slow_model_call_keeps_its_lease(harness, monkeypatch):
+    _, valid = candidates()
+    leases = []
+    def outlast_lease(attempt):
+        time.sleep(0.5)
+        leases.append(app.state.repository.get('owner-a', queued['id'])['operation']['lease_until'] - now())
+    client, app, queued, calls = setup_provider(harness, monkeypatch, [valid], outlast_lease)
+    app.state.worker.settings = replace(app.state.worker.settings, lease_seconds=0.2)
+    app.state.worker.run_once()
+    assert read_result(client, queued)['status'] == 'ready'
+    assert len(calls) == 1 and leases[0] > 0
 
 
 def test_repaired_result_cannot_publish_after_lease_loss(harness, monkeypatch):

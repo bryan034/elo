@@ -253,7 +253,7 @@ def test_real_adapter_repairs_failed_sections_or_returns_safe_partial_chat(conve
                 assert result['status']=='conversation' and result['decision']['action']=='ANSWER'
                 assert result['messages'][0]=={'role':'user','content':'What does an analyst do?'}
     asyncio.run(run())
-    assert len(calls)==(3 if permanently_invalid else 2)
+    assert len(calls)==2
     feedback=calls[1]['messages'][0]['content']
     assert 'SECTION CORRECTION' in feedback
     assert set(calls[1]['response_format']['json_schema']['schema']['properties'])=={'action','scope','question','reply'}

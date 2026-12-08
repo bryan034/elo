@@ -5,12 +5,13 @@ import logging
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool as thread
 
+from elo_shared.leases import leased
 from app.ai.adapter import Operation
 from app.ai.contracts import AIInput
 from app.ai.errors import AIError
 from app.ai.routing import chat_models
 from app.repositories.goals import fingerprint, now
-from app.repositories.round_titles import RoundTitleStore, TITLE_TIMEOUT_SECONDS
+from app.repositories.round_titles import CLAIM_SECONDS, RoundTitleStore
 from app.schemas.opportunity import CategoryResult
 from app.schemas.round_titles import RoundTitles, TITLE_WORDS
 from app.workflows.boundaries import UnexpectedFailure, contained
@@ -43,7 +44,9 @@ async def generate_titles(request, account, store, key, names, fallback):
     titles = dict(fallback)
     try:
         payload = {'rounds': [{'round_number': int(number), 'names': values} for number, values in names.items()]}
-        async with asyncio.timeout(TITLE_TIMEOUT_SECONDS):
+        async def renew():
+            await thread(store.renew, key)
+        async with leased(renew, CLAIM_SECONDS):
             result = await contained(chat_models(request.app.state).generate(
                 AIInput(stage='interview_round_titles', context=json.dumps(payload)),
                 Operation(account, key, 'interview_round_titles'), current_revision=lambda: key,

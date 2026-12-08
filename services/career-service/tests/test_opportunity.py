@@ -220,15 +220,18 @@ def test_each_category_records_a_bad_answer_or_failure_without_resending(opportu
     assert all((v['status'],v['error_code'],v['outcome'],v['findings'])==('failed',code,outcome,[]) for v in result['categories'].values())
 
 
-def test_each_answer_slower_than_the_deadline_fails_without_resending(opportunity_flow):
-    flow=opportunity_flow;engine=flow[0].app.state.opportunities
-    engine.settings=engine.settings.model_copy(update={'timeout_seconds':.05})
+def test_slow_answers_are_awaited_and_the_run_keeps_its_lease(opportunity_flow,monkeypatch):
+    flow=opportunity_flow
+    monkeypatch.setattr('app.workflows.opportunity.engine.LEASE_SECONDS',.2)
+    renewed=[]
+    store=flow[0].app.state.opportunities.store;renew=store.renew
+    monkeypatch.setattr(store,'renew',lambda *args:(renewed.append(args),renew(*args))[1])
     async def slow(body):
-        await asyncio.sleep(1)
+        await asyncio.sleep(.15)
         return every_field(body)
     flow[3].reply=slow;ingest(flow)
     _,result,_=research(flow)
-    assert len(flow[3].requests)==5 and {v['error_code'] for v in result['categories'].values()}=={'source_timeout'}
+    assert result['status']=='completed' and len(flow[3].requests)==5 and renewed
 
 
 def test_exhausted_research_finishes_without_sending_a_request(opportunity_flow):

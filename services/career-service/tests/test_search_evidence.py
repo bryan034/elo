@@ -67,8 +67,7 @@ def test_assessment_keeps_complete_bounded_evidence():
     assert planning_input(request)['sources'][0]['excerpt']==text
 
 
-def test_slow_round_stops_searching_with_time_left_for_synthesis(monkeypatch):
-    from app.ai.recovery import validation_budget
+def test_searching_stops_after_two_rounds(monkeypatch):
     async def run():
         async def renew(*args):pass
         monkeypatch.setattr(research_search,'renew',renew)
@@ -82,11 +81,8 @@ def test_slow_round_stops_searching_with_time_left_for_synthesis(monkeypatch):
             def phase(self,*args,**kwargs):pass
         workflow=SimpleNamespace(goal=goal,app=SimpleNamespace(state=SimpleNamespace(ai=AI(),research_client=SimpleNamespace(provider='openai'))),workspaces=Workspaces())
         source=ResearchSource(source_id='a',platform='other',url='https://example.test/report',evidence='An SQL assessment is reported.')
-        state={'owner':'synthetic','session':'session','run':'run','sources':[source.model_dump(mode='json')],'latest_source_ids':['a']}
-        async with asyncio.timeout(90) as budget:
-            token=validation_budget.set(budget)
-            try:result=await research_search.assess(workflow,state)
-            finally:validation_budget.reset(token)
+        state={'owner':'synthetic','session':'session','run':'run','sources':[source.model_dump(mode='json')],'latest_source_ids':['a'],'round':1}
+        result=await research_search.assess(workflow,state)
         assert result['search_exhausted'] and result['useful_source_ids']==['a']
         assert result['coverage'][0]['limit_reached']
     asyncio.run(run())

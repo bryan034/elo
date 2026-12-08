@@ -6,7 +6,7 @@ from functools import wraps
 from app.ai.errors import AIError
 from app.ai.recovery import recover_responses, validation_feedback, validation_progress
 
-MAX_REPAIRS = 6
+MAX_REPAIRS = 1
 
 
 async def notify(feedback):

@@ -1,7 +1,5 @@
 """Checkpoint-friendly model search planning and useful-source assessment."""
 import re
-import asyncio
-from app.ai.recovery import validation_budget
 from starlette.concurrency import run_in_threadpool as thread
 from app.ai.adapter import Operation
 from app.ai.errors import AIError
@@ -15,7 +13,7 @@ from datetime import timedelta
 MAX_STALLED_ROUNDS = 2
 
 TARGET_SOURCES=3
-MAX_SEARCHES=6
+MAX_SEARCHES=2
 
 
 def enabled(workflow):
@@ -98,13 +96,7 @@ async def assess(workflow,state):
         assessed.update(s.source_id for s in sources)
     round=state.get('round',0)+1
     stalled=0 if set(useful)-previous else state.get('stalled_rounds',0)+1
-    budget=validation_budget.get()
-    settings=getattr(workflow.app.state.ai,'settings',None)
-    primary=getattr(settings,'timeout_seconds',45)
-    context=getattr(getattr(workflow.app.state.ai,'context',None),'settings',settings)
-    reserve=40+getattr(context,'timeout_seconds',45)+primary+5
-    out_of_time=budget is not None and budget.when() is not None and budget.when()-asyncio.get_running_loop().time()<reserve
-    exhausted=state.get('search_exhausted',False) or round>=MAX_SEARCHES or stalled>=MAX_STALLED_ROUNDS or out_of_time
+    exhausted=state.get('search_exhausted',False) or round>=MAX_SEARCHES or stalled>=MAX_STALLED_ROUNDS
     coverage={'platform':'web','status':'succeeded' if useful else 'no_findings','round':round-1,
               'useful_sources':len(useful),'target_sources':TARGET_SOURCES,
               'limit_reached':exhausted and len(useful)<TARGET_SOURCES}

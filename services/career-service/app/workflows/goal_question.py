@@ -9,7 +9,7 @@ from app.clients.search_sources import SourceRateLimit
 from app.ai.waiting import quota_progress, quota_reason
 from app.domain.source_scope import SINGAPORE,target_place
 
-SEARCH_ATTEMPTS = 4
+SEARCH_ATTEMPTS = 2
 
 FOCUSES = {
     'location': 'work location office internship location remote hybrid',

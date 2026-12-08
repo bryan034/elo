@@ -219,7 +219,7 @@ def test_priority_changes_track_priority_without_the_derived_points():
 
 def instructions(**request):
     adapter = AIAdapter(AISettings(enabled=True, model='synthetic', api_key='synthetic', base_url='https://example.test/v1',
-                                   response_mode='json_schema_strict', context_tokens=16384, timeout_seconds=45), None)
+                                   response_mode='json_schema_strict', context_tokens=16384), None)
     payload = adapter._payload(AIInput(**request))
     return payload, payload['messages'][0]['content']
 

@@ -5,6 +5,8 @@ import asyncio
 from fastapi import APIRouter, Depends, Request
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool
+from elo_shared.leases import leased
+from app.repositories.goals import TURN_LEASE_SECONDS
 from app.ai.adapter import Operation
 from app.ai.errors import AIError
 from app.workflows.exploration import exploration_turn
@@ -151,7 +153,9 @@ async def answer(draft_id: str, body: SendAnswer, request: Request, account=Depe
         messages.append(Message(role='user',content=body.answer or 'I am unsure; skip this question.'))
         ai_request=AIInput(stage='exploration',context=json.dumps(payload,ensure_ascii=False),conversation=messages)
         op=Operation(account,str(body.expected_version),'exploration')
-        result=await exploration_turn(lambda:request.app.state.ai.generate(ai_request,op,current_revision=lambda:str(body.expected_version)))
+        async def renew():await run_in_threadpool(repository.renew_turn,draft_id,account,key)
+        async with leased(renew,TURN_LEASE_SECONDS):
+            result=await exploration_turn(lambda:request.app.state.ai.generate(ai_request,op,current_revision=lambda:str(body.expected_version)))
         if draft.cv.mode=='saved':
             latest=await selected_cv(request,draft.cv.cv_id,account)
             if latest.version!=draft.cv.version or latest.extraction_version!=draft.cv.extraction_version or latest.profile_version!=draft.cv.profile_version:

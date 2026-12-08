@@ -433,9 +433,9 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 
 Existing deployments retain their configured providers until their private settings are updated; without the public template, Compose falls back to OpenRouter (`https://openrouter.ai/api/v1`, `openai/gpt-4o-mini`) and requires `OPENROUTER_API_KEY` or a service key.
 
-Keep `AI_ENABLED=true` for Career inference and configure public search independently. SDK retries are disabled; each service retains its own retry, quota, timeout and validation policy.
+Keep `AI_ENABLED=true` for Career inference and configure public search independently. SDK retries are disabled. Agent runs and model calls have no time limit (only connection timeouts), and each model or search loop runs at most two rounds.
 
-Career, CV, Assessment and Roadmap use the provider's output limits. Elo has no daily model call or token cap for individual accounts or the deployment. Per-operation retries, timeouts, response sizes and provider quotas still apply.
+Career, CV, Assessment and Roadmap use the provider's output limits. Elo has no daily model call or token cap for individual accounts or the deployment. Round limits, response sizes and provider quotas still apply.
 
 Career public research has a separate budget of 25 provider requests and 20,000 search tokens per run. Each provider request counts against the budget. The service reserves search tokens before dispatch. It uses OpenAI's reported usage to settle each reservation. A request without verifiable usage keeps its reservation. Native search providers can include context beyond Elo's input estimate. When reported usage exceeds the reservation, Elo keeps that response and blocks further searches in the run. Later research starts with a fresh budget. `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` can lower the default source count.
 
@@ -445,12 +445,12 @@ validation checks evidence, provenance, and allowed references. When switching
 providers, set the base URL, model, response mode, and supported reasoning effort.
 Models without schema support can use `json_object` with backend validation and repair.
 Career Discovery requires `json_schema_strict` and reports `unsupported_structured_output`
-otherwise. The workflow controls retries, deadlines, and cooldowns. Requests use `AI_TIMEOUT_SECONDS=60` (maximum 60).
+otherwise. The workflow controls retries and cooldowns.
 No model credentials reach the frontend.
 
 JD input allows 8,000 characters. With `AI_CONTEXT_TOKENS` blank, the provider enforces its own context window. If you set the variable, Career estimates the input size, including the instructions, schema and repair feedback, and leaves a safety margin. It rejects JD input that does not fit.
 
-The gateway permits 610 seconds of upstream inactivity for model-backed Career routes.
+The gateway permits 3600 seconds of upstream inactivity for model-backed routes.
 For model work, prefer `Prefer: respond-async` and operation polling (as the application
 UI does), especially when requests queue. Preview/import timeouts remain unchanged.
 Recreate Career to apply environment changes; reload/restart the gateway to apply its
@@ -474,9 +474,8 @@ Set `CAREER_RESEARCH_API_KEY` to an OpenAI API key. When it is blank, Career
 uses `CAREER_LLM_API_KEY` if `CAREER_LLM_BASE_URL` is `https://api.openai.com/v1`.
 Set `CAREER_RESEARCH_REASONING_EFFORT` to control search reasoning. The default is `none`.
 
-`CAREER_RESEARCH_MAX_TOOL_CALLS` (1–10, default 3) bounds server-side tool
-calls. `CAREER_RESEARCH_TIMEOUT_SECONDS` (5–20, default 15) sets the total
-deadline. Each source comes from a `url_citation` annotation. Its evidence is
+A search request makes at most two server-side tool calls and has no time
+limit. Each source comes from a `url_citation` annotation. Its evidence is
 the model's cited answer line, labelled as model wording. Discovery reports
 employer coverage from verified source metadata. Employer names are unknown
 when the search response omits that metadata.
@@ -585,7 +584,7 @@ or inspect your environment files. Dependencies/image changes, including any cha
 
 Rebuild the Career image once after installing the new LangGraph/checkpointer/tokenizer dependencies. Subsequent source edits use the existing Docker hot reload setup. No LangSmith account or additional database server is required.
 
-Use `AI_ENABLED=true` with `OPENROUTER_API_KEY` or `CAREER_LLM_API_KEY`. `AI_TIMEOUT_SECONDS` and `AI_RETRIES` control Career inference retries and deadlines.
+Use `AI_ENABLED=true` with `OPENROUTER_API_KEY` or `CAREER_LLM_API_KEY`.
 
 Most model and search workflows pause on HTTP 429 using the provider's retry delay.
 Opportunity Intelligence ends that run after its one request. Saved goals and completed
@@ -602,8 +601,8 @@ The saved goal researches interviews, internship experience, career progression,
 and company culture with one request to the configured search model. `OPPORTUNITY_ENABLED=true`
 enables it when `AI_ENABLED`, Career storage, and OpenAI web search with a key and model are configured.
 
-Compose passes `OPPORTUNITY_ENABLED` (true), the request deadline (60s), local allowance resumes (1),
-freshness (168h), incomplete freshness (1h) and the worker deadline (300s). Removed `OPPORTUNITY_*`
+Compose passes `OPPORTUNITY_ENABLED` (true), local allowance resumes (1),
+freshness (168h) and incomplete freshness (1h). Removed `OPPORTUNITY_*`
 values in an existing private file are ignored, and values still listed keep overriding these
 defaults. See the [settings, API and design](../services/career-service/OPPORTUNITY_INTELLIGENCE.md).
 MongoDB indexes/job recovery are automatic. Existing goals/research need no destructive
@@ -690,10 +689,9 @@ To use a real model for Roadmap, configure both Assessment and Roadmap, because 
 
 Older extracted goals will not gain job dates automatically because their raw JDs are not retained. The adviser can discuss a user-selected preparation target; a new JD extraction can capture sourced application/interview/start wording. Existing CV skill keys and manual attachments are preserved. A null new canonical ID means unresolved mapping, not missing capability.
 
-A 60-second model deadline does not prevent output-token truncation. Search HTTP deadlines
-stay separate. Existing private settings override defaults: apply `AI_TIMEOUT_SECONDS=60` in your private
-`infrastructure/docker/.env`, then recreate Career yourself. Remove any obsolete
-`CAREER_LLM_PROVIDER` and `CAREER_LOCAL_TIMEOUT_SECONDS` entries; they are no longer read.
+Existing private `AI_TIMEOUT_SECONDS`, `AI_RETRIES`, `OPPORTUNITY_TIMEOUT_SECONDS`,
+`OPPORTUNITY_RUN_SECONDS`, `CAREER_RESEARCH_TIMEOUT_SECONDS`, `CAREER_RESEARCH_MAX_TOOL_CALLS`,
+`CAREER_LLM_PROVIDER` and `CAREER_LOCAL_TIMEOUT_SECONDS` entries are no longer read.
 
 ### Skills Profile deployment update
 

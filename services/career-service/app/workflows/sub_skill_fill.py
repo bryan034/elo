@@ -4,6 +4,7 @@ import logging
 from uuid import uuid4
 from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool as thread
+from elo_shared.leases import leased
 from app.ai.adapter import Operation
 from app.ai.contracts import AIInput
 from app.ai.errors import AIError
@@ -12,7 +13,7 @@ from app.ai.routing import chat_models
 from app.domain.sub_skill_fill import (attempt_key, model_context, pending, proposals_by_attempt, retry_at, target_refs,
                                        validator, with_sub_skills)
 from app.repositories.goals import now
-from app.repositories.sub_skill_fills import SubSkillFillStore
+from app.repositories.sub_skill_fills import SubSkillFillStore, LEASE_SECONDS
 from app.workflows.boundaries import UnexpectedFailure, contained
 
 log = logging.getLogger('uvicorn.error.sub_skill_fill')
@@ -83,7 +84,7 @@ class SubSkillFiller:
         except PyMongoError:
             log.warning('sub_skill_fill_release_failed')
 
-    async def pass_over(self, owner, token, leased):
+    async def pass_over(self, owner, token, held):
         """One pass over the owner's goal; returns the goal id whose lease is held, or None when there is nothing to continue."""
         goal = await thread(self.app.state.goal_store.stored, owner)
         if goal is None:
@@ -91,12 +92,15 @@ class SubSkillFiller:
         attempts = await thread(self.store.attempts, goal.id)
         targets = pending(goal, attempts, now())
         if not targets:
-            return leased
-        if leased != goal.id and not await thread(self.store.claim, goal.id, owner, token):
+            return held
+        if held != goal.id and not await thread(self.store.claim, goal.id, owner, token):
             return None
         keys = {attempt_key(skill) for skill in goal.skills}
         try:
-            output = await contained(self.generate(owner, goal, targets), (AIError, ValueError, TimeoutError))
+            async def renew():
+                await thread(self.store.renew, goal.id, token)
+            async with leased(renew, LEASE_SECONDS):
+                output = await contained(self.generate(owner, goal, targets), (AIError, ValueError, TimeoutError))
         except (AIError, ValueError, TimeoutError, UnexpectedFailure) as error:
             await self.record_failure(goal, token, targets, attempts, keys, error)
             return goal.id

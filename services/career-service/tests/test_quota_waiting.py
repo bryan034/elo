@@ -12,10 +12,9 @@ from app.workflows.operations import OperationConflict
 from app.repositories.goals import GoalError
 
 
-def test_repeated_quota_waits_resume_same_call_outside_active_timeout():
+def test_quota_waits_resume_the_same_call():
     async def run():
         calls, waits, states = [], [], []
-        clock = [0]
         def respond(request):
             calls.append(request.content)
             if len(calls) == 1: return httpx.Response(429, headers={'Retry-After':'2'})
@@ -23,10 +22,9 @@ def test_repeated_quota_waits_resume_same_call_outside_active_timeout():
                 'choices':[{'finish_reason':'stop','message':{'content':'{"reply":"Hello"}'}}]})
         async def sleep(seconds):
             waits.append(seconds)
-            clock[0] += seconds
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            ai = AIAdapter(AISettings(enabled=True,model='fixture',api_key='fixture',timeout_seconds=1),client,
-                           sleep=sleep,clock=lambda:clock[0])
+            ai = AIAdapter(AISettings(enabled=True,model='fixture',api_key='fixture'),client,
+                           sleep=sleep)
             context = quota_progress.set(states.append)
             try:
                 operation=Operation('alice','1','career_guidance')
@@ -104,24 +102,6 @@ def test_operations_are_owner_scoped_idempotent_and_cancel_on_shutdown():
         assert task.cancelled() and not jobs.jobs
     asyncio.run(run())
 
-
-
-def test_wait_longer_than_the_active_deadline_still_allows_completion():
-    async def run():
-        calls=[]
-        def respond(request):
-            calls.append(1)
-            if len(calls)==1:return httpx.Response(429,headers={'Retry-After':'1'})
-            return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':'{"reply":"Resumed"}'}}]})
-        async def sleep(_): await asyncio.sleep(1.05)
-        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-            ai=AIAdapter(AISettings(enabled=True,model='fixture',api_key='fixture',timeout_seconds=1),client,sleep=sleep)
-            context=quota_progress.set(lambda _:None)
-            try:
-                result=await ai.generate(AIInput(stage='career_guidance',context='{}',conversation=[{'role':'user','content':'Hi'}]),Operation('alice','1','career_guidance'),current_revision=lambda:'1')
-            finally:quota_progress.reset(context)
-        assert result.data.reply=='Resumed' and len(calls)==2
-    asyncio.run(run())
 
 
 def test_reopening_the_same_jd_reattaches_during_a_long_quota_wait():

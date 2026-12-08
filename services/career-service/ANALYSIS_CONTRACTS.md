@@ -33,7 +33,7 @@ referenced by model output. Instructions/schema are additional to that budget. U
 The persisted contract still stores evidence_origin and summary_id. No AI answer
 wording is passed off as a website quotation or verified employer fact. The UI exposes
 the summary and original links with explicit labels. The UI uses provider-neutral labels while retaining evidence links and AI attribution.
-The web search deadline defaults to 15 seconds. Source pages may include
+Web search has no time limit. Source pages may include
 public forum reports. Historical reports keep their source links and attribution.
 See [model and search settings](../../docs/setup.md#career-model-and-search-configuration).
 
@@ -54,7 +54,7 @@ can be answered without generation. Both `focused_answer` and `context_answer` m
 cite all supplied facts; there is no separate four-reference cap. Retrieval and
 provider output/document limits bound the answer. Model citation refs must resolve to supplied facts;
 backend code appends saved source URLs. Answers cannot write goal changes. All model
-attempts retain task context/output/time limits and provider quota handling.
+attempts retain task context/output limits and provider quota handling.
 
 Interview research includes optional `process`: explicit `round_count`, count evidence
 and up to eight sourced stages/assessment types. Round count is never inferred from
@@ -89,7 +89,7 @@ tab holding the full findings, once per tab after its last topic: interview expe
 culture topics to `[About the role](/career-goal/role)`. The saved-evidence fallback does the same.
 Python appends exactly one closing line:
 `Ask me anything about this goal set!`
-Async summary presentation uses bounded repair (up to six corrections), with owner/version
+Async summary presentation uses bounded repair (one correction), with owner/version
 checks before each generation and publication. Only presentation is retried; saved research
 and public retrieval are reused. Failed response text is never retained.
 Follow-up answers resolve inline fact markers such as `[f1, f3]` or `[web0]` through
@@ -207,7 +207,7 @@ Compatibility APIs retain bounded corrections. App workspace model nodes automat
 repair invalid structured output as described below. Focused Q&A uses a compact router
 only when needed, followed by a bounded answer call when saved facts need explanation.
 Goal changes use one guided decision call per turn, plus any validation corrections. Legacy JD chat may still use one
-extra proposal call within its original operation deadline. Prompt/schema output is not logged.
+extra proposal call within the same operation. Prompt/schema output is not logged.
 
 | Process variable | Default / purpose |
 |---|---|
@@ -217,13 +217,11 @@ extra proposal call within its original operation deadline. Prompt/schema output
 | `CAREER_LLM_BASE_URL` | OpenRouter by default; HTTPS only (HTTP only with `CAREER_LLM_ALLOW_HTTP=true` and `APP_ENV=development` for synthetic fixtures); no credentials/query/fragment |
 | `CAREER_LLM_RESPONSE_MODE` | `json_schema_strict` by default; `json_object` puts the schema in the prompt for providers without native schema support (Discovery then reports `unsupported_structured_output`); backend validation always applies |
 | `AI_CONTEXT_TOKENS` | Blank: requests are sent whole and the provider enforces its context window. When set (at least 2048): local input admission; match the actual model context |
-| `AI_TIMEOUT_SECONDS`, `AI_RETRIES` | 60-second model-call deadline (maximum 60), one bounded 5xx retry |
+| Model-call limits | No time limit; at most two rounds per loop, including one 5xx retry |
 | Legacy provider/model switches | `CAREER_LLM_PROVIDER`, `CAREER_LOCAL_TIMEOUT_SECONDS`, `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, `AI_RESPONSE_MODE`, `AI_TOKEN_PARAMETER`, `GEMINI_ENABLED`, `GEMINI_MODEL`, `OPPORTUNITY_GEMINI_MODEL` (obsolete) ignored by production reasoning |
 | `CAREER_RESEARCH_API_KEY` | OpenAI key for web search. Blank reuses `CAREER_LLM_API_KEY` when Career calls OpenAI directly. |
 | `CAREER_RESEARCH_REASONING_EFFORT` | Responses API reasoning effort. Defaults to `none`. |
 | `CAREER_RESEARCH_MODEL` | OpenAI model ID without a provider prefix; blank selects `gpt-6-luna` |
-| `CAREER_RESEARCH_TIMEOUT_SECONDS` | Request deadline, 15 seconds by default |
-| `CAREER_RESEARCH_MAX_TOOL_CALLS` | Maximum search tool calls per request, 3 by default |
 | `CAREER_RESEARCH_MAX_URLS_PER_SEARCH` | Optional lower limit on source URLs per request |
 
 Every production stage uses the configured Career model, with one shared adapter for reasoning
@@ -231,7 +229,7 @@ and coordination. `CAREER_LLM_API_KEY` is its canonical credential setting. Mode
 stay concurrent. There is no local token-per-minute admission limit. Unleased pending jobs for unsupported model
 providers become due on the model recovery; checkpoints/cursors remain intact and
 current provider waits are retained.
-Model and search provider quotas, task output ceilings, context guards and timeouts remain.
+Model and search provider quotas, task output ceilings and context guards remain.
 Provider rejections accept either a direct error object or a single-element error
 array. Diagnostics retain only allowlisted status codes and request field names;
 provider prose, generated output and credentials are never returned or logged.
@@ -275,12 +273,12 @@ returns `409` / `operation_in_progress`; a reused key with changed details retur
 `409` / `operation_key_reused`. Capacity admission returns `429` / `operation_capacity`. Only fixed conflict/capacity explanations are displayed;
 raw provider diagnostics stay out of the interface. No raw JD is added to storage.
 
-`ai/waiting.py` provides a task-local progress callback. The adapter suspends its active
-execution deadline while sleeping, rechecks cancellation/revision every five seconds during long waits, then retries only the
+`ai/waiting.py` provides a task-local progress callback. The adapter
+rechecks cancellation/revision every five seconds during long waits, then retries only the
 unfinished payload. A quota rejection is not an invalid-output correction attempt and
 is not charged to the token ledger. It does not repeat completed routing/retrieval steps.
 Public question research applies the same workspace/review checks during public
-cooldowns, preserving the full provider delay and four-attempt retrieval ceiling.
+cooldowns, preserving the full provider delay and two-attempt retrieval ceiling.
 Foreground jobs run outside gateway HTTP timeouts; the UI waits without another POST or
 approval. Research continues to use its MongoDB checkpoint/lease pause path, isolated
 from foreground callbacks. Non-resetting input/context/output caps, bad credentials,
@@ -298,7 +296,7 @@ There is no application-enforced requests-per-minute or tokens-per-minute limit.
 Provider quotas and context validation still apply.
 The Docker image bundles its tokenizer cache to avoid runtime downloads.
 
-The provider controls output limits. Timeouts, context and input validation, bounded
+The provider controls output limits. Context and input validation, bounded
 5xx/correction retries, ownership, authentication, stale-result protection and parser
 resource bounds remain. Numeric provider usage logs contain no private text. Graph
 memory does not create provider-side memory; nodes send relevant bounded context.
@@ -326,7 +324,7 @@ provenance checks remain authoritative. No failed response is displayed, saved a
 or written into checkpoints. Repair prompts replace previous feedback instead of growing
 chat history. Retries repeat only the failed node, preserving completed retrieval/search.
 
-Each new model call has its normal execution timeout and existing input/output caps.
+Each new model call has the existing input/output caps and no time limit.
 Actual token usage is charged for corrective generations; quota errors use the existing
 automatic wait/resume flow. Research's 60-second base budget pauses for corrective calls,
 while its ownership and acquisition leases are renewed before each retry. Foreground jobs
@@ -413,7 +411,7 @@ stale/session/ownership checks still apply. Disabled AI returns a configuration 
 ## Expanded the model-planned interview search
 
 When the model and OpenAI web search are configured, cache → research_plan → retrieval →
-research_assess repeats until three useful distinct source URLs or six searches, then
+research_assess repeats until three useful distinct source URLs or two searches, then
 synthesis/publish. Planning/assessment use the model Flash-Lite; final evidence extraction
 uses the primary model. These model stages accept only public role/company/location/
 seniority/field, up to eight public skill-name hints, bounded query history and snippets;
@@ -428,12 +426,12 @@ different URLs do not establish independent authorship. Up to 36 candidates can 
 checkpointed, but only assessed useful sources (up to six) reach synthesis/persistence.
 Rejected/unchanged sources are not repeatedly assessed. Search/history/assessments are
 separate graph nodes so correction or quota waits never repeat a completed search.
-The public coverage array supports six rounds and records useful_sources, target_sources
+The public coverage array supports two rounds and records useful_sources, target_sources
 and limit_reached. Fewer than three is explicitly limited coverage, not a fabricated
 success. Useful evidence can still be explained; zero useful sources gives no_findings.
 Valid limited-coverage/no-findings records are reused for seven days under the current mode/version policy; having fewer than three sources does not force the same searches on every visit. Older extraction policies are refreshed once, while historical records remain readable.
 Each active node renews owner/research leases; the graph permits enough steps for all
-six searches, stopping sooner after two rounds without new useful sources or when the remaining active budget cannot accommodate another retrieval, assessment and synthesis. Coverage marks a limited result. A later acquisition failure preserves already assessed evidence and its unavailable coverage; a failure without useful evidence remains retryable. API failures still surface safely instead of hammering invalid credentials.
+both searches. Coverage marks a limited result. A later acquisition failure preserves already assessed evidence and its unavailable coverage; a failure without useful evidence remains retryable. API failures still surface safely instead of hammering invalid credentials.
 No new environment keys or Google Search grounding charges are introduced; normal
 Model and search request limits apply. There is no local token-per-minute admission limit.
 
@@ -635,8 +633,7 @@ and zero revisions without repeatedly downloading the full workspace.
 
 ### Career reliability — 1 November 2026
 
-Model calls default to 60 seconds, with a 60-second maximum; search HTTP and full-workflow budgets are independent. Early
-research planning uses this model deadline too. Opportunity planning and structuring
+Model calls and research workflows have no time limit. Opportunity planning and structuring
 use the model provider's output limit. JSON Object
 mode includes the research schema in the prompt. All five plan categories, query bounds, source references and evidence
 checks remain authoritative. Research repair logs include only safe field paths and

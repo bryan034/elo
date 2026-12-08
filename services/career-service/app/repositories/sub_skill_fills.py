@@ -26,6 +26,9 @@ class SubSkillFillStore:
             return False
         return bool(claimed.matched_count or claimed.upserted_id is not None)
 
+    def renew(self, goal_id, token):
+        self.rows.update_one({'_id': goal_id, 'lease': token}, {'$set': {'lease_until': now() + timedelta(seconds=LEASE_SECONDS)}})
+
     def release(self, goal_id, token):
         self.rows.update_one({'_id': goal_id, 'lease': token}, {'$set': {'lease_until': now()}})
 

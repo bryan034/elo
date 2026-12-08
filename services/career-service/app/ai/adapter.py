@@ -433,10 +433,10 @@ class AIAdapter:
     }
     _context_truncation_marker = ' …[truncated]'
 
-    def __init__(self, settings: AISettings, client: httpx.AsyncClient, *, clock=time.monotonic, sleep=asyncio.sleep):
+    def __init__(self, settings: AISettings, client: httpx.AsyncClient, *, sleep=asyncio.sleep):
         self.settings, self.client = settings, client
         self.sdk = model_client(settings, client) if client is not None else None
-        self.clock, self.sleep = clock, sleep
+        self.sleep = sleep
 
     async def _current(self, operation, current_revision):
         if operation.status == 'cancelled':
@@ -447,11 +447,6 @@ class AIAdapter:
             raise AIError('cancelled')
         if operation.revision != revision:
             raise AIError('stale_input', True)
-
-    def _require_followup_time(self, deadline):
-        minimum = min(20.0, self.settings.timeout_seconds * 0.75)
-        if deadline - self.clock() < minimum:
-            raise AIError('timeout', True)
 
     async def generate(self, request: AIInput, operation: Operation, *,
                        current_revision: Callable[[], str | Awaitable[str]], validate_output: Callable | None = None):
@@ -479,112 +474,100 @@ class AIAdapter:
         operation.status = 'running'
         section_state=None
         try:
-            deadline = self.clock() + self.settings.timeout_seconds
-            async with asyncio.timeout(self.settings.timeout_seconds) as budget:
-                async def complete(payload, *, stage, attempt, owner):
-                    nonlocal deadline
-                    while True:
-                        await self._current(operation, current_revision)
-                        try:
-                            return await self._complete(payload, stage=stage, attempt=attempt, owner=owner)
-                        except AIError as error:
-                            progress = quota_progress.get()
-                            if error.code != 'rate_limited' or progress is None:
-                                raise
-                            delay = max(1, error.retry_after or 60)
-                            remaining = max(0, budget.when() - asyncio.get_running_loop().time())
-                            started = self.clock()
-                            budget.reschedule(None)
-                            quota_reason.set({'limit_scope':error.limit_scope,'provider':error.provider})
-                            progress(delay)
-                            try:
-                                waiting = delay
-                                while waiting > 0:
-                                    pause = min(5, waiting)
-                                    await self.sleep(pause)
-                                    await self._current(operation, current_revision)
-                                    waiting -= pause
-                            finally:
-                                deadline += self.clock() - started
-                                budget.reschedule(asyncio.get_running_loop().time() + remaining)
-                                progress(None)
-                attempts = 2 if request.stage == 'jd_extraction' and not recover_responses.get() else 1
-                for attempt in range(attempts):
+            async def complete(payload, *, stage, attempt, owner):
+                while True:
+                    await self._current(operation, current_revision)
                     try:
-                        if request.stage in DISCOVERY_OUTPUTS:
-                            section_state=DiscoverySections(self.output_model(request.stage),request.stage,json.loads(request.context or '{}'))
-                            for correction in range(MAX_SECTION_RETRIES+1):
-                                if correction:
-                                    try:self._require_followup_time(deadline)
-                                    except AIError:break
-                                try:
-                                    raw=await complete(payload,stage=request.stage,attempt=correction+1,owner=operation.owner)
-                                    parsed=json.loads(raw)
-                                except AIError as error:
-                                    if (error.code=='invalid_output' and error.reason in ('json_syntax','response_envelope')) or (correction and error.code=='incomplete_output'):
-                                        parsed={}
-                                    elif section_state.values and error.code in ('timeout','unavailable','rate_limited'):
-                                        break
-                                    else:raise
-                                if correction:section_state.repair(parsed)
-                                else:section_state.initial(parsed)
-                                if not section_state.pending:break
-                                if request.stage=='discovery_turn' and section_state.values.get(('action',))=='REJECT_OUT_OF_SCOPE':break
-                                if correction<MAX_SECTION_RETRIES:
-                                    try:payload=self._payload(request,output_schema=section_state.repair_schema(),repair_fields=section_state.failures)
-                                    except AIError as error:
-                                        if error.code=='context_limit':break
-                                        raise
-                            output=section_state.finish()
-                            usage_logger.info('ai_sections stage=%s schema_version=%s attempts=%s failed_section_count=%s',
-                                request.stage,PROMPT_VERSION,correction+1,len(section_state.failures))
-                        else:
-                            raw = await complete(payload, stage=request.stage, attempt=attempt + 1, owner=operation.owner)
-                        await self._current(operation, current_revision)
-                        try:
-                            if request.stage not in DISCOVERY_OUTPUTS:output = self.output_model(request.stage).model_validate_json(raw)
-                            if isinstance(output, ExtractedJD):
-                                for skill in output.skills:
-                                    for item in skill.learning_items:
-                                        if item.importance_origin=='stated' and item.evidence not in (request.source_text or ''):
-                                            raise AIError('invalid_output',True,reason='provenance',fields=('skills','learning_items','evidence'))
-                                        if any(url not in (request.source_urls or []) for url in item.source_urls):
-                                            raise AIError('invalid_output',True,reason='provenance',fields=('skills','learning_items','source_urls'))
-                                if any(d.evidence not in (request.source_text or '') for d in output.job_dates):
-                                    raise AIError('invalid_output', True, reason='provenance')
-                                output = output.to_domain()
-                        except ValidationError as error:
-                            fields = [part for issue in error.errors(include_input=False, include_context=False, include_url=False)
-                                      for part in issue['loc'] if isinstance(part, str)]
-                            raise AIError('invalid_output', True, reason='schema_validation', fields=fields,
-                                          violations=issues_for(error,self.output_model(request.stage))) from None
-                        if isinstance(output, InterviewFindings):
-                            try:
-                                output=output.to_domain(request)
-                                topics_from(output,request.sources,request.summaries)
-                            except (ValueError,AIError):
-                                raise AIError('invalid_output',True,reason='provenance',fields=('process','topics','evidence_ref')) from None
-                        if isinstance(output, WorkspaceAnswer):
-                            try:
-                                context=JDExtraction.model_validate(json.loads(request.context)['career_goal'])
-                                proposals=apply_edits(output.edits,context.skills) if output.edits is not None else None
-                            except (ValueError,KeyError,TypeError):
-                                raise AIError('invalid_output',True,reason='schema_validation',fields=('skills',)) from None
-                            output=JDReply(reply=output.reply,proposed_skills=proposals)
-                        if validate_output is not None:
-                            validate_output(output)
-                        break
+                        return await self._complete(payload, stage=stage, attempt=attempt, owner=owner)
                     except AIError as error:
-                        if error.code != 'invalid_output' or attempt + 1 >= attempts:
+                        progress = quota_progress.get()
+                        if error.code != 'rate_limited' or progress is None:
                             raise
-                        self._require_followup_time(deadline)
-                        await self._current(operation, current_revision)
-                        feedback = {'reason': error.reason or 'response_envelope', 'fields': error.fields}
-                        payload = {**payload, 'messages': [*payload['messages'], {'role':'system',
-                            'content':'The previous extraction failed validation. Generate a fresh result for the same JD. '
-                            'Correct the listed check; use faithful JD interpretations, use each skill name once, and supply every required field. '
-                            'Keep JSON compact; use short evidence/context sentences without losing requirements. '
-                            'Do not invent facts. Safe validation feedback: '+json.dumps(feedback)}]}
+                        delay = max(1, error.retry_after or 60)
+                        quota_reason.set({'limit_scope':error.limit_scope,'provider':error.provider})
+                        progress(delay)
+                        try:
+                            waiting = delay
+                            while waiting > 0:
+                                pause = min(5, waiting)
+                                await self.sleep(pause)
+                                await self._current(operation, current_revision)
+                                waiting -= pause
+                        finally:
+                            progress(None)
+            attempts = 2 if request.stage == 'jd_extraction' and not recover_responses.get() else 1
+            for attempt in range(attempts):
+                try:
+                    if request.stage in DISCOVERY_OUTPUTS:
+                        section_state=DiscoverySections(self.output_model(request.stage),request.stage,json.loads(request.context or '{}'))
+                        for correction in range(MAX_SECTION_RETRIES+1):
+                            try:
+                                raw=await complete(payload,stage=request.stage,attempt=correction+1,owner=operation.owner)
+                                parsed=json.loads(raw)
+                            except AIError as error:
+                                if (error.code=='invalid_output' and error.reason in ('json_syntax','response_envelope')) or (correction and error.code=='incomplete_output'):
+                                    parsed={}
+                                elif section_state.values and error.code in ('timeout','unavailable','rate_limited'):
+                                    break
+                                else:raise
+                            if correction:section_state.repair(parsed)
+                            else:section_state.initial(parsed)
+                            if not section_state.pending:break
+                            if request.stage=='discovery_turn' and section_state.values.get(('action',))=='REJECT_OUT_OF_SCOPE':break
+                            if correction<MAX_SECTION_RETRIES:
+                                try:payload=self._payload(request,output_schema=section_state.repair_schema(),repair_fields=section_state.failures)
+                                except AIError as error:
+                                    if error.code=='context_limit':break
+                                    raise
+                        output=section_state.finish()
+                        usage_logger.info('ai_sections stage=%s schema_version=%s attempts=%s failed_section_count=%s',
+                            request.stage,PROMPT_VERSION,correction+1,len(section_state.failures))
+                    else:
+                        raw = await complete(payload, stage=request.stage, attempt=attempt + 1, owner=operation.owner)
+                    await self._current(operation, current_revision)
+                    try:
+                        if request.stage not in DISCOVERY_OUTPUTS:output = self.output_model(request.stage).model_validate_json(raw)
+                        if isinstance(output, ExtractedJD):
+                            for skill in output.skills:
+                                for item in skill.learning_items:
+                                    if item.importance_origin=='stated' and item.evidence not in (request.source_text or ''):
+                                        raise AIError('invalid_output',True,reason='provenance',fields=('skills','learning_items','evidence'))
+                                    if any(url not in (request.source_urls or []) for url in item.source_urls):
+                                        raise AIError('invalid_output',True,reason='provenance',fields=('skills','learning_items','source_urls'))
+                            if any(d.evidence not in (request.source_text or '') for d in output.job_dates):
+                                raise AIError('invalid_output', True, reason='provenance')
+                            output = output.to_domain()
+                    except ValidationError as error:
+                        fields = [part for issue in error.errors(include_input=False, include_context=False, include_url=False)
+                                  for part in issue['loc'] if isinstance(part, str)]
+                        raise AIError('invalid_output', True, reason='schema_validation', fields=fields,
+                                      violations=issues_for(error,self.output_model(request.stage))) from None
+                    if isinstance(output, InterviewFindings):
+                        try:
+                            output=output.to_domain(request)
+                            topics_from(output,request.sources,request.summaries)
+                        except (ValueError,AIError):
+                            raise AIError('invalid_output',True,reason='provenance',fields=('process','topics','evidence_ref')) from None
+                    if isinstance(output, WorkspaceAnswer):
+                        try:
+                            context=JDExtraction.model_validate(json.loads(request.context)['career_goal'])
+                            proposals=apply_edits(output.edits,context.skills) if output.edits is not None else None
+                        except (ValueError,KeyError,TypeError):
+                            raise AIError('invalid_output',True,reason='schema_validation',fields=('skills',)) from None
+                        output=JDReply(reply=output.reply,proposed_skills=proposals)
+                    if validate_output is not None:
+                        validate_output(output)
+                    break
+                except AIError as error:
+                    if error.code != 'invalid_output' or attempt + 1 >= attempts:
+                        raise
+                    await self._current(operation, current_revision)
+                    feedback = {'reason': error.reason or 'response_envelope', 'fields': error.fields}
+                    payload = {**payload, 'messages': [*payload['messages'], {'role':'system',
+                        'content':'The previous extraction failed validation. Generate a fresh result for the same JD. '
+                        'Correct the listed check; use faithful JD interpretations, use each skill name once, and supply every required field. '
+                        'Keep JSON compact; use short evidence/context sentences without losing requirements. '
+                        'Do not invent facts. Safe validation feedback: '+json.dumps(feedback)}]}
             await self._current(operation, current_revision)
             operation.status = 'succeeded'
             return Generated(output, Generation(provider=self.settings.provider, model=self.settings.model,

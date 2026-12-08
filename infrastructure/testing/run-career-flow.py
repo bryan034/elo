@@ -39,7 +39,6 @@ def run(args):
         'GATEWAY_PORT':str(args.port),
         'AI_ENABLED':'true','CAREER_LLM_RESPONSE_MODE':'json_schema_strict',
         'AI_CONTEXT_TOKENS':'16384',
-        'AI_RETRIES':'0',
         'CAREER_LLM_MODEL':'synthetic-career-fixture','CAREER_LLM_BASE_URL':'http://127.0.0.1:8000/__synthetic__',
         'CAREER_LLM_API_KEY':'synthetic-fixture-key','OPPORTUNITY_ENABLED':'true',
         'NEXT_TELEMETRY_DISABLED':'1',

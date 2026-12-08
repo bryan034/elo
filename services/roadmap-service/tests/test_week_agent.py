@@ -46,14 +46,12 @@ def test_a_failed_assessment_stops_generation_with_its_own_error(sleeps):
     assert [task['status'] for task in state['tasks']]==['done','failed','pending','pending']
     assert model.schemas==[] and state['planner']['active'] is None and state['planner']['outline_generated'] is False
 
-def test_assessment_that_is_still_running_at_the_deadline_asks_for_a_retry(monkeypatch,sleeps):
-    ticks=iter(range(0,10**6,1000))
-    monkeypatch.setattr('app.planning.outlines.time',SimpleNamespace(monotonic=lambda:next(ticks)))
-    sources=Sources();sources.plan_replies=[RUNNING]*3
+def test_generation_keeps_waiting_however_long_assessment_takes(sleeps):
+    sources=Sources();sources.plan_replies=[RUNNING]*500
     model=Scripted([long_draft()])
     with client_for(model,sources) as client:
         state=generate(client,configure(client))
-    assert state['operation']['error']['code']=='assessment_processing' and model.schemas==[] and sleeps==[]
+    assert state['operation']['status']=='succeeded' and len(sleeps)>=499
 
 def test_unusable_closing_plans_are_rejected():
     sources=Sources();sources.plans=[{**closing_plan(),'steps':[]}]

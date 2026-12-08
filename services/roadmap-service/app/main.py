@@ -9,14 +9,14 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import run_sample,sample_mutation
 from elo_shared.plans import account_type
-from elo_shared.runtime import UNBOUNDED,application,authenticated,Problem,begin,launch,stamp,digest
+from elo_shared.runtime import application,authenticated,Problem,begin,launch,stamp,digest
 from app.schemas import Message,OperationAccepted,Workspace,Plan,PlannedRoadmap
 from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.chat import chat_turn
 from app.planning.goal_alignment import require_goal_alignment
-from app.planning.generator import PLANNING_SECONDS, generation_tasks, is_first_week_operation
+from app.planning.generator import generation_tasks, is_first_week_operation
 from app.planning.outlines import accept_outline, prepare_outline
 from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals
@@ -152,7 +152,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         source=await context(account,plan=plan)
         require_goal_alignment(plan,source)
         if not source['ready']:raise Problem('Complete your selected CV and extracted Career goal first.',409,'inputs_missing')
-        row=await thread(begin,app.state.store,account['id'],body,'message',PLANNING_SECONDS)
+        row=await thread(begin,app.state.store,account['id'],body,'message')
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         return {'version':row['version'],'operation':roadmap_operation_view(row)}
 
@@ -201,7 +201,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
                 planner_state(current)['config']=normalized(config,today).model_dump(mode='json')
                 return current
             configured=await mutate(body,account,apply)
-            started=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,UNBOUNDED,True)
+            started=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,True)
             return {'version':started['version'],'operation':roadmap_operation_view(started)}
 
     @app.get('/api/v1/roadmaps/history/{identifier}',response_model=PlannedRoadmap|Plan)

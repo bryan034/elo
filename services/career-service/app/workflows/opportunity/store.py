@@ -15,6 +15,8 @@ def same_target(target_revision):
     """Job rows researched for this target revision; rows saved before revisions count as the first."""
     return [{'target_revision':target_revision},*([{'target_revision':{'$exists':False}}] if target_revision==1 else [])]
 
+LEASE_SECONDS=360
+
 class OpportunityStore:
     def __init__(self,db,settings):
         db=db.with_options(codec_options=CodecOptions(tz_aware=True));self.db=db;self.rows=db.research_contexts;self.settings=settings
@@ -96,7 +98,7 @@ class OpportunityStore:
     def claim(self,identifier,token):
         return self.rows.find_one_and_update({'_id':identifier,'finished':False,'next_attempt_at':{'$lte':now()},
              '$or':[{'worker_until':{'$exists':False}},{'worker_until':{'$lte':now()}}]},
-             {'$set':{'worker_token':token,'worker_until':now()+timedelta(seconds=self.settings.run_seconds+60),'status':'running','updated_at':now()}},return_document=ReturnDocument.AFTER)
+             {'$set':{'worker_token':token,'worker_until':now()+timedelta(seconds=LEASE_SECONDS),'status':'running','updated_at':now()}},return_document=ReturnDocument.AFTER)
 
     def update(self,identifier,token,**values):
         values['updated_at']=now()
@@ -105,6 +107,9 @@ class OpportunityStore:
         if retry:update['$max']={'next_attempt_at':retry}
         result=self.rows.update_one({'_id':identifier,'worker_token':token},update)
         if not result.matched_count:raise GoalError('A newer worker replaced this research run.')
+
+    def renew(self,identifier,token):
+        self.rows.update_one({'_id':identifier,'worker_token':token},{'$set':{'worker_until':now()+timedelta(seconds=LEASE_SECONDS)}})
 
     def release(self,identifier,token):
         self.rows.update_one({'_id':identifier,'worker_token':token},{'$unset':{'worker_until':'','worker_token':''}})

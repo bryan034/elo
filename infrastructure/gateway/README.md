@@ -15,13 +15,11 @@ The active config forwards `/_next/hmr` and `/_next/webpack-hmr` WebSocket upgra
 the opt-in [Docker development setup](../docker/README.md#hot-reload-during-development).
 Reload/restart NGINX after config edits. Production Next.js does not expose an HMR server.
 
-Model-backed Career routes allow 610 seconds of upstream inactivity to accommodate
-sequential model calls. The UI uses asynchronous operation polling;
-synchronous clients may still exceed this limit when queued. Career preview/import,
-Profile, CV, Assessment, Roadmap and Jobs timeouts retain their existing limits. Restart or
-reload the gateway after changing its mounted `nginx.conf`.
+Model-backed Career, CV, skill and quiz routes allow 3600 seconds of upstream inactivity,
+so slow model calls are not cut off. Other routes keep their own limits. Restart or reload
+the gateway after changing its mounted `nginx.conf`.
 
-Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`) make one synchronous model call each, so they allow 90 seconds and a 32 KiB body.
+Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`) make one synchronous model call each and allow a 32 KiB body.
 
 Jobs requests have a 60-second upstream timeout for bounded live employer-board aggregation. No scheduled catalogue worker is required.
 

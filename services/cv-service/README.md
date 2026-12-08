@@ -44,7 +44,7 @@ CV model requests share configurable per-account concurrency across service inst
 
 For providers that document JSON-object output only, set `CV_LLM_RESPONSE_MODE=json_object`. This explicitly opts out of schema-constrained decoding; the harness still validates and can repair once. Requests carry no provider-specific extensions.
 
-Extraction and repair timeouts are capped by the remaining 180-second worker lease, reserving ten seconds for validation/publication. Existing output/domain checks remain enforced. Rebuild the CV image to install LangGraph before retrying saved uploads.
+Extraction and repair have no time limit; the worker renews its 180-second lease while they run. Existing output/domain checks remain enforced. Rebuild the CV image to install LangGraph before retrying saved uploads.
 
 ## Skills Profile guided entry
 

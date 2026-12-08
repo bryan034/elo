@@ -1,6 +1,5 @@
 from copy import deepcopy
 from elo_shared.model_telemetry import operation_scope
-from functools import partial
 import re
 from uuid import uuid4
 from pydantic import ValidationError
@@ -224,7 +223,7 @@ def _interpret_scoped(service, owner, identifier, question_id, saved, interprete
         if not review_statement and hasattr(interpreter, 'verify_evidence'):
             blocks, refs, fields = interpretation_semantic_checks(payload, question, item)
             if refs:
-                supported = service.model_usage.run(owner, partial(interpreter.verify_evidence, timeout_seconds=20), blocks, refs,
+                supported = service.model_usage.run(owner, interpreter.verify_evidence, blocks, refs,
                     configured=getattr(interpreter, 'configured', True))
                 if any((ref['block_id'], ref['excerpt']) not in supported for ref in refs):
                     raise CodedError('unsupported_interpretation', 'Some interpreted skill details are not supported by your answer. Your answer is saved; clarify or retry interpretation.')

@@ -1,6 +1,5 @@
 """CV conversation coordination. Existing domain operations remain the write authority."""
 from copy import deepcopy
-from functools import partial
 import asyncio
 import json
 from uuid import uuid4
@@ -9,6 +8,7 @@ import httpx
 from bson import BSON
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from elo_shared.leases import leased
 from elo_shared.model_telemetry import operation_scope
 from app.conversation.presentation import review_reply
 from app.conversation import intake
@@ -161,6 +161,22 @@ class ConversationService:
         for task in tasks: task.cancel()
         if tasks: await asyncio.gather(*tasks, return_exceptions=True)
 
+    def holding(self, owner, identifier, token):
+        """Keep this attempt's saved actions, and those queued behind them, from expiring while it runs."""
+        def extend(document):
+            actions = [action for message in document['messages'] for action in message.get('actions', [])]
+            if not any(action.get('_token') == token for action in actions): return
+            for action in actions:
+                if action.get('_token') == token and action.get('_lease_until'):
+                    action['_lease_until'] = now() + LEASE_SECONDS
+                elif action['status'] == 'pending' and not action.get('_lease_until') and action.get('_queued_at'):
+                    action['_queued_at'] = now()
+
+        async def renew():
+            await run_in_threadpool(self.update, owner, identifier, extend)
+
+        return leased(renew, LEASE_SECONDS)
+
     async def authenticate(self, app, account):
         try:
             response = await app.state.profile_client.get('/api/v1/profile/auth/session',
@@ -312,7 +328,7 @@ class ConversationService:
         return self.cv.model_usage.run(owner, rate, payload, configured=getattr(self.provider, 'configured', True))
 
     def verify_intake(self, owner, blocks, refs):
-        return self.cv.model_usage.run(owner, partial(self.provider.verify_evidence, timeout_seconds=20), blocks, refs,
+        return self.cv.model_usage.run(owner, self.provider.verify_evidence, blocks, refs,
             configured=getattr(self.provider, 'configured', True))
 
     async def send(self, app, account, identifier, mutation):
@@ -398,7 +414,8 @@ class ConversationService:
 
     async def process(self, app, account, identifier, route_id, token):
         with operation_scope(route_id):
-            return await self._process(app, account, identifier, route_id, token)
+            async with self.holding(account['id'], identifier, token):
+                return await self._process(app, account, identifier, route_id, token)
 
     async def _process(self, app, account, identifier, route_id, token):
         owner = account['id']
@@ -623,6 +640,11 @@ class ConversationService:
         conversation = await run_in_threadpool(self.update, owner, identifier, claim)
         original = deepcopy(action_in(conversation, action_id))
         if original.get('_token') != token: return conversation
+        async with self.holding(owner, identifier, token):
+            return await self._apply(app, account, identifier, action_id, decision, token, conversation, original)
+
+    async def _apply(self, app, account, identifier, action_id, decision, token, conversation, original):
+        owner = account['id']
         try:
             await self.authenticate(app, account)
             expected = deepcopy(original['_snapshot'])

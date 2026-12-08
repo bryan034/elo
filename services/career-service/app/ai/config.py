@@ -5,9 +5,6 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from elo_shared.model_sdk import reasoning_effort, resolve_model_api_key
 
-MAX_TIMEOUT_SECONDS = 60
-
-
 OPENROUTER_BASE_URL='https://openrouter.ai/api/v1'
 REASONING_MODEL='openai/gpt-4o-mini'
 
@@ -21,16 +18,13 @@ class AISettings(BaseModel):
     model: str = Field(default=REASONING_MODEL, min_length=1, max_length=160)
     api_key: SecretStr = SecretStr('')
     response_mode: Literal['json_object', 'json_schema', 'json_schema_strict'] = 'json_schema_strict'
-    timeout_seconds: float = Field(default=60, ge=1, le=300)
-    retries: int = Field(default=1, ge=0, le=2)
+    retries: int = Field(default=1, ge=0, le=1)
     context_tokens: int | None = Field(default=None, ge=2048)
     allow_http: bool = False
     reasoning_effort: str | None = None
 
     @model_validator(mode='after')
     def valid_provider(self):
-        if self.timeout_seconds>MAX_TIMEOUT_SECONDS:
-            raise ValueError('Cloud model request timeouts cannot exceed 60 seconds.')
         p = urlsplit(self.base_url)
         if p.scheme not in (('http','https') if self.allow_http else ('https',)) or not p.hostname or p.username or p.password or p.query or p.fragment:
             raise ValueError('The model API base URL requires HTTPS (HTTP only for explicit development fixtures), without credentials/query.')
@@ -49,11 +43,7 @@ class AISettings(BaseModel):
                 'response_mode':os.getenv('CAREER_LLM_RESPONSE_MODE','').strip() or 'json_schema_strict',
                 'allow_http':os.getenv('APP_ENV')=='development' and os.getenv('CAREER_LLM_ALLOW_HTTP')=='true',
                 'reasoning_effort':reasoning_effort('CAREER_LLM_REASONING_EFFORT')}
-        for field in ('timeout_seconds','retries','context_tokens'):
-            setting='AI_'+field.upper()
-            if setting in os.environ:
-                if field == 'context_tokens' and not os.environ[setting].strip():continue
-                values[field]=os.environ[setting]
+        if os.getenv('AI_CONTEXT_TOKENS','').strip():values['context_tokens']=os.environ['AI_CONTEXT_TOKENS']
         try:return cls(**values)
         except ValueError:raise ValueError('Invalid Career model configuration. Check AI_ENABLED, CAREER_LLM_BASE_URL, CAREER_LLM_RESPONSE_MODE, CAREER_LLM_API_KEY, CAREER_LLM_ALLOW_HTTP, CAREER_LLM_MODEL and AI task limits.') from None
 

@@ -54,6 +54,9 @@ class ProviderHTTPClient(httpx.AsyncClient):
 REASONING_EFFORTS = frozenset({'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'})
 
 
+MODEL_TIMEOUT = httpx.Timeout(None, connect=15)
+
+
 def reasoning_effort(*names):
     """Return the first nonblank reasoning effort among the named env vars, or None to omit the parameter."""
     for name in names:
@@ -75,7 +78,7 @@ def model_client(settings, http_client):
         api_key=settings.api_key.get_secret_value() or 'not-configured',
         http_client=ProviderHTTPClient(http_client),
         max_retries=0,
-        timeout=settings.timeout_seconds,
+        timeout=MODEL_TIMEOUT,
     )
 
 

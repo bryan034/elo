@@ -2,15 +2,12 @@
 from elo_shared.runtime import LEASE_SECONDS
 from starlette.concurrency import run_in_threadpool as thread
 
-PLANNING_SECONDS=240
-
 async def set_stage(app,row,owner,stage):
     pending=row['pending']
     pending['stage']=stage
     if pending.get('kind') in ('outline_generate','week_generate'):
         pending['generation_stage']=stage
-    seconds=LEASE_SECONDS if row['pending'].get('unbounded') else row['pending'].get('work_seconds',PLANNING_SECONDS)+30
-    await thread(app.state.store.checkpoint,owner,row,seconds)
+    await thread(app.state.store.checkpoint,owner,row,LEASE_SECONDS)
 
 
 def is_first_week_operation(operation):

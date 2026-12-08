@@ -1,7 +1,6 @@
 """Synthetic provider failures retain useful diagnostics without private prose."""
 import json
 import logging
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -197,13 +196,14 @@ def test_stream_transport_error(monkeypatch):
     assert (caught.value.stage, caught.value.category) == ('model_request', 'transport_error')
 
 
-def test_response_wall_deadline(monkeypatch):
-    extractor = provider(monkeypatch, lambda request: httpx.Response(200, content=b'{}'))
-    ticks = iter([0, 100])
-    monkeypatch.setattr('app.clients.extractor.time', SimpleNamespace(monotonic=lambda: next(ticks)))
-    with pytest.raises(ExtractionFailure) as caught:
-        extractor.extract([])
-    assert (caught.value.stage, caught.value.category) == ('model_request', 'timeout')
+def test_extraction_requests_have_no_read_timeout(monkeypatch):
+    timeouts = []
+    def respond(request):
+        timeouts.append(request.extensions['timeout'])
+        return httpx.Response(200, content=b'{}')
+    with pytest.raises(ExtractionFailure):
+        provider(monkeypatch, respond).extract([])
+    assert timeouts[0]['read'] is None and timeouts[0]['connect'] == 10
 
 
 def test_failure_diagnostics_survive_poll_list_reload_and_retry(harness, monkeypatch, caplog):

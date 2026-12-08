@@ -16,7 +16,7 @@ from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month, singapore_month_start
 from elo_shared.dev_sample import SAMPLE
-from elo_shared.runtime import UNBOUNDED, ErrorView, Problem, authenticated, begin, digest, launch, stamp
+from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning.capacity import OVERRUN_MINUTES, Capacity, Placer, interview_focus, session_break, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
@@ -697,7 +697,7 @@ def register_week_routes(app,context,mutate,worker):
             if candidate.get('week_start')==body.week_start.isoformat() and bool(candidate.get('replaces_block_id'))==body.revision and candidate.get('outline_id')==outline['id'] \
                     and candidate.get('basis')==week_basis(outline,candidate_base,window['start'],window['end'],unfinished(candidate_base,Capacity(config,now))) and candidate.get('schedule_hash')==schedule_digest(config) and candidate.get('feedback')==(body.feedback.model_dump(mode='json') if body.feedback else None):
                 raise Problem('A preview for this week is already available to review.',409,'week_preview_exists')
-        row=await thread(begin,app.state.store,account['id'],body,'week_generate',UNBOUNDED,True)
+        row=await thread(begin,app.state.store,account['id'],body,'week_generate',True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         return {'version':row['version'],'operation':roadmap_operation_view(row)}
 

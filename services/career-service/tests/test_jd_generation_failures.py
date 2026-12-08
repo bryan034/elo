@@ -27,30 +27,23 @@ def test_model_tasks_use_bounded_output(stage):
     assert 'max_tokens' not in payload
 
 
-@pytest.mark.parametrize('timeout,expected_calls',[(20,1),(45,2)])
-def test_json_correction_requires_enough_remaining_time(timeout,expected_calls):
+def test_json_correction_runs_however_long_the_first_call_took():
     async def invoke():
-        now=[0.0];calls=[]
+        calls=[]
         def handler(req):
             calls.append(json.loads(req.content))
             if len(calls)==1:
-                now[0]+=9.0
                 return httpx.Response(400,json={'error':{'code':'json_validate_failed',
                     'message':'PRIVATE PROVIDER ERROR','failed_generation':'PRIVATE TRUNCATED JSON'}})
-            now[0]+=10.675
             return httpx.Response(200,json={'choices':[{'finish_reason':'stop','message':{'content':json.dumps(
                 {'role':'Analyst','field':'Data','company':None,'skills':[]})}}]})
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            adapter=AIAdapter(settings(timeout_seconds=timeout),client,clock=lambda:now[0])
+            adapter=AIAdapter(settings(),client)
             op=Operation('owner','1','jd_extraction')
             pending=adapter.generate(AIInput(stage='jd_extraction',source_text='SQL required'),op,current_revision=lambda:'1')
-            if timeout==20:
-                with pytest.raises(AIError,match='timeout'): await pending
-                assert op.status=='failed'
-            else:
-                result=await pending
-                assert result.data.role=='Analyst' and op.status=='succeeded'
-            assert len(calls)==expected_calls
+            result=await pending
+            assert result.data.role=='Analyst' and op.status=='succeeded'
+            assert len(calls)==2
             assert 'PRIVATE' not in json.dumps(calls)
     asyncio.run(invoke())
 
