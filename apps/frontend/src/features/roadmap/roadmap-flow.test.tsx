@@ -260,6 +260,55 @@ it('shows each study block with its start and end, and the end time sets its len
  fireEvent.change(screen.getByLabelText('Block 1 end time'), { target: { value: '19:05' } });
  expect(screen.getByText('Use 15 minutes to 8 hours')).toBeVisible();
  expect(screen.getByLabelText('Block 1 minutes')).toHaveValue(210);
+ const duration = screen.getByRole('radiogroup', { name: 'Block 1 duration' });
+ fireEvent.click(within(duration).getByRole('radio', { name: '60' }));
+ expect(screen.getByLabelText('Block 1 end time')).toHaveValue('20:00');
+ fireEvent.click(within(duration).getByRole('radio', { name: 'Custom' }));
+ fireEvent.change(screen.getByLabelText('Block 1 minutes'), { target: { value: '9' } });
+ expect(screen.getByLabelText('Block 1 end time')).toHaveValue('20:00');
+ fireEvent.change(screen.getByLabelText('Block 1 minutes'), { target: { value: '95' } });
+ expect(screen.getByLabelText('Block 1 end time')).toHaveValue('20:35');
+});
+
+it('deletes the selected, focused study block and undoes it after autosave', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ const monday = await screen.findByRole('button', { name: /Edit Monday block/ });
+ const wednesday = screen.getByRole('button', { name: /Edit Wednesday block/ });
+ fireEvent.click(monday);
+ expect(monday).toHaveFocus();
+ const start = screen.getByLabelText('Block 1 start time');
+ start.focus();
+ fireEvent.keyDown(start, { key: 'Backspace' });
+ expect(monday).toBeVisible();
+ wednesday.focus();
+ fireEvent.keyDown(wednesday, { key: 'Delete' });
+ expect(wednesday).toBeVisible();
+ monday.focus();
+ fireEvent.keyDown(monday, { key: 'Backspace' });
+ expect(monday).not.toBeInTheDocument();
+ expect(screen.getByText('Study block removed')).toHaveAttribute('role', 'status');
+ await waitFor(() => expect(calls('/planner/config').at(-1)?.[2].config.blocks.map((block: PlannerConfig['blocks'][number]) => block.day)).toEqual([2, 6]));
+ fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+ expect(screen.getByRole('button', { name: /Edit Monday block/ })).toBeVisible();
+ await waitFor(() => expect(calls('/planner/config').at(-1)?.[2].config.blocks).toEqual(config().blocks));
+});
+
+it('deletes a focused blocked-out rule and dismisses Undo after three seconds', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ const chip = await screen.findByRole('button', { name: /Edit blocked time: Sat, 12 Jan 2030/ });
+ vi.useFakeTimers();
+ try {
+  fireEvent.click(chip);
+  fireEvent.keyDown(chip, { key: 'Delete' });
+  expect(chip).not.toBeInTheDocument();
+  expect(screen.getByText('Blocked-out time removed')).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(2999));
+  expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+ } finally {
+  vi.useRealTimers();
+ }
 });
 
 it('saves planner changes without being asked, keeping edits made during the save', async () => {
@@ -355,7 +404,7 @@ it('edits recurring blocks and saves settings before generating', async () => {
  render(<RoadmapPlanner />);
  await screen.findByRole('button', { name: 'Add study block' });
  fireEvent.click(screen.getByRole('button', { name: 'Add study block' }));
- fireEvent.change(screen.getByRole('combobox', { name: 'Block 4 day' }), { target: { value: '1' } });
+ fireEvent.click(within(screen.getByRole('group', { name: 'Block 4 day' })).getByRole('button', { name: 'Tuesday' }));
  await waitFor(() => expect(calls('/planner/runway').length).toBeGreaterThan(0));
  await waitFor(() => expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeEnabled());
  fireEvent.click(screen.getByRole('button', { name: 'Create roadmap' }));
@@ -432,10 +481,10 @@ it('offers the Career goal skills as learning focus, with select all, and adds a
  expect(screen.getByRole('checkbox', { name: 'SQL' }).closest('label')).not.toHaveClass('on');
  expect(screen.queryByText('Choose a skill or add a note')).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button', { name: 'Add study block on Tuesday' }));
- expect(screen.getByRole('combobox', { name: 'Block 4 day' })).toHaveValue('1');
+ expect(within(screen.getByRole('group', { name: 'Block 4 day' })).getByRole('button', { name: 'Tuesday' })).toHaveAttribute('aria-pressed', 'true');
  await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.learning_topics).toEqual(['Python']));
  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
- expect(screen.queryByRole('combobox', { name: 'Block 4 day' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('group', { name: 'Block 4 day' })).not.toBeInTheDocument();
 });
 
 it('shows learning styles chosen in chat as chips that can be removed', async () => {
@@ -535,37 +584,62 @@ it('adds blocked times to the week as their own blocks and sends them for the ru
  serve(workspace({ planner: planner({ config: config({ blackouts: [] }) }) })); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Add blocked-out time' }));
  const rule = screen.getByRole('group', { name: 'Blackout 1' });
- expect(within(rule).getByText('Every week on Mon, 18:00–20:00, from Wed, 9 Jan 2030')).toBeVisible();
+ expect(within(rule).getByText('Every week on Mon, 18:00–20:00, from Wed, 9 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
  const week = document.querySelector('.block-week') as HTMLElement;
  const monday = within(week).getByRole('button', { name: /Edit blocked time on Monday/ });
  expect(monday).toHaveClass('blocked');
  expect(within(monday).getByText('18:00–20:00')).toBeVisible();
  expect(within(monday).getByText('Blocked')).toBeVisible();
- fireEvent.click(within(rule).getByRole('checkbox', { name: 'Blackout 1 on Monday' }));
- fireEvent.click(within(rule).getByRole('checkbox', { name: 'Blackout 1 on Wednesday' }));
- fireEvent.click(within(rule).getByRole('checkbox', { name: 'Blackout 1 on Friday' }));
+ fireEvent.click(within(rule).getByRole('button', { name: 'Blackout 1 on Monday' }));
+ fireEvent.click(within(rule).getByRole('button', { name: 'Blackout 1 on Wednesday' }));
+ fireEvent.click(within(rule).getByRole('button', { name: 'Blackout 1 on Friday' }));
  expect(within(week).getByRole('button', { name: /Edit blocked time on Friday/ })).toBeVisible();
  fireEvent.change(within(rule).getByRole('spinbutton', { name: 'Blackout 1 interval' }), { target: { value: '2' } });
  fireEvent.change(within(rule).getByLabelText('Blackout 1 start time'), { target: { value: '12:00' } });
- fireEvent.change(within(rule).getByLabelText('Blackout 1 end date'), { target: { value: '2030-01-27' } });
- expect(within(rule).getByText('Every 2 weeks on Wed, Fri, 12:00–20:00, from Wed, 9 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
- await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.blackouts).toEqual([{ frequency: 'weekly', start_date: '2030-01-09', end_date: '2030-01-27', interval: 2, weekdays: [2, 4], start_time: '12:00', end_time: '20:00' }]));
+ fireEvent.change(within(rule).getByLabelText('Blackout 1 end date'), { target: { value: '2030-01-28' } });
+ expect(within(rule).getByText('Every 2 weeks on Wed, Fri, 12:00–20:00, from Wed, 9 Jan 2030 until Mon, 28 Jan 2030')).toBeVisible();
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.blackouts).toEqual([{ frequency: 'weekly', start_date: '2030-01-09', end_date: '2030-01-28', interval: 2, weekdays: [2, 4], start_time: '12:00', end_time: '20:00' }]));
+});
+
+it('defaults to the resolved duration end and replaces the time fields in All day mode', async () => {
+ const resolved = { ...runway().resolved, target_date: '2030-01-30' };
+ const state = workspace({ planner: planner({ config: config({ blackouts: [], target_date: null, duration: { unit: 'weeks', value: 3 } }), runway: runway({ resolved }) }) });
+ serve(state, { '/planner/runway': () => runway({ resolved }) }); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Add blocked-out time' }));
+ const rule = screen.getByRole('group', { name: 'Blackout 1' });
+ expect(within(rule).getByLabelText('Blackout 1 end date')).toHaveValue('2030-01-30');
+ fireEvent.change(within(rule).getByLabelText('Blackout 1 start time'), { target: { value: '15:00' } });
+ fireEvent.click(within(rule).getByRole('radio', { name: 'All day' }));
+ expect(within(rule).getByText('Entire day will be blocked out.')).toBeVisible();
+ expect(within(rule).queryByLabelText('Blackout 1 start time')).not.toBeInTheDocument();
+ expect(within(rule).queryByLabelText('Blackout 1 end time')).not.toBeInTheDocument();
+ expect(rule).not.toHaveTextContent('15:00');
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.blackouts[0]).toMatchObject({ start_time: null, end_time: null, end_date: '2030-01-30' }));
+ fireEvent.click(within(rule).getByRole('radio', { name: 'Set hours' }));
+ expect(within(rule).getByLabelText('Blackout 1 start time')).toHaveValue('15:00');
+ expect(within(rule).getByLabelText('Blackout 1 end time')).toHaveValue('20:00');
+});
+
+it('leaves the end of a new blackout open when there is no roadmap target', async () => {
+ serve(workspace({ planner: planner({ config: config({ blackouts: [], target_date: null }) }) })); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Add blocked-out time' }));
+ expect(screen.getByLabelText('Blackout 1 end date')).toHaveValue('');
 });
 
 it('offers daily, monthly and one-day blocked times, keeping only the fields each one uses', async () => {
  serve(workspace({ planner: planner({ config: config({ blackouts: [] }) }) })); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Add blocked-out time' }));
  const rule = screen.getByRole('group', { name: 'Blackout 1' });
- fireEvent.click(within(rule).getByRole('checkbox', { name: 'Blackout 1 all day' }));
- const repeats = within(rule).getByRole('combobox', { name: 'Blackout 1 repeats' });
- fireEvent.change(repeats, { target: { value: 'monthly' } });
+ fireEvent.click(within(rule).getByRole('radio', { name: 'All day' }));
+ const repeats = within(rule).getByRole('radiogroup', { name: 'Blackout 1 repeats' });
+ fireEvent.click(within(repeats).getByRole('radio', { name: 'Monthly' }));
  fireEvent.change(within(rule).getByLabelText('Blackout 1 start date'), { target: { value: '2030-01-31' } });
- expect(within(rule).getByText('Every month on day 31 or the month’s last day, all day, from Thu, 31 Jan 2030')).toBeVisible();
- expect(within(rule).queryByRole('checkbox', { name: 'Blackout 1 on Monday' })).not.toBeInTheDocument();
- fireEvent.change(repeats, { target: { value: 'daily' } });
- expect(within(rule).getByText('Every day, all day, from Thu, 31 Jan 2030')).toBeVisible();
+ expect(within(rule).getByText('Every month on day 31 or the month’s last day, all day, from Thu, 31 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
+ expect(within(rule).queryByRole('button', { name: 'Blackout 1 on Monday' })).not.toBeInTheDocument();
+ fireEvent.click(within(repeats).getByRole('radio', { name: 'Daily' }));
+ expect(within(rule).getByText('Every day, all day, from Thu, 31 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
  fireEvent.change(within(rule).getByLabelText('Blackout 1 end date'), { target: { value: '2030-02-02' } });
- fireEvent.change(repeats, { target: { value: 'once' } });
+ fireEvent.click(within(repeats).getByRole('radio', { name: 'One day only' }));
  expect(within(rule).getByText('Thu, 31 Jan 2030, all day')).toBeVisible();
  expect(within(rule).queryByLabelText('Blackout 1 end date')).not.toBeInTheDocument();
  expect(document.querySelector('.block-others .blocked')).toHaveTextContent('Thu, 31 Jan 2030');
@@ -578,7 +652,8 @@ it('shows the backend explanation for a blackout that cannot apply and blocks ge
  serve(workspace(), { '/planner/runway': () => runway({ can_generate: false, issues: [{ code: 'blackout_invalid', message: 'Blackout 1 must end after it starts on the same day.' }] }) });
  render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: /Edit blocked time: Sat, 12 Jan 2030/ }));
- fireEvent.click(screen.getByRole('checkbox', { name: 'Blackout 1 all day' }));
+ fireEvent.click(screen.getByRole('radio', { name: 'Set hours' }));
+ fireEvent.change(screen.getByLabelText('Blackout 1 end time'), { target: { value: '17:00' } });
  expect(await screen.findByText('Blackout 1 must end after it starts on the same day.')).toBeVisible();
  expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeDisabled();
 });

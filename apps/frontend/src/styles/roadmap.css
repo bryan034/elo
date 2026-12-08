@@ -17,20 +17,8 @@
 .roadmap-settings textarea{min-height:64px;resize:vertical}
 .settings-suggestions{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
 .settings-link{border:0;background:none;padding:0;color:var(--green);font:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer;overflow-wrap:anywhere}
-.study-block,.blackout-rule{min-width:0;padding:12px;background:var(--side);border:1px solid var(--line);border-radius:10px}
 .settings-check{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:10px 0}
 .settings-check input{margin-top:3px;flex-shrink:0;accent-color:var(--ink)}
-.blackout-summary{font-size:13px;font-weight:600;margin:0 0 10px}
-.blackout-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.blackout-rule label{font-size:11px;color:var(--slate);min-width:0}
-.blackout-fields>label,.blackout-time>label:not(.settings-check){display:flex;flex-direction:column;gap:4px}
-.blackout-weekdays{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:10px}
-.blackout-weekdays label{display:inline-flex;gap:5px;align-items:center;font-size:12px;color:var(--ink)}
-.blackout-weekdays input{accent-color:var(--ink)}
-.blackout-time{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;margin-top:10px}
-.blackout-time .settings-check{margin:0;font-size:12px;color:var(--ink);align-self:center}
-.blackout-time>label:not(.settings-check){flex:1 1 110px}
-.blackout-time .btn{height:38px;margin-left:auto}
 
 .settings-runway .small{color:rgb(255 255 255 / .82)}
 .settings-runway .settings-link{color:var(--mint)}
@@ -210,10 +198,9 @@
 .block-chip.blocked{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--slate) 20%,var(--white)) 0 6px,color-mix(in srgb,var(--slate) 10%,var(--white)) 6px 12px);color:var(--ink)}
 .block-chip.blocked span:nth-of-type(1){color:var(--slate)}
 .block-chip[aria-expanded=true]{box-shadow:0 0 0 2px var(--mint)}
-.road-content .blackout-rule{margin-top:10px}
 .block-others{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .block-others .block-chip{width:auto;min-width:130px}
-.block-hint{font-size:11px;color:#92400e}
+.block-hint{font-size:12px;color:var(--growing-ink)}
 @container (max-width:520px){
  .block-chip{padding:5px 3px;font-size:10px;text-align:center}
  .block-chip strong{font-size:11px}
@@ -221,9 +208,27 @@
 }
 .block-add{flex:1 0 24px;min-height:24px;border:0;border-radius:9px;background:none;color:var(--slate);font:inherit;font-size:15px;cursor:pointer}
 .block-add:hover,.block-add:focus-visible{background:var(--white)}
-.study-block{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:end;margin-top:10px;padding:12px;background:var(--white);border:1px solid var(--line);border-radius:12px}
-.study-block label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--slate);min-width:0}
-.study-block .btn{height:36px;padding:0 12px}
+.schedule-editor{min-width:0;margin-top:12px;border:1px solid var(--mint-line);border-radius:14px;background:var(--white)}
+.blocked-editor{border-color:var(--line)}
+.schedule-editor-body{display:grid;gap:12px;padding:14px clamp(10px, 2vw, 18px)}
+.schedule-clause{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:14px;color:var(--ink)}
+.schedule-editor .segmented{border-radius:16px}
+.schedule-editor .segmented label{padding-block:5px}
+.schedule-editor .weekday[aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:var(--ink)}
+:root[data-theme="dark"] .schedule-editor:not(.blocked-editor) .weekday[aria-pressed=true]{background:var(--ready-bg);border-color:var(--ready-bg);color:var(--ready-ink)}
+.roadmap-settings .schedule-editor .schedule-token{width:auto;max-width:100%;min-height:34px;padding:4px 8px;border-radius:8px;border-color:var(--mint-line);background:var(--mint-mist);color:var(--ink);font-variant-numeric:tabular-nums}
+.roadmap-settings .schedule-editor .schedule-interval{width:3.8em}
+.schedule-field{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 8px;min-width:0}
+.blackout-summary{font-size:13px;color:var(--slate)}
+.schedule-editor.blocked-editor .weekday[aria-pressed=true]{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--slate) 20%,var(--white)) 0 4px,color-mix(in srgb,var(--slate) 10%,var(--white)) 4px 8px);border-color:var(--slate);color:var(--ink)}
+.blackout-time-mode,.blackout-dates{border-top:1px solid var(--line);padding-top:12px}
+.schedule-note{font-size:13px;color:var(--slate)}
+.schedule-editor-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:10px clamp(10px, 2vw, 18px);border-top:1px solid var(--line)}
+.schedule-editor-actions .btn,.schedule-undo .btn{height:34px;border-radius:99px;padding-inline:16px}
+.schedule-editor-actions .btn.ghost,.schedule-undo .btn.ghost{border:1px solid var(--field-line)}
+.schedule-undo{position:fixed;z-index:70;inset:env(safe-area-inset-top, 0px) 0 auto;width:max-content;max-width:calc(100% - 24px);margin-inline:auto;display:flex;align-items:center;gap:14px;padding:8px 10px 8px 16px;border:1px solid var(--mint-line);border-top:0;border-radius:0 0 14px 14px;background:var(--mint-mist);color:var(--ink);font-size:14px;font-weight:500;animation:schedule-undo-enter 220ms ease-out}
+@keyframes schedule-undo-enter{from{transform:translateY(-100%)}}
+@media(prefers-reduced-motion:reduce){.schedule-undo{animation:none}}
 .focus-panel{margin-top:8px}
 .focus-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
 .focus-chip{position:relative;padding:6px 13px;border:1px solid var(--line);border-radius:99px;background:var(--white);font-size:13px;cursor:pointer}
@@ -399,7 +404,6 @@
  .block-day-name{flex:0 0 30px;align-self:center;text-align:left}
  .block-cell{flex:1 1 0;flex-direction:row;flex-wrap:wrap;min-height:40px}
  .block-chip{width:auto;flex:0 1 auto}
- .study-block{grid-template-columns:repeat(2,minmax(0,1fr))}
  .planner-uses{grid-template-columns:minmax(0,1fr)}
  .settings-section.settings-runway,.review-card,.task-planner,.skill-progress,.review-now{padding:18px}
  .task-head{align-items:flex-start;flex-direction:column}
