@@ -34,6 +34,11 @@ def store(request):
     if request.app.state.workspace_store is None:raise GoalError('Career storage is unavailable.',503)
     return request.app.state.workspace_store
 
+async def read_unretrieved(request, goal, job):
+    filler = request.app.state.sub_skills
+    attempts = await thread(filler.store.attempts, goal.id) if filler and goal and any(not skill.sub_skills for skill in goal.skills) else {}
+    return unretrieved_sections(goal, job, attempts)
+
 async def state(request,account):
     repo=store(request);row=await thread(repo.row,account);w=row.get('workspace',{})
     if not w and row.get('goal_id'):
@@ -57,7 +62,7 @@ async def state(request,account):
     expired=bool(w and w.get('expires_at',now())<=now())
     phase='expired' if expired else 'waiting_quota' if waiting_job else w.get('phase','empty')
     return jsonable_encoder({'session_id':w.get('session_id'),'revision':w.get('revision',0),'kind':w.get('kind'),
-        'activities':activities,'phase':phase,'tasks':workspace_tasks(current['goal'],w,job,phase),'unretrieved':unretrieved_sections(current['goal'],job),
+        'activities':activities,'phase':phase,'tasks':workspace_tasks(current['goal'],w,job,phase),'unretrieved':await read_unretrieved(request,current['goal'],job),
         'current':current,'research_id':w['research_id'] if research_version is not None else None,'research_version':research_version,'coverage':w.get('coverage',[]),
         'error':SEARCH_ALLOWANCE_WAIT if waiting_job and waiting_job.get('limit_scope')=='user' else w.get('error'),
         'error_code':waiting_job['error_code'] if waiting_job else w.get('error_code'),
@@ -74,7 +79,7 @@ async def progress(request:Request,account=Depends(owner)):
     phase='expired' if w and w.get('expires_at',now())<=now() else 'waiting_quota' if cooling else w.get('phase','empty')
     current=await thread(repo.goals.current,account)
     goal=current['goal']
-    return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':workspace_tasks(goal,w,job,phase),'unretrieved':unretrieved_sections(goal,job),
+    return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':workspace_tasks(goal,w,job,phase),'unretrieved':await read_unretrieved(request,goal,job),
         'revision':goal.version if goal else 0,'goal_id':goal.id if goal else None,'selection_version':current['selection_version'],
         'activities':(job or {}).get('activities',[])[-12:],
         'categories':(job or {}).get('categories',{}),'research_id':w.get('research_id'),'result_version':(job or {}).get('updated_at'),

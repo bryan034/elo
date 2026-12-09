@@ -1,4 +1,5 @@
-"""Information a finished research run could not retrieve, grouped for the user."""
+"""Information Career could not retrieve, grouped for the user."""
+from app.domain.sub_skill_fill import MAX_FAILURES, attempt_key
 from app.schemas.opportunity import CATEGORIES
 from app.workflows.goal_summary import CATEGORY_LABELS
 
@@ -25,5 +26,15 @@ def research_sections(job):
     return sections
 
 
-def unretrieved_sections(goal,job):
-    return research_sections(job) if goal is not None else []
+def unretrieved_sections(goal, job, skill_attempts):
+    if goal is None:
+        return []
+    sections = research_sections(job)
+    missing = []
+    for skill in goal.skills:
+        attempt = skill_attempts.get(attempt_key(skill), {})
+        if not skill.sub_skills and attempt.get('state') == 'failed' and attempt['failures'] >= MAX_FAILURES:
+            missing.append(skill.name)
+    if missing:
+        sections.append({'title': 'Skills breakdown', 'items': missing})
+    return sections
