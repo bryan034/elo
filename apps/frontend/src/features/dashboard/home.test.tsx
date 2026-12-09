@@ -52,7 +52,7 @@ test('a failed service is reported where it belongs and never counted as done or
  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/career/goals/current') ? new Response(JSON.stringify({ detail: 'Career service unavailable.' }), { status: 503 }) : new Response(JSON.stringify(liveData(url)))));
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
  expect(await screen.findByText(/Some of your information could not be loaded/)).toBeVisible();
- expect(screen.getByRole('button', { name: 'Retry career goal' })).toBeVisible();
+ expect(within(document.querySelector('.ws-hero-error') as HTMLElement).getByRole('button', { name: 'Retry career goal' })).toBeVisible();
  expect(screen.queryByText(/steps done/)).not.toBeInTheDocument();
 });
 
@@ -122,4 +122,29 @@ test('missed sessions put the week behind and send the person to reschedule them
  expect(within(week).getByRole('heading', { name: '2 sessions in your backlog' })).toBeVisible();
  expect(within(week).getByText(/Missed since/)).toHaveTextContent('Missed since 3 Nov · 1h 30m in total');
  expect(within(week).getByRole('link', { name: 'Reschedule in roadmap' })).toHaveAttribute('href', '/roadmap?view=day');
+});
+
+test('Skills on track asks for skills while the profile is empty', async () => {
+ stub({ '/cv/skills': { cv_id: null, cv_version: null, profile_version: 0, declarations_version: 1, skills: [], skill_groups: {}, skill_subgroups: {} }, '/profile/capabilities': { version: 1, declarations: [], limits: { name: 120, description: 2000 }, skill_groups: {} } });
+ render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
+ const card = (await screen.findByRole('heading', { name: 'Upload your skills' })).closest('article') as HTMLElement;
+ expect(within(card).getByText('Skills on track')).toBeVisible();
+ expect(within(card).getByRole('link', { name: 'Build Skills Profile' })).toHaveAttribute('href', '/cv');
+});
+
+test('Skills on track points to the comparison when skills exist but were not compared', async () => {
+ stub();
+ render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
+ const card = (await screen.findByText('Skills on track')).closest('article') as HTMLElement;
+ expect(await within(card).findByText('Your skills have not been compared with this role yet.')).toBeVisible();
+});
+
+test('Skills on track tags each skill to strengthen with its level out of the role target', async () => {
+ const gap = (id: string, status: string, level: number, target: number) => ({ ref: `job:${id}`, name: id, match_status: status, demonstrated_score: level, required_score: target, competence_score: level });
+ stub({ '/assessments/context': { ready: true, model_available: true, input_hash: 'h' }, '/assessments/current': { version: 1, stale: false, ready: true, model_available: true, operation: null, tasks: [], issues: [], result: { input_hash: 'h', groups: [], priorities: [], job_skill_gaps: [gap('a', 'supported', 8, 8), gap('b', 'confirmed_shortfall', 3, 7), gap('c', 'partial', 5, 6)] } } });
+ render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
+ const card = (await screen.findByText('Skills on track')).closest('article') as HTMLElement;
+ expect(await within(card).findByLabelText('Level 5 of 6')).toHaveTextContent('5 / 6');
+ expect(within(card).getByLabelText('Level 3 of 7')).toHaveTextContent('3 / 7');
+ expect(within(card).getByText('1')).toBeVisible();
 });
