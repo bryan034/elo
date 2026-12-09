@@ -440,6 +440,10 @@ def link_profile(outcomes, profile, requirements=()):
             outcome.update(competence_score=None, demonstrated_score=None, score_status='insufficient_evidence',
                            score_confidence='low', score_explanation='The supplied evidence does not establish a personal skill level.')
         level = rolled_level(sub_levels(subs))
+        if level is None and subs:
+            outcome.update(competence_score=None, demonstrated_score=None, score_status='insufficient_evidence',
+                           score_confidence='low', score_explanation='None of its sub-skills is rated yet, so this skill has no level.')
+            continue
         if level is not None:
             need = rolled_target(sub_levels(subs)) or outcome.get('required_score') or role_level(outcome)
             explanation = _rolled_explanation(subs, level, need)
