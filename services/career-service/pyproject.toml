@@ -18,6 +18,7 @@ include = ["app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
+markers = ["occupation(status): onboarding occupational status the Discovery test profile returns"]
 
 [tool.setuptools.package-data]
 app = ["data/*.json"]

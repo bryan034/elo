@@ -5,6 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from http import HTTPStatus
 from typing import TypedDict
 from elo_shared.plans import AccountType, account_type
+from app.domain.discovery_readiness import profile_career_stage
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -12,6 +13,7 @@ bearer = HTTPBearer(auto_error=False)
 class VerifiedAccount(TypedDict):
     id: str
     account_type: AccountType
+    career_stage: str
 
 
 async def current_account(request: Request, credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> VerifiedAccount:
@@ -46,4 +48,4 @@ async def current_account(request: Request, credentials: HTTPAuthorizationCreden
         raise HTTPException(503, 'Profile verification is unavailable. Please retry.') from exc
     if profile.get('onboarding_complete') is not True:
         raise HTTPException(403, 'Finish your initial setup before using Career Goal.')
-    return {'id': account['id'], 'account_type': account_type(account)}
+    return {'id': account['id'], 'account_type': account_type(account), 'career_stage': profile_career_stage(profile)}

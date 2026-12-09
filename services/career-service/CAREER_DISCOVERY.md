@@ -92,9 +92,8 @@ existing answers:
 2. What interests the user about that field.
 3. Other interests, related or unrelated to the field.
 4. Activities the user strongly wants to avoid.
-5. Career stage.
-6. Work preferences or constraints.
-7. Where the user would like to work: “Where would you like to work? You can name
+5. Work preferences or constraints.
+6. Where the user would like to work: “Where would you like to work? You can name
    more than one place, or say unsure.”
 
 There is no full missing-fields questionnaire or repeated clarification preface. The agent
@@ -103,7 +102,7 @@ suffix each turn. Backend fallback questions explicitly offer “You can keep it
 or “You can say unsure.”
 Already answered topics are omitted. The first topic fills both `field` and
 `role_family_or_work`; the remaining required answers are `interest`,
-`other_interests`, `avoided_activities`, `career_stage`, `work_preferences` and
+`other_interests`, `avoided_activities`, `work_preferences` and
 `location`. A known `location` value lists distinct places separated by `; `; Python
 splits it into up to five places (`Scope.locations`) and keeps `Scope.location` as the
 joined display string, which the saved goal uses. Unsure or skipped leaves both empty,
@@ -133,7 +132,7 @@ options.
 
 ## Directions
 
-Messages never start full research. Once all seven topics are covered, the turn does
+Messages never start full research. Once all six topics are covered, the turn does
 one light grounding lookup: a single `collect_query` web search for the field, work and
 places, run under its own research budget. At most five titles with 300-character
 excerpts reach the model; a failed lookup is skipped. The `discovery_directions` stage
@@ -291,9 +290,9 @@ across quota waits/restarts), shared by assessment and extraction. Rejected cand
 are removed individually; accepted candidates and completed extractions are never
 invalidated by other sources being rejected. If replacement results are mixed,
 irrelevant, invalid, empty, duplicated or unavailable, usable original/replacement
-evidence still proceeds to synthesis with an explicit coverage warning. Evidence
-recovery fails with `invalid_output` only when no usable listing remains after that
-one attempt. Rejected evidence is never relabeled relevant to fill the sample.
+evidence still proceeds to synthesis with an explicit coverage warning. When no usable
+listing remains after that one attempt, research recovers as described below. Rejected
+evidence is never relabeled relevant to fill the sample.
 Ordinary coverage follow-ups and the existing output-limit splitting below are
 separate from this error retry. Rejected pages remain excluded and are disclosed in
 coverage warnings.
@@ -305,10 +304,24 @@ when any are named. Stage mismatches/senior roles are excluded from internship/e
 If the model returns truncated output or a batch exceeds its input budget, the worker
 checkpoints a split and processes smaller batches instead of repeating the same
 oversized request. A single source gets one compact retry with at most eight
-representative requirements; a persistently incomplete source is excluded with a
-coverage warning. Successful child extractions survive quota waits/restarts, and
+representative requirements; a persistently incomplete source is excluded. Successful child extractions survive quota waits/restarts, and
 resuming unfinished extraction does not start unnecessary follow-up searches.
 No truncated JSON or invented completion is accepted.
+
+Research runs in at most two rounds. Once the run's search budget is exhausted, the
+session records `search_exhausted`: no further follow-up or replacement searches start
+and research continues with the evidence already found. A research cycle that saves no
+new searches, candidates, extractions or rejections goes straight to aggregation, so the
+graph cannot loop without progress. If round 1 fails for any reason other than a
+provider rate limit, superseded input, cancellation or a pending publication, round 2
+resumes from the saved progress: a missing plan uses fixed search terms, failing
+assessment or extraction batches are excluded, and a sample with no usable listing
+proceeds to aggregation. If round 2 also fails, Career publishes the goal from the
+validated listings, taking recommendations directly from the listing counts without
+another model call. With no usable listing it publishes the chosen direction (role =
+area, field = scope field) without skills. The session reports `research_round` (1 or 2).
+Internal failures are not shown as research limitations; only coverage and evidence
+notes are.
 
 Deterministic aggregation deduplicates source URLs and employer/title/location
 reposts, maps known taxonomy aliases, counts each skill once per listing and retains
@@ -406,7 +419,7 @@ and return no-store responses. POSTs require UUID `Idempotency-Key`.
 | `POST /discoveries` | `consent=true`; return the existing chat or create one, without AI calls |
 | `POST /discoveries/restart` | `confirmed=true`, `goal_id`, `expected_selection_version`; delete the chat and current goal (409 on a goal mismatch), return a fresh empty chat |
 | `GET /discoveries/{session_id}` | Read/poll owned conversation, directions, progress, `location_coverage`, evidence and review |
-| `POST /discoveries/{session_id}/messages` | Send `message`, `expected_version`; converse, and suggest three directions once all seven topics are covered. Never starts research except when the message picks a current direction |
+| `POST /discoveries/{session_id}/messages` | Send `message`, `expected_version`; converse, and suggest three directions once all six topics are covered. Never starts research except when the message picks a current direction |
 | `POST /discoveries/{session_id}/directions/more` | `expected_version`; three new directions excluding earlier ones; 409 unless `stage=awaiting_direction` |
 | `POST /discoveries/{session_id}/directions/confirm` | `expected_version`, `area`; research the chosen direction (202); 409 for an unknown area, 429 for the free monthly allowance |
 

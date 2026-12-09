@@ -29,7 +29,7 @@ from app.domain.review import ALIASES
 from app.domain.sub_skills import settle
 from app.repositories.goals import GoalError,now,fingerprint,stable_id
 from app.schemas.analysis import ResearchContext,DiscoveryEvidence,Generation
-from app.schemas.discovery import Scope,Decision,Directions,Plan,Listings,MarketSummary,SourceAssessments,DiscoverySource,DiscoveryUnderstanding
+from app.schemas.discovery import Scope,Decision,Directions,Plan,Listings,MarketSummary,RecommendedSkill,SourceAssessments,DiscoverySource,DiscoveryUnderstanding
 from app.schemas.jd import JDExtraction,ReviewSkill
 from app.schemas.goals import SaveGoal
 from app.domain.discovery_sources import POLICY,excluded_kind,candidates,validate_assessments,ranked_sources
@@ -54,6 +54,10 @@ MAX_TRANSCRIPT_BYTES = 3_500_000
 
 log=logging.getLogger('uvicorn.error.discovery')
 
+FALLBACK_QUERY_TERMS=('employer job vacancies','hiring requirements')
+LEARNING_PRIORITY={'core':'high','specialisation':'medium','optional':'low'}
+FINAL_ROUND=2
+
 
 class EvidenceRejected(Exception):
     def __init__(self,source_ids):self.source_ids=list(source_ids)
@@ -61,6 +65,22 @@ class EvidenceRejected(Exception):
 
 
 def normal(value):return ' '.join((value or '').casefold().split())
+
+
+def waits(error):
+    return isinstance(error,SourceRateLimit) or isinstance(error,AIError) and error.code=='rate_limited'
+
+
+def recoverable(error):
+    """Failures a later round can work around; provider waits and superseded input are not."""
+    return isinstance(error,(AIError,TimeoutError,ValueError,UnexpectedFailure)) and not waits(error)
+
+
+def final_round(row):return row.get('research_round')==FINAL_ROUND
+
+
+def skippable(row,error):
+    return final_round(row) and recoverable(error)
 
 
 def check_conversation_capacity(row):
@@ -158,6 +178,18 @@ def summary_message(scope,result,summary,sources,status=AUTO_SAVED):
     return message+'\n\n'+closing
 
 
+def aggregate_summary(result,decision):
+    """Recommendations taken straight from the listing counts, for when the summary model could not finish."""
+    excluded={normal(v) for v in decision.get('excluded_skills',[])}
+    skills=[RecommendedSkill(name=item['name'],skill_refs=[index],requirement_type=item['requirement_type'],
+        relevance=f"Mentioned in {item['mention_count']} of {item['sample_size']} sampled listings.",learning_priority=LEARNING_PRIORITY[item['requirement_type']])
+        for index,item in enumerate(result['stats']) if normal(item['name']) not in excluded]
+    names={normal(skill.name) for skill in skills}
+    skills+=[RecommendedSkill(name=name,requirement_type='optional',relevance='An addition you requested.',learning_priority='low')
+        for name in decision.get('requested_skills',[]) if normal(name) not in names and normal(name) not in excluded]
+    return MarketSummary(responsibility_refs=list(range(min(3,len(result['responsibilities'])))),skills=skills[:30])
+
+
 def validated_listings(output,sources,scope):
     """Check listing identity/scope; accept model-interpreted faithful paraphrases."""
     result=[];seen=set()
@@ -229,6 +261,9 @@ LEASE_SECONDS=120
 
 class PublicationPending(Exception):
     """Another worker is publishing this chat's goal; retry the run shortly."""
+
+
+EXPECTED_FAILURES=(AIError,SourceRateLimit,TimeoutError,ValueError,GoalError,PublicationPending)
 
 
 class DiscoveryEngine:
@@ -326,11 +361,10 @@ class DiscoveryEngine:
             result=await self.ai.generate(AIInput(stage=stage,context=json.dumps(data,separators=(',',':'),ensure_ascii=False)),
                 Operation(row['owner'],row['run'],stage),current_revision=lambda:row['run'],validate_output=validate)
             if validate:validate(result.data)
-            if getattr(result,'failed_sections',()):await thread(self.update,row,partial_research=True)
             return result
         finally:quota_progress.reset(token)
 
-    async def converse(self,identifier,owner,key,body,plan='free'):
+    async def converse(self,identifier,owner,key,body,plan='free',career_stage='unspecified'):
         row=await thread(self.get,identifier,owner);digest=fingerprint(body.model_dump(mode='json'))
         receipt=next((v for v in row['receipts'] if v['key']==key),None)
         if receipt:
@@ -381,9 +415,8 @@ class DiscoveryEngine:
             decision.understanding=grounded_understanding(decision.understanding,previous.get('understanding'),row.get('messages',[]),
                 changed_field=changed_field,current_message=body.message)
             if decision.scope:
-                stage=decision.understanding.career_stage;location=decision.understanding.location
-                if stage.status in ('unsure','skipped'):decision.scope.career_stage='unspecified'
-                elif stage.status=='known' and stage.value in ('internship','entry_level','experienced','unspecified'):decision.scope.career_stage=stage.value
+                location=decision.understanding.location
+                decision.scope.career_stage=career_stage
                 if location.status=='known':
                     decision.scope.locations=places(decision.understanding)
                     decision.scope.location='; '.join(decision.scope.locations) or None
@@ -463,7 +496,7 @@ class DiscoveryEngine:
             values['directions']=[]
             if awaiting:values['stage']=None
         if value.get('picked'):
-            research,scope=await thread(self.confirmation_values,row,value['picked'],decision,plan)
+            research,scope=await thread(self.confirmation_values,row,value['picked'],decision,plan,career_stage)
             values.update(research)
             reply=research_message(scope)
             decision.update(scope=scope.model_dump(mode='json'),reply=reply)
@@ -546,7 +579,7 @@ class DiscoveryEngine:
         if not changed.matched_count:raise GoalError('A newer discovery message arrived; reload it.')
         return await thread(self.get,identifier,owner)
 
-    def confirmation_values(self,row,area,decision,plan):
+    def confirmation_values(self,row,area,decision,plan,career_stage='unspecified'):
         """Research values for a chosen direction; the monthly allowance is checked before research starts."""
         direction=matching_direction(row.get('directions'),area)
         if not direction:raise GoalError('Choose one of the suggested directions.')
@@ -555,15 +588,15 @@ class DiscoveryEngine:
         if not current or not current.scope:raise GoalError('Complete the discovery context in chat before choosing a direction.',422)
         self.app.state.goal_store.check_replacement(row['owner'],plan)
         self.adopt(row['owner'],row['_id'])
-        understanding=current.understanding;stage=understanding.career_stage;chosen=places(understanding)
+        understanding=current.understanding;chosen=places(understanding)
         scope=Scope(field=current.scope.field,area=direction['area'],specificity='role_area',
-            career_stage=stage.value if stage.status=='known' and stage.value in ('internship','entry_level','experienced') else 'unspecified',
+            career_stage=career_stage,
             locations=chosen,location='; '.join(chosen) or None)
         values=self.research_values(row,scope.model_dump(mode='json'),understanding.model_dump(),plan)
         values['selected_direction']=direction['area']
         return values,scope
 
-    def confirm(self,identifier,owner,key,body,plan):
+    def confirm(self,identifier,owner,key,body,plan,career_stage='unspecified'):
         row=self.get(identifier,owner);digest=fingerprint({'confirm':body.model_dump(mode='json')})
         receipt=next((v for v in row['receipts'] if v['key']==key),None)
         if receipt:
@@ -571,7 +604,7 @@ class DiscoveryEngine:
             return row
         if row['version']!=body.expected_version or row.get('publication_until',now())>now():raise GoalError('This discovery changed. Reload it before choosing a direction.')
         check_conversation_capacity(row)
-        values,scope=self.confirmation_values(row,body.area,row.get('decision'),plan)
+        values,scope=self.confirmation_values(row,body.area,row.get('decision'),plan,career_stage)
         reply=research_message(scope)
         values['decision']={**row['decision'],'action':'CONFIRM_AREA','scope':scope.model_dump(mode='json'),'question':None,'reply':reply}
         changed=self.rows.update_one({'_id':identifier,'owner':owner,'version':body.expected_version,'status':row['status'],
@@ -599,14 +632,17 @@ class DiscoveryEngine:
         for field in ('plan','sources','searched','listings','evaluated','aggregate','generation','researched_at','search_failures','candidates','source_places','assessments','split_batches','narrowed_sources','extraction_failures','followup_requested','rejected_source_ids','replacement_searches','replacement_query','replacement_shortfall'):
             values[field]=cached.get(field) if cached else None
         if cached and cached.get('research_policy')!=self.policy:values.update(aggregate=None,assessments=None)
-        values.update(summary=None,summary_version=None,review_id=None,attempts={},research_question=None,partial_research=False)
+        values.update(summary=None,summary_version=None,review_id=None,attempts={},research_question=None,
+            research_round=1,research_fallback=False,search_exhausted=False,research_progress=None)
         return values
 
     async def plan(self,state):
         row=await thread(self.research_row,state)
         if row.get('plan') and row['plan'].get('queries'):return state
-        result=await self.model(row,'discovery_plan',{'scope':row['scope'],'research_context':research_context((row.get('decision') or {}).get('understanding')),'year':now().year})
-        plan=Plan.model_validate(result.data.model_dump())
+        if final_round(row):plan=Plan(related_roles=[],queries=list(FALLBACK_QUERY_TERMS))
+        else:
+            result=await self.model(row,'discovery_plan',{'scope':row['scope'],'research_context':research_context((row.get('decision') or {}).get('understanding')),'year':now().year})
+            plan=Plan.model_validate(result.data.model_dump())
         scope=Scope.model_validate(row['scope'])
         prefix=' '.join(v for v in (scope.field,scope.area,scope.career_stage.replace('_',' ') if scope.career_stage!='unspecified' else None,str(now().year)) if v)
         queries=list(dict.fromkeys((prefix+' '+v+' job requirements')[:180] for v in plan.queries))
@@ -631,7 +667,7 @@ class DiscoveryEngine:
 
     async def search(self,state):
         row=await thread(self.research_row,state)
-        if row.get('aggregate'):return state
+        if row.get('aggregate') or row.get('search_exhausted'):return state
         scope=Scope.model_validate(row['scope'])
         searched=row.get('searched') or [];found=row.get('candidates') or row.get('sources') or [];failures=row.get('search_failures') or []
         source_places=row.get('source_places') or {}
@@ -658,7 +694,7 @@ class DiscoveryEngine:
                 raise
             except ResearchLimit as error:
                 failures.append(error.code)
-                await thread(self.update,row,search_failures=failures,followup_requested=False,stage='assess_job_listings')
+                await thread(self.update,row,search_failures=failures,search_exhausted=True,followup_requested=False,stage='assess_job_listings')
                 break
             except (TimeoutError,GoalError,ValueError):
                 failures.append('source_unavailable')
@@ -691,9 +727,9 @@ class DiscoveryEngine:
                 values=validate_assessments(result.data,batch)
                 assessments.update(values)
                 failed.extend(key for key,value in values.items() if not value['relevant'])
-            except AIError as error:
-                if error.code not in ('invalid_output','incomplete_output'):raise
-                log.warning('discovery_evidence_rejected stage=discovery_assess reason=%s fields=%s',error.reason or 'assessment_validation',error.fields)
+            except (AIError,TimeoutError,ValueError) as error:
+                if not (isinstance(error,AIError) and error.code in ('invalid_output','incomplete_output') or skippable(row,error)):raise
+                log.warning('discovery_evidence_rejected stage=discovery_assess reason=%s fields=%s',getattr(error,'reason',None) or 'assessment_validation',getattr(error,'fields',None))
                 failed.extend(source.source_id for source in batch)
             await thread(self.update,row,assessments=assessments)
         return sources,assessments,failed
@@ -701,8 +737,8 @@ class DiscoveryEngine:
     async def replace_rejected_evidence(self,state,source_ids):
         row=await thread(self.research_row,state)
         rejected=list(dict.fromkeys([*(row.get('rejected_source_ids') or []),*source_ids]))
-        if row.get('replacement_searches'):
-            await thread(self.update,row,rejected_source_ids=rejected,replacement_shortfall=True,
+        if row.get('replacement_searches') or row.get('search_exhausted'):
+            await thread(self.update,row,rejected_source_ids=rejected,replacement_shortfall=bool(row.get('replacement_searches')),
                 sources=[v for v in row.get('sources') or [] if v['source_id'] not in rejected])
             return False
         scope=Scope.model_validate(row['scope'])
@@ -725,8 +761,9 @@ class DiscoveryEngine:
             with research_budget(self.rows.database,row['owner'],'discovery',row['run']):
                 found=await self.source.collect_discovery_query(context,query)
         except SourceRateLimit:raise
-        except (TimeoutError,GoalError):
-            await thread(self.update,row,replacement_query=None,replacement_shortfall=True,stage='assess_job_listings')
+        except (TimeoutError,GoalError) as error:
+            await thread(self.update,row,replacement_query=None,replacement_shortfall=True,stage='assess_job_listings',
+                search_exhausted=isinstance(error,ResearchLimit) or bool(row.get('search_exhausted')))
             return
         previous=row.get('candidates') or []
         known={v['url'] for v in previous}
@@ -809,15 +846,16 @@ class DiscoveryEngine:
                     batch=selected[offset:offset+3]
                     try:await self.extract_batch(state,batch)
                     except EvidenceRejected as error:rejected.extend(error.source_ids)
-                    except AIError as error:
-                        if error.code!='invalid_output':raise
-                        log.warning('discovery_evidence_rejected stage=discovery_extract reason=%s fields=%s',error.reason or 'extraction_validation',error.fields)
+                    except (AIError,TimeoutError,ValueError) as error:
+                        if not (isinstance(error,AIError) and error.code=='invalid_output' or skippable(row,error)):raise
+                        log.warning('discovery_evidence_rejected stage=discovery_extract reason=%s fields=%s',getattr(error,'reason',None) or 'extraction_validation',getattr(error,'fields',None))
                         rejected.extend(v.source_id for v in batch)
                 if rejected:raise EvidenceRejected(rejected)
                 return state
             except EvidenceRejected as error:
                 replaced=await self.replace_rejected_evidence(state,error.source_ids)
                 if not replaced and not error.source_ids:
+                    if final_round(row):return state
                     raise AIError('invalid_output',reason='provenance') from None
 
     def selected_listings(self,row):
@@ -829,13 +867,17 @@ class DiscoveryEngine:
         if row.get('aggregate'):return 'aggregate_requirements'
         result=aggregate(Scope.model_validate(row['scope']),self.selected_listings(row),self.settings)
         if result['coverage']=='good':return 'aggregate_requirements'
+        progress=[len(row.get(field) or []) for field in ('searched','candidates','evaluated','listings','rejected_source_ids')]
+        if row.get('research_progress')==progress:return 'aggregate_requirements'
         sources=[DiscoverySource.model_validate(v) for v in row.get('candidates') or row.get('sources') or []
             if v['source_id'] not in (row.get('rejected_source_ids') or [])]
         selected=ranked_sources(sources,row.get('assessments') or {},row.get('evaluated') or [],row.get('listings') or [],self.settings.max_listings)
-        if any(v.source_id not in (row.get('evaluated') or []) for v in selected):return 'extract_requirements'
+        if any(v.source_id not in (row.get('evaluated') or []) for v in selected):
+            await thread(self.update,row,research_progress=progress)
+            return 'extract_requirements'
         queries,_=self.research_queries(row)
-        if any(q not in (row.get('searched') or []) for q,_place in queries):
-            await thread(self.update,row,followup_requested=True)
+        if not row.get('search_exhausted') and any(q not in (row.get('searched') or []) for q,_place in queries):
+            await thread(self.update,row,followup_requested=True,research_progress=progress)
             return 'search_job_listings'
         return 'aggregate_requirements'
 
@@ -846,10 +888,7 @@ class DiscoveryEngine:
         result=aggregate(Scope.model_validate(row['scope']),self.selected_listings(row),self.settings)
         rejected=len(set(row.get('rejected_source_ids') or []) | {key for key,item in (row.get('assessments') or {}).items() if not item.get('relevant',False)})
         if rejected:result['warnings'].append(f'{rejected} retrieved pages were excluded as irrelevant, unsupported or unusable evidence; only validated listings support this target.')
-        if row.get('replacement_shortfall'):result['warnings'].append('The single replacement search did not replace every rejected source. This target uses only the usable evidence retained; research coverage may be limited.')
-        if row.get('narrowed_sources') or row.get('extraction_failures'):result['warnings'].append('Some source extractions were reduced or could not finish after output/context limits. Their coverage is incomplete; unsupported requirements were not included.')
-        if row.get('search_failures'):result['warnings'].append('Some searches failed; the target includes only successfully retrieved evidence.')
-        if row.get('partial_research'):result['warnings'].append('Some research details could not be completed after correction attempts. Only verified sections are included.')
+        if rejected and row.get('replacement_shortfall'):result['warnings'].append('The single replacement search did not replace every rejected source. This target uses only the usable evidence retained; research coverage may be limited.')
         supported={listing['source_id'] for listing in result['listings']}
         await thread(self.update,row,aggregate=result,sources=[source for source in row.get('sources') or [] if source['source_id'] in supported],stage='generate_career_target')
         return state
@@ -873,16 +912,16 @@ class DiscoveryEngine:
                     if any(i<0 or i>=len(result['stats']) for i in skill.skill_refs):raise AIError('invalid_output',reason='skill_reference')
                     if not skill.skill_refs and skill.name not in requested:raise AIError('invalid_output',reason='unsupported_recommendation')
                     if normal(skill.name) in excluded or any(normal(result['stats'][i]['name']) in excluded for i in skill.skill_refs):raise AIError('invalid_output',reason='excluded_skill')
-            if not row.get('summary') or row.get('summary_version')!=row['version']:
+            generation=row.get('generation')
+            if row.get('summary') and row.get('summary_version')==row['version']:summary=MarketSummary.model_validate(row['summary']);validate(summary)
+            elif row.get('research_fallback'):summary=aggregate_summary(result,decision)
+            else:
                 response=await self.model(row,'discovery_summary',{'scope':row['scope'],'memory':decision.get('memory',{}),
                     'understanding':DiscoveryUnderstanding.model_validate(decision.get('understanding',{})).model_dump(mode='json'),'excluded_skills':decision.get('excluded_skills',[]),'requested_skills':requested,
                     'skills':[{'name':v['name'],'context':v['context']} for v in result['content']['skills']],
                     'frequencies':result['stats'],'responsibilities':result['responsibilities']},validate)
                 summary=MarketSummary.model_validate(response.data.model_dump())
-                if getattr(response,'failed_sections',()):
-                    result['warnings']=list(dict.fromkeys([*result['warnings'],
-                        'Some recommendations could not be completed after correction attempts. Only verified sections are included.']))[:10]
-            else:summary=MarketSummary.model_validate(row['summary']);validate(summary)
+                generation=generation or response.generation.model_dump(mode='json')
             content=JDExtraction.model_validate(result['content'])
             content.responsibilities=[result['responsibilities'][i]['name'] for i in dict.fromkeys(summary.responsibility_refs)]
             content.skills=[]
@@ -898,7 +937,8 @@ class DiscoveryEngine:
                 related_roles=row['plan']['related_roles'],specificity=scope.specificity,listings_analysed=len(result['listings']),
                 employers_analysed=result['employers'],coverage=result['coverage'],source_ids=list(dict.fromkeys(v['source_id'] for v in result['listings'])),
                 researched_at=row.get('researched_at') or now())
-            generation=Generation.model_validate(row.get('generation') or response.generation.model_dump(mode='json'))
+            generation=Generation.model_validate(generation or Generation(provider='python',model='listing-aggregate',
+                prompt_version='discovery-aggregate-v1',generated_at=now()).model_dump(mode='json'))
             review=await thread(self.app.state.review_store.create_discovery,row['owner'],row['run']+':'+str(row['version']),content,generation,evidence)
             await thread(self.rows.update_one,{'_id':evidence.research_id},{'$setOnInsert':{
                 'kind':'career_discovery_evidence','owner':row['owner'],'review_id':review.id,'scope':row['scope'],
@@ -947,7 +987,7 @@ class DiscoveryEngine:
                 {'$set':{'lease_until':now()+timedelta(seconds=LEASE_SECONDS)}})
         try:
             async with leased(renew,LEASE_SECONDS):
-                with tracing_context(enabled=False):await contained(self.graph.ainvoke({'id':identifier,'run':row['run'],'lease':row['lease']},config={'configurable':{'thread_id':'discovery:'+identifier+':'+row['run']}}),(AIError,SourceRateLimit,TimeoutError,ValueError,GoalError,PublicationPending))
+                with tracing_context(enabled=False):await self.research(row)
         except asyncio.CancelledError:
             with suppress(GoalError):await thread(self.update,row,lease_until=now())
             raise
@@ -965,6 +1005,29 @@ class DiscoveryEngine:
         except UnexpectedFailure as error:
             log.error('discovery_worker_failed exception_type=%s',type(error.__cause__).__name__)
             with suppress(GoalError):await thread(self.update,row,status='failed',error_code='research_unavailable',lease_until=now())
+
+    async def research(self,row):
+        """Round 1 researches; round 2 resumes the saved progress, skipping what failed; then the valid evidence is published."""
+        state={'id':row['_id'],'run':row['run'],'lease':row['lease']}
+        config={'configurable':{'thread_id':'discovery:'+row['_id']+':'+row['run']}}
+        while True:
+            try:return await contained(self.graph.ainvoke(state,config=config),EXPECTED_FAILURES)
+            except Exception as error:
+                if not recoverable(error):raise
+                log.warning('discovery_round_failed round=%s exception_type=%s code=%s',row.get('research_round') or 1,
+                    type(error.__cause__ if isinstance(error,UnexpectedFailure) else error).__name__,getattr(error,'code',None))
+                if final_round(row):break
+                row['research_round']=FINAL_ROUND
+                await thread(self.update,row,research_round=FINAL_ROUND)
+        await contained(self.salvage(state),EXPECTED_FAILURES)
+
+    async def salvage(self,state):
+        """Publish the goal from the evidence already validated, without further model calls."""
+        row=await thread(self.research_row,state)
+        await thread(self.update,row,research_fallback=True)
+        await self.plan(state)
+        await self.combine(state)
+        await self.target(state)
 
     async def recover(self):
         while not self.stopping:

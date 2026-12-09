@@ -3,11 +3,11 @@ import {expect,type Page} from '@playwright/test';
 
 type Json=Record<string,any>;
 const introduction='Hi, I’m Pip. This chat helps you choose a career direction.\n\nTell me a field or role you’re interested in, or describe the kind of work you enjoy.';
-const bundle=['Is there a specific role or kind of work you want to explore within this field? You can keep it broad.','What interests you about this field? You can say unsure.','What other interests do you have, related or unrelated to this field? You can say unsure.','What activities do you strongly want to avoid? You can say unsure.','What career stage are you looking for: internship, starting out, or experienced? You can say unsure.','What work preferences or constraints matter to you? You can say unsure.','Where would you like to work? You can name more than one place, or say unsure.'].map((question,index)=>`${index+1}. ${question}`).join('\n\n');
+const bundle=['Is there a specific role or kind of work you want to explore within this field? You can keep it broad.','What interests you about this field? You can say unsure.','What other interests do you have, related or unrelated to this field? You can say unsure.','What activities do you strongly want to avoid? You can say unsure.','What work preferences or constraints matter to you? You can say unsure.','Where would you like to work? You can name more than one place, or say unsure.'].map((question,index)=>`${index+1}. ${question}`).join('\n\n');
 const answer=(value:string|null,status='known')=>({status,value,evidence:value??'unsure'});
 const unanswered={status:'unanswered',value:null,evidence:null};
-const partial={field:answer('Software Engineering'),role_family_or_work:unanswered,interest:answer('Building things'),other_interests:unanswered,avoided_activities:unanswered,career_stage:unanswered,work_preferences:unanswered,location:unanswered,skill_ambiguity:unanswered};
-const complete={...partial,role_family_or_work:answer('Backend'),other_interests:answer('Music'),avoided_activities:answer('Sales'),career_stage:answer('Starting out'),work_preferences:answer(null,'unsure'),location:answer('Singapore; Remote APAC')};
+const partial={field:answer('Software Engineering'),role_family_or_work:unanswered,interest:answer('Building things'),other_interests:unanswered,avoided_activities:unanswered,work_preferences:unanswered,location:unanswered,skill_ambiguity:unanswered};
+const complete={...partial,role_family_or_work:answer('Backend'),other_interests:answer('Music'),avoided_activities:answer('Sales'),work_preferences:answer(null,'unsure'),location:answer('Singapore; Remote APAC')};
 const first=[
  {area:'Backend Engineer',explanation:'Builds the services behind products.',typical_work:'APIs and databases.',difference:'Server-side focus.'},
  {area:'Platform Engineer',explanation:'Keeps engineering teams shipping.',typical_work:'Tooling and infrastructure.',difference:'Internal customers.'},
@@ -18,7 +18,7 @@ const second=[
  {area:'Solutions Engineer',explanation:'Helps customers adopt software.',typical_work:'Demos and integrations.',difference:'Customer facing.'},
  {area:'Site Reliability Engineer',explanation:'Keeps systems available.',typical_work:'Monitoring and incidents.',difference:'Operations focus.'},
 ];
-const profileMessage='Backend. I enjoy building applications. Other interests: music. Avoid sales. Starting out. Not sure about preferences. Singapore or remote APAC.';
+const profileMessage='Backend. I enjoy building applications. Other interests: music. Avoid sales. Not sure about preferences. Singapore or remote APAC.';
 
 async function signIn(page:Page){
  await page.addInitScript(()=>{localStorage.setItem('elo.access-epoch','1');sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic-session',epoch:'1'}));});
@@ -67,21 +67,21 @@ test('discovery suggests three directions, resumes the one saved chat, researche
  await page.goto('/career-goal/discovery');
  await expect(page.getByRole('log')).toContainText('This chat helps you choose a career direction');
  const rail=page.getByRole('complementary',{name:'What Pip knows'});
- await expect(rail).toContainText('0 of 7 topics');
+ await expect(rail).toContainText('0 of 6 topics');
  await expect(rail.getByText('asking next')).toHaveCount(1);
  for(const name of ['New chat','Previous sessions','Conversation details'])await expect(page.getByRole('button',{name})).toHaveCount(0);
 
  await page.getByRole('textbox',{name:'Message Pip'}).fill('Software engineering');
  await page.getByRole('button',{name:'Send message'}).click();
- await expect(page.getByRole('log').getByRole('listitem')).toHaveCount(7);
- await expect(rail).toContainText('1 of 7 topics');
+ await expect(page.getByRole('log').getByRole('listitem')).toHaveCount(6);
+ await expect(rail).toContainText('1 of 6 topics');
  await expect(rail.locator('.discovery-topic.next')).toContainText('Field / role');
 
  await page.getByRole('textbox',{name:'Message Pip'}).fill(profileMessage);
  await page.getByRole('button',{name:'Send message'}).click();
  const directions=page.getByRole('region',{name:'Suggested directions'});
- await expect(directions.getByRole('listitem')).toHaveCount(3);
- await expect(rail).toContainText('7 of 7 topics');
+ await expect(directions.locator('.discovery-direction')).toHaveCount(3);
+ await expect(rail).toContainText('6 of 6 topics');
  await expect(rail).toContainText('No research yet');
  await expect(rail).toContainText('Singapore; Remote APAC');
  await page.screenshot({path:testInfo.outputPath('discovery-directions-desktop.png'),fullPage:true});
@@ -93,16 +93,19 @@ test('discovery suggests three directions, resumes the one saved chat, researche
  await page.reload();
  const resume=page.getByRole('region',{name:'Pick up where you left off?'});
  await expect(resume).toContainText('Here are three different directions.');
- await expect(resume).toContainText('7 of 7 topics');
+ await expect(resume).toContainText('6 of 6 topics');
  await expect(resume).toContainText('Directions suggested');
  await page.screenshot({path:testInfo.outputPath('discovery-resume-desktop.png'),fullPage:true});
  await resume.getByRole('button',{name:'Continue chat'}).click();
 
- await directions.getByRole('listitem').filter({hasText:'Solutions Engineer'}).getByRole('button',{name:'Research this'}).click();
- await expect(rail).toContainText('Researching · Solutions Engineer');
- await expect(rail.getByRole('list',{name:'Listings analysed by place'})).toContainText('Singapore · 14');
- await expect(directions.getByRole('listitem').filter({hasText:'Solutions Engineer'})).toContainText('Selected');
- await expect(directions.getByRole('listitem').filter({hasText:'QA Engineer'})).toHaveClass(/is-dimmed/);
+ await directions.locator('.discovery-direction').filter({hasText:'Solutions Engineer'}).getByRole('button',{name:'Research this'}).click();
+ const progress=page.getByRole('region',{name:'Researching · Solutions Engineer'});
+ await expect(progress).toContainText('Find job listings');
+ await progress.locator('.task-row').filter({hasText:'Find job listings'}).getByRole('button',{expanded:false}).click();
+ await expect(progress).toContainText('Search Singapore');
+ await expect(progress).toContainText('14 listings analysed');
+ await expect(directions.locator('.discovery-direction').filter({hasText:'Solutions Engineer'})).toContainText('Selected');
+ await expect(directions.locator('.discovery-direction').filter({hasText:'QA Engineer'})).toHaveClass(/is-dimmed/);
  expect(confirms).toEqual([{expected_version:4,area:'Solutions Engineer'}]);
  await expect(rail).toContainText('Saved as your goal',{timeout:10_000});
  await expect(rail.getByRole('link',{name:'Open Career Goal'})).toHaveAttribute('href','/career-goal');
@@ -118,7 +121,7 @@ test('discovery suggests three directions, resumes the one saved chat, researche
  await dialog.getByRole('button',{name:'Delete and start over'}).click();
  await expect(dialog).toHaveCount(0);
  await expect(page.getByRole('log').locator('.agent-message')).toHaveCount(1);
- await expect(rail).toContainText('0 of 7 topics');
+ await expect(rail).toContainText('0 of 6 topics');
  expect(restarts).toEqual([{confirmed:true,goal_id:null,expected_selection_version:null}]);
 
  await page.getByRole('link',{name:/I have a job opening/}).click();

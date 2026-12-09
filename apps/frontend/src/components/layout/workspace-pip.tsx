@@ -7,8 +7,9 @@ import { PipHelperChat } from './pip-helper-chat';
 const sizes = ['small', 'medium', 'large'] as const;
 type PipSize = (typeof sizes)[number];
 type Position = { x: number; y: number };
-type Preferences = { position: Position; size: PipSize };
-const defaults: Preferences = { position: { x: 1, y: 1 }, size: 'medium' };
+type Preferences = { position: Position | null; size: PipSize };
+const home: Position = { x: 1, y: 1 };
+const defaults: Preferences = { position: null, size: 'medium' };
 const storageKey = 'elo.pip.preferences';
 const motionQuery = '(prefers-reduced-motion: reduce)';
 
@@ -21,6 +22,12 @@ function subscribeToMotionPreference(notify: () => void) {
 const prefersReducedMotion = () => window.matchMedia(motionQuery).matches;
 const serverReducedMotion = () => true;
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
+type Box = { width: number; height: number };
+
+export function movePosition(origin: Position, dx: number, dy: number, area: Box, pip: Box): Position {
+ const width = Math.max(1, area.width - pip.width), height = Math.max(1, area.height - pip.height);
+ return { x: clamp(origin.x + dx / width), y: clamp(origin.y + dy / height) };
+}
 const dockGap = 12;
 const openChat = '.side-chat .helper-open .adviser-conversation, .side-chat.helper-open .adviser-conversation';
 type Dock = { x: number } | 'no-room' | null;
@@ -57,6 +64,7 @@ function readPreferences(): Preferences {
   if (!saved || typeof saved !== 'object' || !('size' in saved) || !('position' in saved)) return defaults;
   const size = sizes.find(option => option === saved.size) ?? defaults.size;
   const position = saved.position;
+  if (position === null) return { ...defaults, size };
   if (!position || typeof position !== 'object' || !('x' in position) || !('y' in position)
    || typeof position.x !== 'number' || typeof position.y !== 'number'
    || !Number.isFinite(position.x) || !Number.isFinite(position.y)) return { ...defaults, size };
@@ -69,7 +77,7 @@ function readPreferences(): Preferences {
 export function WorkspacePip() {
  const area = useRef<HTMLDivElement>(null);
  const toggle = useRef<HTMLButtonElement>(null);
- const drag = useRef<{ id: number; start: Position; position: Position; moved: boolean } | null>(null);
+ const drag = useRef<{ id: number; start: Position; position: Position; previous: Position | null; moved: boolean } | null>(null);
  const suppressClick = useRef(false);
  const [preferences, setPreferences] = useState(defaults);
  const [dragging, setDragging] = useState(false);
@@ -78,7 +86,8 @@ export function WorkspacePip() {
  const dockX = dock && dock !== 'no-room' ? dock.x : null;
  const docked = dockX !== null;
  const [dockedPosition, setDockedPosition] = useState<Position | null>(null);
- const position = docked ? dockedPosition ?? { x: dockX, y: preferences.position.y } : preferences.position;
+ const placed = preferences.position !== null || dockedPosition !== null;
+ const position = docked ? dockedPosition ?? { x: dockX, y: preferences.position?.y ?? home.y } : preferences.position ?? home;
  const reducedMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion, serverReducedMotion);
  const pose = hovering && !dragging ? 'wave' : 'idle';
  const imageSource = reducedMotion ? '/brand/pip-the-sprout.svg' : `/brand/pip-the-sprout.svg?pose=${pose}#${pose}`;
@@ -105,15 +114,22 @@ export function WorkspacePip() {
 
  function offset(origin: Position, dx: number, dy: number, button: HTMLButtonElement): Position {
   if (!area.current) return origin;
-  const width = Math.max(1, area.current.clientWidth - button.offsetWidth);
-  const height = Math.max(1, area.current.clientHeight - button.offsetHeight);
-  return { x: clamp(origin.x + dx / width), y: clamp(origin.y + dy / height) };
+  return movePosition(origin, dx, dy, { width: area.current.clientWidth, height: area.current.clientHeight }, { width: button.offsetWidth, height: button.offsetHeight });
+ }
+
+ function resting(button: HTMLButtonElement): Position {
+  if (placed || !area.current) return position;
+  const bounds = area.current.getBoundingClientRect(), box = button.getBoundingClientRect();
+  return {
+   x: clamp((box.left - bounds.left) / Math.max(1, area.current.clientWidth - button.offsetWidth)),
+   y: clamp((box.top - bounds.top) / Math.max(1, area.current.clientHeight - button.offsetHeight)),
+  };
  }
 
  function startDrag(event: PointerEvent<HTMLButtonElement>) {
   if (!event.isPrimary || event.button !== 0) return;
   suppressClick.current = false;
-  drag.current = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, position, moved: false };
+  drag.current = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, position: resting(event.currentTarget), previous: docked ? dockedPosition : preferences.position, moved: false };
   event.currentTarget.setPointerCapture(event.pointerId);
  }
 
@@ -144,8 +160,8 @@ export function WorkspacePip() {
   if (!active || active.id !== event.pointerId) return;
   drag.current = null;
   setDragging(false);
-  if (docked) setDockedPosition(active.position);
-  else setPreferences(current => ({ ...current, position: active.position }));
+  if (docked) setDockedPosition(active.previous);
+  else setPreferences(current => ({ ...current, position: active.previous }));
  }
 
  function closeChat(returnFocus: boolean) {
@@ -158,7 +174,7 @@ export function WorkspacePip() {
   const dy = event.key === 'ArrowUp' ? -24 : event.key === 'ArrowDown' ? 24 : 0;
   if (!dx && !dy) return;
   event.preventDefault();
-  place(offset(position, dx, dy, event.currentTarget));
+  place(offset(resting(event.currentTarget), dx, dy, event.currentTarget));
  }
 
  const style: CSSProperties & Record<'--pip-x' | '--pip-y', number> = {
@@ -167,7 +183,7 @@ export function WorkspacePip() {
  };
 
  return <>
-  <div className="workspace-pip" ref={area} data-size={preferences.size} data-docked={dock === 'no-room' ? 'no-room' : docked ? 'beside' : undefined} style={style}>
+  <div className="workspace-pip" ref={area} data-size={preferences.size} data-placed={placed || undefined} data-docked={dock === 'no-room' ? 'no-room' : docked ? 'beside' : undefined} style={style}>
    <button ref={toggle} type="button" className="workspace-pip-toggle" aria-label="Open Pip"
     aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight" aria-expanded={chatOpen} aria-controls={chatOpen ? chatId : undefined}
     onPointerEnter={event => { if (event.pointerType !== 'touch') setHovering(true); }}

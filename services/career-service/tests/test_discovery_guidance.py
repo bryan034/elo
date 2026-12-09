@@ -38,10 +38,10 @@ def conversation():
         return SimpleNamespace(matched_count=1)
     engine.rows=SimpleNamespace(update_one=Mock(side_effect=update))
 
-    def send(decision,message,key='synthetic-key',expected_version=None):
+    def send(decision,message,key='synthetic-key',expected_version=None,**options):
         engine.ai.generate.return_value=SimpleNamespace(data=decision)
         return asyncio.run(engine.converse(row['_id'],row['owner'],key,
-            DiscoveryMessage(expected_version=expected_version or row['version'],message=message)))
+            DiscoveryMessage(expected_version=expected_version or row['version'],message=message),**options))
     return engine,row,send
 
 
@@ -83,7 +83,7 @@ def test_context_accumulates_across_partial_answers_until_three_directions_are_s
     engine.suggest_directions=AsyncMock(return_value=DIRECTIONS)
     answers=[('field','Finance','Finance'),('role_family_or_work','keep it broad','keep it broad'),
         ('interest','analysing companies','analysing companies'),('other_interests','music','music'),
-        ('avoided_activities','unsure','unsure'),('career_stage','unsure','unsure'),
+        ('avoided_activities','unsure','unsure'),
         ('work_preferences','unsure','unsure'),('location','Singapore; Remote APAC','Singapore or remote across APAC')]
     for index,(field,value,message) in enumerate(answers):
         understanding=DiscoveryUnderstanding(**{field:DiscoveryAnswer(
@@ -356,3 +356,24 @@ def test_partial_preference_update_during_review_cannot_restart_research(convers
     assert result['decision']['memory']['interests']==['Analysing companies']
     assert 'Some details could not be completed' in result['messages'][-1]['content']
     engine.research_values.assert_not_called()
+
+
+def test_scope_career_stage_comes_from_the_profile_not_the_chat(conversation):
+    engine,row,send=conversation
+    understanding=DiscoveryUnderstanding(career_stage=DiscoveryAnswer(status='known',value='experienced',evidence='I am very senior'))
+    result=send(Decision(action='ASK_CLARIFICATION',scope=Scope(field='Finance',area='Finance'),
+        reply='Thanks.',question=None,understanding=understanding),'I am very senior',career_stage='internship')
+    assert result['decision']['scope']['career_stage']=='internship'
+
+
+@pytest.mark.parametrize('stage',['internship','entry_level','experienced','unspecified'])
+def test_confirmed_scope_uses_the_profile_career_stage(conversation,stage):
+    engine,row,_=conversation
+    row['directions']=[{'area':'Equity Research'}]
+    engine.app=SimpleNamespace(state=SimpleNamespace(goal_store=SimpleNamespace(check_replacement=Mock())))
+    engine.adopt=Mock()
+    engine.research_values=Mock(return_value={})
+    understanding=DiscoveryUnderstanding(career_stage=DiscoveryAnswer(status='known',value='experienced',evidence='senior'))
+    decision=Decision(action='ASK_CLARIFICATION',scope=Scope(field='Finance',area='Finance',career_stage='experienced'),reply='Thanks.',question=None,understanding=understanding).model_dump(mode='json')
+    _,scope=engine.confirmation_values(row,'Equity Research',decision,'free',stage)
+    assert scope.career_stage==stage

@@ -137,3 +137,92 @@ def test_discovery_does_not_silently_shorten_evidence_to_fit_small_context():
             context=json.dumps({'sources':[{'excerpt':'alpha1 beta2 gamma3 '*1800}]})
             with pytest.raises(AIError,match='context_limit'):adapter._payload(AIInput(stage='discovery_extract',context=context))
     asyncio.run(run())
+
+
+from app.repositories.research_budget import ResearchLimit
+from app.repositories.goals import now
+from tests.test_discovery import flow, start, wait, headers
+from tests.test_discovery import ResearchSource as Found
+
+FAILURE_WORDING=('failed','could not','incomplete','correction attempts')
+
+
+def one_listing_per_search(flow,limit):
+    """Each search finds one new employer; the run's search budget runs out after `limit` searches."""
+    async def collect(context,query):
+        flow[3].calls.append(query)
+        if len(flow[3].calls)>limit:raise ResearchLimit()
+        i=len(flow[3].calls)
+        return [Found(source_id=f'job-{i}',platform='employer',url=f'https://example.test/jobs/{i}',company=f'Employer {i}',
+            title=f'Employer {i} · Software Engineer',evidence=f'Employer {i} Software Engineer Singapore. SQL is required. Python preferred. Build APIs.',
+            reliability='official',retrieved_at=now())]
+    flow[3].collect_discovery_query=collect
+
+
+def assert_clean_goal(flow,row):
+    assert row['status']=='review' and row['stage']=='career_goal_updated' and row['error_code'] is None
+    assert not any(term in warning for warning in row['warnings'] for term in FAILURE_WORDING),row['warnings']
+    summary=next(m['content'] for m in reversed(row['messages']) if '## Your career direction' in m['content'])
+    assert not any(term in summary for term in FAILURE_WORDING),summary
+    goal=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']
+    assert goal and goal['_id']==row['review']['current']['goal']['_id']
+    return goal
+
+
+def test_exhausted_search_budget_stops_searching_and_publishes_the_goal(flow):
+    one_listing_per_search(flow,2)
+    row=wait(flow,start(flow))
+    stored=flow[1].research_contexts.find_one({'_id':row['id']})
+    assert stored['search_exhausted'] and row['research_round']==1
+    assert len(flow[3].calls)==3 and row['listings_analysed']==2 and row['coverage']=='limited'
+    assert {skill['name'] for skill in assert_clean_goal(flow,row)['skills']}=={'SQL','Python'}
+
+
+@pytest.mark.parametrize('stage',['discovery_plan','discovery_extract','discovery_summary'])
+def test_a_first_round_failure_resumes_saved_progress_in_round_two(flow,stage):
+    failed=[]
+    async def hook(request,data):
+        if request.stage==stage and not failed:
+            failed.append(stage)
+            raise AIError('unavailable')
+    flow[2].hook=hook
+    row=wait(flow,start(flow))
+    assert row['research_round']==2 and failed==[stage]
+    assert len(flow[3].calls)==2 and row['listings_analysed']==10
+    assert flow[2].calls.count('discovery_plan')==1
+    if stage=='discovery_plan':assert all('employer job vacancies' in query or 'hiring requirements' in query for query in flow[3].calls)
+    assert flow[2].calls.count('discovery_summary')==(1 if stage!='discovery_summary' else 2)
+    assert {skill['name'] for skill in assert_clean_goal(flow,row)['skills']}=={'SQL','Python'}
+
+
+@pytest.mark.parametrize('failure',[AIError('unavailable'),RuntimeError('synthetic summary crash')])
+def test_failures_in_both_rounds_publish_the_goal_from_the_listings(flow,failure):
+    async def hook(request,data):
+        if request.stage=='discovery_summary':raise failure
+    flow[2].hook=hook
+    row=wait(flow,start(flow))
+    assert row['research_round']==2 and flow[2].calls.count('discovery_summary')==2
+    assert row['listings_analysed']==10
+    stored=flow[1].research_contexts.find_one({'_id':row['id']})
+    assert stored['research_fallback']
+    goal=assert_clean_goal(flow,row)
+    assert goal['role']=='Software Engineering' and {skill['name'] for skill in goal['skills']}=={'SQL','Python'}
+    assert [s['name'] for s in row['summary']['skills']]==['SQL','Python'] and row['summary']['responsibility_refs']==[0]
+
+
+def test_failures_in_both_rounds_without_listings_publish_the_direction_only(flow):
+    async def hook(request,data):
+        if request.stage in ('discovery_extract','discovery_summary'):raise AIError('unavailable')
+    flow[2].hook=hook
+    row=wait(flow,start(flow))
+    assert row['research_round']==2 and row['listings_analysed']==0
+    goal=assert_clean_goal(flow,row)
+    assert goal['role']=='Software Engineering' and goal['field']=='Software Engineering' and goal['skills']==[]
+
+
+def test_rate_limits_still_wait_instead_of_starting_round_two(flow):
+    flow[2].quota_at=1
+    row=wait(flow,start(flow),'waiting')
+    assert row['research_round']==1 and row['error_code']=='rate_limited'
+    row=wait(flow,row)
+    assert row['research_round']==1

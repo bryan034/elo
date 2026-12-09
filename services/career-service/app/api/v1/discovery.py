@@ -2,7 +2,7 @@
 from fastapi import APIRouter,Depends,Request
 from fastapi.encoders import jsonable_encoder
 from starlette.concurrency import run_in_threadpool as thread
-from app.api.v1.dependencies import owner, plan, request_key, identifier, review_view
+from app.api.v1.dependencies import career_stage, owner, plan, request_key, identifier, review_view
 from app.repositories.goals import GoalError,now
 from app.schemas.discovery import Scope,StartDiscovery,DiscoveryMessage,MoreDirections,ConfirmDirection,RestartDiscovery,DiscoveryView
 from app.schemas.preview import MONTHLY_GOAL_RESPONSE
@@ -23,7 +23,7 @@ async def view(service,row):
     review=await thread(service.app.state.review_store.get,row['review_id'],row['owner']) if row.get('review_id') else None
     aggregate=row.get('aggregate') or {}
     return jsonable_encoder({'available':available,'session':{
-        'id':row['_id'],'version':row['version'],'status':row['status'],'stage':row.get('stage'),
+        'id':row['_id'],'version':row['version'],'status':row['status'],'stage':row.get('stage'),'research_round':row.get('research_round') or 1,
         'decision':row['decision'],'directions':row.get('directions') or [],'selected_direction':row.get('selected_direction'),
         'scope':Scope.model_validate(row['scope']).model_dump(mode='json') if row.get('scope') else None,'related_roles':(row.get('plan') or {}).get('related_roles',[]),
         'messages':row.get('messages',[]),'summary':row.get('summary'),
@@ -72,9 +72,9 @@ async def get(session_id:str,request:Request,account=Depends(owner)):
     return await introduced(service,row)
 
 @router.post('/{session_id}/messages',response_model=DiscoveryView,response_model_exclude_unset=True,responses=MONTHLY_GOAL_RESPONSE)
-async def message(session_id:str,body:DiscoveryMessage,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
+async def message(session_id:str,body:DiscoveryMessage,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan),stage=Depends(career_stage)):
     """Converse; once every topic is covered, suggest three directions. Only choosing a direction starts research."""
-    service=engine(request);row=await service.converse(identifier(session_id),account,key,body,account_type)
+    service=engine(request);row=await service.converse(identifier(session_id),account,key,body,account_type,stage)
     if row['status'] in ('researching','waiting'):service.launch(row['_id'])
     return await view(service,row)
 
@@ -85,8 +85,8 @@ async def more_directions(session_id:str,body:MoreDirections,request:Request,acc
     return await view(service,await service.more_directions(identifier(session_id),account,key,body))
 
 @router.post('/{session_id}/directions/confirm',status_code=202,response_model=DiscoveryView,response_model_exclude_unset=True,responses=MONTHLY_GOAL_RESPONSE)
-async def confirm_direction(session_id:str,body:ConfirmDirection,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan)):
+async def confirm_direction(session_id:str,body:ConfirmDirection,request:Request,account=Depends(owner),key=Depends(request_key),account_type=Depends(plan),stage=Depends(career_stage)):
     """Research the chosen direction; the goal saves automatically when research finishes."""
-    service=engine(request);row=await thread(service.confirm,identifier(session_id),account,key,body,account_type)
+    service=engine(request);row=await thread(service.confirm,identifier(session_id),account,key,body,account_type,stage)
     service.launch(row['_id'])
     return await view(service,row)

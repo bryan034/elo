@@ -4211,6 +4211,13 @@
             ],
             "title": "Stage"
           },
+          "research_round": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Research Round",
+            "default": 1
+          },
           "decision": {
             "anyOf": [
               {

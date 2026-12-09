@@ -86,7 +86,7 @@ Career's CV transport/projection intake is bounded at **512 KiB**, separately fr
 
 ## Discovery and public research — J08 / J10 / J12 / J13
 
-`/api/v1/career/discoveries` provides conversational direction setting without requiring a CV, in one chat per account. Once seven topics (including where to work) are covered, it suggests exactly three directions; the user chooses one or asks for three more, and only then does research run. Each chosen place is searched separately and pooled. The result saves automatically into the account's one goal, replacing its target. Start over deletes the chat and the current goal. See [CAREER_DISCOVERY.md](CAREER_DISCOVERY.md) for exact routes and models.
+`/api/v1/career/discoveries` provides conversational direction setting without requiring a CV, in one chat per account. Once six topics (including where to work) are covered, it suggests exactly three directions; the user chooses one or asks for three more, and only then does research run. Each chosen place is searched separately and pooled. The result saves automatically into the account's one goal, replacing its target. Start over deletes the chat and the current goal. See [CAREER_DISCOVERY.md](CAREER_DISCOVERY.md) for exact routes and models.
 
 `GET` / `POST /api/v1/career/goals/{id}/opportunity-research` read/start/reuse/refresh owner-linked public research, with independently saved category outcomes. Interviews, internship experience, career progression/conversion salary, historical conversion rates and culture retain citations, uncertainty and missing fields. Progress is compact and evidence loads on demand. See [OPPORTUNITY_INTELLIGENCE.md](OPPORTUNITY_INTELLIGENCE.md) and [ANALYSIS_CONTRACTS.md](ANALYSIS_CONTRACTS.md) for the single research request, models and version/quota recovery.
 
@@ -232,7 +232,7 @@ the request budget; repeated introductions and duplicate follow-ups are discoura
 by the prompt, with duplicate reply/question text suppressed by the backend.
 Wholly unrelated requests get
 a fixed redirect without changing context or starting research; the turn's model
-call performs scope classification. The seven clarification topics, the last being
+call performs scope classification. The six clarification topics, the last being
 where to work (several places allowed), must be addressed before directions are
 suggested; explicit unsure/skip answers are accepted, and unsure places search Singapore. Role scope can
 stay broad without a separate broad-exploration or industry question.
