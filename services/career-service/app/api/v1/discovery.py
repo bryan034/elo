@@ -23,7 +23,7 @@ async def view(service,row):
     review=await thread(service.app.state.review_store.get,row['review_id'],row['owner']) if row.get('review_id') else None
     aggregate=row.get('aggregate') or {}
     return jsonable_encoder({'available':available,'session':{
-        'id':row['_id'],'version':row['version'],'status':row['status'],'stage':row.get('stage'),
+        'id':row['_id'],'version':row['version'],'status':row['status'],'stage':row.get('stage'),'research_round':row.get('research_round') or 1,
         'decision':row['decision'],'directions':row.get('directions') or [],'selected_direction':row.get('selected_direction'),
         'scope':Scope.model_validate(row['scope']).model_dump(mode='json') if row.get('scope') else None,'related_roles':(row.get('plan') or {}).get('related_roles',[]),
         'messages':row.get('messages',[]),'summary':row.get('summary'),

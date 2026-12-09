@@ -291,9 +291,9 @@ across quota waits/restarts), shared by assessment and extraction. Rejected cand
 are removed individually; accepted candidates and completed extractions are never
 invalidated by other sources being rejected. If replacement results are mixed,
 irrelevant, invalid, empty, duplicated or unavailable, usable original/replacement
-evidence still proceeds to synthesis with an explicit coverage warning. Evidence
-recovery fails with `invalid_output` only when no usable listing remains after that
-one attempt. Rejected evidence is never relabeled relevant to fill the sample.
+evidence still proceeds to synthesis with an explicit coverage warning. When no usable
+listing remains after that one attempt, research recovers as described below. Rejected
+evidence is never relabeled relevant to fill the sample.
 Ordinary coverage follow-ups and the existing output-limit splitting below are
 separate from this error retry. Rejected pages remain excluded and are disclosed in
 coverage warnings.
@@ -305,10 +305,24 @@ when any are named. Stage mismatches/senior roles are excluded from internship/e
 If the model returns truncated output or a batch exceeds its input budget, the worker
 checkpoints a split and processes smaller batches instead of repeating the same
 oversized request. A single source gets one compact retry with at most eight
-representative requirements; a persistently incomplete source is excluded with a
-coverage warning. Successful child extractions survive quota waits/restarts, and
+representative requirements; a persistently incomplete source is excluded. Successful child extractions survive quota waits/restarts, and
 resuming unfinished extraction does not start unnecessary follow-up searches.
 No truncated JSON or invented completion is accepted.
+
+Research runs in at most two rounds. Once the run's search budget is exhausted, the
+session records `search_exhausted`: no further follow-up or replacement searches start
+and research continues with the evidence already found. A research cycle that saves no
+new searches, candidates, extractions or rejections goes straight to aggregation, so the
+graph cannot loop without progress. If round 1 fails for any reason other than a
+provider rate limit, superseded input, cancellation or a pending publication, round 2
+resumes from the saved progress: a missing plan uses fixed search terms, failing
+assessment or extraction batches are excluded, and a sample with no usable listing
+proceeds to aggregation. If round 2 also fails, Career publishes the goal from the
+validated listings, taking recommendations directly from the listing counts without
+another model call. With no usable listing it publishes the chosen direction (role =
+area, field = scope field) without skills. The session reports `research_round` (1 or 2).
+Internal failures are not shown as research limitations; only coverage and evidence
+notes are.
 
 Deterministic aggregation deduplicates source URLs and employer/title/location
 reposts, maps known taxonomy aliases, counts each skill once per listing and retains

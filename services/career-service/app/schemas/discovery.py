@@ -185,6 +185,7 @@ class DiscoverySession(Contract):
     version: Version
     status: Literal['conversation','researching','waiting','failed','review','confirmed']
     stage: str | None
+    research_round: int = Field(default=1, ge=1, le=2)
     decision: Decision | None
     directions: list[Suggestion] = Field(default_factory=list, max_length=3)
     selected_direction: Text | None = None
