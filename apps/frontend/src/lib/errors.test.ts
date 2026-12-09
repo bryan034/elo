@@ -103,3 +103,10 @@ describe('friendlyError by status and code', () => {
     expect(friendlyOperationError({ detail: 'Try a shorter title.' }, FALLBACK)).toBe('Try a shorter title.');
   });
 });
+
+it('maps model configuration and limit codes to plain copy',()=>{
+ expect(friendlyCode('not_configured')).toBe('This isn’t available right now. Please try again later.');
+ expect(friendlyCode('provider_auth')).toBe('This isn’t available right now. Please try again later.');
+ expect(friendlyCode('rate_limited')).toBe('Pip is busy right now. Try again in a minute.');
+ expect(friendlyCode('input_limit')).toBe('That’s a bit long for Pip. Shorten it and try again.');
+});

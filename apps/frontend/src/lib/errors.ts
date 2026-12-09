@@ -10,6 +10,7 @@ const NETWORK = /failed to fetch|networkerror|network request failed|load failed
 
 const STALE = 'This was updated somewhere else. Refresh to see the latest, then try again.';
 const UPSTREAM = 'Part of elo isn’t responding right now. Try again in a moment.';
+const UNAVAILABLE = 'This isn’t available right now. Please try again later.';
 
 const FRIENDLY_CODES: Record<string, string> = {
  assessment_output: 'We couldn’t compare your skills this time. Try again.',
@@ -32,6 +33,18 @@ const FRIENDLY_CODES: Record<string, string> = {
  research_unavailable: 'Research isn’t available right now. Try again in a moment.',
  source_timeout: 'A source took too long to respond. Try again in a moment.',
  source_rate_limited: 'Sources are busy right now. Try again in a minute.',
+ not_configured: UNAVAILABLE,
+ unsupported_structured_output: UNAVAILABLE,
+ provider_auth: UNAVAILABLE,
+ provider_access: UNAVAILABLE,
+ provider_configuration: UNAVAILABLE,
+ provider_schema: UNAVAILABLE,
+ provider_parameter: UNAVAILABLE,
+ model_unavailable: UNAVAILABLE,
+ rate_limited: 'Pip is busy right now. Try again in a minute.',
+ input_limit: 'That’s a bit long for Pip. Shorten it and try again.',
+ context_limit: 'That’s a bit long for Pip. Shorten it and try again.',
+ output_limit: 'That’s a bit long for Pip. Shorten it and try again.',
  [PREMIUM_REQUIRED]: 'This is part of elo Premium.',
 };
 

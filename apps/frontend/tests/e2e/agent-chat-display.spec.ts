@@ -79,7 +79,7 @@ test('chat hides validation diagnostics and replaces repair activity with a Mark
  await expect(page.getByRole('textbox',{name:'Message Pip'})).toHaveValue('Explain the assessment');
  failureMode='rate_limited';
  await page.getByRole('button',{name:'Retry',exact:true}).click();
- await expect(log.getByRole('alert')).toContainText('AI provider quota');
+ await expect(log.getByRole('alert')).toContainText('Pip is busy right now');
  await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeDisabled();
 });
 
