@@ -86,7 +86,7 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    if(n!==seq.current||abort.signal.aborted)return;
    setDraft(next);draftId.current=next._id;setMessage('');mutation.current=null;
    if(!requested)window.history.replaceState(null,'','/career-goal/chat');
-  }catch(cause){if(n===seq.current&&!abort.signal.aborted){setCode(errorCode(cause));setError(errorText(cause, 'The agent could not respond. Your message is still here; retry.'));}}
+  }catch(cause){if(n===seq.current&&!abort.signal.aborted){setCode(errorCode(cause));setError(errorText(cause, 'Pip couldn’t reply just now. Your message is still here — try again.'));}}
   finally{if(n===seq.current){setBusy(false);setPending('');}}
  }
  async function upload(file?:File){

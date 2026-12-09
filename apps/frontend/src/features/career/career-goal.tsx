@@ -32,7 +32,7 @@ const URL_FAILURES = [
  'This job is no longer listed. Try pasting the job description or uploading it as a document.',
 ];
 const importErrorText = (target:Method,cause:unknown) => {
- const message = errorText(cause,'Could not import this source. Please retry.');
+ const message = errorText(cause,'We couldn’t import this. Try again, or paste the job description instead.');
  if(target!=='url'||!message||!(cause instanceof ApiError)||cause.status===401)return message;
  return URL_FAILURES.includes(message)?message:URL_FAILURES[0];
 };

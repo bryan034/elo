@@ -31,7 +31,7 @@ const outdatedMessage = {
  cv: 'This roadmap was built from a different CV. Regenerate your roadmap to match your current CV.',
  skills: "You've added new skills since this roadmap was built. Regenerate your roadmap to include them.",
 } as const;
-const explanation = (error: unknown) => errorText(error, 'Your saved work could not be confirmed. Retry to recover it.');
+const explanation = (error: unknown) => errorText(error, 'We couldn’t load your latest work. Try again — nothing was lost.');
 
 export function RoadmapPlanner() {
  const { account, token } = useProfile();

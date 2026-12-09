@@ -46,7 +46,7 @@ export function CvReadPanel({ cv, picker, previewing, activeCvId, goalSkills, ou
   {picker}
   {previewing && cv !== undefined && <p className="ws-cvnote" role="status">{activeCvId ? 'You’re previewing this CV. Pip keeps using your active CV for your skills and analysis until you make this one active.' : 'This CV isn’t active yet. Make it active to use it for your skills and analysis.'}</p>}
   {cv === null ? <p className="ws-sub" role="status">Loading this CV…</p> : !cv ? <p className="ws-sub">Upload a CV and Pip lists your skills and the experience behind each one. Or tell Pip about your skills through chat.</p>
-   : cv.status !== 'ready' ? <p className="ws-sub">{cv.status === 'failed' ? 'Processing failed. View its processing status to retry.' : 'This CV is still processing. View its processing status to see progress.'}</p>
+   : cv.status !== 'ready' ? <p className="ws-sub">{cv.status === 'failed' ? 'We couldn’t read this CV. Open it to try again.' : 'This CV is still processing. View its processing status to see progress.'}</p>
    : <>
     <dl className="ws-cvstats">
      <div><dt>{items.length === 1 ? 'experience' : 'experiences'}</dt><dd>{items.length}</dd></div>

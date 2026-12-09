@@ -67,7 +67,7 @@ test('failed inline save retains edits; retry saves and refreshes the summary', 
   const course = await screen.findByRole('textbox', { name: 'What course are you studying?' });
   fireEvent.change(course, { target: { value: 'Updated course' } });
   fail = true; fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Saving failed. Your selections are retained; please retry.');
+  expect(await screen.findByRole('alert')).toHaveTextContent('That didn’t save. Your changes are still here — try again.');
   expect(course).toHaveValue('Updated course'); expect(profile.education.course).toBe('Synthetic course');
   fail = false; fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Profile updated.'));

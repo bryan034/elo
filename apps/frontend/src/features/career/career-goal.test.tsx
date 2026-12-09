@@ -212,7 +212,7 @@ it.each([
 
 it('keeps an expired-session message instead of the oops copy',async()=>{
  const alert=await importUrl(new CareerApiError('Your session has expired. Sign in again.',401));
- expect(alert).toHaveTextContent('Your session has expired. Sign in again.');
+ expect(alert).toHaveTextContent('You’ve been signed out. Sign in again to continue.');
  expect(alert).not.toHaveTextContent('Oops!');
 });
 

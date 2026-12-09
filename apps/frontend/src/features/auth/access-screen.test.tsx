@@ -32,7 +32,7 @@ async function signIn() {
 test('an unknown email offers a direct create-account link without redirecting away from the message',async()=>{
  access.completeAccess.mockRejectedValue(new ApiError('No account was found for this email address. Create a new account to get started.',404));
  const alert=await signIn();
- expect(alert).toHaveTextContent('We couldn’t find this. It may have been removed');
+ expect(alert).toHaveTextContent('We couldn’t find an account with that email.');
  const create=within(alert).getByRole('link',{name:'Create new account'});
  expect(create).toHaveAttribute('href','/register');
  expect(screen.getByLabelText('Email address')).toHaveValue('new@example.test');

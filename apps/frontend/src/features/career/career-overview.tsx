@@ -60,7 +60,7 @@ export function CareerGoalHome({view='skills'}:{view?:GoalView}={}){
    const value=previous?await refreshWorkspace(previous,token!,abort.signal):await careerApi<CareerWorkspace>('/workspace',token!,{signal:abort.signal});
    if(abort.signal.aborted)return;previous=value;setWorkspace(value);setError('');
    timer=setTimeout(()=>void load(),processing.includes(value.phase)?2000:5000);
-  }catch{if(!abort.signal.aborted)setError('Your saved goal could not be loaded. Please retry.');}}
+  }catch{if(!abort.signal.aborted)setError('We couldn’t load your career goal. Try again.');}}
   void load();return()=>{abort.abort();clearTimeout(timer);};
  },[token,creating,attempt]);
  if(extracting)return <CareerGoal replacing={replacingGoal}/>;
