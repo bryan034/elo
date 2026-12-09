@@ -187,6 +187,23 @@ type CopiedBlock = { type: 'study'; item: StudyBlock } | { type: 'blocked'; item
 const FIRST_START = '09:00';
 const isTyping = (target: EventTarget) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
+const dayShortfall = (day: number, blocks: StudyBlock[], blackouts: BlackoutRule[], dailyMinutes: number | null) => {
+ const own = blocks.filter(item => item.day === day);
+ if (dailyMinutes == null || own.length === 0) return 0;
+ const blocked = blackouts.filter(item => blockedOn(item, day));
+ if (blocked.some(item => !item.start_time || !item.end_time)) return 0;
+ const windows = blocked.map(item => {
+  const start = clockMinutes(item.start_time as string), end = clockMinutes(item.end_time as string);
+  return [start, end > start ? end : end + 1440];
+ });
+ const usable = own.reduce((total, item) => {
+  const start = clockMinutes(item.start_time), end = start + item.duration_minutes;
+  const lost = windows.reduce((sum, [from, to]) => sum + Math.max(0, Math.min(end, to) - Math.max(start, from)), 0);
+  return total + Math.max(0, item.duration_minutes - lost);
+ }, 0);
+ return Math.max(0, dailyMinutes - usable);
+};
+
 const nextStart = (day: number, blocks: StudyBlock[], blackouts: BlackoutRule[]) => {
  const ends = [
   ...blocks.filter(item => item.day === day).map(item => clockMinutes(item.start_time) + item.duration_minutes),
@@ -198,7 +215,7 @@ const nextStart = (day: number, blocks: StudyBlock[], blackouts: BlackoutRule[])
  return ends.length ? clockOf(Math.max(...ends)) : FIRST_START;
 };
 
-function StudyWeek({ blocks, blackouts, startDate, targetDate, datesPending, frozen, sessionMinutes, setBlocks, setBlackouts }: { blocks: StudyBlock[]; blackouts: BlackoutRule[]; startDate: string; targetDate: string | null; datesPending: boolean; frozen: boolean; sessionMinutes: number; setBlocks: (blocks: StudyBlock[]) => void; setBlackouts: (rules: BlackoutRule[]) => void }) {
+function StudyWeek({ blocks, blackouts, shortfalls, startDate, targetDate, datesPending, frozen, sessionMinutes, setBlocks, setBlackouts }: { blocks: StudyBlock[]; blackouts: BlackoutRule[]; shortfalls: number[]; startDate: string; targetDate: string | null; datesPending: boolean; frozen: boolean; sessionMinutes: number; setBlocks: (blocks: StudyBlock[]) => void; setBlackouts: (rules: BlackoutRule[]) => void }) {
  const [editing, setEditing] = useState<BlockSelection | null>(null);
  const [removed, setRemoved] = useState<RemovedBlock | null>(null);
  const [activeDay, setActiveDay] = useState<{ day: number; marked: boolean } | null>(null);
@@ -331,12 +348,14 @@ function StudyWeek({ blocks, blackouts, startDate, targetDate, datesPending, fro
     ...blocked.map(({ item, index, at }) => ({ at, key: `blocked${index}`, chip: <button type="button" key={`blocked${index}`} className="block-chip blocked" draggable={!frozen && item.frequency === 'weekly'} onDragStart={e => startDrag(e, 'blocked', index, day)} aria-expanded={isOpen('blocked', index)} aria-label={`Edit blocked time on ${name}: ${describeBlackout(item)}`} onClick={e => select(e.currentTarget, 'blocked', index, day)} onKeyDown={e => deleteSelected(e, 'blocked', index)}><Hours text={blockedHours(item)} /><span>{blockedRepeat(item)}</span><span className="block-kind">Blocked</span></button> })),
    ].sort((a, b) => a.at.localeCompare(b.at));
    const marked = activeDay?.marked && activeDay.day === day && !editing;
-   return <div className={`block-day${marked ? ' selected' : ''}${dropDay === day ? ' drop' : ''}`} key={name}>
+   const short = shortfalls[day] ?? 0;
+   return <div className={`block-day${marked ? ' selected' : ''}${dropDay === day ? ' drop' : ''}${short > 0 ? ' short' : ''}`} key={name}>
     <button type="button" className="block-day-name" aria-label={`Select ${name}`} aria-pressed={!!marked} onClick={() => chooseDay(day)}>{name.slice(0, 3)}</button>
     <div className="block-cell" onClick={e => { if (e.target === e.currentTarget) chooseDay(day); }} onDragOver={e => { if (!dragged.current) return; e.preventDefault(); if (dropDay !== day) setDropDay(day); }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropDay(null); }} onDrop={e => dropOn(e, day)}>
      {chips.map(({ chip }) => chip)}
      <button type="button" className="block-add" aria-label={`Add study block on ${name}`} disabled={studyFull} onClick={() => addStudy(day)}><span aria-hidden="true">+</span></button>
     </div>
+    {short > 0 && <span className="block-short">{hours(short)} short</span>}
    </div>;
   })}</div>
   {others.length > 0 && <div className="block-others">{others.map(({ item, index }) => <button type="button" key={index} className="block-chip blocked" aria-expanded={isOpen('blocked', index)} aria-label={`Edit blocked time: ${describeBlackout(item)}`} onClick={e => select(e.currentTarget, 'blocked', index, null)} onKeyDown={e => deleteSelected(e, 'blocked', index)}><Hours text={blockedHours(item)} /><span>{blockedRepeat(item)}</span><span className="block-kind">Blocked</span></button>)}</div>}
@@ -375,7 +394,6 @@ function Road({ index, travelled }: { index: number; travelled: boolean }) {
 
 type StopSpec = { name: string; filled: boolean; required: boolean; content: ReactNode; todo?: string; codes?: string[]; flag?: string };
 export type StudyChange = StudyTimeChange & { dismissed: boolean };
-const windowsShort = (runway: Runway) => (runway.study.shortfall_minutes ?? 0) > 0;
 const restatedCodes = new Set(['missing_target', 'no_budget', 'no_blocks']);
 const breakPresets = [0, 5, 10, 15];
 type Blocker = { text: string; action?: ReactNode };
@@ -414,7 +432,10 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
 
  const cvReviewed = evaluation.context?.cv_reviewed;
  const lastDay = ((config.week_start_day ?? 0) + 6) % 7;
- const needsRoom = !!studyChange && windowsShort(runway);
+ const shortfalls = days.map((_, day) => dayShortfall(day, config.blocks, config.blackouts, dailyCap(config.weekly_minutes)));
+ const shortNames = days.filter((_, day) => shortfalls[day] > 0).map(name => name.slice(0, 3));
+ const needsRoom = !!studyChange && shortNames.length > 0;
+ const shortList = shortNames.length > 1 ? `${shortNames.slice(0, -1).join(', ')} and ${shortNames[shortNames.length - 1]}` : shortNames[0];
  const interviewIssue = runway.issues.find(issue => issue.code === 'interview_outside_runway');
  const focusIssue = runway.issues.find(issue => issue.code === 'interview_focus_too_long');
  const sessionMax = Math.min(480, dailyCap(config.weekly_minutes) ?? 480);
@@ -439,7 +460,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
    <p className="small road-hint">Other tasks get lighter in that window.</p>
    {focusIssue && <p className="small road-note road-problem" role="alert">{focusIssue.message}</p>}
   </> },
-  { name: 'Daily study time', required: true, filled: !empty.has('weekly_minutes'), todo: 'Set how many hours you can study a day.', codes: ['no_budget'], flag: needsRoom ? 'Your study blocks can’t hold this many hours yet.' : undefined, content: <>
+  { name: 'Daily study time', required: true, filled: !empty.has('weekly_minutes'), todo: 'Set how many hours you can study a day.', codes: ['no_budget'], flag: needsRoom ? `Pip suggests adding more study time on ${shortNames.length} ${shortNames.length === 1 ? 'day' : 'days'} so your blocks can hold this many hours.` : undefined, content: <>
    <p className="road-clause">I can study <DailyHours minutes={config.weekly_minutes} onChange={weekly_minutes => update({ weekly_minutes })} /> hours a day</p>
    {config.weekly_minutes == null && defaults.weekly_hours != null && <div className="settings-suggestions"><button type="button" className="chip sm" onClick={() => update({ weekly_minutes: Math.round(defaults.weekly_hours! * 60) })}>Use saved {shownHours(Math.round(defaults.weekly_hours * 60))} hours a day</button></div>}
   </> },
@@ -463,10 +484,10 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
    </>}
    {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
-  { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? (config.blackouts.length ? 'Add study times or unblock some time so the extra hours fit.' : 'Add study times so the extra hours fit.') : undefined, content: <>
+  { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? `Pip suggests adding study times on ${shortList} so the extra hours fit.` : undefined, content: <>
    <p className="road-clause">at these times each week:</p>
    <p className="small road-hint">Pip plans only in these times, up to {studyLimit(config.weekly_minutes)} a day, and doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
-   <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} targetDate={target} datesPending={settings.datesPending} frozen={frozen} sessionMinutes={config.preferred_session_minutes} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
+   <StudyWeek blocks={config.blocks} blackouts={config.blackouts} shortfalls={needsRoom ? shortfalls : []} startDate={start} targetDate={target} datesPending={settings.datesPending} frozen={frozen} sessionMinutes={config.preferred_session_minutes} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}
   </> },
@@ -500,7 +521,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
 
  return <div className="roadmap-settings">
   {studyChange && !studyChange.dismissed && <div className="roadmap-notice study-change-notice" role="status">
-   <p>Your daily study time is now {hours(studyChange.dailyMinutes)}. Add more study times in your day so the extra time fits — the highlighted parts below need a change.</p>
+   <p>Your daily study time is now {hours(studyChange.dailyMinutes)}. You can still generate your roadmap as is.</p>
    <button type="button" className="btn ghost" onClick={dismissStudyChange}>Dismiss</button>
   </div>}
   <section className="planner-uses" aria-label="Roadmap inputs">
@@ -526,7 +547,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
      <fieldset className="road-content" aria-label={stop.name} disabled={frozen}>
       <span className="visually-hidden">{stop.filled ? 'Done: ' : stop.required ? 'Required: ' : 'Optional: '}</span>
       {stop.content}
-      {stop.flag && <p className="road-flag"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.5l6.8 12H1.2L8 1.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M8 6.5v3.2M8 11.6v.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg><strong>Needs a change.</strong> {stop.flag}</p>}
+      {stop.flag && <p className="road-flag"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.5l6.8 12H1.2L8 1.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M8 6.5v3.2M8 11.6v.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg><strong>Suggestion.</strong> {stop.flag}</p>}
      </fieldset>
     </li>;
    })}

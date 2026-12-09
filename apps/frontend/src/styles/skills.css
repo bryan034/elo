@@ -133,7 +133,7 @@
 .cv-quota b{font-weight:700}
 .cv-quota-meter{display:block;height:4px;margin:8px 0 9px;border-radius:2px;background:var(--warn-line);overflow:hidden}
 .cv-quota-meter>i{display:block;height:100%;background:var(--growing-ink)}
-.cv-quota-upgrade{padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+.cv-quota-upgrade{padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
 .cv-quota-upgrade:disabled{cursor:progress;opacity:.7}
 .cv-quota .cv-error{margin:8px 0 0}
 .skills-first-side{flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:16px}

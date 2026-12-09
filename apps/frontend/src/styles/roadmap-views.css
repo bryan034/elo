@@ -48,7 +48,7 @@
 .rv-seg button{min-height:32px;padding:0 12px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;font-weight:500;color:var(--slate);cursor:pointer}
 .rv-seg button[aria-pressed=true]{background:var(--white);color:var(--ink);box-shadow:0 1px 2px rgb(17 24 39 / .14)}
 .rv-status{margin:14px 0 0;padding:10px 14px;border-radius:10px;background:var(--mint-mist);color:var(--forest-ink);font-size:14px}
-.rv-link{border:0;background:transparent;padding:4px 0;font:inherit;font-size:13px;font-weight:500;color:var(--slate);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.rv-link{border:0;background:transparent;padding:4px 0;font:inherit;font-size:13px;font-weight:500;color:var(--slate);cursor:pointer}
 .rv-link.danger{color:var(--build-ink)}
 .rv-link:disabled{opacity:.5;cursor:not-allowed}
 .rv-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -61,7 +61,6 @@
 .rv-ck.static{border-style:dashed;cursor:default}
 .rv-task-body{flex:1;min-width:0}
 .rv-ttl{display:block;border:0;background:transparent;padding:0;margin:0;text-align:left;font:inherit;font-size:16px;font-weight:600;line-height:1.4;color:inherit;cursor:pointer}
-button.rv-ttl:hover{text-decoration:underline;text-underline-offset:3px}
 .rv-task.done .rv-ttl{color:var(--slate);text-decoration:line-through}
 .rv-task-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:13px;color:var(--slate);margin-top:8px;font-variant-numeric:tabular-nums}
 .rv-task-meta .rv-tag{display:inline-block;max-width:100%;padding:4px 12px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
@@ -430,7 +429,6 @@ span.rv-more{pointer-events:none}
 .rv-skills.open{max-height:none}
 .rv-skills .rv-tag{display:inline-block;max-width:100%;padding:4px 12px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-sizing:border-box}
 .rv-more{flex:0 0 auto;border:0;background:transparent;padding:4px 6px;font:inherit;font-size:13px;font-weight:600;color:var(--forest-ink);cursor:pointer}
-.rv-more:hover{text-decoration:underline;text-underline-offset:3px}
 .rv-now{flex:0 0 auto;align-self:center;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--forest-ink)}
 .rv-day-rail .rv-glance{gap:10px;padding:22px}
 .rv-big{margin:0;font-size:30px;font-weight:600;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
@@ -443,7 +441,6 @@ span.rv-more{pointer-events:none}
 .rv-rail-task{display:flex;flex-direction:column;gap:4px;width:100%;margin:0;padding:0;border:0;background:transparent;text-align:left;font:inherit;color:var(--ink);cursor:pointer}
 .rv-rail-task strong{font-size:16px;font-weight:600;line-height:1.35}
 .rv-rail-task span{font-size:13px;color:var(--slate);font-variant-numeric:tabular-nums}
-.rv-rail-task:hover strong{text-decoration:underline;text-underline-offset:3px}
 .rv-blocks{list-style:none;margin:2px 0 0;padding:0;align-self:stretch}
 .rv-blocks li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--rv-hair);font-size:14px;font-variant-numeric:tabular-nums}
 .rv-blocks li span:last-child{color:var(--slate)}
