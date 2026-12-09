@@ -9,7 +9,7 @@ from app.planning.capacity import Capacity
 from app.planning.chat import apply_settings
 from app.schemas.roadmap import PlannerConfig, SettingsPatch, WeekFeedback
 from planner_fixtures import NOW, assignment, draft, settings
-from test_planner_flow import (H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, client_for,
+from test_planner_flow import (published_week, H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, client_for,
     long_draft, plan_week, read, request, task, week_draft)
 
 TOO_LONG = "Sessions can't be longer than your daily study time."
@@ -60,7 +60,7 @@ def test_a_weeks_time_feedback_sizes_that_week_and_leaves_settings_alone(feedbac
         assert sent['new_task_minutes'] - 90 == new_minutes and sent['feedback']['time_available'] == feedback['time_available']
         free = {day['date']: day['free_minutes'] for day in sent['availability']}
         assert free['2030-01-19'] == saturday and free['2030-01-21'] == 120
-        target = state['planner']['week_candidate']['target']
+        target = published_week(state)['target']
         assert target['target_minutes'] == 90 + new_minutes
         assert feedback['time_available'] + '_week' in [reason['code'] for reason in target['reasons']]
         state = accept_week(client, state)
@@ -93,7 +93,7 @@ def test_unfinished_work_is_carried_unless_the_user_leaves_it_out():
         assert state['operation']['status'] == 'succeeded', state['operation']
         sent = model.sent('WeekDraft')[-1]
         assert sent['settings']['unfinished_default'] == 'carry' and sent['feedback']['confidence'] == 'low'
-        assert [(entry['title'], entry['action']) for entry in state['planner']['week_candidate']['carryover']] == [
+        assert [(entry['title'], entry['action']) for entry in published_week(state)['carryover']] == [
             ('First', 'carry'), ('Second', 'defer')]
         state = accept_week(client, state)
         saved = {item['title']: item for item in state['planner']['active']['editable_tasks']}

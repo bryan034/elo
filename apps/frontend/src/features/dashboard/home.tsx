@@ -5,10 +5,12 @@ import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { useToast } from '@/components/ui/toast';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
 import { AccountPanel } from '@/features/profile/account-panel';
+import { goalSkillLevel } from '@/features/career/career-overview';
 import { useProfile } from '@/features/profile/profile-provider';
 import type { Workspace } from '@/features/roadmap/types';
 import { roadmapApi } from '@/lib/api/roadmap';
-import { loadGoal, loadRoadmap, loadSkills, useSection, type Section } from '@/lib/api/workspace-summary';
+import type { CurrentGoal } from '@/lib/api/career';
+import { loadGoal, loadRoadmap, loadSkills, useSection, type Section, type SkillsSummary } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDayMonthYear } from '@/lib/format';
 import { daysBetween, duration, homeSessions, hours, longDay, monthTicks, nextCheckpoint, orderedCheckpoints, planWeek, plural, shortDate, timeline, todayPlan, weekDays, weekPace, type HomeSession } from './home-data';
@@ -210,6 +212,49 @@ function RoadmapCard({ section, retry, sessions }: { section: Section<Workspace>
  </article>;
 }
 
+const matchPill = { supported: 'have', covered: 'have', partial: 'part', confirmed_shortfall: 'gap', uncertain: 'unk' } as const;
+const levelText = (value: number | null) => value == null ? '–' : String(Math.round(value * 10) / 10);
+const isEssential = (priority?: string) => priority === 'required' || priority === 'preferred';
+
+function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<CurrentGoal>; skills: Section<SkillsSummary>; comparison: ReturnType<typeof useComparison>; retry: () => void }) {
+ const current = goal.status === 'ready' ? goal.data.goal : null;
+ const matches = comparison.matches;
+ const total = current?.skills.length ?? 0;
+ const ready = skills.status === 'ready' ? skills.data : null;
+ const onTrack = current && matches ? current.skills.filter(skill => skill.item_id && ['supported', 'covered'].includes(matches[skill.item_id] ?? '')).length : 0;
+ const next = current && matches ? current.skills.filter(skill => skill.item_id && ['confirmed_shortfall', 'partial'].includes(matches[skill.item_id] ?? ''))
+  .sort((a, b) => Number(matches[a.item_id!] === 'partial') - Number(matches[b.item_id!] === 'partial') || Number(!isEssential(a.priority)) - Number(!isEssential(b.priority))).slice(0, 3) : [];
+ return <article className="ws-card" aria-labelledby="home-skills-title">
+  <div className="ws-k"><span id="home-skills-title">Skills on track</span><Link href="/cv">Skills Profile</Link></div>
+  {(skills.status === 'loading' || goal.status === 'loading') && <CardSkeleton label="Loading your skills…"/>}
+  {skills.status === 'error' && <Unavailable message={skills.message} retry={retry} label="skills profile"/>}
+  {ready && ready.total === 0 && <>
+   <h3>Upload your skills</h3>
+   <p className="ws-sub">Add your CV or declare skills you already have. Pip then shows which skills for your goal are on track.</p>
+   <div className="ws-actions"><Link className="ws-mini solid" href="/cv">Build Skills Profile</Link></div>
+  </>}
+  {ready && ready.total > 0 && goal.status === 'error' && <Unavailable message={goal.message} retry={retry} label="career goal"/>}
+  {ready && ready.total > 0 && goal.status === 'ready' && !current && <>
+   <div className="ws-big">{ready.total}<small>{ready.total === 1 ? 'skill' : 'skills'} in your profile</small></div>
+   <p className="ws-sub">Choose a career goal to see which of your skills are on track for it.</p>
+   <div className="ws-actions"><Link className="ws-mini solid" href="/career-goal">Set Career Goal</Link></div>
+  </>}
+  {ready && ready.total > 0 && current && !matches && <>
+   <div className="ws-big">{ready.total}<small>{ready.total === 1 ? 'skill' : 'skills'} in your profile</small></div>
+   <p className="ws-sub">{comparison.error ? comparison.error : 'Your skills have not been compared with this role yet.'}</p>
+   <div className="ws-actions"><Link className="ws-mini solid" href="/career-goal">{comparison.current ? 'Compare my skills' : 'Open Career Goal'}</Link></div>
+  </>}
+  {ready && ready.total > 0 && current && matches && <>
+   <div className="ws-big">{onTrack}<small>of {plural(total, 'goal skill')} on track</small></div>
+   {total > 0 && <div className="ws-track" role="progressbar" aria-label="Goal skills on track" aria-valuemin={0} aria-valuemax={total} aria-valuenow={onTrack}><i style={{ width: `${onTrack / total * 100}%` }}/></div>}
+   {next.length > 0 && <>
+    <h3 style={{ fontSize: 15 }}>Next to strengthen</h3>
+    <ol className="ws-todo">{next.map(skill => { const m = matches[skill.item_id!] as keyof typeof matchPill, shown = goalSkillLevel(skill, comparison.outcomes?.[skill.item_id!], ready.levels, comparison.context?.skill_levels); return <li key={skill.item_id}><span className="ws-todo-body"><span className="t">{skill.name}</span></span><span className={`ws-pill ${matchPill[m]}`} aria-label={`Level ${levelText(shown.level)} of ${levelText(shown.target)}`}>{levelText(shown.level)} / {levelText(shown.target)}</span></li>; })}</ol>
+   </>}
+  </>}
+ </article>;
+}
+
 export function HomeDashboard() {
  const { profile, loading, account, token, configError, loadError } = useProfile();
  const comparison = useComparison(token);
@@ -260,7 +305,7 @@ export function HomeDashboard() {
   </section>
   <section className="ws-grid2 even" aria-label="Roadmap">
    <RoadmapCard section={roadmap.state} retry={roadmap.retry} sessions={sessions}/>
-   <div className="ws-card ws-reserved" aria-hidden="true"/>
+   <SkillsCard goal={goal.state} skills={skills.state} comparison={comparison} retry={() => { goal.retry(); skills.retry(); }}/>
   </section>
  </section>;
 }

@@ -132,7 +132,6 @@ test('creates an active roadmap without review, keeps progress and settings, and
   state={...state,version:state.version+1};
   if(path==='/planner/config')state={...state,planner:{...state.planner,config:body.config}};
   if(path==='/planner/outlines/generate'){expect(body.auto_accept).toBe(true);state={...state,planner:{...state.planner,outline_candidate:null,week_candidate:null,outline_active:outline,active:plan,active_review:review(plan),weeks:weeks.map((w,i)=>({...w,status:i===0?'planned':'projected'}))}};}
-  if(path==='/planner/outlines/outline/accept')state={...state,planner:{...state.planner,outline_candidate:null,week_candidate:null,outline_active:outline,active:plan,active_review:review(plan),weeks:weeks.map((w,i)=>({...w,status:i===0?'planned':'projected'}))}};
   if(path==='/planner/tasks/status'){
    const active={...state.planner.active!,assignments:state.planner.active!.assignments.map(a=>({...a,status:'completed' as const,completed_at:'2030-01-09T12:00:00Z'}))};
    state={...state,planner:{...state.planner,active,active_review:review(active)}};
@@ -141,7 +140,7 @@ test('creates an active roadmap without review, keeps progress and settings, and
  });
  await page.goto('/roadmap');await expect(page.getByRole('radiogroup',{name:'Break minutes each hour'}).getByRole('radio',{name:'10'})).toBeChecked();await expect(page.getByRole('link',{name:'More roadmap settings'})).toHaveCount(0);await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Create roadmap'}).click();await expect(page.getByRole('navigation',{name:'Roadmap views'})).toBeVisible();
- await expect(page.getByRole('heading',{name:'Review your roadmap'})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:/Review your (roadmap|week)/})).toHaveCount(0);
  await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);
  expect(state.planner.active).not.toBeNull();
  await page.setViewportSize({width:390,height:844});expect(await noOverflow(page)).toBe(true);
@@ -349,11 +348,11 @@ test('keeps a roadmap for the previous goal visible and read-only', async ({ pag
  await signIn(page);
  const plan = roadmap();
  const state = workspace({ planner: {
-  ...blankPlanner(), active: plan, active_review: review(plan), goal_alignment: {status: 'misaligned', changes: []},
+  ...blankPlanner(), active: plan, active_review: review(plan), outdated: 'goal',
  } });
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
  await page.goto('/roadmap');
- await expect(page.getByRole('region', {name: 'Roadmap out of date'})).toContainText('Your roadmap is out of date because your career goal changed.');
- await expect(page.getByRole('button', {name: 'Generate new roadmap'})).toBeVisible();
+ await expect(page.getByRole('region', {name: 'Roadmap out of date'})).toContainText('This roadmap was built for a different career goal. Regenerate your roadmap to match your new goal.');
+ await expect(page.getByRole('button', {name: 'Regenerate roadmap'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Mark done: Write one tested Python endpoint.'})).toBeDisabled();
 });

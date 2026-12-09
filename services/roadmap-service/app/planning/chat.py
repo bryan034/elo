@@ -6,7 +6,7 @@ from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.capacity import SESSION_EXCEEDS_DAY, Capacity, blackout_problem, daily_minutes, normalized, session_exceeds_day
-from app.planning.outlines import model_outline, prepare_outline
+from app.planning.outlines import activate_outline, model_outline
 from app.planning.planner_questions import READY, REQUIRED, next_field, open_fields, question
 from app.planning.state import completed_sessions, planner_state, saved_config
 from app.schemas.roadmap import ChatTurn, PlannerConfig
@@ -23,7 +23,7 @@ settings is read fresh from the planner form on every message and is the user's 
 
 Never compute available hours or claim the schedule fits: the planner form shows the calculated runway. You cannot start generation or apply a plan.
 
-When current_plan is present and the user asks to change it, set revision_instruction to a short, precise description of the change, and include any settings changes. This prepares a revised outline to preview; nothing applies until the user accepts it. Week-by-week tasks are planned from the roadmap page, not from chat. Do not set revision_instruction when the user only asks a question. Completed sessions cannot be changed. Factual skill corrections belong in Skills Profile, so point the user there.'''
+When current_plan is present and the user asks to change it, set revision_instruction to a short, precise description of the change, and include any settings changes. This revises the outline and applies it straight away. Week-by-week tasks are planned from the roadmap page, not from chat. Do not set revision_instruction when the user only asks a question. Completed sessions cannot be changed. Factual skill corrections belong in Skills Profile, so point the user there.'''
 
 def apply_settings(config,patch,today):
     """Merge a chat patch. An invalid patch changes nothing and returns the reason to show."""
@@ -82,7 +82,7 @@ def build_graph():
 PLANNER_TURN=build_graph()
 
 async def chat_turn(app,row,account,evaluate,read_context):
-    """One saved chat message: answer, collect settings, ask the next planner question and, with a plan present, prepare a preview."""
+    """One saved chat message: answer, collect settings, ask the next planner question and, with a plan present, revise the outline."""
     body=row['pending']['body'];state=planner_state(row)
     source=await read_context(account,plan=state['active'])
     require_goal_alignment(state['active'],source)
@@ -103,7 +103,7 @@ async def chat_turn(app,row,account,evaluate,read_context):
         'clock':now,'today':capacity.today,'completed':completed,'allow_past_start':allow_past_start,'goal':source['goal'],'defaults':source['planning_defaults']})
     output,updated,note=turn['output'],turn['config'],turn['note']
     if output.revision_instruction and (outline or state['active']) and not note:
-        await prepare_outline(app,row,account,evaluate,read_context,config=updated,instruction=output.revision_instruction,user_message=body['message'])
+        await activate_outline(app,row,account,evaluate,read_context,config=updated,instruction=output.revision_instruction,user_message=body['message'])
         state=planner_state(row)
     else:state['config']=updated.model_dump(mode='json')
     row['messages'].append({'id':row['pending']['id']+':reply','role':'assistant','content':turn['reply'],'created_at':stamp(),'asks':[turn['ask']] if turn['ask'] else []})

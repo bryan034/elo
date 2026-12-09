@@ -61,10 +61,25 @@ def basis_changed(plan, source):
     return None if status == 'unknown' else False
 
 
+def skill_ids(evidence):
+    """The canonical skill identities among CV skill claims and manual declarations."""
+    return sorted({entry['canonical_skill_id'] for entry in (evidence or {}).values()
+                   if entry.get('kind') in ('skill', 'user_declaration') and entry.get('canonical_skill_id')})
+
+
+def skills_added(plan, source):
+    saved = ((plan or {}).get('assessment') or {}).get('skill_ids')
+    if saved is None or source.get('availability') == 'unavailable' or not source.get('ready') or 'evidence' not in source:
+        return False
+    return bool(set(skill_ids(source['evidence'])) - set(saved))
+
+
 def outdated_reason(plan, source):
     if goal_alignment(plan, source)['status'] == 'misaligned':
         return 'goal'
-    return 'cv' if cv_changed(plan, source) else None
+    if cv_changed(plan, source):
+        return 'cv'
+    return 'skills' if skills_added(plan, source) else None
 
 
 def source_basis(source):

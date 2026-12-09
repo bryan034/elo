@@ -353,9 +353,9 @@ async def plan_week(app,row,account,read_context,*,mode):
     if mode=='next':state['next_window']={'outline_id':outline['id'],'week_start':week.isoformat()}
     return candidate
 
-async def publish_first_week(app,row,account,read_context):
-    """Plan a new roadmap's queued first week and publish it straight away; the first week has no separate review."""
-    candidate=await plan_week(app,row,account,read_context,mode='first')
+async def publish_week(app,row,account,read_context,*,mode):
+    """Plan a week and publish it straight away; no week waits for review."""
+    candidate=await plan_week(app,row,account,read_context,mode=mode)
     state=planner_state(row)
     source=await read_context(account,plan=state['active'])
     accept_week(state,source,candidate['id'],app.state.clock())

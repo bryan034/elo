@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 from planner_fixtures import assignment
 from app.schemas.weeks import WeekTask
-from test_planner_flow import (H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, finish, free_extra_week, long_draft, next_window, plan_third_week,
+from test_planner_flow import (published_week, H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, finish, free_extra_week, long_draft, next_window, plan_third_week,
     plan_week, post, read, request, task, week_draft)
 
 STEPS=[{'text':'Open the exercise and read what it asks.','minutes':10},{'text':'Write the solution and run its tests.','minutes':35},{'text':'Compare your result with the expected output.','minutes':15}]
@@ -53,14 +53,14 @@ def test_new_task_fields_reach_the_preview_the_accepted_task_and_its_session_row
         assert first['category'] is None and first['steps'] is None and first['check_questions']==[] and first['prerequisites']==[]
         state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
-        preview={t['generated_key']:t for t in state['planner']['week_candidate']['tasks']}
+        preview={t['generated_key']:t for t in published_week(state)['tasks']}
         assert (preview['b1']['category'],preview['b2']['category'],preview['b3']['category'])==('learn','project','practice')
         assert preview['b1']['outcome']=='By the end you have add a second endpoint working.'
         assert preview['b1']['steps']==[{'text':step['text'],'minutes':step['minutes']} for step in detailed('b1','Add a second endpoint')['steps']]
         assert preview['b1']['check_questions']==['What did the tests check?'] and preview['b2']['check_questions']==[]
         assert preview['b1']['prerequisites']==[first['id']] and preview['b2']['prerequisites']==[preview['b1']['id']]
         assert preview['b1']['repeat_of'] is None
-        rows=session_rows(state,'preview_sessions')
+        rows=session_rows(state)
         assert rows['Validate request bodies']['prerequisites']==[{'task_id':preview['b1']['id'],'title':'Add a second endpoint','done':False,'session_id':rows['Add a second endpoint']['id']}]
         state=accept_week(client,state);saved={t['generated_key']:t for t in state['planner']['active']['editable_tasks'] if t.get('generated_key')}
         assert saved['b2']['prerequisites']==[saved['b1']['id']] and saved['b1']['prerequisites']==[first['id']]
@@ -95,7 +95,7 @@ def test_prerequisites_are_put_before_the_tasks_that_need_them():
     with client_for(model,clock=clock) as client:
         accepted(client);state=next_window(client,clock)
         assert state['operation']['status']=='succeeded',state['operation']
-        keys=[t['generated_key'] for t in state['planner']['week_candidate']['tasks']]
+        keys=[t['generated_key'] for t in published_week(state)['tasks']]
         assert keys.index('b3')<keys.index('b1') and sorted(keys)==['b1','b2','b3','b4']
 
 INVALID=[
@@ -118,7 +118,7 @@ def test_a_week_with_invalid_links_is_sent_back_with_the_reason_and_then_accepte
         assert state['operation']['status']=='succeeded',state['operation']
         sent=model.sent('WeekDraft')
         assert len(sent)==3 and sent[-2]['validation_errors']==[] and any(message in error for error in sent[-1]['validation_errors']),sent[-1]['validation_errors']
-        assert state['planner']['week_candidate']['generation']['attempts']==2
+        assert published_week(state)['generation']['attempts']==2
 
 def test_a_repeat_is_allowed_only_when_progress_shows_the_earlier_task_was_not_done_properly():
     clock=Clock();repeat=lambda context:{'repeat_of':earlier_id(context),'repeat_reason':'You rated it too hard, so it comes back in smaller steps.','title':'Write one tested endpoint'}
@@ -131,14 +131,13 @@ def test_a_repeat_is_allowed_only_when_progress_shows_the_earlier_task_was_not_d
         done_well=plan_week(client,state,'2030-01-14')
         errors=model.sent('WeekDraft')[-1]['validation_errors']
         assert any('was done properly' in error for error in errors),errors
-        candidate=done_well['planner']['week_candidate']
+        candidate=published_week(done_well)
         assert done_well['operation']['status']=='succeeded' and 'b1' not in {t.get('generated_key') for t in candidate['tasks']}
         assert any(reason['code']=='partial_plan' for reason in candidate['target']['reasons'])
-        state=post(client,'/weeks/'+candidate['id']+'/discard',done_well)
-        state=post(client,'/sessions/save',state,session_id=session['id'],changes={'feel':'too_hard'})
-        repeated=plan_week(client,state,'2030-01-14')
+        state=post(client,'/sessions/save',done_well,session_id=session['id'],changes={'feel':'too_hard'})
+        repeated=plan_week(client,state,'2030-01-14',revision=True)
         assert repeated['operation']['status']=='succeeded',repeated['operation']
-        preview={t['generated_key']:t for t in repeated['planner']['week_candidate']['tasks']}
+        preview={t['generated_key']:t for t in published_week(repeated)['tasks']}
         assert preview['b1']['repeat_of']==first['id'] and preview['b1']['repeat_reason'].startswith('You rated it too hard')
         state=accept_week(client,repeated)
         row=session_rows(state)['Write one tested endpoint']
@@ -208,12 +207,9 @@ def test_a_replan_reshapes_one_task_by_revising_its_week():
         assert state['operation']['status']=='succeeded',state['operation']
         sent=model.sent('WeekDraft')[-1]
         assert sent['replan_request']=={'task_id':first['id'],'title':first['title'],'reasons':['too_long','missing_prerequisite'],'note':'I have not met routing yet.'}
-        preview=state['planner']['week_candidate']
-        assert preview['week_start']=='2030-01-07' and preview['replaces_block_id'] and preview['replaced_task_ids']==[first['id']]
-        saved=next(t for t in state['planner']['active']['editable_tasks'] if t['id']==first['id'])
-        assert [(event['event'],event['reasons'],event['note']) for event in saved['history']]==[('replan_requested',['too_long','missing_prerequisite'],'I have not met routing yet.')]
-        assert replan(client,state,task_id=first['id'],reasons=['other']).status_code==409
-        state=accept_week(client,state)
+        preview=published_week(state)
+        assert preview['week_start']=='2030-01-07' and preview['replaces_block_id']
+        assert first['id'] not in {t['id'] for t in state['planner']['active']['editable_tasks']}
         assert [t['generated_key'] for t in state['planner']['active']['editable_tasks']]==['r1','r2']
         assert [r['title'] for r in state['planner']['active_sessions']]==['Write a smaller endpoint','Read the routing guide']
 
@@ -223,12 +219,12 @@ def test_a_replan_is_refused_for_a_finished_task_a_busy_workspace_and_a_stale_ve
         state=accepted(client);first=state['planner']['active']['editable_tasks'][0]
         stale=replan(client,state,task_id=first['id'],reasons=['other']).status_code
         assert stale==202;finish(client)
-        state=read(client);assert state['planner']['week_candidate']
-        after=post(client,'/weeks/'+state['planner']['week_candidate']['id']+'/discard',state)
-        done=post(client,'/tasks/status',after,task_id=first['id'],status='completed')
-        response=replan(client,done,task_id=first['id'],reasons=['other'])
+        state=read(client);assert published_week(state)
+        replanned=published_week(state)['tasks'][0]
+        done=post(client,'/tasks/status',state,task_id=replanned['id'],status='completed')
+        response=replan(client,done,task_id=replanned['id'],reasons=['other'])
         assert response.status_code==409 and response.json()['code']=='session_completed'
-        assert replan(client,{**done,'version':done['version']-1},task_id=first['id'],reasons=['other']).status_code in (404,409)
+        assert replan(client,{**done,'version':done['version']-1},task_id=replanned['id'],reasons=['other']).status_code in (404,409)
 
 def test_a_replan_follows_the_free_week_allowance_and_records_nothing_when_refused():
     client,clock=free_extra_week(Sources('free'))

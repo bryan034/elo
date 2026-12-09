@@ -149,7 +149,7 @@ def test_goal_cv_ready_and_availability_changes_are_fenced_but_skill_changes_are
     rated={**before,'input_hash':'rated','planning_hash':'rated','evaluation':{'freshness':'outdated'},'inputs':{**before['inputs'],'evidence_hash':'x','declarations_version':2,'profile_version':3}}
     assert not planning_source_changed(before,rated)
 
-def test_acceptance_rechecks_current_profile_reduced_periods():
+def test_acceptance_rechecks_current_profile_reduced_periods(legacy_previews):
     clock=Clock();sources=Sources()
     with client_for(Scripted([long_draft(),long_draft()]),sources,clock) as client:
         before=accepted(client)['planner']['active']
@@ -158,7 +158,7 @@ def test_acceptance_rechecks_current_profile_reduced_periods():
         response=request(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
         assert response.status_code==409 and read(client)['planner']['active']==before
 
-def test_week_acceptance_rechecks_current_profile_availability():
+def test_week_acceptance_rechecks_current_profile_availability(legacy_previews):
     clock=Clock();sources=Sources()
     model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([*parts('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
     with client_for(model,sources,clock) as client:
@@ -252,7 +252,7 @@ def test_split_sessions_obey_the_configured_minimum_as_well_as_maximum():
     slots=Placer(config,NOW,[],START,END).place(55)
     assert sum(s['duration_minutes'] for s in slots)==55 and all(25<=s['duration_minutes']<=30 for s in slots)
 
-def test_changed_work_rejects_carry_review_without_rearranging_stale_tasks():
+def test_changed_work_rejects_carry_review_without_rearranging_stale_tasks(legacy_previews):
     clock=Clock()
     model=Scripted([long_draft()],weeks=[week_draft([assignment()]),lambda ctx:week_draft([*parts('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])])
     with client_for(model,clock=clock) as client:
@@ -265,7 +265,7 @@ def test_changed_work_rejects_carry_review_without_rearranging_stale_tasks():
         assert response.status_code==409 and response.json()['code']=='week_stale'
         assert read(client)['planner']['week_candidate']==before
 
-def test_ready_week_revision_is_not_generated_twice():
+def test_ready_week_revision_is_not_generated_twice(legacy_previews):
     clock=Clock()
     initial=week_draft([assignment()])
     future=lambda ctx:week_draft([*parts('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])
@@ -297,7 +297,7 @@ def test_accepted_future_week_is_marked_for_review_when_its_objective_changes():
         assert future['needs_review'] is True
         assert state['planner']['outline_active']['weeks'][2]['objective']==change['objective']
 
-def test_availability_change_during_final_acceptance_fence_prevents_publication():
+def test_availability_change_during_final_acceptance_fence_prevents_publication(legacy_previews):
     class ChangingSources(Sources):
         arm=False
         calls=0

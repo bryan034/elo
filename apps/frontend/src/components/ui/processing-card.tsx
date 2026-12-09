@@ -92,7 +92,7 @@ function TaskRow({ task, time, retry }: { task: ProgressTask; time?: string | nu
  const subtasks = task.subtasks ?? [];
  const done = subtasks.filter(subtask => subtask.status === 'done').length;
  const [chosen, setChosen] = useState<boolean | null>(null);
- const open = task.status === 'failed' || hasFailedTask(subtasks) || (chosen ?? task.status !== 'done');
+ const open = chosen ?? (task.status === 'failed' || hasFailedTask(subtasks));
  const listId = `task-subtasks-${task.id}`;
  return <li className={`task-row is-${task.status}`} aria-current={task.status === 'running' ? 'step' : undefined}>
   <TaskMark status={task.status} />

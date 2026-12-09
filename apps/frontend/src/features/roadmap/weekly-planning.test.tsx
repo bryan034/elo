@@ -16,8 +16,6 @@ function week(): WeekPreview {return {id:'week',week_start:'2030-01-07',start_da
 function serve(initial: Workspace) {let state=initial;api.mockImplementation(async (path:string,_token:string,body:Record<string,unknown>) => {
  if(path.startsWith('/workspace')) return state;
  if(path==='/planner/outlines/generate') {const plan=roadmap();state={...state,planner:planner({active:plan,active_review:review(plan),outline_active:outline(),weeks:outline().weeks})};return {version:1,operation:null};}
- if(path==='/planner/outlines/outline/accept') {const plan=roadmap();state={...state,planner:planner({active:plan,active_review:review(plan),outline_active:outline()})};return state;}
- if(path.endsWith('/discard')) {state={...state,planner:{...state.planner,week_candidate:null,outline_candidate:null}};return state;}
  if(path==='/planner/config') return {...state,planner:{...state.planner,config:body.config}};
  if(path==='/planner/runway') return state.planner.runway;
  return state;
@@ -28,7 +26,7 @@ it('creates and displays the active tasks without an outline timeline or accepta
  await screen.findByRole('navigation',{name:'Roadmap views'});
  expect(api.mock.calls.find(c=>c[0]==='/planner/outlines/generate')?.[2]).toMatchObject({auto_accept:true});
  expect(api.mock.calls.some(c=>c[0].endsWith('/accept'))).toBe(false);
- expect(screen.queryByRole('heading',{name:'Review your roadmap'})).toBeNull();
+ expect(screen.queryByRole('region',{name:'Review roadmap preview'})).toBeNull();
  for(const view of ['Week','Month','Progress','Backlog','Open milestones']) {
   if(view==='Open milestones') fireEvent.click(screen.getByRole('button',{name:'Month'}));
   fireEvent.click(screen.getByRole('button',{name:view}));
@@ -45,21 +43,27 @@ it('returns from settings to tasks after updating the roadmap',async()=>{
  await screen.findByRole('navigation',{name:'Roadmap views'});
  expect(screen.queryByRole('button',{name:'Update roadmap'})).toBeNull();
 });
-it('returns to settings and preserves the same combined preview',async()=>{
+const reviewControls=['Accept roadmap and first week','Accept week','Discard','Edit outline'];
+it('renders no review card or accept controls for a legacy outline or week candidate',async()=>{
+ const plan=roadmap();
+ serve(workspace({planner:planner({active:plan,active_review:review(plan),outline_active:outline(),outline_candidate:outline(),week_candidate:week()})}));render(<RoadmapPlanner/>);
+ await screen.findByRole('navigation',{name:'Roadmap views'});
+ expect(screen.queryByRole('region',{name:'Review roadmap preview'})).toBeNull();
+ expect(screen.queryByRole('heading',{name:/Review your (roadmap|week)/})).toBeNull();
+ for(const name of reviewControls) expect(screen.queryByRole('button',{name})).toBeNull();
+ expect(screen.queryByText(/Update the evaluation and generate/)).toBeNull();
+});
+it('keeps a legacy candidate from hiding the planner settings when there is no roadmap',async()=>{
  serve(workspace({planner:planner({outline_candidate:outline(),week_candidate:week()})}));render(<RoadmapPlanner/>);
- fireEvent.click(await screen.findByRole('button',{name:'Plan settings'}));await screen.findByRole('button',{name:'Create roadmap'});fireEvent.click(screen.getByRole('button',{name:'Return to roadmap'}));await screen.findByRole('button',{name:'Accept roadmap and first week'});
+ await screen.findByRole('button',{name:'Create roadmap'});
+ for(const name of reviewControls) expect(screen.queryByRole('button',{name})).toBeNull();
 });
-it('shows each previewed task\'s category and marks a repeated task',async()=>{
- const w=week();w.tasks=[{...w.tasks[0],category:'interview_prep'},{...w.tasks[0],id:'again',title:'Write an endpoint again',category:'practice',repeat_of:'task',repeat_reason:'You rated it too hard.'}];
- serve(workspace({planner:planner({outline_candidate:outline(),week_candidate:w})}));render(<RoadmapPlanner/>);
- expect(await screen.findByText('Interview prep')).toBeTruthy();expect(screen.getByText('Practice')).toBeTruthy();
- expect(screen.getAllByText('Repeat')).toHaveLength(1);expect(screen.getByText('Repeated: You rated it too hard.')).toBeTruthy();
-});
-it('discards an unaccepted preview without changing accepted work',async()=>{
- serve(workspace({planner:planner({outline_candidate:outline(),week_candidate:week()})}));render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Discard preview'}));await screen.findByRole('button',{name:'Create roadmap'});expect(api.mock.calls.filter(c=>c[0]==='/planner/outlines/outline/discard')).toHaveLength(1);
-});
-it('keeps a failed first-week generation reviewable and explains the recovery',async()=>{
- serve(workspace({planner:planner({outline_candidate:{...outline(),first_week_error:'Add study time and plan the first week again.'}})}));render(<RoadmapPlanner/>);expect(await screen.findByText('Add study time and plan the first week again.')).toBeVisible();expect(screen.getByRole('button',{name:'Accept weekly outline'})).toBeVisible();
+it('sends auto_accept when regenerating over an active roadmap',async()=>{
+ const plan=roadmap();serve(workspace({planner:planner({active:{...plan,id:'old'},active_review:review(plan),outline_active:outline(),outdated:'goal'})}));render(<RoadmapPlanner/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Regenerate roadmap'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Update roadmap'}));
+ await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/outlines/generate')?.[2]).toMatchObject({auto_accept:true}));
+ expect(api.mock.calls.some(c=>c[0].endsWith('/accept'))).toBe(false);
 });
 async function checkInAndPlan() {
  fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
@@ -78,42 +82,9 @@ it('opens next-week planning on the configured day and submits the check-in answ
 it('explains when the next week opens without generating automatically',async()=>{
  const p=roadmap();serve(workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_planning:{action:'plan_next',week_start:'2030-01-14',available:false,plan_day:'2030-01-13',week_done:false,unfinished_count:0}})}));render(<RoadmapPlanner/>);await screen.findByText(/Opens .*, or when this week is done/);expect(screen.getByRole('button',{name:'Plan next week'})).toBeDisabled();expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
-it('shows carry decisions and future objective changes, allowing reviewed overrides',async()=>{
- const w=week();w.carryover=[{task_id:'old',title:'Finish tests',action:'split',minutes:25,reason:'Spread the workload.',schedule:[]}];w.objective_changes=[{...outline().weeks![1],previous:outline().weeks![1],objective:'Review error cases',reason:'More practice needed.'}];
- serve(workspace({planner:planner({outline_active:outline(),week_candidate:w})}));render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'View week'}));await screen.findByText('Finish tests');expect(screen.getByText(/remaining work stays/)).toBeVisible();expect(screen.getByText('Previously: Test edge cases')).toBeVisible();fireEvent.change(screen.getByLabelText('What happens next'),{target:{value:'defer'}});await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/week/carryover')?.[2]).toMatchObject({decisions:[{task_id:'old',action:'defer'}]}));
-});
-it('shows what each previewed task is for, its steps and its named materials',async()=>{
- const w=week();w.tasks[0]={...w.tasks[0],label:'LeetCode: arrays and hashing',description:'1. Solve each problem.\n2. Review your fastest solution.',materials:['LeetCode 1. Two Sum','LeetCode 49. Group Anagrams']};
- serve(workspace({planner:planner({outline_active:outline(),week_candidate:w})}));render(<RoadmapPlanner/>);
- fireEvent.click(await screen.findByRole('button',{name:'View week'}));
- expect(await screen.findByText('LeetCode: arrays and hashing')).toBeInTheDocument();
- expect(screen.getByText(/1\. Solve each problem\./)).toBeInTheDocument();
- expect(screen.getByText('LeetCode 49. Group Anagrams')).toBeInTheDocument();
-});
-it('keeps acceptance disabled when tasks do not fit the reviewed schedule',async()=>{
- serve(workspace({planner:planner({outline_active:outline(),week_candidate:{...week(),unplaced:[{id:'x',title:'Too large'}]}})}));render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'View week'}));expect(await screen.findByRole('button',{name:'Accept week'})).toBeDisabled();expect(screen.getByText(/Some tasks no longer fit/)).toBeVisible();
-});
-it('requires saving outline edits before accepting and strips read-only checkpoint progress',async()=>{
- const value=outline();value.milestones[0].checkpoints=[{key:'runs',title:'API runs',date:'2030-01-10',reached_at:'2030-01-09T00:00:00Z'}];
- serve(workspace({planner:planner({outline_candidate:value,week_candidate:week()})}));render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Edit outline'}));expect(screen.getByRole('button',{name:'Accept roadmap and first week'})).toBeDisabled();fireEvent.change(screen.getByLabelText('Title'),{target:{value:'Build a reviewed API'}});fireEvent.click(screen.getByRole('button',{name:'Save outline changes'}));
- await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/outlines/outline')?.[4]).toEqual({method:'PATCH'}));
- const body=api.mock.calls.find(c=>c[0]==='/planner/outlines/outline')![2];expect(body.outline.milestones[0].title).toBe('Build a reviewed API');expect(body.outline.milestones[0].checkpoints[0]).not.toHaveProperty('reached_at');expect(body.outline.weeks).toHaveLength(2);
-});
-it('blocks acceptance when the skill evaluation is out of date',async()=>{
- const state=workspace({planner:planner({outline_candidate:outline(),week_candidate:week()})});state.context.evaluation={freshness:'outdated',processing:'idle',completeness:'complete',evaluated_at:null,reasons:['cv_changed']};serve(state);render(<RoadmapPlanner/>);expect(await screen.findByRole('button',{name:'Accept roadmap and first week'})).toBeDisabled();expect(screen.getByText(/generate a fresh preview before accepting/)).toBeVisible();
-});
-it('blocks acceptance when the roadmap is out of date',async()=>{
- serve(workspace({planner:planner({outdated:'goal',outline_candidate:outline(),week_candidate:week()})}));render(<RoadmapPlanner/>);expect(await screen.findByRole('button',{name:'Accept roadmap and first week'})).toBeDisabled();
-});
 it('retries a failed weekly generation using the exact saved mutation',async()=>{
  const retry={expected_version:0,mutation_id:'saved-week-request',week_start:'2030-01-14',feedback:{workload:'too_much',note:'More time'}};
  serve(workspace({operation:{id:'saved-week-request',status:'failed',stage:'writing',error:{code:'model_provider',detail:'Provider unavailable.'}},planner:planner({outline_active:outline(),retry_week:retry})}));render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Try again'}));await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toEqual(retry));
-});
-it('accepts a repaired roadmap without a partial notice', async()=>{
- const partial={...outline(),partial_review:{omitted_items:[{kind:'gap',id:'bad',title:'Preferred infrastructure',reason:'Unknown assessment reference.'}],uncovered_requirements:['job:missing'],unresolved:[{code:'brief_task_uncovered',message:'Plan job:python tasks t2 are in no week item.'}]}};
- serve(workspace({planner:planner({outline_candidate:partial,week_candidate:week()})}));render(<RoadmapPlanner/>);
- expect(await screen.findByRole('button',{name:'Accept roadmap and first week'})).toBeEnabled();
- expect(screen.queryByText('Partial roadmap')).not.toBeInTheDocument();
 });
 function thirdWeek(): Workspace {const p=roadmap();const o=outline();return workspace({planner:planner({active:p,active_review:review(p),outline_active:{...o,weeks:[...o.weeks!,{week_start:'2030-01-21',start_date:'2030-01-21',end_date:'2030-01-27',objective:'Ship the service',expected_outcome:'It runs',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]},week_planning:{action:'plan_next',week_start:'2030-01-21',available:true,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});}
 it('locks the plan button for a later week and opens Premium instead of generating it',async()=>{
@@ -127,13 +98,19 @@ it('locks the plan button for a later week and opens Premium instead of generati
  expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'roadmap'});
  expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
-it('shows Done once the next week is planned and opens the week preview from View week',async()=>{
- serve(workspace({planner:planner({outline_active:outline(),week_candidate:week()})}));render(<RoadmapPlanner/>);
+it('shows Done once the next week is accepted and opens that week from View week',async()=>{
+ const before=thirdWeek();const p=roadmap();
+ const after=workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_blocks:[{id:'block',week_start:'2030-01-21',task_ids:[]}],week_planning:{action:null,week_start:null,available:false,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});
+ let planned=false;
+ api.mockImplementation(async(path:string)=>{if(path==='/planner/weeks/generate'){planned=true;return after;}return path.startsWith('/workspace')?(planned?after:{...before,planner:{...before.planner,free_week_available:true}}):before;});
+ render(<RoadmapPlanner/>);
+ await checkInAndPlan();
  const card=within(await screen.findByRole('region',{name:'Weekly planning'}));
  expect(card.getByRole('heading',{name:/Done/})).toBeVisible();
- expect(screen.queryByRole('button',{name:'Accept week'})).toBeNull();
+ for(const name of reviewControls) expect(screen.queryByRole('button',{name})).toBeNull();
  fireEvent.click(card.getByRole('button',{name:'View week'}));
- expect(await screen.findByRole('button',{name:'Accept week'})).toBeEnabled();
+ await waitFor(()=>expect(screen.queryByRole('heading',{name:/Done/})).toBeNull());
+ expect(window.location.search).toContain('view=week');expect(window.location.search).toContain('date=2030-01-21');
 });
 it('shows a failed week inline in the plan box with a retry and no top banner',async()=>{
  const p=roadmap();const retry={expected_version:0,mutation_id:'saved-week-request',week_start:'2030-01-14'};
