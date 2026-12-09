@@ -5,6 +5,7 @@ import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { useToast } from '@/components/ui/toast';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
 import { AccountPanel } from '@/features/profile/account-panel';
+import { goalSkillLevel } from '@/features/career/career-overview';
 import { useProfile } from '@/features/profile/profile-provider';
 import type { Workspace } from '@/features/roadmap/types';
 import { roadmapApi } from '@/lib/api/roadmap';
@@ -211,8 +212,8 @@ function RoadmapCard({ section, retry, sessions }: { section: Section<Workspace>
  </article>;
 }
 
-const matchWords = { supported: 'Have', covered: 'Have', partial: 'Partial', confirmed_shortfall: 'Gap', uncertain: 'Unknown' } as const;
 const matchPill = { supported: 'have', covered: 'have', partial: 'part', confirmed_shortfall: 'gap', uncertain: 'unk' } as const;
+const levelText = (value: number | null) => value == null ? '–' : String(Math.round(value * 10) / 10);
 const isEssential = (priority?: string) => priority === 'required' || priority === 'preferred';
 
 function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<CurrentGoal>; skills: Section<SkillsSummary>; comparison: ReturnType<typeof useComparison>; retry: () => void }) {
@@ -248,7 +249,7 @@ function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<Current
    {total > 0 && <div className="ws-track" role="progressbar" aria-label="Goal skills on track" aria-valuemin={0} aria-valuemax={total} aria-valuenow={onTrack}><i style={{ width: `${onTrack / total * 100}%` }}/></div>}
    {next.length > 0 && <>
     <h3 style={{ fontSize: 15 }}>Next to strengthen</h3>
-    <ol className="ws-todo">{next.map(skill => { const m = matches[skill.item_id!] as keyof typeof matchWords; return <li key={skill.item_id}><span className="ws-todo-body"><span className="t">{skill.name}</span></span><span className={`ws-pill ${matchPill[m]}`}>{matchWords[m]}</span></li>; })}</ol>
+    <ol className="ws-todo">{next.map(skill => { const m = matches[skill.item_id!] as keyof typeof matchPill, shown = goalSkillLevel(skill, comparison.outcomes?.[skill.item_id!], ready.levels, comparison.context?.skill_levels); return <li key={skill.item_id}><span className="ws-todo-body"><span className="t">{skill.name}</span></span><span className={`ws-pill ${matchPill[m]}`} aria-label={`Level ${levelText(shown.level)} of ${levelText(shown.target)}`}>{levelText(shown.level)} / {levelText(shown.target)}</span></li>; })}</ol>
    </>}
   </>}
  </article>;
