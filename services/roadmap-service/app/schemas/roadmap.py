@@ -301,7 +301,7 @@ class SaveConfig(Mutation):
     config:PlannerConfig
 class GeneratePlan(Mutation):
     allow_partial_assessment:bool=Field(default=False,deprecated=True,description='Ignored. Saved evaluations are reused only when current; kept so saved retry requests stay readable.')
-    auto_accept:bool=Field(default=False,description='Activate a regenerated roadmap in the generation operation, without a separate review. A first roadmap is always activated.')
+    auto_accept:bool=Field(default=False,description='Ignored. Every generated roadmap is activated immediately; kept so saved retry requests stay readable.')
 class ConfirmEvidence(Mutation):
     expected_declarations_version:int=Field(ge=0)
     proposal_hash:str=Field(min_length=64,max_length=64)
@@ -950,7 +950,7 @@ class WeekSummary(Contract):
 
 class PlannerView(Contract):
     goal_alignment:GoalAlignment
-    outdated:Literal['goal','cv']|None=Field(default=None,description="Why the roadmap needs replacing: a new career goal ('goal') or a different CV ('cv'). Skill ratings and edits never set it.")
+    outdated:Literal['goal','cv','skills']|None=Field(default=None,description="Why the roadmap needs regenerating: a new career goal ('goal'), a different CV ('cv') or a skill added to the Skills Profile since it was generated ('skills'). Skill ratings, edits and removals never set it.")
     refreshable_sessions:int=0
     config:PlannerConfig
     config_saved:bool

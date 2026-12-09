@@ -17,7 +17,7 @@ from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.chat import chat_turn
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning.generator import generation_tasks, is_first_week_operation
-from app.planning.outlines import accept_outline, prepare_outline
+from app.planning.outlines import activate_outline
 from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals,unrated_skill_count
 from app.planning.routes import register_planner
@@ -26,7 +26,7 @@ from app.planning.weeks import week_tokens
 from app.planning.state import plan_review, planning_basis_changed, planning_source_changed
 from app.planning.tasks import ensure_tasks,project_assignments,task_readiness
 from app.planning.views import planner_view
-from app.planning.week_agent import plan_week, publish_first_week, resume_first_week, resume_next_window
+from app.planning.week_agent import plan_week, publish_week, resume_first_week, resume_next_window
 from app.schemas.roadmap import DashboardSource
 
 ROADMAP_CONTEXT_BYTES=250000
@@ -73,29 +73,10 @@ def create_app(store=None,upstream=None,model=None,clock=None):
     async def worker(row,account):
         kind=row['pending']['kind']
         if kind=='outline_generate':
-            if planner_state(row)['active'] is not None and not row['pending']['body'].get('auto_accept',False):
-                await prepare_outline(app,row,account,evaluation,context)
-                return row
-            state={**planner_state(row)}
-            await prepare_outline(app,row,account,evaluation,context,into=state)
-            state=copy.deepcopy(state)
-            latest=await app.state.upstream.account(account['token'])
-            if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
-            source=await context(latest,plan=state['active'])
-            accept_outline(state,source,state['outline_candidate']['id'],app.state.clock(),premium=account_type(latest)=='premium')
-            latest=await app.state.upstream.account(account['token'])
-            if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
-            fresh=await context(latest)
-            if planning_source_changed(source,fresh):
-                raise Problem('Your inputs changed during creation. Retry creating your roadmap.',409,'inputs_changed')
-            active=state['active']
-            active['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+row['pending']['id']+':'+row['pending']['token']))
-            active.update(pace_baseline_id=active['id'],updated_at=stamp(),request_hash=row['pending']['hash'])
-            state['active']=await thread(app.state.store.save_result,account['id'],active)
-            row['planner']=state
+            await activate_outline(app,row,account,evaluation,context)
         elif kind=='week_generate':
-            if is_first_week_operation(row['pending']):await publish_first_week(app,row,account,context)
-            else:await plan_week(app,row,account,context,mode='revise' if row['pending']['body'].get('revision') else 'next')
+            mode='first' if is_first_week_operation(row['pending']) else 'revise' if row['pending']['body'].get('revision') else 'next'
+            await publish_week(app,row,account,context,mode=mode)
         elif kind=='message':await chat_turn(app,row,account,evaluation,context)
         else:raise Problem('This kind of request is no longer supported. Start it again from the roadmap page.',409,'operation_retired')
         return row

@@ -7232,7 +7232,7 @@
           "auto_accept": {
             "type": "boolean",
             "title": "Auto Accept",
-            "description": "Activate a regenerated roadmap in the generation operation, without a separate review. A first roadmap is always activated.",
+            "description": "Ignored. Every generated roadmap is activated immediately; kept so saved retry requests stay readable.",
             "default": false
           }
         },
@@ -10661,7 +10661,8 @@
                 "type": "string",
                 "enum": [
                   "goal",
-                  "cv"
+                  "cv",
+                  "skills"
                 ]
               },
               {
@@ -10669,7 +10670,7 @@
               }
             ],
             "title": "Outdated",
-            "description": "Why the roadmap needs replacing: a new career goal ('goal') or a different CV ('cv'). Skill ratings and edits never set it."
+            "description": "Why the roadmap needs regenerating: a new career goal ('goal'), a different CV ('cv') or a skill added to the Skills Profile since it was generated ('skills'). Skill ratings, edits and removals never set it."
           },
           "refreshable_sessions": {
             "type": "integer",

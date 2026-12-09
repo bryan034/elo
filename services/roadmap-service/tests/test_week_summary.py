@@ -1,7 +1,7 @@
 """The week summary and the week agent's statistics are computed from saved tasks alone: synthetic plans, no provider or database."""
 from datetime import datetime, timezone
 from planner_fixtures import assignment, closing_plan, gap
-from test_planner_flow import Clock, Scripted, accepted, carry_all, client_for, long_draft, next_window, post, read, task as flow_task, week_draft
+from test_planner_flow import published_week, Clock, Scripted, accepted, carry_all, client_for, long_draft, next_window, post, read, task as flow_task, week_draft
 from app.planning.week_summary import planning_stats, shares, week_summary
 from app.schemas.roadmap import PlannerConfig, WeekSummary
 
@@ -160,7 +160,6 @@ def test_the_week_agent_is_handed_the_week_statistics_and_told_to_use_them():
         assert sent['week_stats']['history'][-1]['not_done']==1.0 and sent['week_stats']['days_over_daily_limit']=={'value':0,'previous':None}
         assert set(sent['last_week'])=={'tasks_planned','tasks_completed','minutes_planned','minutes_completed','average_difficulty','average_confidence'}
         assert 'week_stats' in model.instructions[-1]
-        assert state['planner']['week_candidate']['generation']['prompt_version']=='roadmap-week-v9'
-        post(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
+        assert published_week(state)['generation']['prompt_version']=='roadmap-week-v9'
         summary_view=read(client)['planner']['week_summary']
         assert summary_view['week_start']=='2030-01-14' and summary_view['carried']['tasks'] and summary_view['last_week']['rescheduled_rate']['value']==1.0

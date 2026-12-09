@@ -18,7 +18,7 @@ def test_planning_gates_fail_closed_without_an_evaluation_status():
     assert planning_source_changed({'ready':True},{})
 
 
-def test_accepting_an_outline_needs_an_explicitly_current_evaluation():
+def test_accepting_an_outline_needs_an_explicitly_current_evaluation(legacy_previews):
     class NoStatus(Sources):
         drop=False
         async def read(self,service,path,token,params=None):

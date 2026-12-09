@@ -1,6 +1,6 @@
-"""A roadmap is outdated only by a new career goal or a different CV; skill ratings never outdate it."""
-from planner_fixtures import assignment
-from test_planner_flow import H, Scripted, Sources, accepted, client_for, configure, generate, long_draft, plan_week, read, request, week_draft
+"""A roadmap is outdated only by a new career goal, a different CV or a newly added skill; skill ratings never outdate it."""
+from planner_fixtures import OWNER, assignment
+from test_planner_flow import accept_outline, published_week, H, Scripted, Sources, accepted, client_for, configure, generate, long_draft, plan_week, read, request, week_draft
 from elo_shared.runtime import Problem
 from app.planning.briefs import sub_skill_focus, unrated_as_zero
 from app.planning.practice import known_levels, known_skills, unrated_skill_count
@@ -43,6 +43,71 @@ def test_a_different_cv_outdates_the_roadmap_but_a_new_goal_takes_precedence():
         assert read(client)['planner']['outdated'] == 'goal'
 
 
+def skill_claim(name,identifier,kind='skill'):
+    return {'kind':kind,'name':name,'canonical_skill_id':identifier,'text':'Synthetic.','attribution':'personal'}
+
+
+def with_skills():
+    sources = Sources()
+    sources.skill_evidence = {'cv:py': skill_claim('Python', 'language.python'), 'cv:sql': skill_claim('SQL', 'language.sql')}
+    sources.result = sources.evaluated()
+    return sources
+
+
+def test_a_skill_added_since_generation_outdates_the_roadmap_for_skills():
+    sources = with_skills()
+    with client_for(Scripted([long_draft()]), sources) as client:
+        state = accepted(client)
+        assert state['planner']['active']['assessment']['skill_ids'] == ['language.python', 'language.sql']
+        assert read(client)['planner']['outdated'] is None
+        sources.skill_evidence['declaration:go'] = skill_claim('Go', 'language.go', 'user_declaration')
+        assert read(client)['planner']['outdated'] == 'skills'
+
+
+def test_removing_or_rating_a_skill_does_not_outdate_the_roadmap():
+    sources = with_skills()
+    with client_for(Scripted([long_draft()]), sources) as client:
+        accepted(client)
+        del sources.skill_evidence['cv:sql']
+        assert read(client)['planner']['outdated'] is None
+        sources.skill_evidence['cv:sql'] = skill_claim('SQL', 'language.sql')
+        rate(sources)
+        assert read(client)['planner']['outdated'] is None
+
+
+def test_goal_and_cv_changes_take_precedence_over_an_added_skill():
+    sources = with_skills()
+    with client_for(Scripted([long_draft()]), sources) as client:
+        accepted(client)
+        sources.skill_evidence['cv:go'] = skill_claim('Go', 'language.go')
+        assert read(client)['planner']['outdated'] == 'skills'
+        sources.cv_id = 'cv2'
+        assert read(client)['planner']['outdated'] == 'cv'
+        sources.goal_id = 'goal2'
+        assert read(client)['planner']['outdated'] == 'goal'
+
+
+def test_a_roadmap_saved_without_its_skills_is_never_outdated_for_skills():
+    sources = with_skills()
+    with client_for(Scripted([long_draft()]), sources) as client:
+        accepted(client)
+        planner = client.app.state.store.data[OWNER]['planner']
+        for plan in (planner['active'], planner['outline_active']):
+            plan['assessment'].pop('skill_ids')
+        sources.skill_evidence['cv:go'] = skill_claim('Go', 'language.go')
+        assert read(client)['planner']['outdated'] is None
+
+
+def test_a_stored_outline_preview_does_not_hide_the_outdated_banner(legacy_previews):
+    sources = with_skills()
+    with client_for(Scripted([long_draft(), long_draft()]), sources) as client:
+        state = accept_outline(client, generate(client, configure(client)))
+        state = generate(client, state)
+        assert state['planner']['outline_candidate'] is not None
+        sources.cv_id = 'cv2'
+        assert read(client)['planner']['outdated'] == 'cv'
+
+
 def test_a_new_goal_target_revision_outdates_the_roadmap():
     sources = Sources()
     with client_for(Scripted([long_draft()]), sources) as client:
@@ -78,7 +143,7 @@ def test_week_planning_is_allowed_after_a_rating_and_uses_the_latest_levels():
         rate(sources)
         state = plan_week(client, state, '2030-01-07')
         assert state['operation']['status'] == 'succeeded', state['operation']
-        assert state['planner']['week_candidate'] is not None
+        assert state['planner']['week_candidate'] is None and [b['week_start'] for b in state['planner']['week_blocks']]==['2030-01-07']
         levels = {item['name']: item['level'] for item in model.contexts[-1]['skill_levels']}
         assert levels['Python'] == 4.0
         assert levels['Git'] == 0
@@ -109,7 +174,7 @@ def test_a_rating_during_week_planning_does_not_fail_it_but_a_cv_change_does():
                 assert state['operation']['error']['code'] == 'inputs_changed'
 
 
-def test_accepting_an_outline_preview_ignores_ratings_but_not_a_cv_change():
+def test_accepting_an_outline_preview_ignores_ratings_but_not_a_cv_change(legacy_previews):
     for change, status in ((rate, 200), (lambda sources: setattr(sources, 'cv_id', 'cv2'), 409)):
         sources = Sources()
         with client_for(Scripted([long_draft(), long_draft()]), sources) as client:

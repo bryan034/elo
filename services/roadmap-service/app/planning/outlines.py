@@ -19,7 +19,7 @@ from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.outline_repair import drop_routines, repair_outline, settle_quantities
 from app.planning.placement import reservations
 from app.planning.preferences import learner_preferences
-from app.planning.goal_alignment import assessment_matches, goal_alignment
+from app.planning.goal_alignment import assessment_matches, goal_alignment, skill_ids
 from app.planning.state import (progress_for_target, roadmap_operation_view, ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
     shape_digest, schedule_digest, with_periods, planning_source_changed)
 from app.planning.tasks import ensure_tasks
@@ -226,7 +226,7 @@ def build_outline(draft,result,config,first_week,operation_id,attempts,active,pr
         m.update(id=m['key'],outcome=outcome)
     return {**data,'id':str(uuid5(NAMESPACE_URL,operation_id+':outline')),'revision':(active or {}).get('revision',0)+1,
         'status':'preview','assessment_id':result['id'],'assessment_hash':result['input_hash'],
-        'assessment':{k:result.get(k) for k in ASSESSMENT_FIELDS},'config':config.model_dump(mode='json'),
+        'assessment':{**{k:result.get(k) for k in ASSESSMENT_FIELDS},'skill_ids':skill_ids(result.get('evidence'))},'config':config.model_dump(mode='json'),
         'config_hash':config_digest(config),'confirmations_hash':digest({}),'base_active_id':(active or {}).get('id'),
         'base_progress_hash':digest(progress_plan),'closing_plans':copy.deepcopy(list(plans)),'roadmap_assessment_id':roadmap_assessment_id,
         'created_at':stamp(),'first_planning_week':first_week,'generation':{'prompt_version':prompt_version,'attempts':attempts,
@@ -415,6 +415,25 @@ def accept_outline(state,source,identifier,now,*,premium):
     mark_plan_membership_changes(progress,state['active'])
     queue_first_week(state,current_config,now,premium=premium)
 
+async def activate_outline(app,row,account,evaluate,read_context,**revision):
+    """Write an outline, activate it and save the active plan. The row's planner state changes only when every step succeeds."""
+    state={**planner_state(row)}
+    await prepare_outline(app,row,account,evaluate,read_context,into=state,**revision)
+    state=copy.deepcopy(state)
+    latest=await app.state.upstream.account(account['token'])
+    if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
+    source=await read_context(latest,plan=state['active'])
+    accept_outline(state,source,state['outline_candidate']['id'],app.state.clock(),premium=account_type(latest)=='premium')
+    latest=await app.state.upstream.account(account['token'])
+    if latest['id']!=account['id']:raise Problem('Your account changed during creation.',401,'session')
+    if planning_source_changed(source,await read_context(latest)):
+        raise Problem('Your inputs changed during creation. Retry creating your roadmap.',409,'inputs_changed')
+    pending=row['pending'];active=state['active']
+    active['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+pending['id']+':'+pending['token']))
+    active.update(pace_baseline_id=active['id'],updated_at=stamp(),request_hash=pending['hash'])
+    state['active']=await thread(app.state.store.save_result,account['id'],active)
+    row['planner']=state
+
 def register_outline_routes(app,context,mutate,worker,evaluate):
     prefix='/api/v1/roadmaps/planner/outlines'
     @app.post(prefix+'/generate',status_code=202,response_model=OperationAccepted,
@@ -458,8 +477,9 @@ def register_outline_routes(app,context,mutate,worker,evaluate):
                 plans=plans,roadmap_assessment_id=original.get('roadmap_assessment_id'),prompt_version=prompt_version)
             if partial_review:state['outline_candidate']['partial_review']=partial_review
             state['week_candidate']=None
+            accept_outline(state,source,state['outline_candidate']['id'],app.state.clock(),premium=account_type(account)=='premium')
             return row
-        return await mutate(body,account,apply,allow_goal_replacement=True,operation='outline.edit:'+identifier)
+        return await mutate(body,account,apply,allow_goal_replacement=True,operation='outline.edit:'+identifier,mark_baseline=True)
     @app.post(prefix+'/{identifier}/accept',response_model=Workspace)
     async def accept(identifier:str,body:Mutation,request:Request,account=Depends(authenticated)):
         def apply(row,source):

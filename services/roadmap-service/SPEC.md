@@ -76,11 +76,13 @@ Closing-plan steps can name a `sub_skill`. The outline receives open sub-skills 
 to prioritise brief items around prerequisites, diagnostics, and the interview date. The parent
 gap ID still links milestones and weeks.
 
-A first roadmap is activated by the generation operation. A regenerated outline stays a preview
-until `POST /planner/outlines/{id}/accept`; `auto_accept: true` activates it in the operation.
-Activation records a history snapshot and pace baseline, and queues `planner.first_week` for the
-first open week. Automatic activation writes to an in-memory working copy, so checkpoints never
-save a preview and a failure leaves any existing preview unchanged.
+Every generated outline is activated by the generation operation, a first roadmap or a
+regeneration; `auto_accept` is ignored. Planner chat revisions and `PATCH /planner/outlines/{id}`
+edits activate the same way. Activation records a history snapshot and pace baseline, and queues
+`planner.first_week` for the first open week. It writes to an in-memory working copy, so checkpoints
+never save an unactivated outline and a failure leaves the active roadmap unchanged. The
+`/accept` and `/discard` routes remain only to resolve an outline preview saved before automatic
+activation; a stored preview never decides `planner.outdated`.
 
 The week agent (`app/planning/week_agent.py`) plans every week: the queued first week, the next
 week and revisions. Its handoff holds the week's brief, the next two briefs, only the closing-plan
@@ -111,11 +113,11 @@ as a `week_generate` operation and is published
 without a separate review. For a Premium account, the same reads on or after the current
 window's reset day start the next window as a `week_generate` operation, recorded in
 `planner.next_window` so it runs at most once per window and outline; the workspace version
-check lets only one concurrent read start it. Its preview waits for review like any later
+check lets only one concurrent read start it. Its week is published like any later
 week. A window the user already planned, or whose own planning failed, is not started again. An attempt that ends without publishing returns it to `queued`; after
 two attempts it is `failed` with the last error. Send
 `retry_first_week: true` to `POST /planner/weeks/generate` to publish a failed first week
-against the saved outline. Accepting a hand-planned preview of that week also marks it `planned`.
+against the saved outline. Planning that week by hand publishes it and also marks it `planned`.
 
 `POST /planner/weeks/generate` takes `week_start`, optional `feedback`, and `revision` for an
 already accepted week. Feedback holds `workload`, `difficulty`, `note`, `confidence`,
@@ -156,17 +158,17 @@ are retired: enabled saved backup blocks become ordinary study blocks; disabled 
 are omitted on read.
 
 Saved sessions, including missed unfinished sessions, count against the weekly capacity of their scheduled dates when drafting, reviewing and accepting a week. New and carried sessions share the remaining capacity. Unfinished work has explicit carry, split, defer or drop proposals. The user can review
-choices at `/planner/weeks/{id}/carryover`, then `/accept` or `/discard`. A split keeps
+choices at `/planner/weeks/{id}/carryover`, then `/accept` or `/discard`, only for a week preview saved before automatic publication. A generated week is published as soon as it is planned, with the model's carry, split, defer and drop choices; a revision replaces the week the same way. A split keeps
 the original ID for this week's portion and creates a linked deferred remainder, so
 completing the first portion cannot discard the rest. Notes and edits stay on the
 original task; split history links the remainder. Future objective changes are shown
-with previous values and applied only on acceptance, retaining outline history.
+with previous values and applied when the week is published, retaining outline history.
 
 The week summary (`planner.week_summary`) describes only the latest accepted week and is recomputed on every read from saved tasks and their history; nothing is stored. A task is planned in a week when a slot of its schedule lies in it or a history event's previous schedule did. It is completed in the week when completed with its schedule there, rescheduled when planned there, not completed and moved out (carried, split, deferred or any recorded schedule change), and not done when it is still there, past and unfinished, or removed. Tasks carried or split into the week by its own acceptance are carried; the rest are new. Sub-skill gains add to their skill's gain by the sub-skill's assessed weight, as the Assessment roll-up weights levels. Weeks are seven-day buckets before `week_start`; shares are in hundredths and sum to 1.
 
 The week agent receives the same figures for the seven days before the planned week, with the seven before those as trend, in `week_stats`: completion and reschedule rates, minutes completed, skill points per skill, tasks carried into that week, days over the daily limit, the longest session and recent weekly shares. `WEEK_INSTRUCTIONS` tells it to lower the load after a low completion or high reschedule rate, spread work after over-limit days, keep or raise difficulty after high completion and give more time to skills that gained little; the service still fixes the week's minutes. No extra model call is made.
 
-Mutation receipts and workspace CAS protect retries and concurrent writes. A week
+Mutation receipts and workspace CAS protect retries and concurrent writes. A stored week
 preview depends on its outline, scheduling settings, target-week tasks and unfinished
 work; unrelated progress leaves it valid. Accepted future week revisions replace only
 untouched future generated tasks, preserving completed, started, edited and note-bearing
@@ -206,7 +208,7 @@ Current Profile reduced periods lower the weekly target when enabled; zero-hour 
 
 Assessment owns the gaps and their closing plans. The model owns milestone order, effort, weekly briefs, task content and the deadline outcome. Milestone estimates include already saved work; completed effort is subtracted once when calculating remaining scope. The backend owns gap derivation and session placement. The first planning week is the first configured planning week with usable capacity. Unfinished milestones, checkpoints and routines dated before the planning start are moved up to it before validation, and the moved milestone keys are saved in `generation.clamped_milestones`.
 
-`app/planning/validator.py`, `app/planning/briefs.py` and `check_objectives` return every error, and the errors plus the rejected output go back to the model once. A failure leaves the active plan, any earlier candidate and settings unchanged. Checks:
+`app/planning/validator.py`, `app/planning/briefs.py` and `check_objectives` return every error, and the errors plus the rejected output go back to the model once. A failure leaves the active plan and settings unchanged. Checks:
 
 - **Milestones:** unique keys, valid windows inside the runway, known acyclic prerequisites finishing first, and retained if they have completed sessions. Generation aims for one milestone every two to four weeks. Windows cover at most 28 calendar days, including both dates, with an exception for milestones with completed work. When work fits, a six-week or longer runway requires at least three milestones. Shorter runways require one milestone per full two weeks, with a minimum of one. Large gaps can span multiple milestones with distinct demonstrable outcomes. For every date range, the remaining effort of milestones wholly inside it must fit usable capacity.
 - **Gaps:** only derived gaps may be named, and every gap is in a milestone or `beyond_deadline`, or its requirement is excluded with an exact quote from the current user message.
@@ -214,7 +216,7 @@ Assessment owns the gaps and their closing plans. The model owns milestone order
 
 ## Proposals, progress and evidence
 
-A candidate pins its base active plan, settings, career goal and CV. Accept is rejected if the active plan, settings, goal or CV changed, or a session has passed. Completed sessions and their evidence notes are copied unchanged into each revision and keep their time slots.
+An outline pins its base active plan, settings, career goal and CV. Activation, and accepting a stored preview, is rejected if the active plan, settings, goal or CV changed, or a session has passed. Completed sessions and their evidence notes are copied unchanged into each revision and keep their time slots.
 
 Each generated study task names the skills it builds and the points it awards for
 completion. Diagnostic tasks award zero points. For linked tasks with no saved
@@ -239,7 +241,7 @@ Existing `roadmap-v2` assignments are converted in memory for reads, with no mig
 
 Split-session compatibility keys are generated without colliding with primary assignment keys. Task and session IDs remain stable: a slot's ID is derived from its position until the schedule is reordered by skipping one session, when the remaining slots save their IDs; secondary assignment keys may change on projection, including for old snapshots. No stored snapshot is migrated by a read.
 
-Revisions retain student-created, edited, started, completed and removed tasks and related dependency records. Model-generated keys do not establish semantic identity. Week validation rejects repeated saved task titles, including completed or removed work. The user reviews the generated tasks and every carry/split/defer/drop choice before acceptance. Changes to carried work or the target week invalidate that preview; unrelated progress does not.
+Revisions retain student-created, edited, started, completed and removed tasks and related dependency records. Model-generated keys do not establish semantic identity. Week validation rejects repeated saved task titles, including completed or removed work. Generated tasks and every carry/split/defer/drop choice are published without review; the user edits or revises the week afterwards. Changes to carried work or the target week invalidate a stored preview; unrelated progress does not.
 
 ### Check yourself quizzes
 
@@ -249,7 +251,7 @@ Roadmap checks the allowance before calling the model. After validating the ques
 
 ## Reading a legacy generated roadmap
 
-`POST /planner/outlines/generate` and `/planner/weeks/generate` return `{version, operation}`. Poll `GET /progress`, then read `GET /workspace` for `planner.outline_candidate`, `planner.week_candidate` and `planner.first_week`. The workspace also returns `tasks`, a checklist covering the Evaluation check, closing plans, outline and first week. Closing-plan subtasks become visible when Assessment returns its saved plans. Assessment resumes saved batches for matching inputs. All weekly briefs are written and saved together. The API contracts publish saved roadmap shapes.
+`POST /planner/outlines/generate` and `/planner/weeks/generate` return `{version, operation}`. Poll `GET /progress`, then read `GET /workspace` for `planner.outline_active`, `planner.week_blocks` and `planner.first_week`; `planner.outline_candidate` and `planner.week_candidate` are null unless an earlier preview is stored. The workspace also returns `tasks`, a checklist covering the Evaluation check, closing plans, outline and first week. Closing-plan subtasks become visible when Assessment returns its saved plans. Assessment resumes saved batches for matching inputs. All weekly briefs are written and saved together. The API contracts publish saved roadmap shapes.
 
 Each `assignments` item is one to-do: `date`, `start_time`, `duration_minutes`, `task`, `completion_criterion` and `status`, changed with `POST /planner/assignments/status`. `skill_gap_ids` contains a single unambiguous current skill ID or an empty list when an explicit link is absent, stale or ambiguous; older responses without this field can use an unambiguous legacy gap or milestone association. Student changes take precedence over generated source links. Only `first_planning_week` has dated sessions. Later work exists only as milestones with `projected_start` and `projected_end`, until the user plans the next week.
 
@@ -263,7 +265,7 @@ New preview accept and discard receipts include the action in their fingerprint,
 
 `GET /dashboard-source` is an authenticated passive read of the current active plan, workspace version, milestone review and task readiness. It does not launch a pending operation, query other sources or save legacy projections. At each new acceptance, `pace_baseline_id` is set to the exact immutable snapshot ID written for that acceptance; ordinary task and status edits retain it. A later acceptance replaces it with the new accepted snapshot. Older plans with no recorded baseline report null; the service does not infer one from generation pointers or current edits. The owner-scoped history endpoint reads a known baseline. Source consumers can compare successive workspace versions and active IDs for bounded race detection, but that does not create a cross-service transaction.
 
-Messages save before model work. Compact `/progress` polling reads only revision and operation metadata. Provider retry delays persist. Expired leases resume on authenticated reconnect, and bearer tokens never enter MongoDB. Source and session checks fence publication. If source freshness is unavailable, saved chat and plans stay readable and progress can be recorded, but new plans and accepting a preview wait. History is bounded to 300 messages, 1,000 operation receipts and 4 MiB per workspace.
+Messages save before model work. Compact `/progress` polling reads only revision and operation metadata. Provider retry delays persist. Expired leases resume on authenticated reconnect, and bearer tokens never enter MongoDB. Source and session checks fence publication. If source freshness is unavailable, saved chat and plans stay readable and progress can be recorded, but new plans wait. History is bounded to 300 messages, 1,000 operation receipts and 4 MiB per workspace.
 
 ## Earlier untimed plans
 
@@ -285,15 +287,15 @@ explicitly current freshness, a compatible skill profile and `stale=false`. Road
 or waits for an Evaluation: a missing or outdated one returns `assessment_required` and a running
 one `evaluation_running`, both before any model call. The outline prompt receives the closing
 plans Assessment writes from that Evaluation, not the raw Evaluation; the saved outline keeps the
-Evaluation snapshot, the closing plans and `roadmap_assessment_id`. Publication rechecks the planning basis (career goal and selected CV), and accepting a preview requires a current evaluation and an unchanged basis.
+Evaluation snapshot, the closing plans and `roadmap_assessment_id`. Publication rechecks the planning basis (career goal and selected CV), and activation requires a current evaluation and an unchanged basis.
 
-A roadmap is outdated only when a new career goal is set or a different CV is selected. The planner view reports this as `planner.outdated`: `goal`, `cv` or null. Skill ratings and added skills never outdate it, and week planning always reads the latest skill levels. The workspace `context.unrated_skills` counts the goal's job skills with no level; the week agent and outline prompts treat an unrated skill as level 0.
+A roadmap is outdated when a new career goal is set, a different CV is selected, or a skill was added to the Skills Profile after it was generated. The planner view reports this as `planner.outdated`: `goal`, `cv`, `skills` or null, in that precedence, and the page asks the user to regenerate. A skill counts as added when its `canonical_skill_id`, from a CV skill claim or a manual declaration, is absent from `assessment.skill_ids`, the sorted identities recorded on the saved plan at generation; removals, rating changes and edits never count, and a plan saved without `skill_ids` is never `skills`-outdated. The skill set is not part of the publication fence, so adding a skill during generation does not abort it. Week planning always reads the latest skill levels. The workspace `context.unrated_skills` counts the goal's job skills with no level; the week agent and outline prompts treat an unrated skill as level 0.
 
 ### Roadmap views and session planning
 
 The active roadmap offers Today, Week, Month, Milestones and Progress. Plan settings
-returns to configuration, source notices and adviser chat. A new candidate remains a
-separate read-only preview until accepted. Generation supplies short actionable task
+returns to configuration, source notices and adviser chat. A generated outline is active
+immediately; there is no preview step. Generation supplies short actionable task
 names, explicit skill-gap links and dated milestone checkpoints. Legacy plans derive
 names/skills from saved assignments and retain readable progress.
 

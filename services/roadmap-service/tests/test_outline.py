@@ -73,28 +73,23 @@ def test_outline_preview_edit_and_accept_are_versioned_and_preserve_work():
             body={'expected_version':state['version'],'mutation_id':str(uuid4()),'allow_partial_assessment':False}
             assert client.post('/api/v1/roadmaps/planner/outlines/generate',json=body,headers=H).status_code==202
             state=finish(client)
-            assert state['operation']['status']=='succeeded',state['operation']
-        candidate=state['planner']['outline_candidate'];active=state['planner']['active']
-        assert active is not None and state['planner']['outline_active']['id']!=candidate['id']
-        assert model.calls==2 and 'assignments' not in candidate and len(candidate['weeks'])==3
-        path='/api/v1/roadmaps/planner/outlines/'+candidate['id']
-        invalid=draft_from_outline(candidate).model_dump(mode='json')
+        saved=state['planner']['outline_active'];active=state['planner']['active']
+        assert state['planner']['outline_candidate'] is None and active is not None and saved['revision']==2
+        assert model.calls==2 and 'assignments' not in saved and len(saved['weeks'])==3
+        path='/api/v1/roadmaps/planner/outlines/'+saved['id']
+        invalid=draft_from_outline(saved).model_dump(mode='json')
         invalid['milestones'][0]['prerequisite_keys']=['missing']
         response=client.patch(path,json={'expected_version':state['version'],'mutation_id':str(uuid4()),'outline':invalid},headers=H)
         assert response.status_code==422
-        assert read(client)['planner']['outline_candidate']['id']==candidate['id']
-        edited=draft_from_outline(candidate).model_dump(mode='json');edited['summary']='Edited outline.'
+        assert read(client)['planner']['outline_active']['id']==saved['id']
+        edited=draft_from_outline(saved).model_dump(mode='json');edited['summary']='Edited saved.'
         response=client.patch(path,json={'expected_version':state['version'],'mutation_id':str(uuid4()),'outline':edited},headers=H)
         assert response.status_code==200,response.text
-        state=response.json();candidate=state['planner']['outline_candidate']
-        assert state['planner']['week_candidate'] is None
-        path='/api/v1/roadmaps/planner/outlines/'+candidate['id']+'/accept'
-        body={'expected_version':state['version'],'mutation_id':str(uuid4())}
-        response=client.post(path,json=body,headers=H);assert response.status_code==200,response.text
-        state=response.json();assert state['planner']['outline_active']['summary']=='Edited outline.'
-        assert state['planner']['outline_candidate'] is None and state['planner']['active']['editable_tasks']==active['editable_tasks']
-        assert state['planner']['first_week']=={'week_start':'2030-01-14','status':'queued','attempts':0,'outline_id':candidate['id'],'error':None}
-        assert client.post(path,json=body,headers=H).status_code==200
+        state=response.json()
+        assert state['planner']['outline_candidate'] is None and state['planner']['week_candidate'] is None
+        assert state['planner']['outline_active']['summary']=='Edited saved.' and state['planner']['outline_active']['id']!=saved['id']
+        assert state['planner']['active']['editable_tasks']==active['editable_tasks']
+        assert state['planner']['first_week']['outline_id']==state['planner']['outline_active']['id'] and state['planner']['first_week']['status']=='queued'
         assert model.calls==2
 
 def test_outline_revision_does_not_double_count_existing_routine():
@@ -160,10 +155,10 @@ def test_chat_revision_refines_outline_without_legacy_tasks():
         message={'expected_version':state['version'],'mutation_id':str(uuid4()),'message':'Practise arrays weekly.'}
         assert client.post('/api/v1/roadmaps/messages',json=message,headers=H).status_code==202
         state=finish(client)
-        assert state['operation']['status']=='succeeded',state['operation']
-        assert state['planner']['outline_candidate']['summary']=='Revised outline.'
+        assert state['planner']['outline_candidate'] is None and state['planner']['outline_active']['summary']=='Revised outline.'
+        assert state['planner']['active']['summary']=='Revised outline.' and state['planner']['outline_active']['revision']==2
         assert len(state['planner']['active']['editable_tasks'])==1 and state['planner']['week_candidate'] is None
-        assert model.schemas==[OutlineDraft,WeekDraft,ChatTurn,OutlineDraft]
+        assert model.schemas[:4]==[OutlineDraft,WeekDraft,ChatTurn,OutlineDraft]
 
 def test_legacy_generation_month_and_roll_forward_routes_are_gone():
     from uuid import uuid4
@@ -206,18 +201,18 @@ def test_user_quoted_exclusion_survives_edit_and_accept_without_allowing_a_new_q
         assert client.post('/api/v1/roadmaps/planner/outlines/generate',json=body(state),headers=H).status_code==202
         state=finish(client)
         assert client.post('/api/v1/roadmaps/messages',json=body(state,message=quote),headers=H).status_code==202
-        state=finish(client);assert state['operation']['status']=='succeeded',state['operation']
-        candidate=state['planner']['outline_candidate'];oid=candidate['id']
+        state=finish(client)
+        assert state['planner']['outline_candidate'] is None
+        candidate=state['planner']['outline_active'];oid=candidate['id']
         changed=draft_from_outline(candidate).model_dump(mode='json');changed['summary']='Updated summary.'
         invalid=copy.deepcopy(changed);invalid['exclusions'][0]['quote']='A different request.'
         response=client.patch(f'/api/v1/roadmaps/planner/outlines/{oid}',json=body(state,outline=invalid),headers=H)
         assert response.status_code==422 and response.json()['code']=='exclusion_without_quote'
         response=client.patch(f'/api/v1/roadmaps/planner/outlines/{oid}',json=body(state,outline=changed),headers=H)
         assert response.status_code==200,response.text
-        state=response.json();oid=state['planner']['outline_candidate']['id']
-        response=client.post(f'/api/v1/roadmaps/planner/outlines/{oid}/accept',json=body(state),headers=H)
-        assert response.status_code==200,response.text
-        assert response.json()['planner']['outline_active']['exclusions'][0]['quote']==quote
+        state=response.json()
+        assert state['planner']['outline_candidate'] is None and state['planner']['outline_active']['summary']=='Updated summary.'
+        assert state['planner']['outline_active']['exclusions'][0]['quote']==quote
 
 
 def test_reached_checkpoint_is_preserved_and_cannot_be_silently_rewritten():

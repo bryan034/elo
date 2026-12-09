@@ -59,11 +59,10 @@ def planning_source_changed(before,after):
             'periods':(source.get('planning_defaults') or {}).get('availability_periods',[])}
     return digest(capture(before))!=digest(capture(after))
 def roadmap_outdated(state,source):
-    """'goal' when a new career goal replaced the one the roadmap was made for, 'cv' when a different CV is selected, else None."""
+    """'goal' when a new career goal replaced the one the roadmap was made for, 'cv' when a different CV is selected, 'skills' when a skill was added since, else None."""
     if source.get('availability')=='unavailable':return None
-    saved=state['outline_candidate'] and [state['outline_candidate']] or [plan for plan in (state['active'],state['outline_active']) if plan]
-    reasons=[outdated_reason(plan,source) for plan in saved]
-    return 'goal' if 'goal' in reasons else 'cv' if 'cv' in reasons else None
+    reasons=[outdated_reason(plan,source) for plan in (state['active'],state['outline_active']) if plan]
+    return next((reason for reason in ('goal','cv','skills') if reason in reasons),None)
 def config_digest(config):
     return digest(config.model_dump(mode='json',exclude=set(DISPLAY_FIELDS)))
 def shape_digest(config):
@@ -197,8 +196,8 @@ def revision_signals(state,source):
     """Changes since the outline was accepted that the user may want a revised outline for."""
     outline=state['outline_active'];active=state['active'];signals=[]
     add=lambda kind,message:signals.append({'kind':kind,'message':message})
-    basis=state['outline_candidate'] or outline or active
-    if not basis or state['outline_candidate']:return signals
+    basis=outline or active
+    if not basis:return signals
     if settings_differ(basis,state):
         add('settings','Your timeline, weekly hours or learning focus changed since this roadmap was prepared.')
     if cv_changed(basis,source):

@@ -363,7 +363,7 @@ def test_changing_what_done_means_holds_the_points_until_it_is_confirmed_again()
         assert sources.practice==[]
         tick(client,state);assert sources.practice==[total('Python',0.2)]
 
-def test_a_split_task_divides_its_planned_points_by_minutes():
+def test_a_split_task_divides_its_planned_points_by_minutes(legacy_previews):
     clock=Clock();first=gained([{'skill':'Python','points':0.3},{'skill':'Git','points':0.01}],duration_minutes=60)
     split=lambda context:week_draft([*parts('b1','Add a second endpoint',260)],carryover=[{'task_id':context['progress']['unfinished'][0]['task_id'],'action':'split','minutes':25,'reason':'Finish the first part.'}])
     sources=Assessment();_,client=harness(sources,long_draft(assignments=[first]),weeks=[week_draft([first]),split],clock=clock)

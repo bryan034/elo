@@ -35,10 +35,7 @@ def test_a_free_account_generates_one_roadmap_and_keeps_editing_it():
         response=client.patch(PREFIX+'/outlines/'+outline['id'],headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4()),'outline':edited})
         assert response.status_code==200,response.text
         state=response.json()
-        response=request(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/discard',state)
-        assert response.status_code==200,response.text
-        state=response.json()
-        assert state['planner']['outline_candidate'] is None and state['planner']['outline_generated'] is True
+        assert state['planner']['outline_candidate'] is None and state['planner']['outline_active']['summary']=='Edited outline.' and state['planner']['outline_generated'] is True
         blocked,_=start(client,state)
         assert blocked.status_code==402 and blocked.json()['code']=='premium_required'
         assert model.schemas==['OutlineDraft','WeekDraft']
@@ -59,10 +56,9 @@ def test_a_premium_account_generates_again():
     model=Scripted([draft(),draft()])
     client,_=harness(model,'premium')
     with client:
-        state,_=generated(client,configure(client),auto_accept=True)
+        state,_=generated(client,configure(client))
         state,_=generated(client,state)
-        assert state['operation']['status']=='succeeded',state['operation']
-        assert state['planner']['outline_candidate'] is not None and model.schemas.count('OutlineDraft')==2
+        assert state['planner']['outline_candidate'] is None and state['planner']['outline_active']['revision']==2 and model.schemas.count('OutlineDraft')==2
 
 def test_a_free_account_retries_a_failed_first_roadmap():
     model=Scripted([Problem('Synthetic unavailable provider.',503,'model_provider'),draft()])
