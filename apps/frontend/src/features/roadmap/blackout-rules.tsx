@@ -2,10 +2,12 @@
 import { useId, useRef } from 'react';
 import type { BlackoutFrequency, BlackoutRule } from './types';
 import { formatDate } from '@/lib/format';
+import { ScheduleField } from './schedule-field';
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const frequencies: [BlackoutFrequency, string][] = [['once', 'One day only'], ['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']];
 const units: Partial<Record<BlackoutFrequency, string>> = { daily: 'day', weekly: 'week', monthly: 'month' };
+const ordinal = (value: number) => `${value}${value % 100 >= 11 && value % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][value % 10] ?? 'th'}`;
 const shortDate = (value: string) => formatDate(value);
 const weekdayOf = (value: string) => (new Date(`${value}T12:00:00Z`).getUTCDay() + 6) % 7;
 
@@ -24,7 +26,7 @@ const blackoutCadence = (rule: BlackoutRule) => {
  return rule.frequency === 'once' ? shortDate(rule.start_date)
   : rule.frequency === 'daily' ? every
   : rule.frequency === 'weekly' ? `${every} on ${[...rule.weekdays].sort().map(index => weekdays[index].slice(0, 3)).join(', ') || 'no days yet'}`
-  : `${every} on day ${day}${day > 28 ? ' or the month’s last day' : ''}`;
+  : `${ordinal(day)} of ${rule.interval > 1 ? `every ${rule.interval} months` : 'every month'}${day > 28 ? ' or the month’s last day' : ''}`;
 };
 
 export function describeBlackout(rule: BlackoutRule) {
@@ -54,41 +56,38 @@ export function BlockedTimeEditor({ rule, number, change, remove, close }: { rul
  };
  return <div className="schedule-editor blocked-editor" role="group" aria-label={name}>
   <div className="schedule-editor-body">
-   <p className="blackout-summary">{describeBlackout(rule)}</p>
-   <div className="schedule-clause">
-    <span>Repeats</span>
+   <p className="blackout-summary schedule-span">{describeBlackout(rule)}</p>
+   <ScheduleField label="Repeats">
     <span className="segmented" role="radiogroup" aria-label={`${name} repeats`}>
      {frequencies.map(([value, label]) => <label key={value} className={value === rule.frequency ? 'on' : undefined}>
       <input type="radio" name={repeatGroup} checked={value === rule.frequency} onChange={() => change(withFrequency(rule, value))} />{label}
      </label>)}
     </span>
-   </div>
-   {rule.frequency === 'weekly' && <div className="schedule-clause">
-    <span>on</span>
-    <span className="weekdays" role="group" aria-label={`${name} days`}>
-     {weekdays.map((label, index) => <button type="button" key={label} className="weekday" aria-label={`${name} on ${label}`} aria-pressed={rule.weekdays.includes(index)} onClick={() => change({ ...rule, weekdays: rule.weekdays.includes(index) ? rule.weekdays.filter(day => day !== index) : [...rule.weekdays, index].sort() })}>{label[0]}</button>)}
-    </span>
-   </div>}
-   <div className="schedule-clause blackout-time-mode">
-    <span>Block</span>
+   </ScheduleField>
+   <ScheduleField label="Block">
     <span className="segmented" role="radiogroup" aria-label={`${name} hours`}>
      <label className={allDay ? undefined : 'on'}><input type="radio" name={hoursGroup} checked={!allDay} onChange={() => change({ ...rule, ...previousHours.current })} />Set hours</label>
      <label className={allDay ? 'on' : undefined}><input type="radio" name={hoursGroup} checked={allDay} onChange={selectAllDay} />All day</label>
     </span>
-   </div>
-   {allDay ? <p className="schedule-note">Entire day will be blocked out.</p> : <div className="schedule-clause">
-    <span>from</span><input className="schedule-token" aria-label={`${name} start time`} type="time" value={rule.start_time || ''} onChange={e => { if (e.target.value) change({ ...rule, start_time: e.target.value }); }} />
-    <span>to</span><input className="schedule-token" aria-label={`${name} end time`} type="time" value={rule.end_time || ''} onChange={e => { if (e.target.value) change({ ...rule, end_time: e.target.value }); }} />
-   </div>}
-   <div className="schedule-clause blackout-dates">
-    {!once && <>
-     <span>Every</span><input className="schedule-token schedule-interval" aria-label={`${name} interval`} type="number" min={1} max={52} value={rule.interval} onChange={e => change({ ...rule, interval: Math.min(52, Math.max(1, Math.round(Number(e.target.value)))) })} />
-     <span>{units[rule.frequency]}{rule.interval === 1 ? '' : 's'}, starting</span>
-    </>}
-    {once && <span>On</span>}
+   </ScheduleField>
+   {rule.frequency === 'weekly' && <ScheduleField label="On" span>
+    <span className="weekdays" role="group" aria-label={`${name} days`}>
+     {weekdays.map((label, index) => <button type="button" key={label} className="weekday" aria-label={`${name} on ${label}`} aria-pressed={rule.weekdays.includes(index)} onClick={() => change({ ...rule, weekdays: rule.weekdays.includes(index) ? rule.weekdays.filter(day => day !== index) : [...rule.weekdays, index].sort() })}>{label[0]}</button>)}
+    </span>
+   </ScheduleField>}
+   {allDay ? <p className="schedule-note schedule-span">Entire day will be blocked out.</p> : <>
+    <ScheduleField label="From" icon="clock"><input className="schedule-token" aria-label={`${name} start time`} type="time" value={rule.start_time || ''} onChange={e => { if (e.target.value) change({ ...rule, start_time: e.target.value }); }} /></ScheduleField>
+    <ScheduleField label="To" icon="clock"><input className="schedule-token" aria-label={`${name} end time`} type="time" value={rule.end_time || ''} onChange={e => { if (e.target.value) change({ ...rule, end_time: e.target.value }); }} /></ScheduleField>
+   </>}
+   {!once && <ScheduleField label="Every" icon="repeat" suffix={<span className="schedule-unit">{units[rule.frequency]}{rule.interval === 1 ? '' : 's'}</span>}>
+    <input className="schedule-token schedule-interval" aria-label={`${name} interval`} type="number" min={1} max={52} value={rule.interval} onChange={e => change({ ...rule, interval: Math.min(52, Math.max(1, Math.round(Number(e.target.value)))) })} />
+   </ScheduleField>}
+   <ScheduleField label={once ? 'On' : 'Starting'} icon="calendar">
     <input className="schedule-token" aria-label={`${name} ${once ? 'date' : 'start date'}`} type="date" value={rule.start_date} onChange={e => { if (e.target.value) change({ ...rule, start_date: e.target.value }); }} />
-    {!once && <><span>until</span><input className="schedule-token" aria-label={`${name} end date`} type="date" value={rule.end_date || ''} onChange={e => change({ ...rule, end_date: e.target.value || null })} />{!rule.end_date && <span className="schedule-note">Optional</span>}</>}
-   </div>
+   </ScheduleField>
+   {!once && <ScheduleField label="Until · optional" icon="calendar" span>
+    <input className="schedule-token" aria-label={`${name} end date`} type="date" value={rule.end_date || ''} onChange={e => change({ ...rule, end_date: e.target.value || null })} />
+   </ScheduleField>}
   </div>
   <div className="schedule-editor-actions">
    <button type="button" className="btn ghost" aria-label={`Remove blackout ${number}`} onClick={remove}>Remove</button>

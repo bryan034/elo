@@ -7,6 +7,7 @@ import type { Comparison } from '@/features/assessment/comparison';
 import { openPremium } from '@/lib/api/premium';
 import { roadmapApi } from '@/lib/api/roadmap';
 import { BlockedTimeEditor, blockedHours, blockedOn, blockedRepeat, dailyBlackout, describeBlackout, newBlockedTime } from './blackout-rules';
+import { ScheduleField } from './schedule-field';
 import { fullDate, monthName, monthsBetween } from './roadmap-calendar';
 import type { BlackoutRule, Duration, LearningFocus, PlannerConfig, Runway, StudyBlock, StudyTimeChange, Workspace } from './types';
 import { emptyPlanFields, SESSION_LENGTH_PRESETS } from './plan-fields';
@@ -154,19 +155,19 @@ function BlockEnd({ block, name, change }: { block: StudyBlock; name: string; ch
  useEffect(() => setTyped(saved), [saved]);
  const minutes = (clockMinutes(typed || '00:00') - clockMinutes(block.start_time) + 1440) % 1440;
  const fits = minutes >= MIN_BLOCK && minutes <= MAX_BLOCK;
- return <label className="schedule-field"><input className="schedule-token" aria-label={`${name} end time`} aria-invalid={!fits} type="time" value={typed} onChange={e => { const value = e.target.value; setTyped(value); if (!value) return; const next = (clockMinutes(value) - clockMinutes(block.start_time) + 1440) % 1440; if (next >= MIN_BLOCK && next <= MAX_BLOCK) change({ duration_minutes: next }); }} onBlur={() => setTyped(saved)} />{!fits && <span className="block-hint">Use 15 minutes to 8 hours</span>}</label>;
+ return <ScheduleField label="To" icon="clock" hint={!fits && <span className="block-hint">Use 15 minutes to 8 hours</span>}>
+  <input className="schedule-token" aria-label={`${name} end time`} aria-invalid={!fits} type="time" value={typed} onChange={e => { const value = e.target.value; setTyped(value); if (!value) return; const next = (clockMinutes(value) - clockMinutes(block.start_time) + 1440) % 1440; if (next >= MIN_BLOCK && next <= MAX_BLOCK) change({ duration_minutes: next }); }} onBlur={() => setTyped(saved)} />
+ </ScheduleField>;
 }
 
 function BlockRow({ block, index, change, remove, close }: { block: StudyBlock; index: number; change: (patch: Partial<StudyBlock>) => void; remove: () => void; close: () => void }) {
  const name = `Block ${index + 1}`;
  return <div className="schedule-editor" role="group" aria-label={name}>
   <div className="schedule-editor-body">
-   <div className="schedule-clause"><span>Study on</span><Weekdays name={`${name} day`} selected={block.day} onChange={day => change({ day })} /></div>
-   <div className="schedule-clause">
-    <span>from</span><input className="schedule-token" aria-label={`${name} start time`} type="time" value={block.start_time} onChange={e => { if (e.target.value) change({ start_time: e.target.value }); }} />
-    <span>to</span><BlockEnd block={block} name={name} change={change} />
-   </div>
-   <div className="schedule-clause"><span>for</span><Segmented name={`${name} duration`} customName={`${name} minutes`} presets={blockLengths} value={block.duration_minutes} min={MIN_BLOCK} max={MAX_BLOCK} step={1} enforceMinimum onChange={duration_minutes => change({ duration_minutes })} /><span>min</span></div>
+   <ScheduleField label="Study on" span><Weekdays name={`${name} day`} selected={block.day} onChange={day => change({ day })} /></ScheduleField>
+   <ScheduleField label="From" icon="clock"><input className="schedule-token" aria-label={`${name} start time`} type="time" value={block.start_time} onChange={e => { if (e.target.value) change({ start_time: e.target.value }); }} /></ScheduleField>
+   <BlockEnd block={block} name={name} change={change} />
+   <ScheduleField label="Duration (min)" span><Segmented name={`${name} duration`} customName={`${name} minutes`} presets={blockLengths} value={block.duration_minutes} min={MIN_BLOCK} max={MAX_BLOCK} step={1} enforceMinimum onChange={duration_minutes => change({ duration_minutes })} /></ScheduleField>
   </div>
   <div className="schedule-editor-actions">
    <button type="button" className="btn ghost" aria-label={`Remove block ${index + 1}`} onClick={remove}>Remove</button>
