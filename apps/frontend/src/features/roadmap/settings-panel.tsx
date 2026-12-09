@@ -319,6 +319,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
  generate: () => void; save: () => void; autosave: AutosaveState; returnToReview: (() => void) | null; studyChange?: StudyChange | null; dismissStudyChange?: () => void; processing?: boolean;
 }) {
  const { context, planner } = workspace;
+ const unrated = context.unrated_skills ?? 0;
  const { config, runway, update } = settings;
  const zoneChecked = useRef(false);
  useEffect(() => {
@@ -442,6 +443,11 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
     <p className="small">Used for this roadmap’s skill analysis</p>
    </InputTile>
   </section>
+
+  {!processing && unrated > 0 && <section className="roadmap-warning" aria-label="Unrated skills">
+   <p>{unrated} {unrated === 1 ? 'skill is' : 'skills are'} still unrated. The roadmap planner treats unrated skills as 0 understanding and plans accordingly. We strongly recommend reviewing your skills first.</p>
+   <Link className="btn" href="/career-goal#priorities">Review skills</Link>
+  </section>}
 
   {!processing && <>
   <div className="road-intro"><h2>Your plan</h2><p className="small">Tap any highlighted part to change it.</p></div>
