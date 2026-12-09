@@ -154,7 +154,7 @@ export type DiscoveryDecision={understanding?:DiscoveryUnderstanding;action:stri
 export type LocationCoverage={location:string;listings_analysed:number};
 export type DiscoverySession={id:string;version:number;status:'conversation'|'researching'|'waiting'|'failed'|'review'|'confirmed';stage:string|null;
  decision:DiscoveryDecision|null;scope:DiscoveryScope|null;messages?:{role:'user'|'assistant';content:string}[];
- directions?:DiscoveryDirection[];selected_direction?:string|null;location_coverage?:LocationCoverage[];
+ directions?:DiscoveryDirection[];selected_direction?:string|null;location_coverage?:LocationCoverage[];research_round?:number;
  related_roles:string[];sources:ResearchSource[];warnings:string[];listings_analysed:number;employers_analysed:number;coverage:string|null;
  error_code:string|null;limit_scope:string|null;provider:string|null;retry_after:number|null};
 export type DiscoveryView={available:boolean;session:DiscoverySession|null;introduction?:string};

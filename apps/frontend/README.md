@@ -286,7 +286,7 @@ refreshes on tab focus. New research summaries have headings,
 grouped bullets, inline citations and a bold closing invitation to ask questions and
 refine the goal in this chat.
 
-Career Discovery collects its seven topics, including where to work, in a numbered
+Career Discovery collects its six topics, including where to work, in a numbered
 bundle, omitting topics already answered. Role scope offers “keep it broad”; other
 questions end with “You can say unsure.” There is no repeated clarification preface.
 Explicit unsure/skip answers count, missing answers do not. The **What Pip knows**

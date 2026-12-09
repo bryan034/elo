@@ -12,8 +12,9 @@ import {AgentActivity,AgentMarkdown,AgentReply} from './agent-message';
 import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
 import {ChatBubble,ThinkingReply} from './chat-bubble';
-import {PipWorking} from '@/components/ui/pip-chat';
 import {JD_ROUTE} from './goal-chooser';
+import {directionBullets} from './direction-bullets';
+import {DiscoveryResearchProgress,researchUnderway} from './discovery-research-progress';
 import '@/styles/goal.css';
 import '@/styles/career-routes.css';
 
@@ -22,7 +23,6 @@ const TOPICS:{label:string;keys:DiscoveryTopic[]}[]=[
  {label:'Interest',keys:['interest']},
  {label:'Other interests',keys:['other_interests']},
  {label:'Avoids',keys:['avoided_activities']},
- {label:'Career stage',keys:['career_stage']},
  {label:'Preferences',keys:['work_preferences']},
  {label:'Where to work',keys:['location']},
 ];
@@ -140,7 +140,8 @@ function DiscoveryConversation({token}:{token:string|undefined}){
      {pending&&<ChatBubble role="user"><p>{pending}</p></ChatBubble>}
      {busy&&pending&&<ThinkingReply/>}
      {directions.length>0&&session&&<Directions directions={directions} session={session} busy={busy} onConfirm={area=>void runAction('directions/confirm',{area},'Research could not start. Try again.')} onMore={()=>void runAction('directions/more',{},'Pip could not suggest more directions. Try again.')}/>}
-     {session?.status==='waiting'&&<ChatBubble role="assistant"><AgentActivity label={session.limit_scope==='user'?'Waiting for the AI service to resume':`${session.provider==='compatible'?'The AI service':session.provider||'Research provider'} is rate limiting requests`} detail={`Resuming in ${seconds} seconds. You can keep chatting.`}/></ChatBubble>}
+     {session&&researchUnderway(session)&&<DiscoveryResearchProgress session={session} seconds={seconds}/>}
+     {session?.status==='waiting'&&!researchUnderway(session)&&<ChatBubble role="assistant"><AgentActivity label={session.limit_scope==='user'?'Waiting for the AI service to resume':`${session.provider==='compatible'?'The AI service':session.provider||'Research provider'} is rate limiting requests`} detail={`Resuming in ${seconds} seconds. You can keep chatting.`}/></ChatBubble>}
      {session?.status==='failed'&&<div role="alert" className="goal-error"><p>Research could not finish. Choose a direction again to retry.</p></div>}
      {error&&<div role="alert" className="goal-error"><p>{error}</p>{failedMessage&&<><p>Message not sent: {failedMessage}</p><button className="btn ghost sm" disabled={busy} onClick={()=>void send(failedMessage,true)}>Retry message</button></>}<button className="btn ghost sm" disabled={busy} onClick={()=>setReload(v=>v+1)}>Reload saved progress</button></div>}
     </div>
@@ -183,14 +184,15 @@ function Directions({directions,session,busy,onConfirm,onMore}:{directions:Disco
  const choosing=session.stage==='awaiting_direction'||retry;
  const id=useId();
  return <section className={`discovery-directions${selected?' is-chosen':''}`} aria-label="Suggested directions">
-  <ul>{directions.map((direction,index)=>{
+  <ul className="discovery-direction-list">{directions.map((direction,index)=>{
    const chosen=selected===direction.area.trim().toLowerCase();
    const titleId=`${id}-${index}`;
    return <li key={direction.area} className={`discovery-direction${chosen?' is-selected':selected?' is-dimmed':''}`}>
     <h3 id={titleId}>{direction.area}</h3>
-    <p>{direction.explanation}</p>
-    <p className="discovery-direction-work"><span>Typical work:</span> {direction.typical_work}</p>
-    {chosen?<span className="discovery-direction-tag">Selected</span>:!selected&&choosing&&<button type="button" className="btn sm" disabled={busy} aria-describedby={titleId} onClick={()=>onConfirm(direction.area)}>Research this</button>}
+    <ul className="discovery-direction-points">{directionBullets(direction.explanation).map(point=><li key={point}>{point}</li>)}</ul>
+    <h4 id={`${titleId}-work`}>Typical work</h4>
+    <ul className="discovery-direction-points" aria-labelledby={`${titleId}-work`}>{directionBullets(direction.typical_work).map(point=><li key={point}>{point}</li>)}</ul>
+    <div className="discovery-direction-action">{chosen?<span className="discovery-direction-tag">Selected</span>:!selected&&choosing&&<button type="button" className="btn sm" disabled={busy} aria-describedby={titleId} onClick={()=>onConfirm(direction.area)}>Research this</button>}</div>
    </li>;
   })}</ul>
   {session.stage==='awaiting_direction'&&!selected&&<button type="button" className="discovery-more" disabled={busy} onClick={onMore}>None of these fit. Suggest 3 more</button>}
@@ -213,19 +215,10 @@ function KnowledgeRail({topics,covered,session}:{topics:TopicState[];covered:num
 
 function ResearchCard({session}:{session:DiscoverySession|null}){
  if(session && researched(session))return <DiscoveryGoalCompletion session={session}/>;
- if(researching(session)){
-  const paused=session!.status==='waiting';
-  const coverage=session!.location_coverage??[];
-  return <section className="discovery-research running" aria-label="Research">
-   <strong>Researching · {session!.selected_direction||session!.scope?.area||'your direction'}</strong>
-   {coverage.length>0&&<ul className="discovery-coverage" aria-label="Listings analysed by place">{coverage.map(item=><li key={item.location}>{item.location} · <b>{item.listings_analysed}</b></li>)}</ul>}
-   <PipWorking paused={paused}/>
-   <p>{paused?'You can leave this page. Pip will resume research automatically.':'You can leave this page while Pip keeps researching. Your goal saves when research finishes.'}</p>
-  </section>;
- }
+ if(session&&researchUnderway(session))return null;
  if(session?.status==='failed')return <section className="discovery-research idle" aria-label="Research"><strong>Research could not finish</strong><p>Choose a direction again to retry. Your answers are kept.</p></section>;
  if(session?.stage==='awaiting_direction')return <section className="discovery-research idle" aria-label="Research"><strong>No research yet</strong><p>Choose a direction to start full research. Pip only did a quick scan to suggest these three.</p></section>;
- return <section className="discovery-research idle" aria-label="Research"><strong>Research starts later</strong><p>Once all seven topics are covered, Pip suggests three directions. Research starts when you choose one.</p></section>;
+ return <section className="discovery-research idle" aria-label="Research"><strong>Research starts later</strong><p>Once all six topics are covered, Pip suggests three directions. Research starts when you choose one.</p></section>;
 }
 
 function DiscoveryGoalCompletion({session}:{session:DiscoverySession}){

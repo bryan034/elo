@@ -248,8 +248,8 @@ it('keeps an unsent message and opens the new chat entry when its discovery was 
 
 const answer=(value:string|null,status='known')=>({status,value,evidence:value??'unsure'});
 const unanswered={status:'unanswered',value:null,evidence:null};
-const understanding={field:answer('Product'),role_family_or_work:answer('Product Analyst'),interest:answer('Product decisions'),other_interests:answer(null,'unsure'),avoided_activities:unanswered,career_stage:unanswered,work_preferences:unanswered,location:unanswered,skill_ambiguity:unanswered};
-const covered={...understanding,avoided_activities:answer('Heavy coding'),career_stage:answer('Fresh graduate'),work_preferences:answer('Hybrid'),location:answer('Singapore; Remote APAC')};
+const understanding={field:answer('Product'),role_family_or_work:answer('Product Analyst'),interest:answer('Product decisions'),other_interests:answer(null,'unsure'),avoided_activities:unanswered,work_preferences:unanswered,location:unanswered,skill_ambiguity:unanswered};
+const covered={...understanding,avoided_activities:answer('Heavy coding'),work_preferences:answer('Hybrid'),location:answer('Singapore; Remote APAC')};
 const directions=[
  {area:'Product Analyst',explanation:'Bridges data and product decisions.',typical_work:'Metrics and A/B reads.',difference:'More analysis.'},
  {area:'Associate Product Manager',explanation:'Owns features end to end.',typical_work:'Specs and roadmaps.',difference:'More ownership.'},
@@ -273,7 +273,7 @@ it('offers a returning user a resume card with the last exchange and progress be
  expect(preview).toHaveTextContent('Singapore, or remote within APAC');
  expect(preview).toHaveTextContent('These three fit what you told me.');
  expect(preview).not.toHaveTextContent('Where would you like to work?');
- expect(within(card).getByText('7 of 7 topics')).toBeInTheDocument();
+ expect(within(card).getByText('6 of 6 topics')).toBeInTheDocument();
  expect(within(card).getByText('Directions suggested')).toBeInTheDocument();
  expect(screen.queryByRole('log')).toBeNull();
  fireEvent.click(within(card).getByRole('button',{name:'Continue chat'}));
@@ -333,17 +333,17 @@ it('keeps the chat and explains when the goal changed before starting over',asyn
  expect(screen.getByRole('region',{name:'Pick up where you left off?'})).toBeInTheDocument();
 });
 
-it('shows what Pip knows for the seven topics and which one it asks next',async()=>{
+it('shows what Pip knows for the six topics and which one it asks next',async()=>{
  configure(()=>({available:true,session:{...base,decision:{...decision,action:'ASK_CLARIFICATION',understanding},messages:[{role:'user',content:'Product analytics'},{role:'assistant',content:'What do you want to avoid?'}]}}));
  await open();
  const rail=screen.getByRole('complementary',{name:'What Pip knows'});
- expect(within(rail).getByText('0 of 7 topics')).toBeInTheDocument();
+ expect(within(rail).getByText('0 of 6 topics')).toBeInTheDocument();
  expect(within(rail).getAllByText('asking next')).toHaveLength(1);
  expect(within(rail).getByText('Research starts later')).toBeInTheDocument();
  send('Product analytics');
- await waitFor(()=>expect(within(rail).getByText('3 of 7 topics')).toBeInTheDocument());
+ await waitFor(()=>expect(within(rail).getByText('3 of 6 topics')).toBeInTheDocument());
  const topic=(label:string)=>within(rail).getByText(label).closest('div')!;
- expect(within(rail).getAllByRole('term').map(term=>term.textContent?.replace('✓',''))).toEqual(['Field / role','Interest','Other interests','Avoids','Career stage','Preferences','Where to work']);
+ expect(within(rail).getAllByRole('term').map(term=>term.textContent?.replace('✓',''))).toEqual(['Field / role','Interest','Other interests','Avoids','Preferences','Where to work']);
  expect(topic('Field / role')).toHaveTextContent('Product · Product Analyst');
  expect(topic('Interest')).toHaveTextContent('Product decisions');
  expect(topic('Other interests')).toHaveTextContent('unsure');
@@ -364,23 +364,24 @@ it('researches a chosen direction, marks it selected and dims the others',async(
  render(<CareerDiscovery/>);await resume();
  const rail=screen.getByRole('complementary',{name:'What Pip knows'});
  expect(within(rail).getByText('No research yet')).toBeInTheDocument();
- expect(within(rail).getByText('7 of 7 topics')).toBeInTheDocument();
- const cards=within(screen.getByRole('region',{name:'Suggested directions'})).getAllByRole('listitem');
+ expect(within(rail).getByText('6 of 6 topics')).toBeInTheDocument();
+ const cards=directionCards();
  expect(cards).toHaveLength(3);
- expect(cards[0]).toHaveTextContent('Bridges data and product decisions.');
- expect(cards[0]).toHaveTextContent('Metrics and A/B reads.');
+ expect(cards[0]).toHaveTextContent('Bridges data and product decisions');
+ expect(cards[0]).toHaveTextContent('Metrics and A/B reads');
  fireEvent.click(within(cards[1]).getByRole('button',{name:'Research this'}));
- await within(rail).findByText('Researching · Associate Product Manager');
+ const progress=await screen.findByRole('region',{name:'Researching · Associate Product Manager'});
  expect(posted(`/discoveries/${base.id}/directions/confirm`)).toEqual([{expected_version:5,area:'Associate Product Manager'}]);
- const after=within(screen.getByRole('region',{name:'Suggested directions'})).getAllByRole('listitem');
+ const after=directionCards();
  expect(within(after[1]).getByText('Selected')).toBeInTheDocument();
  expect(after[0]).toHaveClass('is-dimmed');expect(after[2]).toHaveClass('is-dimmed');expect(after[1]).not.toHaveClass('is-dimmed');
  expect(screen.queryByRole('button',{name:'Research this'})).toBeNull();
  expect(screen.queryByRole('button',{name:/Suggest 3 more/})).toBeNull();
- expect(within(rail).getByRole('list',{name:'Listings analysed by place'})).toHaveTextContent('Singapore · 14');
- expect(within(rail).getByRole('list',{name:'Listings analysed by place'})).toHaveTextContent('Remote APAC · 6');
- expect(within(rail).getByText(/You can leave this page while Pip keeps researching/)).toBeVisible();
- expect(within(rail).getByRole('progressbar',{name:'Topics covered'})).toHaveAttribute('aria-valuenow','7');
+ expect(within(progress).getByText('Search Singapore').closest('li')).toHaveTextContent('14 listings analysed');
+ expect(within(progress).getByText('Search Remote APAC').closest('li')).toHaveTextContent('6 listings analysed');
+ expect(within(progress).getByText(/You can leave this page while Pip keeps researching/)).toBeVisible();
+ expect(within(rail).queryByText(/Researching/)).toBeNull();
+ expect(within(rail).getByRole('progressbar',{name:'Topics covered'})).toHaveAttribute('aria-valuenow','6');
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.endsWith('/research')||path.endsWith('/publish'))).toBe(false);
 });
 
@@ -400,7 +401,7 @@ it('asks for three more directions when none fit',async()=>{
 it('shows the monthly goal limit when a direction cannot be confirmed',async()=>{
  saved(suggested,()=>{throw new CareerApiError('You can set one new goal each calendar month.',429,'career_monthly_allowance');});
  render(<CareerDiscovery/>);await resume();
- fireEvent.click(within(screen.getAllByRole('listitem')[0]).getByRole('button',{name:'Research this'}));
+ fireEvent.click(within(directionCards()[0]).getByRole('button',{name:'Research this'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('one new goal each calendar month');
 });
 
@@ -417,4 +418,56 @@ it('has no history, New chat or publish controls and never lists sessions',async
  render(<CareerDiscovery/>);await resume();
  for(const name of ['New chat','Previous sessions','Replace current goal','Retry research','Conversation details'])expect(screen.queryByRole('button',{name})).toBeNull();
  expect(vi.mocked(careerApi).mock.calls.map(([path])=>path)).toEqual(['/discoveries/current']);
+});
+
+const directionCards=()=>[...screen.getByRole('region',{name:'Suggested directions'}).querySelectorAll<HTMLElement>('.discovery-direction')];
+const stepRows=(card:HTMLElement)=>within(within(card).getByRole('list',{name:/tasks$/})).getAllByRole('listitem').filter(row=>row.classList.contains('task-row'));
+const researching={...suggested,version:6,status:'researching',stage:'extract_requirements',selected_direction:'Product Analyst',location_coverage:[{location:'Singapore',listings_analysed:14}]};
+
+it('turns direction text into short bullets under a Typical work heading',async()=>{
+ saved({...suggested,directions:[{area:'Data Analyst',explanation:'Finds patterns in data. Explains what changed; flags risks to the team, and builds dashboards for managers every week.',typical_work:'Dashboards, SQL queries and reports.',difference:'More data.'},...directions.slice(1)]});
+ render(<CareerDiscovery/>);await resume();
+ const card=directionCards()[0];
+ const points=within(card).getAllByRole('list').flatMap(list=>within(list).getAllByRole('listitem').map(item=>item.textContent));
+ expect(points).toEqual(['Finds patterns in data','Explains what changed','Flags risks to the team','Dashboards, SQL queries and reports']);
+ expect(within(card).getByRole('heading',{name:'Typical work'})).toBeInTheDocument();
+ expect(within(card).getByRole('list',{name:'Typical work'})).toHaveTextContent('Dashboards, SQL queries and reports');
+});
+
+it('pins every Research this button to the bottom action row of its card',async()=>{
+ saved(suggested);
+ render(<CareerDiscovery/>);await resume();
+ const cards=directionCards();
+ for(const card of cards)expect(within(card).getByRole('button',{name:'Research this'}).parentElement).toBe(card.lastElementChild);
+});
+
+it('shows research steps with finished steps done and the current step active',async()=>{
+ saved(researching);
+ render(<CareerDiscovery/>);await resume();
+ const card=await screen.findByRole('region',{name:'Researching · Product Analyst'});
+ const rows=stepRows(card);
+ expect(rows.map(row=>row.querySelector('.task-text')!.firstChild!.textContent)).toEqual(['Plan the research','Find job listings','Check listings','Read requirements','Combine findings','Build your career goal']);
+ expect(rows.map(row=>[...row.classList].find(name=>name.startsWith('is-')))).toEqual(['is-done','is-done','is-done','is-running','is-pending','is-pending']);
+ expect(rows[3]).toHaveAttribute('aria-current','step');
+ fireEvent.click(within(rows[1]).getByRole('button',{expanded:false}));
+ expect(within(rows[1]).getByText('Search Singapore').closest('li')).toHaveTextContent('14 listings analysed');
+ expect(within(rows[3]).getByText('Extract skills').closest('li')).toHaveClass('is-running');
+ expect(within(card).getByText(/You can leave this page while Pip keeps researching/)).toBeVisible();
+ expect(within(card).queryByText(/fixing issues/)).toBeNull();
+ expect(screen.queryByText('Research could not finish. Choose a direction again to retry.')).toBeNull();
+});
+
+it('says Pip is fixing issues from the first pass during the second research round',async()=>{
+ saved({...researching,research_round:2});
+ render(<CareerDiscovery/>);await resume();
+ const card=await screen.findByRole('region',{name:'Researching · Product Analyst'});
+ expect(within(card).getByText('Pip is fixing issues from the first pass.')).toBeVisible();
+});
+
+it('keeps research paused detail inside the processing card',async()=>{
+ saved({...researching,status:'waiting',retry_after:30,limit_scope:'provider',provider:'compatible'});
+ render(<CareerDiscovery/>);await resume();
+ const card=await screen.findByRole('region',{name:'Researching · Product Analyst'});
+ expect(within(card).getByText(/The AI service is rate limiting requests\. Resuming in 30 seconds\./)).toBeVisible();
+ expect(within(card).getByText(/Pip will resume research automatically/)).toBeVisible();
 });

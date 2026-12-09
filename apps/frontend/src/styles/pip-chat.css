@@ -103,6 +103,7 @@
  --pip-edge: max(16px, env(safe-area-inset-right));
  --pip-bottom: calc(16px + env(safe-area-inset-bottom));
  --pip-size: min(112px, 34svh);
+ --pip-rest: 0px;
  position: fixed;
  z-index: 60;
  inset: max(12px, env(safe-area-inset-top)) var(--pip-edge) var(--pip-bottom) max(12px, env(safe-area-inset-left));
@@ -112,11 +113,12 @@
 @media (max-width: 820px) {
  .app:has(.workspace-tabbar:not([hidden])):not(:has(.cv-review-screen)) .workspace-pip {
   --pip-bottom: calc(80px + env(safe-area-inset-bottom));
+  --pip-rest: 0px;
  }
 }
 
 .app:has(.career-agent-page, .cv-review-screen) .workspace-pip {
- --pip-bottom: calc(144px + env(safe-area-inset-bottom));
+ --pip-rest: 128px;
 }
 
 .workspace-pip[data-size="small"] { --pip-size: min(80px, 34svh); }
@@ -138,6 +140,10 @@
  touch-action: none;
  user-select: none;
  pointer-events: auto;
+}
+
+.workspace-pip:not([data-placed]) .workspace-pip-toggle {
+ top: calc(100% - var(--pip-size) - var(--pip-rest));
 }
 
 .workspace-pip-toggle[data-dragging="true"] {
