@@ -1,0 +1,30 @@
+"""Plain-language copy for errors that reach the person using elo."""
+
+UPDATED_ELSEWHERE = 'This was updated somewhere else. Refresh to see the latest, then try again.'
+NEWER_CONVERSATION = 'You’ve started a newer conversation. Open your current career goal to keep going.'
+SAVE_FAILED = 'Something went wrong saving this. Refresh the page and try again.'
+STILL_WORKING = 'Still working on this — it’ll update automatically when it’s ready.'
+TIMED_OUT = 'This took too long and timed out. Try again.'
+NOT_FOUND = 'We couldn’t find this. It may have been removed — refresh and try again.'
+SERVICE_UNAVAILABLE = 'Part of elo isn’t responding right now. Try again in a moment.'
+NOT_AVAILABLE = 'This isn’t available right now. Please try again later.'
+STORAGE_UNAVAILABLE = 'We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.'
+FORM_INVALID = 'Some details are missing or too long. Check the form and try again.'
+
+CVS_UNAVAILABLE = 'We couldn’t load your CVs. Try again, or continue without one.'
+CV_UNUSABLE = 'That CV can’t be used. Choose another, or continue without one.'
+CV_NOT_READY = 'That CV is still being read or didn’t upload properly. Choose another.'
+CV_TOO_LARGE = 'That CV is too big to use here. Choose a smaller one, or continue without a CV.'
+
+AI_TIMEOUT = 'Pip took too long to respond. Try again.'
+AI_BUSY = 'Pip is busy right now. Try again in a minute.'
+AI_TOO_LONG = 'That’s a bit long for Pip. Shorten it and try again.'
+AI_FAILED = 'Pip couldn’t finish this. Try again.'
+RESEARCH_WAITING = 'Pip is busy right now. Research will pick up again automatically.'
+RESEARCH_UNAVAILABLE = 'Research isn’t available right now. Your goal is saved — try again later.'
+OPPORTUNITY_UNAVAILABLE = 'Job market research isn’t available right now. Try again later.'
+
+FREE_PLAN_GOAL_LIMIT = 'On the free plan you can set one career goal a month. Upgrade to Premium, or try again next month.'
+CODE_NOT_SUPPORTED = 'Pip can’t read code here. Ask your question in plain words.'
+JOB_NOT_IDENTIFIED = 'We couldn’t tell what job this is. Add the job title and field, then try again.'
+CHAT_FULL = 'This chat is full. Save your goal, then start a new chat.'

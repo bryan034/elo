@@ -7,6 +7,7 @@ from app.repositories.goals import GoalError
 from app.schemas.analysis import CvSnapshot, cv_reference
 from app.schemas.goals import CvSummary
 from http import HTTPStatus
+from app.core.user_messages import CVS_UNAVAILABLE, CV_NOT_READY, CV_TOO_LARGE, CV_UNUSABLE
 
 MAX_EVIDENCE_CHARS = 600
 MAX_CURSOR = 512
@@ -15,12 +16,10 @@ STATUS = {'queued': 'pending', 'processing': 'processing', 'ready': 'succeeded',
 MAPPING_VERSION = 'cv-source-identities-v1'
 MAX_CV_RESPONSE_BYTES = 512 * 1024
 MAX_CV_LIST_PAGES = 100
-SIZE_LIMIT_MESSAGE = ('Career can read CV data up to 512 KiB. Choose a smaller saved CV or continue without a CV. '
-                      'Your saved CV and its evidence are unchanged.')
 
 
 def intake_limit():
-    return GoalError(SIZE_LIMIT_MESSAGE, 413)
+    return GoalError(CV_TOO_LARGE, 413)
 
 
 def validate_snapshot(payload):
@@ -99,19 +98,19 @@ class CvClient:
                 cursors.add(cursor);path='/api/v1/cv?cursor='+quote(cursor,safe='')
             raise intake_limit()
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
-            raise GoalError('Saved CVs are unavailable. Retry or continue without a CV.', 503) from None
+            raise GoalError(CVS_UNAVAILABLE, 503) from None
 
     async def get(self, identifier, token, owner):
         try:
             identifier = cv_reference(identifier)
             status, body = await self.read('/api/v1/cv/' + quote(identifier, safe=''), token)
             if status == HTTPStatus.NOT_FOUND:
-                raise GoalError('That CV is unavailable. Choose another or continue without it.', 409)
+                raise GoalError(CV_UNUSABLE, 409)
             if status != HTTPStatus.OK: raise ValueError
             cv = saved_snapshot(body, owner) if 'status' in body else validate_snapshot(body)
             if cv.id != identifier: raise ValueError('CV identity mismatch.')
             if cv.user_id != owner or cv.extraction_status != 'succeeded':
-                raise GoalError('Choose a successfully processed CV owned by this account.')
+                raise GoalError(CV_NOT_READY)
             return cv
         except (httpx.HTTPError, ValueError, KeyError, TypeError):
-            raise GoalError('The CV service is unavailable. Retry or continue without a CV.', 503) from None
+            raise GoalError(CVS_UNAVAILABLE, 503) from None

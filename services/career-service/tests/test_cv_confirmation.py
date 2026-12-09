@@ -119,7 +119,7 @@ def test_reused_mutation_key_cannot_confirm_a_different_selection():
     repo=service();body=mutation();repo.confirm(OWNER,body)
     repo.state.rows[OWNER]['version']=4
     changed=ConfirmCvGoal.model_validate({**body.model_dump(mode='json'),'expected_selection_version':4})
-    with pytest.raises(GoalError,match='different details'):repo.confirm(OWNER,changed)
+    with pytest.raises(GoalError,match='Something went wrong saving this'):repo.confirm(OWNER,changed)
 
 
 def test_api_requires_auth(monkeypatch):

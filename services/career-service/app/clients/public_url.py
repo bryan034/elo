@@ -7,24 +7,25 @@ from bs4 import BeautifulSoup
 
 UNSAFE_URL_CHARACTERS = frozenset(map(chr, [*range(33), 127]))
 
-BLOCKED_PREFIX = 'The information could not be extracted from this website.'
-BLOCKED = BLOCKED_PREFIX + ' Copy and paste the job description instead.'
+URL_IMPORT_FAILED = 'Oops! URL does not work, try pasting the job description or uploading it as a document!'
+URL_MULTIPLE_JOBS = 'This link shows more than one job. Open a single job listing, or paste the job description instead.'
+URL_JOB_GONE = 'This job is no longer listed. Try pasting the job description or uploading it as a document.'
+URL_PREVIEW_CHECK = 'Check this looks like one full job description.'
+URL_PREVIEW_CHECK_PAGE = 'Check this looks like one full job description — you may need to remove extra website text.'
+URL_PREVIEW_TEMPORARY = 'This is a temporary preview; no role or skills have been interpreted.'
 # Job aggregators whose terms forbid automated reading of their listings.
-BLOCKED_HOSTS = {'linkedin.com': 'LinkedIn', 'indeed.com': 'Indeed', 'glassdoor.com': 'Glassdoor', 'glassdoor.sg': 'Glassdoor',
-    'jobstreet.com': 'JobStreet', 'jobstreet.com.sg': 'JobStreet'}
+BLOCKED_HOSTS = frozenset({'linkedin.com', 'indeed.com', 'glassdoor.com', 'glassdoor.sg', 'jobstreet.com', 'jobstreet.com.sg'})
 
 
 class AccessBlocked(ValueError):
     """The site refused automated reading; the user should paste the description."""
-    def __init__(self, site=None):
-        super().__init__(BLOCKED if site is None else
-            f'{BLOCKED_PREFIX} {site} does not allow its job listings to be read automatically. '
-            f'Open the job on {site}, copy the description and paste it here.')
+    def __init__(self):
+        super().__init__(URL_IMPORT_FAILED)
 
 
 def blocked_host(host):
     host = (host or '').lower().rstrip('.')
-    return next((site for name, site in BLOCKED_HOSTS.items() if host == name or host.endswith('.' + name)), None)
+    return any(host == name or host.endswith('.' + name) for name in BLOCKED_HOSTS)
 
 
 def destination(url):
@@ -39,16 +40,15 @@ def destination(url):
         host = parsed.hostname.encode('idna').decode('ascii')
         port = parsed.port or (443 if parsed.scheme == 'https' else 80)
     except (ValueError, UnicodeError) as exc:
-        raise ValueError('Use a public HTTP or HTTPS page URL without credentials or custom ports.') from exc
-    site = blocked_host(host)
-    if site:
-        raise AccessBlocked(site)
+        raise ValueError(URL_IMPORT_FAILED) from exc
+    if blocked_host(host):
+        raise AccessBlocked()
     try:
         addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
-            raise ValueError('Private, local and internal addresses cannot be imported. Paste the description instead.')
+            raise ValueError(URL_IMPORT_FAILED)
     except socket.gaierror as exc:
-        raise ValueError('The website could not be found. Check the URL or paste the description.') from exc
+        raise ValueError(URL_IMPORT_FAILED) from exc
     return parsed, host, port, addresses[0][4][0]
 
 

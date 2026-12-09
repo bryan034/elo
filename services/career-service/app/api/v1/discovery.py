@@ -9,12 +9,13 @@ from app.schemas.preview import MONTHLY_GOAL_RESPONSE
 from app.workflows.discovery import location_coverage
 
 from app.domain.discovery_conversation import INTRODUCTION
+from app.core.user_messages import NOT_AVAILABLE
 
 router=APIRouter(prefix='/api/v1/career/discoveries',tags=['Career discovery'])
 
 def engine(request):
     value=request.app.state.discovery
-    if value is None:raise GoalError('Career storage is not configured.',503)
+    if value is None:raise GoalError(NOT_AVAILABLE,503)
     return value
 
 async def view(service,row):

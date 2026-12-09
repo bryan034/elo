@@ -1,10 +1,12 @@
 """Bounded retries and precise public URL failures, using synthetic requests only."""
 import json
+import re
 import ssl
 from types import SimpleNamespace
 from unittest.mock import patch
 import pytest
 from app.clients import job_url, public_url
+from app.clients.public_url import URL_IMPORT_FAILED
 from app.domain.preview import run_preview
 from app.schemas.preview import URL_NETWORK_TIMEOUT,URL_IMPORT_TIMEOUT,URL_WORKER_TIMEOUT,DOCUMENT_WORKER_TIMEOUT
 
@@ -12,16 +14,16 @@ from app.schemas.preview import URL_NETWORK_TIMEOUT,URL_IMPORT_TIMEOUT,URL_WORKE
 def public_dns(host,port,**kwargs):return [(2,1,6,'',('93.184.216.34',port))]
 
 
-@pytest.mark.parametrize('failure,expected',[
-    (TimeoutError('private diagnostic'),'timed out while reading the webpage'),
-    (ssl.SSLCertVerificationError('private diagnostic'),'TLS certificate could not be verified'),
-    (ssl.SSLError('private diagnostic'),'secure TLS connection'),
-    (ConnectionResetError('private diagnostic'),'could not be reached'),
+@pytest.mark.parametrize('failure',[
+    TimeoutError('private diagnostic'),
+    ssl.SSLCertVerificationError('private diagnostic'),
+    ssl.SSLError('private diagnostic'),
+    ConnectionResetError('private diagnostic'),
 ])
-def test_network_errors_are_distinct_and_sanitized(failure,expected):
+def test_network_errors_show_the_url_fallback_without_private_detail(failure):
     with patch('socket.getaddrinfo',public_dns),patch('socket.create_connection'),patch('ssl.create_default_context'),patch('http.client.HTTPConnection') as connection:
         connection.return_value.getresponse.side_effect=failure
-        with pytest.raises(ValueError,match=expected) as raised:
+        with pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)) as raised:
             job_url.request_page('https://example.test/job',job_url.time.monotonic()+60)
         assert 'private diagnostic' not in str(raised.value)
         connection.return_value.close.assert_called_once()
@@ -78,22 +80,18 @@ def test_repeated_page_timeouts_fail_as_a_timeout():
 def test_server_refusals_block_with_the_paste_fallback(status):
     seen=[]
     def fetch(url,deadline):seen.append(url);return status,{},b''
-    with patch('socket.getaddrinfo',public_dns),pytest.raises(job_url.AccessBlocked,match='Copy and paste the job description'):
+    with patch('socket.getaddrinfo',public_dns),pytest.raises(job_url.AccessBlocked,match=re.escape(URL_IMPORT_FAILED)):
         job_url.import_url('https://example.test/job',fetch)
     assert seen==['https://example.test/job']
 
 
-@pytest.mark.parametrize('url,site',[('https://www.linkedin.com/jobs/view/1','LinkedIn'),('https://sg.indeed.com/viewjob?jk=1','Indeed'),
-    ('https://www.glassdoor.sg/job-listing/x','Glassdoor'),('https://www.jobstreet.com.sg/job/1','JobStreet'),
-    ('https://sg.jobstreet.com/job/1','JobStreet'),('https://LINKEDIN.COM/jobs/1','LinkedIn')])
-def test_known_job_aggregators_are_blocked_before_any_network_request(url,site):
+@pytest.mark.parametrize('url',['https://www.linkedin.com/jobs/view/1','https://sg.indeed.com/viewjob?jk=1',
+    'https://www.glassdoor.sg/job-listing/x','https://www.jobstreet.com.sg/job/1','https://sg.jobstreet.com/job/1','https://LINKEDIN.COM/jobs/1'])
+def test_known_job_aggregators_are_blocked_before_any_network_request(url):
     with patch('socket.getaddrinfo') as dns,pytest.raises(job_url.AccessBlocked) as blocked:
         job_url.import_url(url,lambda *args:pytest.fail('no request expected'))
     dns.assert_not_called()
-    message=str(blocked.value)
-    assert message.startswith(public_url.BLOCKED_PREFIX)
-    assert f'{site} does not allow its job listings to be read automatically' in message
-    assert f'Open the job on {site}, copy the description and paste it here.' in message
+    assert str(blocked.value)==URL_IMPORT_FAILED
 
 
 def test_lookalike_hosts_are_not_treated_as_aggregators():

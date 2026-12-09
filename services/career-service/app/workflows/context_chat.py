@@ -23,6 +23,7 @@ from app.workflows.citations import citation_error,fact_citations
 from app.domain.question_memory import (focused_saved_facts,scoped_question_findings,excerpt_facts,
     saved_fact_reply,factual_reply,cited_money,question_passages,scope_input)
 from app.ai.passage_scope import validated_scopes
+from app.core.user_messages import CODE_NOT_SUPPORTED
 
 PUBLIC_FOCUS={'role':'role_details','skills':'role_details','requirements':'eligibility',
     'interview_process':'interviews','interview_skills':'interviews','preparation':'interviews',
@@ -31,7 +32,7 @@ PUBLIC_FOCUS={'role':'role_details','skills':'role_details','requirements':'elig
 
 async def semantic_chat(request,account,row,body):
     if re.search(r'```|(?m:^\s*(?:def |class |function |import |const |let |public static ))',body.message):
-        raise GoalError('Pasted code is not supported here. Ask your career question in plain language.',422)
+        raise GoalError(CODE_NOT_SUPPORTED,422)
     repo=request.app.state.workspace_store
     store=QuestionStore(repo,request.app.state.research_store)
     revision=str(body.expected_version)

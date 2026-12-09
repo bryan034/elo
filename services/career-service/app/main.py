@@ -46,6 +46,20 @@ from pymongo import MongoClient
 from pymongo.errors import PyMongoError
 from app.domain.preview import run_preview
 from app.schemas.preview import MAX_BODY, MAX_FILE, MAX_FILE_MIB, MAX_JD_TEXT, Preview, JDPreview, UrlInput, ImportErrorView, MONTHLY_GOAL_RESPONSE
+from app.clients.public_url import URL_IMPORT_FAILED
+from app.core.user_messages import AI_BUSY, AI_FAILED, AI_TIMEOUT, AI_TOO_LONG, FORM_INVALID, NOT_AVAILABLE, STORAGE_UNAVAILABLE
+
+
+AI_ERROR_MESSAGES={
+    'timeout':AI_TIMEOUT,
+    'rate_limited':AI_BUSY,
+    **dict.fromkeys(('input_limit','context_limit','output_limit'),AI_TOO_LONG),
+    **dict.fromkeys(('not_configured','unsupported_structured_output','provider_auth','provider_configuration','provider_schema',
+        'provider_parameter','provider_access','model_unavailable'),NOT_AVAILABLE)}
+
+
+def body_too_large(path):
+    return f'This file is too big. Choose one under {MAX_FILE_MIB} MB.' if path.endswith('/document') else AI_TOO_LONG
 
 
 class BodyLimit:
@@ -59,7 +73,7 @@ class BodyLimit:
         try: declared = int(headers.get(b'content-length', b'0'))
         except ValueError: declared = maximum + 1
         if declared < 0 or declared > maximum:
-            return await JSONResponse({'detail':f'The request exceeds the upload limit. Choose a file up to {MAX_FILE_MIB} MiB.'},413,
+            return await JSONResponse({'detail':body_too_large(scope['path'])},413,
                 headers={'Cache-Control':'no-store'})(scope, receive, send)
         size = 0
         async def limited_receive():
@@ -67,7 +81,7 @@ class BodyLimit:
             message = await receive()
             size += len(message.get('body', b''))
             if size > maximum:
-                raise HTTPException(413, f'The request exceeds the upload limit. Choose a file up to {MAX_FILE_MIB} MiB.')
+                raise HTTPException(413, body_too_large(scope['path']))
             return message
         await self.app(scope, limited_receive, send)
 
@@ -167,7 +181,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
 
     @app.exception_handler(ValidationError)
     async def model_error(request, error):
-        return JSONResponse({'detail':'The assistant or stored record returned invalid data. Reload or retry; saved progress was not replaced.'},503)
+        return JSONResponse({'detail':AI_FAILED},503)
 
     @app.exception_handler(GoalError)
     async def goal_error(request, error):
@@ -175,49 +189,18 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
 
     @app.exception_handler(PyMongoError)
     async def storage_error(request, error):
-        return JSONResponse({'detail':'Career storage is unavailable. Your last saved goal is unchanged.'},503)
+        return JSONResponse({'detail':STORAGE_UNAVAILABLE},503)
 
     @app.exception_handler(AIError)
     async def ai_error(request, error):
         status=429 if error.code == 'rate_limited' else 422 if error.code=='input_limit' else 409 if error.code=='stale_input' else 503
-        messages={'not_configured':'AI is disabled. Configure AI_ENABLED and CAREER_LLM_API_KEY on the Career service.',
-                  'unsupported_structured_output':'Career Discovery requires schema-constrained generation. Select a supported provider or configure verified json_schema_strict support for the compatible endpoint.',
-                  'provider_auth':'Check CAREER_LLM_API_KEY and access to CAREER_LLM_BASE_URL for the configured model provider.',
-                  'provider_configuration':'The AI provider rejected the request configuration. Check provider_error for the safe status and rejected field names.',
-                  'provider_schema':'The model provider rejected the structured-output schema. Check CAREER_LLM_RESPONSE_MODE and provider_error.fields; your saved goal is unchanged.',
-                  'provider_parameter':'The model provider rejected a request parameter. Check provider_error.fields; your saved goal is unchanged.',
-                  'provider_access':'Model provider access, API enablement, billing or regional availability needs checking. Your saved goal is unchanged.',
-                  'model_unavailable':'The configured AI model is not available to this provider account. Check CAREER_LLM_MODEL access for CAREER_LLM_API_KEY and recreate the Career service.',
-                  'invalid_output':'The AI returned an invalid structured response. Your saved progress is unchanged; retry your message.',
-                  'timeout':'The AI did not finish within the time limit. Your inputs and saved progress are unchanged; retry the request.',
-                  'incomplete_output':'The AI response ended before it was complete, possibly at its output limit. No incomplete result was saved; retry the request.',
-                  'output_limit':'The AI response exceeded the allowed response size. Your inputs and saved progress are unchanged.',
-                  'unavailable':'The AI provider is temporarily unavailable. Your inputs and saved progress are unchanged; retry shortly.',
-                  'input_limit':f'This request contains {error.input_count} estimated input tokens; this request leaves insufficient output space within the configured model context. Shorten the description or conversation and retry. Your saved progress is unchanged.',
-                  'context_limit':'This request exceeds the configured model or token allowance. Shorten the description/chat context or check the configured model context window. Saved progress is unchanged.'}
-        detail=messages.get(error.code,'The assistant could not complete this turn. Your saved progress is unchanged; retry shortly.')
-        payload={'detail':detail,'code':error.code,**getattr(request.state,'operation_failure',{})}
+        payload={'detail':AI_ERROR_MESSAGES.get(error.code,AI_FAILED),'code':error.code,**getattr(request.state,'operation_failure',{})}
         if error.provider_error:payload['provider_error']=error.provider_error
         if error.code == 'rate_limited':
             payload['limit_scope'] = error.limit_scope
-            payload['detail'] = 'The AI provider request or token quota was reached.' + ' Your inputs and saved progress are unchanged.'
-            if error.retry_after is not None:
-                payload['retry_after'] = error.retry_after
-                payload['detail'] += f' Retry after {error.retry_after} seconds.'
-            else:
-                payload['detail'] += ' Wait for the provider quota to reset before retrying.'
+            if error.retry_after is not None:payload['retry_after'] = error.retry_after
         if error.reason:
-            descriptions={
-                'schema_validation':'The AI response had missing or invalid fields.',
-                'source_quote':'A user-added skill was not supported by the current message.',
-                'duplicate_skill':'The model returned duplicate skills.',
-                'unexpected_origin':'The model mixed JD requirements with unsupported suggestions.',
-                'provider_json':'The AI provider rejected the generated JSON.',
-                'json_syntax':'The model returned malformed JSON.',
-                'response_envelope':'The model returned an unexpected response format.',
-                'provenance':'The AI response could not be matched to its approved evidence or citations.',
-            }
-            payload['detail']=descriptions[error.reason]+' Your previous inputs and saved progress are unchanged; retry your message.'
+            payload['detail']=AI_FAILED
             payload['diagnostic']={'reason':error.reason,'fields':list(error.fields)}
             if error.violations:payload['diagnostic']['violations']=list(error.violations)
         operation_id=request.path_params.get('operation_id')
@@ -235,7 +218,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
-        return JSONResponse({'detail':'Enter one valid URL of at most 2,048 characters.' if request.url.path.endswith('/url') else 'Check the required fields, lengths and version values.'},422)
+        return JSONResponse({'detail':URL_IMPORT_FAILED if request.url.path.endswith('/url') else FORM_INVALID},422)
 
     async def new_goal_preview(request: Request, account=Depends(owner), account_type=Depends(plan)):
         store = request.app.state.goal_store
@@ -249,13 +232,13 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
         @app.post('/api/v1/career/dev/reset', include_in_schema=False)
         async def dev_reset(request: Request, account: str = Depends(owner)):
             store = request.app.state.goal_store
-            if store is None: raise HTTPException(503, 'Career storage is not configured.')
+            if store is None: raise HTTPException(503, NOT_AVAILABLE)
             return {'deleted': await run_in_threadpool(reset_owner_data, store.db, account)}
 
         @app.post('/api/v1/career/dev/sample', include_in_schema=False)
         async def dev_sample(request: Request, account: str = Depends(owner)):
             store = request.app.state.goal_store
-            if store is None: raise HTTPException(503, 'Career storage is not configured.')
+            if store is None: raise HTTPException(503, NOT_AVAILABLE)
             current = await run_in_threadpool(save_sample_goal, store, account)
             return {'goal_id': current['goal'].id, 'selection_version': current['selection_version']}
 
@@ -266,7 +249,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
     async def url(data: UrlInput):
         result = await run_in_threadpool(processor, 'url', data.url.encode('utf-8'), '')
         if len(result['text']) > MAX_JD_TEXT:
-            raise HTTPException(422, 'The job description exceeds 8,000 characters. Paste a shorter description; nothing was truncated.')
+            raise HTTPException(422, URL_IMPORT_FAILED)
         return result
 
     @app.post('/api/v1/career/explorations/cv/document', response_model=Preview, responses=MONTHLY_GOAL_RESPONSE,
@@ -278,19 +261,19 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             'additionalProperties': False}}}}})
     async def document(request: Request):
         if not request.headers.get('content-type','').lower().startswith('multipart/form-data;'):
-            raise HTTPException(415, 'Upload one PDF, DOCX or TXT file as multipart form data.')
+            raise HTTPException(415, 'Upload one PDF, Word or text file.')
         async with request.form(max_files=1, max_fields=0) as form:
             file = form.get('file')
             if len(form.multi_items()) != 1 or not isinstance(file, UploadFile):
-                raise HTTPException(422, 'Choose one file in the file field.')
+                raise HTTPException(422, 'Choose one file to upload.')
             name = PurePosixPath((file.filename or 'document').replace('\\','/')).name[:160]
             extension = PurePosixPath(name).suffix.lower()
             types = {'.pdf':{'application/pdf'}, '.docx':{'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}, '.txt':{'text/plain'}}
             if extension not in types or file.content_type not in types[extension] | {'application/octet-stream'}:
-                raise HTTPException(422, 'Choose a PDF, DOCX or UTF-8 TXT file whose format matches its extension.')
+                raise HTTPException(422, 'Choose a PDF, Word or text file whose type matches its name.')
             data = await file.read(MAX_FILE + 1)
             if not data or len(data) > MAX_FILE:
-                raise HTTPException(413 if data else 422, f'Choose a non-empty file up to {MAX_FILE_MIB} MiB.')
+                raise HTTPException(413 if data else 422, f'Choose a file that isn’t empty and is under {MAX_FILE_MIB} MB.')
             result = await run_in_threadpool(processor, 'document', data, extension)
             if request.url.path == '/api/v1/career/imports/document' and len(result['text']) > MAX_JD_TEXT:
                 raise HTTPException(422, 'The job description exceeds 8,000 characters. Paste a shorter description; nothing was truncated.')

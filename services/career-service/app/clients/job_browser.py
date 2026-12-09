@@ -4,6 +4,7 @@ import time
 import tempfile
 from urllib.parse import urlsplit
 from app.clients import job_url
+from app.clients.public_url import URL_IMPORT_FAILED, URL_PREVIEW_CHECK, URL_PREVIEW_TEMPORARY
 from playwright.sync_api import sync_playwright,TimeoutError as BrowserTimeout,Error as BrowserError
 
 MAX_REQUESTS=64
@@ -20,11 +21,11 @@ class BrowserAcquisition:
 
     def read(self,url,deadline=None):
         self.requests+=1
-        if self.requests>MAX_REQUESTS:raise ValueError('This page needs too many resources. Paste the description or upload a document.')
+        if self.requests>MAX_REQUESTS:raise ValueError(URL_IMPORT_FAILED)
         job_url.network_timeout(self.deadline)
         status,headers,data=job_url.fetch_with_timeout_retry(url,self.deadline,self.fetch)
         self.bytes+=len(data)
-        if self.bytes>MAX_TOTAL_BYTES:raise ValueError('This page is too large to render. Paste the description or upload a document.')
+        if self.bytes>MAX_TOTAL_BYTES:raise ValueError(URL_IMPORT_FAILED)
         return status,headers,data
 
     def route(self,route):
@@ -38,21 +39,21 @@ class BrowserAcquisition:
             redirects=0
             while previous is not None:
                 redirects+=1;previous=previous.redirected_from
-                if redirects>job_url.MAX_REDIRECTS:raise ValueError('The website redirects too many times. Paste the description instead.')
+                if redirects>job_url.MAX_REDIRECTS:raise ValueError(URL_IMPORT_FAILED)
             job_url.destination(request.url)
             status,headers,data=self.read(request.url)
             if request.is_navigation_request():
                 if status not in (301,302,303,307,308):
                     job_url.check_page_status(status)
                     if headers.get('content-type','').split(';')[0].strip().lower() not in {'text/html','application/xhtml+xml'}:
-                        raise ValueError('Use a public HTML job page, or upload the document instead.')
+                        raise ValueError(URL_IMPORT_FAILED)
                     job_url.check_access_page(data)
             safe_headers={'content-type':headers.get('content-type','text/plain')}
             for name in ('access-control-allow-origin','content-security-policy','x-content-type-options','cross-origin-resource-policy'):
                 if name in headers:safe_headers[name]=headers[name]
             if status in (301,302,303,307,308):
                 location=headers.get('location')
-                if not location:raise ValueError('The website returned an invalid redirect. Paste the description instead.')
+                if not location:raise ValueError(URL_IMPORT_FAILED)
                 safe_headers['location']=location
             route.fulfill(status=status,headers=safe_headers,body=data)
         except ValueError as exc:
@@ -81,16 +82,15 @@ def render_url(url,deadline,fetch=job_url.request_page):
                         timeout=max(1,min(8000,(deadline-time.monotonic())*1000)))
                 if acquisition.failure:raise acquisition.failure
                 content=page.content().encode('utf-8')
-                if len(content)>job_url.MAX_DOWNLOAD:raise ValueError('The rendered page is too large. Paste the description instead.')
+                if len(content)>job_url.MAX_DOWNLOAD:raise ValueError(URL_IMPORT_FAILED)
                 job_url.check_access_page(content)
-                if job_url.needs_rendering(content):raise ValueError('The page did not provide a readable job description after loading. Paste the description or upload a document.')
+                if job_url.needs_rendering(content):raise ValueError(URL_IMPORT_FAILED)
                 final=page.url
                 job_url.destination(final)
                 return {'kind':'url','text':job_url.extract_page(content),'source_name':urlsplit(final).hostname,'source_url':final,
-                    'notices':['Prepared using an isolated JavaScript browser. Check that the preview contains one complete job description.',
-                        'This is a temporary preview; no role or skills have been interpreted.']}
+                    'notices':[URL_PREVIEW_CHECK,URL_PREVIEW_TEMPORARY]}
             finally:
                 browser.close()
     except BrowserError:
         if acquisition.failure:raise acquisition.failure
-        raise ValueError('The JavaScript page could not be loaded within the import limits. Paste the description or upload a document.') from None
+        raise ValueError(URL_IMPORT_FAILED) from None

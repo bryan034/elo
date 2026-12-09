@@ -10,6 +10,7 @@ from app.schemas.opportunity_api import OpportunityView,EvidenceView,PublicCateg
 from app.workflows.opportunity.sources import pool
 from app.repositories.question_memory import QuestionMemory
 from app.workflows.round_titles import prepare as prepare_round_titles
+from app.core.user_messages import NOT_FOUND, STORAGE_UNAVAILABLE, UPDATED_ELSEWHERE
 
 PIP_FIELDS={'compensation':('internship_insights','compensation',False),'career_progression':('career_progression','conversion_salary',True)}
 
@@ -17,13 +18,13 @@ router=APIRouter(prefix='/api/v1/career/goals',tags=['J12/J13 Opportunity Intell
 
 def engine(request):
     value=getattr(request.app.state,'opportunities',None)
-    if value is None:raise GoalError('Opportunity research storage is unavailable.',503)
+    if value is None:raise GoalError(STORAGE_UNAVAILABLE,503)
     return value
 
 async def target(request,account,goal_id):
     value=engine(request)
     goal=await thread(value.store.research.records.get_private,'career_goals',identifier(goal_id),account)
-    if not goal:raise GoalError('This career goal was not found.',404)
+    if not goal:raise GoalError(NOT_FOUND,404)
     return goal
 
 async def question_records(request,account,goal):
@@ -81,7 +82,7 @@ async def presentation(request,account,goal):
 async def progress(goal_id:str,request:Request,account=Depends(owner)):
     service=engine(request);goal_id=identifier(goal_id)
     revision=await thread(request.app.state.goal_store.target_revision,account,goal_id)
-    if revision is None:raise GoalError('This career goal was not found.',404)
+    if revision is None:raise GoalError(NOT_FOUND,404)
     job=await thread(service.store.latest_job,account,goal_id,revision)
     if not job:return {'status':'pending','finished':True,'result_version':None,'categories':{}}
     if not job['finished']:service.launch(job['_id'])
@@ -104,13 +105,13 @@ async def evidence(goal_id:str,finding_id:str,research_id:str,request:Request,ac
         records=await question_records(request,account,goal)
         record=next((r for r in records if r.id==research_id),None)
         found=question_evidence([record] if record else [],finding_id)
-        if not found:raise GoalError('Research evidence was not found for this goal.',404)
+        if not found:raise GoalError(NOT_FOUND,404)
         return found
     record=await thread(service.store.research.records.get_research,identifier(research_id))
     finding=next((f for c in record.intelligence.categories.values() for f in c.findings if f.finding_id==finding_id),None) if record and record.intelligence else None
     if not finding:
         found=question_evidence(await question_records(request,account,goal),finding_id)
-        if not found:raise GoalError('Finding was not found in this research version.',404)
+        if not found:raise GoalError(NOT_FOUND,404)
         return found
     return evidence_view(finding,record.sources)
 
@@ -119,9 +120,9 @@ async def read(goal_id:str,request:Request,research_id:str|None=None,account=Dep
     goal=await target(request,account,goal_id);service=engine(request)
     if research_id:
         linked=await thread(service.store.research.linked,account,goal.id)
-        if research_id not in linked:raise GoalError('This research version was not found for this goal.',404)
+        if research_id not in linked:raise GoalError(NOT_FOUND,404)
         record=await thread(service.store.research.records.get_research,identifier(research_id))
-        if not record or not record.intelligence:raise GoalError('Opportunity report was not found.',404)
+        if not record or not record.intelligence:raise GoalError(NOT_FOUND,404)
         current=await thread(request.app.state.workspace_store.row,account)
         questions=question_views(await question_records(request,account,goal)) if current.get('workspace',{}).get('research_id')==record.id else []
         categories,sources=with_question_findings(record.intelligence.categories,record.sources,questions)
@@ -133,7 +134,7 @@ async def start(goal_id:str,body:ResearchCommand,request:Request,account=Depends
     goal=await target(request,account,goal_id);service=engine(request)
     current=await thread(request.app.state.goal_store.current,account)
     if not current['goal'] or current['goal'].id!=goal.id or goal.version!=body.expected_version or current['selection_version']!=body.expected_selection_version:
-        raise GoalError('The current career goal changed. Reload before researching.')
+        raise GoalError(UPDATED_ELSEWHERE)
     row=await thread(request.app.state.workspace_store.row,account);workspace=row.get('workspace',{})
     await service.start(account,goal,current['selection_version'],workspace['session_id'],workspace['run_id'],key,body.model_dump(mode='json'))
     return await presentation(request,account,goal)

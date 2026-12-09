@@ -18,6 +18,7 @@ from app.domain.goal_changes import revise, same_target, with_research
 from app.assessment.inputs import inputs_changed
 from elo_shared.skills import MAPPING_VERSION
 from elo_shared.plans import singapore_month, singapore_month_start
+from app.core.user_messages import FREE_PLAN_GOAL_LIMIT, NEWER_CONVERSATION, NOT_FOUND, SAVE_FAILED, UPDATED_ELSEWHERE
 
 FREE_MONTHLY_GOALS = 1
 
@@ -33,7 +34,7 @@ class MonthlyGoalLimit(GoalError):
     code = 'career_monthly_allowance'
 
     def __init__(self):
-        super().__init__('Free accounts can set one career goal per Singapore calendar month. Try again next month.', 429)
+        super().__init__(FREE_PLAN_GOAL_LIMIT, 429)
 
 
 def discovery_cleanup(goal, discovery_id=None):
@@ -99,7 +100,7 @@ class GoalStore:
     def draft(self, identifier, owner):
         data = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner, 'record_type': 'exploration_draft'})
         if not data:
-            raise GoalError('Exploration was not found.', 404)
+            raise GoalError(NOT_FOUND, 404)
         for key in ('processing', 'receipts', 'start_hash'):
             data.pop(key, None)
         return GoalDraft.model_validate(data)
@@ -110,7 +111,7 @@ class GoalStore:
         existing = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner})
         if existing:
             if existing.get('start_hash') != digest:
-                raise GoalError('This request key was already used with different details.')
+                raise GoalError(SAVE_FAILED)
             return self.draft(identifier, owner)
         stamp = now()
         data = GoalDraft(_id=identifier, user_id=owner, version=1, skill_mapping_version=MAPPING_VERSION,
@@ -125,11 +126,11 @@ class GoalStore:
     def replay_turn(self, identifier, owner, key, digest):
         data = self.goals.find_one({'_id': ObjectId(identifier), 'user_id': owner, 'record_type': 'exploration_draft'})
         if not data:
-            raise GoalError('Exploration was not found.', 404)
+            raise GoalError(NOT_FOUND, 404)
         receipt = next((r for r in data.get('receipts', []) if r['key'] == key), None)
         if receipt:
             if receipt['hash'] != digest:
-                raise GoalError('This request key was already used for another answer.')
+                raise GoalError(SAVE_FAILED)
             return self.draft(identifier, owner)
         return None
 
@@ -140,7 +141,7 @@ class GoalStore:
             '$or': [{'processing': {'$exists': False}}, {'processing.expires_at': {'$lt': now()}}]},
             {'$set': {'processing': lease}}, return_document=ReturnDocument.AFTER)
         if not data:
-            raise GoalError('This exploration changed or is processing. Reload before retrying.')
+            raise GoalError(UPDATED_ELSEWHERE)
         return self.draft(identifier, owner)
 
     def renew_turn(self, identifier, owner, key):
@@ -157,7 +158,7 @@ class GoalStore:
             'version': expected, 'processing.key': key}, {'$set': payload, '$unset': {'processing': ''},
             '$push': {'receipts': {'$each': [{'key': key, 'hash': digest}], '$slice': -100}}}).modified_count
         if not changed:
-            raise GoalError('A newer change arrived. Reload the exploration.')
+            raise GoalError(UPDATED_ELSEWHERE)
         return draft
 
     def current(self, owner, *, for_assessment=False):
@@ -216,9 +217,9 @@ class GoalStore:
         if previous == receipt:
             return self.finish_delete(owner, goal_id)
         if previous.get('key') == key:
-            raise GoalError('This request key was used to delete another goal.')
+            raise GoalError(SAVE_FAILED)
         if state.get('goal_id') != ObjectId(goal_id) or state.get('version') != expected_version:
-            raise GoalError('Your career goal changed. Reload before deleting it.')
+            raise GoalError(UPDATED_ELSEWHERE)
         month = self.last_goal_month(owner, state) or singapore_month(now())
         changed = self.state.update_one({'_id': owner, 'goal_id': ObjectId(goal_id), 'version': expected_version},
             {'$set': {'goal_id': None, 'last_goal_month': month, 'goal_deletion': receipt,
@@ -226,7 +227,7 @@ class GoalStore:
              '$unset': {'workspace': '', 'selected_review': '', 'cv_confirmation': '', 'active_discovery': '', 'incoming': ''},
              '$inc': {'version': 1}})
         if not changed.matched_count and not self.state.find_one({'_id': owner, 'goal_deletion': receipt}):
-            raise GoalError('Your career goal changed. Reload before deleting it.')
+            raise GoalError(UPDATED_ELSEWHERE)
         if changed.matched_count:
             inputs_changed()
         return self.finish_delete(owner, goal_id)
@@ -283,16 +284,16 @@ class GoalStore:
             if not latest or latest.version != previous.version:
                 if latest and (latest.source_review_id, latest.source_review_version) == (goal.source_review_id, goal.source_review_version):
                     return mongo_document(latest), new_target
-                raise GoalError('Your career goal changed while saving. Reload before retrying.')
+                raise GoalError(UPDATED_ELSEWHERE)
         else:
-            raise GoalError('Your career goal changed while saving. Reload before retrying.')
+            raise GoalError(UPDATED_ELSEWHERE)
         draft = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
         if draft:
             payload.update({k: draft[k] for k in ('source_hash', 'receipts') if k in draft})
             if not self.goals.replace_one({'_id': payload['_id'], 'user_id': goal.user_id, 'record_type': {'$ne': 'goal'}}, payload).matched_count:
                 existing = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
                 if not existing:
-                    raise GoalError('This target could not be recovered.')
+                    raise GoalError(NOT_FOUND)
                 return existing, new_target
             self.saved(goal.user_id)
             return payload, new_target
@@ -301,7 +302,7 @@ class GoalStore:
         except DuplicateKeyError:
             existing = self.goals.find_one({'_id': payload['_id'], 'user_id': goal.user_id})
             if not existing:
-                raise GoalError('This target could not be recovered.')
+                raise GoalError(NOT_FOUND)
             return existing, new_target
         self.saved(goal.user_id)
         return payload, new_target
@@ -313,7 +314,7 @@ class GoalStore:
         except DuplicateKeyError:
             existing = self.goals.find_one({'_id': ObjectId(goal.id), 'user_id': goal.user_id, 'record_type': 'exploration_context'})
             if not existing or (existing['role'], existing['field']) != (goal.role, goal.field):
-                raise GoalError('This direction key was used for a different choice.') from None
+                raise GoalError(SAVE_FAILED) from None
 
     def discard_draft(self, owner, draft_id, goal_id):
         """Delete a draft once its content lives in the goal; never the goal itself."""
@@ -327,16 +328,16 @@ class GoalStore:
         receipt = next((r for r in state.get('receipts', []) if r['key'] == key), None)
         if receipt:
             if receipt['hash'] != digest:
-                raise GoalError('This request key was already used with different goal details.')
+                raise GoalError(SAVE_FAILED)
             self.clear_discoveries(owner)
             return self.current(owner)
         month = singapore_month(now())
         if discovery_id and state.get('active_discovery')!=discovery_id:
-            raise GoalError('A newer conversation replaced this discovery.')
+            raise GoalError(NEWER_CONVERSATION)
         selection_query={'_id':owner,'version':state['version']}
         if discovery_id:selection_query['active_discovery']=discovery_id
         if state['version'] != data.expected_selection_version:
-            raise GoalError('Your selected goal changed. Reload before confirming.')
+            raise GoalError(UPDATED_ELSEWHERE)
         previous = self.current(owner)['goal']
         revised, new_target = self.merged(goal, 'discovery')
         if new_target:
@@ -346,7 +347,7 @@ class GoalStore:
             changed=self.state.update_one({**selection_query,'receipts.key':{'$ne':key}},
                 {'$set':{'selected_review':{'id':previous.id,'version':previous.version}},'$push':{'receipts':{'$each':[receipt],'$slice':-100}}})
             if not changed and not self.state.find_one({'_id':owner,'receipts':{'$elemMatch':receipt}}):
-                raise GoalError('Another goal was selected. Reload before retrying.')
+                raise GoalError(UPDATED_ELSEWHERE)
             self.discard_draft(owner, goal.source_review_id, previous.id)
             return self.current(owner)
         payload, new_target = self.persist_target(goal, 'discovery')
@@ -366,7 +367,7 @@ class GoalStore:
         else:
             replay = self.state.find_one({'_id': owner, 'receipts': {'$elemMatch': receipt}})
             if not replay:
-                raise GoalError('Another goal was selected. Reload before retrying.')
+                raise GoalError(UPDATED_ELSEWHERE)
         self.discard_draft(owner, goal.source_review_id, payload['_id'])
         self.clear_discoveries(owner)
         return self.current(owner)
