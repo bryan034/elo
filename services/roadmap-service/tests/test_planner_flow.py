@@ -19,8 +19,11 @@ H={'Authorization':'Bearer synthetic'}
 PREFIX='/api/v1/roadmaps/planner'
 class Sources:
     def __init__(self,account_type='premium'):
-        self.owner=OWNER;self.hash='hash1';self.ready=True;self.result=assessment();self.writes=[];self.reads=[];self.periods=[];self.account_type=account_type
+        self.owner=OWNER;self.hash='hash1';self.ready=True;self.skill_evidence={};self.result=self.evaluated();self.writes=[];self.reads=[];self.periods=[];self.account_type=account_type
         self.cv_id='cv1';self.goal_id='goal1';self.goal_revision=1;self.planning_hash='plan1';self.skill_levels=[];self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_conflict=False;self.lose_spend_response=False
+    def evaluated(self,*hash):
+        result=assessment(*hash);result['evidence']={**result['evidence'],**self.skill_evidence}
+        return result
     def closing(self):
         """The next scripted reply about the closing plans, else the current plans ready for the current Evaluation."""
         return self.plan_replies.pop(0) if self.plan_replies else roadmap_assessment(self.plans,self.result)
@@ -33,7 +36,7 @@ class Sources:
         self.reads.append(path)
         if path==ROADMAP_ASSESSMENT:return self.closing()
         if path.endswith('/context'):
-            return {'ready':self.ready,'issues':[] if self.ready else [{'source':'cv','message':'Select a CV.','href':'/cv'}],'input_hash':self.hash,'planning_hash':self.planning_hash,'inputs':{'goal_id':self.goal_id,'goal_target_revision':self.goal_revision,'cv_id':self.cv_id,'evidence_hash':self.hash},'skill_levels':self.skill_levels,'research_coverage':'no_findings','goal':{'_id':self.goal_id,'role':'Developer','target_type':'specific_job','job_dates':[],'skills':[{'item_id':'python','name':'Python'},{'item_id':'sql','name':'SQL'}]},'cv':{'id':self.cv_id,'name':'synthetic.docx'},'evidence':assessment()['evidence'],'evaluation':{'freshness':'current'}}
+            return {'ready':self.ready,'issues':[] if self.ready else [{'source':'cv','message':'Select a CV.','href':'/cv'}],'input_hash':self.hash,'planning_hash':self.planning_hash,'inputs':{'goal_id':self.goal_id,'goal_target_revision':self.goal_revision,'cv_id':self.cv_id,'evidence_hash':self.hash},'skill_levels':self.skill_levels,'research_coverage':'no_findings','goal':{'_id':self.goal_id,'role':'Developer','target_type':'specific_job','job_dates':[],'skills':[{'item_id':'python','name':'Python'},{'item_id':'sql','name':'SQL'}]},'cv':{'id':self.cv_id,'name':'synthetic.docx'},'evidence':self.evaluated()['evidence'],'evaluation':{'freshness':'current'}}
         if path.endswith('/operation'):return {'operation':{'status':'succeeded'},'result':self.result,'retry_request':None}
         return {'version':0,'ready':self.ready,'result':self.result,'stale':False,'evaluation':{'freshness':'current'},'operation':None}
     async def write(self,service,path,token,body):
@@ -49,7 +52,7 @@ class Sources:
             return {'spent':True,'week_tokens':self.week_tokens}
         if path==ROADMAP_ASSESSMENT:
             self.plan_requests.append(body);return self.closing()
-        self.result=assessment(self.hash);return {'version':1}
+        self.result=self.evaluated(self.hash);return {'version':1}
 def brief_items(found,row,context,started):
     """Items filling one week: every step of a plan the first week it appears, then that plan's last step continued."""
     plans=[p for p in context['closing_plans'] if any(g['requirement_ref']==p['ref'] and g['id'] in found['gap_ids'] for g in context['gaps'])]
@@ -148,7 +151,14 @@ def accept_outline(client,state):
     if state['planner']['outline_candidate'] is None and state['planner']['active'] is not None:return state
     post(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/accept',state)
     return finish(client)
+def published_week(state,week_start=None):
+    """A planned week as the preview used to read: its record with the tasks it published."""
+    planner=state['planner'];tasks={t['id']:t for t in planner['active']['editable_tasks']}
+    block=max((b for b in planner['week_blocks'] if week_start in (None,b['week_start'])),key=lambda b:b['week_start'])
+    return {**block,'tasks':[tasks[i] for i in block['task_ids'] if i in tasks]}
 def accept_week(client,state):
+    """A week is published as soon as it is planned, so its state is returned as it is."""
+    if state['planner']['week_candidate'] is None:return state
     return post(client,'/weeks/'+state['planner']['week_candidate']['id']+'/accept',state)
 def chat(client,state,message,**extra):
     body={'expected_version':state['version'],'mutation_id':str(uuid4()),'message':message,'allow_partial_assessment':False,**extra}
@@ -187,7 +197,7 @@ def test_a_first_generation_activates_the_outline_and_the_week_agent_publishes_i
         assert state['operation']['status']=='succeeded',state['operation']
         planner=state['planner'];active=planner['active']
         assert model.schemas==['OutlineDraft','WeekDraft'] and planner['outline_candidate'] is None and planner['week_candidate'] is None
-        assert planner['outline_active']['status']=='accepted' and planner['first_week']['status']=='planned'
+        assert planner['outline_active']['status']=='accepted' and planner['first_week']['outline_id']==planner['outline_active']['id']
         assert active['closing_plans']==[closing_plan()] and active['roadmap_assessment_id']=='roadmap-assessment-1' and active['gaps']==[gap()]
         assert [(w['week_start'],w['status'],w['tasks_total'],w['planned_minutes']) for w in planner['weeks']]==[('2030-01-07','planned',1,60),('2030-01-14','projected',0,0),('2030-01-21','projected',0,0)]
         assert all(w['objective'] and w['expected_outcome'] and w['milestone_key']=='m1' and w['items'] for w in planner['weeks'])
@@ -228,18 +238,38 @@ def test_a_failed_first_week_can_be_planned_by_hand_and_is_then_marked_planned()
         assert planner['first_week']['status']=='failed' and planner['active']['editable_tasks']==[]
         assert (planner['week_planning']['action'],planner['week_planning']['week_start'],planner['week_planning']['available'])==('plan_this','2030-01-07',True)
         state=plan_week(client,state,'2030-01-07')
-        assert state['planner']['week_candidate'] is not None and state['planner']['first_week']['status']=='failed'
-        state=accept_week(client,state)
+        assert state['planner']['week_candidate'] is None
         assert schedule_of(state,'a1')==[('2030-01-09','19:00',60)]
         assert state['planner']['first_week']['status']=='planned' and state['planner']['first_week']['error'] is None
 
-def test_a_discarded_regeneration_preview_leaves_the_active_roadmap_unchanged():
-    with client_for(Scripted([draft(),draft()])) as client:
-        before=accepted(client)['planner']['active']
+def test_regenerating_activates_the_new_roadmap_without_a_review_step():
+    model=Scripted([long_draft(),long_draft()])
+    with client_for(model) as client:
+        before=accepted(client)
         state=generate(client,read(client))
-        assert state['planner']['outline_candidate'] is not None
-        state=post(client,'/outlines/'+state['planner']['outline_candidate']['id']+'/discard',state)
-        assert state['planner']['outline_candidate'] is None and state['planner']['active']==before
+        planner=state['planner']
+        assert planner['outline_candidate'] is None and planner['week_candidate'] is None
+        assert planner['outline_active']['id']!=before['planner']['outline_active']['id'] and planner['outline_active']['status']=='accepted'
+        assert planner['active']['id']!=before['planner']['active']['id'] and planner['first_week']['outline_id']==planner['outline_active']['id']
+
+def test_a_next_week_and_a_week_revision_are_published_without_a_review():
+    clock=Clock()
+    future=lambda ctx:week_draft([*parts('new','Add validation',220)],carryover=[{'task_id':ctx['progress']['unfinished'][0]['task_id'],'action':'carry','reason':'Continue.'}])
+    revision=week_draft([*parts('revised','Write request validation',220)])
+    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),future,revision])
+    with client_for(model,clock=clock) as client:
+        accepted(client)
+        state=next_window(client,clock)
+        planner=state['planner']
+        assert state['operation']['status']=='succeeded' and planner['week_candidate'] is None and planner['preview_sessions']==[]
+        assert [(b['week_start'],b['status']) for b in planner['week_blocks']]==[('2030-01-07','accepted'),('2030-01-14','accepted')]
+        assert {t['generated_key'] for t in published_week(state)['tasks']}>={'new1','new2'}
+        state=plan_week(client,state,'2030-01-14',revision=True)
+        planner=state['planner']
+        assert state['operation']['status']=='succeeded' and planner['week_candidate'] is None
+        assert [(b['week_start'],b['status'],b['revision']) for b in planner['week_blocks']]==[('2030-01-07','accepted',1),('2030-01-14','accepted',2)]
+        keys={t['generated_key'] for t in planner['active']['editable_tasks'] if not t.get('removed')}
+        assert {'revised1','revised2'}<=keys and not {'new1','new2'}&keys
 
 def test_a_week_under_or_over_the_agreed_hours_is_sent_back_with_the_reason():
     light=week_draft([task('a1','Read one page',30)]);heavy=week_draft([task('a1','Write endpoints',90)])
@@ -306,7 +336,7 @@ def test_next_week_opens_on_the_planning_day_or_once_every_task_is_done():
         clock.now=NOW+timedelta(days=9)
         assert read(client)['planner']['week_planning']['available']
 
-def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_review():
+def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_review(legacy_previews):
     clock=Clock()
     change={'week_start':'2030-01-21','objective':'Catch up on endpoint tests.','expected_outcome':'Every endpoint has a passing test.','estimated_minutes':220,
         'milestone_key':'m1','gap_ids':['python'],'reason':'The first week slipped, so testing moves here.'}
@@ -346,7 +376,7 @@ def test_next_week_carries_unfinished_work_once_and_proposes_later_changes_for_r
         assert request(client,'/weeks/generate',state,week_start='2030-01-14').json()['code']=='week_already_accepted'
         assert len(model.sent('WeekDraft'))==3
 
-def test_each_unfinished_task_gets_a_reviewed_decision_that_the_user_can_change():
+def test_each_unfinished_task_gets_a_reviewed_decision_that_the_user_can_change(legacy_previews):
     clock=Clock()
     two=draft(assignments=[task('a1','First',45),task('a2','Second',45)])
     drop_first=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',45),task('b5','Write a smoke test',30)],
@@ -410,7 +440,7 @@ def spread_model():
     week_one=week_draft([task('a1','First'),task('a2','Second')])
     return Scripted([draft(milestones=[milestone(projected_end='2030-01-22')])],weeks=[week_one,lambda context:week_draft([task('b1','Add a second endpoint')],carryover=carry_all()(context))])
 
-def test_progress_elsewhere_keeps_a_preview_valid_but_progress_on_carried_work_does_not():
+def test_progress_elsewhere_keeps_a_preview_valid_but_progress_on_carried_work_does_not(legacy_previews):
     clock=Clock()
     with client_for(spread_model(),clock=clock) as client:
         state=plan_day_preview(client,clock,None);tasks={t['title']:t for t in state['planner']['active']['editable_tasks']}
@@ -428,7 +458,7 @@ def test_progress_elsewhere_keeps_a_preview_valid_but_progress_on_carried_work_d
         after=read(client)
         assert next(t for t in after['planner']['active']['editable_tasks'] if t['id']==carried)['status']=='completed'
 
-def test_schedule_settings_apply_from_the_next_week_and_shape_settings_need_the_outline_reviewed():
+def test_schedule_settings_apply_from_the_next_week_and_shape_settings_need_the_outline_reviewed(legacy_previews):
     clock=Clock()
     with client_for(spread_model(),clock=clock) as client:
         state=plan_day_preview(client,clock,None)
@@ -442,7 +472,7 @@ def test_schedule_settings_apply_from_the_next_week_and_shape_settings_need_the_
         response=request(client,'/weeks/generate',state,week_start='2030-01-14')
         assert response.status_code==409 and response.json()['code']=='settings_changed'
 
-def test_revising_an_accepted_week_replaces_only_untouched_future_tasks():
+def test_revising_an_accepted_week_replaces_only_untouched_future_tasks(legacy_previews):
     clock=Clock()
     first=lambda context:week_draft([task('b1','Add a second endpoint'),task('b2','Validate request bodies'),task('b3','Return clear errors'),task('b4','Tidy the README',30)],carryover=carry_all()(context))
     second=week_draft([task('r1','Write a health check'),task('r2','Add request logging'),task('r3','Document the endpoints',50)])
@@ -480,7 +510,7 @@ def test_free_accounts_get_task_detail_for_the_first_two_outline_weeks_in_month_
         assert all(w['objective'] for w in state['planner']['outline_active']['weeks'])
         if plan=='premium':
             third=next_window(client,clock,RESET_DAY+timedelta(days=7),'2030-01-21')
-            assert third['operation']['status']=='succeeded' and third['planner']['week_candidate']['week_start']=='2030-01-21',third['operation']
+            assert third['operation']['status']=='succeeded' and published_week(third)['week_start']=='2030-01-21',third['operation']
             return
         clock.now=RESET_DAY+timedelta(days=7)
         third=request(client,'/weeks/generate',read(client),week_start='2030-01-21')
@@ -500,7 +530,7 @@ def test_a_week_queued_before_a_plan_change_is_not_detailed_for_a_free_account()
         assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
         assert failed['planner']['week_candidate'] is None
 
-def test_a_missed_planning_window_plans_a_full_window_from_today():
+def test_a_missed_planning_window_plans_a_full_window_from_today(legacy_previews):
     clock=Clock()
     late=lambda context:week_draft([task('b1','Add a second endpoint',55),task('b11','Document the endpoints',25),task('b2','Validate request bodies',55),task('b21','Add request logging',55),task('b3','Return clear errors',55),task('b31','Add health checks',55)],carryover=carry_all('defer')(context))
     with client_for(Scripted([long_draft()],weeks=[week_draft([assignment()]),late]),clock=clock) as client:
@@ -859,7 +889,7 @@ def test_unusable_saved_evaluation_never_starts_assessment_or_plan_model(kind):
         assert read(client)['operation'] is None
     assert sources.writes==[] and model.contexts==[]
 
-def test_preview_cannot_be_accepted_when_saved_evaluation_needs_an_update():
+def test_preview_cannot_be_accepted_when_saved_evaluation_needs_an_update(legacy_previews):
     class EvaluationSource(Sources):
         freshness='current'
         async def read(self,service,path,token,params=None):
@@ -908,7 +938,7 @@ def test_premium_learning_plan_has_no_week_allowance():
         assert allowance(client) is None
 
 
-def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used():
+def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used(legacy_previews):
     clock=Clock(datetime(2029,12,31,15,59,59,tzinfo=timezone.utc))
     model=Scripted([long_draft()],weeks=later_weeks())
     with client_for(model,sources=Sources('free'),clock=clock) as client:
@@ -955,7 +985,7 @@ def test_free_week_uses_the_monthly_week_before_a_bought_week():
         assert sources.spends==[] and WEEK_TOKEN_SPEND not in sources.writes
         assert allowance(client)['used']==1 and allowance(client)['week_tokens']==2
 
-def test_a_bought_week_lets_a_free_account_plan_after_the_monthly_week_is_used():
+def test_a_bought_week_lets_a_free_account_plan_after_the_monthly_week_is_used(legacy_previews):
     sources=Sources('free')
     client,clock=free_extra_week(sources)
     with client:
@@ -970,7 +1000,7 @@ def test_a_bought_week_lets_a_free_account_plan_after_the_monthly_week_is_used()
         assert sources.spends==['roadmap-week:'+bought['planner']['week_candidate']['id']] and sources.week_tokens==0
         left=allowance(client);assert left['used']==1 and left['week_tokens']==0
 
-def test_a_bought_week_already_spent_elsewhere_fails_with_the_monthly_allowance():
+def test_a_bought_week_already_spent_elsewhere_fails_with_the_monthly_allowance(legacy_previews):
     sources=Sources('free')
     client,clock=free_extra_week(sources)
     with client:
@@ -982,7 +1012,7 @@ def test_a_bought_week_already_spent_elsewhere_fails_with_the_monthly_allowance(
         assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
         assert failed['planner']['week_candidate'] is None and sources.spends==[] and WEEK_TOKEN_SPEND in sources.writes
 
-def test_retry_after_losing_the_spend_response_can_publish_with_zero_tokens():
+def test_retry_after_losing_the_spend_response_can_publish_with_zero_tokens(legacy_previews):
     sources=Sources('free')
     client,clock=free_extra_week(sources,later_drafts=2)
     with client:
@@ -1008,7 +1038,4 @@ def test_starter_and_premium_weeks_never_spend_a_bought_week(plan):
         if plan=='premium':
             later=next_window(client,clock,RESET_DAY+timedelta(days=7),'2030-01-21')
             assert later['operation']['status']=='succeeded',later['operation']
-            later=post(client,f"/weeks/{later['planner']['week_candidate']['id']}/discard",later)
-            again=plan_week(client,later,'2030-01-21')
-            assert again['operation']['status']=='succeeded',again['operation']
         assert sources.spends==[] and WEEK_TOKEN_SPEND not in sources.writes

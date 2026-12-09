@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RoadmapPlanner } from './roadmap-planner';
-import type { Session, WeekPreview, Workspace } from './types';
+import type { Session, Workspace } from './types';
 import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
 
 const api = vi.hoisted(() => vi.fn());
@@ -65,19 +65,6 @@ it('shows the points in the month and week details and in the backlog', async ()
  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
  fireEvent.click(within(screen.getByRole('navigation', { name: 'Roadmap views' })).getByRole('button', { name: 'Backlog' }));
  expect(within(screen.getByRole('region', { name: 'Backlog' })).getByText('Technical writing +0.05')).toBeVisible();
-});
-
-it('shows the points of each task in the week preview before accepting', async () => {
- const week: WeekPreview = { id: 'week', week_start: '2030-01-07', start_date: '2030-01-09', end_exclusive: '2030-01-14', summary: 'Start with one API.', target: { weekly_minutes: 300, target_minutes: 60, shortfall_minutes: 0, reasons: [] }, carryover: [], objective_changes: [],
-  tasks: [{ id: 't1', title: 'Build an expense tracker.', instructions: 'Build it.', completion_outcome: 'It runs.', skill_gains: gains, schedule: [{ date: '2030-01-09', start_time: '19:00', duration_minutes: 60 }] }, { id: 't2', title: 'Take a short check.', instructions: 'Answer.', completion_outcome: 'Answered.', skill_gains: null, schedule: [] }] };
- const plan = roadmap();
- serve(workspace({ planner: planner({ active: plan, active_review: review(plan), week_candidate: week }) })); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'View week' }));
- const preview = await screen.findByRole('region', { name: 'Review roadmap preview' });
- const [build, check] = preview.querySelectorAll<HTMLElement>('details.weekly-task > summary');
- expect(within(build).getByText('Python +0.2')).toBeVisible();
- expect(within(build).getByText('adds 0.15 to FastAPI when done')).toBeInTheDocument();
- expect(check).toHaveTextContent(/^Take a short check\.$/);
 });
 
 it.each([['ticking', 'scheduled', 'Mark done'], ['unticking', 'completed', 'Mark not done']] as const)('refreshes open comparisons after %s a task, without reading the roadmap again', async (_, status, action) => {

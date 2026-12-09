@@ -84,7 +84,7 @@ def test_checkpoints_never_save_an_automatic_creation_preview():
     assert all(outline is None and week is None for _,outline,week in seen)
 
 
-def test_failed_automatic_creation_keeps_an_existing_outline_preview():
+def test_failed_automatic_creation_keeps_an_existing_outline_preview(legacy_previews):
     from test_planner_flow import generate
     model=Scripted([draft(),draft(),Problem('Synthetic unavailable provider.',503,'model_provider')])
     with client_for(model) as client:

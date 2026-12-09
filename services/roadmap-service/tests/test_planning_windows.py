@@ -9,7 +9,7 @@ from app.planning.week_agent import resume_next_window
 from app.planning.weeks import window_end, windows
 from app.schemas.roadmap import PlannerConfig
 from planner_fixtures import DAYTIME, NOW, OWNER
-from test_planner_flow import RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, long_draft, next_window, post, read, task, week_draft
+from test_planner_flow import published_week, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, long_draft, next_window, post, read, task, week_draft
 
 EVENING={'day':2,'start_time':'19:00','duration_minutes':60}
 def config(**changes):
@@ -91,14 +91,11 @@ def test_premium_plans_the_next_window_by_itself_once_on_its_reset_day():
         clock.now=RESET_DAY-timedelta(days=1)
         assert read(client)['planner']['week_candidate'] is None and len(model.sent('WeekDraft'))==1
         state=next_window(client,clock)
-        preview=state['planner']['week_candidate']
+        preview=published_week(state)
         assert state['operation']['status']=='succeeded' and (preview['week_start'],preview['start_date'],preview['end_exclusive'])==('2030-01-14','2030-01-16','2030-01-23')
-        assert len(model.sent('WeekDraft'))==2 and state['planner']['week_planning']['action']=='review'
-        state=post(client,'/weeks/'+preview['id']+'/discard',read(client))
+        assert len(model.sent('WeekDraft'))==2 and state['planner']['week_candidate'] is None
         for _ in range(3):assert read(client)['operation']['status']=='succeeded'
         assert len(model.sent('WeekDraft'))==2 and read(client)['planner']['week_candidate'] is None
-        planning=read(client)['planner']['week_planning']
-        assert (planning['action'],planning['week_start'],planning['available'])==('plan_next','2030-01-14',True)
 
 def test_an_accepted_automatic_window_leads_to_the_next_one_on_its_own_reset_day():
     clock=Clock();model,client=automatic(Sources(),clock)
@@ -108,7 +105,7 @@ def test_an_accepted_automatic_window_leads_to_the_next_one_on_its_own_reset_day
         clock.now=RESET_DAY+timedelta(days=6)
         assert read(client)['planner']['week_candidate'] is None
         state=next_window(client,clock,RESET_DAY+timedelta(days=7))
-        assert state['planner']['week_candidate']['week_start']=='2030-01-21' and len(model.sent('WeekDraft'))==3
+        assert published_week(state)['week_start']=='2030-01-21' and len(model.sent('WeekDraft'))==3
 
 def test_free_accounts_never_plan_the_next_window_by_themselves():
     clock=Clock();model,client=automatic(Sources('free'),clock)

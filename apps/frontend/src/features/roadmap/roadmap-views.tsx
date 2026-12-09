@@ -38,7 +38,7 @@ function readAddress(today: string, fallback?: { view: ViewName; date: string })
 }
 
 export function RoadmapViews({ plan, review, planner, goal, version, frozen, updates, openSettings, actions, weeklyPlanning, notices, premium = false, skillLevels, planWeek }: {
- plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: ReactNode; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
+ plan: PlannedRoadmap; review: PlanReview; planner: Planner; goal: string; version: number; frozen: boolean; updates: number; openSettings: (change?: StudyTimeChange) => void; actions: RoadmapActions; weeklyPlanning?: (viewWeek: (weekStart: string) => void) => ReactNode; notices?: ReactNode; premium?: boolean; skillLevels?: SkillLevel[] | null; planWeek?: (weekStart: string) => void;
 }) {
  const today = review.remaining.resolved.today;
  const firstWeek = planner.first_week;
@@ -85,7 +85,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
    </button>
   </header>
   {notices}
-  {weeklyPlanning}
+  {weeklyPlanning?.(weekStart => go('week', weekStart))}
   <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
   {place.view === 'week' && <>{lockedObjective && <LockedWeek weekStart={lockedObjective.week_start} objective={lockedObjective}/>}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}

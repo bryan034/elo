@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore
 from planner_fixtures import NOW, OWNER, closing_plan
 from test_briefs import step, two_steps
-from test_planner_flow import (H, PREFIX, RESET_DAY, Clock, Scripted, Sources, carry_all, client_for, configure, finish, generate, long_draft, next_window, plan_week, read,
+from test_planner_flow import (accept_outline, published_week, H, PREFIX, RESET_DAY, Clock, Scripted, Sources, carry_all, client_for, configure, finish, generate, long_draft, next_window, plan_week, read,
     request, task, week_draft)
 from app.main import create_app
 from app.planning.generator import generation_tasks
@@ -118,7 +118,7 @@ def test_the_week_agent_gets_one_brief_its_plans_steps_and_the_time_available():
         assert state['operation']['status']=='succeeded',state['operation']
         second=model.sent('WeekDraft')[-1]
         assert [s['id'] for s in second['closing_plans'][0]['steps']]==['s2'] and second['brief']['items'][0]['task_ids']==['t2','t3']
-        preview=state['planner']['week_candidate']
+        preview=published_week(state)
         assert {(t['brief_item_id'],t['step_id']) for t in preview['tasks']}=={('w1','s2')}
         assert state['planner']['first_week']['status']=='planned'
 
@@ -131,10 +131,10 @@ def test_a_week_without_a_task_for_its_brief_item_is_sent_back():
         assert state['planner']['first_week']=={**state['planner']['first_week'],'status':'planned','attempts':1}
         assert any("Brief item 'w0' has no task" in error for error in model.sent('WeekDraft')[1]['validation_errors'])
 
-def test_regenerating_keeps_the_review_and_queues_the_first_open_week_on_acceptance():
+def test_accepting_a_stored_outline_preview_queues_the_first_open_week(legacy_previews):
     model=Scripted([long_draft(),long_draft()])
     with client_for(model) as client:
-        state=generate(client,configure(client))
+        state=accept_outline(client,generate(client,configure(client)))
         state=generate(client,state)
         candidate=state['planner']['outline_candidate']
         assert candidate is not None and state['planner']['first_week']['outline_id']!=candidate['id']

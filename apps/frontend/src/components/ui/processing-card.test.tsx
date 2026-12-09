@@ -22,7 +22,8 @@ describe('ProcessingCard tasks', () => {
   expect(within(list).getByText('Read the job description').closest('li')).toHaveClass('is-done');
   expect(within(list).getByText('14 skills found')).toBeInTheDocument();
   expect(within(list).getByText('Research the role').closest('li')).toHaveAttribute('aria-current', 'step');
-  expect(within(list).getByText('1 of 3')).toBeInTheDocument();
+  expect(within(list).queryByText('Company culture')).not.toBeInTheDocument();
+  fireEvent.click(within(list).getByRole('button', { name: /1 of 3/ }));
   expect(within(list).getByText('Company culture').closest('li')).toHaveClass('is-pending');
   expect(screen.getByRole('status')).toHaveTextContent('Step 3 of 4: Research the role');
   expect(screen.getByRole('region', { name: 'Skills needed' })).toHaveAttribute('aria-busy', 'true');
@@ -42,15 +43,17 @@ describe('ProcessingCard tasks', () => {
   expect(currentTask(tasks.map(task => ({ ...task, status: 'done' as const })))).toBeNull();
  });
 
- it('opens running sections, folds finished ones and lets the user toggle either', () => {
+ it('folds every section by default and lets the user toggle each', () => {
   const finished: ProgressTask = { ...research, status: 'done', subtasks: research.subtasks!.map(s => ({ ...s, status: 'done' as const })) };
   render(<ProcessingCard title="Skills needed" tasks={[finished, { ...research, id: 'live' }]} footer={null} />);
   const toggles = screen.getAllByRole('button', { name: /of 3/ });
   expect(toggles[0]).toHaveAttribute('aria-expanded', 'false');
+  expect(toggles[1]).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('Company culture')).not.toBeInTheDocument();
+  fireEvent.click(toggles[1]);
   expect(toggles[1]).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getAllByText('Company culture')).toHaveLength(1);
   fireEvent.click(toggles[0]);
-  expect(toggles[0]).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getAllByText('Company culture')).toHaveLength(2);
   fireEvent.click(toggles[1]);
   expect(toggles[1]).toHaveAttribute('aria-expanded', 'false');
