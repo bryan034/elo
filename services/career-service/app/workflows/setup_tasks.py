@@ -1,3 +1,5 @@
+from datetime import timezone
+from elo_shared.task_times import stamp_task_times
 from app.schemas.workspace import ProgressTask
 from app.workflows.goal_summary import CATEGORY_LABELS
 
@@ -79,4 +81,24 @@ def workspace_tasks(goal, workspace, job, phase):
         interview.status = research.status = 'running'
         if workspace.get('refining_response'):
             research.detail = REFINING
+    return tasks
+
+
+def iso(value):
+    return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
+
+
+def timed_workspace_tasks(store, owner, workspace, goal, job, phase):
+    """Workspace tasks with `started_at`/`finished_at`. Spans are saved on the workspace per research run;
+    the research task takes its own span from the research job, which records when it began and last changed."""
+    tasks = [task.model_dump() for task in workspace_tasks(goal, workspace, job, phase)]
+    key = f"{workspace.get('session_id')}:{workspace.get('run_id')}"
+    saved = workspace.get('task_times', {}) if workspace.get('task_times_key') == key else {}
+    times = stamp_task_times(tasks, saved)
+    if workspace and times != saved:
+        store.rows.update_one({'_id': owner}, {'$set': {'workspace.task_times': times, 'workspace.task_times_key': key}})
+    research = next((task for task in tasks if task['id'] == 'research'), None)
+    if research and job and job.get('created_at') and research['status'] != 'pending':
+        research['started_at'] = iso(job['created_at'])
+        research['finished_at'] = iso(job['updated_at']) if research['status'] in ('done', 'failed') and job.get('finished') else None
     return tasks

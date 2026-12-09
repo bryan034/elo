@@ -29,6 +29,8 @@ class ProgressTask(Contract):
     label: str
     status: TaskStatus
     detail: str | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
     subtasks: list['ProgressTask'] = Field(default_factory=list)
 
 

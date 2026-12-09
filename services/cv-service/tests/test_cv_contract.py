@@ -137,6 +137,9 @@ def test_tasks_are_visible_during_extraction(harness):
     completed = client.get('/api/v1/cv/' + cv['id']).json()
     assert completed['status'] == 'ready', completed
     assert [task['status'] for task in completed['tasks']] == ['done'] * 4
+    assert all(task['started_at'] and task['finished_at'] for task in completed['tasks'])
+    assert observed[0][0]['started_at'] == completed['tasks'][0]['started_at'] and observed[0][0]['finished_at'] is None
+    assert observed[1][0]['finished_at'] == completed['tasks'][0]['finished_at']
 
 
 def test_saved_cv_response_maps_each_skill_to_a_display_group_without_changing_the_skill():

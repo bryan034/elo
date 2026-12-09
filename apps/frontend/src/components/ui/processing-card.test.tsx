@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { currentTask, failedTaskCount, formatElapsed, nextSpans, ProcessingCard, type ProgressTask } from './processing-card';
+import { currentTask, serverSpans, failedTaskCount, formatElapsed, nextSpans, ProcessingCard, type ProgressTask } from './processing-card';
 
 const research: ProgressTask = { id: 'research', label: 'Research the role', status: 'running', subtasks: [
  { id: 'a', label: 'Interview expectations', status: 'done' },
@@ -89,6 +89,27 @@ describe('ProcessingCard timers', () => {
   act(() => { vi.advanceTimersByTime(30_000); });
   expect(screen.getByRole('heading', { name: /Timers/ })).toHaveTextContent('1m 15s');
   expect(screen.queryByText(/This may take up to/)).toBeNull();
+ });
+
+ it('shows the backend times from the first paint, including time spent away from the screen', () => {
+  const tasks: ProgressTask[] = [
+   { id: 'one', label: 'First step', status: 'done', started_at: '2026-12-08T03:57:00Z', finished_at: '2026-12-08T03:58:30Z' },
+   { id: 'two', label: 'Second step', status: 'running', started_at: '2026-12-08T03:58:30Z' }];
+  render(<ProcessingCard title="Timers" tasks={tasks} />);
+  expect(within(screen.getByText('First step').closest('li')!).getByText('1m 30s')).toBeInTheDocument();
+  expect(within(screen.getByText('Second step').closest('li')!).getByText('1m 30s')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /Timers/ })).toHaveTextContent('3m 0s');
+  act(() => { vi.advanceTimersByTime(5_000); });
+  expect(screen.getByRole('heading', { name: /Timers/ })).toHaveTextContent('3m 5s');
+ });
+
+ it('reads backend spans and ignores tasks without them', () => {
+  expect(serverSpans([
+   { id: 'a', label: 'A', status: 'done', started_at: '2026-12-08T04:00:00Z', finished_at: '2026-12-08T04:01:00Z' },
+   { id: 'b', label: 'B', status: 'running', started_at: '2026-12-08T04:01:00Z' },
+   { id: 'c', label: 'C', status: 'pending' }])).toEqual({
+   a: { start: Date.parse('2026-12-08T04:00:00Z'), end: Date.parse('2026-12-08T04:01:00Z') },
+   b: { start: Date.parse('2026-12-08T04:01:00Z') }});
  });
 
  it('keeps start times across a reload and restarts a task that runs again', () => {

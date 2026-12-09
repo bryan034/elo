@@ -25,3 +25,4 @@ paths = ["app"]
 exclude = ["app/schemas/"]
 ignore_decorators = ["@app.get", "@app.post", "@app.patch"]
 min_confidence = 60
+ignore_names = ["stamp_tasks"]
