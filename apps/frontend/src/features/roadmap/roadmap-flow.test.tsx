@@ -448,7 +448,7 @@ it('edits recurring blocks and saves settings before generating', async () => {
  await waitFor(() => expect(screen.getByRole('button', { name: 'Create roadmap' })).toBeEnabled());
  fireEvent.click(screen.getByRole('button', { name: 'Create roadmap' }));
  await waitFor(() => expect(order).toEqual(['config', 'generate']));
- expect(calls('/planner/config')[0][2].config.blocks.at(-1)).toEqual({ day: 1, start_time: '19:00', duration_minutes: 60 });
+ expect(calls('/planner/config')[0][2].config.blocks.at(-1)).toEqual({ day: 1, start_time: '21:00', duration_minutes: 60 });
  expect(calls('/planner/outlines/generate')[0][2].expected_version).toBe(1);
 });
 
@@ -623,11 +623,11 @@ it('adds blocked times to the week as their own blocks and sends them for the ru
  serve(workspace({ planner: planner({ config: config({ blackouts: [] }) }) })); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Add blocked-out time' }));
  const rule = screen.getByRole('group', { name: 'Blackout 1' });
- expect(within(rule).getByText('Every week on Mon, 18:00–20:00, from Wed, 9 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
+ expect(within(rule).getByText('Every week on Mon, 21:00–23:00, from Wed, 9 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
  const week = document.querySelector('.block-week') as HTMLElement;
  const monday = within(week).getByRole('button', { name: /Edit blocked time on Monday/ });
  expect(monday).toHaveClass('blocked');
- expect(within(monday).getByText('18:00–20:00')).toBeVisible();
+ expect(within(monday).getByText('21:00–23:00')).toBeVisible();
  expect(within(monday).getByText('Blocked')).toBeVisible();
  fireEvent.click(within(rule).getByRole('button', { name: 'Blackout 1 on Monday' }));
  fireEvent.click(within(rule).getByRole('button', { name: 'Blackout 1 on Wednesday' }));
@@ -636,8 +636,84 @@ it('adds blocked times to the week as their own blocks and sends them for the ru
  fireEvent.change(within(rule).getByRole('spinbutton', { name: 'Blackout 1 interval' }), { target: { value: '2' } });
  fireEvent.change(within(rule).getByLabelText('Blackout 1 start time'), { target: { value: '12:00' } });
  fireEvent.change(within(rule).getByLabelText('Blackout 1 end date'), { target: { value: '2030-01-28' } });
- expect(within(rule).getByText('Every 2 weeks on Wed, Fri, 12:00–20:00, from Wed, 9 Jan 2030 until Mon, 28 Jan 2030')).toBeVisible();
- await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.blackouts).toEqual([{ frequency: 'weekly', start_date: '2030-01-09', end_date: '2030-01-28', interval: 2, weekdays: [2, 4], start_time: '12:00', end_time: '20:00' }]));
+ expect(within(rule).getByText('Every 2 weeks on Wed, Fri, 12:00–23:00, from Wed, 9 Jan 2030 until Mon, 28 Jan 2030')).toBeVisible();
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.blackouts).toEqual([{ frequency: 'weekly', start_date: '2030-01-09', end_date: '2030-01-28', interval: 2, weekdays: [2, 4], start_time: '12:00', end_time: '23:00' }]));
+});
+
+const dayCell = (name: string) => screen.getByRole('button', { name: `Select ${name}` }).parentElement?.querySelector('.block-cell') as HTMLElement;
+const sentBlocks = () => calls('/planner/runway').at(-1)?.[2].config.blocks;
+
+it('starts a new study block where the day’s last slot ends, using the session length, or at 09:00 on an empty day', async () => {
+ serve(workspace({ planner: planner({ config: config({ preferred_session_minutes: 30 }) }) })); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Add study block on Monday' }));
+ expect(screen.getByLabelText('Block 4 start time')).toHaveValue('21:00');
+ expect(screen.getByLabelText('Block 4 end time')).toHaveValue('21:30');
+ fireEvent.click(screen.getByRole('button', { name: 'Add study block on Tuesday' }));
+ expect(screen.getByLabelText('Block 5 start time')).toHaveValue('09:00');
+ await waitFor(() => expect(sentBlocks()?.slice(3)).toEqual([{ day: 0, start_time: '21:00', duration_minutes: 30 }, { day: 1, start_time: '09:00', duration_minutes: 30 }]));
+});
+
+it('adds study and two-hour blocked times to the selected day and marks only a chosen day', async () => {
+ serve(workspace({ planner: planner({ config: config({ blackouts: [], preferred_session_minutes: 30 }) }) })); render(<RoadmapPlanner />);
+ const friday = await screen.findByRole('button', { name: 'Select Friday' });
+ fireEvent.click(friday);
+ expect(friday).toHaveAttribute('aria-pressed', 'true');
+ expect(friday.parentElement).toHaveClass('selected');
+ fireEvent.click(screen.getByRole('button', { name: 'Add study block' }));
+ expect(within(screen.getByRole('group', { name: 'Block 4 day' })).getByRole('button', { name: 'Friday' })).toHaveAttribute('aria-pressed', 'true');
+ expect(screen.getByRole('button', { name: 'Select Friday' })).toHaveAttribute('aria-pressed', 'false');
+ fireEvent.click(screen.getByRole('button', { name: 'Add blocked-out time' }));
+ expect(screen.getByText('Every week on Fri, 09:30–11:30, from Wed, 9 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
+ fireEvent.click(screen.getByRole('button', { name: /Edit Wednesday block/ }));
+ expect(screen.getByRole('button', { name: 'Select Wednesday' })).toHaveAttribute('aria-pressed', 'false');
+ expect(screen.getByRole('button', { name: 'Select Wednesday' }).parentElement).not.toHaveClass('selected');
+ fireEvent.click(screen.getByRole('button', { name: 'Add study block' }));
+ await waitFor(() => expect(sentBlocks()?.at(-1)).toEqual({ day: 2, start_time: '20:30', duration_minutes: 30 }));
+});
+
+it.each([['metaKey'], ['ctrlKey']])('copies a selected slot and pastes it into the selected day with %s', async modifier => {
+ serve(workspace({ planner: planner({ config: config({ blackouts: [] }) }) })); render(<RoadmapPlanner />);
+ const monday = await screen.findByRole('button', { name: /Edit Monday block/ });
+ fireEvent.click(monday);
+ fireEvent.keyDown(monday, { key: 'c', [modifier]: true });
+ const thursday = screen.getByRole('button', { name: 'Select Thursday' });
+ fireEvent.click(thursday);
+ fireEvent.keyDown(thursday, { key: 'v', [modifier]: true });
+ expect(screen.getByRole('button', { name: 'Edit Thursday block: 09:00–11:00, 120 minutes' })).toBeVisible();
+ fireEvent.keyDown(screen.getByRole('button', { name: /Edit Thursday block/ }), { key: 'v', [modifier]: true });
+ expect(screen.getByRole('button', { name: 'Edit Thursday block: 11:00–13:00, 120 minutes' })).toBeVisible();
+ await waitFor(() => expect(sentBlocks()?.slice(3)).toEqual([{ day: 3, start_time: '09:00', duration_minutes: 120, kind: 'preferred' }, { day: 3, start_time: '11:00', duration_minutes: 120, kind: 'preferred' }]));
+});
+
+it('copies a blocked time into another day keeping its length', async () => {
+ serve(workspace({ planner: planner({ config: config({ blackouts: [{ frequency: 'weekly', start_date: '2030-01-09', end_date: null, interval: 1, weekdays: [1], start_time: '12:00', end_time: '13:30' }] }) }) })); render(<RoadmapPlanner />);
+ const tuesday = await screen.findByRole('button', { name: /Edit blocked time on Tuesday/ });
+ fireEvent.click(tuesday);
+ fireEvent.keyDown(tuesday, { key: 'c', metaKey: true });
+ fireEvent.click(screen.getByRole('button', { name: 'Select Saturday' }));
+ fireEvent.keyDown(screen.getByRole('button', { name: 'Select Saturday' }), { key: 'v', metaKey: true });
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.blackouts.at(-1)).toMatchObject({ frequency: 'weekly', weekdays: [5], start_time: '09:00', end_time: '10:30' }));
+});
+
+it('ignores copy and paste while typing in a field', async () => {
+ serve(workspace()); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: /Edit Monday block/ }));
+ fireEvent.keyDown(screen.getByRole('button', { name: /Edit Monday block/ }), { key: 'c', metaKey: true });
+ fireEvent.keyDown(screen.getByLabelText('Block 1 start time'), { key: 'v', metaKey: true });
+ expect(screen.getAllByRole('button', { name: /Edit Monday block/ })).toHaveLength(1);
+});
+
+it('drags study and weekly blocked slots to another day', async () => {
+ serve(workspace({ planner: planner({ config: config({ blackouts: [{ frequency: 'weekly', start_date: '2030-01-09', end_date: null, interval: 1, weekdays: [0, 3], start_time: '12:00', end_time: '14:00' }] }) }) })); render(<RoadmapPlanner />);
+ fireEvent.dragStart(await screen.findByRole('button', { name: /Edit Monday block/ }));
+ fireEvent.dragOver(dayCell('Tuesday'));
+ fireEvent.drop(dayCell('Tuesday'));
+ expect(screen.getByRole('button', { name: 'Edit Tuesday block: 19:00–21:00, 120 minutes' })).toBeVisible();
+ expect(screen.queryByRole('button', { name: /Edit Monday block/ })).not.toBeInTheDocument();
+ fireEvent.dragStart(screen.getByRole('button', { name: /Edit blocked time on Monday/ }));
+ fireEvent.drop(dayCell('Friday'));
+ await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.blackouts[0].weekdays).toEqual([3, 4]));
+ expect(sentBlocks()?.[0]).toMatchObject({ day: 1, start_time: '19:00' });
 });
 
 it('defaults to the resolved duration end and replaces the time fields in All day mode', async () => {
@@ -656,7 +732,7 @@ it('defaults to the resolved duration end and replaces the time fields in All da
  await waitFor(() => expect(calls('/planner/runway').at(-1)?.[2].config.blackouts[0]).toMatchObject({ start_time: null, end_time: null, end_date: '2030-01-30' }));
  fireEvent.click(within(rule).getByRole('radio', { name: 'Set hours' }));
  expect(within(rule).getByLabelText('Blackout 1 start time')).toHaveValue('15:00');
- expect(within(rule).getByLabelText('Blackout 1 end time')).toHaveValue('20:00');
+ expect(within(rule).getByLabelText('Blackout 1 end time')).toHaveValue('23:00');
 });
 
 it('leaves the end of a new blackout open when there is no roadmap target', async () => {
@@ -1187,11 +1263,11 @@ it('sends the user to the missing steps instead of generating when the latest in
  expect(calls('/planner/outlines/generate')).toHaveLength(0);
 });
 
-it.each([[3, '3 skills are still unrated.'], [1, '1 skill is still unrated.']])('warns on the planner page that %s skills are unrated and links to the skills list', async (count, lead) => {
+it.each([[3, '3 skills are still unrated!'], [1, '1 skill is still unrated!']])('warns on the planner page that %s skills are unrated and links to the skills list', async (count, lead) => {
  const state = workspace(); state.context = { ...state.context, unrated_skills: count };
  serve(state); render(<RoadmapPlanner />);
  const warning = await screen.findByRole('region', { name: 'Unrated skills' });
- expect(warning).toHaveTextContent(`${lead} The roadmap planner treats unrated skills as 0 understanding and plans accordingly. We strongly recommend reviewing your skills first.`);
+ expect(warning).toHaveTextContent(`${lead} Unrated skills are assumed to have level 0 understanding. For Pip to plan a more accurate roadmap, review your skills first!`);
  expect(within(warning).getByRole('link', { name: 'Review skills' })).toHaveAttribute('href', '/career-goal#priorities');
  expect(screen.getByRole('region', { name: 'Roadmap inputs' }).compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

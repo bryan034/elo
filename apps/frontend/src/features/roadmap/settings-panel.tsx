@@ -1,7 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import type { Comparison } from '@/features/assessment/comparison';
 import { openPremium } from '@/lib/api/premium';
@@ -182,9 +182,28 @@ type RemovedBlock =
  | { type: 'study'; index: number; item: StudyBlock }
  | { type: 'blocked'; index: number; item: BlackoutRule };
 
-function StudyWeek({ blocks, blackouts, startDate, targetDate, datesPending, frozen, setBlocks, setBlackouts }: { blocks: StudyBlock[]; blackouts: BlackoutRule[]; startDate: string; targetDate: string | null; datesPending: boolean; frozen: boolean; setBlocks: (blocks: StudyBlock[]) => void; setBlackouts: (rules: BlackoutRule[]) => void }) {
+type CopiedBlock = { type: 'study'; item: StudyBlock } | { type: 'blocked'; item: BlackoutRule };
+const FIRST_START = '09:00';
+const isTyping = (target: EventTarget) => target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+const nextStart = (day: number, blocks: StudyBlock[], blackouts: BlackoutRule[]) => {
+ const ends = [
+  ...blocks.filter(item => item.day === day).map(item => clockMinutes(item.start_time) + item.duration_minutes),
+  ...blackouts.filter(item => blockedOn(item, day) && item.start_time && item.end_time).map(item => {
+   const start = clockMinutes(item.start_time as string), end = clockMinutes(item.end_time as string);
+   return end > start ? end : end + 1440;
+  }),
+ ];
+ return ends.length ? clockOf(Math.max(...ends)) : FIRST_START;
+};
+
+function StudyWeek({ blocks, blackouts, startDate, targetDate, datesPending, frozen, sessionMinutes, setBlocks, setBlackouts }: { blocks: StudyBlock[]; blackouts: BlackoutRule[]; startDate: string; targetDate: string | null; datesPending: boolean; frozen: boolean; sessionMinutes: number; setBlocks: (blocks: StudyBlock[]) => void; setBlackouts: (rules: BlackoutRule[]) => void }) {
  const [editing, setEditing] = useState<BlockSelection | null>(null);
  const [removed, setRemoved] = useState<RemovedBlock | null>(null);
+ const [activeDay, setActiveDay] = useState<{ day: number; marked: boolean } | null>(null);
+ const [dropDay, setDropDay] = useState<number | null>(null);
+ const copied = useRef<CopiedBlock | null>(null);
+ const dragged = useRef<{ type: BlockSelection['type']; index: number; from: number } | null>(null);
  const scheduleActions = useRef<HTMLDivElement>(null);
  const selectedChip = useRef<HTMLButtonElement | null>(null);
  const undoButton = useRef<HTMLButtonElement>(null);
@@ -198,25 +217,42 @@ function StudyWeek({ blocks, blackouts, startDate, targetDate, datesPending, fro
   return () => clearTimeout(timer);
  }, [removed]);
 
+ const studyFull = blocks.length >= STUDY_LIMIT;
+ const blockedFull = datesPending || blackouts.length >= BLACKOUT_LIMIT;
+ const currentDay = activeDay?.day ?? 0;
  const isOpen = (type: BlockSelection['type'], index: number) => editing?.type === type && editing.index === index;
- const select = (chip: HTMLButtonElement, type: BlockSelection['type'], index: number) => {
+ const select = (chip: HTMLButtonElement, type: BlockSelection['type'], index: number, day: number | null) => {
   chip.focus();
   selectedChip.current = chip;
+  if (day !== null) setActiveDay({ day, marked: false });
   setEditing(isOpen(type, index) ? null : { type, index });
+ };
+ const chooseDay = (day: number) => {
+  setActiveDay({ day, marked: true });
+  setEditing(null);
+  selectedChip.current = null;
  };
  const close = () => {
   setEditing(null);
   if (selectedChip.current?.isConnected) selectedChip.current.focus();
   else scheduleActions.current?.focus();
  };
- const add = (day: number) => {
+ const addStudy = (day: number, from?: StudyBlock) => {
+  if (frozen || studyFull) return;
   selectedChip.current = null;
-  setBlocks([...blocks, { day, start_time: '19:00', duration_minutes: 60 }]);
+  setActiveDay({ day, marked: false });
+  setBlocks([...blocks, { ...(from ?? { duration_minutes: sessionMinutes }), day, start_time: nextStart(day, blocks, blackouts) }]);
   setEditing({ type: 'study', index: blocks.length });
  };
- const addBlocked = () => {
+ const addBlocked = (day: number, from?: BlackoutRule) => {
+  if (frozen || blockedFull) return;
   selectedChip.current = null;
-  setBlackouts([...blackouts, newBlockedTime(startDate, targetDate)]);
+  setActiveDay({ day, marked: false });
+  const fresh = newBlockedTime(startDate, targetDate, day, nextStart(day, blocks, blackouts));
+  const rule = !from ? fresh
+   : from.frequency === 'once' || from.frequency === 'monthly' ? { ...from }
+   : { ...from, frequency: 'weekly' as const, weekdays: [day], ...(from.start_time && from.end_time ? { start_time: fresh.start_time, end_time: clockOf(clockMinutes(fresh.start_time as string) + (clockMinutes(from.end_time) - clockMinutes(from.start_time) + 1440) % 1440) } : {}) };
+  setBlackouts([...blackouts, rule]);
   setEditing({ type: 'blocked', index: blackouts.length });
  };
  const remove = (type: BlockSelection['type'], index: number) => {
@@ -239,7 +275,36 @@ function StudyWeek({ blocks, blackouts, startDate, targetDate, datesPending, fro
   event.preventDefault();
   remove(type, index);
  };
- const undoUnavailable = frozen || (removed?.type === 'study' ? blocks.length >= STUDY_LIMIT : blackouts.length >= BLACKOUT_LIMIT);
+ const copyPaste = (event: KeyboardEvent<HTMLDivElement>) => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || isTyping(event.target)) return;
+  const key = event.key.toLowerCase();
+  if (key === 'c' && editing) {
+   const item = editing.type === 'study' ? blocks[editing.index] : blackouts[editing.index];
+   if (!item) return;
+   event.preventDefault();
+   copied.current = editing.type === 'study' ? { type: 'study', item: item as StudyBlock } : { type: 'blocked', item: item as BlackoutRule };
+  } else if (key === 'v' && copied.current) {
+   event.preventDefault();
+   if (copied.current.type === 'study') addStudy(currentDay, copied.current.item);
+   else addBlocked(currentDay, copied.current.item);
+  }
+ };
+ const startDrag = (event: DragEvent<HTMLButtonElement>, type: BlockSelection['type'], index: number, from: number) => {
+  dragged.current = { type, index, from };
+  event.dataTransfer?.setData('text/plain', `${type}:${index}`);
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+ };
+ const dropOn = (event: DragEvent<HTMLDivElement>, day: number) => {
+  event.preventDefault();
+  setDropDay(null);
+  const drag = dragged.current;
+  dragged.current = null;
+  if (!drag || frozen || drag.from === day) return;
+  if (drag.type === 'study') setBlocks(blocks.map((item, i) => i === drag.index ? { ...item, day } : item));
+  else setBlackouts(blackouts.map((item, i) => i === drag.index ? { ...item, weekdays: [...new Set(item.weekdays.map(weekday => weekday === drag.from ? day : weekday))].sort() } : item));
+  setActiveDay({ day, marked: false });
+ };
+ const undoUnavailable = frozen || (removed?.type === 'study' ? studyFull : blackouts.length >= BLACKOUT_LIMIT);
  const undo = () => {
   if (!removed || undoUnavailable) return;
   const { index } = removed;
@@ -257,27 +322,28 @@ function StudyWeek({ blocks, blackouts, startDate, targetDate, datesPending, fro
  const rule = editing?.type === 'blocked' ? blackouts[editing.index] : undefined;
  const others = blackouts.map((item, index) => ({ item, index })).filter(({ item }) => item.frequency === 'once' || item.frequency === 'monthly');
  return <>
-  <div className="block-week">{days.map((name, day) => {
+  <div className="block-week" onKeyDown={copyPaste}>{days.map((name, day) => {
    const studies = blocks.map((item, index) => ({ item, index, at: item.start_time })).filter(({ item }) => item.day === day);
    const blocked = blackouts.map((item, index) => ({ item, index, at: item.start_time || '' })).filter(({ item }) => blockedOn(item, day));
    const chips = [
-    ...studies.map(({ item, index, at }) => ({ at, key: `study${index}`, chip: <button type="button" key={`study${index}`} className="block-chip preferred" aria-expanded={isOpen('study', index)} aria-label={`Edit ${name} block: ${blockHours(item)}, ${item.duration_minutes} minutes`} onClick={e => select(e.currentTarget, 'study', index)} onKeyDown={e => deleteSelected(e, 'study', index)}><Hours text={blockHours(item)} /><span>{item.duration_minutes} min</span><span className="block-kind">Study</span></button> })),
-    ...blocked.map(({ item, index, at }) => ({ at, key: `blocked${index}`, chip: <button type="button" key={`blocked${index}`} className="block-chip blocked" aria-expanded={isOpen('blocked', index)} aria-label={`Edit blocked time on ${name}: ${describeBlackout(item)}`} onClick={e => select(e.currentTarget, 'blocked', index)} onKeyDown={e => deleteSelected(e, 'blocked', index)}><Hours text={blockedHours(item)} /><span>{blockedRepeat(item)}</span><span className="block-kind">Blocked</span></button> })),
+    ...studies.map(({ item, index, at }) => ({ at, key: `study${index}`, chip: <button type="button" key={`study${index}`} className="block-chip preferred" draggable={!frozen} onDragStart={e => startDrag(e, 'study', index, day)} aria-expanded={isOpen('study', index)} aria-label={`Edit ${name} block: ${blockHours(item)}, ${item.duration_minutes} minutes`} onClick={e => select(e.currentTarget, 'study', index, day)} onKeyDown={e => deleteSelected(e, 'study', index)}><Hours text={blockHours(item)} /><span>{item.duration_minutes} min</span><span className="block-kind">Study</span></button> })),
+    ...blocked.map(({ item, index, at }) => ({ at, key: `blocked${index}`, chip: <button type="button" key={`blocked${index}`} className="block-chip blocked" draggable={!frozen && item.frequency === 'weekly'} onDragStart={e => startDrag(e, 'blocked', index, day)} aria-expanded={isOpen('blocked', index)} aria-label={`Edit blocked time on ${name}: ${describeBlackout(item)}`} onClick={e => select(e.currentTarget, 'blocked', index, day)} onKeyDown={e => deleteSelected(e, 'blocked', index)}><Hours text={blockedHours(item)} /><span>{blockedRepeat(item)}</span><span className="block-kind">Blocked</span></button> })),
    ].sort((a, b) => a.at.localeCompare(b.at));
-   return <div className="block-day" key={name}>
-    <span className="block-day-name">{name.slice(0, 3)}</span>
-    <div className="block-cell">
+   const marked = activeDay?.marked && activeDay.day === day && !editing;
+   return <div className={`block-day${marked ? ' selected' : ''}${dropDay === day ? ' drop' : ''}`} key={name}>
+    <button type="button" className="block-day-name" aria-label={`Select ${name}`} aria-pressed={!!marked} onClick={() => chooseDay(day)}>{name.slice(0, 3)}</button>
+    <div className="block-cell" onClick={e => { if (e.target === e.currentTarget) chooseDay(day); }} onDragOver={e => { if (!dragged.current) return; e.preventDefault(); if (dropDay !== day) setDropDay(day); }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropDay(null); }} onDrop={e => dropOn(e, day)}>
      {chips.map(({ chip }) => chip)}
-     <button type="button" className="block-add" aria-label={`Add study block on ${name}`} disabled={blocks.length >= STUDY_LIMIT} onClick={() => add(day)}><span aria-hidden="true">+</span></button>
+     <button type="button" className="block-add" aria-label={`Add study block on ${name}`} disabled={studyFull} onClick={() => addStudy(day)}><span aria-hidden="true">+</span></button>
     </div>
    </div>;
   })}</div>
-  {others.length > 0 && <div className="block-others">{others.map(({ item, index }) => <button type="button" key={index} className="block-chip blocked" aria-expanded={isOpen('blocked', index)} aria-label={`Edit blocked time: ${describeBlackout(item)}`} onClick={e => select(e.currentTarget, 'blocked', index)} onKeyDown={e => deleteSelected(e, 'blocked', index)}><Hours text={blockedHours(item)} /><span>{describeBlackout(item).split(', ').filter(part => !/^(all day|\d{1,2}:\d{2}|from |until )/.test(part)).join(', ')}</span><span className="block-kind">Blocked</span></button>)}</div>}
+  {others.length > 0 && <div className="block-others">{others.map(({ item, index }) => <button type="button" key={index} className="block-chip blocked" aria-expanded={isOpen('blocked', index)} aria-label={`Edit blocked time: ${describeBlackout(item)}`} onClick={e => select(e.currentTarget, 'blocked', index, null)} onKeyDown={e => deleteSelected(e, 'blocked', index)}><Hours text={blockedHours(item)} /><span>{describeBlackout(item).split(', ').filter(part => !/^(all day|\d{1,2}:\d{2}|from |until )/.test(part)).join(', ')}</span><span className="block-kind">Blocked</span></button>)}</div>}
   {block && editing && <BlockRow key={editing.index} block={block} index={editing.index} change={patch => setBlocks(blocks.map((b, i) => i === editing.index ? { ...b, ...patch } : b))} remove={() => remove('study', editing.index)} close={close} />}
   {rule && editing && <BlockedTimeEditor key={editing.index} rule={rule} number={editing.index + 1} change={next => setBlackouts(blackouts.map((r, i) => i === editing.index ? next : r))} remove={() => remove('blocked', editing.index)} close={close} />}
   <div className="road-adds" tabIndex={-1} ref={scheduleActions}>
-   <button type="button" className="btn ghost road-add" disabled={blocks.length >= STUDY_LIMIT} onClick={() => add(0)}><span aria-hidden="true">+ </span>Add study block</button>
-   <button type="button" className="btn ghost road-add" disabled={datesPending || blackouts.length >= BLACKOUT_LIMIT} onClick={addBlocked}><span aria-hidden="true">+ </span>Add blocked-out time</button>
+   <button type="button" className="btn ghost road-add" disabled={studyFull} onClick={() => addStudy(currentDay)}><span aria-hidden="true">+ </span>Add study block</button>
+   <button type="button" className="btn ghost road-add" disabled={blockedFull} onClick={() => addBlocked(currentDay)}><span aria-hidden="true">+ </span>Add blocked-out time</button>
   </div>
   {removed && createPortal(<div className="schedule-undo">
    <span role="status">{removed.type === 'study' ? 'Study block removed' : 'Blocked-out time removed'}</span>
@@ -399,7 +465,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
   { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? (config.blackouts.length ? 'Add study times or unblock some time so the extra hours fit.' : 'Add study times so the extra hours fit.') : undefined, content: <>
    <p className="road-clause">at these times each week:</p>
    <p className="small road-hint">Pip plans only in these times, up to {studyLimit(config.weekly_minutes)} a day, and doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
-   <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} targetDate={target} datesPending={settings.datesPending} frozen={frozen} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
+   <StudyWeek blocks={config.blocks} blackouts={config.blackouts} startDate={start} targetDate={target} datesPending={settings.datesPending} frozen={frozen} sessionMinutes={config.preferred_session_minutes} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}
   </> },
@@ -445,8 +511,8 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
   </section>
 
   {!processing && unrated > 0 && <section className="roadmap-warning" aria-label="Unrated skills">
-   <p>{unrated} {unrated === 1 ? 'skill is' : 'skills are'} still unrated. The roadmap planner treats unrated skills as 0 understanding and plans accordingly. We strongly recommend reviewing your skills first.</p>
-   <Link className="btn" href="/career-goal#priorities">Review skills</Link>
+   <p><strong><span className="roadmap-warning-count">{unrated}</span> {unrated === 1 ? 'skill is' : 'skills are'} still unrated!</strong> Unrated skills are assumed to have level 0 understanding. For Pip to plan a more accurate roadmap, review your skills first!</p>
+   <Link className="btn pri" href="/career-goal#priorities">Review skills</Link>
   </section>}
 
   {!processing && <>
