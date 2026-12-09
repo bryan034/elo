@@ -77,7 +77,7 @@ async def progress(request:Request,account=Depends(owner)):
     return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':workspace_tasks(goal,w,job,phase),'unretrieved':unretrieved_sections(goal,job),
         'revision':goal.version if goal else 0,'goal_id':goal.id if goal else None,'selection_version':current['selection_version'],
         'activities':(job or {}).get('activities',[])[-12:],
-        'categories':(job or {}).get('categories',{}),'research_id':w.get('research_id'),'result_version':(job or {}).get('updated_at'),
+        'categories':{key:{'status':value.get('status'),'error_code':value.get('error_code')} for key,value in (job or {}).get('categories',{}).items()},'research_id':w.get('research_id'),'result_version':(job or {}).get('updated_at'),
         'error':SEARCH_ALLOWANCE_WAIT if cooling and job.get('limit_scope')=='user' else w.get('error'),
         'error_code':job['error_code'] if cooling else w.get('error_code'),'edit_question':(w.get('edit_draft') or {}).get('question'),
         'retry_after':max(1,int((job['next_attempt_at']-now()).total_seconds())) if cooling else w.get('retry_after'),

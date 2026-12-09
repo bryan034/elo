@@ -9,6 +9,7 @@ from app.schemas.opportunity import CATEGORIES, CategoryResult, MAX_CATEGORY_SOU
 from .domain import public_opportunity,rating_skills
 
 CATEGORY_PROGRESS={f'categories.{key}.{field}':1 for key in CATEGORIES for field in ('status','error_code')}
+CATEGORY_OUTCOMES={f'categories.{key}.{field}':1 for key in CATEGORIES for field in ('outcome','missing_fields')}
 
 
 def same_target(target_revision):
@@ -124,4 +125,4 @@ class OpportunityStore:
 
     def run_job(self,owner,goal_id,run,*,full=False):
         return self.rows.find_one({'kind':'opportunity_job','owner':owner,'goal_id':goal_id,'run':run},
-            None if full else {**CATEGORY_PROGRESS,'updated_at':1,'research_id':1,'activities':1,'finished':1,'error_code':1,'next_attempt_at':1,'provider':1,'limit_scope':1},sort=[('created_at',-1)])
+            None if full else {**CATEGORY_PROGRESS,**CATEGORY_OUTCOMES,'updated_at':1,'research_id':1,'activities':1,'finished':1,'error_code':1,'next_attempt_at':1,'provider':1,'limit_scope':1},sort=[('created_at',-1)])

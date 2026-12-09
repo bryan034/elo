@@ -2,6 +2,7 @@ from app.schemas.workspace import ProgressTask
 from app.workflows.goal_summary import CATEGORY_LABELS
 
 REFINING = 'Refining the response…'
+NOT_FOUND_OUTCOMES = ('validation_failed','information_not_found','no_relevant_sources')
 
 
 def setup_tasks(*, exploration=False):
@@ -57,7 +58,7 @@ def workspace_tasks(goal, workspace, job, phase):
             task.status = statuses.get(category.get('status'),'pending')
             if category.get('status') == 'not_applicable':
                 task.detail = 'Does not apply'
-            elif category.get('status') == 'completed' and not category.get('findings'):
+            elif category.get('status') == 'completed' and category.get('outcome') in NOT_FOUND_OUTCOMES:
                 task.detail = 'Not found'
         if all(task.status == 'done' for task in research.subtasks):
             research.status = 'done'

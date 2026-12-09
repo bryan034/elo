@@ -111,13 +111,13 @@ skills and keeps the saved tiers and expectations.
 |---|---|---|
 | Facts for the category | `completed` | `findings_found` |
 | An answer without any lines | `completed` | `no_relevant_sources` |
-| Text without an accepted fact | `failed` | `validation_failed` / `invalid_output` |
+| Text without an accepted fact | `completed` | `validation_failed`; its fields are listed as missing |
 | Connection timeout | `failed` | `provider_failed` / `source_timeout` |
 | Any other failure | `failed` | `provider_failed` / `source_unavailable` |
 | OpenAI HTTP 429 rate limit | `running` | Retries after the provider cooldown |
 | Research budget exhausted | `failed` | `provider_failed` and `research_budget_exhausted` |
 
-A category with earlier findings keeps them and reports `partial`. A global failure ends the run with
+A category with earlier findings keeps them; after a provider failure it reports `partial`. A global failure ends the run with
 `research_timeout`, `research_validation_failed` or `research_state_changed`.
 
 Durable jobs and command receipts live in `research_contexts` with worker leases, idempotency keys
