@@ -46,6 +46,11 @@ for explicit retry.
 Model-capacity denial during interpretation/planning pauses the interview; a denial
 inside evidence interpretation retains the existing failed-action recovery path.
 
+For uploaded-CV Skills Profile interviews, `CV_DECISIONS_MODE` defaults to `off`, with `shadow` recording classifications and `enforce` filtering confident prompt injection, off-topic messages and nonsense.
+Before `cv_interview_interpret`, the gate calls the OpenAI Decisions API (`POST /v1/decisions`, default model `gpt-6-luna`) with the latest message, the active question and up to two short recent messages.
+Provider, refusal or schema errors let interpretation proceed. A filtered turn preserves `active_question` and the two-question budget and does not start skill-level rating. Private `_exclude_from_model` markers, saved together with the gate result, keep the message and reply out of future model context while both stay visible in the conversation history.
+Model context shows command messages (review, continue, skip, finish and topic commands) as fixed wording, never their submitted text.
+
 ## Responsibilities in code
 
 | File | Responsibility |
@@ -53,9 +58,11 @@ inside evidence interpretation retains the existing failed-action recovery path.
 | `conversation/interview.py` | Coordinate interpretation, staged actions, evidence commit, planning, question publication, pause and replay recovery. |
 | `conversation/interview_memory.py` | Rebuild the current evidence ledger, persist navigation state, invalidate stale coverage/estimates, assemble bounded model context and retrieve older source answers. |
 | `conversation/interview_policy.py` | Reject repeated/known targets, unsupported completion, unvisited experience dismissal and skill estimates that do not satisfy the evidence rubric. |
+| `conversation/input_gate.py` | Build the bounded Decisions gate input, apply filter thresholds, choose the redirect reply for the current question state, log content-free gate events and give command messages fixed wording in model context. |
 | `schemas/interview_evidence.py` | Shared fields, field statuses, attribution and quoted-source contract used by extraction and clarification. |
 | `schemas/interview.py` | Typed model outputs for interpreting a turn and choosing the next interview action. |
 | `clients/conversation.py` | Provider requests and separate interpretation/planning instructions. It never writes domain records. |
+| `clients/decisions.py` | Validate input gate configuration, call `POST /v1/decisions` over HTTPX with an `input_json` part, and parse answers and refusals into a classification or a coded error. It never writes domain records. |
 | `domain/capabilities.py` | Validate source anchors and semantic support, project current evidence and advance effective evidence identity when facts change. |
 | `clarification/service.py` | Save literal answers, reserve result capacity, validate interpretations and publish with source/revision/lease fencing. |
 | `conversation/service.py` | Existing authentication, message persistence, CAS, leases, independent action receipts and dispatch into the new harness. |
