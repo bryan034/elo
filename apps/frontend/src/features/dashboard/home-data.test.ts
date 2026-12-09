@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { daysBetween, duration, homeSessions, monthTicks, nextCheckpoint, timeline, todayPlan, weekDays, weekPace, weekStart, type HomeSession } from './home-data';
+import { daysBetween, duration, homeSessions, monthTicks, nextCheckpoint, orderedCheckpoints, timeline, todayPlan, weekDays, weekPace, weekStart, type HomeSession } from './home-data';
 import type { Planner, PlanMilestone } from '@/features/roadmap/types';
 
 const session = (id: string, date: string, done = false, extra: Partial<HomeSession> = {}): HomeSession => ({ id, taskId: `t-${id}`, title: `Task ${id}`, instructions: '', criterion: '', date, startTime: '19:00', minutes: 30, done, missed: false, completedAt: done ? `${date}T20:00:00Z` : null, milestoneKey: 'm1', skills: [], ...extra });
@@ -50,8 +50,18 @@ describe('checkpoints and the timeline', () => {
  it('finds the next checkpoint not yet reached with its milestone’s progress', () => {
   const plan = [milestone('m1', '2026-11-24', '2026-11-29', [{ title: 'Done one', date: '2026-11-25', reached: true }, { title: 'Flow recorded', date: '2026-11-26' }])];
   const found = nextCheckpoint(plan, [session('a', '2026-11-24', true), session('b', '2026-11-25')], '2026-11-15');
-  expect(found).toMatchObject({ title: 'Flow recorded', days: 11, total: 2, done: 1 });
+  expect(found).toMatchObject({ number: 2, title: 'Flow recorded', days: 11, total: 2, done: 1 });
   expect(nextCheckpoint([milestone('m1', '2026-11-24', '2026-11-29')], [], '2026-11-15')).toBeNull();
+ });
+ it('picks the earliest unreached checkpoint that is not already past, numbered across the whole plan', () => {
+  const plan = [
+   milestone('m2', '2026-12-01', '2026-12-20', [{ title: 'Late', date: '2026-12-18' }]),
+   milestone('m1', '2026-11-01', '2026-11-30', [{ title: 'Missed', date: '2026-11-10' }, { title: 'Soon', date: '2026-12-05' }]),
+  ];
+  expect(orderedCheckpoints(plan).map(row => [row.number, row.checkpoint.title])).toEqual([[1, 'Missed'], [2, 'Soon'], [3, 'Late']]);
+  expect(nextCheckpoint(plan, [], '2026-11-20')).toMatchObject({ number: 2, title: 'Soon' });
+  expect(nextCheckpoint(plan, [], '2026-12-05')).toMatchObject({ number: 2, days: 0 });
+  expect(nextCheckpoint(plan, [], '2026-12-19')).toBeNull();
  });
  it('lays milestones out by length with the buffer before the target date and names the current one', () => {
   const rows = [milestone('m1', '2026-11-24', '2026-11-29'), milestone('m2', '2026-11-30', '2027-05-30')];
