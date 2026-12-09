@@ -4,16 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { useToast } from '@/components/ui/toast';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
-import { sourceLink } from '@/features/career/source-links';
 import { AccountPanel } from '@/features/profile/account-panel';
 import { useProfile } from '@/features/profile/profile-provider';
 import type { Workspace } from '@/features/roadmap/types';
-import { careerApi, type CurrentGoal, type IntelligenceFinding, type OpportunityView } from '@/lib/api/career';
 import { roadmapApi } from '@/lib/api/roadmap';
 import { loadGoal, loadRoadmap, loadSkills, useSection, type Section } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDayMonthYear } from '@/lib/format';
-import { daysBetween, duration, homeSessions, hours, longDay, monthTicks, nextCheckpoint, planWeek, plural, shortDate, timeline, todayPlan, weekDays, weekPace, type HomeSession } from './home-data';
+import { daysBetween, duration, homeSessions, hours, longDay, monthTicks, nextCheckpoint, orderedCheckpoints, planWeek, plural, shortDate, timeline, todayPlan, weekDays, weekPace, type HomeSession } from './home-data';
 import '@/styles/workspace-pages.css';
 
 type Flag = boolean | 'loading' | 'error';
@@ -79,7 +77,6 @@ function RoadmapTimeline({ planner, today }: { planner: NonNullable<Workspace['p
     <b>{row.title}</b><span className="dates">{shortDate(row.start)} – {shortDate(row.end)}</span>
     <div className="ws-cps" role={row.checkpoints.length ? 'img' : undefined} aria-label={row.checkpoints.length ? `${row.checkpoints.filter(Boolean).length} of ${row.checkpoints.length} checkpoints reached` : undefined}>{row.checkpoints.map((on, dot) => <i key={dot} className={`ws-cp${on ? ' on' : ''}`}/>)}</div>
    </div>)}</div>
-   <p className="ws-tl-note">Dots are checkpoints.{line.buffer > 0 ? ` The dashed segment is a ${plural(line.buffer, 'day')} buffer.` : ''}</p>
   </> : <p className="ws-sub" style={{ color: '#94a3b8' }}>Your roadmap has no milestones yet.</p>}
  </div>;
 }
@@ -183,6 +180,8 @@ function RoadmapCard({ section, retry, sessions }: { section: Section<Workspace>
  const start = plan?.first_planning_week ?? planner?.runway.resolved.start_date ?? null;
  const week = start && today ? planWeek(start, today, weeks) : null;
  const checkpoint = plan && today ? nextCheckpoint(plan.milestones, sessions, today) : null;
+ const span = start && target ? Math.max(1, daysBetween(start, target)) : 1;
+ const marks = plan && start && target ? orderedCheckpoints(plan.milestones).map(row => ({ number: row.number, reached: row.reached, at: Math.min(100, Math.max(0, daysBetween(start, row.checkpoint.date) / span * 100)) })) : [];
  return <article className="ws-card" aria-labelledby="home-roadmap-title">
   <div className="ws-k"><span id="home-roadmap-title">Roadmap</span><Link href="/roadmap">Open roadmap</Link></div>
   {section.status === 'loading' && <CardSkeleton label="Loading your roadmap…"/>}
@@ -190,10 +189,18 @@ function RoadmapCard({ section, retry, sessions }: { section: Section<Workspace>
   {planner && <>
    {days !== null && target ? <div className="ws-big">{days}<small>{days === 1 ? 'day' : 'days'} to {formatDayMonthYear(target)}</small></div>
     : <><h3>Plan your roadmap</h3><p className="ws-sub">Choose a target date and the hours you can give each week.</p><div className="ws-actions"><Link className="ws-mini solid" href="/roadmap">{planner.candidate ? 'Review your draft roadmap' : 'Plan your roadmap'}</Link></div></>}
-   {week && weeks ? <><div className="ws-track thin" role="progressbar" aria-label="Weeks into your roadmap" aria-valuemin={0} aria-valuemax={weeks} aria-valuenow={week}><i style={{ width: `${week / weeks * 100}%` }}/></div><span className="ws-sub">Week {week} of {weeks}</span></> : null}
+   {week && weeks && start && target ? <>
+    <div className="ws-cptl">
+     <div className="ws-cptl-nums" aria-hidden="true">{marks.map(mark => <span key={mark.number} className={mark.number === checkpoint?.number ? 'next' : undefined} style={{ left: `${mark.at}%` }}>{mark.number}</span>)}</div>
+     <div className="ws-cptl-bar" role="progressbar" aria-label="Weeks into your roadmap" aria-valuemin={0} aria-valuemax={weeks} aria-valuenow={week}><i style={{ width: `${week / weeks * 100}%` }}/></div>
+     {marks.map(mark => <i key={mark.number} className={`ws-cptl-tick${mark.reached ? ' done' : ''}${mark.number === checkpoint?.number ? ' next' : ''}`} style={{ left: `${mark.at}%` }} aria-hidden="true"/>)}
+    </div>
+    <div className="ws-cptl-dates"><span>{shortDate(start)}</span><span>{shortDate(target)}</span></div>
+    <span className="ws-sub">Week {week} of {weeks}</span>
+   </> : week && weeks ? <><div className="ws-track thin" role="progressbar" aria-label="Weeks into your roadmap" aria-valuemin={0} aria-valuemax={weeks} aria-valuenow={week}><i style={{ width: `${week / weeks * 100}%` }}/></div><span className="ws-sub">Week {week} of {weeks}</span></> : null}
    {plan && today && <>
     {checkpoint && <div className="ws-checkpoint">
-     <div className="ws-k" style={{ color: 'var(--ws-mint-ink)' }}>Next checkpoint <span className={`ws-pill soon`}>{checkpoint.days <= 0 ? 'Due' : `In ${plural(checkpoint.days, 'day')}`}</span></div>
+     <div className="ws-k" style={{ color: 'var(--ws-mint-ink)' }}>Next checkpoint {checkpoint.number} <span className={`ws-pill soon`}>{checkpoint.days <= 0 ? 'Due' : `In ${plural(checkpoint.days, 'day')}`}</span></div>
      <h3>{checkpoint.title}</h3>
      <span className="ws-sub">{shortDate(checkpoint.date)}, {checkpoint.milestone.title}</span>
      {checkpoint.total > 0 && <><div className="ws-track" role="progressbar" aria-label="Milestone progress" aria-valuemin={0} aria-valuemax={checkpoint.total} aria-valuenow={checkpoint.done}><i style={{ width: `${checkpoint.done / checkpoint.total * 100}%` }}/></div><span className="ws-sub">{checkpoint.done} of {plural(checkpoint.total, 'session')} done</span></>}
@@ -201,47 +208,6 @@ function RoadmapCard({ section, retry, sessions }: { section: Section<Workspace>
    </>}
   </>}
  </article>;
-}
-
-type Daily = { text: string; source: string; cta: string; href: string; external: boolean };
-const tipCategories = ['internship_insights', 'company_intelligence', 'career_progression', 'conversion_outcomes'] as const;
-const dayIndex = (today: string) => Math.floor(Date.parse(`${today}T00:00:00Z`) / 86400000);
-const usable = (finding: IntelligenceFinding) => finding.value.trim().length > 20 && finding.value.length < 400 && finding.confidence !== 'insufficient_evidence';
-
-const boldMarks = (text: string) => text.split(/\*\*(.+?)\*\*/g).map((part, index) => index % 2 ? <strong key={index}>{part}</strong> : part);
-
-function DailyCard({ goal, today }: { goal: Section<CurrentGoal>; today: string }) {
- const { token } = useProfile();
- const goalId = goal.status === 'ready' ? goal.data.goal?._id : undefined, role = goal.status === 'ready' ? goal.data.goal?.role : undefined;
- const [view, setView] = useState<OpportunityView | null>(null), [kind, setKind] = useState<'tip' | 'pq'>('tip');
- useEffect(() => {
-  if (!token || !goalId) { setView(null); return; }
-  const abort = new AbortController();
-  careerApi<OpportunityView>(`/goals/${goalId}/opportunity-research`, token, { signal: abort.signal }).then(value => { if (!abort.signal.aborted) setView(value); }).catch(() => { if (!abort.signal.aborted) setView(null); });
-  return () => abort.abort();
- }, [token, goalId]);
- const items = useMemo(() => {
-  if (!view) return { tip: null as Daily | null, pq: null as Daily | null };
-  const sources = view.sources ?? [];
-  const pick = <T,>(list: T[]) => list.length ? list[dayIndex(today) % list.length] : null;
-  const tipFinding = pick(tipCategories.flatMap(category => view.categories[category]?.findings ?? []).filter(finding => usable(finding) && finding.source_ids.some(id => { const source = sources.find(item => item.source_id === id); return source && sourceLink(source.url); })));
-  const link = tipFinding ? sources.filter(item => tipFinding.source_ids.includes(item.source_id)).map(item => sourceLink(item.url)).find(Boolean) : null;
-  const question = pick((view.categories.interview_intelligence?.findings ?? []).filter(finding => finding.field === 'interview_questions' && usable(finding)));
-  return {
-   tip: tipFinding && link ? { text: tipFinding.value, source: `Found by Pip on ${link.domain}. Check the source.`, cta: 'See source', href: link.url, external: true } : null,
-   pq: question ? { text: question.value, source: role ? `For your ${role} goal` : 'For your career goal', cta: 'Practise this question', href: '/career-goal/interview', external: false } : null,
-  };
- }, [view, today, role]);
- const shown = items[kind] ? kind : items.tip ? 'tip' : 'pq', item = items[shown];
- if (!item) return null;
- return <section className="ws-practice" aria-label="Daily">
-  <div className="ws-miniseg" role="tablist" aria-label="Daily item">
-   <button type="button" role="tab" aria-selected={shown === 'tip'} disabled={!items.tip} onClick={() => setKind('tip')}>Tip of the day</button>
-   <button type="button" role="tab" aria-selected={shown === 'pq'} disabled={!items.pq} onClick={() => setKind('pq')}>Practice question</button>
-  </div>
-  <div className="ws-pq-body" role="tabpanel" aria-live="polite"><span className="ws-pq-text">{boldMarks(item.text)}</span><span className="ws-pq-src">{item.source}</span></div>
-  {item.external ? <a className="ws-apply" href={item.href} target="_blank" rel="noopener noreferrer">{item.cta}</a> : <Link className="ws-apply" href={item.href}>{item.cta}</Link>}
- </section>;
 }
 
 export function HomeDashboard() {
@@ -296,6 +262,5 @@ export function HomeDashboard() {
    <RoadmapCard section={roadmap.state} retry={roadmap.retry} sessions={sessions}/>
    <div className="ws-card ws-reserved" aria-hidden="true"/>
   </section>
-  <DailyCard goal={goal.state} today={today}/>
  </section>;
 }

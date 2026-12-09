@@ -13,7 +13,7 @@ from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from app.planning.capacity import Capacity, interview_focus
-from app.planning.briefs import check_briefs, derived_gaps, prioritize_plans, prioritize_steps, sub_skill_focus, sub_skills_by_ref
+from app.planning.briefs import check_briefs, derived_gaps, prioritize_plans, prioritize_steps, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
 from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.outline_repair import drop_routines, repair_outline, settle_quantities
@@ -37,7 +37,7 @@ ROADMAP_ASSESSMENT='/internal/v1/assessments/roadmap'
 ASSESSMENT_POLL_SECONDS=2
 OUTLINE_INSTRUCTIONS='''Create a milestone outline and weekly briefs for the user's career goal from the supplied closing plans and capacity.
 
-Closing plans. closing_plans holds Assessment's plan for each gap: the baseline level, the target level, and ordered steps, each with a done_when check and specific tasks. gaps lists the gap id elo derived for each plan, matched by requirement_ref; use only these gap ids. Do not invent, merge or relabel gaps.
+Closing plans. closing_plans holds Assessment's plan for each gap: the baseline level (0 for a skill the user has not rated, which elo treats as no understanding yet), the target level, and ordered steps, each with a done_when check and specific tasks. gaps lists the gap id elo derived for each plan, matched by requirement_ref; use only these gap ids. Do not invent, merge or relabel gaps.
 
 Sub-skills. A layered plan lists its open sub_skills with their baseline_level, target_level, weight and gap_priority (weight × missing levels), in descending gap_priority. Prefer higher gap_priority work earlier across plans while respecting prerequisites, diagnostics and the interview date. For any step with a sub_skill, name that sub-skill in the brief item and make its deliverable demonstrate that sub-skill. Use the parent gap id for the item's week and milestone.
 
@@ -256,7 +256,7 @@ def model_plans(plans,sub_skills=None):
     context=[]
     for plan in plans:
         focus=sub_skill_focus((sub_skills or {}).get(plan['ref'],()))
-        context.append({**{k:v for k,v in plan.items() if k!='input_hash'},
+        context.append({**unrated_as_zero({k:v for k,v in plan.items() if k!='input_hash'}),
             **({'sub_skills':focus} if focus else {}),
             'steps':[{**step,'tasks':[{k:v for k,v in task.items() if k!='detail'} for task in step['tasks']]} for step in plan['steps']]})
     return prioritize_plans(context)
@@ -306,7 +306,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     await set_stage(app,row,owner,'checking')
     result=await evaluate(account)
     source=await read_context(account,plan=destination()['active'])
-    if not source['ready'] or not assessment_matches({'assessment_hash':result['input_hash']},source):raise Problem('Your selected inputs changed. Refresh before planning.',409,'inputs_changed')
+    if not source['ready'] or not assessment_matches({'assessment':result,'assessment_hash':result['input_hash']},source):raise Problem('Your selected inputs changed. Refresh before planning.',409,'inputs_changed')
     if not result.get('planning_hash') and source.get('planning_hash'):
         result={**result,'input_hash':source['input_hash'],'planning_hash':source['planning_hash'],'inputs':source['inputs']}
     await set_stage(app,row,owner,'assessing')
@@ -351,7 +351,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
             'omitted':[f"{item['kind']}:{item['id']}" for item in partial_review['omitted_items']],'unresolved':sorted({e['code'] for e in partial_review['unresolved']})}))
     latest=await app.state.upstream.account(account['token']);fresh=await read_context(latest)
     if latest['id']!=owner:raise Problem('Your account changed while preparing this outline.',401,'session')
-    if planning_source_changed(source,fresh):raise Problem('Your evidence, goal, evaluation or availability changed. Retry with the latest inputs.',409,'inputs_changed')
+    if planning_source_changed(source,fresh):raise Problem('Your goal, CV or availability changed. Retry with the latest inputs.',409,'inputs_changed')
     state=destination()
     if outline_generation_locked(latest,state,operation_id):raise premium_outline()
     if not outline_generated(state):
@@ -370,7 +370,7 @@ def accept_outline(state,source,identifier,now,*,premium):
     """Publish the outline and queue its first week for the week agent."""
     candidate=state['outline_candidate'];active=state['outline_active']
     if not candidate or candidate['id']!=identifier:raise Problem('This outline preview was not found.',404,'not_found')
-    if not source.get('ready') or source.get('input_hash')!=candidate['assessment_hash'] or shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(candidate['config'])) \
+    if not source.get('ready') or not assessment_matches(candidate,source) or shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(candidate['config'])) \
             or (active or {}).get('id')!=candidate['base_active_id']:
         raise Problem('The outline inputs changed. Generate a fresh preview.',409,'inputs_changed')
     if not evaluation_current(source):
@@ -440,7 +440,7 @@ def register_outline_routes(app,context,mutate,worker,evaluate):
             state=planner_state(row);candidate=state['outline_candidate'];active=state['outline_active']
             original=candidate if candidate and candidate['id']==identifier else active if active and active['id']==identifier else None
             if not original:raise Problem('This outline was not found.',404,'not_found')
-            if source.get('input_hash')!=original['assessment_hash'] or shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(original['config'])):
+            if not assessment_matches(original,source) or shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(original['config'])):
                 raise Problem('Planning inputs changed. Generate a fresh outline.',409,'inputs_changed')
             plans=original.get('closing_plans') or []
             outline=Outline.model_validate({**body.outline.model_dump(mode='json'),'gaps':derived_gaps(plans) if plans else original['gaps']})

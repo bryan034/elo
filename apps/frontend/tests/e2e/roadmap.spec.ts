@@ -353,7 +353,7 @@ test('keeps a roadmap for the previous goal visible and read-only', async ({ pag
  } });
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
  await page.goto('/roadmap');
- await expect(page.getByRole('region', {name: 'Roadmap goal alignment'})).toContainText('This roadmap is not aligned with your new goal.');
+ await expect(page.getByRole('region', {name: 'Roadmap out of date'})).toContainText('Your roadmap is out of date because your career goal changed.');
  await expect(page.getByRole('button', {name: 'Generate new roadmap'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Mark done: Write one tested Python endpoint.'})).toBeDisabled();
 });

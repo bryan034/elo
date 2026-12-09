@@ -81,10 +81,10 @@ def test_a_profile_skill_matches_one_sub_skill_and_its_own_identity_wins_over_th
     assert [s['demonstrated_score'] for s in result['sub_skills']] == [None, 5, None, None]
 
 
-def test_without_a_rated_sub_skill_the_linked_profile_skills_set_the_level_as_before():
+def test_a_skill_with_sub_skills_but_none_rated_has_no_level_even_with_profile_skills_on_the_skill_itself():
     result = linked([profile_skill('Python', 5), profile_skill('Django', 3, refs=['job:py'])])
-    assert result['demonstrated_score'] == round((2 * 5 + 3) / 3, 2) and result['required_score'] == 6
-    assert 'An exact skill match counts twice' in result['score_explanation']
+    assert result['demonstrated_score'] is None and result['competence_score'] is None
+    assert result['score_status'] == 'insufficient_evidence' and 'direct_skill_score' not in result
     assert [s['demonstrated_score'] for s in result['sub_skills']] == [None] * 4
     assert [s['gap_priority'] for s in result['sub_skills']] == [2.25, 1.25, 1.25, 0.5]
 
@@ -178,10 +178,10 @@ def test_practice_on_a_sub_skill_raises_it_and_the_rolled_level():
     assert untouched['demonstrated_score'] == 4.25 and untouched['practice_points'] == 0
 
 
-def test_practised_sub_skills_replace_a_fallback_level_only_once_their_roll_up_passes_it():
+def test_practised_sub_skills_give_an_unrated_skill_its_first_level():
     skills = [profile_skill('Python', 5)]
     small = live(linked(skills), skills, [practice('Functions', 2.0)])
-    assert small['sub_skills'][0]['demonstrated_score'] == 3 and small['demonstrated_score'] == 5 and small['practice_points'] == 0
+    assert small['sub_skills'][0]['demonstrated_score'] == 3 and small['demonstrated_score'] == 1.12
     large = live(linked(skills), skills, [practice('Functions', 9.0), practice('Pydantic', 9.0), practice('Alembic', 9.0)])
     assert large['demonstrated_score'] == 8.75 and large['required_score'] == 5.25 and large['competence_score'] == 10
 

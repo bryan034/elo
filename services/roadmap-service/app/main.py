@@ -15,15 +15,15 @@ from app.schemas.roadmap import GeneratePlan,PlannerConfig,SaveConfig
 from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.chat import chat_turn
-from app.planning.goal_alignment import require_goal_alignment
+from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning.generator import generation_tasks, is_first_week_operation
 from app.planning.outlines import accept_outline, prepare_outline
 from app.planning.retired_settings import remove_retired_settings
-from app.planning.practice import practice_digest,practice_totals
+from app.planning.practice import practice_digest,practice_totals,unrated_skill_count
 from app.planning.routes import register_planner
 from app.planning.state import planner_state,retry_body,roadmap_operation_view,with_periods
 from app.planning.weeks import week_tokens
-from app.planning.state import plan_review, planning_source_changed
+from app.planning.state import plan_review, planning_basis_changed, planning_source_changed
 from app.planning.tasks import ensure_tasks,project_assignments,task_readiness
 from app.planning.views import planner_view
 from app.planning.week_agent import plan_week, publish_first_week, resume_first_week, resume_next_window
@@ -116,8 +116,8 @@ def create_app(store=None,upstream=None,model=None,clock=None):
 
     def visible(row,source,account,time_zone=None):
         return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
-            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row),'context':{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},
-            'stale':bool(row.get('active') and source.get('input_hash') and row['active']['assessment_hash']!=source['input_hash']),
+            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
+            'stale':bool(row.get('active') and source.get('input_hash') and not assessment_matches(row['active'],source)),
             'tasks':generation_tasks(row),
             'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium',week_tokens=week_tokens(account))}
 
@@ -176,7 +176,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         if fresh_account['id']!=account['id']:raise Problem('Your account changed during saving.',401,'session')
         fresh=await context(fresh_account,tolerate_unavailable=True,plan=planner_state(updated)['active'])
         if not allow_goal_replacement:require_goal_alignment(plan,fresh)
-        if fresh.get('input_hash')!=source.get('input_hash') or mark_baseline and planning_source_changed(source,fresh):raise Problem('Your selected inputs, evaluation or availability changed during saving. Refresh and retry.',409,'inputs_changed')
+        if planning_basis_changed(source,fresh) or mark_baseline and planning_source_changed(source,fresh):raise Problem('Your goal, CV or availability changed during saving. Refresh and retry.',409,'inputs_changed')
         updated['receipts'].append({'id':key,'hash':fingerprint})
         accepted=planner_state(updated)['active']
         if accepted and accepted!=planner_state(row)['active']:

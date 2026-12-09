@@ -11,12 +11,13 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
 from elo_shared.dev_sample import SAMPLE, SampleModel, run_sample, sample_mutation
 from elo_shared.leases import leased
+from elo_shared.skills import normalize
 from elo_shared.runtime import application, authenticated, Problem, begin, run_operation, stamp, digest
-from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
+from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillGroupReevaluateInput, SkillGroupReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
 from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence
-from app.skills import current_goal_scores, evaluate_skills, reuse_plan, link_profile, find_skill, new_sub_skills, reevaluate_skill, skill_context, CHAT_INSTRUCTIONS
+from app.skills import current_goal_scores, evaluate_skills, reuse_plan, link_profile, find_skill, new_sub_skills, reevaluate_skill, reevaluate_skills, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks, requirement_tasks
@@ -470,6 +471,16 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         Only this skill's evidence reaches the model. The saved evaluation moves to the new inputs only when the sole
         change since it was made is evidence for this skill or a new as-of date; otherwise a full evaluation is needed.
         While it runs, a claim on the workspace holds off automatic full evaluations; one refresh runs at a time."""
+        return await claimed_refresh(account,body.name,[body],lambda *state:refresh_skill(account,body,*state))
+
+    @app.post('/api/v1/assessments/skills/reevaluate-group',response_model=SkillGroupReevaluated)
+    async def reevaluate_group(body:SkillGroupReevaluateInput,account=Depends(authenticated)):
+        """Re-judge several sub-skills of one goal skill in a single model call, so the goal skill's rolled level updates.
+
+        The same rules as a single-skill refresh apply, with evidence changes allowed for any of the listed sub-skills."""
+        return await claimed_refresh(account,body.name,body.sub_skills,lambda *state:refresh_group(account,body,*state))
+
+    async def claimed_refresh(account,name,members,work):
         if not app.state.model.configured:raise Problem('The skill helper is unavailable right now.',503,'model_unavailable')
         row=await thread(app.state.store.load,account['id'])
         if row.get('pending'):raise Problem('Wait for the current evaluation to finish.',409,'operation_pending')
@@ -477,15 +488,18 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if not profile or profile.get('status') not in ('evaluated','partial'):raise Problem('Evaluate your skills against your goal first.',409,'evaluation_required')
         snapshot=await capture(app.state.upstream,account)
         if not snapshot['ready']:raise Problem('Complete your CV and Career goal first.',409,'inputs_missing')
-        skill=find_skill(snapshot['evidence'],body.name,body.canonical_skill_id)
-        if not skill:raise Problem('This skill is not in your Skills Profile.',404,'skill_not_found')
+        skills=[]
+        for member in members:
+            skill=find_skill(snapshot['evidence'],member.name,member.canonical_skill_id)
+            if not skill:raise Problem('This skill is not in your Skills Profile.',404,'skill_not_found')
+            if all(skill_key(known)!=skill_key(skill) for known in skills):skills.append(skill)
         status=evaluation_status(row,snapshot);before=result['evidence'];now=snapshot['evidence']
         changed=[ref for ref in {*before,*now} if before.get(ref)!=now.get(ref)]
-        mine={source['ref'] for source in skill['sources']}
+        mine={source['ref'] for skill in skills for source in skill['sources']}
         if set(status['reasons'])-{'evidence_changed','date_changed'} or any(ref not in mine or not ref.startswith('declaration:') for ref in changed):
             raise Problem('Your inputs changed beyond this skill. Re-evaluate your skills to update your level.',409,'full_evaluation_required')
         if skill_refreshing(row):raise Problem('Another skill is being re-evaluated. Try again shortly.',409,'skill_refresh_pending')
-        claim={'name':body.name,'token':str(uuid4()),'until':time.time()+SKILL_REFRESH_SECONDS}
+        claim={'name':name,'token':str(uuid4()),'until':time.time()+SKILL_REFRESH_SECONDS}
         try:row=await thread(app.state.store.cas,account['id'],row['version'],{**row,'skill_refresh':claim})
         except Problem as error:
             if error.code=='conflict':raise Problem('Your workspace changed. Try again.',409,'version_conflict') from None
@@ -494,7 +508,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             async def renew():
                 await thread(app.state.store.renew_claim,account['id'],'skill_refresh',claim['token'],time.time()+SKILL_REFRESH_SECONDS)
             async with leased(renew,SKILL_REFRESH_SECONDS):
-                return await refresh_skill(account,body,row,result,profile,snapshot,skill,now)
+                return await work(row,result,profile,snapshot,skills,now)
         except BaseException:
             await release_skill_refresh(account['id'],claim['token'])
             raise
@@ -509,28 +523,56 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         except Exception as error:
             logging.getLogger('uvicorn.error').warning('Skill refresh claim was not released (%s)',getattr(error,'code',type(error).__name__))
 
-    async def refresh_skill(account,body,row,result,profile,snapshot,skill,now):
-        try:
-            judged=await reevaluate_skill(app.state.model,snapshot,result['job_skill_gaps'],skill)
-        except OutputProblem as error:raise Problem('This skill could not be re-evaluated just now. Your answer is saved.',502,'assessment_output') from error
+    async def save_judged(account,row,result,profile,snapshot,now,judged):
+        """Replace the judged skills in the saved evaluation, relink the goal skills and save once."""
         fresh=await thread(app.state.store.load,account['id'])
         if fresh['version']!=row['version']:raise Problem('Your workspace changed. Try again.',409,'version_conflict')
         row.pop('skill_refresh',None)
-        key=skill_key(judged)
-        before=next((item for item in profile['skills'] if skill_key(item)==key),None)
-        skills=[judged if skill_key(item)==key else item for item in profile['skills']]
-        if judged not in skills:skills.append(judged)
+        skills=list(profile['skills'])
+        for skill in judged:
+            key=skill_key(skill)
+            if any(skill_key(item)==key for item in skills):skills=[skill if skill_key(item)==key else item for item in skills]
+            else:skills.append(skill)
         inputs={**snapshot['inputs'],**{k:result['inputs'][k] for k in GOAL_REFINEMENTS if k in result['inputs']}}
         updated_profile={**profile,'skills':skills}
         saved_goal=result['source_snapshot']['goal']
         outcomes=link_profile(result['job_skill_gaps'],updated_profile,goal_skill_requirements(saved_goal))
         row['result']={**result,'skill_profile':updated_profile,'job_skill_gaps':outcomes,'evidence':now,'inputs':inputs,'input_hash':input_hash(inputs),
             'planning_hash':planning_hash(inputs),'source_snapshot':{**snapshot['source_snapshot'],'goal':saved_goal}}
-        saved=await thread(app.state.store.cas,account['id'],row['version'],row)
+        return await thread(app.state.store.cas,account['id'],row['version'],row)
+
+    async def refresh_skill(account,body,row,result,profile,snapshot,skills,now):
+        [skill]=skills
+        try:
+            judged=await reevaluate_skill(app.state.model,snapshot,result['job_skill_gaps'],skill)
+        except OutputProblem as error:raise Problem('This skill could not be re-evaluated just now. Your answer is saved.',502,'assessment_output') from error
+        key=skill_key(judged)
+        before=next((item for item in profile['skills'] if skill_key(item)==key),None)
+        saved=await save_judged(account,row,result,profile,snapshot,now,[judged])
         points=await practice_points(account['id']);after=practised_skill(judged,points)
         await thread(saved_chats().append,account['id'],chat_key(body.name,body.canonical_skill_id),body.name,
                      elo_turn(judged['explanation'],level={'before':practised_skill(before,points)['competence_score'] if before else None,'after':after['competence_score']}))
         return {'version':saved['version'],'skill':after}
+
+    def parent_outcome(result,name,canonical_skill_id):
+        wanted=canonical_skill_id or normalize(name)
+        return next((outcome for outcome in result['job_skill_gaps'] if outcome.get('kind')=='job_skill'
+                     and wanted in (outcome.get('canonical_skill_id') or normalize(outcome['name']),normalize(outcome['name']))),None)
+
+    async def refresh_group(account,body,row,result,profile,snapshot,skills,now):
+        try:
+            judged=await reevaluate_skills(app.state.model,snapshot,result['job_skill_gaps'],skills)
+        except OutputProblem as error:raise Problem('These skills could not be re-evaluated just now. Your answer is saved.',502,'assessment_output') from error
+        points=await practice_points(account['id'])
+        level_before=(parent_outcome(practised_result(result,points),body.name,body.canonical_skill_id) or {}).get('demonstrated_score')
+        saved=await save_judged(account,row,result,profile,snapshot,now,judged)
+        parent=parent_outcome(practised_result(row['result'],points),body.name,body.canonical_skill_id) or {}
+        level_after=parent.get('demonstrated_score')
+        practised=[practised_skill(skill,points) for skill in judged]
+        summary=', '.join(f"{skill['name']}: {'not rated' if skill['competence_score'] is None else format(skill['competence_score'],'g')+'/10'}" for skill in practised)
+        await thread(saved_chats().append,account['id'],chat_key(body.name,body.canonical_skill_id),body.name,
+                     elo_turn(summary+'.',level={'before':level_before,'after':level_after}))
+        return {'version':saved['version'],'level_before':level_before,'level_after':level_after,'required_score':parent.get('required_score'),'sub_skills':practised}
 
     @app.post('/api/v1/assessments/requirements/refresh',response_model=RequirementsRefreshed)
     async def refresh_requirements(body:RequirementsRefresh,account=Depends(authenticated)):

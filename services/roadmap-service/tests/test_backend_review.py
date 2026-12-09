@@ -139,11 +139,15 @@ def test_future_objectives_respect_reduced_capacity_and_milestone_scope():
     assert any('available study capacity' in e for e in errors)
     assert any('estimated effort' in e for e in errors)
 
-def test_freshness_and_profile_changes_are_fenced_even_when_input_hash_is_unchanged():
-    before={'ready':True,'input_hash':'same','planning_defaults':{'availability_periods':[]},'evaluation':{'freshness':'current'}}
-    after={**before,'evaluation':{'freshness':'outdated'}}
-    assert planning_source_changed(before,after)
+def test_goal_cv_ready_and_availability_changes_are_fenced_but_skill_changes_are_not():
+    before={'ready':True,'input_hash':'same','inputs':{'goal_id':'g','goal_target_revision':1,'cv_id':'cv1'},'planning_defaults':{'availability_periods':[]},'evaluation':{'freshness':'current'}}
     assert planning_source_changed(before,{**before,'planning_defaults':{'availability_periods':[{'weekly_hours':0}]}})
+    assert planning_source_changed(before,{**before,'ready':False})
+    assert planning_source_changed(before,{**before,'inputs':{**before['inputs'],'cv_id':'cv2'}})
+    assert planning_source_changed(before,{**before,'inputs':{**before['inputs'],'goal_id':'g2'}})
+    assert planning_source_changed(before,{**before,'inputs':{**before['inputs'],'goal_target_revision':2}})
+    rated={**before,'input_hash':'rated','planning_hash':'rated','evaluation':{'freshness':'outdated'},'inputs':{**before['inputs'],'evidence_hash':'x','declarations_version':2,'profile_version':3}}
+    assert not planning_source_changed(before,rated)
 
 def test_acceptance_rechecks_current_profile_reduced_periods():
     clock=Clock();sources=Sources()

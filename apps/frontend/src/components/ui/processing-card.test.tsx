@@ -99,3 +99,31 @@ describe('ProcessingCard timers', () => {
   expect(formatElapsed(125_400)).toBe('2m 5s');
  });
 });
+
+describe('ProcessingCard retry', () => {
+ const failedTasks: ProgressTask[] = [
+  { id: 'read', label: 'Read the job description', status: 'done' },
+  { id: 'skills', label: 'Work out the skills needed', status: 'failed' },
+  { id: 'summary', label: 'Prepare your summary', status: 'pending' },
+ ];
+
+ it('puts a Retry button on the failed step only and calls onRetry', () => {
+  const onRetry = vi.fn();
+  render(<ProcessingCard title="Skills needed" tasks={failedTasks} retry={{ onRetry }} />);
+  expect(screen.getAllByRole('button', { name: /^Retry/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry: Work out the skills needed' }));
+  expect(onRetry).toHaveBeenCalledOnce();
+ });
+
+ it('shows no Retry button when nothing failed or no retry is given', () => {
+  const { rerender } = render(<ProcessingCard title="Skills needed" tasks={tasks} retry={{ onRetry: vi.fn() }} />);
+  expect(screen.queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
+  rerender(<ProcessingCard title="Skills needed" tasks={failedTasks} />);
+  expect(screen.queryByRole('button', { name: /^Retry/ })).not.toBeInTheDocument();
+ });
+
+ it('honours a custom label and disabled state', () => {
+  render(<ProcessingCard title="Skills needed" tasks={failedTasks} retry={{ onRetry: vi.fn(), disabled: true, label: 'Retry research' }} />);
+  expect(screen.getByRole('button', { name: 'Retry research: Work out the skills needed' })).toBeDisabled();
+ });
+});

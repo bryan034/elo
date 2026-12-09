@@ -12,12 +12,15 @@ export function evaluationRetryLabel(operation: EvaluationOperation | null | und
  return count ? `Retry ${count} failed ${count === 1 ? 'task' : 'tasks'}` : null;
 }
 
-export function EvaluationProcessing({ comparison, title, footer, dark }: { comparison: Pick<Comparison, 'current'> & Partial<Pick<Comparison, 'awaitingRevision'>>; title: string; footer: ReactNode; dark?: boolean }) {
+export function EvaluationProcessing({ comparison, title, footer, dark }: { comparison: Pick<Comparison, 'current'> & Partial<Pick<Comparison, 'awaitingRevision' | 'busy' | 'compare'>>; title: string; footer: ReactNode; dark?: boolean }) {
  const current = comparison.current;
  const saved = comparison.awaitingRevision ? null : current?.tasks ?? current?.operation?.tasks;
  const tasks = saved?.length ? saved
   : starting('Gather your evidence', current?.blocked_by === 'research_pending' ? 'Waiting for your Career Goal research' : undefined);
- return <ProcessingCard dark={dark} title={title} tasks={tasks} estimateMinutes={3} footer={footer}/>;
+ const { compare } = comparison;
+ const retry = compare && evaluationRetryLabel(current?.operation)
+  ? { onRetry: () => void compare(), disabled: comparison.busy || !!current?.operation?.retry_after } : undefined;
+ return <ProcessingCard dark={dark} title={title} tasks={tasks} estimateMinutes={3} footer={footer} retry={retry}/>;
 }
 
 export function evaluationHandoffFailed({ phase, current }: Pick<Comparison, 'phase' | 'current'>) {
@@ -37,9 +40,9 @@ export function EvaluationHandoff({ comparison, title, footer, dark }: { compari
   const error = canRetryRun
    ? friendlyOperationError(current?.operation?.error, 'Pip couldn’t finish evaluating your skills.')
    : 'Your skills evaluation is temporarily unavailable.';
+  const reRun = phase === 'blocked' && canRetryRun;
   return <ProcessingCard dark={dark} title={title} tasks={[{id: 'evaluation', label: 'Compare your skills with your goal', status: 'failed'}]}
-   footer={<button type="button" className="btn sm processing-action" disabled={comparison.busy || (canRetryRun && !!current?.operation?.retry_after)}
-    onClick={phase === 'blocked' && canRetryRun ? () => void comparison.compare() : comparison.retry}>{phase === 'blocked' && canRetryRun ? 'Retry evaluation' : 'Check evaluation'}</button>}>
+   retry={{ onRetry: reRun ? () => void comparison.compare() : comparison.retry, disabled: comparison.busy || (canRetryRun && !!current?.operation?.retry_after), label: reRun ? 'Retry evaluation' : 'Check evaluation' }}>
    <p role="alert">{phase === 'error' ? comparison.error : error}</p>
   </ProcessingCard>;
  }

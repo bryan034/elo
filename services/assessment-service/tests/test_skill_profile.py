@@ -526,3 +526,87 @@ def test_only_one_skill_refresh_runs_at_a_time():
     response = client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H)
     assert response.status_code == 409 and response.json()['code'] == 'skill_refresh_pending'
     assert len(model.sent) == 1
+
+
+GROUP = [{'name': 'Functions'}, {'name': 'Pydantic'}]
+
+
+def _grouped(model):
+    sources = Sources()
+    sources.goal['skills'][0]['sub_skills'] = [
+        {'item_id': 'functions', 'name': 'Functions', 'canonical_skill_id': None, 'importance': 'essential'},
+        {'item_id': 'pydantic', 'name': 'Pydantic', 'canonical_skill_id': None, 'importance': 'important'}]
+    sources.source['declarations'] = [_declaration('d1', 'Functions', 'I write pure functions.'), _declaration('d2', 'Pydantic', 'I model data.')]
+    sources.source['declarations_version'] = 1
+    client = TestClient(create_app(MemoryStore(), sources, model, MemoryChats()));client.__enter__()
+    client.post('/api/v1/assessments', json={'expected_version': 0, 'mutation_id': str(uuid4()), 'allow_partial': True}, headers=H)
+    assert finish(client)['operation']['status'] == 'succeeded'
+    return sources, client
+
+
+def _reevaluate_group(client, sub_skills=GROUP):
+    return client.post('/api/v1/assessments/skills/reevaluate-group', json={'name': 'Python', 'sub_skills': sub_skills}, headers=H)
+
+
+def _add_group_evidence(sources):
+    sources.source['declarations'] += [_declaration('d3', 'Functions', 'Closures and decorators.'), _declaration('d4', 'Pydantic', 'Validators and settings.')]
+    sources.source['declarations_version'] = 2
+
+
+def test_reevaluating_a_whole_skill_judges_its_sub_skills_in_one_call_and_rolls_up_the_parent():
+    class Revised(Recorder):
+        async def generate(self, schema, instructions, context):
+            output = await super().generate(schema, instructions, context)
+            if schema is SkillBatch and len(self.sent) > 1:
+                scores = {'Functions': 2, 'Pydantic': 4}
+                by_key = {skill['key']: skill['name'] for skill in context['skills']}
+                for item in output.skills:
+                    item.competence_score = scores[by_key[item.skill_key]]
+            return output
+
+    model = Revised()
+    sources, client = _grouped(model)
+    before = client.get('/api/v1/assessments/current', headers=H).json()['result']['job_skill_gaps'][0]
+    _add_group_evidence(sources)
+    response = _reevaluate_group(client)
+    assert response.status_code == 200, response.text
+    assert len(model.sent) == 2 and sorted(model.sent[1]) == ['Functions', 'Pydantic']
+    body = response.json()
+    assert {skill['name']: skill['competence_score'] for skill in body['sub_skills']} == {'Functions': 2, 'Pydantic': 4}
+    after = client.get('/api/v1/assessments/current', headers=H).json()
+    outcome = after['result']['job_skill_gaps'][0]
+    assert before['demonstrated_score'] != outcome['demonstrated_score']
+    assert (body['level_before'], body['level_after'], body['required_score']) == (before['demonstrated_score'], outcome['demonstrated_score'], outcome['required_score'])
+    assert body['version'] == after['version'] and after['evaluation']['freshness'] == 'current'
+    assert 'skill_refresh' not in client.app.state.store.load(OWNER)
+
+
+def test_a_whole_skill_refresh_needs_every_sub_skill_in_the_profile():
+    model = Recorder()
+    sources, client = _grouped(model)
+    _add_group_evidence(sources)
+    response = _reevaluate_group(client, [*GROUP, {'name': 'Nope'}])
+    assert response.status_code == 404 and response.json()['code'] == 'skill_not_found'
+    assert len(model.sent) == 1 and 'skill_refresh' not in client.app.state.store.load(OWNER)
+    sources.goal.update(version=2, target_revision=2)
+    assert _reevaluate_group(client).json()['code'] == 'full_evaluation_required'
+
+
+def test_a_whole_skill_refresh_saves_one_turn_in_the_parent_conversation():
+    model = Recorder()
+    sources, client = _grouped(model)
+    _add_group_evidence(sources)
+    body = _reevaluate_group(client).json()
+    [turn] = _history(client, 'Python')
+    assert turn[0] == 'elo' and turn[3] == {'before': body['level_before'], 'after': body['level_after']}
+    assert turn[1] == 'Functions: 6/10, Pydantic: 6/10.'
+    assert _history(client, 'Functions') == []
+
+
+def test_chat_context_lists_each_requirements_sub_skills():
+    model = Adviser()
+    sources, client = _grouped(model)
+    assert _chat(client, 'Python', 'Rate Python.').status_code == 200
+    [requirement] = model.chats[0]['requirements']
+    assert [(sub['name'], sub['importance'], sub['demonstrated_score']) for sub in requirement['sub_skills']] == [('Functions', 'essential', 6), ('Pydantic', 'important', 6)]
+    assert set(requirement['sub_skills'][0]) == {'name', 'importance', 'demonstrated_score', 'required_score'}

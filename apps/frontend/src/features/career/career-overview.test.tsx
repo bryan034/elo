@@ -294,7 +294,7 @@ it('retries failed setup tasks from the skills overview',async()=>{
  overview(result);
  const card=screen.getAllByRole('region',{name:'Skills needed'}).find(region=>region.classList.contains('processing-card'))!;
  expect(card).toHaveTextContent('Pip kept the finished work.');
- fireEvent.click(within(card).getByRole('button',{name:'Retry 1 failed task'}));
+ fireEvent.click(within(card).getByRole('button',{name:'Retry: Research the role'}));
  await waitFor(()=>expect(api).toHaveBeenCalledWith('/workspace/retry','synthetic-token',{method:'POST'}));
 });
 it('restores the overview after reload instead of showing a new input form',async()=>{
@@ -394,7 +394,7 @@ it('shows the rolled-up score, group share and collapsed sub-skill status chips'
  expect(within(screen.getByRole('button',{name:/^SQL/})).queryByText('Essential')).not.toBeInTheDocument();
  expect(screen.queryByRole('list',{name:'Your skills that count towards SQL'})).not.toBeInTheDocument();
  const chips=within(screen.getByRole('list',{name:'SQL sub-skills'})).getAllByRole('listitem');
- expect(chips.map(chip=>chip.textContent)).toEqual(['Joins8/10','Window functions6/10','Indexes3/10','Query plans']);
+ expect(chips.map(chip=>chip.textContent)).toEqual(['Joins8/8','Window functions6/8','Indexes3/6','Query plans']);
  expect(chips[0]).toHaveClass('ready');
  expect(chips[1]).toHaveClass('getting');
  expect(chips[2]).toHaveClass('build');
@@ -419,7 +419,13 @@ it('opens the sub-skill table in outcome order and keeps rating reasons',()=>{
  expect(table.getAllByRole('cell',{name:'Supporting · 12.5%'})).toHaveLength(2);
  expect(joins.getByText('8 / 8')).toBeVisible();
  expect(joins.getByRole('img').querySelector('.target')).toHaveStyle({left:'80%'});
- expect(table.getByText('Not rated')).toBeVisible();
+ const unrated=table.getByRole('button',{name:/isn’t rated$/});
+ expect(unrated.closest('td')).toHaveTextContent(/^Not rated/);
+ fireEvent.mouseEnter(unrated.parentElement!);
+ expect(screen.getByRole('tooltip')).toHaveTextContent('Pip didn’t find enough in your CV to rate this yet.');
+ expect(within(screen.getByRole('tooltip')).getByRole('link',{name:'Rate on Skills Profile'})).toHaveAttribute('href','/cv#your-skills');
+ fireEvent.mouseLeave(unrated.parentElement!);
+ expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
  expect(screen.queryByRole('list',{name:'SQL sub-skills'})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:/Chat with Pip|See evidence|Plan practice with Pip/})).not.toBeInTheDocument();
  expect(screen.queryByText(/weighted average|how.*weight/i)).not.toBeInTheDocument();
@@ -439,6 +445,7 @@ it('uses goal weights, group shares and targets before any comparison',()=>{
  expect(within(skillRow).getByText('60% of Data')).toBeVisible();
  expect(within(row('Teamwork')).getByText('40% of Data')).toBeVisible();
  expect(skillRow.querySelector('.ws-score')).toHaveTextContent('Not rated / 8');
+ expect(within(skillRow.querySelector('.ws-score') as HTMLElement).getByRole('button',{name:'Why SQL isn’t rated'})).toBeVisible();
  expect(skillRow.querySelector('.ws-lvlbar')).toHaveClass('unrated');
  expect(skillRow.querySelector('.target')).toHaveStyle({left:'80%'});
  expect(screen.getByText('Not rated',{selector:'.ws-key span'})).toBeVisible();
@@ -448,6 +455,6 @@ it('uses goal weights, group shares and targets before any comparison',()=>{
  for(const chip of chips)expect(chip).toHaveClass('unrated');
  fireEvent.click(screen.getByRole('button',{name:/^SQL/}));
  const joins=within(screen.getByRole('row',{name:/Joins/}));
- expect(joins.getByText('– / 8')).toBeVisible();
+ expect(joins.getByRole('button',{name:'Why Joins isn’t rated'}).closest('td')).toHaveTextContent('Not rated / 8');
  expect(joins.getByRole('cell',{name:'Essential · 42.86%'})).toBeVisible();
 });

@@ -25,3 +25,11 @@ export function namesSkill(skills: { name: string; canonical_skill_id?: string |
 }
 export const skillLevelOf = (levels: SkillLevel[] | null | undefined, skill: { name: string; canonicalId?: string | null }) =>
  levels?.find(item => skill.canonicalId && item.canonical_skill_id === skill.canonicalId) ?? levels?.find(item => fold(item.name) === fold(skill.name));
+
+export function rolledLevel(subSkills: { level: number | null; weight?: number | null }[]) {
+ if (!subSkills.some(item => item.level != null)) return null;
+ const equal = subSkills.some(item => item.weight == null || item.weight <= 0);
+ const weight = (item: { weight?: number | null }) => equal ? 1 : item.weight!;
+ const total = subSkills.reduce((sum, item) => sum + weight(item), 0);
+ return Math.round(subSkills.reduce((sum, item) => sum + weight(item) * (item.level ?? 0), 0) / total * 100) / 100;
+}

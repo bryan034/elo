@@ -190,7 +190,7 @@ This module is the only source of runway numbers; the frontend displays its resu
 - `interview_focus_days` (default 7) marks the dates from that many days before the interview date through the interview date for interview preparation; 0 turns it off. More than the roadmap's length in days (start through target) is the `interview_focus_too_long` runway issue, which blocks generation. When the window starts or ends inside a planning window, `interview_prep` and `practice` tasks are placed on its dates first, and at least half of the new-task minutes placed on those dates must be of those categories.
 - A duration resolves to a target date, with months clamped to the month's end. The target is authoritative for planning; a matching duration is reported so both controls stay synchronised.
 
-Current Profile reduced periods lower the weekly target when enabled; zero-hour periods remove their affected dates. A malformed or out-of-range period is skipped on its own; at most the 100 latest-ending periods are applied. Publication rechecks current availability and evaluation freshness, even when the evidence hash has not changed.
+Current Profile reduced periods lower the weekly target when enabled; zero-hour periods remove their affected dates. A malformed or out-of-range period is skipped on its own; at most the 100 latest-ending periods are applied. Publication rechecks the career goal, the selected CV, readiness and current availability, even when the evidence hash has not changed. Skill ratings, added skills, declarations and Profile edits never fail an in-flight operation.
 
 ### Blackouts
 
@@ -214,7 +214,7 @@ Assessment owns the gaps and their closing plans. The model owns milestone order
 
 ## Proposals, progress and evidence
 
-A candidate pins its base active plan, settings and inputs. Accept is rejected if the active plan, settings or inputs changed, or a session has passed. Completed sessions and their evidence notes are copied unchanged into each revision and keep their time slots.
+A candidate pins its base active plan, settings, career goal and CV. Accept is rejected if the active plan, settings, goal or CV changed, or a session has passed. Completed sessions and their evidence notes are copied unchanged into each revision and keep their time slots.
 
 Each generated study task names the skills it builds and the points it awards for
 completion. Diagnostic tasks award zero points. For linked tasks with no saved
@@ -231,7 +231,7 @@ Task mutations use the existing authenticated workspace revision, payload-bound 
 
 `GET /planner/tasks` accepts inclusive `start_date` and `end_date` for day, week or month queries; a task with unscheduled effort remains visible outside its scheduled segments. It reports readiness reasons and unscheduled minutes. Planned dates do not establish prerequisite completion. Milestone prerequisites require an explicitly recorded, current self-reported outcome as well as valid completed member tasks; first-week sessions alone cannot establish that the projected milestone is complete. A changed milestone outcome definition requires a new confirmation. Valid manual schedules are saved even if they conflict; warnings are returned on task and workspace reads. They do not silently reschedule other work.
 
-Task reads report `freshness` as `current`, `stale`, `not_ready` or `unavailable`. A plan is current only when its inputs are ready and the captured input hash matches. The legacy `stale` and `source_unavailable` booleans retain their earlier meanings for compatibility; clients needing to distinguish missing inputs should use `freshness`.
+Task reads report `freshness` as `current`, `stale`, `not_ready` or `unavailable`. A plan is current only when its inputs are ready and its planning basis, the career goal and target revision plus the selected CV, matches the live one. Rating or adding skills never makes it stale; plans saved without a recorded basis fall back to the captured planning hash. The legacy `stale` and `source_unavailable` booleans retain their earlier meanings for compatibility; clients needing to distinguish missing inputs should use `freshness`.
 
 Adding, removing or moving milestone tasks, or accepting a revision with changed membership, marks an existing demonstrated milestone outcome for review while preserving the earlier self-report. Reconfirmation retains the previous outcome in history. A later valid self-report acknowledges earlier removals when active tasks remain; missing or ambiguous timestamps continue to require review, and removing the final task never proves completion. A `calendar_unavailable` warning means an extreme saved date could not be checked against available study windows; the date remains readable and editable.
 
@@ -285,8 +285,9 @@ explicitly current freshness, a compatible skill profile and `stale=false`. Road
 or waits for an Evaluation: a missing or outdated one returns `assessment_required` and a running
 one `evaluation_running`, both before any model call. The outline prompt receives the closing
 plans Assessment writes from that Evaluation, not the raw Evaluation; the saved outline keeps the
-Evaluation snapshot, the closing plans and `roadmap_assessment_id`. Publication rechecks the exact
-source fingerprint, and accepting a preview requires a current evaluation and unchanged inputs.
+Evaluation snapshot, the closing plans and `roadmap_assessment_id`. Publication rechecks the planning basis (career goal and selected CV), and accepting a preview requires a current evaluation and an unchanged basis.
+
+A roadmap is outdated only when a new career goal is set or a different CV is selected. The planner view reports this as `planner.outdated`: `goal`, `cv` or null. Skill ratings and added skills never outdate it, and week planning always reads the latest skill levels. The workspace `context.unrated_skills` counts the goal's job skills with no level; the week agent and outline prompts treat an unrated skill as level 0.
 
 ### Roadmap views and session planning
 

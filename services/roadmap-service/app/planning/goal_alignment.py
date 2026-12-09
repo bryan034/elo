@@ -33,7 +33,52 @@ def require_goal_alignment(plan, source):
         raise Problem('This roadmap is not aligned with your new goal. Generate a new roadmap.', 409, 'roadmap_goal_changed')
 
 
+def saved_inputs(plan, source):
+    assessment = (plan or {}).get('assessment') or {}
+    return assessment.get('inputs') or (source or {}).get('legacy_assessment_inputs') or {}
+
+
+def live_cv_id(source):
+    live = source.get('inputs') or {}
+    if 'cv_id' in live:
+        return live['cv_id'], True
+    if source.get('ready') and 'cv' in source:
+        return (source['cv'] or {}).get('id'), True
+    return None, False
+
+
+def cv_changed(plan, source):
+    saved = saved_inputs(plan, source)
+    live_id, known = live_cv_id(source)
+    return known and 'cv_id' in saved and saved['cv_id'] != live_id
+
+
+def basis_changed(plan, source):
+    """Whether the roadmap's career goal or CV differs from the live ones; None when they cannot be compared."""
+    status = goal_alignment(plan, source)['status']
+    if status == 'misaligned' or cv_changed(plan, source):
+        return True
+    return None if status == 'unknown' else False
+
+
+def outdated_reason(plan, source):
+    if goal_alignment(plan, source)['status'] == 'misaligned':
+        return 'goal'
+    return 'cv' if cv_changed(plan, source) else None
+
+
+def source_basis(source):
+    live = source.get('inputs') or {}
+    goal = source.get('goal') or {}
+    return {'goal_id': live.get('goal_id') or goal.get('_id'),
+            'goal_target_revision': live.get('goal_target_revision') or goal.get('target_revision') or 1,
+            'cv_id': live_cv_id(source)[0]}
+
+
 def assessment_matches(plan, source):
+    changed = basis_changed(plan, source)
+    if changed is not None:
+        return not changed
     saved_hash = (plan.get('assessment') or {}).get('planning_hash')
     if saved_hash and source.get('planning_hash'):
         return saved_hash == source['planning_hash']

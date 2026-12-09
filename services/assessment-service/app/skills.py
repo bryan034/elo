@@ -48,8 +48,8 @@ For every skill in "skills", return exactly one entry with its skill_key:
 CHAT_INSTRUCTIONS = PIP_VOICE + '''The person is asking about how Pip rated one of their skills for their career goal.
 Answer the person's latest message in "conversation" using only the supplied judgement, sources and requirements.
 The skill being discussed is "skill". When the person says "this", "it" or names nothing, they mean that skill: explain it (what it is and why it matters for the goal) and never ask which skill they mean.
-- reply: explain why the level is what it is, naming the understanding the sources show (sources with cited=true support the level), and what the next level needs, using judgement.next_step when present. practice_points are points already added to the level by completed roadmap tasks. Team-only and observed work does not count; self-ratings never set the level. When judgement is null, use the supplied requirement for that skill if it has a demonstrated_score. When no score is available, name the concepts whose explanation would let Pip rate it. Never promise or set a score yourself: the level changes when Pip re-judges what the person explains, or when they complete roadmap tasks. When the person asks how to improve, or for a specific score, name the concepts of this skill to explain and invite them to explain those in their own words right here. Never ask for or require a specific example, project, outcome or duration. Ask at most one question. Plain words, at most about 120 words. Do not mention refs, IDs or this rubric.
-- evidence: when the person's messages in this conversation describe their experience with this skill OR explain one of its concepts, and neither the sources nor an earlier turn of yours saying it was saved already contain it, a faithful first-person restatement of what they said, including the explanation itself with its reasons and any mistakes, adding no facts, corrections or inflation; null for questions, requests for a score, or nothing new.
+- reply: explain why the level is what it is, naming the understanding the sources show (sources with cited=true support the level), and what the next level needs, using judgement.next_step when present. practice_points are points already added to the level by completed roadmap tasks. Team-only and observed work does not count; self-ratings never set the level. When judgement is null, use the supplied requirement for that skill if it has a demonstrated_score. When no score is available, name the concepts whose explanation would let Pip rate it. Never promise or set a score yourself: the level changes when Pip re-judges what the person explains, or when they complete roadmap tasks. When the person asks how to improve, or for a specific score, name the concepts of this skill to explain and invite them to explain those in their own words right here. Never ask for or require a specific example, project, outcome or duration. When the skill matches a requirement that has sub_skills, treat the question as about the whole skill: name its sub_skills and ask the person to explain their understanding of them in their own words right here. Ask at most one question. Plain words, at most about 120 words. Do not mention refs, IDs or this rubric.
+- evidence: when the person's messages in this conversation describe their experience with this skill OR explain one of its concepts, and neither the sources nor an earlier turn of yours saying it was saved already contain it, a faithful first-person restatement of what they said, including the explanation itself with its reasons and any mistakes, adding no facts, corrections or inflation; null for questions, requests for a score, or nothing new. When the question was about the whole skill, evidence is the person's explanation covering those sub-skills.
 When evidence is not null, the reply says you are saving it to their Skills Profile and checking the level again now.
 Refer to yourself as Pip. Turns with role elo are your earlier replies and are not evidence about the person. Return the schema.
 ''' + SCALE_TEXT + '\n' + GRADING_TEXT
@@ -441,6 +441,10 @@ def link_profile(outcomes, profile, requirements=()):
             outcome.update(competence_score=None, demonstrated_score=None, score_status='insufficient_evidence',
                            score_confidence='low', score_explanation='The supplied evidence does not establish a personal skill level.')
         level = rolled_level(sub_levels(subs))
+        if level is None and subs:
+            outcome.update(competence_score=None, demonstrated_score=None, score_status='insufficient_evidence',
+                           score_confidence='low', score_explanation='None of its sub-skills is rated yet, so this skill has no level.')
+            continue
         if level is not None:
             need = rolled_target(sub_levels(subs)) or outcome.get('required_score') or role_level(outcome)
             explanation = _rolled_explanation(subs, level, need)
@@ -495,20 +499,24 @@ def find_skill(evidence, name, canonical_skill_id=None):
     return None
 
 
-async def reevaluate_skill(model, snapshot, saved_outcomes, skill):
-    """Judge one skill from its own evidence; only this skill, the goal's requirements and the CV's
-    experience summaries reach the model."""
+async def reevaluate_skills(model, snapshot, saved_outcomes, skills):
+    """Judge the given skills in one model call from their own evidence; only these skills, the goal's
+    requirements and the CV's experience summaries reach the model."""
     goal = _goal({**snapshot, 'requirements': snapshot['requirements']}, saved_outcomes)
     refs = {r['ref'] for r in goal['requirements']}
-    context = {'goal': goal, 'experiences': _experiences(snapshot['evidence']), 'skills': [skill]}
+    context = {'goal': goal, 'experiences': _experiences(snapshot['evidence']), 'skills': skills}
     for attempt in range(2):
         output = await model.generate(SkillBatch, INSTRUCTIONS, context)
         try:
-            return validate_skill_batch(output, [skill], refs, snapshot['evidence'], goal['requirements'])[0]
+            return validate_skill_batch(output, skills, refs, snapshot['evidence'], goal['requirements'])
         except OutputProblem as error:
             if attempt:
                 raise
             context = {**context, 'validation_feedback': error.feedback, 'previous_output': output.model_dump(mode='json')}
+
+
+async def reevaluate_skill(model, snapshot, saved_outcomes, skill):
+    return (await reevaluate_skills(model, snapshot, saved_outcomes, [skill]))[0]
 
 
 def skill_context(result, name, canonical_skill_id=None):
@@ -520,8 +528,10 @@ def skill_context(result, name, canonical_skill_id=None):
     cited = set(judgement['evidence_refs']) if judgement else set()
     sources = [{**{k: v for k, v in source.items() if k != 'ref'}, 'cited': source['ref'] in cited} for source in (found or {}).get('sources', [])]
     linked = set(judgement['requirement_refs']) if judgement else set()
-    requirements = [{k: outcome.get(k) for k in ('name', 'priority', 'required_score', 'match_status', 'score_explanation',
-                                                  'demonstrated_score', 'practice_points', 'next_step')}
+    requirements = [{**{k: outcome.get(k) for k in ('name', 'priority', 'required_score', 'match_status', 'score_explanation',
+                                                    'demonstrated_score', 'practice_points', 'next_step')},
+                     'sub_skills': [{'name': sub['name'], 'importance': sub['importance'], 'demonstrated_score': sub['demonstrated_score'],
+                                     'required_score': sub['required_score']} for sub in outcome.get('sub_skills') or []]}
                     for outcome in result['job_skill_gaps']
                     if (outcome['ref'] in linked if judgement else
                         wanted in (_identity(outcome['name'], outcome.get('canonical_skill_id')), normalize(outcome['name'])))]

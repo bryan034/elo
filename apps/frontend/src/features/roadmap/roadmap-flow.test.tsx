@@ -94,11 +94,50 @@ it('warns only when the active CV has not completed review', async () => {
  expect(screen.queryByRole('region', { name: 'Skill evaluation status' })).toBeNull();
 });
 
-it('hides the plan and everything below it while the roadmap is generating', async () => {
- serve(workspace({ operation: { id: 'g', kind: 'outline_generate', status: 'running', stage: 'writing' } })); render(<RoadmapPlanner />);
- await screen.findByRole('region', { name: 'Roadmap inputs' });
+const generationTasks = [{ id: 'check', label: 'Check your evaluation', status: 'done' }, { id: 'outline', label: 'Plan each week at a high level', status: 'running' }] as const;
+const running = { id: 'g', kind: 'outline_generate', status: 'running', stage: 'writing' } as const;
+const failedOutline = { id: 'g', kind: 'outline_generate', status: 'failed', stage: 'writing', error: { code: 'model_provider', detail: 'Provider unavailable.' } } as const;
+const retryOutline = { expected_version: 0, mutation_id: 'saved-outline-request', allow_partial_assessment: true };
+
+it('shows only the heading and the processing view while the roadmap is generating', async () => {
+ const state = withActive(roadmap(), { outdated: 'goal', week_planning: { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 0 }, signals: [{ kind: 'settings', message: 'Your study settings changed.' }] });
+ serve({ ...state, operation: running, tasks: [...generationTasks] }); render(<RoadmapPlanner />);
+ expect(await screen.findByRole('heading', { name: 'What Pip is using' })).toBeVisible();
+ expect(screen.getByRole('region', { name: 'Generating your roadmap' })).toBeVisible();
+ expect(screen.getByRole('heading', { name: 'Roadmap', level: 1 })).toBeVisible();
+ expect(screen.queryByRole('region', { name: 'Roadmap inputs' })).toBeNull();
  expect(screen.queryByRole('heading', { name: 'Your plan' })).toBeNull();
  expect(screen.queryByRole('heading', { name: 'Your runway' })).toBeNull();
+ expect(screen.queryByRole('navigation', { name: 'Roadmap views' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Weekly planning' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Roadmap out of date' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Skill evaluation status' })).toBeNull();
+ expect(screen.queryByText(/Skill evaluation:/)).toBeNull();
+ expect(screen.queryByRole('region', { name: 'CV review' })).toBeNull();
+ expect(screen.queryByRole('button', { name: /Plan settings/ })).toBeNull();
+});
+
+it('shows a failed generation as the processing view with a retry on the failed step and no separate notice', async () => {
+ const tasks = [{ id: 'check', label: 'Check your evaluation', status: 'done' }, { id: 'outline', label: 'Plan each week at a high level', status: 'failed' }] as const;
+ const state = withActive(roadmap(), { outdated: 'goal', retry_outline: retryOutline });
+ serve({ ...state, operation: failedOutline, tasks: [...tasks] }, { '/planner/outlines/generate': () => ({ version: 1, operation: null }) });
+ render(<RoadmapPlanner />);
+ const step = (await screen.findByText('Plan each week at a high level', { selector: '.task-text', exact: false })).closest('li')!;
+ expect(screen.getByText('Pip is unavailable right now. Try again in a moment.').closest('.processing-footer')).not.toBeNull();
+ expect(screen.getAllByRole('button', { name: /^Retry 1 failed task/ })).toHaveLength(1);
+ expect(screen.queryByRole('navigation', { name: 'Roadmap views' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Roadmap out of date' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Weekly planning' })).toBeNull();
+ expect(document.querySelector('.roadmap-notice')).toBeNull();
+ fireEvent.click(within(step).getByRole('button', { name: 'Retry 1 failed task: Plan each week at a high level' }));
+ await waitFor(() => expect(calls('/planner/outlines/generate')).toHaveLength(1));
+ expect(calls('/planner/outlines/generate')[0][2]).toEqual(retryOutline);
+});
+
+it('disables the failed step retry while the request cannot be retried', async () => {
+ const state = withActive(roadmap(), { retry_outline: retryOutline });
+ serve({ ...state, operation: { ...failedOutline, retry_after: 30 }, tasks: [{ id: 'outline', label: 'Plan each week at a high level', status: 'failed' }] }); render(<RoadmapPlanner />);
+ expect(await screen.findByRole('button', { name: /^Retry 1 failed task/ })).toBeDisabled();
 });
 
 it('keeps the page heading to its title when there is no plan yet', async () => {
@@ -1099,44 +1138,71 @@ it('offers an updated preview when settings, progress or evidence change', async
  await waitFor(() => expect(calls('/planner/outlines/generate')).toHaveLength(1));
 });
 
-it.each(['CV', 'career goal'])('replaces source notices with a roadmap banner after the %s changes', async source => {
- const state = withActive(roadmap(), { signals: [{ kind: 'evidence', message: 'Your CV, skills or Career goal changed since this roadmap was prepared.' }] });
- state.context.input_hash = `${source}-changed`;
- const freshPlan = roadmap({ id: 'fresh-preview', assessment_hash: state.context.input_hash });
- const freshOutline = { id: 'fresh-outline', revision: 1, assessment_hash: state.context.input_hash, summary: freshPlan.summary, gaps: freshPlan.gaps, milestones: freshPlan.milestones, routine_rules: [], deadline_outcome: freshPlan.deadline_outcome, beyond_deadline: freshPlan.beyond_deadline, exclusions: freshPlan.exclusions, config: freshPlan.config };
- const fresh = workspace({ planner: planner({ active: state.planner.active, active_review: state.planner.active_review, outline_candidate: freshOutline }) });
- fresh.context.input_hash = state.context.input_hash;
- serve(state, { '/planner/outlines/generate': () => fresh });
+const outdatedText = { goal: 'Your roadmap is out of date because your career goal changed.', cv: 'Your roadmap is out of date because your CV changed.' };
+it.each(['goal', 'cv'] as const)('shows one out-of-date banner on the roadmap after the %s changes and opens the planner page with the saved settings', async reason => {
+ const saved = config({ weekly_minutes: 420 });
+ serve(withActive(roadmap(), { outdated: reason, config: saved, signals: [{ kind: 'evidence', message: 'Your CV, skills or Career goal changed since this roadmap was prepared.' }] }), { '/planner/outlines/generate': () => ({ version: 3, operation: null }) });
  render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: /Plan settings/ }));
- expect(await screen.findByRole('heading', { name: 'Your roadmap is out of date' })).toBeVisible();
- expect(screen.queryByText('Your CV, skills or Career goal changed since this roadmap was prepared.')).not.toBeInTheDocument();
+ const banner = await screen.findByRole('region', { name: 'Roadmap out of date' });
+ expect(banner).toHaveTextContent(outdatedText[reason]);
+ expect(screen.getAllByRole('region', { name: 'Roadmap out of date' })).toHaveLength(1);
+ expect(screen.getByRole('navigation', { name: 'Roadmap views' })).toBeVisible();
+ fireEvent.click(within(banner).getByRole('button', { name: 'Generate new roadmap' }));
+ expect(await screen.findByRole('heading', { name: 'Your runway' })).toBeVisible();
+ expect(screen.getByRole('textbox', { name: 'Daily study hours' })).toHaveValue('1');
  expect(screen.getByRole('button', { name: 'Update roadmap' })).toBeEnabled();
+ expect(screen.queryByRole('region', { name: 'Roadmap out of date' })).toBeNull();
+ expect(screen.queryByRole('navigation', { name: 'Roadmap views' })).toBeNull();
  expect(calls('/planner/outlines/generate')).toHaveLength(0);
- fireEvent.click(screen.getByRole('button', { name: 'Regenerate roadmap' }));
- await screen.findByRole('heading', { name: 'Review your roadmap' });
- expect(calls('/planner/outlines/generate')).toHaveLength(1);
- expect(calls('/planner/outlines/generate')[0]?.[2]).toMatchObject({ auto_accept: false });
- expect(screen.queryByRole('heading', { name: 'Your roadmap is out of date' })).not.toBeInTheDocument();
- expect(calls('/planner/accept')).toHaveLength(0);
+ fireEvent.click(screen.getByRole('button', { name: 'Update roadmap' }));
+ await waitFor(() => expect(calls('/planner/outlines/generate')).toHaveLength(1));
 });
 
-
-it('disables banner regeneration when the latest inputs are not ready', async () => {
- const state = withActive(); state.context = { ...state.context, input_hash: 'new-inputs', ready: false };
- serve(state); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: /Plan settings/ }));
- expect(await screen.findByRole('button', { name: 'Regenerate roadmap' })).toBeDisabled();
- expect(calls('/planner/generate')).toHaveLength(0);
+it('falls back to the goal alignment status when the service does not report why the roadmap is out of date', async () => {
+ serve(withActive(roadmap(), { goal_alignment: { status: 'misaligned', changes: [] } })); render(<RoadmapPlanner />);
+ expect(await screen.findByRole('region', { name: 'Roadmap out of date' })).toHaveTextContent(outdatedText.goal);
 });
 
-it('keeps the outdated banner hidden for a current roadmap', async () => {
- const state = withActive(); state.context.input_hash = state.planner.active!.assessment_hash;
+it('shows no out-of-date banner when only the evidence hashes differ', async () => {
+ const state = withActive(roadmap(), { signals: [{ kind: 'evidence', message: 'Your CV, skills or Career goal changed since this roadmap was prepared.' }] });
+ state.context = { ...state.context, input_hash: 'changed-inputs', planning_hash: 'changed-planning', legacy_input_hash: null };
  serve(state); render(<RoadmapPlanner />);
  await screen.findByRole('navigation', { name: 'Roadmap views' });
- expect(screen.queryByRole('heading', { name: 'Your roadmap is out of date' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('region', { name: 'Roadmap out of date' })).not.toBeInTheDocument();
+ expect(screen.queryByText(/out of date/)).not.toBeInTheDocument();
 });
 
+it('shows no out-of-date banner when the service reports the roadmap is current', async () => {
+ serve(withActive(roadmap(), { outdated: null, goal_alignment: { status: 'aligned', changes: [] } })); render(<RoadmapPlanner />);
+ await screen.findByRole('navigation', { name: 'Roadmap views' });
+ expect(screen.queryByRole('region', { name: 'Roadmap out of date' })).not.toBeInTheDocument();
+});
+
+it('sends the user to the missing steps instead of generating when the latest inputs are not ready', async () => {
+ const state = withActive(roadmap(), { outdated: 'cv' }); state.context = { ...state.context, ready: false, issues: [{ source: 'cv', message: 'Select an extracted CV.', href: '/cv' }] };
+ serve(state); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Generate new roadmap' }));
+ expect(await screen.findByText('Select an extracted CV.')).toBeVisible();
+ expect(screen.queryByRole('button', { name: 'Update roadmap' })).toBeNull();
+ expect(calls('/planner/outlines/generate')).toHaveLength(0);
+});
+
+it.each([[3, '3 skills are still unrated.'], [1, '1 skill is still unrated.']])('warns on the planner page that %s skills are unrated and links to the skills list', async (count, lead) => {
+ const state = workspace(); state.context = { ...state.context, unrated_skills: count };
+ serve(state); render(<RoadmapPlanner />);
+ const warning = await screen.findByRole('region', { name: 'Unrated skills' });
+ expect(warning).toHaveTextContent(`${lead} The roadmap planner treats unrated skills as 0 understanding and plans accordingly. We strongly recommend reviewing your skills first.`);
+ expect(within(warning).getByRole('link', { name: 'Review skills' })).toHaveAttribute('href', '/career-goal#priorities');
+ expect(screen.getByRole('region', { name: 'Roadmap inputs' }).compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it.each([0, null, undefined])('shows no unrated skills warning when the unrated count is %s', async count => {
+ const state = workspace(); state.context = { ...state.context, unrated_skills: count };
+ serve(state); render(<RoadmapPlanner />);
+ await screen.findByRole('heading', { name: 'Your runway' });
+ expect(screen.queryByRole('region', { name: 'Unrated skills' })).toBeNull();
+ expect(screen.queryByRole('link', { name: 'Review skills' })).toBeNull();
+});
 
 it('opens the chat helper through Plan settings to request edits', async () => {
  serve(withActive(), { '/messages': () => ({ version: 2, operation: null }) }); render(<RoadmapPlanner />);
