@@ -1,4 +1,5 @@
 "use client";
+import { CareerResearchNotice } from './career-research-notice';
 import { PipLauncher } from '@/components/ui/pip-chat';
 
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
@@ -343,6 +344,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   finally{setDeleting(false);}
  }
  return <section className={`page on ws-page goal-overview career-briefing${view==='skills'?'':' is-wide'}`}>
+  <CareerResearchNotice workspace={workspace}/>
   <RoadmapReadyBanner token={token} comparison={comparison}/>
   <section className="ws-hero ws-goal" id="target" aria-label="Your target role">
    <div>

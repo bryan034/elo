@@ -27,7 +27,7 @@ it('preserves valid sub-skills and rejects malformed goal targets before renderi
  expect(validCareerResponse('/workspace',value)).toBe(false);
 });
 
-it.each(['skills','skill-priority','skill-origin','conditions','dates','goal','selection','phase','coverage','null'])('rejects malformed %s before rendering',async(defect)=>{
+it.each(['skills','skill-priority','skill-origin','conditions','dates','goal','selection','phase','coverage','unretrieved','null'])('rejects malformed %s before rendering',async(defect)=>{
  const value=workspace();
  if(defect==='skills')Object.assign(value.current.goal,{skills:{name:'PRIVATE malformed'}});
  if(defect==='skill-priority')Object.assign(value.current.goal.skills[0],{priority:'PRIVATE malformed'});
@@ -38,6 +38,7 @@ it.each(['skills','skill-priority','skill-origin','conditions','dates','goal','s
  if(defect==='selection')Object.assign(value.current,{selection_version:'1'});
  if(defect==='phase')Object.assign(value,{phase:'PRIVATE malformed'});
  if(defect==='coverage')Object.assign(value,{coverage:{}});
+ if(defect==='unretrieved')Object.assign(value,{unretrieved:[{title:'Conversion rates',items:[42]}]});
  vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(JSON.stringify(defect==='null'?null:value))));
  const error=await careerApi('/workspace','synthetic').catch(error=>error);
  expect(error).toBeInstanceOf(CareerApiError);if(!(error instanceof CareerApiError))throw new Error('Expected a CareerApiError');expect(error.code).toBe('invalid_response');

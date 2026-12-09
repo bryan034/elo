@@ -1,4 +1,5 @@
 "use client";
+import { CareerResearchNotice } from './career-research-notice';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
@@ -198,6 +199,7 @@ export function JobReviewChat(){
   </section>;
  }
  return <section className="page on career-agent-page goal-chat-screen">
+  {ready&&workspace&&<CareerResearchNotice workspace={workspace}/>}
   <header className="goal-chat-header"><div className="goal-chat-title"><span className="goal-chat-logo"><BrandLogo decorative/></span><span className="goal-chat-divider" aria-hidden="true"/><div><h1>Goal conversation</h1><p>{goal?.role||'Understanding your career goal'}{goal&&<><span className="goal-chat-saved-dot" aria-hidden="true"/>Saved automatically</>}</p></div></div>
    <div className="goal-chat-actions"><button className="btn ghost sm" disabled={busy} onClick={()=>{if(!dirty.current||window.confirm('Leave and discard unsent edits? Your saved goal stays current.'))router.push('/career-goal');}}>← Career Goal</button></div></header>
   {refining.current&&<p className="notice">Your saved progress is kept as you refine this goal. You can leave and return to the saved refinement.</p>}

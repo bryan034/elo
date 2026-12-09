@@ -78,6 +78,7 @@ it('keeps processing after the career agent finishes until Evaluation uses the r
  expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument();
 });
 it('shows summary progress and automatically replaces it with the completed answer',async()=>{
+ active={...active,unretrieved:[{title:'Conversion rates',items:['Return offer rate']}]};
  research=withoutFindings();vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
   const api=vi.mocked(careerApi),original=api.getMockImplementation()!;let polls=0;
@@ -94,8 +95,10 @@ it('shows summary progress and automatically replaces it with the completed answ
   expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Refining the response');
+  expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('log')).toHaveTextContent('Your automatic career summary.');
+  expect(screen.getByRole('dialog',{name:'Some information is missing'})).toHaveTextContent('Return offer rate');
   expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
   expect(screen.queryByText('Current step')).toBeNull();
   expect(api.mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);

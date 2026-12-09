@@ -8,6 +8,16 @@ it('polls progress without reloading unchanged goal content',async()=>{
  const result=await refreshWorkspace(previous,'synthetic',new AbortController().signal);
  expect(fetch).toHaveBeenCalledTimes(1);expect(fetch.mock.calls[0][0]).toContain('/workspace/progress');
  expect(result.current.goal).toBe(previous.current.goal);expect(result.activities).toEqual(['checking_sources']);
+ expect(result.unretrieved).toEqual([]);
+});
+it('uses unretrieved sections from a finished progress response without reloading the workspace',async()=>{
+ const unretrieved=[{title:'Conversion rates',items:['Return offer rate']}];
+ const fetch=vi.fn().mockResolvedValue(new Response(JSON.stringify({...progress,phase:'ready',unretrieved})));
+ vi.stubGlobal('fetch',fetch);
+ const result=await refreshWorkspace(previous,'synthetic',new AbortController().signal);
+ expect(result.phase).toBe('ready');
+ expect(result.unretrieved).toEqual(unretrieved);
+ expect(fetch).toHaveBeenCalledTimes(1);
 });
 it.each([{revision:2},{goal_id:'replacement'},{session_id:'replacement'},{research_id:'published'},{selection_version:2}])('reloads content when a referenced result changes: %o',async(change)=>{
  const full={...previous,phase:'ready'};
