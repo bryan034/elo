@@ -8,6 +8,9 @@ export function isAbortError(cause: unknown): boolean {
 
 const NETWORK = /failed to fetch|networkerror|network request failed|load failed|fetch failed/i;
 
+const STALE = 'This was updated somewhere else. Refresh to see the latest, then try again.';
+const UPSTREAM = 'Part of elo isn’t responding right now. Try again in a moment.';
+
 const FRIENDLY_CODES: Record<string, string> = {
  assessment_output: 'We couldn’t compare your skills this time. Try again.',
  assessment_failed: 'We couldn’t compare your skills this time. Try again.',
@@ -16,12 +19,19 @@ const FRIENDLY_CODES: Record<string, string> = {
  model_output: 'Pip couldn’t finish this step. Try again.',
  model_provider: 'Pip is unavailable right now. Try again in a moment.',
  model_timeout: 'Pip took too long to respond. Try again.',
- model_quota: 'Pip is busy right now. Try again in a moment.',
- model_context: 'This is too long for Pip to handle in one go. Shorten it and try again.',
+ model_quota: 'Pip is busy right now. Try again in a minute.',
+ model_context: 'That’s a bit long for Pip. Shorten it and try again.',
  operation_failed: 'This step couldn’t be completed. Try again.',
  result_capacity: 'This step couldn’t be completed. Try again.',
- storage: 'Your work is saved, but it couldn’t be loaded just now. Try again.',
- upstream: 'Part of elo isn’t responding right now. Try again in a moment.',
+ storage: 'We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.',
+ upstream: UPSTREAM,
+ stale_version: STALE,
+ version_conflict: STALE,
+ career_monthly_allowance: 'You’ve used this month’s allowance. It resets at the start of next month.',
+ research_timeout: 'Research took too long. Try again in a moment.',
+ research_unavailable: 'Research isn’t available right now. Try again in a moment.',
+ source_timeout: 'A source took too long to respond. Try again in a moment.',
+ source_rate_limited: 'Sources are busy right now. Try again in a minute.',
  [PREMIUM_REQUIRED]: 'This is part of elo Premium.',
 };
 
@@ -31,14 +41,25 @@ export function friendlyCode(code: string | null | undefined): string | null {
  return code ? FRIENDLY_CODES[code] ?? null : null;
 }
 
+function errorStatus(cause: unknown): number | null {
+ if (!cause || typeof cause !== 'object' || !('status' in cause)) return null;
+ const status = (cause as { status: unknown }).status;
+ return typeof status === 'number' && Number.isInteger(status) ? status : null;
+}
+
 export function friendlyError(cause: unknown, fallback: string, code?: string | null): string | null {
  if (isAbortError(cause) || isPremiumRequired(cause)) return null;
  const raw = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : '';
- const status = cause && typeof cause === 'object' && 'code' in cause && typeof (cause as { code: unknown }).code === 'string' ? (cause as { code: string }).code : null;
- const mapped = friendlyCode(code ?? status);
+ const ownCode = cause && typeof cause === 'object' && 'code' in cause && typeof (cause as { code: unknown }).code === 'string' ? (cause as { code: string }).code : null;
+ const mapped = friendlyCode(code ?? ownCode);
  if (mapped) return mapped;
- if (!raw) return fallback;
  if (NETWORK.test(raw)) return 'We couldn’t reach elo. Check your connection and try again.';
+ const status = errorStatus(cause);
+ if (status === 401) return 'You’ve been signed out. Sign in again to continue.';
+ if (status === 404) return 'We couldn’t find this. It may have been removed — refresh and try again.';
+ if (status === 409) return STALE;
+ if (status !== null && status >= 500) return fallback || UPSTREAM;
+ if (!raw) return fallback;
  if (TECHNICAL.some(pattern => pattern.test(raw))) return fallback;
  return raw;
 }

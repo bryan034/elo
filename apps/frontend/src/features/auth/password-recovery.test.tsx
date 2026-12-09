@@ -35,7 +35,7 @@ test('failed delivery allows retry without losing the email', async()=>{
  render(<PasswordRecovery/>);
  fireEvent.change(screen.getByLabelText('Email address'),{target:{value:'synthetic@example.test'}});
  fireEvent.click(screen.getByRole('button',{name:'Send reset code'}));
- expect(await screen.findByRole('alert')).toHaveTextContent('Email delivery unavailable.');
+ expect(await screen.findByRole('alert')).toHaveTextContent('Could not reset your password. Please retry.');
  expect(screen.getByLabelText('Email address')).toHaveValue('synthetic@example.test');
  expect(screen.getByRole('button',{name:'Send reset code'})).toBeEnabled();
 });

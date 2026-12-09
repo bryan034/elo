@@ -45,7 +45,7 @@ test('no default status, exact options, student category validation and save ret
   fireEvent.change(screen.getByRole('combobox', {name:'Education path'}), {target:{value:'university'}});
   fail = true;
   fireEvent.click(screen.getByRole('button', { name: 'Save background' }));
-  await screen.findByText('Storage unavailable. Retry.');
+  await screen.findByText('Saving failed. Your selections are retained; please retry.');
   expect(screen.getByRole('combobox', {name:'Education path'})).toBeInTheDocument();
   expect(screen.queryByText('Profile saved.')).not.toBeInTheDocument();
   fail = false;
@@ -85,7 +85,7 @@ test('custom institution, course and extended year survive a failed save and ret
   fireEvent.change(screen.getByRole('spinbutton', { name: /Current study level/ }), { target: { value: '6' } });
   fail = true;
   fireEvent.click(screen.getByRole('button', { name: 'Save background' }));
-  await screen.findByText('Storage unavailable. Retry.');
+  await screen.findByText('Saving failed. Your selections are retained; please retry.');
   expect(screen.getByRole('textbox', { name: 'Institution name' })).toHaveValue('Unlisted International College');
   expect(screen.getByRole('spinbutton', { name: /Current study level/ })).toHaveValue(6);
   fail = false;
@@ -118,7 +118,7 @@ test('local account session loads and saves without Google', async () => {
 test('configuration failure does not unlock saving or fall back to local mode', async () => {
   configFails = true;
   render(<ProfileProvider><ProfileForm /></ProfileProvider>);
-  await screen.findByText('Unavailable');
+  await screen.findByText('Account access unavailable. Please retry.');
   expect(screen.getByRole('button', { name: 'Save background' })).toBeDisabled();
   expect(vi.mocked(fetch).mock.calls.some(([url, init]) => String(url).endsWith('/profile') && !init?.method)).toBe(false);
 });

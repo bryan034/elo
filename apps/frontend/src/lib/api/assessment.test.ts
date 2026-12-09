@@ -30,7 +30,7 @@ it('keeps the service reason when a request fails',async()=>{
  await expect(skillChat('token',{name:'SQL',canonical_skill_id:null,message:'I have used this before'}))
   .rejects.toMatchObject({message:'Model usage could not be reserved. Retry when the service is available.',code:'model_budget_unavailable',status:503});
  serve({},500);
- await expect(skillChat('token',{name:'SQL',canonical_skill_id:null,message:'Why?'})).rejects.toThrow('Your comparison could not be completed. Reload and try again.');
+ await expect(skillChat('token',{name:'SQL',canonical_skill_id:null,message:'Why?'})).rejects.toThrow('We couldn’t compare your skills this time. Try again.');
 });
 it('reads one skill\'s saved conversation by its name and registry identity',async()=>{
  serve({turns:[]});

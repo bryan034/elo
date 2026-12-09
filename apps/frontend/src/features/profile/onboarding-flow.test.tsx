@@ -86,7 +86,7 @@ test('student unlisted school, optional course, extended year and review use exi
 test('failed save retains the current question and draft, and supports retry', async () => {
   await noEducation(); failure = 'outage';
   fireEvent.click(screen.getByRole('button', { name: /Enter elo/ }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('Synthetic save outage');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your answer could not be saved. Please retry.');
   expect(saved.onboarding_complete).toBe(false); expect(replace).not.toHaveBeenCalled();
   failure = ''; fireEvent.click(screen.getByRole('button', { name: /Enter elo/ }));
   await waitFor(() => expect(replace).toHaveBeenCalledWith('/getting-started'));
