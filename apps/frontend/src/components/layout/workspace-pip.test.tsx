@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { WorkspacePip } from './workspace-pip';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { WorkspacePip, movePosition } from './workspace-pip';
 import { routePipMessage, type PipRoute } from '@/lib/api/career';
 
 const flags = vi.hoisted(() => ({ jobs: true }));
@@ -159,4 +161,59 @@ it('offers a retry and the quick replies when the route request fails', async ()
  expect(routePipMessage).toHaveBeenNthCalledWith(2, 'How good is my SQL?', 'synthetic-session', expect.any(AbortSignal));
  expect(within(chat()).getAllByText('How good is my SQL?')).toHaveLength(1);
  expect(within(chat()).queryByRole('button', { name: 'Try again' })).toBeNull();
+});
+
+const area = { width: 1000, height: 800 }, mascot = { width: 100, height: 100 };
+
+it('lets the position reach every corner of the area', () => {
+ expect(movePosition({ x: 0.5, y: 0.5 }, 5000, 5000, area, mascot)).toEqual({ x: 1, y: 1 });
+ expect(movePosition({ x: 0.5, y: 0.5 }, -5000, -5000, area, mascot)).toEqual({ x: 0, y: 0 });
+ expect(movePosition({ x: 0.5, y: 0.5 }, 5000, -5000, area, mascot)).toEqual({ x: 1, y: 0 });
+ expect(movePosition({ x: 0.5, y: 0.5 }, -5000, 5000, area, mascot)).toEqual({ x: 0, y: 1 });
+});
+
+it('maps a drag over the free travel to a fraction, so the full travel is one unit', () => {
+ expect(movePosition({ x: 0, y: 0 }, 900, 700, area, mascot)).toEqual({ x: 1, y: 1 });
+ expect(movePosition({ x: 0, y: 0 }, 450, 350, area, mascot)).toEqual({ x: 0.5, y: 0.5 });
+ expect(movePosition({ x: 0, y: 0 }, 10, 10, { width: 100, height: 100 }, mascot)).toEqual({ x: 1, y: 1 });
+});
+
+it('drags Pip to the bottom-right and saves that corner', () => {
+ const layout = [
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(mascot.width),
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(mascot.height),
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(area.width),
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(area.height),
+ ];
+ try {
+  localStorage.clear();
+  render(<WorkspacePip />);
+  const box = document.querySelector<HTMLElement>('.workspace-pip')!;
+  expect(box).not.toHaveAttribute('data-placed');
+  fireEvent.pointerDown(pip(), { button: 0, clientX: 10, clientY: 10 });
+  fireEvent.pointerMove(pip(), { clientX: 4000, clientY: 4000 });
+  fireEvent.pointerUp(pip(), { clientX: 4000, clientY: 4000 });
+  expect(box).toHaveAttribute('data-placed', 'true');
+  expect(box.style.getPropertyValue('--pip-x')).toBe('1');
+  expect(box.style.getPropertyValue('--pip-y')).toBe('1');
+  expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ position: { x: 1, y: 1 } });
+ } finally {
+  layout.forEach(spy => spy.mockRestore());
+ }
+});
+
+it('keeps the default home unplaced until the user moves Pip, even after changing size', () => {
+ localStorage.clear();
+ const region = open();
+ fireEvent.change(within(region).getByRole('combobox', { name: 'Mascot size' }), { target: { value: 'small' } });
+ expect(document.querySelector('.workspace-pip')).not.toHaveAttribute('data-placed');
+ expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ position: null, size: 'small' });
+});
+
+it('does not shrink the travel area on career chat pages, so every page reaches the bottom edge', () => {
+ const css = readFileSync(join(process.cwd(), 'src/styles/pip-chat.css'), 'utf8');
+ const career = css.match(/\.app:has\(\.career-agent-page[^{]*\{[^}]*\}/)?.[0] ?? '';
+ expect(career).toContain('--pip-rest');
+ expect(career).not.toContain('--pip-bottom');
+ expect(css).toMatch(/\.workspace-pip:not\(\[data-placed\]\) \.workspace-pip-toggle \{\s*top: calc\(100% - var\(--pip-size\) - var\(--pip-rest\)\);/);
 });

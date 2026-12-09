@@ -7,7 +7,7 @@ intake at `/career-goal/job-description` and Career Discovery at
 with the URL prefilled, and `?explore=1` still opens `/career-goal/chat`.
 
 Career Discovery keeps one chat per account. Opening a saved chat with messages shows
-a resume card (last exchange, topics covered out of 7, whether directions were
+a resume card (last exchange, topics covered out of 6, whether directions were
 suggested) with **Continue chat** and **Start over**. Sent messages and structured
 progress live in Career's owner-scoped MongoDB records; the browser does not persist
 private chat content. Restored messages appear in full. Unsent drafts remain in page
@@ -15,10 +15,27 @@ memory.
 
 An account with no conversation sees the Python introduction and an editable composer.
 Its first message creates the chat with `consent=true`. Opening the chat makes no
-model or search calls. The right rail, **What Pip knows**, shows the seven topics from
-`decision.understanding` and a research card. Once all topics are covered, Pip
-suggests three directions; **Research this** calls `directions/confirm` and **Suggest 3
-more** calls `directions/more`. Research runs only after a direction is confirmed and
+model or search calls. The right rail, **What Pip knows**, shows the six topics from
+`decision.understanding` (field/role, interest, other interests, avoids, preferences and
+where to work) and a research card. Career stage is no longer asked: the service takes it
+from the onboarding profile, and `career_stage` stays in the API types because the
+schema still carries it. Once all topics are covered, Pip suggests three directions as
+equal-height cards across the full width of the transcript (stacked when the transcript
+is narrow). Each card shows its explanation and a **Typical work** list as short bullets
+(`direction-bullets.ts` splits sentences, `;` and `, and` clauses, at most three per
+list), with **Research this** pinned to the bottom. **Research this** calls
+`directions/confirm` and **Suggest 3 more** calls `directions/more`.
+
+After a direction is chosen, the transcript shows a shared processing card
+(`discovery-research-progress.tsx`, `ProcessingCard`) in place of the old rail card.
+`session.stage` maps to six steps: Plan the research, Find job listings (one subtask per
+place from `location_coverage`, with listings analysed), Check listings, Read
+requirements, Combine findings and Build your career goal. Earlier steps show done and
+the current step active; subtasks inside an active step are indicative, as the service
+reports only the stage. When `research_round` is 2, the card says Pip is fixing issues
+from the first pass. A rate-limit pause shows inside the card. The card keeps the
+reassurance that the reader can leave the page; the failed-state notice remains as a
+fallback. Research runs only after a direction is confirmed and
 saves the goal automatically; there is no publish or review step. **Start over**
 confirms, then calls `/discoveries/restart` with the current goal's id and selection
 version, deleting both the chat and the saved goal. Career Goal reads the latest
