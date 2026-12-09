@@ -59,8 +59,8 @@ may faithfully interpret that statement. Preserve previous explicit answers unle
 For skill_ambiguity assess material/resolved choices with user evidence. An explicit
 'keep it broad' choice permits exploration across related roles. Preserve uncertainty instead
 of silently choosing a specialisation. Accept explicit unsure/skip on the remaining topics.
-Career stage uses internship/entry_level/experienced/unspecified when known. Unknown stage or
-location remain unspecified/null in scope. Do not guess optional details from profile stereotypes.
+Leave scope career_stage unspecified; the service sets it from the user's profile. Unknown
+location remains null in scope. Do not guess optional details from profile stereotypes.
 A field alone such as 'Finance' is enough to begin guidance. Before research, ask about a
 role or kind of work in a follow-up and offer keep it broad.
 A stated role may establish interest and preferred work without redundant questions. No CV,

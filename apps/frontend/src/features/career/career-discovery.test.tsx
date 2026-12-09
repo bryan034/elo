@@ -38,7 +38,6 @@ it('renders bundled clarification as questions without the repeated preface',asy
   'What interests you about this field? You can say unsure.',
   'What other interests do you have, related or unrelated to this field? You can say unsure.',
   'What activities do you strongly want to avoid? You can say unsure.',
-  'What career stage are you looking for: internship, starting out, or experienced? You can say unsure.',
   'What work preferences or constraints matter to you? You can say unsure.',
  ];
  const bundle=questions.map((question,index)=>`${index+1}. ${question}`).join('\n');
@@ -48,7 +47,7 @@ it('renders bundled clarification as questions without the repeated preface',asy
  await waitFor(()=>expect(screen.getByRole('log')).toHaveTextContent('Which field'));
  fireEvent.click(screen.getByRole('button',{name:'Show full response'}));
  expect(screen.getByText(questions[0])).toBeInTheDocument();
- expect(within(screen.getByRole('log')).getAllByRole('listitem')).toHaveLength(6);
+ expect(within(screen.getByRole('log')).getAllByRole('listitem')).toHaveLength(questions.length);
  expect(screen.queryByText(/Let’s clarify the remaining context/)).toBeNull();
  expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('');
  expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.endsWith('/research'))).toBe(false);
