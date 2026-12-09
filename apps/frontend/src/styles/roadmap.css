@@ -216,18 +216,25 @@
 .block-add:hover,.block-add:focus-visible{background:var(--white)}
 .schedule-editor{min-width:0;margin-top:12px;border:1px solid var(--mint-line);border-radius:14px;background:var(--white)}
 .blocked-editor{border-color:var(--line)}
-.schedule-editor-body{display:grid;gap:12px;padding:14px clamp(10px, 2vw, 18px)}
-.schedule-clause{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;font-size:14px;color:var(--ink)}
+.schedule-editor-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 18px;padding:18px clamp(12px, 2vw, 20px)}
 .schedule-editor .segmented{border-radius:16px}
 .schedule-editor .segmented label{padding-block:5px}
 .schedule-editor .weekday[aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:var(--ink)}
 :root[data-theme="dark"] .schedule-editor:not(.blocked-editor) .weekday[aria-pressed=true]{background:var(--ready-bg);border-color:var(--ready-bg);color:var(--ready-ink)}
-.roadmap-settings .schedule-editor .schedule-token{width:auto;max-width:100%;min-height:34px;padding:4px 8px;border-radius:8px;border-color:var(--mint-line);background:var(--mint-mist);color:var(--ink);font-variant-numeric:tabular-nums}
-.roadmap-settings .schedule-editor .schedule-interval{width:3.8em}
-.schedule-field{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 8px;min-width:0}
+.schedule-span{grid-column:1/-1}
+.schedule-label{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--slate)}
+.schedule-box{position:relative;display:flex;align-items:center;gap:10px;height:44px;padding:0 12px 0 8px;border:1px solid var(--field-line);border-radius:12px;background:var(--mint-mist);color:var(--ink);font-variant-numeric:tabular-nums}
+.schedule-box:focus-within{border-color:var(--mint);box-shadow:0 0 0 3px color-mix(in srgb,var(--mint) 35%,transparent)}
+.schedule-box:has([aria-invalid=true]){border-color:var(--growing-ink)}
+.schedule-icon{flex:none;box-sizing:content-box;width:16px;height:16px;padding:5px;border-radius:8px;background:color-mix(in srgb,var(--mint) 25%,var(--white));fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.roadmap-settings .schedule-editor .schedule-box .schedule-token{flex:1;width:100%;min-width:0;min-height:0;height:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit;font:inherit;outline:none;appearance:textfield}
+.schedule-box .schedule-token::-webkit-calendar-picker-indicator{position:absolute;inset-block:0;left:0;width:44px;height:100%;opacity:0;cursor:pointer}
+.schedule-box .schedule-token::-webkit-inner-spin-button,.schedule-box .schedule-token::-webkit-outer-spin-button{appearance:none;margin:0}
+.schedule-unit{flex:none;font-size:13px;color:var(--slate)}
+@media(max-width:560px){.schedule-editor-body{grid-template-columns:1fr}}
+.schedule-field{display:grid;align-content:start;gap:6px;min-width:0}
 .blackout-summary{font-size:13px;color:var(--slate)}
 .schedule-editor.blocked-editor .weekday[aria-pressed=true]{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--slate) 20%,var(--white)) 0 4px,color-mix(in srgb,var(--slate) 10%,var(--white)) 4px 8px);border-color:var(--slate);color:var(--ink)}
-.blackout-time-mode,.blackout-dates{border-top:1px solid var(--line);padding-top:12px}
 .schedule-note{font-size:13px;color:var(--slate)}
 .schedule-editor-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:10px clamp(10px, 2vw, 18px);border-top:1px solid var(--line)}
 .schedule-editor-actions .btn,.schedule-undo .btn{height:34px;border-radius:99px;padding-inline:16px}

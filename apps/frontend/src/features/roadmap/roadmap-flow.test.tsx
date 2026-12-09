@@ -749,7 +749,7 @@ it('offers daily, monthly and one-day blocked times, keeping only the fields eac
  const repeats = within(rule).getByRole('radiogroup', { name: 'Blackout 1 repeats' });
  fireEvent.click(within(repeats).getByRole('radio', { name: 'Monthly' }));
  fireEvent.change(within(rule).getByLabelText('Blackout 1 start date'), { target: { value: '2030-01-31' } });
- expect(within(rule).getByText('Every month on day 31 or the month’s last day, all day, from Thu, 31 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
+ expect(within(rule).getByText('31st of every month or the month’s last day, all day, from Thu, 31 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
  expect(within(rule).queryByRole('button', { name: 'Blackout 1 on Monday' })).not.toBeInTheDocument();
  fireEvent.click(within(repeats).getByRole('radio', { name: 'Daily' }));
  expect(within(rule).getByText('Every day, all day, from Thu, 31 Jan 2030 until Sun, 27 Jan 2030')).toBeVisible();
