@@ -86,7 +86,9 @@ function TaskMark({ status }: { status: ProgressTaskStatus }) {
  </span>;
 }
 
-function TaskRow({ task, time }: { task: ProgressTask; time?: string | null }) {
+export type ProcessingRetry = { onRetry: () => void; disabled?: boolean; label?: string };
+
+function TaskRow({ task, time, retry }: { task: ProgressTask; time?: string | null; retry?: ProcessingRetry }) {
  const subtasks = task.subtasks ?? [];
  const done = subtasks.filter(subtask => subtask.status === 'done').length;
  const [chosen, setChosen] = useState<boolean | null>(null);
@@ -98,6 +100,7 @@ function TaskRow({ task, time }: { task: ProgressTask; time?: string | null }) {
   {subtasks.length > 0 && <button type="button" className="task-count" aria-expanded={open} aria-controls={listId} onClick={() => setChosen(!open)}>
    {done} of {subtasks.length}<span className="task-chevron" aria-hidden="true" />
   </button>}
+  {retry && (task.status === 'failed' || hasFailedTask(subtasks)) && <button type="button" className="btn processing-retry task-retry" disabled={retry.disabled} aria-label={`${retry.label ?? 'Retry'}: ${task.label}`} onClick={retry.onRetry}>{retry.label ?? 'Retry'}</button>}
   {subtasks.length > 0 && open && <ul id={listId} className="task-subtasks">{subtasks.map(subtask => <li key={subtask.id} className={`task-subrow is-${subtask.status}`}>
    <TaskMark status={subtask.status} />
    <span className="task-text">{subtask.label}{subtask.detail && <small>{subtask.detail}</small>}<span className="visually-hidden">, {statusText[subtask.status]}</span></span>
@@ -105,12 +108,12 @@ function TaskRow({ task, time }: { task: ProgressTask; time?: string | null }) {
  </li>;
 }
 
-export function TaskChecklist({ tasks, label = 'Progress', time }: { tasks: ProgressTask[]; label?: string; time?: (id: string) => string | null }) {
- return <ol className="task-checklist" aria-label={label}>{tasks.map(task => <TaskRow key={task.id} task={task} time={time?.(task.id)} />)}</ol>;
+export function TaskChecklist({ tasks, label = 'Progress', time, retry }: { tasks: ProgressTask[]; label?: string; time?: (id: string) => string | null; retry?: ProcessingRetry }) {
+ return <ol className="task-checklist" aria-label={label}>{tasks.map(task => <TaskRow key={task.id} task={task} time={time?.(task.id)} retry={retry} />)}</ol>;
 }
 
-export function ProcessingCard({ title, tasks, dark = false, footer, children, estimateMinutes }: {
- title: string; tasks: ProgressTask[]; dark?: boolean; footer?: ReactNode; children?: ReactNode; estimateMinutes?: number;
+export function ProcessingCard({ title, tasks, dark = false, footer, children, estimateMinutes, retry }: {
+ title: string; tasks: ProgressTask[]; dark?: boolean; footer?: ReactNode; children?: ReactNode; estimateMinutes?: number; retry?: ProcessingRetry;
 }) {
  const failed = hasFailedTask(tasks);
  const running = currentTask(tasks);
@@ -118,7 +121,7 @@ export function ProcessingCard({ title, tasks, dark = false, footer, children, e
  return <section className={`processing-card${dark ? ' dark' : ''}`} aria-label={title} aria-busy={!failed}>
   <h2>{title}{times.total && <span className="processing-time">{times.total}</span>}</h2>
   {estimateMinutes && !failed && running && <p className="processing-estimate">This may take up to {estimateMinutes} minutes to generate.</p>}
-  <TaskChecklist tasks={tasks} label={`${title} tasks`} time={times.task} />
+  <TaskChecklist tasks={tasks} label={`${title} tasks`} time={times.task} retry={retry} />
   <p className="visually-hidden" role="status">{failed ? 'A task failed.' : running ? `Step ${running.step} of ${running.total}: ${running.task.label}` : tasks.length ? 'All tasks done.' : 'Waiting for task updates.'}</p>
   {children}
   <PipWorking paused={failed} />

@@ -15,7 +15,7 @@ from app.schemas.roadmap import PlannerConfig
 def test_planning_gates_fail_closed_without_an_evaluation_status():
     assert evaluation_current({'evaluation':{'freshness':'current'}})
     assert not evaluation_current({}) and not evaluation_current({'evaluation':None}) and not evaluation_current({'evaluation':{}})
-    assert planning_source_changed({'evaluation':{'freshness':'current'}},{})
+    assert planning_source_changed({'ready':True},{})
 
 
 def test_accepting_an_outline_needs_an_explicitly_current_evaluation():

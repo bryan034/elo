@@ -12,6 +12,8 @@ class PrunedHistory(Sources):
         result = await super().read(service, path, token, params)
         if path.endswith('/context'):
             result['goal'] = {**result['goal'], '_id': 'goal1'}
+            result.pop('inputs')
+            result.pop('planning_hash')
         return result
 
 

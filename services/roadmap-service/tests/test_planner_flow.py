@@ -20,7 +20,7 @@ PREFIX='/api/v1/roadmaps/planner'
 class Sources:
     def __init__(self,account_type='premium'):
         self.owner=OWNER;self.hash='hash1';self.ready=True;self.result=assessment();self.writes=[];self.reads=[];self.periods=[];self.account_type=account_type
-        self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_conflict=False;self.lose_spend_response=False
+        self.cv_id='cv1';self.goal_id='goal1';self.goal_revision=1;self.planning_hash='plan1';self.skill_levels=[];self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_conflict=False;self.lose_spend_response=False
     def closing(self):
         """The next scripted reply about the closing plans, else the current plans ready for the current Evaluation."""
         return self.plan_replies.pop(0) if self.plan_replies else roadmap_assessment(self.plans,self.result)
@@ -33,7 +33,7 @@ class Sources:
         self.reads.append(path)
         if path==ROADMAP_ASSESSMENT:return self.closing()
         if path.endswith('/context'):
-            return {'ready':self.ready,'issues':[] if self.ready else [{'source':'cv','message':'Select a CV.','href':'/cv'}],'input_hash':self.hash,'research_coverage':'no_findings','goal':{'role':'Developer','target_type':'specific_job','job_dates':[]},'cv':{'id':'cv1','name':'synthetic.docx'},'evidence':assessment()['evidence'],'evaluation':{'freshness':'current'}}
+            return {'ready':self.ready,'issues':[] if self.ready else [{'source':'cv','message':'Select a CV.','href':'/cv'}],'input_hash':self.hash,'planning_hash':self.planning_hash,'inputs':{'goal_id':self.goal_id,'goal_target_revision':self.goal_revision,'cv_id':self.cv_id,'evidence_hash':self.hash},'skill_levels':self.skill_levels,'research_coverage':'no_findings','goal':{'_id':self.goal_id,'role':'Developer','target_type':'specific_job','job_dates':[],'skills':[{'item_id':'python','name':'Python'},{'item_id':'sql','name':'SQL'}]},'cv':{'id':self.cv_id,'name':'synthetic.docx'},'evidence':assessment()['evidence'],'evaluation':{'freshness':'current'}}
         if path.endswith('/operation'):return {'operation':{'status':'succeeded'},'result':self.result,'retry_request':None}
         return {'version':0,'ready':self.ready,'result':self.result,'stale':False,'evaluation':{'freshness':'current'},'operation':None}
     async def write(self,service,path,token,body):
@@ -642,10 +642,10 @@ def test_experience_confirmations_are_no_longer_accepted():
         response=request(client,'/confirmations',state,gap_id='python',answer='some_experience')
         assert response.status_code in (404,405) and state['planner']['confirmations']=={}
 
-def test_changed_evidence_prompts_a_revision():
+def test_changed_cv_prompts_a_revision():
     sources=Sources();model=Scripted([draft()])
     with client_for(model,sources) as client:
-        accepted(client);sources.hash='hash2'
+        accepted(client);sources.cv_id='cv2'
         assert 'evidence' in {s['kind'] for s in read(client)['planner']['signals']}
 
 def test_chat_collects_settings_without_generating_a_plan():

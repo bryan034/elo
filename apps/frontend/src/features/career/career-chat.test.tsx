@@ -379,11 +379,11 @@ it('offers retry for the failed research category and keeps saved work visible',
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  api.mockImplementation(async(path,token,options)=>path==='/workspace/retry'?{...active,phase:'researching',tasks:researchTasks} as never:original(path,token,options));
  mount();
- const retry=await screen.findByRole('button',{name:'Retry 1 failed task'});
+ const retry=await screen.findByRole('button',{name:'Retry: Research the role'});
  expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Interview expectations, done');
  fireEvent.click(retry);
  await waitFor(()=>expect(api.mock.calls.some(([path])=>path==='/workspace/retry')).toBe(true));
- expect(screen.queryByRole('button',{name:'Retry 1 failed task'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Retry: Research the role'})).toBeNull();
 });
 
 it('shows background input-token limits but not other failure details',async()=>{

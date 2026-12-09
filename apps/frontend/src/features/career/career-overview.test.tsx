@@ -294,7 +294,7 @@ it('retries failed setup tasks from the skills overview',async()=>{
  overview(result);
  const card=screen.getAllByRole('region',{name:'Skills needed'}).find(region=>region.classList.contains('processing-card'))!;
  expect(card).toHaveTextContent('Pip kept the finished work.');
- fireEvent.click(within(card).getByRole('button',{name:'Retry 1 failed task'}));
+ fireEvent.click(within(card).getByRole('button',{name:'Retry: Research the role'}));
  await waitFor(()=>expect(api).toHaveBeenCalledWith('/workspace/retry','synthetic-token',{method:'POST'}));
 });
 it('restores the overview after reload instead of showing a new input form',async()=>{

@@ -15,7 +15,7 @@ from elo_shared.dev_sample import SAMPLE
 from elo_shared.plans import account_type, singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
 from elo_shared.skills import normalize
-from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, prioritize_plans, settle_quantity, sub_skill_focus, sub_skills_by_ref
+from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, prioritize_plans, settle_quantity, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
 from app.planning.capacity import Capacity
 from app.planning.generator import set_stage
 from app.planning.capacity import interview_date_for, interview_focus, shortest_session, to_clock
@@ -56,7 +56,7 @@ Tasks. Each task has:
 - repeat_of and repeat_reason: null, except for a repeated task as described under Repeating.
 - materials: the specific resources to use, each named precisely. For coding practice, give every problem by platform, number and title, such as 'LeetCode 1. Two Sum' or 'LeetCode 49. Group Anagrams'. For reading, give the book or official documentation with its chapter or section. For projects, give the libraries, tools, official tutorials or datasets. Name only well-known resources you are sure exist, and never give URLs.
 - completion_outcome: one observable result the user can check for themselves.
-- skill_gains: one to four entries, each a skill the task really builds, named exactly as in skills, and points: how much completing the task would raise the person's level in that skill on the 1-10 scale. Judge points from the depth of understanding its steps build, the person's current level in skill_levels and the time. As a guide, about 0.05 to 0.2 per focused hour: more for a task that teaches new concepts at a low level, less near the top, and up to 1.0 for a substantial project. Give each skill its own points. For example, building an expense tracker in Python with FastAPI improves Python, FastAPI and API design by different amounts. A diagnostic measures a skill, so its skill_gains is empty.
+- skill_gains: one to four entries, each a skill the task really builds, named exactly as in skills, and points: how much completing the task would raise the person's level in that skill on the 1-10 scale. Judge points from the depth of understanding its steps build, the person's current level in skill_levels (0 means the skill is unrated, which counts as no understanding yet) and the time. As a guide, about 0.05 to 0.2 per focused hour: more for a task that teaches new concepts at a low level, less near the top, and up to 1.0 for a substantial project. Give each skill its own points. For example, building an expense tracker in Python with FastAPI improves Python, FastAPI and API design by different amounts. A diagnostic measures a skill, so its skill_gains is empty.
 - duration_minutes: the whole task, which the service places in one study slot. It is never longer than session_minutes, the longest study slot this week, and never shorter than min_task_minutes. The service never splits a task across sessions.
 - milestone_key: the milestone the task advances, normally the brief's milestone_key. elo sets each task's gap from its brief item.
 
@@ -95,7 +95,8 @@ def handoff_plans(plans,items,sub_skills):
         steps=[step for step in plan['steps'] if step['id'] in wanted[plan['ref']]]
         names={step.get('sub_skill') for step in steps}
         focus=sub_skill_focus(skill for skill in sub_skills.get(plan['ref'],()) if skill['name'] in names)
-        result.append({**{k:plan[k] for k in ('ref','kind','name','baseline','target')},'steps':steps,'sub_skills':focus})
+        shown=unrated_as_zero(plan)
+        result.append({**{k:shown[k] for k in ('ref','kind','name','baseline','target')},'steps':steps,'sub_skills':focus})
     return prioritize_plans(result)
 
 def prioritized_brief(brief,plans):
@@ -333,7 +334,7 @@ async def plan_week(app,row,account,read_context,*,mode):
     latest=await app.state.upstream.account(account['token'])
     if latest['id']!=account['id']:raise Problem('Your account changed while planning.',401,'session')
     fresh=await read_context(latest)
-    if planning_source_changed(source,fresh):raise Problem('Your inputs, evaluation or availability changed during planning. Refresh and retry.',409,'inputs_changed')
+    if planning_source_changed(source,fresh):raise Problem('Your goal, CV or availability changed during planning. Refresh and retry.',409,'inputs_changed')
     current={w['week_start']:w for w in outline.get('weeks',[])}
     changes=[{**change.model_dump(mode='json'),'previous':copy.deepcopy(current.get(change.week_start.isoformat()))} for change in draft.objective_changes]
     candidate={'id':str(uuid5(NAMESPACE_URL,operation_id+':week')),'week_start':week.isoformat(),'status':'preview',
@@ -360,7 +361,7 @@ async def publish_first_week(app,row,account,read_context):
     accept_week(state,source,candidate['id'],app.state.clock())
     latest=await app.state.upstream.account(account['token'])
     if latest['id']!=account['id']:raise Problem('Your account changed while planning.',401,'session')
-    if planning_source_changed(source,await read_context(latest)):raise Problem('Your inputs, evaluation or availability changed during planning. Refresh and retry.',409,'inputs_changed')
+    if planning_source_changed(source,await read_context(latest)):raise Problem('Your goal, CV or availability changed during planning. Refresh and retry.',409,'inputs_changed')
     pending=row['pending'];active=state['active']
     active['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+pending['id']+':'+pending['token']))
     active.update(pace_baseline_id=active['id'],updated_at=stamp(),request_hash=pending['hash'])

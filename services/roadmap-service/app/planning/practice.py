@@ -23,8 +23,23 @@ def known_skills(plan,source):
 
 def known_levels(catalog,source):
     reported={identity(skill):skill for skill in source.get('skill_levels') or []}
-    rows=[(skill['name'],reported.get(identity(skill))) for skill in catalog.values()]
-    return [{'name':name,'level':item.get('level'),'target':item.get('target')} for name,item in rows if item]
+    rows=[(skill['name'],reported.get(identity(skill)) or {}) for skill in catalog.values()]
+    return [{'name':name,'level':item.get('level') or 0,'target':item.get('target')} for name,item in rows]
+
+def unrated_skill_count(source):
+    """How many of the career goal's job skills have no level yet; None while the source is not ready."""
+    levels=source.get('skill_levels')
+    if not source.get('ready') or levels is None:return None
+    rated=[skill for skill in levels if skill.get('level') is not None]
+    rated_ids={skill['canonical_skill_id'] for skill in rated if skill.get('canonical_skill_id')}
+    rated_names={normalize(skill['name']) for skill in rated}
+    unrated=set()
+    for skill in (source.get('goal') or {}).get('skills') or []:
+        name=skill.get('name')
+        if not isinstance(name,str) or not name.strip():continue
+        identifier=skill.get('canonical_skill_id') or resolve(name,skill.get('category'))
+        if identifier not in rated_ids and normalize(name) not in rated_names:unrated.add(identifier or normalize(name))
+    return len(unrated)
 
 def gain_errors(item,catalog):
     label=f"Task '{item.key}'"

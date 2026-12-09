@@ -28,8 +28,9 @@
 @media(max-width:600px){.skeleton-row{grid-template-columns:14px minmax(0,1fr) 74px}.skeleton-row .sk.small{display:none}}
 
 .task-checklist{list-style:none;margin:16px 0 4px;padding:0;display:flex;flex-direction:column;gap:12px;font-size:14px}
-.task-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 10px;align-items:start}
-.task-subtasks{grid-column:2/4;list-style:none;margin:4px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:7px 20px}
+.task-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto auto;gap:4px 10px;align-items:start}
+.task-checklist .btn.processing-retry.task-retry{margin-top:0;padding:2px 12px;font-size:12px;min-height:0}
+.task-subtasks{grid-column:2/-1;list-style:none;margin:4px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:7px 20px}
 @container (min-width:640px){.task-subtasks{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .task-subrow{display:grid;grid-template-columns:14px minmax(0,1fr);gap:9px;align-items:start;font-size:13px}
 .task-text small{display:block;margin-top:2px;font-size:12.5px;font-weight:400;color:var(--slate)}

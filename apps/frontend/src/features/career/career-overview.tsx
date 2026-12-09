@@ -360,7 +360,8 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {goal.requirements_need_review&&<p className="notice">Your role context changed. Refine your goal to review which requirements still apply.</p>}
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
   {view==='skills'&&(working||setupFailed)&&<ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
-   footer={<CareerSetupFooter tasks={tasks} busy={working||retrying} onRetry={()=>void retrySetup()}>
+   retry={{onRetry:()=>void retrySetup(),disabled:working||retrying}}
+   footer={<CareerSetupFooter tasks={tasks}>
     <p>You can leave this page while Pip keeps working. Your skills will be here when it’s done.</p>
    </CareerSetupFooter>}>
    {retryError&&<p role="alert">{retryError}</p>}

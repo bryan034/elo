@@ -5,7 +5,7 @@ from elo_shared.runtime import digest, operation_view
 from elo_shared.milestone_review import removal_needs_review
 from elo_shared.skill_groups import skill_groups
 from app.planning.generator import is_first_week_operation
-from app.planning.goal_alignment import assessment_matches, goal_alignment
+from app.planning.goal_alignment import cv_changed, goal_alignment, outdated_reason, source_basis
 from app.planning.capacity import Capacity, to_minute
 from app.planning.tasks import ensure_tasks, legacy_inference_source_is_safe, project_assignments, slot_id, task_link_source_is_current
 from app.schemas.roadmap import DISPLAY_FIELDS, SHAPE_FIELDS, PlannerConfig, ReducedPeriod
@@ -49,13 +49,21 @@ def saved_config(state,default_zone=None,periods=None):
 def evaluation_current(source):
     """True only when Assessment explicitly reports the evaluation as current. A missing status is never current."""
     return (source.get('evaluation') or {}).get('freshness')=='current'
+def planning_basis_changed(before,after):
+    """The career goal or the selected CV differs between two reads of the source."""
+    return source_basis(before)!=source_basis(after)
 def planning_source_changed(before,after):
-    """Fence publication against owner evidence, evaluation and current availability changes."""
+    """Fence publication against career goal, CV, readiness and current availability changes. Skill ratings and edits never trip it."""
     def capture(source):
-        return {'input_hash':source.get('input_hash'),'ready':source.get('ready'),
-            'freshness':(source.get('evaluation') or {}).get('freshness'),
+        return {'basis':source_basis(source),'ready':source.get('ready'),
             'periods':(source.get('planning_defaults') or {}).get('availability_periods',[])}
     return digest(capture(before))!=digest(capture(after))
+def roadmap_outdated(state,source):
+    """'goal' when a new career goal replaced the one the roadmap was made for, 'cv' when a different CV is selected, else None."""
+    if source.get('availability')=='unavailable':return None
+    saved=state['outline_candidate'] and [state['outline_candidate']] or [plan for plan in (state['active'],state['outline_active']) if plan]
+    reasons=[outdated_reason(plan,source) for plan in saved]
+    return 'goal' if 'goal' in reasons else 'cv' if 'cv' in reasons else None
 def config_digest(config):
     return digest(config.model_dump(mode='json',exclude=set(DISPLAY_FIELDS)))
 def shape_digest(config):
@@ -193,8 +201,8 @@ def revision_signals(state,source):
     if not basis or state['outline_candidate']:return signals
     if settings_differ(basis,state):
         add('settings','Your timeline, weekly hours or learning focus changed since this roadmap was prepared.')
-    if source.get('input_hash') and not assessment_matches(basis,source):
-        add('evidence','Your CV, skills or Career goal changed since this roadmap was prepared.')
+    if cv_changed(basis,source):
+        add('evidence','Your CV changed since this roadmap was prepared.')
     if active and not outline:
         add('progress','This roadmap was made before weekly planning. Generate an updated roadmap to plan week by week; your progress is kept.')
     return signals

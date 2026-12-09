@@ -9,7 +9,7 @@ from app.planning.capacity import Capacity, Placer
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.placement import reservations
 from app.planning.goal_alignment import assessment_matches, goal_alignment, require_goal_alignment
-from app.planning.state import planner_state
+from app.planning.state import planner_state, planning_basis_changed
 from app.planning.tasks import ensure_tasks, project_assignments
 from app.planning.weeks import slot_passed
 from app.schemas.base import Contract, Mutation, Text
@@ -116,7 +116,7 @@ def register_session_refresh(app, context, mutate):
         def apply(current, fresh):
             state = planner_state(current)
             active = state['active']
-            if fresh.get('input_hash') != source.get('input_hash'):
+            if planning_basis_changed(source, fresh):
                 raise Problem('Your inputs changed during the update. Reload and retry.', 409, 'inputs_changed')
             now = app.state.clock()
             current_rewrites, current_added, current_retired = session_changes(active, fresh, now)

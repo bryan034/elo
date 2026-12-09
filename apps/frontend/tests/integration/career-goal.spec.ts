@@ -34,7 +34,7 @@ test('Career previews validate real sessions, read a document and discard source
  const checklist=page.getByRole('region',{name:'Skills needed'});
  await expect(checklist.getByRole('alert')).toContainText('AI is disabled');
  await expect(checklist.getByRole('listitem').filter({hasText:'Read the job description, failed'})).toBeVisible();
- await expect(checklist.getByRole('button',{name:'Retry 1 failed task',exact:true})).toBeEnabled();
+ await expect(checklist.getByRole('button',{name:'Retry: Read the job description',exact:true})).toBeEnabled();
  await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await page.getByRole('button',{name:'← Career Goal',exact:true}).click();
  const input=page.getByRole('textbox',{name:'Job description',exact:true});
