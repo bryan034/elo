@@ -14,6 +14,10 @@ async def plan(account: VerifiedAccount = Depends(current_account)):
     return account['account_type']
 
 
+async def career_stage(account: VerifiedAccount = Depends(current_account)):
+    return account['career_stage']
+
+
 def request_key(idempotency_key: str = Header(alias='Idempotency-Key')):
     try:
         if str(UUID(idempotency_key)) != idempotency_key: raise ValueError
