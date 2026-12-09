@@ -48,7 +48,7 @@ def revise_attachment(previous, request, cv_item=None):
     declarations = deepcopy(previous)
     target = next((row for row in declarations if row["id"] == request.declaration_id), None)
     if target is None:
-        raise CapabilityConflict("This capability is unavailable. Reload before changing its attachment.", "match_changed")
+        raise CapabilityConflict("This was updated somewhere else. Refresh to see the latest, then try again.", "match_changed")
     attached = request.cv_match.model_dump() if request.cv_match else None
     fingerprint = (cv_item or {}).get("_attachment_fingerprint") if attached else None
     if update_attachment(target, attached, fingerprint, datetime.now(timezone.utc).isoformat()):
@@ -71,7 +71,7 @@ def revise_declarations(previous, request: CapabilityCreate, user_id, cv_item=No
         target = next((row for row in matches if row["id"] == request.attach_to_id), None) if request.attach_to_id else next(
             (row for row in matches if same_source(row.get("attached_to"), attached)), None)
         if request.attach_to_id and target is None:
-            raise CapabilityConflict("The matching capability changed or was removed. Reload and review your draft.", "match_changed")
+            raise CapabilityConflict("This was updated somewhere else. Refresh to see the latest, then try again.", "match_changed")
     if target is not None:
         link_changed = update_attachment(target, attached, (cv_item or {}).get("_attachment_fingerprint"), timestamp) if attached else False
         if any(part["description"] == request.description for part in target["contributions"]):

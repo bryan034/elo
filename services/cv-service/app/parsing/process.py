@@ -10,8 +10,8 @@ def isolated_parse(data, extension, max_file_bytes):
                                 timeout=20, check=True)
         payload = json.loads(result.stdout)
     except subprocess.TimeoutExpired as exc:
-        raise ValueError('Processing took too long. Export a simpler PDF or DOCX and retry.') from exc
+        raise ValueError('This took too long. Try a simpler PDF or Word document.') from exc
     except (subprocess.SubprocessError, ValueError) as exc:
-        raise ValueError('This CV could not be processed within the limits. Choose another file.') from exc
+        raise ValueError('We couldn’t process this CV. Choose another file.') from exc
     if 'error' in payload: raise ValueError(payload['error'])
     return payload['result']

@@ -24,7 +24,7 @@ class SkillsProfileRepository:
         try:
             return SkillsProfile.model_validate(account.get('skills_profile', {}))
         except ValidationError:
-            raise HTTPException(503, 'Saved skills profile is unavailable. Retry without replacing your existing information.') from None
+            raise HTTPException(503, 'Part of elo isn’t responding right now. Try again in a moment.') from None
 
     def seal(self, account):
         last = account.get('skills_profile_last_mutation')
@@ -42,7 +42,7 @@ class SkillsProfileRepository:
         query = {'user_id': account['id'], 'mutation_id': mutation}
         receipt = self.receipts.find_one(query)
         if receipt and receipt['fingerprint'] != fingerprint:
-            raise CapabilityConflict('This request key was used for different profile changes.')
+            raise CapabilityConflict('Something went wrong saving this. Refresh the page and try again.')
         self.seal(account)
         if receipt and (receipt.get('completed') or account.get('skills_profile_last_mutation') == mutation):
             return self.current(owner)
@@ -52,7 +52,7 @@ class SkillsProfileRepository:
             replay = self.receipts.find_one(query)
             if replay and replay['fingerprint'] == fingerprint and (replay.get('completed') or latest.get('skills_profile_last_mutation') == mutation):
                 return self.current(owner)
-            raise CapabilityConflict('Your skills profile changed elsewhere. Reload and review your draft.')
+            raise CapabilityConflict('Your profile was updated somewhere else. Refresh to see the latest, then save again.')
         timestamp = datetime.now(timezone.utc).isoformat()
         profile = SkillsProfile(version=previous.version + 1, status=request.status,
             saved_at=timestamp if request.status == 'saved' else previous.saved_at,
@@ -65,7 +65,7 @@ class SkillsProfileRepository:
                     identifier = str(uuid5(NAMESPACE_URL, account['id'] + ':intake:' + str(entry.id) + ':' + skill_id(skill.name)))
                     description = entry.title + ': ' + skill.description
                     if len(description) > 2000:
-                        raise HTTPException(422, 'Shorten this skill description to fit 2000 characters including the experience title.')
+                        raise HTTPException(422, 'This description is too long. Shorten it to under 2,000 characters.')
                     old = next((d for d in declarations if d['id'] == identifier), None)
                     contributions = deepcopy((old or {}).get('contributions', []))
                     own_contribution = {'id': identifier, 'description': description,
@@ -76,7 +76,7 @@ class SkillsProfileRepository:
                     for field, value in skill.dimensions.items():
                         statement = field.capitalize() + ': ' + (value.value or value.status.replace('_', ' '))
                         if len(statement) > 2000:
-                            raise HTTPException(422, 'Shorten this skill dimension to fit 2000 characters including its field label.')
+                            raise HTTPException(422, 'This is too long. Shorten it to under 2,000 characters.')
                         old_dimension = next((c for c in contributions if c['id'] == dimension_ids[field]), None)
                         dimensions.append({'id': dimension_ids[field], 'description': statement,
                             'created_at': (old_dimension or {}).get('created_at', timestamp)})
@@ -118,7 +118,7 @@ class SkillsProfileRepository:
         except DuplicateKeyError:
             candidate = self.receipts.find_one(query)
             if candidate['fingerprint'] != fingerprint:
-                raise CapabilityConflict('This request key was used for different profile changes.')
+                raise CapabilityConflict('Something went wrong saving this. Refresh the page and try again.')
             if candidate.get('completed'): return self.current(owner)
             values = candidate['values']
         declaration_version = candidate['base_declarations_version']
@@ -131,6 +131,6 @@ class SkillsProfileRepository:
         if not result.modified_count and latest.get('skills_profile_last_mutation') != mutation:
             replay = self.receipts.find_one(query)
             if not replay.get('completed'):
-                raise CapabilityConflict('Your skills or profile changed elsewhere. Reload before saving again.')
+                raise CapabilityConflict('Your profile was updated somewhere else. Refresh to see the latest, then save again.')
         self.seal(latest)
         return self.current(owner)

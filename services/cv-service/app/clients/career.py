@@ -55,21 +55,21 @@ class CareerTargetProvider:
             async with asyncio.timeout(5):
                 async with self.client.stream('GET', path, params=params,
                                               headers={'Authorization': authorization}) as response:
-                    messages = {401: 'Your session has ended. Sign in again.',
+                    messages = {401: 'You’ve been signed out. Sign in again to continue.',
                         403: 'Finish your initial setup before using Career context.',
                         404: 'This Career target is unavailable. Refresh your selected target.',
                         409: 'Your selected Career target changed. Refresh before preparing questions.'}
                     if response.status_code in messages:
                         raise CvError(messages[response.status_code], response.status_code)
-                    if response.status_code != 200: raise ValueError('Career context unavailable.')
+                    if response.status_code != 200: raise ValueError('Part of elo isn’t responding right now. Try again in a moment.')
                     content_type = response.headers.get('content-type', '').split(';', 1)[0].strip().lower()
-                    if content_type != 'application/json': raise ValueError('Career context must be JSON.')
+                    if content_type != 'application/json': raise ValueError('Pip couldn’t finish this. Try again.')
                     content = bytearray()
                     async for chunk in response.aiter_bytes():
                         content.extend(chunk)
-                        if len(content) > MAX_CONTEXT_BYTES: raise ValueError('Career context exceeds its bound.')
+                        if len(content) > MAX_CONTEXT_BYTES: raise ValueError('That’s a bit long for Pip. Shorten it and try again.')
             payload = json.loads(content)
             if payload is None and allow_none: return None
             return CareerContext.model_validate(payload).model_dump(mode='json')
         except (httpx.HTTPError, TimeoutError, ValueError, TypeError, RecursionError) as exc:
-            raise CvError('Career context is unavailable. Keep your inputs and retry.', 503) from exc
+            raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503) from exc

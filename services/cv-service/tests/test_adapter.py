@@ -18,7 +18,7 @@ def test_unconfigured_is_actionable_failure(monkeypatch):
     monkeypatch.delenv('CV_LLM_MODEL', raising=False)
     extractor = Extractor()
     assert extractor.configured is False
-    with pytest.raises(ValueError, match='not configured'): extractor.extract([])
+    with pytest.raises(ValueError, match='available right now'): extractor.extract([])
 
 
 def test_http_requires_explicit_development_setting(monkeypatch):

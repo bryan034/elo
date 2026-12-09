@@ -108,7 +108,7 @@ For a level, rationale is one short plain sentence naming the deciding evidence 
 class ConversationRouter(Extractor):
     def rate_skill_levels(self, context):
         """Rate each skill's own level from the CV and review answers; one bounded JSON call."""
-        if not self.configured: raise ValueError('Skill level evaluation is not configured.')
+        if not self.configured: raise ValueError('This isn’t available right now. Please try again later.')
         options = {'ensure_ascii': False, 'separators': (',', ':')}
         payload = {'model': self.model, **self.model_parameters, 'response_format': {'type': 'json_object'},
             'messages': [{'role': 'system', 'content': SKILL_LEVEL_SYSTEM + '\nSchema: ' + json.dumps(SkillLevelReview.model_json_schema(), **options)},
@@ -123,22 +123,22 @@ class ConversationRouter(Extractor):
                     data = bytearray()
                     for part in response.iter_bytes():
                         data.extend(part)
-                        if len(data) > 256 * 1024: raise ValueError('Skill level evaluation exceeded its limit.')
+                        if len(data) > 256 * 1024: raise ValueError('Pip couldn’t finish this. Try again.')
             envelope = json.loads(data)
             raise_for_completion_error(envelope)
             result = envelope['choices'][0]
-            if result.get('finish_reason') != 'stop': raise ValueError('Skill level evaluation was incomplete.')
+            if result.get('finish_reason') != 'stop': raise ValueError('Pip couldn’t finish this. Try again.')
             return SkillLevelReview.model_validate_json(result['message']['content']), {
                 'provider': urlparse(self.base_url).hostname, 'model': self.model,
                 'prompt_version': 'cv-skill-levels-4', 'schema_version': '1'}
         except ModelResponseError:
-            raise ValueError('The model provider could not complete skill level evaluation.') from None
+            raise ValueError('Pip couldn’t finish this. Try again.') from None
         except (httpx.HTTPError, KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
-            raise ValueError('Skill level evaluation is unavailable.') from exc
+            raise ValueError('Pip couldn’t finish this. Try again.') from exc
 
     def route(self, context):
         if not self.configured:
-            raise ValueError('Chat interpretation is not configured. Your message is saved; retry after configuration. You can still use review controls and the CV summary.')
+            raise ValueError('This isn’t available right now. Please try again later.')
         task = context.get('task')
         intake = task == 'skills_intake'
         question = task in {'skills_question', 'cv_review_question'}
@@ -167,17 +167,17 @@ class ConversationRouter(Extractor):
                     data = bytearray()
                     for part in response.iter_bytes():
                         data.extend(part)
-                        if len(data) > 256 * 1024: raise ValueError('Chat interpretation exceeded its limit. Your message is saved; retry.')
+                        if len(data) > 256 * 1024: raise ValueError('Pip couldn’t finish this. Try again.')
             envelope = json.loads(data)
             raise_for_completion_error(envelope)
             result = envelope['choices'][0]
-            if result.get('finish_reason') != 'stop': raise ValueError('Chat interpretation was incomplete. Your message is saved; retry.')
+            if result.get('finish_reason') != 'stop': raise ValueError('Pip couldn’t finish this. Try again.')
             content = result['message']['content']
             output = (INTERVIEW_RESPONSE.validate_json(content) if task == 'cv_interview_interpret'
                       else schema.model_validate_json(content))
             return output, {'provider': urlparse(self.base_url).hostname, 'model': self.model,
                             'prompt_version': prompt_version, 'schema_version': '1'}
         except ModelResponseError:
-            raise ValueError('The model provider could not complete chat interpretation. Your message is saved; retry after provider access or capacity is restored.') from None
+            raise ValueError('Pip couldn’t finish this. Try again.') from None
         except (httpx.HTTPError, KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
-            raise ValueError('Chat interpretation is unavailable. Your message is saved; retry.') from exc
+            raise ValueError('Pip couldn’t finish this. Try again.') from exc

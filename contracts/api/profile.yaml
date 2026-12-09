@@ -1399,7 +1399,7 @@
             "description": "A verified account session is required."
           },
           "409": {
-            "description": "No extra weeks are available."
+            "description": "There are no more weeks to add to this roadmap."
           },
           "503": {
             "description": "Account storage is unavailable."

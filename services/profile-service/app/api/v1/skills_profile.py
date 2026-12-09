@@ -12,7 +12,7 @@ router = APIRouter(prefix='/api/v1/profile/skills-profile', tags=['Skills profil
 def repository(request: Request):
     capabilities = getattr(request.app.state, 'capabilities', None)
     if capabilities is None:
-        raise HTTPException(503, 'Skills profile storage is unavailable. Keep your draft and retry.')
+        raise HTTPException(503, 'We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.')
     return SkillsProfileRepository(capabilities)
 
 

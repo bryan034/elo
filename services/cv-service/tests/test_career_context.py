@@ -215,7 +215,7 @@ def test_context_failure_does_not_return_empty_success_and_other_owner_never_fet
     calls = []
     async def unavailable(authorization):
         calls.append(authorization)
-        raise CvError('Career context is unavailable. Keep your inputs and retry.', 503)
+        raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503)
     targets.selected_context = unavailable
     path = f"/api/v1/cv/{cv['id']}/clarifications"
     assert client.get(path).status_code == 503

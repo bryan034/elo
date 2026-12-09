@@ -15,12 +15,12 @@ Version = Annotated[int, Field(ge=1)]
 
 def https_host(link: str) -> str:
     if any(character.isspace() or ord(character) < 32 or character == '\\' for character in link):
-        raise ValueError('Enter a valid HTTPS link.')
+        raise ValueError('Enter a link that starts with https://')
     parts = urlsplit(link)
     if parts.scheme != 'https' or not parts.hostname or parts.username is not None or parts.password is not None:
-        raise ValueError('Enter a valid HTTPS link.')
+        raise ValueError('Enter a link that starts with https://')
     if parts.port == 0:
-        raise ValueError('Enter a valid HTTPS link.')
+        raise ValueError('Enter a link that starts with https://')
     return parts.hostname
 
 
@@ -145,7 +145,7 @@ class DecideChat(BookingMutation):
     def meeting_details(self):
         if self.decision == 'accept':
             if self.meeting_url is None:
-                raise ValueError('Add an HTTPS meeting link to accept the request.')
+                raise ValueError('Add a meeting link (starting with https://) to accept.')
             https_host(self.meeting_url)
         elif self.meeting_url is not None:
             raise ValueError('A declined request has no meeting link.')

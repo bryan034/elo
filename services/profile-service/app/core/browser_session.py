@@ -26,6 +26,6 @@ def clear_browser_session(request, response, credentials):
     if request.headers.get('x-elo-browser') != '1':
         return
     if request.cookies.get(COOKIE) and credentials is None:
-        raise HTTPException(409, 'The browser session changed. Sign in again.')
+        raise HTTPException(409, 'You’ve been signed out. Sign in again to continue.')
     response.delete_cookie(COOKIE, path='/api/v1', httponly=True,
                            secure=request.app.state.auth_settings.environment == 'production', samesite='strict')

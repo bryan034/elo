@@ -73,7 +73,7 @@ def test_downgrade_keeps_valid_components_and_corrects_an_unbacked_canonical_map
 
 
 def test_downgrade_never_hides_a_missing_requirement():
-    with pytest.raises(OutputProblem, match='exactly once'):
+    with pytest.raises(OutputProblem, match='finish this'):
         validate_batch(batch([]), [REQUIREMENT, {**REQUIREMENT, 'ref': 'job:req2'}], EVIDENCE, [])
 
 

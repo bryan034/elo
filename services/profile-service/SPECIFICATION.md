@@ -72,7 +72,7 @@ Roadmap spends one week through the internal
 `key` (1–120 of letters, digits, `:`, `_`, `-`). A key already in
 `week_tokens.receipts` (latest 200) returns the current balance again. Otherwise
 one atomic update decrements a positive balance and records the key; with no
-balance the route returns 409 "No extra weeks are available."
+balance the route returns 409 "There are no more weeks to add to this roadmap."
 
 ## Manual capabilities — C07
 

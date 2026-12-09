@@ -116,7 +116,7 @@ def validate_batch(output,requirements,evidence,downgraded=None):
     refs=[o.requirement_ref for o in output.outcomes]
     if len(refs)!=len(set(refs)) or set(refs)!=set(expected):
         missing,extra=sorted(set(expected)-set(refs)),sorted({r for r in refs if r not in expected or refs.count(r)>1})
-        raise OutputProblem('The model did not assess every requested requirement exactly once.',
+        raise OutputProblem('Pip couldn’t finish this. Try again.',
             f'Return exactly one outcome per supplied requirement ref. Missing: {missing[:20]}; unknown or repeated: {extra[:20]}.')
     results=[]
     for outcome in output.outcomes:
@@ -138,7 +138,7 @@ def validate_batch(output,requirements,evidence,downgraded=None):
                 feedback=(f'{where} cited evidence_refs not in the supplied evidence: '
                     +', '.join(repr(ref[:120]) for ref in unknown[:10])
                     +'. Copy evidence_refs exactly from the keys of the supplied evidence object (for example "cv:<id>:claim:<n>"); never use requirement refs, CV block ids, names or shortened ids. Remove a reference that does not exist; use status "uncertain" when no supplied evidence remains.')
-                if downgraded is None:raise OutputProblem('The assessment referenced unavailable evidence.',feedback)
+                if downgraded is None:raise OutputProblem('Pip couldn’t finish this. Try again.',feedback)
                 downgraded.append(f'{where} cited unavailable evidence')
                 component.evidence_refs=[ref for ref in component.evidence_refs if ref in evidence]
             problem=component_problem(component,{ref:evidence[ref] for ref in component.evidence_refs},where)
@@ -154,7 +154,7 @@ def validate_batch(output,requirements,evidence,downgraded=None):
             references={ref for c in outcome.components for ref in c.evidence_refs}
             if not canonical or not any(evidence[ref].get('canonical_skill_id')==canonical for ref in references):
                 feedback=f'requirement {outcome.requirement_ref!r} uses mapping_method "canonical" but no cited evidence has its canonical_skill_id. Use "semantic" or "unresolved".'
-                if downgraded is None:raise OutputProblem('Canonical mapping must resolve to the same supplied registry identity.',feedback)
+                if downgraded is None:raise OutputProblem('Pip couldn’t finish this. Try again.',feedback)
                 downgraded.append(feedback)
                 outcome.mapping_method='semantic' if references else 'unresolved'
         status=aggregate([c.status for c in outcome.components])

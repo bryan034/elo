@@ -101,7 +101,7 @@ def register_task_check(app):
             'angles':random.sample(ANGLES,QUIZ_LENGTH),'variation':secrets.token_hex(4)}
         draft=await app.state.model.generate(CheckQuestionsDraft,QUESTION_INSTRUCTIONS,context)
         if len({q.casefold() for q in draft.questions})<QUIZ_LENGTH:
-            raise Problem('Pip could not write a valid quiz. Try again.',502,'model_output')
+            raise Problem('Pip couldn’t finish this. Try again.',502,'model_output')
         allowance=await thread(record_quiz,store,owner,app.state.clock) if free else None
         return {'task_id':task['id'],'questions':draft.questions,'allowance':allowance}
 
