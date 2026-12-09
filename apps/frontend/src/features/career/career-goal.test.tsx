@@ -35,13 +35,13 @@ describe('temporary Career Goal inputs',()=>{
  });
  it('imports an editable URL preview and keeps it through a failed replacement',async()=>{
   vi.mocked(importCareer).mockResolvedValueOnce(preview).mockRejectedValueOnce(new Error('This site blocks automated access.'));
-  vi.spyOn(window,'confirm').mockReturnValue(true);
   renderPage(<CareerGoal/>);fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));
   fireEvent.change(screen.getByLabelText('Job description URL'),{target:{value:preview.source_url}});
   fireEvent.click(screen.getByRole('button',{name:'Import job page'}));
   await screen.findByRole('textbox',{name:'Review and edit the preview'});
   fireEvent.change(screen.getByRole('textbox',{name:'Review and edit the preview'}),{target:{value:'My edited preview'}});
   fireEvent.click(screen.getByRole('button',{name:'Import job page'}));
+  fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Replace this preview?'})).getByRole('button',{name:'Replace'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('blocks automated access');
   expect(screen.getByRole('textbox',{name:'Review and edit the preview'})).toHaveValue('My edited preview');
  });
@@ -60,26 +60,65 @@ describe('temporary Career Goal inputs',()=>{
   await screen.findByRole('textbox',{name:'Review and edit the preview'});
   const args=vi.mocked(importCareer).mock.calls.at(-1)!;expect(args[0]).toBe('document');expect((args[1] as FormData).get('file')).toBe(file);
  });
- it('ignores a late import response after switching methods',async()=>{
-  let resolve!:(value:typeof preview)=>void;
-  vi.mocked(importCareer).mockImplementation(()=>new Promise(r=>{resolve=r;}));
+ it('keeps a URL import running across tab switches and lands the preview in the URL draft',async()=>{
+  let resolve!:(value:typeof preview)=>void;let signal!:AbortSignal;
+  vi.mocked(importCareer).mockImplementation((_path,_body,_token,abort)=>new Promise(r=>{signal=abort;resolve=r;}));
   renderPage(<CareerGoal/>);fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));
   fireEvent.change(screen.getByLabelText('Job description URL'),{target:{value:preview.source_url}});
   fireEvent.click(screen.getByRole('button',{name:'Import job page'}));
-  fireEvent.click(screen.getByRole('tab',{name:'Paste description'}));resolve(preview);
-  await waitFor(()=>expect(screen.getByRole('textbox',{name:'Job description'})).toHaveValue(''));
-  fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));expect(screen.queryByRole('textbox',{name:'Review and edit the preview'})).not.toBeInTheDocument();
+  expect(screen.getByText('Importing the job page…')).toBeVisible();
+  expect(screen.queryByText(/cancel/i)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab',{name:'Paste description'}));
+  expect(signal.aborted).toBe(false);
+  expect(within(screen.getByRole('tab',{name:'Job URL'})).getByText('Importing…')).toBeInTheDocument();
+  resolve(preview);
+  await waitFor(()=>expect(screen.getByRole('tab',{name:'Job URL'}).querySelector('.goal-tab-dot')).not.toBeNull());
+  expect(screen.getByRole('textbox',{name:'Job description'})).toHaveValue('');
+  fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));
+  expect(screen.getByRole('textbox',{name:'Review and edit the preview'})).toHaveValue(preview.text);
+  expect(screen.getByRole('tab',{name:'Job URL'}).querySelector('.goal-tab-dot')).toBeNull();
  });
- it('supports keyboard tabs and confirms before clearing or following navigation',()=>{
-  vi.spyOn(window,'confirm').mockReturnValue(false);
+ it('keeps a document import running across tab switches',async()=>{
+  let resolve!:(value:typeof preview)=>void;let signal!:AbortSignal;
+  vi.mocked(importCareer).mockImplementation((_path,_body,_token,abort)=>new Promise(r=>{signal=abort;resolve=r;}));
+  renderPage(<CareerGoal/>);fireEvent.click(screen.getByRole('tab',{name:'Upload document'}));
+  fireEvent.change(screen.getByLabelText('Job description document'),{target:{files:[new File(['role'],'role.txt',{type:'text/plain'})]}});
+  expect(screen.getByText('Reading your document…')).toBeVisible();
+  fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));
+  expect(signal.aborted).toBe(false);
+  resolve({...preview,source_name:'role.txt'});
+  await waitFor(()=>expect(screen.getByRole('tab',{name:'Upload document'}).querySelector('.goal-tab-dot')).not.toBeNull());
+  fireEvent.click(screen.getByRole('tab',{name:'Upload document'}));
+  expect(screen.getByRole('textbox',{name:'Review and edit the preview'})).toHaveValue(preview.text);
+ });
+ it('cancels an import only when the input is cleared',async()=>{
+  let signal!:AbortSignal;
+  vi.mocked(importCareer).mockImplementation((_path,_body,_token,abort)=>new Promise(()=>{signal=abort;}));
+  renderPage(<CareerGoal/>);fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));
+  fireEvent.change(screen.getByLabelText('Job description URL'),{target:{value:preview.source_url}});
+  fireEvent.click(screen.getByRole('button',{name:'Import job page'}));
+  fireEvent.click(screen.getByRole('button',{name:'Clear input'}));
+  fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Clear this input?'})).getByRole('button',{name:'Clear input'}));
+  await waitFor(()=>expect(signal.aborted).toBe(true));
+  expect(screen.getByLabelText('Job description URL')).toHaveValue('');
+  expect(screen.queryByText('Importing the job page…')).not.toBeInTheDocument();
+ });
+ it('supports keyboard tabs and confirms before clearing or following navigation',async()=>{
+  push.mockClear();
   renderPage(<><a href="/dashboard">Home</a><CareerGoal/></>);
   fireEvent.keyDown(screen.getByRole('tab',{name:'Paste description'}),{key:'ArrowRight'});
   expect(screen.getByRole('tab',{name:'Job URL'})).toHaveFocus();
   fireEvent.click(screen.getByRole('tab',{name:'Paste description'}));
   fireEvent.change(screen.getByRole('textbox',{name:'Job description'}),{target:{value:'Temporary role'}});
   fireEvent.click(screen.getByRole('button',{name:'Clear input'}));
+  fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Clear this input?'})).getByRole('button',{name:'Keep it'}));
   expect(screen.getByRole('textbox',{name:'Job description'})).toHaveValue('Temporary role');
-  fireEvent.click(screen.getByRole('link',{name:'Home'}));expect(window.confirm).toHaveBeenCalledTimes(2);
+  fireEvent.click(screen.getByRole('link',{name:'Home'}));
+  fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Leave this page?'})).getByRole('button',{name:'Stay'}));
+  expect(push).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('link',{name:'Home'}));
+  fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Leave this page?'})).getByRole('button',{name:'Leave'}));
+  await waitFor(()=>expect(push).toHaveBeenCalledWith('/dashboard'));
  });
 });
 
@@ -123,13 +162,12 @@ describe('extracting a career goal',()=>{
  });
  it('lets the user leave during extraction and reconnects to the same operation on return',async()=>{
   push.mockClear();sessionStorage.clear();vi.mocked(careerOperation).mockClear();
-  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
   vi.mocked(careerOperation).mockImplementationOnce(()=>new Promise(()=>{})).mockResolvedValueOnce({} as never);
   const first=renderPage(<><a href="/dashboard">Home</a><CareerGoal/></>);type();
   fireEvent.click(screen.getByRole('button',{name:'Extract career goal'}));
   expect(screen.getByText(/You can leave this page while Pip keeps working/)).toBeVisible();
   fireEvent.click(screen.getByRole('link',{name:'Home'}));
-  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.queryByRole('alertdialog')).toBeNull();
   first.unmount();
   renderPage(<CareerGoal/>);
   expect(screen.getByRole('region',{name:'Skills needed'})).toBeInTheDocument();
@@ -142,44 +180,40 @@ describe('extracting a career goal',()=>{
  });
 });
 
-it('names the job site and how to paste when its terms forbid automated reading',async()=>{
- vi.mocked(importCareer).mockRejectedValueOnce(new Error('The information could not be extracted from this website. LinkedIn does not allow its job listings to be read automatically. Open the job on LinkedIn, copy the description and paste it here.'));
- renderPage(<CareerGoal/>);
- fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));
- fireEvent.change(screen.getByLabelText('Job description URL'),{target:{value:'https://www.linkedin.com/jobs/view/1'}});
- fireEvent.click(screen.getByRole('button',{name:'Import job page'}));
- const alert=await screen.findByRole('alert');
- expect(alert).toHaveTextContent('The information could not be extracted from this website.');
- expect(alert).toHaveTextContent('LinkedIn does not allow its job listings to be read automatically. Open the job on LinkedIn, copy the description and paste it here.');
- expect(alert).not.toHaveTextContent('copy its description and paste it instead');
- expect(within(alert).getByRole('button',{name:'Paste description'})).toBeInTheDocument();
-});
-
-it('tells the user to copy and paste when a website blocks extraction, keeping drafts',async()=>{
- vi.mocked(importCareer).mockRejectedValueOnce(new Error('The information could not be extracted from this website. Copy and paste the job description instead.'));
+const importUrl=async(failure:unknown)=>{
+ vi.mocked(importCareer).mockRejectedValueOnce(failure);
  renderPage(<CareerGoal/>);
  fireEvent.change(screen.getByRole('textbox',{name:'Job description'}),{target:{value:'My pasted draft'}});
  fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));
  fireEvent.change(screen.getByLabelText('Job description URL'),{target:{value:preview.source_url}});
  fireEvent.click(screen.getByRole('button',{name:'Import job page'}));
- const alert=await screen.findByRole('alert');
- expect(alert).toHaveTextContent('The information could not be extracted from this website.');
- expect(alert).toHaveTextContent('copy its description and paste it instead');
+ return screen.findByRole('alert');
+};
+
+it('shows the oops message and only the other source buttons when the URL does not work',async()=>{
+ const alert=await importUrl(new CareerApiError('The information could not be extracted from this website. Copy and paste the job description instead.',422));
+ expect(alert).toHaveTextContent('Oops! URL does not work, try pasting the job description or uploading it as a document!');
+ expect(alert).not.toHaveTextContent('still here');
  expect(alert).not.toHaveTextContent('Retry');
+ expect(within(alert).getAllByRole('button').map(button=>button.textContent)).toEqual(['Paste description','Upload document']);
  fireEvent.click(within(alert).getByRole('button',{name:'Paste description'}));
  expect(screen.getByRole('tab',{name:'Paste description'})).toHaveAttribute('aria-selected','true');
  expect(screen.getByRole('textbox',{name:'Job description'})).toHaveValue('My pasted draft');
 });
 
-it('keeps the specific message and other sources for non-blocking URL failures',async()=>{
- vi.mocked(importCareer).mockRejectedValueOnce(new Error('This job page is no longer available or the link is incorrect.'));
- renderPage(<CareerGoal/>);
- fireEvent.click(screen.getByRole('tab',{name:'Job URL'}));
- fireEvent.change(screen.getByLabelText('Job description URL'),{target:{value:preview.source_url}});
- fireEvent.click(screen.getByRole('button',{name:'Import job page'}));
- const alert=await screen.findByRole('alert');
- expect(alert).toHaveTextContent('no longer available');
+it.each([
+ 'This link shows more than one job. Open a single job listing, or paste the job description instead.',
+ 'This job is no longer listed. Try pasting the job description or uploading it as a document.',
+])('shows the backend message “%s” as sent',async message=>{
+ const alert=await importUrl(new CareerApiError(message,422));
+ expect(alert).toHaveTextContent(message);
  expect(within(alert).getByRole('button',{name:'Upload document'})).toBeVisible();
+});
+
+it('keeps an expired-session message instead of the oops copy',async()=>{
+ const alert=await importUrl(new CareerApiError('Your session has expired. Sign in again.',401));
+ expect(alert).toHaveTextContent('Your session has expired. Sign in again.');
+ expect(alert).not.toHaveTextContent('Oops!');
 });
 
 describe('job description route',()=>{

@@ -21,6 +21,7 @@ import { ProcessingCard, hasFailedTask, type ProgressTask } from '@/components/u
 import { useComparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
 import '@/styles/goal.css';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 const CHAT_LIMIT=600;
 type QueuedMessage={id:string;input:string;key:string;body?:string;session?:string|null};
@@ -34,6 +35,7 @@ function responseReady(workspace:CareerWorkspace,research?:OpportunityView){
  return !!workspace.current.goal&&(['ready','research_failed'].includes(workspace.phase)&&!hasFailedTask(workspace.tasks||[]))&&!!research&&research.career_target_id===workspace.current.goal._id&&research.research_id===workspace.research_id&&research.finished!==false&&['completed','partial','failed'].includes(research.status)&&Object.values(research.categories).every(category=>category&&!['pending','running'].includes(category.status));
 }
 export function JobReviewChat(){
+ const {confirm,dialog}=useConfirm();
  const {token}=useProfile(),session=useCareerSession(),router=useRouter();
  const [research,setResearch]=useState<OpportunityView>();
  const [researchRetry,setResearchRetry]=useState(0);
@@ -199,9 +201,10 @@ export function JobReviewChat(){
   </section>;
  }
  return <section className="page on career-agent-page goal-chat-screen">
+  {dialog}
   {ready&&workspace&&<CareerResearchNotice workspace={workspace}/>}
   <header className="goal-chat-header"><div className="goal-chat-title"><span className="goal-chat-logo"><BrandLogo decorative/></span><span className="goal-chat-divider" aria-hidden="true"/><div><h1>Goal conversation</h1><p>{goal?.role||'Understanding your career goal'}{goal&&<><span className="goal-chat-saved-dot" aria-hidden="true"/>Saved automatically</>}</p></div></div>
-   <div className="goal-chat-actions"><button className="btn ghost sm" disabled={busy} onClick={()=>{if(!dirty.current||window.confirm('Leave and discard unsent edits? Your saved goal stays current.'))router.push('/career-goal');}}>← Career Goal</button></div></header>
+   <div className="goal-chat-actions"><button className="btn ghost sm" disabled={busy} onClick={()=>{void (async()=>{if(dirty.current&&!await confirm({title:'Leave this conversation?',body:'Your unsent edits will be discarded. Your saved goal stays as it is.',confirmLabel:'Leave',cancelLabel:'Stay',tone:'danger'}))return;router.push('/career-goal');})();}}>← Career Goal</button></div></header>
   {refining.current&&<p className="notice">Your saved progress is kept as you refine this goal. You can leave and return to the saved refinement.</p>}
   {refinementDone&&<div className="refinement-complete" role="dialog" aria-modal="true" aria-label="Goal updated"><h2>Your goal is updated</h2><p>Your changes are saved. You can review the updated goal now.</p><button className="btn pri" autoFocus onClick={()=>router.push('/career-goal')}>Return to Career Goal</button><button className="btn ghost" onClick={()=>setRefinementDone(false)}>Keep chatting</button></div>}
   <div className="agent-workspace">

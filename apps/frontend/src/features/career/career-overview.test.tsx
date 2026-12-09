@@ -394,17 +394,18 @@ it('refreshes a ready goal when Discovery completes in the background',async()=>
 
 it('warns Free users before deleting the current goal',async()=>{
  const onDeleted=vi.fn();
- const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
  vi.mocked(deleteCareerGoal).mockResolvedValue({...workspace.current,goal:null});
- try{
-  render(<CareerSessionProvider><CareerGoalOverview workspace={workspace} onReload={vi.fn()} onDeleted={onDeleted}/></CareerSessionProvider>);
-  fireEvent.click(screen.getByRole('button',{name:'Delete goal'}));
-  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('wait until next month'));
-  expect(deleteCareerGoal).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Delete goal'}));
-  await waitFor(()=>expect(onDeleted).toHaveBeenCalledOnce());
-  expect(deleteCareerGoal).toHaveBeenCalledWith('synthetic-token','goal',1,expect.any(String));
- }finally{confirm.mockRestore();}
+ render(<CareerSessionProvider><CareerGoalOverview workspace={workspace} onReload={vi.fn()} onDeleted={onDeleted}/></CareerSessionProvider>);
+ fireEvent.click(screen.getByRole('button',{name:'Delete goal'}));
+ const dialog=await screen.findByRole('alertdialog',{name:'Delete your career goal?'});
+ expect(dialog).toHaveTextContent('wait until next month');
+ fireEvent.click(within(dialog).getByRole('button',{name:'Keep goal'}));
+ expect(screen.queryByRole('alertdialog')).toBeNull();
+ expect(deleteCareerGoal).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'Delete goal'}));
+ fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Delete goal'}));
+ await waitFor(()=>expect(onDeleted).toHaveBeenCalledOnce());
+ expect(deleteCareerGoal).toHaveBeenCalledWith('synthetic-token','goal',1,expect.any(String));
 });
 
 const querySubSkills: SubSkillOutcome[] = [

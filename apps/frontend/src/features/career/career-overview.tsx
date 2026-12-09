@@ -32,6 +32,7 @@ import { CareerSetupFooter } from './career-setup-footer';
 import { ProcessingCard, hasFailedTask } from '@/components/ui/processing-card';
 import { formatDayMonthYear } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 const processing=['research_pending','researching','waiting_quota'];
 export type GoalView='skills'|'interview'|'role';
@@ -285,6 +286,7 @@ function PriorityRing({skills}:{skills:ReviewSkill[]}){
 const dateKinds:Record<string,string>={application_deadline:'Apply by',interview:'Interview',job_start:'Starts'};
 const tabs:{view:GoalView;href:string;label:string}[]=[{view:'skills',href:'/career-goal',label:'Skills needed'},{view:'interview',href:'/career-goal/interview',label:'Interview preparation'},{view:'role',href:'/career-goal/role',label:'About the role'}];
 export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=onReload,view='skills'}:{workspace:CareerWorkspace;loadError?:string;onReload:()=>void;onDeleted?:()=>void;view?:GoalView}){
+ const {confirm,dialog}=useConfirm();
  const {token,account}=useProfile(),router=useRouter(),session=useCareerSession(),goalLimited=useGoalLimited();
  const [deleting,setDeleting]=useState(false),[deleteError,setDeleteError]=useState('');
  const deletionKey=useRef<string>(null);
@@ -335,8 +337,9 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  },[talking,goal.skills,outcomes,profileLevels,skillLevels]);
  const research=(section:'interview'|'role')=><OpportunityIntelligence key={`${goal._id}:${section}`} section={section} goalId={goal._id} goalVersion={goal.version} goal={section==='role'?{requirements:goal.non_skill_requirements.map(item=>item.description),duties:goal.responsibilities}:undefined}/>;
  async function removeGoal(){
-  const warning=account?.account_type==='premium'?'':' If you already set a goal this calendar month, you’ll need to wait until next month to set another.';
-  if(!token||deleting||!window.confirm(`Delete your current career goal and its chat?${warning}`))return;
+  if(!token||deleting)return;
+  const allowance=account?.account_type==='premium'?'':' If you already set a goal this month, you’ll need to wait until next month to set another.';
+  if(!await confirm({title:'Delete your career goal?',body:`Your goal and its chat will be removed.${allowance}`,confirmLabel:'Delete goal',cancelLabel:'Keep goal',tone:'danger'}))return;
   setDeleting(true);setDeleteError('');
   try{
    deletionKey.current??=crypto.randomUUID();
@@ -346,6 +349,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   finally{setDeleting(false);}
  }
  return <section className={`page on ws-page goal-overview career-briefing${view==='skills'?'':' is-wide'}`}>
+  {dialog}
   <CareerResearchNotice workspace={workspace}/>
   {(view!=='skills'||showSkills)&&<RoadmapReadyBanner token={token} comparison={comparison}/>}
   <section className="ws-hero ws-goal" id="target" aria-label="Your target role">
