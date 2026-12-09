@@ -145,3 +145,35 @@ def test_daily_allowance_retry_retains_deadline_until_reset(monkeypatch):
         assert jobs.read('owner', second['operation_id'])['result'] == {'saved': True}
         await jobs.close()
     asyncio.run(run())
+
+
+def test_jd_operation_hands_its_step_times_to_the_running_work():
+    from app.workflows.operations import operation_times
+    async def run():
+        jobs = Operations()
+        seen = {}
+        async def extract():
+            jobs.jobs[accepted['operation_id']].activities.append('extracting_requirements')
+            seen.update(operation_times.get()())
+            return {}
+        accepted = jobs.submit('owner','key','digest','jd',extract)
+        await jobs.jobs[accepted['operation_id']].task
+        assert seen['read_jd']['started_at'] and seen['read_jd']['finished_at']
+        assert seen['skills']['started_at'] and seen['skills']['finished_at'] is None
+        assert operation_times.get() is None
+    asyncio.run(run())
+
+
+def test_workspace_keeps_step_times_from_the_jd_operation():
+    from types import SimpleNamespace
+    from app.workflows.setup_tasks import timed_workspace_tasks
+    saved = {'read_jd':{'started_at':'2020-01-01T00:00:00+00:00','finished_at':'2020-01-01T00:00:20+00:00'},
+             'skills':{'started_at':'2020-01-01T00:00:20+00:00','finished_at':None}}
+    workspace = {'session_id':'s','run_id':'r','task_times':saved,'task_times_key':'s:r'}
+    goal = SimpleNamespace(requirements_source='job_description', skills=[object()])
+    updates = []
+    store = SimpleNamespace(rows=SimpleNamespace(update_one=lambda *args: updates.append(args)))
+    tasks = timed_workspace_tasks(store, 'owner', workspace, goal, None, 'research_pending')
+    read, skills = tasks[:2]
+    assert (read['started_at'], read['finished_at']) == ('2020-01-01T00:00:00+00:00', '2020-01-01T00:00:20+00:00')
+    assert skills['started_at'] == '2020-01-01T00:00:20+00:00' and skills['finished_at'] > skills['started_at']

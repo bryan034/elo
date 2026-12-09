@@ -189,3 +189,28 @@ def test_saved_outline_lists_each_week_under_the_planning_step():
         'pending':{'kind':'week_generate','first_week':True,'status':'running','stage':'scheduling'}}
     outline=generation_tasks(row)[2]
     assert [(t['label'],t['detail'],t['status']) for t in outline['subtasks']]==[('Week 1','Learn Python','done'),('Week 2','Practise SQL','done')]
+
+
+def test_first_week_operation_keeps_the_outline_operation_times():
+    from app.planning.generator import stamp_generation_times, timed_generation_tasks
+    row={'planner':{'outline_active':{'id':'outline'},'first_week':{'outline_id':'outline','status':'running'}},
+        'pending':{'id':'week-op','kind':'week_generate','first_week':True,'status':'running','stage':'writing'},
+        'task_times':{'id':'outline-op','times':{'check':{'started_at':'2030-01-01T00:00:00+00:00','finished_at':'2030-01-01T00:00:10+00:00'},
+            'assess':{'started_at':'2030-01-01T00:00:10+00:00','finished_at':'2030-01-01T00:01:00+00:00'},
+            'outline':{'started_at':'2030-01-01T00:01:00+00:00','finished_at':'2030-01-01T00:02:00+00:00'}}}}
+    stamp_generation_times(row)
+    tasks=timed_generation_tasks(row)
+    assert tasks[0]['started_at']=='2030-01-01T00:00:00+00:00'
+    assert tasks[2]['finished_at']=='2030-01-01T00:02:00+00:00'
+    assert tasks[3]['started_at'] and tasks[3]['finished_at'] is None
+
+
+def test_new_outline_operation_restarts_the_times():
+    from app.planning.generator import stamp_generation_times, timed_generation_tasks
+    row={'planner':{},'pending':{'id':'new-op','kind':'outline_generate','status':'running','stage':'checking'},
+        'task_times':{'id':'old-op','times':{'check':{'started_at':'2030-01-01T00:00:00+00:00','finished_at':'2030-01-01T00:00:10+00:00'},
+            'first_week':{'started_at':'2030-01-01T00:02:00+00:00','finished_at':'2030-01-01T00:05:00+00:00'}}}}
+    stamp_generation_times(row)
+    tasks=timed_generation_tasks(row)
+    assert tasks[0]['started_at']!='2030-01-01T00:00:00+00:00' and tasks[0]['finished_at'] is None
+    assert all('started_at' not in task for task in tasks[1:])

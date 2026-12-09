@@ -64,7 +64,7 @@ class WorkspaceStore:
         return True
 
     def activate(self,owner,session,review,*,input_key=None,digest=None,keep_run=False,chat_receipt=None,
-                 replacement_plan=None,direction_receipt=None):
+                 replacement_plan=None,direction_receipt=None,task_times=None):
         row=self.row(owner);workspace=row.get('workspace',{})
         month=singapore_month(now())
         query={'_id':owner,'version':row.get('version',0)}
@@ -98,6 +98,7 @@ class WorkspaceStore:
             'review_id':goal.id,'revision':goal.version,'research_id':None,'coverage':[],'phase':'research_pending','error':None,'retry_after':None,
             'expires_at':stamp+timedelta(hours=24),'updated_at':stamp,'run_id':workspace.get('run_id') if keep_run else str(ObjectId()),**research}
         workspace.pop('edit_draft',None)
+        if task_times:workspace.update(task_times=task_times,task_times_key=f"{session}:{workspace['run_id']}")
         if direction_receipt:workspace['direction_receipt']=direction_receipt
         if not keep_run and not keep_research:workspace.pop('worker_until',None)
         update={'$set':{'goal_id':ObjectId(goal.id),'workspace':workspace,'selected_review':{'id':goal.id,'version':goal.version},'dependent_results_need_review':True},'$inc':{'version':1}}

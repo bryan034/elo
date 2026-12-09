@@ -63,16 +63,16 @@ def generation_tasks(row):
 
 
 def stamp_generation_times(row):
-    """Records when each generation task started and finished on the row, so the times survive screens and reloads."""
+    """Records when each generation task started and finished on the row, so the times survive screens and reloads.
+    Spans carry across operations: a task already finished by an earlier operation keeps its time, and one that
+    runs again restarts."""
     operation=row.get('pending') or row.get('last_operation') or {}
     saved=row.get('task_times') or {}
-    times=saved.get('times',{}) if saved.get('id')==operation.get('id') else {}
-    row['task_times']={'id':operation.get('id'),'times':stamp_task_times(generation_tasks(row),times)}
+    row['task_times']={'id':operation.get('id'),'times':stamp_task_times(generation_tasks(row),saved.get('times',{}))}
 
 
 def timed_generation_tasks(row):
     tasks=generation_tasks(row)
-    operation=row.get('pending') or row.get('last_operation') or {}
     saved=row.get('task_times') or {}
-    if operation.get('id') and saved.get('id')==operation['id']:apply_task_times(tasks,saved['times'])
+    apply_task_times(tasks,saved.get('times',{}))
     return tasks

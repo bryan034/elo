@@ -38,3 +38,17 @@ def test_apply_copies_saved_spans_only():
     apply_task_times(view, {'t0': {'started_at': '1', 'finished_at': '2'}, 't1': {'started_at': '2', 'finished_at': None}})
     assert view[0]['finished_at'] == '2' and view[1]['started_at'] == '2' and view[1]['finished_at'] is None
     assert 'started_at' not in view[2]
+
+
+def test_task_without_a_saved_span_keeps_the_span_it_carries():
+    view = [{'id': 't0', 'status': 'done', 'started_at': '1', 'finished_at': '5'},
+            {'id': 't1', 'status': 'running', 'started_at': '5', 'finished_at': None}]
+    times = stamp_task_times(view, {}, '20')
+    assert times == {'t0': {'started_at': '1', 'finished_at': '5'}, 't1': {'started_at': '5', 'finished_at': None}}
+
+
+def test_apply_leaves_pending_tasks_without_a_span():
+    from elo_shared.task_times import apply_task_times
+    view = tasks('pending')
+    apply_task_times(view, {'t0': {'started_at': '1', 'finished_at': '2'}})
+    assert 'started_at' not in view[0]

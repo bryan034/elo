@@ -22,7 +22,7 @@ from app.schemas.preview import MONTHLY_GOAL_RESPONSE
 from app.workflows.goal_summary import summarize
 from app.workflows.setup_tasks import timed_workspace_tasks
 from app.workflows.unretrieved import unretrieved_sections
-from app.workflows.operations import extraction_steps
+from app.workflows.operations import extraction_steps,operation_times
 from app.workflows.chat import focused_chat, edit_goal
 from app.domain.goal_edits import apply_changes
 from app.domain.competence import calibrated_goal
@@ -118,8 +118,9 @@ async def ingest_jd(body,request,account,key,digest,account_type):
             if steps is not None:steps['requirements']=result
         review=await thread(repo.reviews.create,account,key,digest,result.data,result.generation,'url' if body.source_url else body.source_kind)
         activity('saving_goal')
+        times=operation_times.get()
         await thread(repo.activate,account,stable_id(account,key,'workspace'),review,input_key=key,digest=digest,
-            replacement_plan=account_type)
+            replacement_plan=account_type,task_times=times() if times else None)
     except BaseException:
         await thread(repo.release_input,account,key)
         raise
