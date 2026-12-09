@@ -39,18 +39,21 @@ test('saved briefing accordions, guided refinement, replacement and CV handoff o
  for(const width of [1440,390]){await page.setViewportSize({width,height:1000});await page.screenshot({path:testInfo.outputPath(`career-goal-${width}.png`),fullPage:true});}
  await page.setViewportSize({width:1280,height:900});
  await expect(page.getByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
- await expect(page.locator('#priorities-title')).toHaveText('Skills needed');
- await expect(page.getByText('Python',{exact:true})).toBeVisible();
- await page.getByText('Teamwork',{exact:true}).click();
- await expect(page.locator('.ws-sk-more:visible').getByText('This skill hasn’t been compared with your Skills Profile yet.',{exact:true})).toBeVisible();
  const checklist=page.getByRole('list',{name:'Skills needed tasks'});
  await expect(checklist.getByRole('listitem').filter({hasText:'Research the role, in progress'})).toHaveAttribute('aria-current','step');
+ await expect(page.locator('#priorities-title')).toHaveCount(0);
  await expect(page.locator('.evaluate-banner')).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Job description'})).toHaveCount(0);
  await expect(page.getByRole('complementary',{name:'Your starting point'})).toHaveCount(0);
  await page.getByRole('navigation',{name:'Career goal pages'}).getByRole('link',{name:'About the role'}).click();
  await expect(page.getByRole('region',{name:'Getting in'})).toContainText('Degree in a related discipline');
  researching=false;
+ await page.getByRole('navigation',{name:'Career goal pages'}).getByRole('link',{name:'Skills needed'}).click();
+ await expect(page.locator('#priorities-title')).toHaveText('Skills needed');
+ await expect(checklist).toHaveCount(0);
+ await expect(page.getByText('Python',{exact:true})).toBeVisible();
+ await page.getByText('Teamwork',{exact:true}).click();
+ await expect(page.locator('.ws-sk-more:visible').getByText('This skill hasn’t been compared with your Skills Profile yet.',{exact:true})).toBeVisible();
  await page.getByRole('navigation',{name:'Career goal pages'}).getByRole('link',{name:'Interview preparation'}).click();
  await expect(page.locator('#interview-preparation')).toContainText('Technical interview · Coding exercise');
  await page.screenshot({path:test.info().outputPath('goal-overview-desktop.png'),fullPage:true});
