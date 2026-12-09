@@ -55,13 +55,17 @@ export function weekPace(sessions: HomeSession[], today: string) {
  };
 }
 
+export function orderedCheckpoints(milestones: PlanMilestone[]) {
+ return milestones.flatMap(milestone => (milestone.checkpoints ?? []).map(checkpoint => ({ milestone, checkpoint })))
+  .sort((a, b) => a.checkpoint.date.localeCompare(b.checkpoint.date))
+  .map((row, index) => ({ ...row, number: index + 1, reached: Boolean(row.checkpoint.reached_at) }));
+}
+
 export function nextCheckpoint(milestones: PlanMilestone[], sessions: HomeSession[], today: string) {
- const rows = milestones.flatMap(milestone => (milestone.checkpoints ?? []).filter(checkpoint => !checkpoint.reached_at).map(checkpoint => ({ milestone, checkpoint })))
-  .sort((a, b) => a.checkpoint.date.localeCompare(b.checkpoint.date));
- const found = rows.find(row => row.checkpoint.date >= today) ?? rows[0];
+ const found = orderedCheckpoints(milestones).find(row => !row.reached && row.checkpoint.date >= today);
  if (!found) return null;
  const members = sessions.filter(item => item.milestoneKey === found.milestone.key);
- return { title: found.checkpoint.title, date: found.checkpoint.date, days: daysBetween(today, found.checkpoint.date), milestone: found.milestone, total: members.length, done: members.filter(item => item.done).length };
+ return { number: found.number, title: found.checkpoint.title, date: found.checkpoint.date, days: daysBetween(today, found.checkpoint.date), milestone: found.milestone, total: members.length, done: members.filter(item => item.done).length };
 }
 
 export type TimelineMilestone = { id: string; title: string; start: string; end: string; days: number; minutes: number; checkpoints: boolean[]; done: number; total: number; started: boolean; startsIn: number };

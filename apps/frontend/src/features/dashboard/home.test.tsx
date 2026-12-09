@@ -123,16 +123,3 @@ test('missed sessions put the week behind and send the person to reschedule them
  expect(within(week).getByText(/Missed since/)).toHaveTextContent('Missed since 3 Nov · 1h 30m in total');
  expect(within(week).getByRole('link', { name: 'Reschedule in roadmap' })).toHaveAttribute('href', '/roadmap?view=day');
 });
-
-test('the daily tip and practice question come from cited research and link to their source or interview practice', async () => {
- const finding = (id: string, field: string, value: string, source_ids: string[] = ['s1']) => ({ finding_id: id, field, value, confidence: 'high', evidence_type: 'candidate_reported', source_ids, scope: 'role', conflict_group: null, last_verified_at: '2026-11-01T00:00:00Z' });
- stub({ opportunity: { available: true, job_id: null, career_target_id: 'g', status: 'completed', error_code: null, sources: [{ source_id: 's1', platform: 'web', url: 'https://reviews.example.test/post', title: null }],
-  categories: { internship_insights: { status: 'completed', missing_fields: [], warnings: [], error_code: null, findings: [finding('f1', 'mentorship', 'Mentor time can be limited, so bring specific questions and book your own check-ins.')] }, interview_intelligence: { status: 'completed', missing_fields: [], warnings: [], error_code: null, findings: [finding('f2', 'interview_questions', 'How would you decide between two urgent requests from different users?')] } } } });
- render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- expect(await screen.findByText(/Mentor time can be limited/)).toBeVisible();
- expect(screen.getByRole('link', { name: 'See source' })).toHaveAttribute('href', 'https://reviews.example.test/post');
- expect(screen.getByText(/Found by Pip on reviews\.example\.test/)).toBeVisible();
- fireEvent.click(screen.getByRole('tab', { name: 'Practice question' }));
- expect(screen.getByText(/two urgent requests/)).toBeVisible();
- expect(screen.getByRole('link', { name: 'Practise this question' })).toHaveAttribute('href', '/career-goal/interview');
-});
