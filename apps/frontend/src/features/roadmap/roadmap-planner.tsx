@@ -17,12 +17,13 @@ import type { RoadmapActions } from './day-list';
 import { WeeklyPlanning } from './weekly-planning';
 
 import { SettingsPanel, useSettingsDraft, weeklyMinutesFromDailyHours, type AutosaveState, type StudyChange } from './settings-panel';
-import type { BacklogPlan, Context, FreeTimes, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
+import type { BacklogPlan, Context, FreeTimes, Outline, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
 import '@/styles/roadmap.css';
 import '@/styles/evaluate.css';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { failedTaskCount, ProcessingCard, type ProcessingRetry } from '@/components/ui/processing-card';
+import { UnretrievedDialog, useUnretrievedNotice } from '@/components/ui/unretrieved-dialog';
 import { emptyPlanFields } from './plan-fields';
 
 const outdatedMessage = {
@@ -355,7 +356,18 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   </div>
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}
   </div>{helper}</div>
+  {showOutline && planner.outline_active && <OutlineNotice outline={planner.outline_active} />}
  </section>;
+}
+
+function OutlineNotice({ outline }: { outline: Outline }) {
+ const review = outline.partial_review;
+ const sections = [
+  { title: 'Left out of your roadmap', items: [...new Set(review?.omitted_items.map(item => item.title))] },
+  { title: 'Requirements not yet covered', items: [...new Set(review?.uncovered_requirement_names)] },
+ ];
+ const { open, dismiss } = useUnretrievedNotice(`roadmap:${outline.id}:${outline.revision}`, sections);
+ return open ? <UnretrievedDialog sections={sections} onClose={dismiss} /> : null;
 }
 
 function GenerationProgress({ tasks, reconnecting, context, failure, retry }: { tasks: NonNullable<Workspace['tasks']>; reconnecting: boolean; context: Context; failure?: string | null; retry?: ProcessingRetry }) {

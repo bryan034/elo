@@ -47,6 +47,18 @@ def preview_sessions(state,now):
     project_assignments(plan)
     return [row for row in session_views(plan,now) if row['task_id'] in shown and candidate['start_date']<=row['date']<candidate['end_exclusive']]
 
+def outline_view(saved):
+    outline=copy.deepcopy(saved)
+    review=outline.get('partial_review') if outline else None
+    if review:
+        names={gap['requirement_ref']:gap['name'] for gap in outline['gaps'] if gap.get('requirement_ref')}
+        review['uncovered_requirement_names']=[names[ref] for ref in review.get('uncovered_requirements',[]) if ref in names]
+        for item in review['omitted_items']:
+            if item['kind']=='exclusion' and item['title']==item['id']:
+                name=names.get(item['id'])
+                item['title']=f'Exclusion for {name}' if name else 'Unconfirmed roadmap exclusion'
+    return outline
+
 def planner_view(row,source,now,default_zone=None,*,free=False,week_tokens=0):
     state=planner_state(row)
     active=copy.deepcopy(state['active'])
@@ -61,7 +73,7 @@ def planner_view(row,source,now,default_zone=None,*,free=False,week_tokens=0):
     return {'config':config.model_dump(mode='json'),'config_saved':state['config'] is not None,
         'runway':runway,'inputs':plan_inputs(source),
         'active':active,'goal_alignment':goal_alignment(active,source),'outdated':roadmap_outdated(state,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
-        'outline_candidate':copy.deepcopy(state['outline_candidate']),'outline_active':copy.deepcopy(state['outline_active']),
+        'outline_candidate':outline_view(state['outline_candidate']),'outline_active':outline_view(state['outline_active']),
         'week_candidate':copy.deepcopy(state['week_candidate']),'week_blocks':copy.deepcopy(state['week_blocks']),'month_blocks':copy.deepcopy(state['month_blocks']),
         'weeks':weeks,'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now),
         'task_warnings':schedule_warnings(active,now) if active else [],

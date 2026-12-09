@@ -13,9 +13,9 @@ vi.mock('@/lib/api/assessment', async original => ({...await original<typeof imp
 vi.mock('@/lib/api/workspace-summary', async original => ({...await original<typeof import('@/lib/api/workspace-summary')>(),loadSkills:vi.fn(async () => ({total:0,experiences:0,groups:[]}))}));
 function outline(): Outline {const p=roadmap();return {id:'outline',revision:1,summary:p.summary,gaps:p.gaps,milestones:p.milestones,routine_rules:[],deadline_outcome:p.deadline_outcome,beyond_deadline:[],exclusions:[],config:p.config,weeks:[{week_start:'2030-01-07',start_date:'2030-01-09',end_date:'2030-01-13',objective:'Build an endpoint',expected_outcome:'A test passes',estimated_minutes:60,milestone_key:'m1',gap_ids:['python']},{week_start:'2030-01-14',start_date:'2030-01-14',end_date:'2030-01-20',objective:'Test edge cases',expected_outcome:'Error cases covered',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]};}
 function week(): WeekPreview {return {id:'week',week_start:'2030-01-07',start_date:'2030-01-09',end_exclusive:'2030-01-14',summary:'Begin with one endpoint.',target:{weekly_minutes:300,target_minutes:60,shortfall_minutes:240,reasons:[{code:'partial_week',message:'Only part of this week remains.'}]},tasks:[{id:'task',title:'Write an endpoint',instructions:'Implement and test it.',completion_outcome:'The test passes.',schedule:[{date:'2030-01-09',start_time:'19:00',duration_minutes:60}]}],carryover:[],objective_changes:[]};}
-function serve(initial: Workspace) {let state=initial;api.mockImplementation(async (path:string,_token:string,body:Record<string,unknown>) => {
+function serve(initial: Workspace, generated = outline()) {let state=initial;api.mockImplementation(async (path:string,_token:string,body:Record<string,unknown>) => {
  if(path.startsWith('/workspace')) return state;
- if(path==='/planner/outlines/generate') {const plan=roadmap();state={...state,planner:planner({active:plan,active_review:review(plan),outline_active:outline(),weeks:outline().weeks})};return {version:1,operation:null};}
+ if(path==='/planner/outlines/generate') {const plan=roadmap();state={...state,planner:planner({active:plan,active_review:review(plan),outline_active:generated,weeks:generated.weeks})};return {version:1,operation:null};}
  if(path==='/planner/config') return {...state,planner:{...state.planner,config:body.config}};
  if(path==='/planner/runway') return state.planner.runway;
  return state;
@@ -24,6 +24,7 @@ beforeEach(()=>{api.mockReset();profile.account={id:'owner'};window.history.repl
 it('creates and displays the active tasks without an outline timeline or acceptance step',async()=>{
  serve(workspace());render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Create roadmap'}));
  await screen.findByRole('navigation',{name:'Roadmap views'});
+ expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
  expect(api.mock.calls.find(c=>c[0]==='/planner/outlines/generate')?.[2]).toMatchObject({auto_accept:true});
  expect(api.mock.calls.some(c=>c[0].endsWith('/accept'))).toBe(false);
  expect(screen.queryByRole('region',{name:'Review roadmap preview'})).toBeNull();
@@ -35,6 +36,25 @@ it('creates and displays the active tasks without an outline timeline or accepta
   expect(screen.queryByText(/Detailed tasks not generated/)).toBeNull();
  }
  expect(api.mock.calls.some(c=>/months|roll-forward|planner\/generate$/.test(c[0]))).toBe(false);
+});
+it('lists omissions and uncovered requirement names once per generated outline',async()=>{
+ const generated = { ...outline(), id: 'partial-outline', partial_review: {
+  omitted_items: [{ kind: 'brief_item', id: 'task', title: 'Practise code review', reason: 'Unknown closing-plan step' }],
+  uncovered_requirements: ['job:sql'],
+  uncovered_requirement_names: ['SQL'],
+  unresolved: [{ code: 'brief_task_uncovered', message: "Brief item 'i1' has no task." }],
+ } };
+ serve(workspace(),generated);
+ const { unmount } = render(<RoadmapPlanner/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Create roadmap'}));
+ const dialog = within(await screen.findByRole('dialog',{name:'Some information is missing'}));
+ expect(dialog.getAllByRole('listitem').map(item=>item.textContent)).toEqual(['Practise code review','SQL']);
+ fireEvent.click(dialog.getByRole('button',{name:'Got it'}));
+ expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
+ unmount();
+ render(<RoadmapPlanner/>);
+ await screen.findByRole('navigation',{name:'Roadmap views'});
+ expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
 });
 it('returns from settings to tasks after updating the roadmap',async()=>{
  const plan=roadmap();serve(workspace({planner:planner({active:{...plan,id:'old'},active_review:review(plan),outline_active:outline()})}));

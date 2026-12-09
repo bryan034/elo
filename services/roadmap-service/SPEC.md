@@ -50,8 +50,9 @@ deliverables of the brief items they name. If the repair also fails, the service
 draft with fewer errors itself (`app/planning/outline_repair.py`) instead of failing: it drops
 weeks, brief items, routines and exclusions whose references do not resolve, adds each item's
 gap to its week and milestone, and saves the outline with a `partial_review` listing the
-omissions, the requirements left uncovered and the checks still failing (`unresolved`). Those
-unresolved check codes are not enforced again when the outline is accepted or edited.
+omissions, the requirements left uncovered and the checks still failing (`unresolved`). The
+workspace response derives `uncovered_requirement_names` from the saved outline gaps. The service
+waives the unresolved checks when the outline is accepted or edited.
 
 The service derives the outline's gaps from the closing plans, one per plan (`app/planning/briefs.py`):
 the id is a slug of the plan ref, the status is `unknown` with a diagnostic when the plan has no
