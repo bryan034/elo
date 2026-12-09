@@ -282,6 +282,14 @@ class SkillReevaluateInput(Contract):
     """Re-judge one skill after the person added evidence for it. Nothing else is re-evaluated."""
     name:SkillName
     canonical_skill_id:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]|None=None
+class SkillGroupMember(Contract):
+    name:SkillName
+    canonical_skill_id:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]|None=None
+class SkillGroupReevaluateInput(Contract):
+    """Re-judge all the listed sub-skills of one goal skill in a single model call."""
+    name:SkillName
+    canonical_skill_id:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]|None=None
+    sub_skills:list[SkillGroupMember]=Field(min_length=1,max_length=12)
 class RequirementsRefresh(Contract):
     """Compare only the goal requirements changed since the saved evaluation, within the same goal target."""
     expected_version:int=Field(strict=True,ge=0)
@@ -292,6 +300,12 @@ class RequirementsRefreshed(Contract):
 class SkillReevaluated(Contract):
     version:int
     skill:EvaluatedSkill
+class SkillGroupReevaluated(Contract):
+    version:int
+    level_before:float|None=Field(ge=0,le=10)
+    level_after:float|None=Field(ge=0,le=10)
+    required_score:float|None=Field(ge=0,le=10)
+    sub_skills:list[EvaluatedSkill]
 
 class SkillChatInput(Contract):
     """The person's next message to the Skills Helper about one skill. Earlier turns come from the saved conversation."""

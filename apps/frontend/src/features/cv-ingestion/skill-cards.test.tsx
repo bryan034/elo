@@ -3,9 +3,9 @@ import {beforeEach, expect, it, vi} from 'vitest';
 import {SkillsOverview,targetGap} from './skills-overview';
 import {evaluatedSkill, skillCards, skillCardGroups, skillStatus} from './skill-cards';
 import type {Comparison} from '@/features/assessment/comparison';
-import {rateSkill, reevaluateSkill, skillChat, skillChatHistory, skillRatings, type Evaluation, type SkillLevel} from '@/lib/api/assessment';
+import {rateSkill, reevaluateSkill, reevaluateSkillGroup, skillChat, skillChatHistory, skillRatings, type Evaluation, type SkillLevel} from '@/lib/api/assessment';
 
-vi.mock('@/lib/api/assessment', async original => ({...await original<typeof import('@/lib/api/assessment')>(), skillRatings: vi.fn(), rateSkill: vi.fn(), reevaluateSkill: vi.fn(), skillChat: vi.fn(), skillChatHistory: vi.fn()}));
+vi.mock('@/lib/api/assessment', async original => ({...await original<typeof import('@/lib/api/assessment')>(), skillRatings: vi.fn(), rateSkill: vi.fn(), reevaluateSkill: vi.fn(), reevaluateSkillGroup: vi.fn(), skillChat: vi.fn(), skillChatHistory: vi.fn()}));
 import type {CvDetail, CvSkill, ListedSkill, SkillEstimate, SkillList} from './types';
 
 const skill = (name: string, category = 'unspecified', item = 'project-one'): CvSkill => ({skill_id: name.toLowerCase(), name, category, proficiency: null, experience_months: null, context: null, evidence: [], evidence_type: 'explicit', explicit: true, item_ids: [item],
@@ -436,4 +436,32 @@ it('groups layered goal skills, uses sub-skill badges and hides renamed profile 
  expect(screen.queryByRole('button',{name:/^Fast\s?API,/i})).not.toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Show fewer'}));
  expect(screen.queryByText('Not in your goal')).not.toBeInTheDocument();
+});
+
+it('rates a whole layered skill through Pip by saving the answer to every sub-skill and re-judging them together',async()=>{
+ const goal=ready({skills:[{item_id:'py',name:'Python',priority:'required',competence_target:{level:7},sub_skills:[
+  {item_id:'api',name:'API development',canonical_skill_id:'api-development',importance:'essential',competence_target:{level:8}},
+  {item_id:'types',name:'Type annotations',canonical_skill_id:null,importance:'supporting',competence_target:{level:6}},
+ ]}]});
+ vi.spyOn(cvApi,'declarations').mockResolvedValueOnce({version:1,declarations:[]} as never).mockResolvedValueOnce({version:2,declarations:[]} as never);
+ const addDeclaration=vi.spyOn(cvApi,'addDeclaration').mockClear().mockResolvedValue({version:3,declarations:[]} as never);
+ vi.mocked(skillChat).mockReset().mockResolvedValue({reply:'Thanks, I’ll check each part.',evidence:'I build typed FastAPI endpoints on my own.'});
+ vi.mocked(reevaluateSkillGroup).mockReset().mockResolvedValue({version:4,level_before:null,level_after:5.5,required_score:7,sub_skills:[
+  {name:'API development',canonical_skill_id:'api-development',competence_score:6,required_score:8,relevance:'high',explanation:'Typed endpoints.'},
+  {name:'Type annotations',canonical_skill_id:null,competence_score:5,required_score:6,relevance:'high',explanation:'Typed endpoints.'},
+ ]});
+ view(cv([skill('Python')]),null,null,null,goal);
+ fireEvent.click(screen.getByRole('button',{name:'Rate Python'}));
+ const panel=dialog('Python');
+ expect(within(panel).getByText('This skill covers:')).toBeVisible();
+ expect(within(panel).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['API development','Type annotations']);
+ expect(within(panel).getByText(/based on these sub-skills\.$/)).toBeVisible();
+ fireEvent.change(within(panel).getByRole('textbox',{name:'Your message'}),{target:{value:'I write typed endpoints'}});
+ fireEvent.click(within(panel).getByRole('button',{name:'Send message'}));
+ await waitFor(()=>expect(reevaluateSkillGroup).toHaveBeenCalledWith('synthetic',{name:'Python',canonical_skill_id:null,sub_skills:[
+  {name:'API development',canonical_skill_id:'api-development'},{name:'Type annotations',canonical_skill_id:null}]},expect.any(AbortSignal)));
+ expect(addDeclaration.mock.calls.map(([body])=>[body.expected_version,body.name])).toEqual([[1,'API development'],[2,'Type annotations']]);
+ expect(skillChat).toHaveBeenCalledWith('synthetic',{name:'Python',canonical_skill_id:null,message:'I write typed endpoints'},expect.any(AbortSignal));
+ expect(await within(panel).findByText('Python: Not rated → 5.5')).toBeVisible();
+ expect(within(panel).getByText('Type annotations: 5')).toBeVisible();
 });
