@@ -7,6 +7,7 @@ from app.domain.goal_changes import same_target
 from app.assessment.inputs import inputs_changed
 from elo_shared.plans import singapore_month
 from app.schemas.goals import SaveGoal
+from app.core.user_messages import JOB_NOT_IDENTIFIED, NEWER_CONVERSATION, SAVE_FAILED, STILL_WORKING, UPDATED_ELSEWHERE
 
 EXPLORATION_LIFETIME = timedelta(hours=24)
 
@@ -47,7 +48,7 @@ class WorkspaceStore:
         row=self.row(owner)
         for receipt in row.get('workspace_inputs',[]):
             if receipt['key']==key:
-                if receipt['hash']!=digest:raise GoalError('This input key was used for another description.')
+                if receipt['hash']!=digest:raise GoalError(SAVE_FAILED)
                 return row,False
         self.goals.require_new_goal(owner,plan,row,singapore_month(now()))
         return row,True
@@ -58,7 +59,7 @@ class WorkspaceStore:
             self.goals.clear_discoveries(owner)
             return False
         incoming=row.get('incoming',{})
-        if incoming.get('key')==key and incoming.get('until',now())>now():raise GoalError('This description is already being extracted. Retry shortly.')
+        if incoming.get('key')==key and incoming.get('until',now())>now():raise GoalError(STILL_WORKING)
         self.rows.update_one({'_id':owner},{'$set':{'incoming':{'key':key,'hash':digest,'until':now()+timedelta(seconds=INPUT_LEASE_SECONDS)},'active_discovery':None}})
         return True
 
@@ -69,9 +70,9 @@ class WorkspaceStore:
         query={'_id':owner,'version':row.get('version',0)}
         if input_key:query['incoming.key']=input_key
         else:query['workspace.session_id']=session
-        if input_key and row.get('incoming',{}).get('key')!=input_key:raise GoalError('A newer description replaced this input.')
-        if not input_key and workspace.get('session_id')!=session:raise GoalError('This conversation was replaced by a new job description.')
-        if not review.content.role or not review.content.field:raise GoalError('The description needs an identifiable role and field. Add more detail and retry.',422)
+        if input_key and row.get('incoming',{}).get('key')!=input_key:raise GoalError(UPDATED_ELSEWHERE)
+        if not input_key and workspace.get('session_id')!=session:raise GoalError(NEWER_CONVERSATION)
+        if not review.content.role or not review.content.field:raise GoalError(JOB_NOT_IDENTIFIED,422)
         selected=row.get('selected_review',{}) or {}
         if not input_key and selected=={'id':review.id,'version':review.version}:
             self.goals.clear_discoveries(owner)
@@ -81,7 +82,7 @@ class WorkspaceStore:
             review_id=review.id,expected_review_version=review.version,expected_selection_version=row.get('version',0))
         if review.base_goal_id==review.id:
             goal=load_goal(self.reviews._row(review.id,owner))
-            if goal.version!=review.version:raise GoalError('Newer career-goal changes arrived. Reload.')
+            if goal.version!=review.version:raise GoalError(UPDATED_ELSEWHERE)
             last=goal.changes[-1] if goal.changes else None
             new_target=bool(last and last.version==goal.version and last.kind=='new_target')
         else:
@@ -109,7 +110,7 @@ class WorkspaceStore:
             update['$push']={'workspace_inputs':{'$each':[{'key':input_key,'hash':digest}],'$slice':-100}}
         if chat_receipt:
             update.setdefault('$push',{})['chat_receipts']={'$each':[chat_receipt],'$slice':-100}
-        if not self.rows.update_one(query,update).matched_count:raise GoalError('Newer career-goal changes arrived. Reload the current conversation.')
+        if not self.rows.update_one(query,update).matched_count:raise GoalError(UPDATED_ELSEWHERE)
         inputs_changed()
         self.goals.discard_draft(owner,review.id,goal.id)
         if review.base_goal_id and review.base_goal_id!=goal.id:self.goals.discard_draft(owner,review.base_goal_id,goal.id)
@@ -118,8 +119,8 @@ class WorkspaceStore:
 
     def check(self,owner,session,review_version=None):
         row=self.row(owner);workspace=row.get('workspace',{})
-        if workspace.get('session_id')!=session:raise GoalError('This conversation was replaced. Open your current career goal.')
-        if review_version and workspace.get('revision')!=review_version:raise GoalError('Your career goal changed. Reload its latest version.')
+        if workspace.get('session_id')!=session:raise GoalError(NEWER_CONVERSATION)
+        if review_version and workspace.get('revision')!=review_version:raise GoalError(UPDATED_ELSEWHERE)
         return row
 
     def phase(self,owner,session,expected_run,phase,**changes):
@@ -127,7 +128,7 @@ class WorkspaceStore:
         previous=self.rows.find_one_and_update({'_id':owner,'workspace.session_id':session,'workspace.run_id':expected_run},
             {'$set':values},projection={'workspace.phase':1,'workspace.research_id':1})
         if previous is None:
-            raise GoalError('A newer career goal replaced this work.')
+            raise GoalError(UPDATED_ELSEWHERE)
         workspace=previous['workspace']
         if phase in ('ready','research_failed') and (
                 phase!=workspace.get('phase') or 'research_id' in changes and changes['research_id']!=workspace.get('research_id')):
@@ -153,20 +154,20 @@ class WorkspaceStore:
         query={'_id':owner,'workspace.session_id':session,'workspace.revision':version}
         change={'$set':{'workspace.edit_draft':draft}} if draft else {'$unset':{'workspace.edit_draft':''}}
         if not self.rows.update_one(query,change).matched_count:
-            raise GoalError('Your career goal changed. Reload its latest version.')
+            raise GoalError(UPDATED_ELSEWHERE)
 
     def chat_replay(self,owner,key,digest,session):
         row=self.row(owner)
         for receipt in row.get('chat_receipts',[]):
             if receipt['key']==key:
-                if receipt['hash']!=digest:raise GoalError('This message key was used with different content.')
-                if row.get('workspace',{}).get('session_id')!=session:raise GoalError('This conversation was replaced.')
+                if receipt['hash']!=digest:raise GoalError(SAVE_FAILED)
+                if row.get('workspace',{}).get('session_id')!=session:raise GoalError(NEWER_CONVERSATION)
                 return True
         goal=self.goals.goals.find_one({'_id':row.get('goal_id'),'user_id':owner},{'receipts':1}) if row.get('goal_id') else None
         for receipt in (goal or {}).get('receipts',[]):
             if receipt['key']==key and 'chat_hash' in receipt:
-                if receipt['chat_hash']!=digest:raise GoalError('This message key was used with different content.')
-                if row.get('workspace',{}).get('session_id')!=session:raise GoalError('This conversation was replaced.')
+                if receipt['chat_hash']!=digest:raise GoalError(SAVE_FAILED)
+                if row.get('workspace',{}).get('session_id')!=session:raise GoalError(NEWER_CONVERSATION)
                 return True
         return False
 

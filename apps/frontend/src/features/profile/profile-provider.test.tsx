@@ -78,10 +78,10 @@ test('failed logout stays locked across remount and offers termination retry',as
  fireEvent.click(screen.getByText('Create',{exact:true}));
  await waitFor(()=>expect(screen.getByTestId('profile')).toHaveTextContent('Private course'));
  failedLogout=true;fireEvent.click(screen.getByText('Logout',{exact:true}));
- await screen.findByText(/Server sign-out could not be confirmed/);
+ await screen.findByText(/We couldn’t finish signing you out/);
  first.unmount();requests=[];
  render(<ProfileProvider><Probe/></ProfileProvider>);
- await screen.findByText(/Sign-out is pending/);
+ await screen.findByText(/Still signing you out/);
  expect(requests.some(url=>url.endsWith('/auth/session')||url.endsWith('/profile'))).toBe(false);
  failedLogout=false;fireEvent.click(screen.getByText('Retry logout'));
  await waitFor(()=>expect(sessionStorage.getItem('elo.pending-logout-marker')).toBeNull());

@@ -324,7 +324,7 @@ describe('Search Jobs',()=>{
   search=()=>json({items:'not-a-list'});
   render(<SearchJobs/>);
   await runSearch();
-  expect(await screen.findByRole('alert')).toHaveTextContent('unexpected response');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Jobs aren’t loading right now');
  });
  it('shows partial provider failures alongside usable listings',async()=>{
   search=()=>json({items:[posting('a','Live Intern')],total:1,next_cursor:null,unavailable_sources:['lever:synthetic']});

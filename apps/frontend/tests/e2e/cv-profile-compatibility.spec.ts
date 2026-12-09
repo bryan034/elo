@@ -64,8 +64,8 @@ async function enterDrafts(page: Page) {
   await page.goto('/cv');await openCvUploadPanel(page);
   await page.locator('.cv-pick').getByRole('button',{name:'Review CV',exact:true}).click();
   await page.getByRole('textbox', { name: 'Message Pip', exact: true }).fill('Unsaved chat: I also cleaned the reporting data.');
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button',{name:'Save and review later',exact:true}).click();
+  await page.getByRole('alertdialog').getByRole('button',{name:'Leave',exact:true}).click();
   await page.getByLabel('CV document', { exact: true }).setInputFiles({ name: 'draft-cv.pdf', mimeType: 'application/pdf', buffer: Buffer.from('Synthetic unsent upload; boundary APIs are mocked.') });
 }
 
@@ -97,7 +97,7 @@ test('C-series drafts survive tab changes and connection recovery with no idle t
   expect(session.writes).toEqual([]);
   session.release();
   await expect(page.getByRole('heading', { name: 'Connection interrupted' })).toBeVisible();
-  await expect(page.getByText(/Your unsaved work is still in this tab\./)).toBeVisible();
+  await expect(page.getByText(/your unsaved work is still here\./)).toBeVisible();
 
   session.status(200);
   await page.getByRole('button', { name: 'Retry session', exact: true }).click();

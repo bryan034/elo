@@ -8,6 +8,7 @@ from pymongo.errors import DuplicateKeyError
 from bson import BSON, ObjectId
 from app.domain.analysis import ContractConflict
 from app.schemas.analysis import CareerGoal, InterviewResearch, mongo_document, object_id
+from app.core.user_messages import SAVE_FAILED
 
 COLLECTIONS = {'career_goals': CareerGoal, 'interview_research': InterviewResearch}
 
@@ -39,7 +40,7 @@ class AnalysisRepository:
         except DuplicateKeyError:
             existing = self.database[name].find_one({'_id': payload['_id']})
             if existing is None or BSON.encode(existing) != BSON.encode(payload):
-                raise ContractConflict('Revision ID already used with different content.') from None
+                raise ContractConflict(SAVE_FAILED) from None
         return record
 
     def get_private(self, collection, identifier, owner):

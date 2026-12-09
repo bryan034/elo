@@ -44,7 +44,7 @@ def test_prompt_example_survives_adapter_and_evidence_validation(monkeypatch):
 def test_paraphrased_explicit_skill_is_still_rejected():
     output = deepcopy(EXAMPLE['extraction'])
     output['items'][0]['skill_names'].append('Data cleaning')
-    with pytest.raises(ValueError, match='unsupported skill as explicit'):
+    with pytest.raises(ValueError, match='finish this'):
         validate_extraction(output, example_blocks(), 'synthetic-explicit-check')
 
 
@@ -52,5 +52,5 @@ def test_reusing_whole_skill_list_is_still_rejected():
     output = deepcopy(EXAMPLE['extraction'])
     for item in output['items'][2:]:
         item['evidence'] = [{'block_id': 'example2', 'excerpt': EXAMPLE['source_blocks'][1]['text']}]
-    with pytest.raises(ValueError, match='duplicated a source claim'):
+    with pytest.raises(ValueError, match='finish this'):
         validate_extraction(output, example_blocks(), 'synthetic-duplicate-check')

@@ -39,7 +39,7 @@ test('Save progress does not complete onboarding; explicit Finish setup does',as
 });
 test('uncommitted finish failure preserves the draft and never redirects',async()=>{
  await form();failure='uncommitted';fireEvent.click(screen.getByRole('button',{name:'Finish setup'}));
- await screen.findByText('Synthetic storage outage');expect(screen.getByRole('combobox', { name: 'Occupational status' })).toHaveValue('employed');
+ await screen.findByText('That didn’t save. Your changes are still here — try again.');expect(screen.getByRole('combobox', { name: 'Occupational status' })).toHaveValue('employed');
  expect(saved.onboarding_complete).toBe(false);expect(replace).not.toHaveBeenCalled();
 });
 test('lost committed completion is confirmed by canonical readback',async()=>{

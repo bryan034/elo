@@ -22,7 +22,7 @@ REDIRECT_RESPONSES = {**SIGNED_IN, 409: {'description': 'This account cannot sta
 def enabled_billing(request: Request) -> BillingService:
     billing = request.app.state.billing
     if billing is None:
-        raise HTTPException(503, 'Stripe billing is unavailable.')
+        raise HTTPException(503, 'Payments aren’t available right now. Try again in a few minutes.')
     return billing
 
 

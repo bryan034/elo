@@ -5,6 +5,7 @@ from app.repositories.question_memory import QuestionMemory
 from app.domain.questions import opportunity_findings
 from app.workflows.opportunity.domain import interview_projection
 from app.schemas.opportunity import CategoryResult
+from app.core.user_messages import NOT_FOUND, STILL_WORKING
 
 META=('role','field','company','location','seniority_level')
 GOAL_FIELDS={
@@ -21,7 +22,7 @@ class QuestionStore:
         for key in fields:
             projection[key]=1;projection['content.'+key]=1
         row=self.workspace.reviews.rows.find_one({'_id':ObjectId(review_id),'user_id':owner},projection)
-        if not row:raise GoalError('Career goal review was not found.',404)
+        if not row:raise GoalError(NOT_FOUND,404)
         content=row.get('content',{}) if row.get('record_type')=='requirement_review' else row
         return {key:content[key] for key in fields if key in content}
 
@@ -49,7 +50,7 @@ class QuestionStore:
         linked=self.research.linked(owner,str(row['goal_id']),current=True)
         if identifier not in linked:
             if identifier in self.research.linked(owner,str(row['goal_id'])):return supplemented({})
-            raise GoalError('Research reference was not found for this goal.',404)
+            raise GoalError(NOT_FOUND,404)
         fields={'research_status':1,'sources.source_id':1,'sources.url':1,'sources.title':1}
         fields['intelligence.categories']=1
         if topic in ('interview_process','overview'):fields.update({'process':1,'skills.interview_stage':1,'skills.assessment_type':1,'skills.source_ids':1})
@@ -60,7 +61,7 @@ class QuestionStore:
             fields={k:v for k,v in fields.items() if not k.startswith('skills.')}
         research=self.research.records.database.interview_research.find_one({'_id':ObjectId(identifier)},fields)
         if not research:return supplemented({})
-        if research.get('research_status') not in ('succeeded','no_findings','failed'):raise GoalError('Interview research is still running.')
+        if research.get('research_status') not in ('succeeded','no_findings','failed'):raise GoalError(STILL_WORKING)
         if research.get('intelligence'):
             categories={k:CategoryResult.model_validate(v) for k,v in research['intelligence']['categories'].items()}
             skills,process=interview_projection(categories)

@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, AfterValidator, model_validat
 
 def calendar_date(value: str) -> str:
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
-        raise ValueError("Use a calendar date in YYYY-MM-DD format.")
+        raise ValueError("Enter a valid date.")
     date.fromisoformat(value)
     return value
 
@@ -16,7 +16,7 @@ def time_zone(value: str) -> str:
     try:
         ZoneInfo(value)
     except (ZoneInfoNotFoundError, ValueError):
-        raise ValueError("Provide a valid device IANA time-zone identifier.")
+        raise ValueError("We couldn’t read your time zone. Check your device’s date and time settings.")
     return value
 
 
@@ -53,7 +53,7 @@ class PeriodEdit(BaseModel):
     def supplied(self):
         fields = self.model_fields_set - {"expected_version"}
         if not fields or any(getattr(self, field) is None for field in fields):
-            raise ValueError("Supply at least one non-null period field to edit.")
+            raise ValueError("Change at least one detail of this period.")
         return self
 
 

@@ -6,7 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock,patch
 import pytest
 from fastapi import HTTPException
+import re
 from app.clients import job_url
+from app.clients.public_url import URL_IMPORT_FAILED, URL_JOB_GONE
 from app.clients.job_browser import BrowserAcquisition,MAX_REQUESTS,MAX_TOTAL_BYTES
 from app.domain.preview import run_preview,run_browser_preview
 
@@ -27,17 +29,17 @@ def test_javascript_shell_requests_renderer_only_after_successful_html():
     assert error.value.url==URL and seen==[URL]
 
 
-@pytest.mark.parametrize('status,message',[(401,'could not be extracted'),(403,'could not be extracted'),(404,'no longer available'),(410,'no longer available'),(429,'could not be extracted'),(503,'temporarily unavailable')])
+@pytest.mark.parametrize('status,message',[(401,URL_IMPORT_FAILED),(403,URL_IMPORT_FAILED),(404,URL_JOB_GONE),(410,URL_JOB_GONE),(429,URL_IMPORT_FAILED),(503,URL_IMPORT_FAILED)])
 def test_http_failures_are_precise_and_never_request_browser(status,message):
     def fetch(url,deadline):return status,{'content-type':'text/html'},SHELL
-    with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match=message) as error:
+    with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match=re.escape(message)) as error:
         job_url.import_url(URL,fetch)
     assert not isinstance(error.value,job_url.RenderRequired)
 
 
 @pytest.mark.parametrize('page',[b'<title>Just a moment...</title><script src="/challenge"></script>',b'<h1>Sign in</h1>',b'<main>Verify you are human</main>'])
 def test_success_status_challenge_pages_do_not_become_jobs_or_trigger_browser(page):
-    with pytest.raises(job_url.AccessBlocked,match='Copy and paste the job description'):job_url.check_access_page(page)
+    with pytest.raises(job_url.AccessBlocked,match=re.escape(URL_IMPORT_FAILED)):job_url.check_access_page(page)
 
 
 def test_short_structured_job_does_not_need_browser():
@@ -106,7 +108,7 @@ def test_browser_cannot_fetch_private_destinations_or_blocked_job_sites():
     acquisition=BrowserAcquisition(time.monotonic()+25,fetch)
     with patch('socket.getaddrinfo',return_value=[(2,1,6,'',('127.0.0.1',80))]):acquisition.route(request)
     request.abort.assert_called_once();fetch.assert_not_called()
-    assert 'Private' in str(acquisition.failure)
+    assert str(acquisition.failure)==URL_IMPORT_FAILED
     request=route('https://www.linkedin.com/voyager/api/jobs',resource_type='xhr')
     fetch=Mock()
     acquisition=BrowserAcquisition(time.monotonic()+25,fetch)
@@ -119,9 +121,9 @@ def test_browser_cannot_fetch_private_destinations_or_blocked_job_sites():
 def test_resource_and_total_download_budgets_are_bounded():
     acquisition=BrowserAcquisition(time.monotonic()+25,lambda *args:(200,{},b'x'))
     acquisition.requests=MAX_REQUESTS
-    with pytest.raises(ValueError,match='too many'):acquisition.read(URL)
+    with pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):acquisition.read(URL)
     acquisition.requests=0;acquisition.bytes=MAX_TOTAL_BYTES
-    with pytest.raises(ValueError,match='too large'):acquisition.read(URL)
+    with pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):acquisition.read(URL)
 
 
 def test_timeout_cleanup_includes_detached_browser_descendants():

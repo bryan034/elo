@@ -60,7 +60,7 @@ class SmtpMailer:
     def send_code(self, destination, code, reset):
         settings = self.settings
         if not settings.host:
-            raise HTTPException(503, 'Email delivery is not configured. Contact your administrator.')
+            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.')
         message = EmailMessage()
         message['From'] = settings.sender
         message['To'] = destination
@@ -77,16 +77,16 @@ class SmtpMailer:
                     smtp.login(settings.username, settings.password)
                 smtp.send_message(message)
         except smtplib.SMTPAuthenticationError as exc:
-            raise HTTPException(503, 'Email delivery is unavailable because the mail server rejected its credentials. Contact support.') from exc
+            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
         except smtplib.SMTPSenderRefused as exc:
-            raise HTTPException(503, 'The mail server rejected the sending address. Contact support to check the sending mailbox configuration.') from exc
+            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
         except smtplib.SMTPRecipientsRefused as exc:
-            raise HTTPException(503, 'The mail server rejected the recipient address. Check your email address or contact support.') from exc
+            raise HTTPException(503, 'We couldn’t send an email to that address. Check it’s typed correctly.') from exc
         except (ssl.SSLError, smtplib.SMTPNotSupportedError) as exc:
-            raise HTTPException(503, 'A secure connection to the mail server could not be established. Contact support to check email delivery settings.') from exc
+            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
         except (smtplib.SMTPConnectError, smtplib.SMTPServerDisconnected) as exc:
-            raise HTTPException(503, 'The app could not connect to its outgoing mail server. Keep your details and retry; contact support if this continues.') from exc
+            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc
         except smtplib.SMTPException as exc:
-            raise HTTPException(503, f'The mail server rejected the {purpose} email. Keep your details and retry; contact support if this continues.') from exc
+            raise HTTPException(503, f'We couldn’t send your email right now. Try again in a few minutes.') from exc
         except OSError as exc:
-            raise HTTPException(503, 'The app could not connect to its outgoing mail server. Keep your details and retry; contact support if this continues.') from exc
+            raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.') from exc

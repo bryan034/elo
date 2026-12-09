@@ -82,7 +82,7 @@ class IngestionWorker:
         operation = document['operation']
         if operation['attempt'] >= self.settings.max_attempts:
             operation.update(status='failed', error={'code': 'processing_interrupted',
-                'message': 'Processing was repeatedly interrupted. Check status and retry this saved upload.', 'retryable': True})
+                'message': 'Pip couldn’t finish this. Try again.', 'retryable': True})
             bump(document, operational=True)
             try: self.repository.replace(candidate, document)
             except Conflict: pass
@@ -149,7 +149,7 @@ class IngestionWorker:
                     raise StaleExtraction()
                 used = current['operation'].get('model_call_attempts', 0)
                 if type(used) is not int or used < 0 or used >= _OPERATION_MODEL_CALL_LIMIT:
-                    raise ExtractionFailure('CV processing reached its model-call limit. Your upload is saved; retry when ready.',
+                    raise ExtractionFailure('Pip couldn’t finish this. Try again.',
                                             stage, 'operation_budget')
                 updated = deepcopy(current)
                 updated['operation']['model_call_attempts'] = used + 1
@@ -209,7 +209,7 @@ class IngestionWorker:
             _log_invalid_extraction(exc, claimed, bool(harness and harness.repair_attempted))
             items, metadata, parsed = None, None, {}
             issues = feedback_for(exc)
-            error = {'code': 'invalid_extraction', 'message': 'The model returned an invalid extraction. Retry this saved upload.', 'retryable': True,
+            error = {'code': 'invalid_extraction', 'message': 'Pip couldn’t finish this. Try again.', 'retryable': True,
                      'failure_stage': stage, 'failure_category': 'schema_validation'}
         except ExtractionFailure as exc:
             auto_retry_allowed = exc.auto_retry_allowed
@@ -229,11 +229,11 @@ class IngestionWorker:
             if stage == 'extraction_validation': issues = feedback_for(exc)
             category = {'source_read': 'source_unavailable', 'document_parse': 'invalid_document',
                         'extraction_validation': 'evidence_validation'}.get(stage, 'unexpected_error')
-            error = {'code': 'extraction_failed', 'message': message if len(message) <= 500 else 'CV extraction failed. Retry this saved upload.', 'retryable': True,
+            error = {'code': 'extraction_failed', 'message': message if len(message) <= 500 else 'Pip couldn’t finish this. Try again.', 'retryable': True,
                      'failure_stage': stage, 'failure_category': category}
         except Exception:
             items, metadata, parsed = None, None, {}
-            error = {'code': 'processing_failed', 'message': 'CV processing failed. Saved inputs are safe; retry this upload.', 'retryable': True,
+            error = {'code': 'processing_failed', 'message': 'Pip couldn’t finish this. Try again.', 'retryable': True,
                      'failure_stage': stage, 'failure_category': 'unexpected_error'}
         repair_attempted = bool(harness and harness.repair_attempted)
         if error: error['repair_attempted'] = repair_attempted

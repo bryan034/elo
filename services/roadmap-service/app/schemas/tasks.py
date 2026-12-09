@@ -11,7 +11,7 @@ Material=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_
 def validate_task_title(value: str) -> str:
     """Enforce the word limit on new or changed titles, not historical reads."""
     if len(value.split()) > 11:
-        raise ValueError('Task titles must contain at most 11 whitespace-separated words.')
+        raise ValueError('Task titles can be at most 11 words.')
     return value
 
 TaskTitle=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160),

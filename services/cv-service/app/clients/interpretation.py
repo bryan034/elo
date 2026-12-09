@@ -33,7 +33,7 @@ SYSTEM += SKILL_LEVEL_RULES
 class Interpreter(Extractor):
     def interpret(self, item, question, answer, answer_revision):
         if not self.configured:
-            raise ValueError('Interpretation is not configured. Your answer is saved; ask the administrator to configure the CV model, then retry.')
+            raise ValueError('This isn’t available right now. Please try again later.')
         source = {key: item.get(key) for key in ('id', 'kind', 'title', 'description', 'evidence',
             'skill_ids', 'skill_names', 'skill_claims', 'proficiency', 'experience_months',
             'start_date', 'end_date', 'ongoing', 'uncertainties', 'review_evidence')}
@@ -52,14 +52,14 @@ class Interpreter(Extractor):
                     data = bytearray()
                     for chunk in response.iter_bytes():
                         data.extend(chunk)
-                        if len(data) > 256 * 1024: raise ValueError('Interpretation exceeded the response limit. Your answer is saved; retry interpretation.')
+                        if len(data) > 256 * 1024: raise ValueError('Pip couldn’t finish this. Try again.')
             response = json.loads(data)
             raise_for_completion_error(response)
             choice = response['choices'][0]
-            if choice.get('finish_reason') != 'stop': raise ValueError('Interpretation was incomplete. Your answer is saved; retry interpretation.')
+            if choice.get('finish_reason') != 'stop': raise ValueError('Pip couldn’t finish this. Try again.')
             return json.loads(choice['message']['content']), {'provider': urlparse(self.base_url).hostname,
                 'model': self.model, 'prompt_version': PROMPT_VERSION, 'schema_version': SCHEMA_VERSION}
         except ModelResponseError:
-            raise ValueError('The model provider could not complete interpretation. Your answer is saved; retry after provider access or capacity is restored.') from None
+            raise ValueError('Pip couldn’t finish this. Try again.') from None
         except (httpx.HTTPError, KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
-            raise ValueError('Interpretation is temporarily unavailable or returned an invalid result. Your answer is saved; retry interpretation.') from exc
+            raise ValueError('Pip couldn’t finish this. Try again.') from exc

@@ -16,6 +16,7 @@ import { errorText } from '@/lib/errors';
 import { takePipHandoff } from '@/lib/pip-handoff';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 export function CareerChat(){
  const params=useSearchParams(),session=useCareerSession(),{token}=useProfile();
  const [startedWithJD]=useState(()=>!!session.jd||params.get('source')==='jd');
@@ -27,6 +28,7 @@ export function CareerChat(){
  return <ExplorationChat initialDraftId={workspace?.exploration_id||null}/>;
 }
 function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
+ const {confirm,dialog}=useConfirm();
  const {token}=useProfile();const router=useRouter();const params=useSearchParams();const session=useCareerSession();
  const requested=initialDraftId;
  const [draft,setDraft]=useState<GoalDraft>();const [context,setContext]=useState<CareerContext>();const [current,setCurrent]=useState<CurrentGoal>();
@@ -84,7 +86,7 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    if(n!==seq.current||abort.signal.aborted)return;
    setDraft(next);draftId.current=next._id;setMessage('');mutation.current=null;
    if(!requested)window.history.replaceState(null,'','/career-goal/chat');
-  }catch(cause){if(n===seq.current&&!abort.signal.aborted){setCode(errorCode(cause));setError(errorText(cause, 'The agent could not respond. Your message is still here; retry.'));}}
+  }catch(cause){if(n===seq.current&&!abort.signal.aborted){setCode(errorCode(cause));setError(errorText(cause, 'Pip couldn’t reply just now. Your message is still here — try again.'));}}
   finally{if(n===seq.current){setBusy(false);setPending('');}}
  }
  async function upload(file?:File){
@@ -102,11 +104,12 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
   try{await post<CareerWorkspace>('/workspace/direction',{expected_version:draft.version,index},new AbortController().signal);router.replace('/career-goal/chat?source=jd');}
   catch(c){if(isPremiumRequired(c))return;setCode(errorCode(c));setError(c instanceof Error?c.message:'Could not update your direction.');}finally{setBusy(false);}
  }
- function navigate(path:string){if(busy)return;if(!dirty.current||window.confirm('Leave this conversation? Unsent messages and temporary attachments may be discarded.'))router.push(path);}
+ async function navigate(path:string){if(busy)return;if(dirty.current&&!await confirm({title:'Leave this conversation?',body:'Unsent messages and temporary attachments will be discarded.',confirmLabel:'Leave',cancelLabel:'Stay',tone:'danger'}))return;router.push(path);}
  const needsAttachment=draft?.cv.mode==='temporary'&&!cvText;
  const initial='Hi, I’m Pip, your career coach. Tell me what you want to achieve or what you’re unsure about, and we’ll work through it one question at a time.';
  return <section className="page on career-agent-page">
-  <header className="agent-page-header"><div><p className="small">Your direction, one conversation at a time</p><h1>Career Goal</h1></div><button className="btn ghost sm" disabled={busy} onClick={()=>navigate('/career-goal')}>← Career Goal</button></header>
+  {dialog}
+  <header className="agent-page-header"><div><p className="small">Your direction, one conversation at a time</p><h1>Career Goal</h1></div><button className="btn ghost sm" disabled={busy} onClick={()=>void navigate('/career-goal')}>← Career Goal</button></header>
   <div className="agent-workspace"><div className="agent-chat-top"><div className="agent-identity"><span className="agent-avatar" aria-hidden="true"><PipAvatar/></span><div><strong>Pip</strong><p className="small">Career exploration</p></div></div><button className="btn ghost sm" disabled={busy} onClick={()=>setShowDetails(v=>!v)}>{showDetails?'Hide details':'Conversation details'}</button></div>
   {showDetails&&<aside className="agent-details">
     <strong>{current?.goal?`Latest career goal: ${current.goal.role}`:'Your career direction is taking shape'}</strong>
@@ -130,13 +133,12 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    {busy&&(pending?<ThinkingReply/>:<ChatBubble role="assistant"><AgentActivity label={activity}/></ChatBubble>)}
    {draft?.context_complete&&!!draft.suggestions.length&&<div className="agent-directions"><p className="small">Directions we can explore · AI guidance</p>{draft.suggestions.map((role,index)=><article key={index}><h2>{role.role}</h2><AgentMarkdown>{role.rationale}</AgentMarkdown><p className="small">Still uncertain: {role.uncertainty}</p><button className="btn ghost sm" disabled={busy} onClick={()=>void chooseDirection(index)}>Explore this direction</button></article>)}</div>}
    {notice&&<p role="status" className="goal-notice">{notice}</p>}
-   {error&&<AgentRecovery message={error} code={code} disabled={busy||loading} label="Reload conversation" onRetry={()=>{
-    if(!dirty.current||window.confirm('Reload saved progress and discard unsent edits?')){
-     draftId.current=null;
-     setLoading(true);
-     setRetry(v=>v+1);
-    }
-   }}/>}
+   {error&&<AgentRecovery message={error} code={code} disabled={busy||loading} label="Reload conversation" onRetry={()=>{void (async()=>{
+    if(dirty.current&&!await confirm({title:'Reload saved progress?',body:'Your unsent edits will be discarded.',confirmLabel:'Reload',cancelLabel:'Keep editing',tone:'danger'}))return;
+    draftId.current=null;
+    setLoading(true);
+    setRetry(v=>v+1);
+   })();}}/>}
 
   </div>
   <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>

@@ -117,7 +117,7 @@ export function OnboardingFlow({ preview = false }: { preview?: boolean }) {
       }
       if (!alive.current) return;
       setConflict(e instanceof ApiError && e.status === 409);
-      setError(errorText(e, 'Your answer could not be saved. Please retry.'));
+      setError(errorText(e, 'Your answer didn’t save. Try again.'));
     } finally { lock.current = false; if (alive.current) setBusy(false); }
   }
   async function reconcile() {

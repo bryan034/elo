@@ -12,7 +12,7 @@ router = APIRouter(prefix='/api/v1/profile/auth', tags=['P09–P16 account acces
 
 def repo(request: Request):
     if getattr(request.app.state, 'accounts', None) is None:
-        raise HTTPException(503, 'Account storage unavailable. Please retry.')
+        raise HTTPException(503, 'We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.')
     return request.app.state.accounts
 
 
@@ -75,7 +75,7 @@ def resend(data: VerificationAccess, request: Request, accounts=Depends(repo)):
 @router.get('/session', response_model=AccountView)
 def session(request: Request, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)], accounts=Depends(repo)):
     if credentials is None:
-        raise HTTPException(401, 'Sign in to continue.')
+        raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
     return accounts.session(credentials.credentials, request.app.state.auth_settings)
 
 @router.post('/logout', response_model=Done)

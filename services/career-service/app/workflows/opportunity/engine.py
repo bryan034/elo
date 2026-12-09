@@ -27,6 +27,7 @@ from .sources import pool,retain_useful,cited_findings
 from app.domain.review import MAPPING_VERSION
 from .domain import answer_findings,summary_input,dedupe_findings,one_name_per_round,rated_skills,goal_expectations
 from pymongo.errors import PyMongoError
+from app.core.user_messages import AI_FAILED, NOT_FOUND, OPPORTUNITY_UNAVAILABLE, UPDATED_ELSEWHERE
 
 logger=logging.getLogger('uvicorn.error.opportunity')
 ACTIVITIES={
@@ -78,7 +79,7 @@ class OpportunityEngine:
 
     async def job(self,state):return await thread(self.store.rows.find_one,{'_id':state['job_id']})
     async def load(self,state):
-        if not await self.job(state):raise GoalError('Research run is no longer available.',404)
+        if not await self.job(state):raise GoalError(NOT_FOUND,404)
         return {}
 
     async def announce(self,job,*activities):
@@ -87,7 +88,7 @@ class OpportunityEngine:
     async def ask(self,job,category):
         dispatch=f'dispatched.{category}'
         claimed=await thread(self.store.rows.update_one,{'_id':job['_id'],'worker_token':job['worker_token'],dispatch:{'$ne':True}},{'$set':{dispatch:True}})
-        if not claimed.modified_count:raise SearchBackendError('unavailable','An earlier research request ended without an answer.')
+        if not claimed.modified_count:raise SearchBackendError('unavailable',AI_FAILED)
         skills=(job.get('skills') or []) if category=='interview_intelligence' else []
         usage=[];observer=usage_observer.set(usage.append);started=time.monotonic();dispatched=True
         try:
@@ -117,7 +118,7 @@ class OpportunityEngine:
             if job['categories'][category]['status'] not in ('pending','running'):continue
             row=await thread(self.app.state.workspace_store.row,job['owner'])
             if row.get('version')!=job['selection'] or row.get('workspace',{}).get('run_id')!=job['run']:
-                raise GoalError('A newer career goal replaced this research.')
+                raise GoalError(UPDATED_ELSEWHERE)
             if await self.research_category(job,category):return {'cooling':True}
         return {}
 
@@ -130,7 +131,7 @@ class OpportunityEngine:
             if saved:
                 answer=ResearchAnswer.model_validate(saved)
             elif job.get('asked'):
-                raise SearchBackendError('unavailable','An earlier research request ended without an answer.')
+                raise SearchBackendError('unavailable',AI_FAILED)
             else:
                 answer=await self.ask(job,category)
         except SourceRateLimit as error:
@@ -242,7 +243,7 @@ class OpportunityEngine:
             await asyncio.sleep(3)
 
     async def start(self,owner,goal,selection,session,run,key,command):
-        if not self.available:raise GoalError('Opportunity Intelligence is unavailable on this server. Reload to see its availability details.',503)
+        if not self.available:raise GoalError(OPPORTUNITY_UNAVAILABLE,503)
         job=await thread(self.store.start,owner,goal,selection,session,run,key,command)
         if job['finished']:await self.attach(job)
         else:self.launch(job['_id'])

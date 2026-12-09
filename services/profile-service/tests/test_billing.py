@@ -602,7 +602,7 @@ def test_spending_week_tokens_is_idempotent_by_key_and_needs_a_balance(billing):
     for body in ({'key': ''}, {'key': 'x' * 121}, {'key': 'bad key'}, {'key': 'ok', 'extra': 1}):
         assert client.post('/internal/v1/profile/week-tokens/spend', headers=headers, json=body).status_code == 422
     empty = spend(client, headers, 'roadmap:w1')
-    assert empty.status_code == 409 and empty.json() == {'detail': 'No extra weeks are available.'}
+    assert empty.status_code == 409 and empty.json() == {'detail': 'There are no more weeks to add to this roadmap.'}
     accounts.update_one({'id': account}, {'$set': {'week_tokens.balance': 2}})
     with ThreadPoolExecutor(max_workers=4) as pool:
         responses = list(pool.map(lambda _: spend(client, headers, 'roadmap:w1'), range(4)))

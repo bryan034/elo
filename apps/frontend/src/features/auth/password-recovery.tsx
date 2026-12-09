@@ -28,7 +28,7 @@ export function PasswordRecovery() {
     const receipt = await profileApi<{challenge_id: string; message: string}>('/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
     setChallenge(receipt.challenge_id); setMessage(receipt.message);
    }
-  } catch (e) { setError(errorText(e, 'Could not reset your password. Please retry.')); }
+  } catch (e) { setError(errorText(e, 'We couldn’t reset your password. Try again.')); }
   finally { locked.current = false; setBusy(false); }
  }
  return <AccessFrame><p className="k">Account recovery</p><h2>{done ? 'Password reset.' : 'Forgot your password?'}</h2>

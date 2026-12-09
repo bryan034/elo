@@ -81,7 +81,7 @@ class Schedules:
                     schedule_id, starts_at, list(command.durations),
                 ):
                     return view_slot(existing)
-                raise Problem('This action ID was already used for another appointment.', 409, 'mutation_reused')
+                raise Problem('Something went wrong saving this. Refresh the page and try again.', 409, 'mutation_reused')
             if starts_at <= datetime.now(UTC):
                 raise Problem('Choose a future start time.', 422, 'slot_time')
             previous = self.collection.find_one({'_id': schedule_id})

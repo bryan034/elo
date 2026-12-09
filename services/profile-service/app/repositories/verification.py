@@ -66,9 +66,9 @@ class VerificationRepository:
 
     def send(self, flow, account, settings, mailer, resend=False):
         if account.get('email_verified') and not flow.get('password_step_up'):
-            raise HTTPException(409, 'This email is already verified. Sign in again.')
+            raise HTTPException(409, 'This email is already verified. Sign in instead.')
         if flow.get('otp_verified') or flow.get('otp_attempts', 0) >= 5:
-            raise HTTPException(429, 'Verification attempts exhausted. Start again after the cooldown.')
+            raise HTTPException(429, 'Too many tries. Wait a few minutes, then start again.')
         if not resend and flow.get('delivery') == 'sent' and flow['code_expires_at'].replace(tzinfo=now().tzinfo) > now():
             return self.receipt(flow)
         if flow.get('resend_at') and flow['resend_at'].replace(tzinfo=now().tzinfo) > now():
@@ -84,11 +84,11 @@ class VerificationRepository:
                       '$or': [{'resend_at': {'$exists': False}}, {'resend_at': {'$lte': timestamp}}]}
         selected = self.flows.find_one_and_update(conditions, {'$set': changes}, return_document=ReturnDocument.AFTER)
         if selected is None:
-            raise HTTPException(409, 'Another verification request is active. Please wait or start again.')
+            raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         try:
             self.limit(settings.otp_secret, 'delivery', account['email'], 5)
             if mailer is None:
-                raise HTTPException(503, 'Email delivery unavailable. Please retry.')
+                raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.')
             mailer.send_otp(account['email'], code)
         except Exception:
             self.flows.update_one({'_id': flow['_id'], 'challenge_id': challenge, 'status': 'pending'},
@@ -97,7 +97,7 @@ class VerificationRepository:
         delivered = self.flows.update_one({'_id': flow['_id'], 'attempt': flow['attempt'], 'challenge_id': challenge, 'status': 'pending'},
                                          {'$set': {'delivery': 'sent'}})
         if not delivered.matched_count:
-            raise HTTPException(409, 'Verification was cancelled. Start again.')
+            raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return self.receipt(selected)
 
     def consume(self, data, flow, account, settings):
@@ -105,7 +105,7 @@ class VerificationRepository:
         if flow.get('verification_receipt') == receipt and flow.get('otp_verified'):
             return flow
         if flow['status'] != 'pending' or flow.get('challenge_id') != data.challenge_id:
-            raise HTTPException(409, 'This code is no longer current. Use the latest email.')
+            raise HTTPException(409, 'That code didn’t work. Check your latest email or send a new code.')
         code_hash = keyed(settings.otp_secret, account['id'], account['email'], data.challenge_id, data.code)
         conditions = {'_id': flow['_id'], 'attempt': flow['attempt'], 'status': 'pending', 'challenge_id': data.challenge_id,
                       'delivery': 'sent', 'code_expires_at': {'$gt': now()},
@@ -119,4 +119,4 @@ class VerificationRepository:
         if latest and latest.get('verification_receipt') == receipt and latest.get('otp_verified'):
             return latest
         self.flows.update_one({**conditions, 'code_hash': {'$ne': code_hash}, 'otp_verified': {'$ne': True}}, {'$inc': {'otp_attempts': 1}})
-        raise HTTPException(400, 'Code incorrect, expired or exhausted. Use the latest email or request another code.')
+        raise HTTPException(400, 'That code didn’t work. Check your latest email or send a new code.')

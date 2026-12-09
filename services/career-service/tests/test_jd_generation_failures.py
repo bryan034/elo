@@ -49,8 +49,8 @@ def test_json_correction_runs_however_long_the_first_call_took():
 
 
 @pytest.mark.parametrize('code,detail',[
-    ('timeout','time limit'),('incomplete_output','before it was complete'),
-    ('output_limit','response size'),('unavailable','temporarily unavailable')])
+    ('timeout','Pip took too long to respond. Try again.'),('incomplete_output','Pip couldn’t finish this. Try again.'),
+    ('output_limit','That’s a bit long for Pip. Shorten it and try again.'),('unavailable','Pip couldn’t finish this. Try again.')])
 def test_specific_failure_messages_reach_api(code,detail):
     def profile(req):
         return httpx.Response(200,json={'id':'synthetic-account','email_verified':True}
@@ -60,8 +60,7 @@ def test_specific_failure_messages_reach_api(code,detail):
     with TestClient(create_app(profile_client=upstream,processor=processor)) as client:
         response=client.post('/api/v1/career/imports/url',headers={'Authorization':'Bearer synthetic'},json={'url':'https://example.test/job'})
         assert response.status_code==503
-        assert response.json()['code']==code and detail in response.json()['detail']
-        assert 'The assistant could not complete this turn' not in response.text
+        assert response.json()['code']==code and response.json()['detail']==detail
         assert response.headers['Cache-Control']=='no-store'
 
 

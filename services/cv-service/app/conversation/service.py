@@ -41,8 +41,8 @@ def public_action(action):
     result = {field: value for field, value in action.items() if field in ChatAction.model_fields}
     deadline = action.get('_lease_until') or action.get('_queued_at', now()) + LEASE_SECONDS
     if action['status'] == 'pending' and deadline <= now():
-        result.update(status='failed', error='Processing was interrupted. Retry this saved action.',
-                      summary='Your message is saved. Retry to finish the interrupted action.', error_code='interrupted')
+        result.update(status='failed', error='Pip couldn’t finish this. Try again.',
+                      summary='Pip couldn’t finish this. Try again.', error_code='interrupted')
     elif result.get('status') == 'failed':
         result['error_code'] = error_code_of(action)
     return ChatAction.model_validate(result).model_dump(mode='json')
@@ -148,7 +148,7 @@ class ConversationService:
     async def dispatch(self, operation, owner, identifier, action_id, token=None):
         if len(self.tasks) >= 16:
             operation.close()
-            await self.fail(owner, identifier, action_id, token, 'Conversation processing is busy. Your message is saved; retry shortly.')
+            await self.fail(owner, identifier, action_id, token, 'Pip couldn’t finish this. Try again.')
             return
         task = asyncio.create_task(operation)
         self.tasks.add(task)
@@ -184,11 +184,11 @@ class ConversationService:
                 headers={'Authorization': account['authorization']})
             data = response.json() if response.status_code == 200 else {}
             if response.status_code == 401:
-                raise CvError('Your session ended. Sign in again to finish this saved action.', 401)
+                raise CvError('You’ve been signed out. Sign in again to continue.', 401)
             if data.get('id') != account['id'] or data.get('email_verified') is not True:
-                raise CvError('Session verification is unavailable. Your message is saved; retry.', 503)
+                raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503)
         except (httpx.HTTPError, ValueError, AttributeError) as exc:
-            raise CvError('Session verification is unavailable. Your message is saved; retry.', 503) from exc
+            raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503) from exc
 
     def get(self, owner, identifier):
         document = self.repository.get(owner, identifier)
@@ -275,7 +275,7 @@ class ConversationService:
             try: context = await self.context(app, account['authorization'])
             except CvError as exc:
                 if exc.status in {401, 403}: raise
-                error = 'Career context is unavailable. Your conversation is saved; retry to prepare relevant questions.'
+                error = 'Part of elo isn’t responding right now. Try again in a moment.'
         document = self.cv.get(account['id'], previous['cv_id']) if previous['cv_id'] else None
         def transform(current):
             if current['revision'] != previous['revision']: return
@@ -315,7 +315,7 @@ class ConversationService:
         current = (await self.context(app, account['authorization']) if conversation['cv_id'] and conversation.get('purpose') != 'skills_profile' else None) if target else conversation.get('context')
         latest = await run_in_threadpool(self.snapshot, account['id'], conversation, current)
         if latest != snapshot:
-            raise Conflict('The CV, selected source or Career target changed. Your message is retained; review the current context before trying again.')
+            raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
         return current
 
     def route(self, owner, payload):
@@ -342,7 +342,7 @@ class ConversationService:
         previous = self.get(owner, identifier)
         receipt = previous['receipts'].get(receipt_id)
         if receipt:
-            if receipt['fingerprint'] != fingerprint: raise Conflict('This message key was already used for different text.')
+            if receipt['fingerprint'] != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
             return previous
         if previous.get('purpose') == 'skills_profile':
             if any(a['status'] == 'pending' for m in previous['messages'] for a in m.get('actions', [])):
@@ -361,7 +361,7 @@ class ConversationService:
         token, route_id = str(uuid4()), key(identifier + ':' + receipt_id + ':route')
         def save(document):
             if receipt_id in document['receipts']:
-                if document['receipts'][receipt_id]['fingerprint'] != fingerprint: raise Conflict('This message key was already used.')
+                if document['receipts'][receipt_id]['fingerprint'] != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
                 return
             if document['revision'] != mutation.expected_revision:
                 raise Conflict('New messages arrived. Refresh; your unsent text can be sent against the latest conversation.')
@@ -417,7 +417,7 @@ class ConversationService:
         if len(json.dumps(result, ensure_ascii=False).encode()) > 96 * 1024:
             result['items'] = [{k: value for k, value in i.items() if k in {'id', 'kind', 'title'}} for i in summaries]
         if len(json.dumps(result, ensure_ascii=False).encode()) > 96 * 1024:
-            raise ValueError('This source is too large to route safely. Choose an item in the CV summary and send a focused message.')
+            raise ValueError('That’s a bit long for Pip. Shorten it and try again.')
         return result
 
     async def process(self, app, account, identifier, route_id, token):
@@ -458,7 +458,7 @@ class ConversationService:
             actions = []
             for index, proposed in enumerate(result.actions):
                 if proposed.excerpt not in route['_text']:
-                    raise ValueError('Chat interpretation referred to words you did not send. Your message is saved; retry.')
+                    raise ValueError('Pip couldn’t finish this. Try again.')
                 if proposed.item_id and (proposed.item_id not in items or proposed.item_id not in allowed_ids): raise ValueError('Chat interpretation referred to an unavailable source.')
                 if any(i not in items or i not in allowed_ids for i in proposed.candidate_item_ids): raise ValueError('Chat interpretation returned an invalid source choice.')
                 if proposed.question_id and (proposed.question_id not in questions or
@@ -500,13 +500,13 @@ class ConversationService:
         except Conflict as exc:
             await self.fail(owner, identifier, route_id, token, exc.detail, 'stale')
         except Exception as exc:
-            message = str(exc) if isinstance(exc, ValueError) and not isinstance(exc, ValidationError) else 'Chat interpretation could not finish. Your message is saved; retry.'
+            message = str(exc) if isinstance(exc, ValueError) and not isinstance(exc, ValidationError) else 'Pip couldn’t finish this. Try again.'
             await self.fail(owner, identifier, route_id, token, message[:1000], code=getattr(exc, 'code', None))
 
     @staticmethod
     def check_lease(action, token):
         if action.get('_token') != token or action.get('_lease_until', 0) <= now():
-            raise Conflict('A newer attempt has taken over this saved message. Refresh its current status.')
+            raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
 
     async def fail(self, owner, identifier, action_id, token, message, status='failed', code=None):
         def transform(document):
@@ -671,7 +671,7 @@ class ConversationService:
             document, item = self.source(owner, conversation, original['item_id'],
                 allow_removed=applied and original['kind'] == 'remove')
             if document['version'] != expected['cv_version']:
-                raise Conflict('The CV changed. Your message is retained; review the current source before trying again.')
+                raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
             action = deepcopy(original)
             action['_snapshot']['cv_version'] = document['version']
             payload = action['_payload']
@@ -714,7 +714,7 @@ class ConversationService:
         except Conflict as exc:
             await self.fail(owner, identifier, action_id, token, exc.detail, 'stale')
         except Exception as exc:
-            message = exc.detail if isinstance(exc, CvError) else 'This action could not finish. Your message is saved; retry.'
+            message = exc.detail if isinstance(exc, CvError) else 'Pip couldn’t finish this. Try again.'
             await self.fail(owner, identifier, action_id, token, message)
         return await self.resume_interview(app, account, identifier, action_id)
 
@@ -793,7 +793,7 @@ class ConversationService:
         if question_id:
             question = next((q for q in document['clarifications'] if q['id'] == question_id), None)
             if question and question.get('reconciliation_required'):
-                raise Conflict('This source changed. The earlier explanation is retained as history; send a fresh explanation for the corrected item.')
+                raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
             if question and question['interpretation_status'] == 'ready': return document, question['interpretation']['summary']
             if question and question['status'] == 'answered':
                 result = await run_in_threadpool(retry_interpretation, self.cv, owner, cv_id, question_id,
@@ -852,15 +852,15 @@ class ConversationService:
     def answer_summary(question):
         if question.get('interpretation_status') == 'ready':
             return 'Saved: ' + question['interpretation']['summary']
-        return 'Your explanation is saved. Its interpretation still needs attention; retry to finish.'
+        return 'Pip couldn’t finish this. Try again.'
 
     async def manual(self, app, account, conversation, action, decision, token, cv_document):
         headers = {'Authorization': account['authorization']}
         response = await app.state.profile_client.get('/api/v1/profile/capabilities', headers=headers)
-        if response.status_code != 200: raise CvError('Manual capabilities are unavailable. Your proposed addition is saved; retry.', 503)
+        if response.status_code != 200: raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503)
         current = response.json()
         if type(current.get('version')) is not int or not isinstance(current.get('declarations'), list):
-            raise CvError('Manual capabilities returned an invalid response. Your message is saved.', 503)
+            raise CvError('Pip couldn’t finish this. Try again.', 503)
         proposed = action['_payload']
         name, description = proposed['name'], proposed['excerpt']
         if len(description) > 2000: raise CvError('A manual capability explanation can contain up to 2000 characters. Send a shorter description; your original message remains saved.')
@@ -894,13 +894,13 @@ class ConversationService:
             candidate = action_in(document, action['id'])
             self.check_lease(candidate, token)
             if candidate.get('_declarations_version') is not None and candidate['_declarations_version'] != current['version'] and not candidate.get('_manual_body'):
-                raise Conflict('Manual capabilities changed. Review matching evidence again before saving.')
+                raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
             candidate['_manual_body'] = body
         await run_in_threadpool(self.update, account['id'], conversation['_id'], remember)
         result = await app.state.profile_client.post('/api/v1/profile/capabilities', headers=headers, json=body)
         if result.status_code == 409:
-            raise Conflict('Manual capability evidence changed. Refresh and review the saved matching choices before retrying.')
-        if result.status_code != 200: raise CvError('The manual capability could not be saved. Your proposal remains available; retry.', 503)
+            raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
+        if result.status_code != 200: raise CvError('That didn’t save. Your changes are still here — try again.', 503)
         inputs_changed()
         def finish(document):
             candidate = action_in(document, action['id'])
@@ -914,11 +914,11 @@ class ConversationService:
         fingerprint = digest({'action_id': action_id, **mutation.model_dump(mode='json')})
         previous = self.get(owner, identifier)
         if receipt_id in previous['receipts']:
-            if previous['receipts'][receipt_id]['fingerprint'] != fingerprint: raise Conflict('This action key was already used for another request.')
+            if previous['receipts'][receipt_id]['fingerprint'] != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
             return previous
         candidate = action_in(previous, action_id)
         if candidate['status'] in {'saved', 'cancelled'}: return previous
-        if candidate.get('_lease_until', 0) > now(): raise Conflict('This saved action is still processing. Interrupted work becomes retryable after 90 seconds.')
+        if candidate.get('_lease_until', 0) > now(): raise Conflict('This is still being processed. Wait a moment, then try again.')
         if candidate['status'] == 'pending' and not candidate.get('_lease_until') and candidate.get('_queued_at', 0) + LEASE_SECONDS > now():
             raise Conflict('This action is queued. Wait briefly before retrying.')
         if candidate['status'] in {'awaiting_confirmation', 'needs_source'} and mutation.decision == 'retry':
@@ -927,7 +927,7 @@ class ConversationService:
         context = await self.context(app, account['authorization']) if previous['cv_id'] and previous.get('purpose') != 'skills_profile' else None
         def choose(document):
             if document['revision'] != mutation.expected_revision:
-                raise Conflict('The conversation changed. Refresh and review this action again.')
+                raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
             action = action_in(document, action_id)
             if mutation.decision == 'cancel':
                 attempted = action.get('_manual_body') or action.get('_cv_mutation') or action.get('_profile_body') or action.get('_review_mutation')

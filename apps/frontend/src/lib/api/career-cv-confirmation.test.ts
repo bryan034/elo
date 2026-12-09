@@ -11,5 +11,5 @@ it('uses authenticated no-store requests and exact confirmation revisions',async
  expect(fetch).toHaveBeenLastCalledWith('/api/v1/career/goals/current/cv-confirmation',expect.objectContaining({method:'POST',body:JSON.stringify(body)}));
 });
 it.each([{...value,confirmed:true},{...value,goal_version:null},{...value,confirmed:true,context:{id,version:1,selection_version:3,confirmed:true}},{...value,selection_version:-1}])('rejects malformed confirmation state instead of showing a saved confirmation',async body=>{
- respond(body);await expect(getCvGoalConfirmation('token',new AbortController().signal)).rejects.toThrow('incomplete confirmation');
+ respond(body);await expect(getCvGoalConfirmation('token',new AbortController().signal)).rejects.toThrow('Something went wrong loading this');
 });

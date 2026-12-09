@@ -104,33 +104,33 @@ async def skills(request: Request, cv_id: str | None = Query(default=None, max_l
 async def upload(request: Request, account=Depends(authenticated)):
     maximum = request.app.state.settings.max_file_bytes
     if not request.headers.get('content-type', '').lower().startswith('multipart/form-data;'):
-        raise HTTPException(415, 'Upload one PDF or DOCX with its mutation ID as multipart form data.')
+        raise HTTPException(415, 'Upload one PDF or Word document.')
     async with request.form(max_files=1, max_fields=3, max_part_size=1024) as form:
         file = form.get('file')
         allowed = {'file', 'mutation_id', 'cv_id', 'expected_version'}
         if not isinstance(file, UploadFile) or any(key not in allowed for key in form) or len(form.multi_items()) != len(form):
-            raise HTTPException(422, 'Choose one file and provide the upload mutation ID.')
+            raise HTTPException(422, 'Choose one file to upload.')
         try:
             mutation_id = str(UUID(str(form.get('mutation_id', ''))))
             cv_id = str(UUID(str(form['cv_id']))) if form.get('cv_id') else None
             expected = int(str(form['expected_version'])) if form.get('expected_version') is not None else None
             if (cv_id is None) != (expected is None) or (expected is not None and expected < 0): raise ValueError
         except (ValueError, TypeError):
-            raise HTTPException(422, 'Provide a valid mutation ID and matching CV/version for reprocessing.')
+            raise HTTPException(422, 'Something went wrong. Refresh the page and try again.')
         name = PurePosixPath((file.filename or '').replace('\\', '/')).name
         if not name or len(name) > 200 or any(ord(char) < 32 for char in name):
-            raise HTTPException(422, 'Choose a file with a readable name of at most 200 characters.')
+            raise HTTPException(422, 'Rename the file to something shorter and try again.')
         extension = PurePosixPath(name).suffix.lower()
         content_types = {'.pdf': 'application/pdf', '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
         if extension not in content_types or file.content_type not in {content_types.get(extension), 'application/octet-stream'}:
-            raise HTTPException(422, 'Choose a PDF or DOCX whose actual format matches its file extension.')
+            raise HTTPException(422, 'This file’s type doesn’t match its name. Try exporting it again as PDF or Word.')
         data = await file.read(maximum + 1)
-        if not data: raise HTTPException(422, 'Choose a non-empty PDF or DOCX file.')
-        if len(data) > maximum: raise HTTPException(413, 'This file exceeds the configured upload limit.')
+        if not data: raise HTTPException(422, 'This file is empty. Choose a PDF or Word document with your CV in it.')
+        if len(data) > maximum: raise HTTPException(413, 'This file is too big. Choose one under 2 MB.')
         if extension == '.pdf' and not data.startswith(b'%PDF-'):
-            raise HTTPException(422, 'The file content does not match PDF format.')
+            raise HTTPException(422, 'This file doesn’t look like a PDF. Try exporting it again.')
         if extension == '.docx' and not data.startswith(b'PK\x03\x04'):
-            raise HTTPException(422, 'The file content does not match DOCX format.')
+            raise HTTPException(422, 'This file doesn’t look like a Word document. Try saving it again as .docx or as a PDF.')
         result = await run_in_threadpool(service(request).upload, account['id'], account['profile_version'], name,
                                         extension[1:], data, mutation_id, cv_id, expected, plan=account['account_type'])
     return detail(result)
@@ -168,7 +168,7 @@ async def delete(cv_id: UUID, mutation: Mutation, request: Request, account=Depe
     try:
         result = await run_in_threadpool(service(request).deletion.delete, account['id'], str(cv_id), mutation)
     except OSError:
-        raise CvError('CV deletion cleanup is temporarily unavailable. Retry deletion; the source cannot be used once deletion starts.', 503) from None
+        raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503) from None
     return {**result, 'selection': selection_view(result['selection'])}
 
 
@@ -231,13 +231,13 @@ async def declarations(request, account):
     try:
         response = await request.app.state.profile_client.get('/api/v1/profile/capabilities',
             headers={'Authorization': account['authorization']})
-        if response.status_code == 401: raise HTTPException(401, 'Your session has ended. Sign in again.')
+        if response.status_code == 401: raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         if response.status_code != 200: raise ValueError
         result = response.json()
         if not isinstance(result, dict) or type(result.get('version')) is not int or not isinstance(result.get('declarations'), list): raise ValueError
         return result
     except (httpx.HTTPError, ValueError) as exc:
-        raise HTTPException(503, 'Manual capability inputs are unavailable. Retry before using this CV.') from exc
+        raise HTTPException(503, 'Part of elo isn’t responding right now. Try again in a moment.') from exc
 
 
 @router.get('/{cv_id}/capability-input', response_model=SourceSnapshot)
@@ -248,7 +248,7 @@ async def capability_input(cv_id: str, request: Request, expected_version: int =
     selected = await run_in_threadpool(repo.selection, account['id'])
     current = await run_in_threadpool(service(request).get, account['id'], cv_id)
     if selected['selected_cv_id'] != cv_id or selected['version'] != expected_selection_version:
-        raise Conflict('CV selection changed. Review the selected source before continuing.')
+        raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     if current['version'] != expected_version or current['operation']['status'] != 'ready' or current.get('candidate'):
         raise Conflict('The selected CV changed or is not ready. Refresh its saved result.')
     manual = await declarations(request, account)
@@ -257,7 +257,7 @@ async def capability_input(cv_id: str, request: Request, expected_version: int =
     latest = await run_in_threadpool(service(request).get, account['id'], cv_id)
     current_selection = await run_in_threadpool(repo.selection, account['id'])
     if latest['version'] != expected_version or current_selection['version'] != expected_selection_version or again['version'] != manual['version']:
-        raise Conflict('Capability inputs changed while being assembled. Refresh and retry.')
+        raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     result = detail(current)
     links = await run_in_threadpool(assess_links, repo, account['id'], manual['declarations'], cv_id)
     return {'cv_id': cv_id, 'cv_version': current['version'], 'upload_profile_version': current['profile_version'],
@@ -292,7 +292,7 @@ async def analysis_input(cv_id: str, request: Request, expected_version: int = Q
     manual = await declarations(request, account)
     if (context_identity(current_target) != context_identity(target) or latest['version'] != expected_version
             or selection['version'] != expected_selection_version or manual['version'] != expected_declarations_version):
-        raise Conflict('The target or capability inputs changed during assembly. Refresh and retry.')
+        raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     return {'schema_version': '2', 'capabilities': snapshot, 'target': target.model_dump(mode='json'),
             'requires_consumer_revalidation': True}
 
@@ -305,7 +305,7 @@ async def assessment_source(cv_id:str,request:Request,expected_version:int=Query
     document=await run_in_threadpool(service(request).get,account['id'],cv_id)
     if any(q.get('interpretation_status') in {'pending','failed'} and not q.get('reconciliation_required') for q in document['clarifications']):
         raise Conflict('A saved explanation still needs interpretation. Retry it before assessment.')
-    if document['version']!=expected_version: raise Conflict('The selected CV changed during assembly. Refresh and retry.')
+    if document['version']!=expected_version: raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     kept={d['id'] for d in for_cv(snapshot['declarations'],cv_id)}
     return {**snapshot,'declarations':[d for d in snapshot['declarations'] if d['id'] in kept],
         'declaration_links':[link for link in snapshot['declaration_links'] if link['declaration_id'] in kept]}

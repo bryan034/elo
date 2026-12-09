@@ -39,7 +39,7 @@ export function EvaluationHandoff({ comparison, title, footer, dark }: { compari
   const canRetryRun = current?.blocked_by === 'retry_required' || current?.blocked_by === 'model_quota';
   const error = canRetryRun
    ? friendlyOperationError(current?.operation?.error, 'Pip couldn’t finish evaluating your skills.')
-   : 'Your skills evaluation is temporarily unavailable.';
+   : 'Your skills check isn’t available right now. Try again in a moment.';
   const reRun = phase === 'blocked' && canRetryRun;
   return <ProcessingCard dark={dark} title={title} tasks={[{id: 'evaluation', label: 'Compare your skills with your goal', status: 'failed'}]}
    retry={{ onRetry: reRun ? () => void comparison.compare() : comparison.retry, disabled: comparison.busy || (canRetryRun && !!current?.operation?.retry_after), label: reRun ? 'Retry evaluation' : 'Check evaluation' }}>

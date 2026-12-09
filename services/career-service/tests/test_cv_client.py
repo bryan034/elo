@@ -151,7 +151,7 @@ def test_oversize_cv_response_reports_actionable_intake_limit_before_decoding(sa
             'content-length': str(MAX_CV_RESPONSE_BYTES + 1)} if declared_length else {})
     async def check():
         async with httpx.AsyncClient(base_url='http://cv.test', transport=httpx.MockTransport(handler)) as http:
-            with pytest.raises(GoalError, match='512 KiB.*smaller saved CV') as caught:
+            with pytest.raises(GoalError, match='too big to use here.*smaller one') as caught:
                 await CvClient(http).get(saved_cv['id'], 'Bearer synthetic', documents['cv']['user_id'])
             assert caught.value.status == 413
     asyncio.run(check())

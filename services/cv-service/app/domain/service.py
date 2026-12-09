@@ -173,7 +173,7 @@ class CvService:
                               'cv_id': cv_id, 'expected_version': expected_version})
         previous = None if cv_id else self.repository.by_upload_key(owner, mutation_id)
         if previous and previous.get('deletion'):
-            raise Conflict('This upload was deleted. Start a new upload with a new request identity.')
+            raise Conflict('Something went wrong saving this. Refresh the page and try again.')
         identifier = cv_id or (previous['_id'] if previous else str(uuid5(NAMESPACE_URL, 'elo:cv:' + owner + ':' + mutation_id)))
         with self.files.lock(identifier):
             self.capacity.recover_one(identifier)
@@ -191,10 +191,10 @@ class CvService:
             previous = self.get(owner, cv_id)
             replay = previous['receipts'].get(mutation_id)
             if replay:
-                if replay != fingerprint: raise Conflict('This mutation key was used for another request.')
+                if replay != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
                 return previous
             if plan == 'free': raise PremiumRequired()
-            if previous.get('cleanup_token'): raise Conflict('Original-file cleanup is running; retry reupload shortly.')
+            if previous.get('cleanup_token'): raise Conflict('Still working on this — it’ll update automatically when it’s ready.')
             if previous.get('candidate'): raise Conflict('Resolve the saved source comparison before reprocessing.')
             if previous['version'] != expected_version: raise Conflict()
             if source_hash != previous['source_hash']:
@@ -216,8 +216,8 @@ class CvService:
         previous = self.repository.by_upload_key(owner, mutation_id)
         if previous:
             if previous.get('deletion'):
-                raise Conflict('This upload was deleted. Start a new upload with a new request identity.')
-            if previous['upload_fingerprint'] != fingerprint: raise Conflict('This upload key was already used for a different file.')
+                raise Conflict('Something went wrong saving this. Refresh the page and try again.')
+            if previous['upload_fingerprint'] != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
             return previous
         self.reject_while_another_processes(owner, identifier)
         timestamp = now()
@@ -257,7 +257,7 @@ class CvService:
         key = str(mutation.mutation_id)
         fingerprint = digest({'operation': operation, 'data': mutation.model_dump(mode='json', exclude_unset=True)})
         if key in previous['receipts']:
-            if previous['receipts'][key] != fingerprint: raise Conflict('This mutation key was used for another request.')
+            if previous['receipts'][key] != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
             return previous
         if previous['version'] != mutation.expected_version: raise Conflict()
         if not metadata and previous['operation']['status'] != 'ready':
@@ -327,12 +327,12 @@ class CvService:
         fingerprint = digest({'retry': operation_id, 'data': mutation.model_dump(mode='json')})
         key = str(mutation.mutation_id)
         if key in previous['receipts']:
-            if previous['receipts'][key] != fingerprint: raise Conflict('This mutation key was used for another request.')
+            if previous['receipts'][key] != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
             return previous
         if previous['version'] != mutation.expected_version: raise Conflict()
         if previous.get('candidate'): raise Conflict('Review the saved comparison instead of retrying extraction.')
         if previous['operation']['status'] != 'failed': raise Conflict('Check saved status; only failed operations need retry.')
-        if previous.get('cleanup_token'): raise Conflict('Original-file cleanup is running; retry shortly.')
+        if previous.get('cleanup_token'): raise Conflict('Still working on this — it’ll update automatically when it’s ready.')
         self.reject_while_another_processes(owner, previous['_id'], 'Another CV is still being analysed. Retry this CV once it reaches review.')
         if not previous['original_available'] or not self.files.exists(previous['_id']):
             raise CvError('The private original has expired. Reupload the same file to this CV to preserve its corrections.', 409)
@@ -357,7 +357,7 @@ class CvService:
         key = str(mutation.mutation_id)
         fingerprint = digest(mutation.model_dump(mode='json'))
         if key in previous['receipts']:
-            if previous['receipts'][key] != fingerprint: raise Conflict('This selection key was used for another request.')
+            if previous['receipts'][key] != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
             return previous
         if previous['version'] != mutation.expected_version: raise Conflict('Selection changed. Refresh before selecting a CV.')
         cv = self.get(owner, mutation.cv_id)

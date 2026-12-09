@@ -36,7 +36,7 @@ class ChoiceBlock(Contract):
     @model_validator(mode='after')
     def known_selection(self):
         ids = [option.id for option in self.options]
-        if len(set(ids)) != len(ids): raise ValueError('Choice options need distinct identifiers.')
+        if len(set(ids)) != len(ids): raise ValueError('Each choice must be different.')
         if self.selected is not None and self.selected not in ids: raise ValueError('The selected option must be one of the choices.')
         return self
 
@@ -51,5 +51,5 @@ class NotesDocument(Contract):
         total += sum(len(block.question) + sum(len(o.text) for o in block.options) for block in self.blocks if isinstance(block, ChoiceBlock))
         if total > MAX_TEXT: raise ValueError(f'Notes can hold up to {MAX_TEXT} characters.')
         ids = [block.id for block in self.blocks if isinstance(block, ChoiceBlock)]
-        if len(set(ids)) != len(ids): raise ValueError('Each choice needs its own identifier.')
+        if len(set(ids)) != len(ids): raise ValueError('Each choice must be different.')
         return self

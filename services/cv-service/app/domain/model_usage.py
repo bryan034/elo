@@ -7,8 +7,8 @@ class ModelAdmissionError(ValueError):
     pass
 
 
-UNAVAILABLE = 'CV model usage could not be reserved. Your saved inputs are safe; retry shortly.'
-OWNER_BUSY = 'Another CV model request for your account is still running. Your saved inputs are safe; retry shortly.'
+UNAVAILABLE = 'Pip is busy right now. Try again in a minute.'
+OWNER_BUSY = 'Pip is busy right now. Try again in a minute.'
 class ModelUsage:
     def __init__(self, directory, settings):
         self.settings = settings

@@ -32,10 +32,10 @@ def evidence_matches(excerpt, source):
 def _validate_review_quote(ref, source, item_index, review_index, quote_index):
     indexes = {'review_index': review_index, 'quote_index': quote_index}
     if ref['source_id'] not in source:
-        raise EvidenceValidationError('Interview evidence cited an unknown CV passage. Retry this upload.',
+        raise EvidenceValidationError('Pip couldn’t finish this. Try again.',
                                       'review_source', item_index, **indexes)
     if not evidence_matches(ref['quote'], source[ref['source_id']]):
-        raise EvidenceValidationError('An interview evidence quotation does not match its cited CV passage. Retry this upload.',
+        raise EvidenceValidationError('Pip couldn’t finish this. Try again.',
                                       'review_quote', item_index, **indexes)
 
 
@@ -65,12 +65,12 @@ def evidence_requiring_semantic_check(payload, blocks):
         block_id, excerpt = ref.get('block_id'), ref.get('excerpt')
         if not isinstance(block_id, str) or not isinstance(excerpt, str): continue
         if block_id not in source:
-            raise EvidenceValidationError('The model cited an unknown source block. Retry this upload.', 'source_excerpt')
+            raise EvidenceValidationError('Pip couldn’t finish this. Try again.', 'source_excerpt')
         if not evidence_matches(excerpt, source[block_id]):
             value = {'block_id': block_id, 'excerpt': excerpt}
             if value not in pending: pending.append(value)
     if len(pending) > 1120:
-        raise ValueError('The extraction exceeds the evidence verification limit. Retry this upload.')
+        raise ValueError('Pip couldn’t finish this. Try again.')
     return pending
 
 
@@ -85,7 +85,7 @@ def validate_extraction(payload, blocks, cv_id, semantic_support=frozenset()):
         for ref in item.evidence:
             block = source.get(ref.block_id)
             if not block or (not evidence_matches(ref.excerpt, block['text']) and (ref.block_id, ref.excerpt) not in semantic_support):
-                raise EvidenceValidationError('The model returned unsupported source evidence. Retry this upload.', 'source_excerpt', index)
+                raise EvidenceValidationError('Pip couldn’t finish this. Try again.', 'source_excerpt', index)
             evidence.append({'id': ref.block_id, 'location': block['location'], 'excerpt': ref.excerpt})
         identity = digest({'cv': cv_id, 'kind': item.kind, 'evidence': sorted(evidence, key=lambda e: (e['id'], e['excerpt']))})[:32]
         names_by_id = {}
@@ -95,7 +95,7 @@ def validate_extraction(payload, blocks, cv_id, semantic_support=frozenset()):
         if item.explicit:
             text = normalized_name(' '.join(source[e['id']]['text'] for e in evidence))
             if any(normalized_name(name) not in text for name in names):
-                raise EvidenceValidationError('The model labelled an unsupported skill as explicit. Retry this upload.', 'literal_skill', index)
+                raise EvidenceValidationError('Pip couldn’t finish this. Try again.', 'literal_skill', index)
         for field in ('start_date', 'end_date'):
             value = getattr(item, field)
             if value and not any(_stated_date(ref['excerpt'], value) for ref in evidence):
@@ -131,17 +131,17 @@ def validate_extraction(payload, blocks, cv_id, semantic_support=frozenset()):
                       'start_date': item.start_date, 'end_date': item.end_date, 'ongoing': item.ongoing,
                       'removed': False, 'supporting_item_ids': [], 'uncertainties': item.uncertainties})
     if len({item['id'] for item in items}) != len(items):
-        raise EvidenceValidationError('The model duplicated a source claim. Retry this upload.', 'duplicate_claim')
+        raise EvidenceValidationError('Pip couldn’t finish this. Try again.', 'duplicate_claim')
     for index, parsed in enumerate(extraction.items):
         if any(ref < 0 or ref >= len(items) or ref == index for ref in parsed.supporting_items):
-            raise EvidenceValidationError('The model returned an invalid source relationship. Retry this upload.', 'source_relationship', index)
+            raise EvidenceValidationError('Pip couldn’t finish this. Try again.', 'source_relationship', index)
         items[index]['supporting_item_ids'] = [items[ref]['id'] for ref in parsed.supporting_items]
     by_id = {item['id']: item for item in items}
     completed, active = set(), set()
     def visit(identifier):
         if identifier in completed: return
         if identifier in active:
-            raise EvidenceValidationError('The model returned circular source relationships. Retry this upload.', 'circular_relationship')
+            raise EvidenceValidationError('Pip couldn’t finish this. Try again.', 'circular_relationship')
         active.add(identifier)
         for parent in by_id[identifier]['supporting_item_ids']: visit(parent)
         active.remove(identifier)
@@ -156,7 +156,7 @@ def validate_other_information(refs, blocks, semantic_support=frozenset()):
     for ref in refs:
         block = source.get(ref.block_id)
         if not block or (not evidence_matches(ref.excerpt, block['text']) and (ref.block_id, ref.excerpt) not in semantic_support):
-            raise EvidenceValidationError('The model returned unsupported source evidence. Retry this upload.', 'source_excerpt')
+            raise EvidenceValidationError('Pip couldn’t finish this. Try again.', 'source_excerpt')
         value = {'id': ref.block_id, 'location': block['location'], 'excerpt': ref.excerpt}
         if value not in result:
             result.append(value)

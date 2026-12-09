@@ -51,7 +51,7 @@ def hosted_url(url, host: str) -> str:
                 return url
         except ValueError:
             pass
-    raise BillingProviderError('Invalid Stripe-hosted URL.')
+    raise BillingProviderError('Payments aren’t available right now. Try again in a few minutes.')
 
 
 class StripeBilling:
@@ -141,7 +141,7 @@ class StripeBilling:
             return hosted_url(session.url, 'checkout.stripe.com')
         if session.status in {'complete', 'expired'}:
             return None
-        raise BillingProviderError('Unknown Stripe Checkout status.')
+        raise BillingProviderError('Payments aren’t available right now. Try again in a few minutes.')
 
     def create_portal(self, customer: str) -> str:
         session = self.client.v1.billing_portal.sessions.create({

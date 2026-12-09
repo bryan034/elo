@@ -7,13 +7,14 @@ from pydantic import ValidationError
 from app.repositories.goals import GoalError,now
 from app.schemas.analysis import ResearchSource
 from app.schemas.research import ResearchBatch
+from app.core.user_messages import AI_FAILED
 
 MAX_SOURCE_BATCH = 6
 
 def normalize_sources(values):
     """Validate bounded connector output, canonical links and duplicate excerpts."""
     if not isinstance(values,list) or len(values)>MAX_SOURCE_BATCH:
-        raise GoalError('The research API returned an invalid source batch.',503)
+        raise GoalError(AI_FAILED,503)
     sources=[];seen=set();identities=set()
     for value in values:
         try:
@@ -37,8 +38,8 @@ def normalize_sources(values):
             source.retrieved_at=source.retrieved_at or now()
             sources.append(source)
         except (ValidationError,ValueError):
-            raise GoalError('The research API returned invalid or unsafe public evidence.',503) from None
-    if values and not sources:raise GoalError('No usable public evidence was returned by the source API.',503)
+            raise GoalError(AI_FAILED,503) from None
+    if values and not sources:raise GoalError(AI_FAILED,503)
     return sources
 
 
@@ -49,7 +50,7 @@ def normalize_batch(value):
     sources=normalize_sources(batch.sources);ids={s.source_id for s in sources};summaries=[]
     for summary in batch.summaries:
         if not set(summary.source_ids)<={v.source_id for v in batch.sources} or any(c.text not in summary.text or not set(c.source_ids)<=set(summary.source_ids) for c in summary.claims):
-            raise GoalError('The research API returned invalid summary attribution.',503)
+            raise GoalError(AI_FAILED,503)
         keep=[v for v in summary.source_ids if v in ids]
         if not keep:continue
         claims=[c.model_copy(update={'source_ids':[v for v in c.source_ids if v in ids]}) for c in summary.claims if any(v in ids for v in c.source_ids)]

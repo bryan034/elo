@@ -36,9 +36,9 @@ class CvRepository:
             return deepcopy(document)
         except DuplicateKeyError:
             previous = self.by_upload_key(document['user_id'], document['upload_key'])
-            if previous and previous.get('deletion'): raise Conflict('This upload was deleted. Start a new upload with a new request identity.')
+            if previous and previous.get('deletion'): raise Conflict('Something went wrong saving this. Refresh the page and try again.')
             if previous and previous['upload_fingerprint'] == document['upload_fingerprint']: return previous
-            raise Conflict('This upload key was already used for a different file.')
+            raise Conflict('Something went wrong saving this. Refresh the page and try again.')
 
     def get(self, owner, identifier):
         return self.collection.find_one({'_id': identifier, 'user_id': owner, **VISIBLE})

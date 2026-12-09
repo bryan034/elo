@@ -114,7 +114,7 @@ def register_planner(app,context,mutate,worker,evaluate):
             tasks=ensure_tasks(copy.deepcopy(plan))
             task=next((t for t in tasks if not t.get('removed') and (t['id']==body.assignment_id or any(slot_id(t,i)==body.assignment_id for i in range(len(t['schedule']))))),None)
             if not task:raise Problem('This session was not found.',404,'not_found')
-            if len(task['schedule'])!=1:raise Problem('This task has multiple sessions. Update its status using the task endpoint.',409,'task_status_required')
+            if len(task['schedule'])!=1:raise Problem('This task has several sessions. Update each session instead.',409,'task_status_required')
             desired='completed' if body.status=='completed' else 'not_started'
             note=(body.evidence_note or '').strip() or None
             if task['status']==desired and (desired!='completed' or task.get('evidence_note')==note) and not task.get('definition_review_required'):return row
