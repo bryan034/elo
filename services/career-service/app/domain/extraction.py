@@ -5,18 +5,40 @@ MAX_INFERRED_SKILLS = 8
 STATED_PRIORITIES = ('required', 'preferred', 'conflicting')
 
 
-def validate_skills(skills, message='', existing=(), *, extraction=False):
-    if len({(' '.join(s.name.casefold().split()),' '.join(s.category.casefold().split())) for s in skills}) != len(skills):
-        raise AIError('invalid_output', True, reason='duplicate_skill', fields=('name',))
-    for skill in skills:
-        if skill.origin == 'employer' and skill.priority == 'suggested':
-            raise AIError('invalid_output', True, reason='unexpected_origin', fields=('origin', 'priority'))
-        if skill.origin == 'user_declaration' and (extraction or (
-                skill not in existing and (not skill.evidence or skill.evidence not in message))):
-            raise AIError('invalid_output', True, reason='source_quote', fields=('evidence',))
-        if skill.origin == 'generated_guidance' and (skill.evidence is not None or (
-                not extraction and skill.priority != 'suggested')):
-            raise AIError('invalid_output', True, reason='unexpected_origin', fields=('origin',))
+def _skill_origin_error(skill, message, existing, extraction):
+    if skill.origin == 'employer' and skill.priority == 'suggested':
+        return AIError('invalid_output', True, reason='unexpected_origin', fields=('origin', 'priority'))
+    if skill.origin == 'user_declaration' and (extraction or (
+            skill not in existing and (not skill.evidence or skill.evidence not in message))):
+        return AIError('invalid_output', True, reason='source_quote', fields=('evidence',))
+    if skill.origin == 'generated_guidance' and (skill.evidence is not None or (
+            not extraction and skill.priority != 'suggested')):
+        return AIError('invalid_output', True, reason='unexpected_origin', fields=('origin',))
+    return None
+
+
+def validate_skills(skills, message='', existing=(), *, extraction=False, salvage=False):
+    salvage = extraction and salvage
+    keys = [(' '.join(skill.name.casefold().split()), ' '.join(skill.category.casefold().split())) for skill in skills]
+    kept, seen, first_error = [], set(), None
+    if len(set(keys)) != len(skills):
+        first_error = AIError('invalid_output', True, reason='duplicate_skill', fields=('name',))
+        if not salvage:
+            raise first_error
+    for skill, key in zip(skills, keys):
+        if key in seen:
+            continue
+        error = _skill_origin_error(skill, message, existing, extraction)
+        if error:
+            if not salvage:
+                raise error
+            first_error = first_error or error
+        elif not salvage or skill.origin != 'generated_guidance' or skill.context:
+            kept.append(skill)
+            seen.add(key)
+    if first_error and not kept:
+        raise first_error
+    return kept
 
 
 def validate_extraction(output, source_url):

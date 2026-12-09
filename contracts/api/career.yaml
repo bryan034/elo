@@ -8750,7 +8750,7 @@
               "type": "string"
             },
             "type": "array",
-            "maxItems": 40,
+            "maxItems": 200,
             "title": "Items"
           }
         },

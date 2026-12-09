@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Literal
 from app.schemas.providers import ResearchProvider
 from pydantic import Field,model_validator
-from app.schemas.analysis import Contract,CareerGoal,goal_skill_groups,DomainId,ResearchCoverage,Version
+from app.schemas.analysis import Contract,CareerGoal,goal_skill_groups,DomainId,ResearchCoverage,Version,MAX_GOAL_SKILLS
 from app.schemas.jd import JDReply
 
 class ReviewReference(Contract):
@@ -34,7 +34,7 @@ class ProgressTask(Contract):
 
 class UnretrievedSection(Contract):
     title:str=Field(max_length=120)
-    items:list[str]=Field(max_length=40)
+    items:list[str]=Field(max_length=MAX_GOAL_SKILLS)
 
 
 class WorkspaceView(Contract):

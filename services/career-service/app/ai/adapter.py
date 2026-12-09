@@ -49,6 +49,7 @@ from app.ai.outputs import MODEL_OUTPUTS
 
 from app.ai.discovery_contracts import OUTPUTS as DISCOVERY_OUTPUTS, PROMPTS as DISCOVERY_PROMPTS
 from app.ai.discovery_sections import DiscoverySections,MAX_SECTION_RETRIES
+from app.domain.extraction import validate_skills
 from app.domain.interview import topics_from
 
 TURN_PAIR = 2
@@ -528,6 +529,9 @@ class AIAdapter:
                     try:
                         if request.stage not in DISCOVERY_OUTPUTS:output = self.output_model(request.stage).model_validate_json(raw)
                         if isinstance(output, ExtractedJD):
+                            if request.stage == 'jd_extraction':
+                                last_attempt = validation_feedback.get() is not None if recover_responses.get() else attempt + 1 == attempts
+                                output.skills = validate_skills(output.skills, extraction=True, salvage=last_attempt)
                             for skill in output.skills:
                                 for item in skill.learning_items:
                                     if item.importance_origin=='stated' and item.evidence not in (request.source_text or ''):
