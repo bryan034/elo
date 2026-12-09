@@ -21,6 +21,7 @@ from app.schemas.workspace import WorkspaceView,OperationView,OperationError,Wor
 from app.schemas.preview import MONTHLY_GOAL_RESPONSE
 from app.workflows.goal_summary import summarize
 from app.workflows.setup_tasks import workspace_tasks
+from app.workflows.unretrieved import unretrieved_sections
 from app.workflows.operations import extraction_steps
 from app.workflows.chat import focused_chat, edit_goal
 from app.domain.goal_edits import apply_changes
@@ -56,7 +57,7 @@ async def state(request,account):
     expired=bool(w and w.get('expires_at',now())<=now())
     phase='expired' if expired else 'waiting_quota' if waiting_job else w.get('phase','empty')
     return jsonable_encoder({'session_id':w.get('session_id'),'revision':w.get('revision',0),'kind':w.get('kind'),
-        'activities':activities,'phase':phase,'tasks':workspace_tasks(current['goal'],w,job,phase),
+        'activities':activities,'phase':phase,'tasks':workspace_tasks(current['goal'],w,job,phase),'unretrieved':unretrieved_sections(current['goal'],job),
         'current':current,'research_id':w['research_id'] if research_version is not None else None,'research_version':research_version,'coverage':w.get('coverage',[]),
         'error':SEARCH_ALLOWANCE_WAIT if waiting_job and waiting_job.get('limit_scope')=='user' else w.get('error'),
         'error_code':waiting_job['error_code'] if waiting_job else w.get('error_code'),
@@ -73,7 +74,7 @@ async def progress(request:Request,account=Depends(owner)):
     phase='expired' if w and w.get('expires_at',now())<=now() else 'waiting_quota' if cooling else w.get('phase','empty')
     current=await thread(repo.goals.current,account)
     goal=current['goal']
-    return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':workspace_tasks(goal,w,job,phase),
+    return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':workspace_tasks(goal,w,job,phase),'unretrieved':unretrieved_sections(goal,job),
         'revision':goal.version if goal else 0,'goal_id':goal.id if goal else None,'selection_version':current['selection_version'],
         'activities':(job or {}).get('activities',[])[-12:],
         'categories':(job or {}).get('categories',{}),'research_id':w.get('research_id'),'result_version':(job or {}).get('updated_at'),

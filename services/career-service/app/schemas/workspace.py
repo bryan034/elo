@@ -32,8 +32,14 @@ class ProgressTask(Contract):
     subtasks: list['ProgressTask'] = Field(default_factory=list)
 
 
+class UnretrievedSection(Contract):
+    title:str=Field(max_length=120)
+    items:list[str]=Field(max_length=40)
+
+
 class WorkspaceView(Contract):
     tasks: list[ProgressTask] = Field(default_factory=list)
+    unretrieved:list[UnretrievedSection]=Field(default_factory=list,max_length=12)
     session_id:DomainId|None
     revision:int=Field(ge=0)
     kind:Literal['jd','exploration']|None
@@ -86,6 +92,7 @@ class CategoryProgress(Contract):
 
 class WorkspaceProgress(Contract):
     tasks: list[ProgressTask] = Field(default_factory=list)
+    unretrieved:list[UnretrievedSection]=Field(default_factory=list,max_length=12)
     session_id:DomainId|None
     phase:str
     revision:int

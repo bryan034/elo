@@ -57,6 +57,8 @@ def workspace_tasks(goal, workspace, job, phase):
             task.status = statuses.get(category.get('status'),'pending')
             if category.get('status') == 'not_applicable':
                 task.detail = 'Does not apply'
+            elif category.get('status') == 'completed' and not category.get('findings'):
+                task.detail = 'Not found'
         if all(task.status == 'done' for task in research.subtasks):
             research.status = 'done'
             summary.status = 'failed' if failed else 'done' if phase == 'ready' else 'running' if 'preparing_summary' in job.get('activities',[]) else 'pending'
