@@ -14,7 +14,7 @@ def validate_policy(value):
 def effective_policy(value=None):
     """All accounts receive item scope; fail closed on an unknown stored policy."""
     if value is not None and not validate_policy(value):
-        raise Conflict('The saved CV review policy is invalid. Your evidence is retained.')
+        raise Conflict('Pip couldn’t finish this. Try again.')
     return deepcopy(CURRENT_REVIEW_POLICY)
 
 

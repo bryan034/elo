@@ -55,7 +55,7 @@ def review_policy(document, supplied=None):
     for question in document['clarifications']:
         value = question.get('_interview_policy')
         if value is not None:
-            if not validate_policy(value): raise Conflict('The saved CV review policy is invalid. Your evidence is retained.')
+            if not validate_policy(value): raise Conflict('Pip couldn’t finish this. Try again.')
             return effective_policy(value)
     return effective_policy(supplied)
 
@@ -210,7 +210,7 @@ def _interpret_scoped(service, owner, identifier, question_id, saved, interprete
     question, item = _question(saved, question_id)
     error_code = None
     try:
-        if interpreter is None: raise ValueError('Interpretation is not configured. Your answer is saved; retry after configuration.')
+        if interpreter is None: raise ValueError('This isn’t available right now. Please try again later.')
         if prepared is None:
             payload, metadata = service.model_usage.run(owner, interpreter.interpret,
                 item, question, question['answer'], question['answer_revision'],
@@ -226,7 +226,7 @@ def _interpret_scoped(service, owner, identifier, question_id, saved, interprete
                 supported = service.model_usage.run(owner, interpreter.verify_evidence, blocks, refs,
                     configured=getattr(interpreter, 'configured', True))
                 if any((ref['block_id'], ref['excerpt']) not in supported for ref in refs):
-                    raise CodedError('unsupported_interpretation', 'Some interpreted skill details are not supported by your answer. Your answer is saved; clarify or retry interpretation.')
+                    raise CodedError('unsupported_interpretation', 'Pip couldn’t finish this. Try again.')
                 semantic_support = frozenset(fields)
         result = (validate_review_interpretation(payload, item, question) if review_statement else
                   validate_interpretation(payload, item, question, semantic_support))
@@ -235,11 +235,11 @@ def _interpret_scoped(service, owner, identifier, question_id, saved, interprete
         result = SavedInterpretation.model_validate(result).model_dump(mode='json')
         error = None
     except ValidationError:
-        result, error = None, 'Interpretation returned an invalid structure. Your answer is saved; retry interpretation.'
+        result, error = None, 'Pip couldn’t finish this. Try again.'
     except ValueError as exc:
         result, error, error_code = None, str(exc)[:1000], getattr(exc, 'code', None)
     except Exception:
-        result, error = None, 'Interpretation could not finish. Your answer is saved; retry interpretation.'
+        result, error = None, 'Pip couldn’t finish this. Try again.'
     current = service.get(owner, identifier)
     latest, _ = _question(current, question_id)
     if (current['version'] != saved['version'] or current['extraction_version'] != saved['extraction_version']
@@ -247,7 +247,7 @@ def _interpret_scoped(service, owner, identifier, question_id, saved, interprete
             or latest.get('interpretation_token') != question.get('interpretation_token')
             or latest.get('interpretation_lease_until', 0) <= now()
             or latest.get('answer') != question['answer'] or latest.get('interpretation_status') != 'pending'):
-        raise Conflict('Your answer is saved, but its source or a newer edit changed while interpretation ran. Review the saved state and retry interpretation.')
+        raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     document = deepcopy(current)
     updated, _ = _question(document, question_id)
     before = effective_fingerprint(document)
@@ -308,7 +308,7 @@ def retry_interpretation(service, owner, identifier, question_id, mutation, inte
             raise Conflict('Save an explanation before interpreting it.')
         if question.get('interpretation_status') == 'ready': return
         if question.get('interpretation_status') == 'pending' and question.get('interpretation_lease_until', 0) > now():
-            raise Conflict('This answer is still being interpreted. Wait briefly before retrying; interrupted work becomes retryable after 90 seconds.')
+            raise Conflict('Pip is still working on this answer. Wait a moment, then try again.')
         if not reserve(question, invocation_token, retry=True):
             document['history'].append({'version': document['version'], 'effective_version': document['effective_version'],
                 'operation': 'interpret:' + question_id, 'clarifications': deepcopy(document['clarifications']),

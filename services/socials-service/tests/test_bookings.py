@@ -28,7 +28,7 @@ class Sessions:
         account_id = token.removeprefix('Bearer ')
         names = {OWNER: 'Lee', OTHER: 'Tan', EXPERT: 'Rao', OPERATOR: 'Ng'}
         if account_id not in names:
-            raise Problem('Sign in to continue.', 401, 'session')
+            raise Problem('You’ve been signed out. Sign in again to continue.', 401, 'session')
         return {'id': account_id, 'name': names[account_id], 'token': token}
 
     async def read(self, service, path, token):

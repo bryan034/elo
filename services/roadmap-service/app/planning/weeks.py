@@ -636,7 +636,7 @@ def accept_week(state,source,identifier,now):
     bounded_size(active,MAX_ACTIVE_BYTES,'This roadmap is too large to add another week safely. Your saved work remains available.')
     if candidate['objective_changes']:
         history=state.setdefault('outline_history',[])
-        if len(history)>=100:raise Problem('This workspace reached its outline revision capacity.',413,'workspace_capacity')
+        if len(history)>=100:raise Problem('You’ve reached the limit of changes for this roadmap.',413,'workspace_capacity')
         history.append(copy.deepcopy(outline))
         changes={change['week_start']:change for change in candidate['objective_changes']}
         outline['weeks']=[{**w,**{k:v for k,v in changes[w['week_start']].items() if k not in ('previous','reason')},'revised_reason':changes[w['week_start']]['reason']} if w['week_start'] in changes else w for w in outline.get('weeks',[])]
@@ -648,7 +648,7 @@ def accept_week(state,source,identifier,now):
     retained=[i for i in (block or {}).get('task_ids',[]) if i not in replaced]
     record.update(status='accepted',outline_revision=outline['revision'],task_ids=retained+[t['id'] for t in candidate['tasks']],accepted_at=at)
     if block:
-        if len(state.get('week_history',[]))>=100:raise Problem('This workspace reached its retained week revision limit. Your saved work remains available.',413,'workspace_capacity')
+        if len(state.get('week_history',[]))>=100:raise Problem('You’ve reached the limit of changes for this roadmap. Your saved work remains available.',413,'workspace_capacity')
         state.setdefault('week_history',[]).append(copy.deepcopy(block))
         state['week_blocks'][state['week_blocks'].index(block)]=record
     else:state.setdefault('week_blocks',[]).append(record)

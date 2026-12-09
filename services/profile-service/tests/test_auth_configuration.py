@@ -129,19 +129,19 @@ def test_reset_email_uses_reset_subject_and_never_exposes_smtp_failure_details(m
         with pytest.raises(HTTPException) as error:
             mailer.send_otp('synthetic@example.test', '123456')
         assert error.value.status_code == 503
-        assert 'rejected its credentials' in error.value.detail
+        assert 'send your email' in error.value.detail
         assert 'synthetic-private-provider-detail' not in error.value.detail
 
 
 @pytest.mark.parametrize('failure,expected', [
-    (OSError('synthetic-private-network-detail'), 'outgoing mail server'),
-    (smtplib.SMTPConnectError(421, b'synthetic-private-response'), 'outgoing mail server'),
-    (smtplib.SMTPServerDisconnected('synthetic-private-response'), 'outgoing mail server'),
-    (ssl.SSLError('synthetic-private-certificate-detail'), 'secure connection'),
-    (smtplib.SMTPNotSupportedError('synthetic-private-response'), 'secure connection'),
-    (smtplib.SMTPSenderRefused(550, b'synthetic-private-response', 'sender@example.test'), 'sending address'),
-    (smtplib.SMTPRecipientsRefused({'recipient@example.test': (550, b'synthetic-private-response')}), 'recipient address'),
-    (smtplib.SMTPDataError(554, b'synthetic-private-response'), 'rejected the verification email'),
+    (OSError('synthetic-private-network-detail'), 'send your email'),
+    (smtplib.SMTPConnectError(421, b'synthetic-private-response'), 'send your email'),
+    (smtplib.SMTPServerDisconnected('synthetic-private-response'), 'send your email'),
+    (ssl.SSLError('synthetic-private-certificate-detail'), 'send your email'),
+    (smtplib.SMTPNotSupportedError('synthetic-private-response'), 'send your email'),
+    (smtplib.SMTPSenderRefused(550, b'synthetic-private-response', 'sender@example.test'), 'send your email'),
+    (smtplib.SMTPRecipientsRefused({'recipient@example.test': (550, b'synthetic-private-response')}), 'send an email to that address'),
+    (smtplib.SMTPDataError(554, b'synthetic-private-response'), 'send your email'),
 ])
 def test_email_delivery_errors_give_specific_safe_recovery_guidance(monkeypatch, failure, expected):
     from unittest.mock import patch

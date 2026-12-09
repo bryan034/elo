@@ -207,13 +207,13 @@ class InterviewHarness:
             question = retained['question']
             receipt = key(route['id'] + ':interview-question')
             if document['extraction_version'] != retained['memory']['extraction_version']:
-                raise Conflict('Your source changed while saving the question. Continue from the latest evidence.')
+                raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
             if (document.get('review_policy_snapshot') == policy
                     and (retained['memory'].get('review_policy') != policy
                          or document['version'] != retained['expected_version'])):
                 existing = next((q for q in document['clarifications'] if q['id'] == question['id']), None)
                 if existing and (existing['item_id'] != question['item_id'] or existing['question'] != question['question']):
-                    raise Conflict('The saved question changed. Continue from the latest review.')
+                    raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
                 source_available = any(item['id'] == question['item_id'] and not item.get('removed')
                                        for item in effective_items(document))
                 if (existing and existing['status'] == 'unanswered' and not existing.get('reconciliation_required')
@@ -249,7 +249,7 @@ class InterviewHarness:
             def add(current):
                 saved_policy = current.setdefault('review_policy_snapshot', retained['memory']['review_policy'])
                 if saved_policy != retained['memory']['review_policy']:
-                    raise Conflict('Your review policy changed. Continue with the current review.')
+                    raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
                 if not any(q['id'] == question['id'] for q in current['clarifications']):
                     if len(current['clarifications']) >= 800: raise CvError('This CV has reached its question history limit.', 409)
                     current['clarifications'].append(question)
@@ -257,7 +257,7 @@ class InterviewHarness:
                 Mutation(expected_version=retained['expected_version'], mutation_id=receipt), 'interview-question', add)
             latest = service.cv.get(owner, document['_id'])
             if latest['version'] != retained['expected_version'] + 1:
-                raise Conflict('Your evidence changed after the question was prepared. Continue with the latest evidence.')
+                raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
             return await self.publish(account, identifier, route['id'], token, retained['memory'],
                 retained['reply'], retained['active'], retained['targets'], asks=True,
                 acknowledgement=retained.get('acknowledgement'))
@@ -294,7 +294,7 @@ class InterviewHarness:
                 source_id = (deferred or {}).get('item_id') or memory.get('focus_item_id')
                 if deferred and (deferred.get('extraction_version') != document['extraction_version']
                         or deferred.get('source_fingerprint') != memory['input_sources'].get(source_id)):
-                    raise Conflict('This experience changed after you skipped it. Review the latest source before skipping again.')
+                    raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
                 if source_id in memory['sources'] and (deferred or failed):
                     memory.setdefault('deferred_topics', {})[source_id] = {
                         'reason': 'user_skip', 'remaining_ownership': 'uncertain'}
@@ -305,7 +305,7 @@ class InterviewHarness:
                         service.check_lease(action, token)
                         latest = service.cv.get(owner, document['_id'])
                         if latest['version'] != document['version']:
-                            raise Conflict('This experience changed while skipping. Review the latest source and try again.')
+                            raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
                         action['_interview_defer'] = {'item_id': source_id, 'extraction_version': document['extraction_version'],
                             'source_fingerprint': memory['input_sources'].get(source_id)}
                         for message in current['messages']:
@@ -709,7 +709,7 @@ class InterviewHarness:
                 detail = 'It proposed a skill estimate without the required supporting evidence.'
             raise CodedError('no_valid_next_step', 'The interview could not choose a valid next step. ' + detail + ' Your answers are saved; retry to continue.')
         latest = self.service.cv.get(account['id'], document['_id'])
-        if latest['version'] != document['version']: raise Conflict('Your CV changed while planning. Your answers are saved; retry with the latest evidence.')
+        if latest['version'] != document['version']: raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
         decision.reply = review_reply(decision.reply)
         acknowledgement = review_reply(decision.acknowledgement) if decision.action == 'ask' and decision.acknowledgement else None
         if decision.action == 'ask' and not acknowledgement and not self.lead:
@@ -786,7 +786,7 @@ class InterviewHarness:
         def add(current):
             saved_policy = current.setdefault('review_policy_snapshot', memory['review_policy'])
             if saved_policy != memory['review_policy']:
-                raise Conflict('Your review policy changed. Continue with the current review.')
+                raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
             if any(q['id'] == question['id'] for q in current['clarifications']): return
             if len(current['clarifications']) >= 800: raise CvError('This CV has reached its question history limit.', 409)
             current['clarifications'].append(question)
@@ -886,7 +886,7 @@ class InterviewHarness:
         preface = review_reply(self.lead + (acknowledgement or '')) if asks and active else ''
         reply = review_reply(reply if preface else self.lead + reply)
         if not reply:
-            raise ValueError('The review reply contained no readable text. Your answer is saved; retry to continue.')
+            raise ValueError('Pip couldn’t finish this. Try again.')
         if active: active = {**active, 'question': review_reply(active['question']),
                              **({'hints': [h for h in (review_reply(x) for x in active['hints']) if h]} if active.get('hints') else {})}
         def save(current):
@@ -910,7 +910,7 @@ class InterviewHarness:
                                _status_only=status_only, _question_id=question_id)
             document = self.service.cv.get(account['id'], current['cv_id'])
             if document['effective_version'] != memory['evidence_version']:
-                raise Conflict('Your evidence changed before the interview reply was saved. Continue with the latest evidence.')
+                raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
             normalized = reconcile_memory({**current, 'interview_memory': memory}, document)
             current.update(interview_memory=normalized, interview_progress=progress(normalized, document),
                            active_question=active, interview_targets=targets)

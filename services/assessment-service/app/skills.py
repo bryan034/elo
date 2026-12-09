@@ -108,7 +108,7 @@ def _covered(output, skills):
     keys = [item.skill_key for item in output.skills]
     if len(keys) != len(set(keys)) or set(keys) != set(expected):
         missing, extra = sorted(set(expected) - set(keys)), sorted(set(keys) - set(expected))
-        raise OutputProblem('The skill evaluation did not cover every skill exactly once.',
+        raise OutputProblem('Pip couldn’t finish this. Try again.',
                             f'Return exactly one judgement per supplied skill_key. Missing: {missing[:20]}; unknown or repeated: {extra[:20] or sorted({k for k in keys if keys.count(k) > 1})[:20]}.')
     return expected
 
@@ -116,7 +116,7 @@ def _covered(output, skills):
 def _known_requirements(item, requirement_refs):
     unknown = [ref for ref in item.requirement_refs if ref not in requirement_refs]
     if unknown:
-        raise OutputProblem('The skill evaluation cited an unavailable requirement.',
+        raise OutputProblem('Pip couldn’t finish this. Try again.',
                             f'skill_key {item.skill_key!r} cited requirement_refs not in goal.requirements: '
                             + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly or leave the list empty.')
 
@@ -126,12 +126,12 @@ def _sub_skill_links(item, requirements):
     parents = {sub['ref']: r['ref'] for r in requirements or [] for sub in r.get('sub_skills') or []}
     refs = list(dict.fromkeys(item.sub_skill_refs))
     if unknown := [ref for ref in refs if ref not in parents]:
-        raise OutputProblem('The skill evaluation cited an unavailable sub-skill.',
+        raise OutputProblem('Pip couldn’t finish this. Try again.',
                             f'skill_key {item.skill_key!r} cited sub_skill_refs not in goal.requirements[].sub_skills: '
                             + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly or leave the list empty.')
     owners = [parents[ref] for ref in refs]
     if repeated := sorted({ref for ref in owners if owners.count(ref) > 1}):
-        raise OutputProblem('The skill evaluation matched one skill to several sub-skills of a requirement.',
+        raise OutputProblem('Pip couldn’t finish this. Try again.',
                             f'skill_key {item.skill_key!r} cited more than one sub-skill of requirement(s) {repeated[:5]}. '
                             'Keep only the one sub-skill this skill is the same skill as.')
     return refs, list(dict.fromkeys(item.requirement_refs + owners))
@@ -153,7 +153,7 @@ def validate_skill_batch(output, skills, requirement_refs, evidence, requirement
         refs = list(dict.fromkeys(item.evidence_refs))
         unknown = [ref for ref in refs if ref not in own]
         if unknown:
-            raise OutputProblem('The skill evaluation cited unavailable evidence.',
+            raise OutputProblem('Pip couldn’t finish this. Try again.',
                                 f'skill_key {item.skill_key!r} cited evidence_refs that are not among its own sources: '
                                 + ', '.join(repr(ref[:120]) for ref in unknown[:10]) + '. Copy refs exactly from that skill\'s sources or remove them.')
         _known_requirements(item, requirement_refs)
@@ -169,7 +169,7 @@ def validate_skill_batch(output, skills, requirement_refs, evidence, requirement
             refs = [ref for ref, record in records.items() if record.get('source_kind') in {'project', 'experience'} and usable_records([record])]
         cited = [evidence[ref] for ref in refs]
         if score is not None and not usable_records(cited):
-            raise OutputProblem('A competence score needs personal evidence.',
+            raise OutputProblem('Pip couldn’t finish this. Try again.',
                                 f'skill_key {item.skill_key!r} has a competence_score without cited personal evidence. '
                                 'Cite the supporting refs from its sources, or set competence_score to null.')
         judged = cited if score is None else cited + declared

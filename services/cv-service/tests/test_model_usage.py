@@ -30,7 +30,7 @@ def test_one_owner_cannot_take_all_slots_and_busy_denials_are_free(tmp_path):
         pending = executor.submit(first.run, 'owner-a', blocked)
         try:
             assert entered.wait(5)
-            with pytest.raises(ModelAdmissionError, match='account is still running'):
+            with pytest.raises(ModelAdmissionError, match='busy right now'):
                 second.run('owner-a', lambda: pytest.fail('Owner concurrency bypass'))
             assert second.run('owner-b', lambda: 'independent') == 'independent'
         finally: release.set()
@@ -79,7 +79,7 @@ def test_async_cancellation_does_not_release_a_running_provider_thread(tmp_path)
             assert await asyncio.to_thread(entered.wait, 5)
             task.cancel()
             with pytest.raises(asyncio.CancelledError): await task
-            with pytest.raises(ModelAdmissionError, match='account is still running'):
+            with pytest.raises(ModelAdmissionError, match='busy right now'):
                 await asyncio.to_thread(guard.run, 'owner-a', lambda: None)
             assert await asyncio.to_thread(guard.run, 'owner-b', lambda: 'other') == 'other'
         finally: release.set()
@@ -104,7 +104,7 @@ def test_process_death_releases_slot_without_an_expiring_lease(tmp_path):
     guard = usage(tmp_path)
     try:
         assert entered.wait(10)
-        with pytest.raises(ModelAdmissionError, match='account is still running'): guard.run('owner-a', lambda: None)
+        with pytest.raises(ModelAdmissionError, match='busy right now'): guard.run('owner-a', lambda: None)
         process.terminate()
         process.join(10)
         assert not process.is_alive()
@@ -168,13 +168,13 @@ def test_routing_blocks_same_owner_extraction_and_answers_but_other_owner_runs(h
         assert entered.wait(5)
         answered = client.put(answer_path, json=mutation(cv['version'], action='answer', answer=PERSONAL)).json()
         saved = next(q for q in answered['clarifications'] if q['id'] == question['id'])
-        assert saved['answer'] == PERSONAL and 'account is still running' in saved['interpretation_error']
+        assert saved['answer'] == PERSONAL and 'busy right now' in saved['interpretation_error']
         assert app.state.interpreter.calls == 0
         own_upload = upload(client).json()
         app.state.worker.run_once()
         app.state.worker.run_once()
         failed = client.get('/api/v1/cv/' + own_upload['id']).json()
-        assert failed['status'] == 'failed' and 'account is still running' in failed['error']['message']
+        assert failed['status'] == 'failed' and 'busy right now' in failed['error']['message']
         client.headers['Authorization'] = 'Bearer owner-b'
         other = upload(client).json()
         app.state.worker.run_once()

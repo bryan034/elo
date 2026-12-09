@@ -40,7 +40,7 @@ class SkillChats:
 
     def _rows(self):
         if self.collection is None:
-            raise Problem('Service storage is not configured.', 503, 'storage')
+            raise Problem('This isn’t available right now. Please try again later.', 503, 'storage')
         return self.collection
 
     def turns(self, owner, key):

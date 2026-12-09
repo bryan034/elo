@@ -35,7 +35,7 @@ class Preferences(Contract):
     @model_validator(mode='after')
     def coherent(self):
         try:ZoneInfo(self.time_zone)
-        except (ZoneInfoNotFoundError,ValueError):raise ValueError('Choose a valid planning time zone.') from None
+        except (ZoneInfoNotFoundError,ValueError):raise ValueError('Choose a time zone from the list.') from None
         if len({d.day for d in self.days})!=len(self.days):raise ValueError('Choose each weekday once.')
         if self.target_date and self.start_date and self.target_date<=self.start_date:raise ValueError('Choose a preparation target after the start date.')
         if self.weekly_minutes is not None and sum(d.minutes for d in self.days)>self.weekly_minutes:raise ValueError('Daily budgets exceed the weekly budget.')

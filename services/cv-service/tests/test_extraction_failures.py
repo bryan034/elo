@@ -133,7 +133,7 @@ def test_cv_chat_and_interpretation_reject_embedded_errors(monkeypatch, operatio
     for name in ('conversation', 'interpretation'):
         monkeypatch.setattr('app.clients.' + name + '.Client',
                             lambda **kwargs: original(transport=httpx.MockTransport(reject), **kwargs))
-    with pytest.raises(ValueError, match='model provider') as caught:
+    with pytest.raises(ValueError, match='finish this') as caught:
         if operation == 'route':
             ConversationRouter().route({'message': 'Synthetic question'})
         else:

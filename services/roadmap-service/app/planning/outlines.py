@@ -388,7 +388,7 @@ def accept_outline(state,source,identifier,now,*,premium):
     if errors:raise Problem(' '.join(e['message'] for e in errors[:3]),409,errors[0]['code'])
     if active:
         history=state.setdefault('outline_history',[])
-        if len(history)>=100:raise Problem('This workspace reached its outline revision capacity.',413,'workspace_capacity')
+        if len(history)>=100:raise Problem('You’ve reached the limit of changes for this roadmap.',413,'workspace_capacity')
         history.append(copy.deepcopy(active))
         def indexed(items,key):return {item[key]:item for item in items}
         def clean(item):return {k:v for k,v in item.items() if k not in ('id','revision','outcome','revised_reason')}

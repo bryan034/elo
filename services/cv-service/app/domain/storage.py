@@ -37,7 +37,7 @@ class CapacityUnavailable(CvError):
     code = 'cv_capacity_unavailable'
 
     def __init__(self):
-        super().__init__('CV storage admission is recovering or unavailable. Keep your file and retry shortly.', 503)
+        super().__init__('We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.', 503)
 
 
 class UploadCapacity:
@@ -55,15 +55,15 @@ class UploadCapacity:
             entries, blocked = {}, None
             for record in self.repository.capacity_records(MAX_LEDGER_ENTRIES + 1):
                 if len(entries) == MAX_LEDGER_ENTRIES:
-                    blocked = 'Existing saved records exceed the bounded storage ledger. Existing CVs remain readable; an administrator must review capacity.'
+                    blocked = 'Uploads aren’t available right now. Your existing CVs are still readable. Try again later.'
                     break
                 identifier, owner = record['_id'], record.get('user_id')
                 try: UUID(identifier)
                 except (ValueError, TypeError, AttributeError):
-                    blocked = 'Existing CV storage needs an administrator review before new uploads.'
+                    blocked = 'Uploads aren’t available right now. Your existing CVs are still readable. Try again later.'
                     break
                 if not isinstance(owner, str) or not 1 <= len(owner) <= 200:
-                    blocked = 'Existing CV storage needs an administrator review before new uploads.'
+                    blocked = 'Uploads aren’t available right now. Your existing CVs are still readable. Try again later.'
                     break
                 entries[identifier] = {'owner': owner, 'record': True,
                     'bytes': self.files.size(identifier), 'generation': str(uuid4()),
@@ -74,7 +74,7 @@ class UploadCapacity:
                 if identifier in entries: continue
                 if len(entries) == MAX_LEDGER_ENTRIES:
                     untracked += path.stat().st_size
-                    blocked = blocked or 'Existing upload storage exceeds the bounded ledger. Existing CVs remain readable; an administrator must review capacity.'
+                    blocked = blocked or 'Uploads aren’t available right now. Your existing CVs are still readable. Try again later.'
                     continue
                 entries[identifier] = {'owner': None, 'record': False,
                     'bytes': self.files.size(identifier), 'generation': str(uuid4()),
@@ -83,7 +83,7 @@ class UploadCapacity:
                         'untracked_bytes': untracked, 'blocked': blocked}
             if len(BSON.encode(document)) > MAX_LEDGER_BYTES:
                 document.update(entries={}, untracked_bytes=sum(path.stat().st_size for path in self.files.storage_files()),
-                    blocked='Existing CV storage exceeds the bounded ledger. Existing CVs remain readable; an administrator must review capacity.')
+                    blocked='Uploads aren’t available right now. Your existing CVs are still readable. Try again later.')
             self.ledger.replace(None, document)
 
     def _change(self, transform):
@@ -116,10 +116,10 @@ class UploadCapacity:
             entries = document['entries']
             current = entries.get(identifier)
             if current:
-                if current['owner'] != owner: raise Conflict('The upload reservation belongs to another source.')
+                if current['owner'] != owner: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
                 if current['state'] == 'pending': raise CapacityUnavailable()
                 if current['bytes']:
-                    if current['bytes'] != byte_count: raise Conflict('The saved original size changed.')
+                    if current['bytes'] != byte_count: raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
                     return current['generation']
             owner_entries = [entry for entry in entries.values() if entry['owner'] == owner]
             new_record = current is None
@@ -128,10 +128,10 @@ class UploadCapacity:
             if new_record and len(entries) >= MAX_LEDGER_ENTRIES:
                 raise CapacityUnavailable()
             if new_record and plan != 'free' and len(owner_entries) >= self.settings.max_saved_cvs_per_owner:
-                raise CapacityError('You have reached the saved CV limit. Existing sources remain available; reuse a saved source or contact the administrator.')
+                raise CapacityError('You’ve reached the limit of saved CVs. Reuse one of your saved CVs instead.')
             owner_bytes = sum(entry['bytes'] for entry in owner_entries)
             if owner_bytes + byte_count > self.settings.max_original_bytes_per_owner:
-                raise CapacityError('Your private upload storage is full. Existing CVs are safe; wait for original-file expiry before uploading more.')
+                raise CapacityError('Your upload space is full. Your CVs are safe — try again once older uploads expire.')
             generation = str(uuid4())
             entries[identifier] = {'owner': owner, 'record': bool(current or existing), 'bytes': byte_count,
                 'generation': generation, 'state': 'pending', 'key': key, 'fingerprint': fingerprint, 'at': timestamp}

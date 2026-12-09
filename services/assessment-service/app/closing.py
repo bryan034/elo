@@ -210,7 +210,7 @@ def check_plan(draft, gap):
         problems.append(f'at least one step must set proves_example to one of {examples}')
     problems += _sub_skill_problems(steps, plan.get('sub_skills') or [] if job else [])
     if problems:
-        raise OutputProblem('A closing plan failed validation.', f'plan {plan["ref"]!r}: ' + '; '.join(problems) + '.')
+        raise OutputProblem('Pip couldn’t finish this. Try again.', f'plan {plan["ref"]!r}: ' + '; '.join(problems) + '.')
     depth = _clip((plan.get('expectation') or {}).get('depth')) if job else None
     return ClosingPlan.model_validate({
         'ref': plan['ref'], 'kind': plan['kind'], 'name': plan['name'], 'canonical_skill_id': plan.get('canonical_skill_id'),

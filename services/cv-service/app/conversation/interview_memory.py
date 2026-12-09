@@ -314,7 +314,7 @@ def build_context(conversation, document, memory, *, focus_id=None, recall_ids=(
             'remaining': max(0, MAX_TOPIC_QUESTIONS - topic_question_count(memory, focus['id'])) if focus else 0},
         'limits': {'max_questions_per_topic': MAX_TOPIC_QUESTIONS, 'max_unproductive_attempts_per_target': memory.get('max_target_attempts', MAX_TARGET_ATTEMPTS)}}
     if len(json.dumps(context, ensure_ascii=False).encode()) > MAX_CONTEXT_BYTES:
-        raise ValueError('This review context is too large to process safely. Your conversation and evidence are saved.')
+        raise ValueError('That’s a bit long for Pip. Shorten it and try again.')
     return context
 
 
@@ -322,7 +322,7 @@ def migrate_snapshot(document, previous, legacy_counts=None):
     """Upgrade a snapshot in an existing versioned write without changing receipts."""
     stored = document.get('review_policy_snapshot')
     if stored is not None and stored != previous:
-        raise Conflict('Your review policy changed. Continue with the latest review.')
+        raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     current = effective_policy(previous)
     if previous and previous != current:
         ids = sorted(q['id'] for q in durable_review_questions(document))

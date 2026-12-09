@@ -48,7 +48,7 @@ def proposed_profile(current, evaluation, message, message_id):
     def evidence(refs, statement):
         for ref in refs:
             if ref['message_id'] != message_id or ref['quote'] not in message:
-                raise ValueError('Intake interpretation cited a different statement. Your message is saved; retry.')
+                raise ValueError('Pip couldn’t finish this. Try again.')
         identifier = str(len(blocks))
         blocks.append({'id': identifier, 'text': '\n'.join(ref['quote'] for ref in refs),
             'reference_context': target})
@@ -112,11 +112,11 @@ async def read_profile(app, account):
     try:
         response = await app.state.profile_client.get('/api/v1/profile/skills-profile',
             headers={'Authorization': account['authorization']})
-        if response.status_code == 401: raise CvError('Your session ended. Sign in again.', 401)
+        if response.status_code == 401: raise CvError('You’ve been signed out. Sign in again to continue.', 401)
         if response.status_code != 200: raise ValueError('Profile unavailable')
         return SkillsProfile.model_validate(response.json()).model_dump(mode='json')
     except (httpx.HTTPError, ValueError, ValidationError):
-        raise CvError('Your skills profile is unavailable. Your conversation is saved; retry.', 503) from None
+        raise CvError('Part of elo isn’t responding right now. Try again in a moment.', 503) from None
 
 
 async def process_intake(service, app, account, conversation, route, token):
@@ -143,14 +143,14 @@ async def process_intake(service, app, account, conversation, route, token):
                 source = background.json()
                 payload['background_context'] = {k: source[k] for k in ('education', 'employment', 'occupational_status') if k in source}
             if len(json.dumps(payload).encode()) > 96 * 1024:
-                raise ValueError('This experience is too large to interpret safely. Send a focused update; your message is saved.')
+                raise ValueError('That’s a bit long for Pip. Shorten it and try again.')
             output, _ = await run_in_threadpool(service.route, owner, payload)
             evaluation = IntakeEvaluation.model_validate(output)
             candidate, blocks, checks = proposed_profile(current, evaluation, route['_text'], route['_turn_id'])
             if checks:
                 supported = await run_in_threadpool(service.verify_intake, owner, blocks, checks)
                 if any((ref['block_id'], ref['excerpt']) not in supported for ref in checks):
-                    raise ValueError('Some interpreted details are not supported by your answer. Your message is saved; retry or clarify what you personally did.')
+                    raise ValueError('Pip couldn’t finish this. Try again.')
             reply = evaluation.reply
         if candidate != current or command == 'finish':
             body = SkillsProfileWrite(expected_version=current['version'], mutation_id=key(route['id'] + ':profile'),
@@ -166,7 +166,7 @@ async def process_intake(service, app, account, conversation, route, token):
         response = await app.state.profile_client.put('/api/v1/profile/skills-profile',
             headers={'Authorization': account['authorization']}, json=body)
         if response.status_code == 409: raise Conflict('Your skills profile changed. Return to its summary and review the current information before sending a new answer.')
-        if response.status_code != 200: raise CvError('Your profile could not be saved. Retry this saved action.', 503)
+        if response.status_code != 200: raise CvError('That didn’t save. Your changes are still here — try again.', 503)
         candidate = SkillsProfile.model_validate(response.json()).model_dump(mode='json')
     target = next_target(candidate)
     if command == 'finish':

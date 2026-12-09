@@ -27,10 +27,10 @@ class BillingService:
     def account(self, owner: str):
         account = self.repository.by_owner(owner)
         if not account:
-            raise HTTPException(401, 'Your account is unavailable. Sign in again.')
+            raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         billing = account.get('billing')
         if billing and billing['livemode'] is not self.stripe.settings.livemode:
-            raise HTTPException(503, 'Stripe billing is unavailable for this account.')
+            raise HTTPException(503, 'Payments aren’t available right now. Try again in a few minutes.')
         return account
 
     def sync(self, customer: str):
@@ -68,7 +68,7 @@ class BillingService:
             self.reconcile_week_checkouts(account)
             account = self.sync(billing['customer_id'])
             if account is None:
-                raise HTTPException(401, 'Your account is unavailable. Sign in again.')
+                raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
             billing = account['billing']
         return BillingView(enabled=True, account_type=effective_account_type(account, self.stripe.settings.livemode),
                            subscription_state=billing.get('subscription_state', 'none'), can_manage=bool(billing),
@@ -77,29 +77,29 @@ class BillingService:
     def buy_weeks(self, owner: str, quantity: int) -> str:
         price_id = self.stripe.settings.week_price_id
         if not price_id or self.stripe.week_price() is None:
-            raise HTTPException(503, 'Extra roadmap weeks are unavailable right now.')
+            raise HTTPException(503, 'Extra weeks can’t be bought right now. Try again later.')
         for _ in range(3):
             account = self.account(owner)
             if effective_account_type(account, self.stripe.settings.livemode) == 'premium':
-                raise HTTPException(409, 'Premium already includes every roadmap week.')
+                raise HTTPException(409, 'Premium already includes every week — nothing to buy.')
             billing = account.get('billing')
             if not billing:
                 customer = self.stripe.create_customer(account['id'], account['email'])
                 self.repository.link_customer(account['id'], customer, self.stripe.settings.livemode)
                 continue
             if len(billing.get('week_checkouts', [])) >= MAX_PENDING_WEEK_CHECKOUTS:
-                raise HTTPException(503, 'Too many extra week checkouts are pending. Complete an existing checkout or wait for it to expire.')
+                raise HTTPException(503, 'You have an unfinished checkout. Complete it, or try again in about 30 minutes.')
             customer = billing['customer_id']
             checkout, url = self.stripe.create_week_checkout(customer, account['id'], price_id, quantity, uuid4().hex)
             if self.repository.add_week_checkout(account['id'], customer, checkout):
                 return url
-        raise HTTPException(503, 'Checkout changed during the request. Try again.')
+        raise HTTPException(503, 'Checkout didn’t open. Try again.')
 
     def checkout(self, owner: str) -> str:
         for _ in range(5):
             account = self.account(owner)
             if account_type(account) == 'premium' or dev_account_type_override(account) == 'premium':
-                raise HTTPException(409, 'Your account already has Premium access.')
+                raise HTTPException(409, 'You already have Premium.')
             billing = account.get('billing')
             if not billing:
                 customer = self.stripe.create_customer(account['id'], account['email'])
@@ -113,11 +113,11 @@ class BillingService:
             open_url = self.stripe.open_checkout(session_id) if session_id else None
             current = self.sync(customer)
             if current is None:
-                raise HTTPException(401, 'Your account is unavailable. Sign in again.')
+                raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
             if current['billing']['subscription_state'] != 'none':
-                raise HTTPException(409, 'You already have a Stripe subscription. Open Manage billing to review it.')
+                raise HTTPException(409, 'You’re already subscribed. Open Manage billing to see your plan.')
             if account_type(current) == 'premium' or dev_account_type_override(current) == 'premium':
-                raise HTTPException(409, 'Your account already has Premium access.')
+                raise HTTPException(409, 'You already have Premium.')
             if open_url:
                 return open_url
 
@@ -132,10 +132,10 @@ class BillingService:
             session_id, url = self.stripe.create_checkout(customer, account['id'], attempt)
             if self.repository.save_checkout(account['id'], attempt.key, session_id):
                 return url
-        raise HTTPException(503, 'Checkout changed during the request. Try again.')
+        raise HTTPException(503, 'Checkout didn’t open. Try again.')
 
     def portal(self, owner: str) -> str:
         billing = self.account(owner).get('billing')
         if not billing:
-            raise HTTPException(409, 'This account does not have Stripe billing yet.')
+            raise HTTPException(409, 'You don’t have a subscription yet.')
         return self.stripe.create_portal(billing['customer_id'])
