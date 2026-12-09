@@ -12,7 +12,7 @@ afterEach(() => { window.removeEventListener(PREMIUM_REQUIRED_EVENT, onPremium);
 function setup(over: Partial<WeekPlanning> = {}, { premium = true, accepted = true } = {}) {
  const change = vi.fn(async () => accepted);
  const week_planning: WeekPlanning = { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 2, unfinished, focus: 'Testing error cases', ...over };
- render(<WeeklyPlanning planner={planner({ week_planning })} premium={premium} frozen={false} change={change} settings={vi.fn()} />);
+ render(<WeeklyPlanning planner={planner({ week_planning })} premium={premium} frozen={false} change={change} />);
  return change;
 }
 const click = (name: string, role: 'button' | 'radio' | 'checkbox' = 'button') => fireEvent.click(screen.getByRole(role, { name }));

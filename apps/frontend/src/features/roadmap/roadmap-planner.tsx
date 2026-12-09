@@ -25,7 +25,11 @@ import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { failedTaskCount, ProcessingCard, type ProcessingRetry } from '@/components/ui/processing-card';
 import { emptyPlanFields } from './plan-fields';
 
-const outdatedReason = { goal: 'career goal', cv: 'CV' } as const;
+const outdatedMessage = {
+ goal: 'This roadmap was built for a different career goal. Regenerate your roadmap to match your new goal.',
+ cv: 'This roadmap was built from a different CV. Regenerate your roadmap to match your current CV.',
+ skills: "You've added new skills since this roadmap was built. Regenerate your roadmap to include them.",
+} as const;
 const explanation = (error: unknown) => errorText(error, 'Your saved work could not be confirmed. Retry to recover it.');
 
 export function RoadmapPlanner() {
@@ -62,8 +66,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  useEffect(() => { const handoff = takePipHandoff('roadmap_adviser_chat'); if (handoff) setText(handoff); }, []);
  function receive(value: Workspace) {
   if (!mounted.current) return;
-  const candidateId = value.planner.outline_candidate?.id || value.planner.candidate?.id;
-  if (latest.current && ((candidateId && candidateId !== (latest.current?.planner.outline_candidate?.id || latest.current?.planner.candidate?.id)) || (value.planner.active?.id && value.planner.active.id !== latest.current?.planner.active?.id))) {
+  if (latest.current && value.planner.active?.id && value.planner.active.id !== latest.current.planner.active?.id) {
    setConfiguring(false); setStudyChange(null); setHelperOpen(false);
 
   }
@@ -169,8 +172,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    window.history.replaceState(null, '', url);
   }
  }
- const current = workspace?.planner; const currentReview = current?.candidate ? current.candidate_review : current?.active_review;
- const planning = !!workspace && !((current?.outline_candidate || current?.outline_active || ((current?.candidate || current?.active) && currentReview)) && !configuring);
+ const current = workspace?.planner; const currentReview = current?.active_review;
+ const planning = !!workspace && !((current?.outline_active || (current?.active && currentReview)) && !configuring);
  useEffect(() => {
   const wide = window.matchMedia?.('(min-width: 1101px)');
   if (!planning || !wide || chatRequested) return;
@@ -231,7 +234,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  async function generate() {
   if (!premium && workspace?.planner.outline_generated) { openPremium('roadmap_outline'); return; }
   setStarting(true);
-  try { if (await saveSettings()) await change('/planner/outlines/generate', { allow_partial_assessment: partial, auto_accept: !latest.current?.planner.active }); } finally { if (mounted.current) setStarting(false); }
+  try { if (await saveSettings()) await change('/planner/outlines/generate', { allow_partial_assessment: partial, auto_accept: true }); } finally { if (mounted.current) setStarting(false); }
 
  }
  function retryPlanning(path: string, body: Record<string, unknown>, renew: boolean) {
@@ -242,15 +245,15 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const { context, active: earlier, draft: earlierDraft, planner } = workspace;
 
  const frozen = busy || running || !!error || unknown || !!pending || !!workspace.operation?.retry_after;
- const plan = planner.candidate || planner.active; const preview = !!planner.outline_candidate || !!planner.week_candidate;
+ const plan = planner.active;
  const alignment = planner.goal_alignment;
  const outdated = planner.outdated !== undefined ? planner.outdated : alignment?.status === 'misaligned' ? 'goal' : null;
  const misaligned = outdated === 'goal';
- const review = preview ? planner.candidate_review : planner.active_review;
- const showOutline = !!(planner.outline_candidate || planner.outline_active) && !configuring;
+ const review = planner.active_review;
+ const showOutline = !!planner.outline_active && !configuring;
  const showRoadmap = !!plan && !!review && !configuring;
  const blocked = !context.ready && context.availability !== 'unavailable' && !showRoadmap && !showOutline;
- const activeView = showRoadmap && !preview;
+ const activeView = showRoadmap;
  const signals = planner.signals.filter(signal => !outdated || signal.kind !== 'evidence');
  const updates = signals.length + (context.availability === 'unavailable' ? 1 : 0);
  const goalName = !misaligned && context.goal ? [context.goal.role, context.goal.company].filter(Boolean).join(' · ') : plan?.assessment.role || 'Your goal';
@@ -276,8 +279,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
 
  const failedOutline = workspace.operation?.status === 'failed' ? planner.retry_outline : null;
  const failedWeek = workspace.operation?.status === 'failed' ? planner.retry_week : null;
- const failedFirstWeek = !running && !failedWeek && firstWeekTask?.status === 'failed'
-  && planner.week_candidate?.week_start !== planner.first_week?.week_start ? planner.first_week : null;
+ const failedFirstWeek = !running && !failedWeek && firstWeekTask?.status === 'failed' ? planner.first_week : null;
  const failedTasks = failedTaskCount(workspace.tasks ?? []);
  const generationFailed = !!failedOutline || !!failedFirstWeek;
  const retryRequest = failedOutline || failedWeek;
@@ -285,12 +287,12 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   ? workspace.operation?.error : failedFirstWeek?.error;
  const retryLabel = generationFailed && failedTasks ? `Retry ${failedTasks} failed ${failedTasks === 1 ? 'task' : 'tasks'}` : 'Try again';
  const formConfig = settings.draft || settings.config;
- const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_candidate || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={() => void send()}
+ const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={() => void send()}
 
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;
  const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.'), disabled: busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after, retry: () => retryPlanning('/planner/weeks/generate', failedWeek, planningError?.code === 'inputs_changed') } : null;
- const weeklyPlanning = <WeeklyPlanning planner={planner} premium={premium} generating={running && workspace.operation?.kind === 'week_generate'} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} acceptBlocked={!!outdated || !context.ready || (!!context.evaluation && context.evaluation.freshness !== 'current')} settings={() => setConfiguring(true)}/>;
+ const weeklyPlanning = (viewWeek?: (weekStart: string) => void) => <WeeklyPlanning planner={planner} premium={premium} generating={running && workspace.operation?.kind === 'week_generate'} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
  const recovery = <>
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}
@@ -306,8 +308,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const notices = <>
   {outdated && !configuring && <section className="evaluate-banner change-banner" aria-label="Roadmap out of date">
    <span className="evaluate-banner-mark" aria-hidden="true">↻</span>
-   <p>Your roadmap is out of date because your {outdatedReason[outdated]} changed.</p>
-   <div className="evaluate-banner-actions"><button type="button" className="btn pri" disabled={frozen} onClick={() => setConfiguring(true)}>Generate new roadmap</button></div>
+   <p>{outdatedMessage[outdated]}</p>
+   <div className="evaluate-banner-actions"><button type="button" className="btn pri" disabled={frozen} onClick={() => setConfiguring(true)}>Regenerate roadmap</button></div>
   </section>}
   {alignment?.status === 'refined' && <section className="roadmap-notice" aria-label="Changed roadmap skills">
    {!!planner.refreshable_sessions && <button type="button" className="btn" disabled={frozen || !!outdated || !context.model_available || context.evaluation?.freshness !== 'current' || !!context.evaluation?.goal_changes?.length} onClick={() => void change('/planner/sessions/refresh-goal-skills', {})}>Update upcoming sessions</button>}
@@ -346,9 +348,9 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   </header>}
   {!activeView && notices}
   <div id="plan-panel">
-   {!configuring && !activeView && weeklyPlanning}
+   {!configuring && !activeView && weeklyPlanning()}
    {activeView ? <RoadmapViews plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
-   : blocked || showOutline || (!configuring && !!planner.week_candidate) ? null : <>{!!plan && !preview && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active || planner.outline_candidate ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
+   : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}

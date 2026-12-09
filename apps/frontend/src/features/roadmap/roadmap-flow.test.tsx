@@ -1138,8 +1138,8 @@ it('offers an updated preview when settings, progress or evidence change', async
  await waitFor(() => expect(calls('/planner/outlines/generate')).toHaveLength(1));
 });
 
-const outdatedText = { goal: 'Your roadmap is out of date because your career goal changed.', cv: 'Your roadmap is out of date because your CV changed.' };
-it.each(['goal', 'cv'] as const)('shows one out-of-date banner on the roadmap after the %s changes and opens the planner page with the saved settings', async reason => {
+const outdatedText = { goal: 'This roadmap was built for a different career goal. Regenerate your roadmap to match your new goal.', cv: 'This roadmap was built from a different CV. Regenerate your roadmap to match your current CV.', skills: "You've added new skills since this roadmap was built. Regenerate your roadmap to include them." };
+it.each(['goal', 'cv', 'skills'] as const)('shows one out-of-date banner on the roadmap after the %s changes and opens the planner page with the saved settings', async reason => {
  const saved = config({ weekly_minutes: 420 });
  serve(withActive(roadmap(), { outdated: reason, config: saved, signals: [{ kind: 'evidence', message: 'Your CV, skills or Career goal changed since this roadmap was prepared.' }] }), { '/planner/outlines/generate': () => ({ version: 3, operation: null }) });
  render(<RoadmapPlanner />);
@@ -1147,7 +1147,7 @@ it.each(['goal', 'cv'] as const)('shows one out-of-date banner on the roadmap af
  expect(banner).toHaveTextContent(outdatedText[reason]);
  expect(screen.getAllByRole('region', { name: 'Roadmap out of date' })).toHaveLength(1);
  expect(screen.getByRole('navigation', { name: 'Roadmap views' })).toBeVisible();
- fireEvent.click(within(banner).getByRole('button', { name: 'Generate new roadmap' }));
+ fireEvent.click(within(banner).getByRole('button', { name: 'Regenerate roadmap' }));
  expect(await screen.findByRole('heading', { name: 'Your runway' })).toBeVisible();
  expect(screen.getByRole('textbox', { name: 'Daily study hours' })).toHaveValue('1');
  expect(screen.getByRole('button', { name: 'Update roadmap' })).toBeEnabled();
@@ -1181,7 +1181,7 @@ it('shows no out-of-date banner when the service reports the roadmap is current'
 it('sends the user to the missing steps instead of generating when the latest inputs are not ready', async () => {
  const state = withActive(roadmap(), { outdated: 'cv' }); state.context = { ...state.context, ready: false, issues: [{ source: 'cv', message: 'Select an extracted CV.', href: '/cv' }] };
  serve(state); render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Generate new roadmap' }));
+ fireEvent.click(await screen.findByRole('button', { name: 'Regenerate roadmap' }));
  expect(await screen.findByText('Select an extracted CV.')).toBeVisible();
  expect(screen.queryByRole('button', { name: 'Update roadmap' })).toBeNull();
  expect(calls('/planner/outlines/generate')).toHaveLength(0);
