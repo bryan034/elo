@@ -18,8 +18,9 @@ import '@/styles/goal.css';
 import '@/styles/workspace-pages.css';
 import { announceInputsChanged, goalEvaluationPending, useComparison, withSavedEvaluation } from '@/features/assessment/comparison';
 import {RoadmapReadyBanner} from '@/features/assessment/roadmap-ready-banner';
+import {NotRatedHint} from '@/features/assessment/not-rated-hint';
 import { EvaluationHandoff, evaluationHandoffFailed } from '@/features/assessment/evaluation-progress';
-import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, namesSkill, ratingExplanation, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
+import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, rolledLevel, namesSkill, ratingExplanation, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
 import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
 import type { NextStep, Requirement, SkillLevel } from '@/lib/api/assessment';
@@ -87,7 +88,7 @@ type GoalLevel={level:number|null;target:number|null;nextStep?:NextStep|null;pra
 export function goalSkillLevel(skill:ReviewSkill,outcome?:Requirement,profileLevels:ProfileLevel[]=[],skillLevels?:SkillLevel[]|null):GoalLevel{
  const target=outcome?.required_score??skill.competence_target?.level??null;
  if(outcome?.sub_skills?.length||skill.sub_skills?.length){
-  return {level:outcome?.demonstrated_score??null,target,nextStep:outcome?.next_step,practicePoints:outcome?.practice_points,assessedLevel:outcome?.assessed_score};
+  return {level:outcome?.demonstrated_score??rolledLevel(goalSubSkills(skill,outcome)),target,nextStep:outcome?.next_step,practicePoints:outcome?.practice_points,assessedLevel:outcome?.assessed_score};
  }
  const evaluated=outcome?.demonstrated_score??(outcome?.competence_score!=null&&target!=null?tidy(outcome.competence_score*target/10):outcome?.competence_score??null);
  if(evaluated!=null)return {level:evaluated,target,nextStep:outcome?.next_step,practicePoints:outcome?.practice_points,assessedLevel:outcome?.assessed_score};
@@ -172,7 +173,7 @@ function SubSkillTable({row}:{row:Row}){
     <th scope="row">{item.name}</th>
     <td><LevelBar level={item.level} target={item.target} status={levelStatus(item.level,item.target)}/></td>
     <td>{item.level==null
-     ?(!row.outcome?.sub_skills?.length&&item.target!=null?`– / ${formatLevel(item.target)}`:'Not rated')
+     ?<>Not rated<NotRatedHint skill={item.name}/>{item.target!=null&&` / ${formatLevel(item.target)}`}</>
      :`${formatLevel(item.level)} / ${item.target==null?'–':formatLevel(item.target)}`}</td>
     <td><span className="ws-subskill-importance">
      <span className="ws-importance-meter" aria-hidden="true">{[1,2,3].map(segment=><i key={segment} className={segment<=importanceSegments[item.importance]?'on':undefined}/>)}</span>
@@ -189,15 +190,15 @@ function SkillRow({row,group,groupPoints,evidence,talk,awaitingProfile}:{row:Row
  const importancePoints=row.outcome?.importance_points??skill.importance_points;
  const short=level!=null&&target!=null?formatLevel(target-level):null;
  return <li className={`ws-skill${open?' open':''}${status==='unrated'?' unrated':''}`}>
-  <button className="ws-sk-row" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(value=>!value)}>
-   <span className="ws-sk-name"><b>{skill.name}{row.pending&&<span className="ws-pending">In roadmap</span>}</b></span>
+  <div className="ws-sk-row">
+   <button className="ws-sk-name" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(value=>!value)}><b>{skill.name}{row.pending&&<span className="ws-pending">In roadmap</span>}</b></button>
    <LevelBar level={level} target={target} status={status}/>
    <span className="ws-score">
-    {level==null?<>Not rated{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level)} <small>/ {target??10}</small></>}
+    {level==null?<>Not rated<NotRatedHint skill={skill.name}/>{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level)} <small>/ {target??10}</small></>}
     {importancePoints!=null&&groupPoints>0&&<span className="ws-score-share">{Math.round(importancePoints/groupPoints*100)}% of {group}</span>}
    </span>
    <svg className="ws-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-  </button>
+  </div>
   <div className="ws-sk-more" id={id} hidden={!open}>
    {open&&row.subSkills.length>0&&<SubSkillTable row={row}/>}
    {status==='unrated'
@@ -216,7 +217,7 @@ function SkillRow({row,group,groupPoints,evidence,talk,awaitingProfile}:{row:Row
    ?!open&&<ul className="ws-subskill-chips" aria-label={`${skill.name} sub-skills`}>{row.subSkills.map(item=>{
     const status=levelStatus(item.level,item.target);
     return <li key={item.id} className={`ws-part ${status}`} style={{borderColor:status==='unrated'?undefined:LEVEL_COLORS[status]}}>
-     {item.name}{item.level!=null&&<span>{formatLevel(item.level)}<small>/10</small></span>}
+     {item.name}{item.level!=null&&<span>{formatLevel(item.level)}<small>/{formatLevel(item.target??10)}</small></span>}
     </li>;
    })}</ul>
    :<SkillBreakdown row={row}/>}

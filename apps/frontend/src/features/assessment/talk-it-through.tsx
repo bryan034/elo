@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { FreeTimes, Workspace } from '@/features/roadmap/types';
-import { reevaluateSkill, skillChat, skillChatHistory, type NextStep, type SkillChatEntry, type SkillChatReply } from '@/lib/api/assessment';
+import { reevaluateSkill, reevaluateSkillGroup, skillChat, skillChatHistory, type NextStep, type SkillChatEntry, type SkillChatReply } from '@/lib/api/assessment';
 import { cvApi } from '@/lib/api/cv';
 import { roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
@@ -21,6 +21,7 @@ export type TalkSkill = {
  sources?: string[];
  note?: string | null;
  tasks: { name: string; reason: string }[];
+ subSkills?: { name: string; canonicalId?: string | null }[];
 };
 type Props = {
  skill: TalkSkill | null; onClose: () => void; token?: string; goalLabel?: string; comparison: Comparison;
@@ -126,11 +127,14 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   const signal = lifetime.current.signal, before = skill.level;
   setReplies(all => all.filter(reply => !reply.retry)); setBusy(true);
   push('result', `Saving to your Skills Profile: “${evidence}”`); push('wait', 'Saving your answer…');
+  const targets = skill.subSkills?.length ? skill.subSkills : [skill];
   try {
-   const current = await cvApi.declarations(token, signal);
-   const match = current.declarations.find(item => item.name.trim().toLowerCase() === skill.name.trim().toLowerCase());
-   await cvApi.addDeclaration({ expected_version: current.version, mutation_id: crypto.randomUUID(), name: match?.name ?? skill.name, description: evidence.slice(0, 2000), mode: match ? 'attach' : 'new', ...(match ? { attach_to_id: match.id } : {}) }, token, signal);
-   if (signal.aborted) return;
+   for (const target of targets) {
+    const current = await cvApi.declarations(token, signal);
+    const match = current.declarations.find(item => item.name.trim().toLowerCase() === target.name.trim().toLowerCase());
+    await cvApi.addDeclaration({ expected_version: current.version, mutation_id: crypto.randomUUID(), name: match?.name ?? target.name, description: evidence.slice(0, 2000), mode: match ? 'attach' : 'new', ...(match ? { attach_to_id: match.id } : {}) }, token, signal);
+    if (signal.aborted) return;
+   }
   } catch (cause) {
    if (!signal.aborted) {
     push('alert', errorText(cause, 'Your answer could not be saved. Try again.'));
@@ -140,9 +144,17 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   }
   push('wait', `Checking ${skill.name} again…`);
   try {
-   const result = await reevaluateSkill(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null }, signal);
-   if (signal.aborted) return;
-   push('result', levelChange(skill.name, before, result.skill.competence_score)); push('elo', ratingExplanation(result.skill.explanation));
+   const identity = { name: skill.name, canonical_skill_id: skill.canonicalId ?? null };
+   if (skill.subSkills?.length) {
+    const result = await reevaluateSkillGroup(token, { ...identity, sub_skills: skill.subSkills.map(item => ({ name: item.name, canonical_skill_id: item.canonicalId ?? null })) }, signal);
+    if (signal.aborted) return;
+    push('result', levelChange(skill.name, result.level_before ?? before, result.level_after));
+    for (const item of result.sub_skills) push('result', `${item.name}: ${levelName(item.competence_score)}`);
+   } else {
+    const result = await reevaluateSkill(token, identity, signal);
+    if (signal.aborted) return;
+    push('result', levelChange(skill.name, before, result.skill.competence_score)); push('elo', ratingExplanation(result.skill.explanation));
+   }
   } catch (cause) {
    if (!signal.aborted) push('alert', cause && typeof cause === 'object' && 'status' in cause && cause.status === 409
     ? 'Your answer is saved. Your level updates the next time your skills are evaluated.'
@@ -204,7 +216,11 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
     <h3>{skill.level == null ? `Why isn’t ${skill.name} rated?` : `Why is ${skill.name} ${skill.estimated ? 'estimated at' : 'rated'} ${formatLevel(skill.level)} out of 10?`}</h3>
     <p>{ratingReason(skill)}{skill.target != null ? ` Target: ${formatLevel(skill.target)}.` : ''}</p>
     <NextStepNote step={skill.nextStep} points={skill.practicePoints}/>
-    <p><b>Ask me why</b>, or explain what you understand about {skill.name} in your own words.</p>
+    {skill.subSkills?.length ? <>
+     <p><b>This skill covers:</b></p>
+     <ul>{skill.subSkills.map(item => <li key={item.canonicalId ?? item.name}>{item.name}</li>)}</ul>
+     <p><b>Ask me why</b>, or explain what you understand about {skill.name} in your own words, based on these sub-skills.</p>
+    </> : <p><b>Ask me why</b>, or explain what you understand about {skill.name} in your own words.</p>}
    </div></SideChatMessage>
    {past === null && <p className="side-chat-note" role="status">Loading your conversation…</p>}
    {[...(past ?? []), ...messages].map(message => message.kind === 'result' ? <p key={message.id} className="side-chat-note">{message.body}</p>

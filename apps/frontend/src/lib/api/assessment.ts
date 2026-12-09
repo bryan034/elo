@@ -69,9 +69,13 @@ export const rateSkill = (token: string, body: { expected_version: number; name:
 export type ReevaluatedSkill = { version: number; skill: Pick<EvaluatedSkill, 'name' | 'canonical_skill_id' | 'competence_score' | 'required_score' | 'relevance' | 'explanation' | 'assessed_score' | 'practice_points' | 'next_step'> };
 export const reevaluateSkill = (token: string, body: { name: string; canonical_skill_id: string | null }, signal?: AbortSignal) =>
  assessmentApi<ReevaluatedSkill>('/skills/reevaluate', token, body, signal);
+type ChatSkill = { name: string; canonical_skill_id: string | null };
+/** Re-judges every sub-skill of one goal skill together after the person explained the whole skill; the goal skill's level rolls up from them. */
+export type ReevaluatedSkillGroup = { version: number; level_before: number | null; level_after: number | null; required_score: number | null; sub_skills: ReevaluatedSkill['skill'][] };
+export const reevaluateSkillGroup = (token: string, body: ChatSkill & { sub_skills: ChatSkill[] }, signal?: AbortSignal) =>
+ assessmentApi<ReevaluatedSkillGroup>('/skills/reevaluate-group', token, body, signal);
 /** A saved turn of one skill's Skills Helper conversation; `level` marks elo re-judging the skill. */
 export type SkillChatEntry = { role: 'person' | 'elo'; text: string; evidence: string | null; level: { before: number | null; after: number | null } | null; created_at: string };
-type ChatSkill = { name: string; canonical_skill_id: string | null };
 /** The saved conversation about one skill, oldest turn first. */
 export const skillChatHistory = (token: string, skill: ChatSkill, signal?: AbortSignal) =>
  assessmentApi<{ turns: SkillChatEntry[] }>(`/skills/chat?${new URLSearchParams(skill.canonical_skill_id ? { name: skill.name, canonical_skill_id: skill.canonical_skill_id } : { name: skill.name })}`, token, undefined, signal);
