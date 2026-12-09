@@ -24,6 +24,7 @@ MAX_FAILURE_MESSAGE = 1024
 ERROR_STATUSES = range(400, 600)
 
 extraction_steps = ContextVar('career_extraction_steps', default=None)
+operation_times = ContextVar('career_operation_times', default=None)
 
 GENERIC_FAILURE = 'This temporary operation failed. Retry your retained input.'
 
@@ -184,7 +185,11 @@ class Operations:
             if job.status != 'waiting_quota': job.status = 'repairing' if feedback else 'running'
         def observed(stage):
             if stage in LABELS and stage not in job.activities:job.activities=(job.activities+[stage])[-12:]
+        def stamped_times():
+            job.progress_tasks()
+            return dict(job.times)
         extraction_context=extraction_steps.set(job.extraction if job.kind=='jd' else None)
+        times_context=operation_times.set(stamped_times)
         activity_context=activity_observer.set(observed)
         context = quota_progress.set(progress)
         recovery = recover_responses.set(True)
@@ -209,6 +214,7 @@ class Operations:
             job.resume_at = None
             if job.status=='succeeded':job.extraction.clear()
             extraction_steps.reset(extraction_context)
+            operation_times.reset(times_context)
             activity_observer.reset(activity_context)
             quota_progress.reset(context)
             recover_responses.reset(recovery)
