@@ -1,7 +1,7 @@
 "use client";
 import Link from 'next/link';
-import {useEffect,useState,type ReactNode} from 'react';
-import type {IntelligenceCategory,IntelligenceFinding,OpportunityView,ResearchSource,ReviewSkill,SavedGoal} from '@/lib/api/career';
+import {Fragment,useEffect,useState,type ReactNode} from 'react';
+import type {IntelligenceCategory,IntelligenceFinding,OpportunityView,ResearchSource,SavedGoal} from '@/lib/api/career';
 import {FindingText} from './research-findings';
 import {sourceLink} from './source-links';
 
@@ -13,13 +13,15 @@ const STAGE_FIELDS=['recruitment_stages','round_format','round_gap','application
 const SENTIMENT_FIELDS=['candidate_experience','difficulty'];
 const HIDDEN_FIELDS=['work_life_balance'];
 
-type Row={finding:IntelligenceFinding;tag?:string};
+type Pick={finding:IntelligenceFinding;tag?:string};
+type Row=Pick&{refs:number[]};
 type Pay={label:string;finding?:IntelligenceFinding;estimate:boolean};
-type Section={id:string;title:string;count:string;body:ReactNode;action?:{label:string;href:string};wide?:boolean};
+type PayRow=Pay&{refs:number[]};
+type Citation={number:number;url:string;domain:string};
+type Section={id:string;title:string;body:ReactNode;action?:{label:string;href:string};wide?:boolean};
 
 const plain=(value:string)=>value.replace(/\*\*/g,'');
 const keyTerm=(finding?:IntelligenceFinding)=>finding?.value.match(/\*\*([^*\n]{1,24})\*\*/)?.[1];
-const plural=(count:number,word:string,many=word+'s')=>`${count} ${count===1?word:many}`;
 
 function findingsOf(research:OpportunityView,category:IntelligenceCategory,fields?:string[]){
  const result=research.categories[category];
@@ -58,79 +60,89 @@ export function stagesOf(findings:IntelligenceFinding[]){
  return [...rounds.entries()].sort(([a],[b])=>a-b).map(([number,round])=>({number,...round}));
 }
 
-function Sources({finding,sources}:{finding:IntelligenceFinding;sources:ResearchSource[]}){
- const links=finding.source_ids.flatMap(id=>{const source=sources.find(item=>item.source_id===id),link=source&&sourceLink(source.url);return link?[link]:[];});
- return <>{links.map(link=><a key={link.url} className="findings-source" href={link.url} target="_blank" rel="noopener noreferrer">{link.domain}</a>)}</>;
+function citations(sources:ResearchSource[]){
+ const numbers=new Map<string,number>(),list:Citation[]=[];
+ const cite=(finding:IntelligenceFinding)=>[...new Set(finding.source_ids.flatMap(id=>{
+  const source=sources.find(item=>item.source_id===id),link=source&&sourceLink(source.url);
+  if(!link)return [];
+  let number=numbers.get(link.url);
+  if(!number){number=list.length+1;numbers.set(link.url,number);list.push({number,...link});}
+  return [number];
+ }))];
+ return {cite,list};
 }
 
-function Meta({finding,tag,sources}:{finding:IntelligenceFinding;tag?:string;sources:ResearchSource[]}){
- const label=tag??scopeTags[finding.scope];
- return <span className="findings-meta"><Sources finding={finding} sources={sources}/>{label&&<span className="findings-tag">{label}</span>}</span>;
+function Refs({refs}:{refs:number[]}){
+ if(!refs.length)return null;
+ return <sup className="findings-cite">{refs.map((number,index)=><Fragment key={number}>{index>0&&','}<a href={`#findings-source-${number}`} aria-label={`Source ${number}`}>{number}</a></Fragment>)}</sup>;
 }
 
-function Rows({rows,sources}:{rows:Row[];sources:ResearchSource[]}){
- return <ul className="findings-rows">{rows.map(({finding,tag})=><li key={finding.finding_id}><p><FindingText value={finding.value}/></p><Meta finding={finding} tag={tag} sources={sources}/></li>)}</ul>;
+const tagOf=(finding:IntelligenceFinding,tag?:string)=>tag??scopeTags[finding.scope];
+
+function Note({finding,tag,refs}:{finding:IntelligenceFinding;tag?:string;refs:number[]}){
+ const label=tagOf(finding,tag);
+ return <><span className="findings-text"><FindingText value={finding.value}/></span><Refs refs={refs}/>{label&&<span className="findings-tag">{label}</span>}</>;
+}
+
+function Rows({rows}:{rows:Row[]}){
+ return <ul className="findings-rows">{rows.map(({finding,tag,refs})=><li key={finding.finding_id}><p><Note finding={finding} tag={tag} refs={refs}/></p></li>)}</ul>;
 }
 
 function Duties({duties}:{duties:string[]}){
  return <ol className="findings-duties">{duties.map((duty,index)=><li key={index}><span className="findings-index" aria-hidden="true">{index+1}</span><p>{duty}</p></li>)}</ol>;
 }
 
-function Skills({skills}:{skills:ReviewSkill[]}){
- return <ul className="findings-chips" aria-label="Required skills">{skills.map(skill=><li key={skill.item_id||skill.name}>{skill.name}</li>)}</ul>;
-}
-
-function PayRows({pay,sources}:{pay:Pay[];sources:ResearchSource[]}){
- return <ul className="findings-rows">{pay.map(({label,finding,estimate})=><li key={label}>
+function PayRows({pay}:{pay:PayRow[]}){
+ return <ul className="findings-rows">{pay.map(({label,finding,estimate,refs})=><li key={label}>
   <span className="findings-label">{estimate?`${label} (estimate)`:label}</span>
-  {finding?<><p><FindingText value={finding.value}/></p><Meta finding={finding} sources={sources}/></>:<p>No {label.toLowerCase()} found.</p>}
+  {finding?<p><Note finding={finding} refs={refs}/></p>:<p>No {label.toLowerCase()} found.</p>}
  </li>)}</ul>;
 }
 
-function Stages({findings,sources}:{findings:IntelligenceFinding[];sources:ResearchSource[]}){
- const stages=stagesOf(findings);
- if(!stages.length)return <Rows rows={pick(findings.map(finding=>({finding})))} sources={sources}/>;
- const others=findings.filter(finding=>finding.round_number==null||finding.field==='round_gap');
+type Stage=ReturnType<typeof stagesOf>[number]&{refs:number[]};
+
+function Stages({stages,others}:{stages:Stage[];others:Row[]}){
  return <>
-  <ol className="findings-stages" aria-label="Interview stages">{stages.map(stage=><li key={stage.number}>
+  <ol className="findings-stages" aria-label="Interview stages">{stages.map(stage=>{const label=tagOf(stage.finding);return <li key={stage.number}>
    <span className="findings-index" aria-hidden="true">{stage.number}</span>
-   <div><strong className="findings-stage-name">{stage.name}</strong>{stage.details.map((detail,index)=><p key={index}><FindingText value={detail}/></p>)}<Meta finding={stage.finding} sources={sources}/></div>
-  </li>)}</ol>
-  {others.length>0&&<Rows rows={pick(others.map(finding=>({finding})))} sources={sources}/>}
+   <div><strong className="findings-stage-name">{stage.name}</strong>{stage.details.map((detail,index)=><p key={index}><FindingText value={detail}/></p>)}
+    <span className="findings-meta"><Refs refs={stage.refs}/>{label&&<span className="findings-tag">{label}</span>}</span></div>
+  </li>;})}</ol>
+  {others.length>0&&<Rows rows={others}/>}
  </>;
 }
 
-function conversionRows(findings:IntelligenceFinding[]):Row[]{
- const exact=findings.filter(finding=>finding.scope==='exact');
- return pick(exact.length?exact.map(finding=>({finding,tag:''})):findings.map(finding=>({finding,tag:'Company-wide'})));
-}
-
-export function findingSections(goal:SavedGoal,research:OpportunityView):Section[]{
- const sources=research.sources||[];
+export function findingSections(goal:SavedGoal,research:OpportunityView){
+ const {cite,list}=citations(research.sources||[]);
+ const withRefs=(rows:Pick[]):Row[]=>rows.map(row=>({...row,refs:cite(row.finding)}));
+ const points=(findings:IntelligenceFinding[])=>withRefs(pick(findings.map(finding=>({finding}))));
  const duties=(goal.responsibilities||[]).filter(duty=>duty.trim()).slice(0,MAX_DUTIES);
- const required=goal.skills.filter(skill=>skill.priority==='required');
- const skills=required.length?required:goal.skills;
  const interview=findingsOf(research,'interview_intelligence',STAGE_FIELDS);
- const stageCount=stagesOf(interview).length;
  const internship=findingsOf(research,'internship_insights');
  const culture=[...findingsOf(research,'company_intelligence'),...internship.filter(finding=>finding.field!=='compensation'&&finding.field!=='benefits')];
  const progression=findingsOf(research,'career_progression').filter(finding=>finding.field!=='conversion_salary');
  const conversion=findingsOf(research,'conversion_outcomes');
  const pay=payFigures(goal,research);
  const sentiment=findingsOf(research,'interview_intelligence',SENTIMENT_FIELDS);
- const points=(findings:IntelligenceFinding[])=>pick(findings.map(finding=>({finding})));
- const rows=(findings:IntelligenceFinding[])=><Rows rows={points(findings)} sources={sources}/>;
+ const interviewBody=()=>{
+  const stages=stagesOf(interview).map(stage=>({...stage,refs:cite(stage.finding)}));
+  if(!stages.length)return <Rows rows={points(interview)}/>;
+  return <Stages stages={stages} others={points(interview.filter(finding=>finding.round_number==null||finding.field==='round_gap'))}/>;
+ };
+ const conversionRows=()=>{
+  const exact=conversion.filter(finding=>finding.scope==='exact');
+  return withRefs(pick(exact.length?exact.map(finding=>({finding,tag:''})):conversion.map(finding=>({finding,tag:'Company-wide'}))));
+ };
  const sections:(Section|false)[]=[
-  duties.length>0&&{id:'duties',title:'What you’ll do',count:plural(duties.length,'duty','duties'),body:<Duties duties={duties}/>},
-  skills.length>0&&{id:'skills',title:'Skills required',count:plural(skills.length,'skill'),body:<Skills skills={skills}/>,action:{label:'View skills',href:SKILLS_PAGE}},
-  interview.length>0&&{id:'interview',title:'Interview process',count:stageCount?plural(stageCount,'stage'):plural(points(interview).length,'point'),body:<Stages findings={interview} sources={sources}/>,action:{label:'Interview preparation',href:INTERVIEW_PAGE},wide:true},
-  culture.length>0&&{id:'culture',title:'Company culture',count:plural(points(culture).length,'point'),body:rows(culture),action:{label:'About the role',href:ROLE_PAGE}},
-  progression.length>0&&{id:'progression',title:'Career progression',count:plural(points(progression).length,'point'),body:rows(progression),action:{label:'About the role',href:ROLE_PAGE}},
-  conversion.length>0&&{id:'conversion',title:'Intake & conversion',count:plural(conversionRows(conversion).length,'point'),body:<Rows rows={conversionRows(conversion)} sources={sources}/>,action:{label:'About the role',href:ROLE_PAGE}},
-  pay.length>0&&{id:'pay',title:'Pay',count:plural(pay.filter(({finding})=>finding).length,'figure'),body:<PayRows pay={pay} sources={sources}/>,action:{label:'About the role',href:ROLE_PAGE}},
-  sentiment.length>0&&{id:'sentiment',title:'General sentiment',count:plural(points(sentiment).length,'point'),body:rows(sentiment),action:{label:'Interview preparation',href:INTERVIEW_PAGE}},
+  duties.length>0&&{id:'duties',title:'What you’ll do',body:<Duties duties={duties}/>,wide:true},
+  interview.length>0&&{id:'interview',title:'Interview process',body:interviewBody(),action:{label:'Interview preparation',href:INTERVIEW_PAGE},wide:true},
+  culture.length>0&&{id:'culture',title:'Company culture',body:<Rows rows={points(culture)}/>,action:{label:'About the role',href:ROLE_PAGE}},
+  progression.length>0&&{id:'progression',title:'Career progression',body:<Rows rows={points(progression)}/>,action:{label:'About the role',href:ROLE_PAGE}},
+  conversion.length>0&&{id:'conversion',title:'Intake & conversion',body:<Rows rows={conversionRows()}/>,action:{label:'About the role',href:ROLE_PAGE}},
+  pay.length>0&&{id:'pay',title:'Pay',body:<PayRows pay={pay.map(figure=>({...figure,refs:figure.finding?cite(figure.finding):[]}))}/>,action:{label:'About the role',href:ROLE_PAGE}},
+  sentiment.length>0&&{id:'sentiment',title:'General sentiment',body:<Rows rows={points(sentiment)}/>,action:{label:'Interview preparation',href:INTERVIEW_PAGE}},
  ];
- return sections.filter((section):section is Section=>!!section);
+ return {sections:sections.filter((section):section is Section=>!!section),citations:list};
 }
 
 export function hasResearchFindings(research:OpportunityView){
@@ -150,10 +162,10 @@ function layout(sections:Section[]){
  return rows;
 }
 
-const OPEN_BY_DEFAULT=['duties','skills','interview'];
+const OPEN_BY_DEFAULT=['duties','interview'];
 
 export function GoalFindings({goal,research,onReady}:{goal:SavedGoal;research:OpportunityView;onReady?:()=>void}){
- const sections=findingSections(goal,research);
+ const {sections,citations:sources}=findingSections(goal,research);
  const [open,setOpen]=useState(()=>new Set(OPEN_BY_DEFAULT));
  useEffect(()=>{onReady?.();},[onReady]);
  const tiles=[
@@ -172,14 +184,18 @@ export function GoalFindings({goal,research,onReady}:{goal:SavedGoal;research:Op
   {layout(sections).map(row=><div key={row.map(section=>section.id).join('-')} className={`findings-row${row.length===1?' single':''}`}>
    {row.map(section=>{const expanded=open.has(section.id);return <section key={section.id} className="findings-card" aria-labelledby={`findings-${section.id}`}>
     <h3><button type="button" id={`findings-${section.id}`} aria-expanded={expanded} aria-controls={`findings-${section.id}-body`} onClick={()=>toggle(row)}>
-     <span>{section.title}</span><span className="findings-count">{section.count}</span><span className="findings-chevron" aria-hidden="true"/>
+     <span>{section.title}</span><span className="findings-chevron" aria-hidden="true"/>
     </button></h3>
     <div id={`findings-${section.id}-body`} className="findings-body" hidden={!expanded}>
      {section.body}
-     {section.action&&<Link className="btn ghost sm findings-action" href={section.action.href}>{section.action.label} →</Link>}
+     {section.action&&<Link className="findings-action" href={section.action.href}>{section.action.label} →</Link>}
     </div>
    </section>;})}
   </div>)}
+  {sources.length>0&&<details className="findings-sources" open>
+   <summary>Sources</summary>
+   <ol>{sources.map(source=><li key={source.number} id={`findings-source-${source.number}`}><a href={source.url} target="_blank" rel="noopener noreferrer">{source.domain}</a></li>)}</ol>
+  </details>}
  </div>;
 }
 
