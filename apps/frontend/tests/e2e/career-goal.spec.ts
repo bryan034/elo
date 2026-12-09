@@ -42,7 +42,7 @@ test('Career Goal supports three temporary inputs, recovery and responsive navig
  await page.getByLabel('Job description URL',{exact:true}).fill('https://example.test/blocked');
  await page.getByRole('button',{name:'Import job page'}).click();
  await page.getByRole('alertdialog').getByRole('button',{name:'Replace',exact:true}).click();
- await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('The information could not be extracted from this website.');
+ await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('Oops! URL does not work, try pasting the job description or uploading it as a document!');
  await expect(page.getByRole('textbox',{name:'Review and edit the preview'})).toHaveValue('Edited preview');
  await page.getByRole('tab',{name:'Upload document'}).click();
  await page.getByLabel('Job description document',{exact:true}).setInputFiles({name:'role.txt',mimeType:'text/plain',buffer:Buffer.from('Document analyst\n• Communication')});
@@ -63,7 +63,7 @@ test('Career Goal supports three temporary inputs, recovery and responsive navig
  expect(calls).toEqual(['/api/v1/career/imports/url','/api/v1/career/imports/url','/api/v1/career/imports/document']);
 });
 
-test('late Career imports cannot restore content after the page is left',async({page})=>{
+test('URL imports keep running in the background and land in the Job URL tab',async({page})=>{
  await workspace(page);
  let release!:(value:unknown)=>void;
  const held=new Promise(resolve=>{release=resolve;});
@@ -74,7 +74,7 @@ test('late Career imports cannot restore content after the page is left',async({
  await expect(page.getByText('Importing the job page…')).toBeVisible();
  await page.getByRole('tab',{name:'Paste description'}).click();release(null);
  await expect(page.getByRole('textbox',{name:'Job description',exact:true})).toHaveValue('');
- await page.getByRole('tab',{name:'Job URL'}).click();await expect(page.getByText('Old private source')).toHaveCount(0);
+ await page.getByRole('tab',{name:'Job URL'}).click();await expect(page.getByRole('textbox',{name:'Review and edit the preview'})).toHaveValue(/Old private source/);
 });
 
 function prepared(){

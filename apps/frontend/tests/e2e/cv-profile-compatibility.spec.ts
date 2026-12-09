@@ -97,7 +97,7 @@ test('C-series drafts survive tab changes and connection recovery with no idle t
   expect(session.writes).toEqual([]);
   session.release();
   await expect(page.getByRole('heading', { name: 'Connection interrupted' })).toBeVisible();
-  await expect(page.getByText(/Your unsaved work is still in this tab\./)).toBeVisible();
+  await expect(page.getByText(/your unsaved work is still here\./)).toBeVisible();
 
   session.status(200);
   await page.getByRole('button', { name: 'Retry session', exact: true }).click();

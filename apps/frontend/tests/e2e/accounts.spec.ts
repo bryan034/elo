@@ -61,7 +61,7 @@ test('P09–P16 Google entry, OTP verification, initial setup, reload and logout
 test('signed-out deep links and unavailable configuration never expose private UI',async({page})=>{
  await page.route('**/api/v1/profile**', route=>route.fulfill({status:503,json:{detail:'Connection unavailable'}}));
  await page.goto('/login?returnTo=https://outside.example.invalid');
- await expect(page.getByRole('main').getByRole('alert')).toContainText('Connection unavailable');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('We couldn’t reach your account');
  await expect(page.getByRole('button',{name:'Retry connection'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Save background'})).toHaveCount(0);
  expect(page.url()).not.toContain('outside.example.invalid/');

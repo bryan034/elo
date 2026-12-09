@@ -154,7 +154,7 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
 test('profile connection errors offer retry without enabling writes', async ({page})=>{
  await page.route('**/api/v1/profile**',route=>route.fulfill({status:503,json:{detail:'Unavailable'}}));
  await page.goto('/profile');
- await expect(page.getByRole('main').getByRole('alert')).toContainText('Unavailable');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('We couldn’t reach your account');
  await expect(page.getByRole('button',{name:'Save background'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Retry connection'})).toBeEnabled();
 });

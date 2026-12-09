@@ -59,7 +59,7 @@ test('save, reload, browse international schools, switch status and retry', asyn
   await page.getByRole('combobox',{name:'Education path'}).selectOption('none');
   failSave = true;
   await page.getByRole('button', { name: 'Save background' }).click();
-  await expect(page.getByRole('main').getByRole('alert')).toHaveText('Temporary save failure. Retry.');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('That didn’t save. Your changes are still here — try again.');
   await expect(page.getByRole('combobox',{name:'Occupational status'})).toHaveValue('employed');
   failSave = false;
   await page.getByRole('button', { name: 'Save background' }).click();
