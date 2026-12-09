@@ -61,7 +61,7 @@ export function progressTasks(value:unknown):value is ProgressTask[]{
  return array(task=>progressTask(task,0),200)(value);
 }
 const tasks=optional(progressTasks);
-const unretrieved=optional(array(shape({title:value=>typeof value==='string'&&value.length<=120,items:array(text,40)}),12));
+const unretrieved=optional(array(shape({title:value=>typeof value==='string'&&value.length<=120,items:array(text,200)}),12));
 const workspace=shape({tasks,unretrieved,session_id:nullable(text),revision:integer,kind:nullable(oneOf('jd','exploration')),phase,current,
  research_id:nullable(text),research_version:nullable(positive),coverage:array(coverage,6),activities:optional(strings),
  expires_at:nullable(text),exploration_id:nullable(text),edit_question:optional(nullable(text)),...errorFields});
