@@ -7,7 +7,7 @@ from app.planning.capacity import Capacity
 from app.planning.practice import split_gains
 from app.planning.session_refresh import count_session_changes
 from app.planning.sessions import session_views
-from app.planning.state import completed_sessions, outline_generated, plan_inputs, plan_review, planner_state, retry_body, revision_signals, saved_config
+from app.planning.state import completed_sessions, outline_generated, plan_inputs, plan_review, planner_state, retry_body, revision_signals, roadmap_outdated, saved_config
 from app.planning.tasks import ensure_tasks, project_assignments, schedule_warnings
 from app.planning.week_agent import first_week_view
 from app.planning.week_summary import week_summary
@@ -60,7 +60,7 @@ def planner_view(row,source,now,default_zone=None,*,free=False,week_tokens=0):
     active_weeks=week_overview({**state,'outline_candidate':None},config,now) if state['outline_candidate'] else weeks
     return {'config':config.model_dump(mode='json'),'config_saved':state['config'] is not None,
         'runway':runway,'inputs':plan_inputs(source),
-        'active':active,'goal_alignment':goal_alignment(active,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
+        'active':active,'goal_alignment':goal_alignment(active,source),'outdated':roadmap_outdated(state,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
         'outline_candidate':copy.deepcopy(state['outline_candidate']),'outline_active':copy.deepcopy(state['outline_active']),
         'week_candidate':copy.deepcopy(state['week_candidate']),'week_blocks':copy.deepcopy(state['week_blocks']),'month_blocks':copy.deepcopy(state['month_blocks']),
         'weeks':weeks,'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now),

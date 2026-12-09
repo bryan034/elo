@@ -51,9 +51,13 @@ def sub_skills_by_ref(assessment):
     return {gap['ref']:sorted(gap['sub_skills'],key=lambda skill:-skill['gap_priority'])
         for gap in (assessment or {}).get('job_skill_gaps') or [] if gap.get('sub_skills')}
 
+def unrated_as_zero(plan):
+    baseline=plan.get('baseline')
+    return {**plan,'baseline':{**baseline,'level':baseline.get('level') or 0}} if baseline else plan
+
 def sub_skill_focus(sub_skills):
     return [{'name':skill['name'],'importance':skill['importance'],'weight':skill['weight'],
-        'baseline_level':skill['demonstrated_score'],'target_level':skill['required_score'],'gap_priority':skill['gap_priority']}
+        'baseline_level':skill['demonstrated_score'] or 0,'target_level':skill['required_score'],'gap_priority':skill['gap_priority']}
         for skill in sub_skills if skill['gap_priority']>0]
 
 def prioritize_steps(plans,sub_skills):

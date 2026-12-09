@@ -10655,6 +10655,22 @@
           "goal_alignment": {
             "$ref": "#/components/schemas/GoalAlignment"
           },
+          "outdated": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "goal",
+                  "cv"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outdated",
+            "description": "Why the roadmap needs replacing: a new career goal ('goal') or a different CV ('cv'). Skill ratings and edits never set it."
+          },
           "refreshable_sessions": {
             "type": "integer",
             "title": "Refreshable Sessions",

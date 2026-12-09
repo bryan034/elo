@@ -28,9 +28,15 @@ def test_task_freshness_distinguishes_current_stale_and_unready_without_writes()
         assert current.json()['stale'] is False and current.json()['source_unavailable'] is False
 
         source.hash = 'changed-inputs'
+        source.planning_hash = 'changed-planning'
+        rated = client.get(URL, headers=H).json()
+        assert rated['freshness'] == 'current' and rated['stale'] is False
+
+        source.cv_id = 'cv2'
         changed = client.get(URL, headers=H).json()
         assert changed['freshness'] == 'stale' and changed['stale'] is True
 
+        source.cv_id = 'cv1'
         source.hash = 'hash1'
         source.ready = False
         missing = client.get(URL, headers=H).json()

@@ -210,9 +210,8 @@ def planning(state,now,config=None,ignore_candidate=False,*,free=False):
 def check_basis(state,source,outline,accepted=True):
     if not outline or (accepted and outline.get('status')!='accepted'):raise Problem('Accept a roadmap outline before planning a week.',409,'outline_required')
     require_goal_alignment(outline,source)
-    matches=assessment_matches(outline,source) if accepted else source.get('input_hash')==outline['assessment_hash']
-    if not source.get('ready') or not matches:
-        raise Problem('Your goal or evidence changed. Review the outline first.',409,'inputs_changed')
+    if not source.get('ready') or not assessment_matches(outline,source):
+        raise Problem('Your goal or CV changed. Review the outline first.',409,'inputs_changed')
     if not evaluation_current(source):
         raise Problem('Update your skill evaluation before planning or accepting work.',409,'assessment_required')
     if shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(outline['config'])):

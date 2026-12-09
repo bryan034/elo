@@ -950,6 +950,7 @@ class WeekSummary(Contract):
 
 class PlannerView(Contract):
     goal_alignment:GoalAlignment
+    outdated:Literal['goal','cv']|None=Field(default=None,description="Why the roadmap needs replacing: a new career goal ('goal') or a different CV ('cv'). Skill ratings and edits never set it.")
     refreshable_sessions:int=0
     config:PlannerConfig
     config_saved:bool
