@@ -172,7 +172,7 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   const label = !entry.missing ? rated : `${entry.skill.label}, ${entry.level == null ? `not in your skills yet${target}` : rated}`;
   return <li key={entry.skill.key} id={ratingAnchor(entry.skill.key)}><button type="button" className={`pip-launcher ws-sc${entry.missing ? ' missing' : ''}${minor ? ' minor' : ''}${importance(entry) ? ` ${importance(entry)}` : ''}`} aria-label={`${entry.skill.name}, ${label}. Chat with Pip`} aria-haspopup="dialog" onClick={() => setTalking(entry.skill.key)}>
    {entry.skill.name}
-   <span className={`lv ${entry.level == null ? 'unrated' : targetGap(entry.level, entry.target) ?? ''}`.trimEnd()}>{entry.level != null ? formatLevel(entry.level) : entry.missing ? '–' : '?'}{entry.target != null && <small>/{formatLevel(entry.target)}</small>}</span>
+   <span className={`lv ${entry.level == null ? 'unrated' : targetGap(entry.level, entry.target) ?? ''}`.trimEnd()}>{entry.level != null ? formatLevel(entry.level) : '–'}{entry.target != null && <small>/{formatLevel(entry.target)}</small>}</span>
   </button></li>;
  };
  return <section className="ws-panel" id="your-skills" aria-labelledby="skills-title">
