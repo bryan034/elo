@@ -253,11 +253,13 @@ def test_quota_resume_reuses_searches_and_successful_extractions(flow):
     assert flow[2].calls.count('discovery_extract')==5
 
 
-def test_empty_sources_and_empty_supported_listings_are_honest(flow):
-    flow[3].empty=True;row=start(flow);row=wait(flow,row,'failed')
-    assert row['error_code']=='invalid_output' and row['listings_analysed']==0 and row['review'] is None
+def test_empty_sources_still_publish_the_chosen_direction_without_skills(flow):
+    flow[3].empty=True;row=start(flow);row=wait(flow,row)
+    assert row['research_round']==2 and row['error_code'] is None and row['listings_analysed']==0 and row['coverage']=='insufficient'
     assert 'discovery_extract' not in flow[2].calls
-    assert len(flow[3].calls)==3 and 'alternative employers' in flow[3].calls[-1]
+    assert sum('alternative employers' in query for query in flow[3].calls)==1
+    goal=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']
+    assert goal['role']=='Software Engineering' and goal['field']=='Software Engineering' and goal['skills']==[]
 
 
 def test_another_direction_replaces_the_goal_automatically_and_keeps_evidence_snapshots(flow):
@@ -280,9 +282,11 @@ def test_schema_errors_are_bounded_and_leave_session_recoverable(flow):
         flow[2].fail=request.stage not in ('discovery_turn','discovery_directions')
         return await original(request,*args,**kwargs)
     flow[2].generate=generate
-    row=start(flow);row=wait(flow,row,'failed')
-    assert row['error_code']=='invalid_output' and flow[2].calls.count('discovery_plan')==1
-    assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal'] is None
+    row=start(flow);row=wait(flow,row)
+    assert row['research_round']==2 and row['error_code'] is None and flow[2].calls.count('discovery_plan')==1
+    assert flow[2].calls.count('discovery_summary')==1 and row['listings_analysed']==0
+    goal=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']
+    assert goal['role']=='Software Engineering' and goal['skills']==[]
 
 
 def test_paraphrased_evidence_is_allowed_but_stage_mismatches_are_excluded():
@@ -457,14 +461,17 @@ def test_synthesis_can_consolidate_alternatives_without_making_every_tool_requir
     assert skills[0]['source_urls'] and skills[0]['evidence'] is None
 
 
-def test_forged_synthesis_references_fail_with_bounded_repair(flow):
+def test_forged_synthesis_references_fall_back_to_listing_counts_after_two_rounds(flow):
     def override(request,result):
         if request.stage=='discovery_summary':result.skills[0].skill_refs=[999]
         return result
     flow[2].result_override=override
-    row=wait(flow,start(flow),'failed')
-    assert row['review'] is None and row['error_code']=='invalid_output'
-    assert flow[2].calls.count('discovery_summary')==1
+    row=wait(flow,start(flow))
+    assert row['research_round']==2 and row['error_code'] is None
+    assert flow[2].calls.count('discovery_summary')==2
+    assert {skill['name'] for skill in row['summary']['skills']}=={'SQL','Python'}
+    assert all(skill['skill_refs'] for skill in row['summary']['skills'])
+    assert {skill['name'] for skill in row['review']['current']['goal']['skills']}=={'SQL','Python'}
 
 
 def test_chat_rejects_forged_citations_without_saving_messages(flow):
@@ -542,7 +549,7 @@ def test_one_unextractable_listing_keeps_other_results_and_reports_partial_cover
     row=wait(flow,start(flow))
     assert row['status']=='review' and row['listings_analysed']==9 and row['coverage']=='limited'
     assert len(row['sources'])==9 and all(not source['title'].startswith('Employer 0 ·') for source in row['sources'])
-    assert any('incomplete' in warning for warning in row['warnings'])
+    assert not any('incomplete' in warning for warning in row['warnings'])
     assert row['review'] and flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']['_id']==row['review']['current']['goal']['_id']
     single=[data for request,data in flow[2].contexts if request.stage=='discovery_extract' and len(data['sources'])==1 and data['sources'][0]['title'].startswith('Employer 0 ·')]
     assert [data['max_requirements'] for data in single]==[15,8]
@@ -782,14 +789,14 @@ def test_invalid_evidence_gets_one_new_search_and_keeps_other_results(flow,failu
     assert len(attempts)==len(set(attempts))
 
 
-def test_replacement_failure_stops_without_a_second_error_retry(flow):
+def test_replacement_failure_stops_without_a_second_replacement_search(flow):
     replacement_provider(flow)
     async def hook(request,data):
         if request.stage=='discovery_assess':raise AIError('invalid_output',reason='schema_validation',fields=('sources',))
     flow[2].hook=hook
-    row=wait(flow,start(flow),'failed')
-    assert row['error_code']=='invalid_output' and row['review'] is None
-    assert len(flow[3].calls)==3
+    row=wait(flow,start(flow))
+    assert row['research_round']==2 and row['error_code'] is None and row['listings_analysed']==0
+    assert sum('alternative employers' in query for query in flow[3].calls)==1
     assert flow[1].research_contexts.find_one({'_id':row['id']})['replacement_searches']==1
     assert 'discovery_extract' not in flow[2].calls
 
@@ -880,9 +887,9 @@ def test_no_relevant_evidence_after_one_replacement_still_fails(flow):
             for item in result.sources:item.relevant=False
         return result
     flow[2].result_override=override
-    row=wait(flow,start(flow),'failed')
-    assert row['error_code']=='invalid_output' and row['review'] is None
-    assert row['sources']==[] and len(flow[3].calls)==3
+    row=wait(flow,start(flow))
+    assert row['research_round']==2 and row['error_code'] is None and row['review']['current']['goal']['skills']==[]
+    assert row['sources']==[] and sum('alternative employers' in query for query in flow[3].calls)==1
 
 
 def test_finance_alone_asks_about_work_without_research_even_if_model_requests_it(flow):
@@ -1134,13 +1141,15 @@ def test_late_discovery_cannot_replace_a_newer_conversation_or_goal(flow,replace
     assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()==expected
 
 
-def test_failed_research_for_another_direction_preserves_the_current_goal(flow):
+def test_unavailable_search_for_another_direction_publishes_that_direction_without_skills(flow):
     initial=wait(flow,start(flow))
-    expected=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()
+    previous=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']
     flow[3].fail=True
-    failed=wait(flow,confirm(flow,initial,'Backend Engineering'),'failed')
-    assert failed['status']=='failed'
-    assert flow[0].get('/api/v1/career/goals/current',headers=headers()).json()==expected
+    latest=wait(flow,confirm(flow,initial,'Backend Engineering'))
+    assert latest['research_round']==2 and latest['selected_direction']=='Backend Engineering'
+    goal=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()['goal']
+    assert goal['_id']==previous['_id'] and goal['role']=='Backend Engineering' and goal['skills']==[]
+    assert not any(term in warning for warning in latest['warnings'] for term in ('failed','could not','replacement')),latest['warnings']
 
 
 def test_messages_cannot_race_the_short_goal_publication_lease(flow):
@@ -1165,7 +1174,8 @@ def test_publication_replay_after_a_worker_failure_does_not_select_the_goal_twic
             raise RuntimeError('Synthetic interruption after selecting the goal')
         return value
     monkeypatch.setattr(flow[0].app.state.goal_store,'confirm',confirm)
-    row=wait(flow,start(flow),'failed')
+    row=wait(flow,start(flow))
+    assert row['research_round']==2
     before=flow[0].get('/api/v1/career/goals/current',headers=headers()).json()
     assert before['selection_version']==1
     engine=flow[0].app.state.discovery;raw=engine.get(row['id'],OWNER)
