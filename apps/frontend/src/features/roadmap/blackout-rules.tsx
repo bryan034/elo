@@ -18,16 +18,19 @@ export const newBlockedTime = (start_date: string, targetDate: string | null, da
 });
 export const dailyBlackout = (start_date: string, end_date: string): BlackoutRule => ({ frequency: 'daily', start_date, end_date, interval: 1, weekdays: [], start_time: null, end_time: null });
 
-export function describeBlackout(rule: BlackoutRule) {
+const blackoutCadence = (rule: BlackoutRule) => {
  const every = rule.interval > 1 ? `Every ${rule.interval} ${units[rule.frequency]}s` : `Every ${units[rule.frequency]}`;
  const day = Number(rule.start_date.slice(8));
- const when = rule.frequency === 'once' ? shortDate(rule.start_date)
+ return rule.frequency === 'once' ? shortDate(rule.start_date)
   : rule.frequency === 'daily' ? every
   : rule.frequency === 'weekly' ? `${every} on ${[...rule.weekdays].sort().map(index => weekdays[index].slice(0, 3)).join(', ') || 'no days yet'}`
   : `${every} on day ${day}${day > 28 ? ' or the month’s last day' : ''}`;
+};
+
+export function describeBlackout(rule: BlackoutRule) {
  const time = rule.start_time && rule.end_time ? `${rule.start_time}–${rule.end_time}` : 'all day';
  const range = rule.frequency === 'once' ? '' : `, from ${shortDate(rule.start_date)}${rule.end_date ? ` until ${shortDate(rule.end_date)}` : ''}`;
- return `${when}, ${time}${range}`;
+ return `${blackoutCadence(rule)}, ${time}${range}`;
 }
 
 function withFrequency(rule: BlackoutRule, frequency: BlackoutFrequency): BlackoutRule {
@@ -36,7 +39,7 @@ function withFrequency(rule: BlackoutRule, frequency: BlackoutFrequency): Blacko
 
 export const blockedOn = (rule: BlackoutRule, day: number) => rule.frequency === 'daily' || (rule.frequency === 'weekly' && rule.weekdays.includes(day));
 export const blockedHours = (rule: BlackoutRule) => rule.start_time && rule.end_time ? `${rule.start_time}–${rule.end_time}` : 'All day';
-export const blockedRepeat = (rule: BlackoutRule) => rule.interval > 1 ? `Every ${rule.interval} ${units[rule.frequency]}s` : rule.frequency === 'daily' ? 'Daily' : 'Weekly';
+export const blockedRepeat = (rule: BlackoutRule) => rule.frequency === 'once' || rule.frequency === 'monthly' ? blackoutCadence(rule) : rule.interval > 1 ? `Every ${rule.interval} ${units[rule.frequency]}s` : rule.frequency === 'daily' ? 'Daily' : 'Weekly';
 
 export function BlockedTimeEditor({ rule, number, change, remove, close }: { rule: BlackoutRule; number: number; change: (rule: BlackoutRule) => void; remove: () => void; close: () => void }) {
  const name = `Blackout ${number}`;
