@@ -2,7 +2,8 @@
 import re
 from app.schemas.discovery import DiscoveryAnswer,DiscoveryUnderstanding,Decision
 
-REQUIRED_FIELDS=('field','role_family_or_work','interest','other_interests','avoided_activities','career_stage','work_preferences','location')
+REQUIRED_FIELDS=('field','role_family_or_work','interest','other_interests','avoided_activities','work_preferences','location')
+CAREER_STAGES={'student':'internship','national_service':'entry_level','employed':'experienced'}
 DEFAULT_PLACE='Singapore'
 MAX_PLACES=5
 QUESTIONS = {
@@ -11,10 +12,15 @@ QUESTIONS = {
     'interest': 'What interests you about this field? You can say unsure.',
     'other_interests': 'What other interests do you have, related or unrelated to this field? You can say unsure.',
     'avoided_activities': 'What activities do you strongly want to avoid? You can say unsure.',
-    'career_stage': 'What career stage are you looking for: internship, starting out, or experienced? You can say unsure.',
     'work_preferences': 'What work preferences or constraints matter to you? You can say unsure.',
     'location': 'Where would you like to work? You can name more than one place, or say unsure.',
 }
+
+
+def profile_career_stage(profile):
+    status=profile.get('occupational_status')
+    if status=='unemployed':return 'experienced' if profile.get('previously_employed') is True else 'entry_level'
+    return CAREER_STAGES.get(status,'unspecified')
 
 
 def keeps_broad(value):
@@ -26,7 +32,7 @@ def clarification_bundle(understanding):
     lines=[]
     if 'field' in missing:lines.append(QUESTIONS['field'])
     elif 'role_family_or_work' in missing:lines.append(QUESTIONS['role_family_or_work'])
-    for name in ('interest','other_interests','avoided_activities','career_stage','work_preferences','location'):
+    for name in ('interest','other_interests','avoided_activities','work_preferences','location'):
         if name in missing:lines.append(QUESTIONS[name])
     if not lines:lines=[QUESTIONS['field']]
     return [f'{i}. {question}' for i,question in enumerate(lines,1)]

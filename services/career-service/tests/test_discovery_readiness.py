@@ -1,15 +1,15 @@
 """Readiness is a backend decision grounded in this chat, not a model score."""
 import pytest
 from pydantic import ValidationError
-from app.domain.discovery_readiness import grounded_understanding,missing_fields,ready_for_research,clarification_bundle,REQUIRED_FIELDS,places,search_places,filter_places
+from app.domain.discovery_readiness import profile_career_stage,grounded_understanding,missing_fields,ready_for_research,clarification_bundle,REQUIRED_FIELDS,places,search_places,filter_places
 from app.schemas.discovery import DiscoveryAnswer,DiscoveryUnderstanding,Decision,Scope
 
 
 def test_assistant_text_and_unseen_quotes_cannot_supply_user_answers():
-    proposed=DiscoveryUnderstanding(career_stage=DiscoveryAnswer(
+    proposed=DiscoveryUnderstanding(work_preferences=DiscoveryAnswer(
         status='unsure',evidence='You can say unsure'))
     result=grounded_understanding(proposed,None,[{'role':'assistant','content':'You can say unsure'}],current_message='Finance')
-    assert result.career_stage.status=='unanswered'
+    assert result.work_preferences.status=='unanswered'
     assert len(missing_fields(result.model_dump()))==len(REQUIRED_FIELDS)
 
 
@@ -59,17 +59,17 @@ def test_repeating_a_field_as_the_role_does_not_resolve_targeted_scope():
     assert 'role_family_or_work' in missing_fields(value.model_dump())
 
 
-def test_initial_bundle_has_seven_ordered_topics_and_no_preface_or_extra_questions():
+def test_initial_bundle_has_six_ordered_topics_and_no_preface_or_extra_questions():
     questions=clarification_bundle({})
-    assert len(questions)==7
+    assert len(questions)==6
     assert 'field' in questions[0] and 'specific role' in questions[0]
     assert questions[0].endswith('You can keep it broad.')
     assert 'interests you about' in questions[1]
     assert 'other interests' in questions[2] and 'unrelated' in questions[2]
     assert 'strongly want to avoid' in questions[3]
-    assert 'career stage' in questions[4] and 'work preferences' in questions[5]
-    assert questions[6]=='7. Where would you like to work? You can name more than one place, or say unsure.'
-    assert all(question.endswith('You can say unsure.') for question in questions[1:6])
+    assert 'work preferences' in questions[4]
+    assert questions[5]=='6. Where would you like to work? You can name more than one place, or say unsure.'
+    assert all(question.endswith('You can say unsure.') for question in questions[1:5])
     assert all(question.startswith(f'{i}. ') for i,question in enumerate(questions,1))
     assert 'clarify the remaining' not in '\n'.join(questions)
     assert 'industry' not in '\n'.join(questions)
@@ -82,8 +82,8 @@ def answered(**overrides):
     return DiscoveryUnderstanding(**{**values,**overrides})
 
 
-def test_where_to_work_is_the_seventh_required_topic():
-    assert REQUIRED_FIELDS[-1]=='location' and len(REQUIRED_FIELDS)==8
+def test_where_to_work_is_the_last_required_topic():
+    assert REQUIRED_FIELDS[-1]=='location' and len(REQUIRED_FIELDS)==7
     value=answered(location=DiscoveryAnswer())
     assert missing_fields(value.model_dump())==['location']
     decision=Decision(action='SUGGEST_ROLES',scope=Scope(field='Finance',area='Finance'),reply='Directions',question=None,understanding=value)
@@ -123,3 +123,29 @@ def test_introduction_copy():
     assert 'suggest three directions' in INTRODUCTION
     assert 'Once you choose one, I’ll research it' in INTRODUCTION
     assert 'one focused question' not in INTRODUCTION
+
+
+def test_career_stage_is_not_a_required_or_asked_topic():
+    assert 'career_stage' not in REQUIRED_FIELDS
+    assert 'career_stage' not in missing_fields({})
+    assert not any('career stage' in question for question in clarification_bundle({}))
+    complete=DiscoveryUnderstanding(**{name:DiscoveryAnswer(status='unsure',evidence='unsure') for name in REQUIRED_FIELDS})
+    complete.field=DiscoveryAnswer(status='known',value='Finance',evidence='Finance')
+    assert complete.career_stage.status=='unanswered' and missing_fields(complete.model_dump())==[]
+
+
+@pytest.mark.parametrize('profile,stage',[
+    ({'occupational_status':'student'},'internship'),
+    ({'occupational_status':'national_service'},'entry_level'),
+    ({'occupational_status':'employed'},'experienced'),
+    ({'occupational_status':'employed','previously_employed':False},'experienced'),
+    ({'occupational_status':'unemployed','previously_employed':True},'experienced'),
+    ({'occupational_status':'unemployed','previously_employed':False},'entry_level'),
+    ({'occupational_status':'unemployed','previously_employed':None},'entry_level'),
+    ({'occupational_status':'unemployed'},'entry_level'),
+    ({'occupational_status':'retired'},'unspecified'),
+    ({'occupational_status':None},'unspecified'),
+    ({},'unspecified'),
+])
+def test_career_stage_comes_from_the_onboarding_profile(profile,stage):
+    assert profile_career_stage(profile)==stage

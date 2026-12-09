@@ -92,9 +92,8 @@ existing answers:
 2. What interests the user about that field.
 3. Other interests, related or unrelated to the field.
 4. Activities the user strongly wants to avoid.
-5. Career stage.
-6. Work preferences or constraints.
-7. Where the user would like to work: “Where would you like to work? You can name
+5. Work preferences or constraints.
+6. Where the user would like to work: “Where would you like to work? You can name
    more than one place, or say unsure.”
 
 There is no full missing-fields questionnaire or repeated clarification preface. The agent
@@ -103,7 +102,7 @@ suffix each turn. Backend fallback questions explicitly offer “You can keep it
 or “You can say unsure.”
 Already answered topics are omitted. The first topic fills both `field` and
 `role_family_or_work`; the remaining required answers are `interest`,
-`other_interests`, `avoided_activities`, `career_stage`, `work_preferences` and
+`other_interests`, `avoided_activities`, `work_preferences` and
 `location`. A known `location` value lists distinct places separated by `; `; Python
 splits it into up to five places (`Scope.locations`) and keeps `Scope.location` as the
 joined display string, which the saved goal uses. Unsure or skipped leaves both empty,
@@ -133,7 +132,7 @@ options.
 
 ## Directions
 
-Messages never start full research. Once all seven topics are covered, the turn does
+Messages never start full research. Once all six topics are covered, the turn does
 one light grounding lookup: a single `collect_query` web search for the field, work and
 places, run under its own research budget. At most five titles with 300-character
 excerpts reach the model; a failed lookup is skipped. The `discovery_directions` stage
@@ -406,7 +405,7 @@ and return no-store responses. POSTs require UUID `Idempotency-Key`.
 | `POST /discoveries` | `consent=true`; return the existing chat or create one, without AI calls |
 | `POST /discoveries/restart` | `confirmed=true`, `goal_id`, `expected_selection_version`; delete the chat and current goal (409 on a goal mismatch), return a fresh empty chat |
 | `GET /discoveries/{session_id}` | Read/poll owned conversation, directions, progress, `location_coverage`, evidence and review |
-| `POST /discoveries/{session_id}/messages` | Send `message`, `expected_version`; converse, and suggest three directions once all seven topics are covered. Never starts research except when the message picks a current direction |
+| `POST /discoveries/{session_id}/messages` | Send `message`, `expected_version`; converse, and suggest three directions once all six topics are covered. Never starts research except when the message picks a current direction |
 | `POST /discoveries/{session_id}/directions/more` | `expected_version`; three new directions excluding earlier ones; 409 unless `stage=awaiting_direction` |
 | `POST /discoveries/{session_id}/directions/confirm` | `expected_version`, `area`; research the chosen direction (202); 409 for an unknown area, 429 for the free monthly allowance |
 

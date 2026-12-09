@@ -279,7 +279,7 @@ deduplicated listing frequencies, limited/no evidence, provider errors, quota re
 immutable refresh evidence, interrupted conversation-commit recovery with payload-bound
 checkpoint replay, and shared goal persistence without a CV. Frontend tests
 cover the route chooser, the resume card, Start over (confirmation and restart body),
-the seven-topic rail, and direction confirm and more calls;
+the six-topic rail, and direction confirm and more calls;
 `career-discovery.spec.ts` checks the same journey and mobile width in Chromium.
 Transcript/context regressions cover reload, duplicate-message replay, bounded memory
 and recent context, messages during research, optional questions, scope changes and

@@ -330,7 +330,7 @@ class DiscoveryEngine:
             return result
         finally:quota_progress.reset(token)
 
-    async def converse(self,identifier,owner,key,body,plan='free'):
+    async def converse(self,identifier,owner,key,body,plan='free',career_stage='unspecified'):
         row=await thread(self.get,identifier,owner);digest=fingerprint(body.model_dump(mode='json'))
         receipt=next((v for v in row['receipts'] if v['key']==key),None)
         if receipt:
@@ -381,9 +381,8 @@ class DiscoveryEngine:
             decision.understanding=grounded_understanding(decision.understanding,previous.get('understanding'),row.get('messages',[]),
                 changed_field=changed_field,current_message=body.message)
             if decision.scope:
-                stage=decision.understanding.career_stage;location=decision.understanding.location
-                if stage.status in ('unsure','skipped'):decision.scope.career_stage='unspecified'
-                elif stage.status=='known' and stage.value in ('internship','entry_level','experienced','unspecified'):decision.scope.career_stage=stage.value
+                location=decision.understanding.location
+                decision.scope.career_stage=career_stage
                 if location.status=='known':
                     decision.scope.locations=places(decision.understanding)
                     decision.scope.location='; '.join(decision.scope.locations) or None
@@ -463,7 +462,7 @@ class DiscoveryEngine:
             values['directions']=[]
             if awaiting:values['stage']=None
         if value.get('picked'):
-            research,scope=await thread(self.confirmation_values,row,value['picked'],decision,plan)
+            research,scope=await thread(self.confirmation_values,row,value['picked'],decision,plan,career_stage)
             values.update(research)
             reply=research_message(scope)
             decision.update(scope=scope.model_dump(mode='json'),reply=reply)
@@ -546,7 +545,7 @@ class DiscoveryEngine:
         if not changed.matched_count:raise GoalError('A newer discovery message arrived; reload it.')
         return await thread(self.get,identifier,owner)
 
-    def confirmation_values(self,row,area,decision,plan):
+    def confirmation_values(self,row,area,decision,plan,career_stage='unspecified'):
         """Research values for a chosen direction; the monthly allowance is checked before research starts."""
         direction=matching_direction(row.get('directions'),area)
         if not direction:raise GoalError('Choose one of the suggested directions.')
@@ -555,15 +554,15 @@ class DiscoveryEngine:
         if not current or not current.scope:raise GoalError('Complete the discovery context in chat before choosing a direction.',422)
         self.app.state.goal_store.check_replacement(row['owner'],plan)
         self.adopt(row['owner'],row['_id'])
-        understanding=current.understanding;stage=understanding.career_stage;chosen=places(understanding)
+        understanding=current.understanding;chosen=places(understanding)
         scope=Scope(field=current.scope.field,area=direction['area'],specificity='role_area',
-            career_stage=stage.value if stage.status=='known' and stage.value in ('internship','entry_level','experienced') else 'unspecified',
+            career_stage=career_stage,
             locations=chosen,location='; '.join(chosen) or None)
         values=self.research_values(row,scope.model_dump(mode='json'),understanding.model_dump(),plan)
         values['selected_direction']=direction['area']
         return values,scope
 
-    def confirm(self,identifier,owner,key,body,plan):
+    def confirm(self,identifier,owner,key,body,plan,career_stage='unspecified'):
         row=self.get(identifier,owner);digest=fingerprint({'confirm':body.model_dump(mode='json')})
         receipt=next((v for v in row['receipts'] if v['key']==key),None)
         if receipt:
@@ -571,7 +570,7 @@ class DiscoveryEngine:
             return row
         if row['version']!=body.expected_version or row.get('publication_until',now())>now():raise GoalError('This discovery changed. Reload it before choosing a direction.')
         check_conversation_capacity(row)
-        values,scope=self.confirmation_values(row,body.area,row.get('decision'),plan)
+        values,scope=self.confirmation_values(row,body.area,row.get('decision'),plan,career_stage)
         reply=research_message(scope)
         values['decision']={**row['decision'],'action':'CONFIRM_AREA','scope':scope.model_dump(mode='json'),'question':None,'reply':reply}
         changed=self.rows.update_one({'_id':identifier,'owner':owner,'version':body.expected_version,'status':row['status'],
