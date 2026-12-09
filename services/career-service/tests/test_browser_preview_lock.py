@@ -47,6 +47,7 @@ def run_worker(monkeypatch, capsys, seconds, render):
     monkeypatch.setattr(sys, 'argv', ['browser_preview', str(seconds)])
     monkeypatch.setattr(sys, 'stdin', SimpleNamespace(buffer=io.BytesIO(b'https://example.test/job')))
     monkeypatch.setattr(browser_preview, 'render_url', render)
+    monkeypatch.setattr(browser_preview.resource, 'setrlimit', lambda *args: None)
     try:
         browser_preview.main()
     finally:
