@@ -116,7 +116,7 @@ describe('extracting a career goal',()=>{
   renderPage(<CareerGoal/>);type();
   fireEvent.click(screen.getByRole('button',{name:'Extract career goal'}));
   expect(await screen.findByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Work out the skills needed, failed');
-  fireEvent.click(screen.getByRole('button',{name:'Retry 1 failed task'}));
+  fireEvent.click(screen.getByRole('button',{name:'Retry: Work out the skills needed'}));
   await waitFor(()=>expect(operation).toHaveBeenCalledTimes(2));
   expect(operation.mock.calls[1][2].headers).toEqual(operation.mock.calls[0][2].headers);
   expect(operation.mock.calls[1][2].body).toBe(operation.mock.calls[0][2].body);

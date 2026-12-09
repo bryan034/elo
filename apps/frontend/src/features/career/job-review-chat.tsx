@@ -188,7 +188,8 @@ export function JobReviewChat(){
    {awaitingEvaluation?<EvaluationHandoff dark comparison={evaluation} title="Updating your skills evaluation"
     footer={<p>Your goal conversation will open when Pip finishes comparing your skills.</p>}/>
    :<ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
-    footer={<CareerSetupFooter tasks={tasks} busy={busy||(!setupFailed&&hasFailedTask(tasks))} onRetry={retrySetup}>
+    retry={{onRetry:retrySetup,disabled:busy||(!setupFailed&&hasFailedTask(tasks))}}
+    footer={<CareerSetupFooter tasks={tasks}>
      {connectionIssue&&<p>Connection interrupted. Reconnecting to task updates…</p>}
      <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
     </CareerSetupFooter>}>

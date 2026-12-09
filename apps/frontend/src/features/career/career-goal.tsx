@@ -123,7 +123,8 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
     <div className="briefing-target-actions"><button type="button" className="btn goal-header-btn" onClick={()=>changeMethod(method)}>← Career Goal</button></div>
    </section>
    <ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
-    footer={<CareerSetupFooter tasks={tasks} busy={extracting} onRetry={()=>void extractGoal()}>
+    retry={{onRetry:()=>void extractGoal(),disabled:extracting}}
+    footer={<CareerSetupFooter tasks={tasks}>
      <p>You can leave this page while Pip keeps working. Your goal conversation will open here when it’s done.</p>
     </CareerSetupFooter>}>
     {extractError&&<p role="alert">{extractError}</p>}
