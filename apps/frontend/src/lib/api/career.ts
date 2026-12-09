@@ -1,3 +1,4 @@
+import type { UnretrievedSection } from '@/components/ui/unretrieved-dialog';
 import type { ProgressTask } from '@/components/ui/processing-card';
 import { browserRequest } from './browser-request';
 import { ApiError } from './profile';
@@ -91,7 +92,7 @@ export type ResearchSource={source_id:string;platform:string;url:string;title:st
 export type InterviewTopic={canonical_skill_id?:string|null;skill_registry_version?:string;evidence_origin?:'source_excerpt'|'attributed_summary';summary_id?:string|null;skill_id:string|null;name:string;category:string;interview_stage:string|null;assessment_type:string|null;difficulty:string;question_patterns:string[];independent_report_count:number;source_ids:string[]};
 export type ResearchCoverage={platform:string;status:string;round?:number;useful_sources?:number|null;target_sources?:number|null;limit_reached?:boolean};
 
-export type CareerWorkspace={tasks?:ProgressTask[];activities?:string[];session_id:string|null;revision:number;kind:'jd'|'exploration'|null;phase:string;current:CurrentGoal;research_id:string|null;research_version:number|null;coverage:ResearchCoverage[];edit_question?:string|null;error_code?:string|null;error:string|null;limit_scope?:'user'|'provider'|null;provider?:string|null;retry_after:number|null;expires_at:string|null;exploration_id:string|null};
+export type CareerWorkspace={unretrieved?:UnretrievedSection[];tasks?:ProgressTask[];activities?:string[];session_id:string|null;revision:number;kind:'jd'|'exploration'|null;phase:string;current:CurrentGoal;research_id:string|null;research_version:number|null;coverage:ResearchCoverage[];edit_question?:string|null;error_code?:string|null;error:string|null;limit_scope?:'user'|'provider'|null;provider?:string|null;retry_after:number|null;expires_at:string|null;exploration_id:string|null};
 
 export type AssessmentStatus={status:'no_cv'|'not_evaluated'|'evaluated'|'unavailable';cv_uploaded:boolean|null;skills_evaluated:boolean|null};
 
@@ -132,12 +133,12 @@ export type InterviewBrief=BriefBase&{
  candidateReports:{askedAbout:{label:string;citations:Citations}[];situational:BriefReport|null;tone:BriefReport|null;reports:BriefReport[]}};
 export type BriefView<T>={status:'ready'|'missing'|'researching';brief:T|null};
 
-export type WorkspaceProgress=Pick<CareerWorkspace,'session_id'|'phase'|'revision'|'tasks'|'activities'|'error'|'error_code'|'retry_after'|'limit_scope'|'provider'|'research_id'|'edit_question'>&{goal_id:string|null;selection_version:number;result_version:string|null;categories?:Partial<Record<IntelligenceCategory,{status:IntelligenceResult['status'];error_code:string|null}>>};
+export type WorkspaceProgress=Pick<CareerWorkspace,'session_id'|'phase'|'revision'|'tasks'|'activities'|'error'|'error_code'|'retry_after'|'limit_scope'|'provider'|'research_id'|'edit_question'|'unretrieved'>&{goal_id:string|null;selection_version:number;result_version:string|null;categories?:Partial<Record<IntelligenceCategory,{status:IntelligenceResult['status'];error_code:string|null}>>};
 export async function refreshWorkspace(previous:CareerWorkspace,token:string,signal:AbortSignal):Promise<CareerWorkspace>{
  const progress=await careerApi<WorkspaceProgress>('/workspace/progress',token,{signal});
  if(progress.session_id!==previous.session_id||progress.goal_id!==(previous.current.goal?._id??null)||progress.revision!==(previous.current.goal?.version??0)||progress.selection_version!==previous.current.selection_version||progress.research_id!==previous.research_id)
   return careerApi<CareerWorkspace>('/workspace',token,{signal});
- return {...previous,...progress};
+ return {...previous,...progress,unretrieved:progress.unretrieved??[]};
 }
 
 export function deleteCareerGoal(token: string, goalId: string, selectionVersion: number, key: string) {
