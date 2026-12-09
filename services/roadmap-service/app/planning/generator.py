@@ -1,5 +1,6 @@
 """Helpers shared by outline and week generation."""
 from elo_shared.runtime import LEASE_SECONDS
+from elo_shared.task_times import apply_task_times, stamp_task_times
 from starlette.concurrency import run_in_threadpool as thread
 
 async def set_stage(app,row,owner,stage):
@@ -7,6 +8,7 @@ async def set_stage(app,row,owner,stage):
     pending['stage']=stage
     if pending.get('kind') in ('outline_generate','week_generate'):
         pending['generation_stage']=stage
+    stamp_generation_times(row)
     await thread(app.state.store.checkpoint,owner,row,LEASE_SECONDS)
 
 
@@ -57,4 +59,20 @@ def generation_tasks(row):
                 week['detail']='Refining the response…' if stage=='correcting' else 'Scheduling week 1'
         elif task_status=='failed':
             week['status']='failed'
+    return tasks
+
+
+def stamp_generation_times(row):
+    """Records when each generation task started and finished on the row, so the times survive screens and reloads."""
+    operation=row.get('pending') or row.get('last_operation') or {}
+    saved=row.get('task_times') or {}
+    times=saved.get('times',{}) if saved.get('id')==operation.get('id') else {}
+    row['task_times']={'id':operation.get('id'),'times':stamp_task_times(generation_tasks(row),times)}
+
+
+def timed_generation_tasks(row):
+    tasks=generation_tasks(row)
+    operation=row.get('pending') or row.get('last_operation') or {}
+    saved=row.get('task_times') or {}
+    if operation.get('id') and saved.get('id')==operation['id']:apply_task_times(tasks,saved['times'])
     return tasks

@@ -375,6 +375,7 @@ async def run_operation(app,owner,token,worker):
             if current['version']!=updated['version'] or (current.get('pending') or {}).get('token')!=nonce: return
             updated['receipts'].append({'id':pending['id'],'hash':pending['hash']})
             updated['pending']=None; updated['last_operation']={'id':pending['id'],'status':'succeeded','stage':'complete'}
+            if getattr(app.state,'stamp_tasks',None): app.state.stamp_tasks(updated)
             await run_in_threadpool(app.state.store.cas,owner,updated['version'],updated)
         except asyncio.CancelledError: raise
         except Exception as exc:
@@ -386,6 +387,7 @@ async def run_operation(app,owner,token,worker):
             failed_pending=current['pending']
             current['pending']=None
             current['last_operation']={**failed_pending,'status':'failed','stage':'failed','error':{'detail':error.detail,'code':error.code},'retry_after':error.retry_after,'retry_at':time.time()+error.retry_after if error.retry_after else None,'failed_at_version':current['version']+1}
+            if getattr(app.state,'stamp_tasks',None): app.state.stamp_tasks(current)
             await run_in_threadpool(app.state.store.cas,owner,current['version'],current)
 
 def launch(app,owner,token,worker):
