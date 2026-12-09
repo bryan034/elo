@@ -406,7 +406,8 @@ it('groups layered goal skills, uses sub-skill badges and hides renamed profile 
    live('pytest',{level:4,target:7}),
   ]);
  const coding=within(screen.getByRole('region',{name:'Technical coding'}));
- expect(coding.getByRole('heading',{name:/^Python/})).toHaveTextContent('6.4 / 7.2');
+ expect(coding.getByRole('heading',{name:/^Python/})).toHaveTextContent('Python');
+ expect(coding.getByText('6.4 / 7.2')).toBeVisible();
  const layer=within(coding.getByRole('list',{name:'Python sub-skills'}));
  const api=layer.getByRole('button',{name:/^API development,/});
  expect(api).toHaveClass('ws-sc','important');
