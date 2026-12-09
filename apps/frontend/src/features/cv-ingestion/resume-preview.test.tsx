@@ -73,7 +73,7 @@ describe('saved CV workspace',()=>{
   assessment.mockImplementation(async (path, ...args) => path === '/context'
    ? { ready: true, model_available: true, input_hash: 'inputs', inputs: { cv_id: cv.id }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] }
    : { version: 1, stale: false, operation: null, ready: true, issues: [], result: { input_hash: 'inputs', inputs: { cv_id: cv.id }, job_skill_gaps: [], groups: [], priorities: [] } });
-  const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(careerWorkspace.current));
+  const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({...careerWorkspace, phase:'ready'}));
   try {
    renderWorkspace();
    await waitFor(() => expect(screen.getByRole('button', { name: 'SQL, Expected by your goal, Level 1.25 out of 10. Chat with Pip' })).toBeVisible());
@@ -93,7 +93,7 @@ describe('saved CV workspace',()=>{
   assessment.mockImplementation(async path => path === '/context'
    ? { ready: true, model_available: true, cv_reviewed: true, input_hash: 'refined', planning_hash: 'same', inputs: { cv_id: cv.id }, evaluation: { freshness: 'outdated', processing: 'idle', reasons: ['cv_changed'] }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] }
    : { version: 1, stale: false, operation: null, ready: true, issues: [], result: { input_hash: 'before', planning_hash: 'same', inputs: { cv_id: cv.id }, job_skill_gaps: [], groups: [], priorities: [] } });
-  const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(careerWorkspace.current));
+  const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({...careerWorkspace, phase:'ready'}));
   try {
    renderWorkspace();
    const card = await screen.findByRole('region', { name: 'Pip is evaluating your skills' });

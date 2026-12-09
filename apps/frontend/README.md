@@ -339,7 +339,9 @@ Screens follow the "elo — Redesigned Screens" design canvas (sample content on
   declaration, with Undo; the level changes when the evaluation is next updated), getting one task that builds
   the skill and adding it to the Roadmap, or setting your own level for a skill elo could not rate. The CV panel
   (CV selector, View details, Refine CV, counts and what elo read) sits beside the upload drop zone, followed by
-  a filterable flat list of the experience behind the skills.
+  a filterable flat list of the experience behind the skills. The comparison appears after Career
+  Goal setup finishes without failed tasks. The **Rate on Skills Profile** link on Career Goal
+  opens the chat for that skill or sub-skill.
 - Roadmap (after generation): the header reads "N days until <target> · Week n of m"; "Add a task" opens the task dialog (name, skills, steps, Done when, notes, and day, time and length in its top bar) that saves through the sessions API; practice-note evidence appears as a mint "Add this to your Skills Profile?" banner with Not now / Add to Skills Profile.
 - Roadmap sessions have a Word-like notes page with a toolbar (bold, italic, underline,
   heading, lists, checkbox, choice) that saves automatically; no file uploads.

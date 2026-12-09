@@ -460,9 +460,21 @@ it('opens the sub-skill table in outcome order and keeps rating reasons',()=>{
  expect(unrated.closest('td')).toHaveTextContent(/^Not rated/);
  fireEvent.mouseEnter(unrated.parentElement!);
  expect(screen.getByRole('tooltip')).toHaveTextContent('Pip didn’t find enough in your CV to rate this yet.');
- expect(within(screen.getByRole('tooltip')).getByRole('link',{name:'Rate on Skills Profile'})).toHaveAttribute('href','/cv#your-skills');
- fireEvent.mouseLeave(unrated.parentElement!);
- expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+ const link=within(screen.getByRole('tooltip')).getByRole('link',{name:'Rate on Skills Profile'});
+ vi.useFakeTimers();
+ try {
+  fireEvent.mouseLeave(unrated.parentElement!);
+  expect(link).toBeVisible();
+  fireEvent.mouseEnter(link);
+  act(()=>vi.advanceTimersByTime(200));
+  expect(link).toBeVisible();
+  expect(link).toHaveAttribute('href','/cv?rate=sub%3Asql%3Aplans#your-skills');
+  fireEvent.mouseLeave(unrated.parentElement!);
+  act(()=>vi.advanceTimersByTime(200));
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+ } finally {
+  vi.useRealTimers();
+ }
  expect(screen.queryByRole('list',{name:'SQL sub-skills'})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:/Chat with Pip|See evidence|Plan practice with Pip/})).not.toBeInTheDocument();
  expect(screen.queryByText(/weighted average|how.*weight/i)).not.toBeInTheDocument();
@@ -482,7 +494,15 @@ it('uses goal weights, group shares and targets before any comparison',()=>{
  expect(within(skillRow).getByText('60% of Data')).toBeVisible();
  expect(within(row('Teamwork')).getByText('40% of Data')).toBeVisible();
  expect(skillRow.querySelector('.ws-score')).toHaveTextContent('Not rated / 8');
- expect(within(skillRow.querySelector('.ws-score') as HTMLElement).getByRole('button',{name:'Why SQL isn’t rated'})).toBeVisible();
+ const hint=within(skillRow.querySelector('.ws-score') as HTMLElement).getByRole('button',{name:'Why SQL isn’t rated'});
+ fireEvent.focus(hint);
+ const link=screen.getByRole('link',{name:'Rate on Skills Profile'});
+ expect(link).toHaveAttribute('href','/cv?rate=skill%3Asql#your-skills');
+ fireEvent.blur(hint,{relatedTarget:link});
+ fireEvent.focus(link);
+ fireEvent.keyDown(link,{key:'Escape'});
+ expect(hint).toHaveFocus();
+ expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
  expect(skillRow.querySelector('.ws-lvlbar')).toHaveClass('unrated');
  expect(skillRow.querySelector('.target')).toHaveStyle({left:'80%'});
  expect(screen.getByText('Not rated',{selector:'.ws-key span'})).toBeVisible();
