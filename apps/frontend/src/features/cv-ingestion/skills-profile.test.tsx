@@ -8,6 +8,7 @@ import type {CvConversation,SkillsProfile} from './types';
 
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-token',account:{id:'synthetic-owner'}})}));
 vi.mock('@/lib/api/cv',async original=>{const actual=await original<typeof import('@/lib/api/cv')>();return {...actual,cvApi:Object.fromEntries(Object.keys(actual.cvApi).map(key=>[key,vi.fn()]))};});
+vi.mock('@/lib/api/career',async original=>({...await original<typeof import('@/lib/api/career')>(),careerApi:vi.fn(async()=>({phase:'empty',current:{goal:null}}))}));
 const empty:SkillsProfile={version:0,status:'empty',saved_at:null,areas:{},entries:[]};
 const chat:CvConversation={id:'chat',cv_id:null,revision:1,read_only:false,previous_conversation_id:null,active_question:null,context:null,messages:[],next_before:null,limits:{max_message_chars:4000,max_messages:500}};
 beforeEach(()=>{window.history.replaceState(null,'','/cv');

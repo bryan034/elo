@@ -31,6 +31,7 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
   if(url.pathname === '/api/v1/roadmaps/learning')return route.fulfill({json:{has_roadmap:false,roadmap_id:null,skills_total:0,skills_started:0,skills_done:0,steps:[]}});
   if(url.pathname === '/api/v1/jobs/external-searches')return route.fulfill({json:{items:[{name:'LinkedIn',url:`https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(url.searchParams.get('q')!).replaceAll('%20','+')}&location=Singapore`},{name:'Indeed',url:'https://sg.indeed.com/jobs?q=x&l=Singapore'}]}});
   if(url.pathname === '/api/v1/career/goals/current')return route.fulfill({json:{goal:null,selection_version:0,dependent_results_need_review:false}});
+  if(url.pathname === '/api/v1/career/workspace')return route.fulfill({json:{phase:'empty',current:{goal:null,selection_version:0,dependent_results_need_review:false},session_id:null,revision:0,kind:null,research_id:null,research_version:null,coverage:[],error:null,expires_at:null,exploration_id:null}});
   if(url.pathname === '/api/v1/roadmaps/workspace') {
    expect(route.request().method()).toBe('GET');
    return route.fulfill({json:{planner:blankPlanner(),version:0,messages:[],operation:null,active:null,draft:null,assessment:null,stale:false,context:{ready:false,model_available:true,issues:[{source:'cv',message:'Upload, extract and select a CV before planning.',href:'/cv'},{source:'career',message:'Extract a Career goal before planning.',href:'/career-goal'}],planning_defaults:{application_date:null,weekly_hours:null,availability_periods:[]}}}});
@@ -120,7 +121,7 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
  await expect(page.locator('.roadmap-prerequisites a[href="/cv"]')).toBeVisible();
  await expect(page.locator('.roadmap-prerequisites a[href="/career-goal"]')).toBeVisible();
  await expect(page.getByRole('tab')).toHaveCount(0);
- expect(apiCalls.every(p=>p.startsWith('/api/v1/profile')||p==='/api/v1/roadmaps/workspace'||p==='/api/v1/career/goals/current'||p==='/api/v1/roadmaps/learning'||p==='/api/v1/roadmaps/dashboard-source'||p.startsWith('/api/v1/jobs/')||p==='/api/v1/socials/agenda'||(p==='/api/v1/cv'||p.startsWith('/api/v1/cv/')))).toBe(true);
+ expect(apiCalls.every(p=>p.startsWith('/api/v1/profile')||p==='/api/v1/roadmaps/workspace'||p==='/api/v1/career/goals/current'||p==='/api/v1/career/workspace'||p==='/api/v1/roadmaps/learning'||p==='/api/v1/roadmaps/dashboard-source'||p.startsWith('/api/v1/jobs/')||p==='/api/v1/socials/agenda'||(p==='/api/v1/cv'||p.startsWith('/api/v1/cv/')))).toBe(true);
  expect(apiCalls).toContain('/api/v1/cv/policy');
  const sidebar = await page.locator('.side').boundingBox();
  const main = await page.locator('main').boundingBox();

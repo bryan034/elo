@@ -25,7 +25,7 @@ import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, rolledLevel, name
 import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
 import type { NextStep, Requirement, SkillLevel } from '@/lib/api/assessment';
-import { goalSubSkills, linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
+import { goalRatingKey, goalSubSkills, linkedProfileSkills, skillParts, subSkillRatingKey, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { PageFlow } from '@/components/ui/page-flow';
 import { loadRoadmap, loadSkills, useSection, type ProfileLevel } from '@/lib/api/workspace-summary';
 import { CareerSetupFooter } from './career-setup-footer';
@@ -174,7 +174,7 @@ function SubSkillTable({row}:{row:Row}){
     <th scope="row">{item.name}</th>
     <td><LevelBar level={item.level} target={item.target} status={levelStatus(item.level,item.target)}/></td>
     <td>{item.level==null
-     ?<>Not rated<NotRatedHint skill={item.name}/>{item.target!=null&&` / ${formatLevel(item.target)}`}</>
+     ?<>Not rated<NotRatedHint skill={item.name} ratingKey={subSkillRatingKey(row.skill,item.id)}/>{item.target!=null&&` / ${formatLevel(item.target)}`}</>
      :`${formatLevel(item.level)} / ${item.target==null?'–':formatLevel(item.target)}`}</td>
     <td><span className="ws-subskill-importance">
      <span className="ws-importance-meter" aria-hidden="true">{[1,2,3].map(segment=><i key={segment} className={segment<=importanceSegments[item.importance]?'on':undefined}/>)}</span>
@@ -195,7 +195,7 @@ function SkillRow({row,group,groupPoints,evidence,talk,awaitingProfile}:{row:Row
    <button className="ws-sk-name" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(value=>!value)}><b>{skill.name}{row.pending&&<span className="ws-pending">In roadmap</span>}</b></button>
    <LevelBar level={level} target={target} status={status}/>
    <span className="ws-score">
-    {level==null?<>Not rated<NotRatedHint skill={skill.name}/>{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level)} <small>/ {target??10}</small></>}
+    {level==null?<>Not rated<NotRatedHint skill={skill.name} ratingKey={goalRatingKey(skill)}/>{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level)} <small>/ {target??10}</small></>}
     {importancePoints!=null&&groupPoints>0&&<span className="ws-score-share">{Math.round(importancePoints/groupPoints*100)}% of {group}</span>}
    </span>
    <svg className="ws-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>

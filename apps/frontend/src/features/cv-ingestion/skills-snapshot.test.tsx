@@ -9,7 +9,7 @@ import type {CvDetail,SkillsProfile} from './types';
 
 vi.mock('@/lib/api/assessment',async original=>({...await original<typeof import('@/lib/api/assessment')>(),assessmentApi:vi.fn()}));
 vi.mock('@/lib/api/cv',async original=>{const actual=await original<typeof import('@/lib/api/cv')>();return {...actual,cvApi:Object.fromEntries(Object.keys(actual.cvApi).map(key=>[key,vi.fn()]))};});
-vi.mock('@/lib/api/career',async original=>({...await original<typeof import('@/lib/api/career')>(),careerApi:vi.fn(async()=>({goal:null}))}));
+vi.mock('@/lib/api/career',async original=>({...await original<typeof import('@/lib/api/career')>(),careerApi:vi.fn(async()=>({phase:'empty',current:{goal:null}}))}));
 
 const profile:SkillsProfile={version:1,status:'saved',saved_at:'2026-11-02T00:00:00Z',areas:{},entries:[]};
 const cv:CvDetail={...savedCv('reviewed'),profile_reviewed_effective_version:1};
