@@ -83,6 +83,7 @@ it('shows the Pip loading page instead of the old outcomes while a goal change i
  const card=await screen.findByRole('region',{name:'Updating your skills evaluation'});
  expect(within(card).getByRole('list',{name:'Updating your skills evaluation tasks'})).toBeVisible();
  expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
+ expect(screen.queryByRole('img',{name:/2 skills:/})).not.toBeInTheDocument();
  expect(screen.queryByText('9')).not.toBeInTheDocument();
 });
 it('keeps the saved levels in place while a CV change is evaluated',async()=>{
@@ -304,10 +305,19 @@ it('does not show a notice for an empty list after research finishes',()=>{
  expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
 });
 
-it('displays extracted categories while research is still running',async()=>{
- overview({...workspace,phase:'researching',research_id:null,tasks:[{id:'research',label:'Research the role',status:'running'}]});expect(screen.getByText('SQL')).toBeVisible();
+it('shows the skills and filters only after research finishes',async()=>{
+ const {rerender}=overview({...workspace,phase:'researching',research_id:null,tasks:[{id:'research',label:'Research the role',status:'running'}]});
  expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Research the role, in progress');
  expect(screen.getByText(/You can leave this page while Pip keeps working/)).toBeVisible();
+ expect(screen.getByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
+ expect(screen.queryByRole('group',{name:'Filter skills'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('img',{name:/2 skills:/})).not.toBeInTheDocument();
+ rerender(<CareerSessionProvider><CareerGoalOverview workspace={workspace} onReload={vi.fn()}/></CareerSessionProvider>);
+ expect(await screen.findByRole('button',{name:/^SQL/})).toBeVisible();
+ expect(screen.getByRole('group',{name:'Filter skills'})).toBeVisible();
+ expect(screen.getByRole('img',{name:/2 skills:/})).toBeVisible();
+ expect(screen.queryByRole('list',{name:'Skills needed tasks'})).not.toBeInTheDocument();
 });
 it('retries failed setup tasks from the skills overview',async()=>{
  const result={...workspace,phase:'research_failed',tasks:[{
@@ -318,8 +328,9 @@ it('retries failed setup tasks from the skills overview',async()=>{
  const api=vi.mocked(careerApi);
  api.mockResolvedValueOnce({...workspace,phase:'research_pending'} as never);
  overview(result);
- const card=screen.getAllByRole('region',{name:'Skills needed'}).find(region=>region.classList.contains('processing-card'))!;
+ const card=screen.getByRole('region',{name:'Skills needed'});
  expect(card).toHaveTextContent('Pip kept the finished work.');
+ expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
  fireEvent.click(within(card).getByRole('button',{name:'Retry: Research the role'}));
  await waitFor(()=>expect(api).toHaveBeenCalledWith('/workspace/retry','synthetic-token',{method:'POST'}));
 });
