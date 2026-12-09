@@ -16,6 +16,7 @@ from app.conversation.interview import InterviewHarness, reconcile_memory, progr
 from app.conversation.interview_memory import evidence_for
 from app.conversation.review import guided_review
 from app.conversation.actions import LEASE_SECONDS, MAX_MESSAGES, key, action_in, action_message, has_outstanding, apply_requested_purpose
+from app.conversation.input_gate import model_message_text
 from app.domain.review_context import clarification_context
 from app.domain.baseline import visible_baseline_estimates
 from app.domain.capabilities import digest, effective_items, normalized_name
@@ -321,6 +322,10 @@ class ConversationService:
         return self.cv.model_usage.run(owner, self.provider.route, payload,
             configured=getattr(self.provider, 'configured', True))
 
+    def decide_input(self, owner, payload, client):
+        return self.cv.model_usage.run(owner, client.evaluate, payload,
+            configured=getattr(client, 'configured', True))
+
     def rate_skill_levels(self, owner, payload):
         """One provider call rating skills by themselves; None when the provider cannot rate."""
         rate = getattr(self.provider, 'rate_skill_levels', None)
@@ -362,7 +367,9 @@ class ConversationService:
                 raise Conflict('New messages arrived. Refresh; your unsent text can be sent against the latest conversation.')
             if at_capacity(document):
                 raise Conflict('This conversation segment is full. Open the conversation again to start a new segment with history retained.')
-            document['messages'].append(make_message(document, 'user', mutation.text))
+            user_message = make_message(document, 'user', mutation.text)
+            if mutation.command: user_message['_command'] = mutation.command
+            document['messages'].append(user_message)
             action = {'id': route_id, 'kind': 'route', 'status': 'pending', 'title': 'Understand your message',
                 'summary': 'Your message is saved. Understanding it now.', 'error': None,
                 '_token': token, '_lease_until': now() + LEASE_SECONDS,
@@ -405,7 +412,8 @@ class ConversationService:
             'questions': [{field: q.get(field) for field in ('id', 'item_id', 'uncertainty', 'status', 'question')}
                 for q in (document['clarifications'] if document else []) if not q.get('reconciliation_required')][-100:],
             'target': {k: v for k, v in (conversation.get('context') or {}).items() if k in {'id', 'type', 'role', 'field', 'skill_ids'}},
-            'history': [{'role': m['role'], 'text': m['text'][:600]} for m in conversation['messages'][-6:-2]]}
+            'history': [{'role': m['role'], 'text': model_message_text(m)[:600]}
+                        for m in [m for m in conversation['messages'][:-2] if not m.get('_exclude_from_model')][-4:]]}
         if len(json.dumps(result, ensure_ascii=False).encode()) > 96 * 1024:
             result['items'] = [{k: value for k, value in i.items() if k in {'id', 'kind', 'title'}} for i in summaries]
         if len(json.dumps(result, ensure_ascii=False).encode()) > 96 * 1024:

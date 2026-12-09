@@ -9,6 +9,7 @@ from app.domain.evidence_ledger import evidence_for
 from app.domain.baseline import baseline_estimates, skill_facts
 from app.domain.review_policy import effective_policy, map_legacy_counts
 from app.domain.errors import Conflict
+from app.conversation.input_gate import model_message_text
 from app.schemas.conversation import InterviewProgress
 from app.schemas.interview_evidence import ReviewField, fact_groups, facts_closed, fact_group_value
 
@@ -301,8 +302,9 @@ def build_context(conversation, document, memory, *, focus_id=None, recall_ids=(
         'clarification_context': clarification_context(focus, evidence_for(focus)) if focus else None,
         'question_options': question_options(focus, memory) if focus else [],
         'evidence_index': index, 'source_answers': answers,
-        'recent_messages': [{'id': m['id'], 'role': m['role'], 'text': m['text']} for m in
-                            [m for m in conversation['messages'] if m['text'] != 'Your message is saved. Working on it…'][-RECENT_MESSAGES:]],
+        'recent_messages': [{'id': m['id'], 'role': m['role'], 'text': model_message_text(m)} for m in
+                            [m for m in conversation['messages']
+                             if m['text'] != 'Your message is saved. Working on it…' and not m.get('_exclude_from_model')][-RECENT_MESSAGES:]],
         'memory': {**{k: memory[k] for k in ('summary', 'status', 'notes')},
                    'discussion': discussion_summary(memory),
                    'attempts': {k: v for k, v in memory['attempts'].items()

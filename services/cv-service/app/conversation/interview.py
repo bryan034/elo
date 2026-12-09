@@ -6,11 +6,13 @@ interview action.
 import logging
 import re
 from copy import deepcopy
+import httpx
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 from app.domain.capabilities import effective_items, digest, normalized_name, validate_review_interpretation
 from app.domain.errors import Conflict, CvError
 from app.domain.error_codes import CodedError, error_code_of
+from app.domain.model_usage import ModelAdmissionError
 from app.domain.baseline import baseline_estimates
 from app.domain.review_context import clarification_context
 from app.domain.review_policy import effective_policy
@@ -20,6 +22,7 @@ from app.domain.skill_levels import BATCH, pending_sources, rating_failure, rati
 from app.schemas.cv import Mutation, AnswerMutation
 from app.clarification.service import answer, group_counts
 from app.conversation.actions import LEASE_SECONDS, MAX_MESSAGES, key, action_in, action_message
+from app.conversation.input_gate import build_gate_input, decide_gate_outcome, gate_reply, log_gate_event
 from app.schemas.interview import InterviewTurn
 from app.schemas.interview_evidence import fact_groups, fact_group_value
 from app.conversation.interview_memory import (build_context, reconcile_memory, progress, evidence_for, target_key,
@@ -63,6 +66,25 @@ def fallback_acknowledgement(command, just_completed):
     return 'No problem, we’ll leave that one.' if command == 'skip' else 'Thanks, I’ve noted that.'
 
 
+def _set_turn_excluded(current, action, message, excluded):
+    """Set or clear model-context exclusion on a turn's reply and user message; legacy routes match only the adjacent user message."""
+    if excluded:
+        message['_exclude_from_model'] = True
+    else:
+        message.pop('_exclude_from_model', None)
+    user_id = action.get('_message_id')
+    user_message = next((m for m in current['messages'] if m['role'] == 'user' and m['id'] == user_id), None) if user_id else None
+    if user_message is None and user_id is None:
+        index = next((idx for idx, m in enumerate(current['messages']) if m is message), None)
+        if index and current['messages'][index - 1]['role'] == 'user' and current['messages'][index - 1]['text'] == action.get('_text'):
+            user_message = current['messages'][index - 1]
+    if user_message is not None:
+        if excluded:
+            user_message['_exclude_from_model'] = True
+        else:
+            user_message.pop('_exclude_from_model', None)
+
+
 class InterviewHarness:
     def __init__(self, service):
         self.service = service
@@ -81,6 +103,59 @@ class InterviewHarness:
         await service.authenticate(app, account)
         service.check_lease(action_in(service.get(account['id'], conversation_id), route_id), token)
         return result, metadata
+
+    async def call_gate(self, app, account, conversation_id, route_id, token, payload, client):
+        service = self.service
+        await service.authenticate(app, account)
+        def renew(current):
+            action = action_in(current, route_id)
+            service.check_lease(action, token)
+            action['_lease_until'] = now() + LEASE_SECONDS
+        await run_in_threadpool(service.update, account['id'], conversation_id, renew)
+        classification = await run_in_threadpool(service.decide_input, account['id'], payload, client)
+        await service.authenticate(app, account)
+        service.check_lease(action_in(service.get(account['id'], conversation_id), route_id), token)
+        return classification
+
+    async def run_input_gate(self, app, account, conversation, route, token):
+        if is_skip_request(route.get('_text') or ''):
+            return None
+        client = getattr(app.state, 'decisions_client', None)
+        mode = getattr(client, 'mode', 'off') if client is not None else 'off'
+        if mode == 'off':
+            return None
+        gated = route.get('_input_gate')
+        if gated is None:
+            if not getattr(client, 'configured', False):
+                log_gate_event(mode, 'allow', enforced=False, failed_open=True, reason='unconfigured')
+                return None
+            gate_input = build_gate_input(conversation, route)
+            try:
+                classification = await self.call_gate(app, account, conversation['_id'], route['id'], token,
+                                                      gate_input, client)
+            except (ModelAdmissionError, Conflict, CvError):
+                raise
+            except (ValueError, httpx.HTTPError, httpx.InvalidURL, httpx.StreamError) as exc:
+                reason = getattr(exc, 'reason', type(exc).__name__)
+                logger.warning('CV interview input gate failed open reason=%s', reason)
+                log_gate_event(mode, 'allow', enforced=False, failed_open=True, reason=reason)
+                return None
+            gated = decide_gate_outcome(classification)
+            enforced = mode == 'enforce'
+            service = self.service
+            def remember_gate(current):
+                action = action_in(current, route['id'])
+                service.check_lease(action, token)
+                action['_input_gate'] = gated
+                if enforced and gated['filtered']:
+                    _set_turn_excluded(current, action, action_message(current, route['id']), True)
+            await run_in_threadpool(service.update, account['id'], conversation['_id'], remember_gate)
+            log_gate_event(mode, gated['outcome'], kind=gated['kind'], enforced=enforced and gated['filtered'],
+                           injection_blocked=enforced and gated['injection_blocked'], failed_open=False)
+        if mode == 'enforce' and gated.get('filtered'):
+            return {**gated, 'reply': gate_reply(gated['outcome'],
+                                                  has_active_question=bool(conversation.get('active_question')))}
+        return None
 
     async def process(self, app, account, conversation, route, token):
         service, owner, identifier = self.service, account['id'], conversation['_id']
@@ -252,6 +327,13 @@ class InterviewHarness:
         elif command not in {'review', 'continue'}:
             evaluated = route.get('_interview_evaluation')
             if evaluated is None:
+                blocked = await self.run_input_gate(app, account, conversation, route, token)
+                if blocked is not None:
+                    return await self.publish(
+                        account, identifier, route['id'], token, memory, blocked['reply'],
+                        conversation.get('active_question'), conversation.get('interview_targets', []),
+                        asks=False, exclude_from_model=True,
+                    )
                 context = build_context(conversation, document, memory)
                 questions = self.turn_questions(owner, conversation, route)
                 feedback = []
@@ -273,8 +355,10 @@ class InterviewHarness:
                         return await self.no_progress(app, account, conversation, document, route, token, memory, active)
                 evaluated = {'result': result.model_dump(mode='json'), 'metadata': metadata}
                 def remember(current):
-                    service.check_lease(action_in(current, route['id']), token)
-                    action_in(current, route['id'])['_interview_evaluation'] = evaluated
+                    action = action_in(current, route['id'])
+                    service.check_lease(action, token)
+                    action['_interview_evaluation'] = evaluated
+                    _set_turn_excluded(current, action, action_message(current, route['id']), False)
                 await run_in_threadpool(service.update, owner, identifier, remember)
             result = InterviewTurn.model_validate(evaluated['result'])
             active = conversation.get('active_question')
@@ -793,7 +877,7 @@ class InterviewHarness:
         return await self.publish(account, identifier, route_id, token, memory, reply, None, [])
 
     async def publish(self, account, identifier, route_id, token, memory, reply, active, targets, status_only=False, asks=False,
-                      acknowledgement=None):
+                      acknowledgement=None, *, exclude_from_model=False):
         """Save the reply and the question left open; only a reply that `asks` that question is linked to it.
 
         When a question follows remarks about the previous answer, the remarks stay in the route's message and the
@@ -811,6 +895,8 @@ class InterviewHarness:
             action.pop('_resume_requested', None)
             action.update(status='saved', summary='Interview updated.', error=None, _token=None, _lease_until=0)
             message = action_message(current, route_id)
+            if exclude_from_model:
+                _set_turn_excluded(current, action, message, True)
             question_id = active['id'] if active and asks else None
             if preface and len(current['messages']) < MAX_MESSAGES:
                 message.update(text=preface, _status_only=False, _question_id=None)
@@ -830,5 +916,6 @@ class InterviewHarness:
                            active_question=active, interview_targets=targets)
             if active: current['last_item_id'] = active['item_id']
         saved = await run_in_threadpool(self.service.update, account['id'], identifier, save)
-        await self.rate_skill_levels(account, saved)
+        if not exclude_from_model:
+            await self.rate_skill_levels(account, saved)
         return saved

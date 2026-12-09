@@ -111,6 +111,11 @@ services:
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       CV_LLM_ALLOW_HTTP: ${CV_LLM_ALLOW_HTTP:-false}
       CV_LLM_REASONING_EFFORT: ${CV_LLM_REASONING_EFFORT:-low}
+      CV_DECISIONS_MODE: ${CV_DECISIONS_MODE:-off}
+      CV_DECISIONS_MODEL: ${CV_DECISIONS_MODEL:-gpt-6-luna}
+      CV_DECISIONS_BASE_URL: ${CV_DECISIONS_BASE_URL:-https://api.openai.com/v1}
+      CV_DECISIONS_API_KEY: ${CV_DECISIONS_API_KEY:-}
+      CV_DECISIONS_TIMEOUT_SECONDS: ${CV_DECISIONS_TIMEOUT_SECONDS:-5}
     depends_on:
       profile-service:
         condition: service_started

@@ -15,6 +15,7 @@ from pymongo.errors import PyMongoError
 from app.api.v1.cv import router
 from app.api.v1.conversations import router as conversation_router
 from app.clients.conversation import ConversationRouter
+from app.clients.decisions import DecisionsClient
 from app.conversation.service import ConversationService
 from app.clients.extractor import Extractor
 from app.clients.interpretation import Interpreter
@@ -52,7 +53,7 @@ class BodyLimit:
 
 
 def create_app(repository=None, profile_client=None, extractor=None, settings=None, target_provider=None,
-               parser=None, start_worker=True, interpreter=None, chat_provider=None, assessment_client=None):
+               parser=None, start_worker=True, interpreter=None, chat_provider=None, assessment_client=None, decisions_client=None):
     settings = settings or Settings.environment()
     @asynccontextmanager
     async def lifespan(app):
@@ -75,6 +76,7 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
             app.state.files = FileStore(settings.storage_path)
             app.state.service = CvService(app.state.repository, app.state.files, settings)
             app.state.conversations = ConversationService(app.state.service, chat_provider or ConversationRouter())
+            app.state.decisions_client = decisions_client if decisions_client is not None else DecisionsClient()
             if target_provider is not None: app.state.target_provider = target_provider
             else:
                 career_client = await stack.enter_async_context(httpx.AsyncClient(
