@@ -1,6 +1,6 @@
-import {render, screen, within} from '@testing-library/react';
-import {expect, it} from 'vitest';
-import {CvProcessingProgress, retryCvTasksLabel} from './cv-processing-progress';
+import {fireEvent, render, screen, within} from '@testing-library/react';
+import {expect, it, vi} from 'vitest';
+import {CvProcessingProgress} from './cv-processing-progress';
 import type {CvSummary} from './types';
 import {savedCv} from '../../../tests/fixtures/cv';
 
@@ -38,9 +38,19 @@ it('preserves the task checklist and uses static Pip on failure', () => {
   error: {code: 'extraction_failed', message: 'Retry this saved upload.', retryable: true},
   tasks: extracting.tasks?.map(task => task.id === 'extract' ? {...task, status: 'failed', detail: null} : task),
  };
- const {container} = render(<CvProcessingProgress cv={failed} footer={<button>{retryCvTasksLabel(failed)}</button>}/>);
+ const onRetry = vi.fn();
+ const {container} = render(<CvProcessingProgress cv={failed} retry={{onRetry}}/>);
  expect(screen.getByRole('status')).toHaveTextContent('A task failed.');
  expect(screen.getByText('Retry this saved upload.')).toBeVisible();
- expect(screen.getByRole('button', {name: 'Retry 1 failed task'})).toBeVisible();
+ fireEvent.click(screen.getByRole('button', {name: 'Retry: Identify your experience and skills'}));
+ expect(onRetry).toHaveBeenCalledOnce();
+ expect(screen.getAllByRole('button', {name: /^Retry/})).toHaveLength(1);
  expect(container.querySelector('.pip-working img')).toHaveAttribute('src', '/brand/pip-the-sprout.svg');
+});
+
+it('adds a failed step to retry when a failed CV has no saved tasks', () => {
+ const onRetry = vi.fn();
+ render(<CvProcessingProgress cv={{...extracting, status: 'failed', tasks: []}} retry={{onRetry}}/>);
+ fireEvent.click(screen.getByRole('button', {name: 'Retry: Process your CV'}));
+ expect(onRetry).toHaveBeenCalledOnce();
 });
