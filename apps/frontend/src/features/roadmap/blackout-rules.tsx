@@ -9,10 +9,12 @@ const units: Partial<Record<BlackoutFrequency, string>> = { daily: 'day', weekly
 const shortDate = (value: string) => formatDate(value);
 const weekdayOf = (value: string) => (new Date(`${value}T12:00:00Z`).getUTCDay() + 6) % 7;
 
-const defaultHours = { start_time: '18:00', end_time: '20:00' };
-export const newBlockedTime = (start_date: string, targetDate: string | null): BlackoutRule => ({
+export const BLOCKED_MINUTES = 120;
+const clockAfter = (clock: string, minutes: number) => { const [hour, minute] = clock.split(':').map(Number); const value = (hour * 60 + minute + minutes) % 1440; return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`; };
+export const blockedFrom = (start_time: string) => ({ start_time, end_time: clockAfter(start_time, BLOCKED_MINUTES) });
+export const newBlockedTime = (start_date: string, targetDate: string | null, day: number, start_time: string): BlackoutRule => ({
  frequency: 'weekly', start_date, end_date: targetDate && targetDate >= start_date ? targetDate : null,
- interval: 1, weekdays: [0], ...defaultHours,
+ interval: 1, weekdays: [day], ...blockedFrom(start_time),
 });
 export const dailyBlackout = (start_date: string, end_date: string): BlackoutRule => ({ frequency: 'daily', start_date, end_date, interval: 1, weekdays: [], start_time: null, end_time: null });
 
@@ -40,7 +42,7 @@ export function BlockedTimeEditor({ rule, number, change, remove, close }: { rul
  const name = `Blackout ${number}`;
  const repeatGroup = useId();
  const hoursGroup = useId();
- const previousHours = useRef(defaultHours);
+ const previousHours = useRef(rule.start_time && rule.end_time ? { start_time: rule.start_time, end_time: rule.end_time } : blockedFrom('09:00'));
  const once = rule.frequency === 'once';
  const allDay = rule.start_time === null && rule.end_time === null;
  const selectAllDay = () => {
