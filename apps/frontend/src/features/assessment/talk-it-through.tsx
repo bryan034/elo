@@ -45,14 +45,23 @@ export function ratingReason(skill: Pick<TalkSkill, 'name' | 'level' | 'sources'
 }
 const taskTitle = (value: string) => value.trim().split(/\s+/).slice(0, 19).join(' ').slice(0, 160);
 const levelName = (level: number | null) => level == null ? 'Not rated' : formatLevel(level);
-const levelChange = (name: string, before: number | null, after: number | null) =>
- before === after ? `${name}: stays at ${levelName(after)}` : `${name}: ${levelName(before)} → ${levelName(after)}`;
-function savedMessages(name: string, turns: SkillChatEntry[]): Message[] {
+export const levelChange = (name: string, before: number | null, after: number | null) =>
+ before === after ? null : `${name}: ${levelName(before)} → ${levelName(after)}`;
+export const GOAL_REACHED = 'Good job! Goal has been reached. Keep practicing to close the gap even further.';
+export function understanding(explanation: string, level: number | null, target: number | null | undefined, step?: NextStep | null) {
+ const text = ratingExplanation(explanation);
+ if (level != null && target != null && level >= target) return `${text} ${GOAL_REACHED}`;
+ return step ? `${text} To reach ${formatLevel(step.level)}: ${step.message}` : text;
+}
+function savedMessages(name: string, target: number | null, turns: SkillChatEntry[]): Message[] {
  return turns.flatMap((turn, index): Message[] => {
   const id = -(turns.length - index) * 3;
   if (turn.role === 'person') return [{ id, kind: 'me', body: turn.text }];
-  if (turn.level) return [{ id, kind: 'result', body: levelChange(name, turn.level.before, turn.level.after) }, { id: id + 1, kind: 'elo', body: ratingExplanation(turn.text) }];
-  return [{ id, kind: 'elo', body: turn.text }, ...(turn.evidence ? [{ id: id + 1, kind: 'result' as const, body: `You shared: “${turn.evidence}”` }] : [])];
+  if (turn.level) {
+   const change = levelChange(name, turn.level.before, turn.level.after);
+   return [...(change ? [{ id, kind: 'result' as const, body: change }] : []), { id: id + 1, kind: 'elo', body: understanding(turn.text, turn.level.after, target) }];
+  }
+  return turn.evidence ? [] : [{ id, kind: 'elo', body: turn.text }];
  });
 }
 
@@ -91,7 +100,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   if (!token) return;
   const signal = lifetime.current.signal;
   skillChatHistory(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null }, signal)
-   .then(saved => { if (!signal.aborted) setPast(savedMessages(skill.name, saved.turns)); })
+   .then(saved => { if (!signal.aborted) setPast(savedMessages(skill.name, skill.target, saved.turns)); })
    .catch(() => { if (!signal.aborted) setPast([{ id: -1, kind: 'alert', body: 'Your earlier messages couldn’t be loaded. You can keep talking.' }]); });
  }, []);
  const push = (kind: Message['kind'], body: ReactNode) => setMessages(all => [...all.filter(item => item.kind !== 'wait'), { id: next.current++, kind, body }]);
@@ -116,16 +125,15 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
    }
    return;
   }
-  push('elo', answer.reply);
   if (answer.evidence) await saveEvidence(answer.evidence);
-  else setBusy(false);
+  else { push('elo', answer.reply); setBusy(false); }
  }
 
  async function saveEvidence(evidence: string) {
   if (!token) return;
   const signal = lifetime.current.signal, before = skill.level;
   setReplies(all => all.filter(reply => !reply.retry)); setBusy(true);
-  push('result', `Saving to your Skills Profile: “${evidence}”`); push('wait', 'Saving your answer…');
+  push('wait', THINKING);
   try {
    const current = await cvApi.declarations(token, signal);
    const match = current.declarations.find(item => item.name.trim().toLowerCase() === skill.name.trim().toLowerCase());
@@ -138,11 +146,12 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
    }
    return;
   }
-  push('wait', `Checking ${skill.name} again…`);
   try {
    const result = await reevaluateSkill(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null }, signal);
    if (signal.aborted) return;
-   push('result', levelChange(skill.name, before, result.skill.competence_score)); push('elo', ratingExplanation(result.skill.explanation));
+   const after = result.skill.competence_score, change = levelChange(skill.name, before, after);
+   if (change) push('result', change);
+   push('elo', understanding(result.skill.explanation, after, result.skill.required_score ?? skill.target, result.skill.next_step));
   } catch (cause) {
    if (!signal.aborted) push('alert', cause && typeof cause === 'object' && 'status' in cause && cause.status === 409
     ? 'Your answer is saved. Your level updates the next time your skills are evaluated.'

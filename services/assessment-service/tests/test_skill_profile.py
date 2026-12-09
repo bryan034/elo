@@ -324,6 +324,7 @@ def test_chat_answers_from_the_saved_judgement_without_refs_and_changes_nothing(
     assert response.json() == {'reply': 'Synthetic reply.', 'evidence': 'I built a scraper on my own at a hackathon.'}
     [sent] = model.chats
     assert sent['role'] == 'Developer'
+    assert sent['skill'] == 'Python'
     assert sent['judgement'] == {k: saved[k] for k in ('name', 'competence_score', 'required_score', 'relevance', 'explanation', 'practice_points', 'next_step')}
     assert [(source['used_in'], source['cited']) for source in sent['sources']] == [('Synthetic project', True)]
     assert 'cv:item1:claim:0' not in str(sent['sources']) and all('ref' not in source for source in sent['sources'])

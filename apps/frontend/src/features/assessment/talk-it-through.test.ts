@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ratingReason } from './talk-it-through';
+import { GOAL_REACHED, levelChange, ratingReason, understanding } from './talk-it-through';
 import { formatLevel, levelText, skillLevelOf } from './levels';
 
 const count = (value: string) => value.trim().split(/\s+/).length;
@@ -35,4 +35,21 @@ it('finds a live level by identity before name', () => {
  expect(skillLevelOf(levels, { name: ' python ' })?.level).toBe(2);
  expect(skillLevelOf(levels, { name: 'SQL' })).toBeUndefined();
  expect(skillLevelOf(null, { name: 'Python' })).toBeUndefined();
+});
+
+describe('rating change message', () => {
+ it('shows a change only when the level moved', () => {
+  expect(levelChange('Agents', null, 5)).toBe('Agents: Not rated → 5');
+  expect(levelChange('Agents', 4, 5.5)).toBe('Agents: 4 → 5.5');
+  expect(levelChange('Agents', 5, 5)).toBeNull();
+ });
+ it('names what the next level needs while below the target', () => {
+  expect(understanding('You explain tools and memory.', 5, 8, { level: 6, message: 'Explain how guardrails are tested.' }))
+   .toBe('You explain tools and memory. To reach 6: Explain how guardrails are tested.');
+  expect(understanding('You explain tools and memory.', null, 8)).toBe('You explain tools and memory.');
+ });
+ it('congratulates once the target is reached', () => {
+  expect(understanding('You explain tools and memory.', 8, 8, { level: 9, message: 'More.' })).toBe(`You explain tools and memory. ${GOAL_REACHED}`);
+  expect(GOAL_REACHED).toBe('Good job! Goal has been reached. Keep practicing to close the gap even further.');
+ });
 });
