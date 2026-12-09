@@ -113,7 +113,8 @@ def flow(request):
     mongo=MongoClient(uri,serverSelectionTimeoutMS=3000);db=mongo['elo_discovery_test_'+uuid4().hex]
     ai=AI();sources=Sources()
     plan=getattr(request,'param','premium')
-    def profile(request):return httpx.Response(200,json={'id':'22222222-2222-4222-8222-222222222222' if request.headers.get('authorization')=='Bearer other' else OWNER,'email_verified':True,'account_type':plan} if request.url.path.endswith('/session') else {'onboarding_complete':True})
+    marker=request.node.get_closest_marker('occupation');occupation=marker.args[0] if marker else 'national_service'
+    def profile(request):return httpx.Response(200,json={'id':'22222222-2222-4222-8222-222222222222' if request.headers.get('authorization')=='Bearer other' else OWNER,'email_verified':True,'account_type':plan} if request.url.path.endswith('/session') else {'onboarding_complete':True,'occupational_status':occupation})
     upstream=httpx.AsyncClient(base_url='http://profile.test',transport=httpx.MockTransport(profile))
     try:
         with TestClient(create_app(database=db,ai=ai,context_ai=ai,research_client=sources,profile_client=upstream)) as client:yield client,db,ai,sources
@@ -201,6 +202,7 @@ def test_hi_and_usage_help_work_even_when_model_would_fail(flow):
     assert flow[2].calls==[] and flow[3].calls==[]
 
 
+@pytest.mark.occupation(None)
 def test_unknown_stage_and_location_do_not_block_research(flow):
     row=start(flow,'Broad direction',profile=UNSURE_PROFILE)
     assert row['status']=='researching' and row['scope']['location'] is None and row['scope']['locations']==[]
@@ -924,6 +926,7 @@ def test_every_readiness_field_must_be_addressed_before_research(flow,missing):
     assert flow[2].calls==['discovery_turn'] and flow[3].calls==[]
 
 
+@pytest.mark.occupation(None)
 def test_blanket_unsure_fills_remaining_answers_then_starts_automatically(flow):
     def override(request,result):
         if request.stage!='discovery_turn':return result
