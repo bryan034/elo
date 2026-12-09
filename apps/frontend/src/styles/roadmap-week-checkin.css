@@ -4,7 +4,7 @@
 .checkin-track{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .checkin-track i{height:6px;border-radius:99px;background:linear-gradient(var(--mint),var(--mint)) left/0 100% no-repeat var(--cloud)}
 .checkin-track i.on{background-size:100% 100%}
-.checkin-link{min-height:36px;padding:0 4px;border:0;background:none;font:inherit;font-size:14px;color:var(--slate);text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.checkin-link{min-height:36px;padding:0 4px;border:0;background:none;font:inherit;font-size:14px;color:var(--slate);cursor:pointer}
 .checkin-link:hover{color:var(--ink)}
 .checkin-slide{display:grid;align-content:start;gap:20px;min-width:0;min-height:216px}
 .plan-next .checkin-title{margin:0;display:block;font-size:clamp(24px,3vw,30px);line-height:1.15;outline:0}

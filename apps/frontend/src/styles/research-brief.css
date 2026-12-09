@@ -32,7 +32,6 @@
 .brief-cite.is-badge::after{content:none}
 
 .brief .brief-toggle{align-self:flex-start;min-height:44px;padding:10px 0;border:0;background:none;color:var(--forest);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-.brief .brief-toggle:hover{text-decoration:underline}
 .brief .brief-evidence{display:flex;flex-direction:column;gap:12px;margin:4px 0 0;padding:4px 0 4px 18px;list-style:none;border-left:2px solid var(--mint-line)}
 .brief .brief-evidence li{font-size:14px;line-height:1.55}
 
