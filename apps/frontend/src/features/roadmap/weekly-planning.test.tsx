@@ -99,8 +99,11 @@ it('requires saving outline edits before accepting and strips read-only checkpoi
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/outlines/outline')?.[4]).toEqual({method:'PATCH'}));
  const body=api.mock.calls.find(c=>c[0]==='/planner/outlines/outline')![2];expect(body.outline.milestones[0].title).toBe('Build a reviewed API');expect(body.outline.milestones[0].checkpoints[0]).not.toHaveProperty('reached_at');expect(body.outline.weeks).toHaveLength(2);
 });
-it('blocks acceptance when the source evidence changes',async()=>{
- const state=workspace({planner:planner({outline_candidate:{...outline(),assessment_hash:'old'},week_candidate:week()})});state.context.input_hash='new';serve(state);render(<RoadmapPlanner/>);expect(await screen.findByRole('button',{name:'Accept roadmap and first week'})).toBeDisabled();expect(screen.getByText(/generate a fresh preview before accepting/)).toBeVisible();
+it('blocks acceptance when the skill evaluation is out of date',async()=>{
+ const state=workspace({planner:planner({outline_candidate:outline(),week_candidate:week()})});state.context.evaluation={freshness:'outdated',processing:'idle',completeness:'complete',evaluated_at:null,reasons:['cv_changed']};serve(state);render(<RoadmapPlanner/>);expect(await screen.findByRole('button',{name:'Accept roadmap and first week'})).toBeDisabled();expect(screen.getByText(/generate a fresh preview before accepting/)).toBeVisible();
+});
+it('blocks acceptance when the roadmap is out of date',async()=>{
+ serve(workspace({planner:planner({outdated:'goal',outline_candidate:outline(),week_candidate:week()})}));render(<RoadmapPlanner/>);expect(await screen.findByRole('button',{name:'Accept roadmap and first week'})).toBeDisabled();
 });
 it('retries a failed weekly generation using the exact saved mutation',async()=>{
  const retry={expected_version:0,mutation_id:'saved-week-request',week_start:'2030-01-14',feedback:{workload:'too_much',note:'More time'}};
@@ -165,7 +168,7 @@ it('keeps the Roadmap title above any notice on the roadmap page',async()=>{
  const p=roadmap();
  serve(workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),goal_alignment:{status:'misaligned',changes:[]}})}));render(<RoadmapPlanner/>);
  const title=await screen.findByRole('heading',{name:'Roadmap',level:1});
- const notice=screen.getByRole('region',{name:'Roadmap goal alignment'});
+ const notice=screen.getByRole('region',{name:'Roadmap out of date'});
  expect(title.compareDocumentPosition(notice)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 it('lets premium accounts plan any later week',async()=>{

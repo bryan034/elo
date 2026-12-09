@@ -77,7 +77,13 @@ it('retries only the first-week task after the outline is saved', async () => {
  ] } satisfies Workspace;
  api.mockResolvedValue(failed);
  render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Retry 1 failed task' }));
+ const step = (await screen.findByText('Build your first week’s tasks', { selector: '.task-text', exact: false })).closest('li')!;
+ expect(within(step).getByRole('button', { name: 'Retry 1 failed task: Build your first week’s tasks' })).toBeVisible();
+ expect(screen.getAllByRole('button', { name: /^Retry 1 failed task/ })).toHaveLength(1);
+ expect(screen.getByText('Your roadmap could not be created. Your saved work is unchanged.').closest('.processing-footer')).not.toBeNull();
+ expect(screen.queryByRole('navigation', { name: 'Roadmap views' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Weekly planning' })).toBeNull();
+ fireEvent.click(within(step).getByRole('button', { name: /^Retry 1 failed task/ }));
  await waitFor(() => expect(api.mock.calls.find(call => call[0] === '/planner/weeks/generate')?.[2]).toMatchObject({
   week_start: '2030-01-07', retry_first_week: true,
  }));
