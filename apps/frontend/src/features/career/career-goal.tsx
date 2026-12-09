@@ -133,7 +133,7 @@ export function CareerGoal({replacing=false}:{replacing?:boolean}={}) {
    await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':extractKey.current.key},body},job=>setTasks(job.tasks||[]));
    if(abort.signal.aborted)return;
    forgetExtraction();chooseJD(null);router.push('/career-goal/chat?source=jd');
-  }catch(cause){if(!abort.signal.aborted){forgetExtraction();setTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);setExtractError(errorText(cause,'Could not extract a career goal from this description.'));}}
+  }catch(cause){if(!abort.signal.aborted){forgetExtraction();setTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);setExtractError(errorText(cause,'We couldn’t read a career goal from this description. Try again.'));}}
   finally{if(!abort.signal.aborted)setExtracting(false);}
  }
  async function clear(){

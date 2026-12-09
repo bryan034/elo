@@ -32,8 +32,8 @@ test('saved CV upload, explicit selection and reload',async({page},testInfo)=>{
  await expect(page.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();await page.getByRole('button',{name:'Save and review later'}).click();
  await chooseCv(page,'cv-two');await page.locator('.cv-pick').getByRole('button',{name:'View details',exact:true}).click();await expect(page.getByRole('heading',{name:'Extracted results',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Skills Profile',exact:true}).click();await expect(page.locator('.cv-pick')).toHaveAttribute('data-shown-cv','cv-two');await expectActiveCv(page,'cv-one');
- page.once('dialog',async dialog=>{expect(dialog.message()).toContain('If any roles or responsibilities are not clearly stated in your CV details');await dialog.dismiss();});await page.locator('.cv-pick-links').getByRole('button',{name:'Make active',exact:true}).click();await expectActiveCv(page,'cv-one');
- page.once('dialog',dialog=>dialog.accept());await page.locator('.cv-pick-links').getByRole('button',{name:'Make active',exact:true}).click();await expectActiveCv(page,'cv-two');
+ await page.locator('.cv-pick-links').getByRole('button',{name:'Make active',exact:true}).click();await expect(page.getByRole('alertdialog')).toContainText('Pip may infer skills or experience levels you don’t have');await page.getByRole('alertdialog').getByRole('button',{name:'Review first',exact:true}).click();await expectActiveCv(page,'cv-one');
+ await page.locator('.cv-pick-links').getByRole('button',{name:'Make active',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Make active anyway',exact:true}).click();await expectActiveCv(page,'cv-two');
  await page.reload();await openCvUploadPanel(page);await expectActiveCv(page,'cv-two');
  await page.setViewportSize({width:1440,height:1000});
  await page.screenshot({path:testInfo.outputPath('cv-desktop.png'),fullPage:true});

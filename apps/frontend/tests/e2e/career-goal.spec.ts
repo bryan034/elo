@@ -40,8 +40,8 @@ test('Career Goal supports three temporary inputs, recovery and responsive navig
  await expect(page.getByText('Imported page',{exact:true})).toHaveCount(0);
  await page.getByRole('textbox',{name:'Review and edit the preview'}).fill('Edited preview');
  await page.getByLabel('Job description URL',{exact:true}).fill('https://example.test/blocked');
- page.once('dialog',dialog=>dialog.accept());
  await page.getByRole('button',{name:'Import job page'}).click();
+ await page.getByRole('alertdialog').getByRole('button',{name:'Replace',exact:true}).click();
  await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('The information could not be extracted from this website.');
  await expect(page.getByRole('textbox',{name:'Review and edit the preview'})).toHaveValue('Edited preview');
  await page.getByRole('tab',{name:'Upload document'}).click();
@@ -52,7 +52,7 @@ test('Career Goal supports three temporary inputs, recovery and responsive navig
  await expect(page.getByRole('textbox',{name:'Job description',exact:true})).toHaveValue(pasted);
  const stored=await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));
  expect(stored).not.toContain('Research');expect(stored).not.toContain('Edited preview');
- page.once('dialog',dialog=>dialog.dismiss());await page.getByRole('navigation').getByRole('link',{name:'Home',exact:true}).click();
+ await page.getByRole('navigation').getByRole('link',{name:'Home',exact:true}).click();await page.getByRole('alertdialog').getByRole('button',{name:'Stay',exact:true}).click();
  await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await page.setViewportSize({width:390,height:844});
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -71,7 +71,7 @@ test('late Career imports cannot restore content after the page is left',async({
  await page.goto('/career-goal/job-description');
  await page.getByRole('tab',{name:'Job URL'}).click();await page.getByLabel('Job description URL',{exact:true}).fill('https://example.test/job');
  await page.getByRole('button',{name:'Import job page'}).click();
- await expect(page.getByText('Preparing a temporary preview. You can switch methods to cancel.')).toBeVisible();
+ await expect(page.getByText('Importing the job page…')).toBeVisible();
  await page.getByRole('tab',{name:'Paste description'}).click();release(null);
  await expect(page.getByRole('textbox',{name:'Job description',exact:true})).toHaveValue('');
  await page.getByRole('tab',{name:'Job URL'}).click();await expect(page.getByText('Old private source')).toHaveCount(0);
@@ -242,7 +242,7 @@ test('malformed extraction JSON keeps the draft and retries without crashing or 
  const input=page.getByRole('textbox',{name:'Job description',exact:true});
  await input.fill('Synthetic analyst position. SQL is required.');
  await page.getByRole('button',{name:'Extract career goal'}).click();
- await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('Career returned an invalid response');
+ await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('We couldn’t read a career goal from this description');
  await expect(page.locator('main')).not.toContainText('PRIVATE');
  await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await expect(input).toHaveValue('Synthetic analyst position. SQL is required.');

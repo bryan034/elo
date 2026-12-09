@@ -40,9 +40,9 @@ test('logout failure stays locked across reload and rejects an old retry without
  await page.route('**/api/v1/profile/auth/logout', route => fail ? route.fulfill({status:503,json:{detail:'Synthetic termination outage'}}) : route.continue());
  await page.getByRole('button',{name:/^(Sign out|Exit setup and sign out)$/}).first().click();
  await expect(page).toHaveURL(/\/$/);
- await expect(page.getByRole('main').getByRole('alert')).toContainText('Server sign-out could not be confirmed');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('We couldn’t finish signing you out');
  await page.reload();
- await expect(page.getByRole('main').getByRole('alert')).toContainText('Sign-out is pending');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('Still signing you out');
  await expect(page.getByRole('button',{name:'Save background'})).toHaveCount(0);
  const b = await createLocalAccount(page,'Synthetic logout B');
  fail=false;
