@@ -7,7 +7,9 @@ from app.ai.adapter import AIAdapter, Operation
 from app.ai.errors import AIError
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput
+from app.ai.recovery import recover_responses
 from app.domain.extraction import validate_extraction
+from app.workflows.structured import structured_node
 
 SOURCE='ExampleCo is hiring a Software Engineer Intern. Python is required. Git is preferred.'
 
@@ -48,7 +50,7 @@ def test_json_object_extraction_retains_its_configured_mode():
     assert 'contains text verbatim' in job_date['properties']['evidence']['description']
 
 
-@pytest.mark.parametrize('defect',[None,'flat_shape','bad_priority','wrong_origin'])
+@pytest.mark.parametrize('defect',[None,'flat_shape','bad_priority','all_wrong_origin'])
 def test_extraction_still_rejects_bad_provider_output(defect):
     async def run():
         output={'role':'Software Engineer Intern','field':'Software','company':'ExampleCo',
@@ -57,7 +59,9 @@ def test_extraction_still_rejects_bad_provider_output(defect):
                 {'name':'Git','category':'Technical','priority':'preferred','origin':'employer','evidence':'Git is preferred.'}]}
         if defect=='flat_shape':output={'text':'PRIVATE output','category':'Technical','priority':'required','origin':'employer','field':'Software'}
         if defect=='bad_priority':output['skills'][0]['priority']='PRIVATE invalid enum'
-        if defect=='wrong_origin':output['skills'][0]['origin']='generated_guidance'
+        if defect=='all_wrong_origin':
+            for skill in output['skills']:
+                skill['origin']='generated_guidance'
         calls=[]
         def handler(request):
             calls.append(json.loads(request.content))
@@ -69,7 +73,7 @@ def test_extraction_still_rejects_bad_provider_output(defect):
                 validate_output=lambda value:validate_extraction(value,None))
             if defect:
                 with pytest.raises(AIError) as caught:await invoke()
-                expected_reason='unexpected_origin' if defect=='wrong_origin' else 'schema_validation'
+                expected_reason='unexpected_origin' if defect=='all_wrong_origin' else 'schema_validation'
                 assert caught.value.reason==expected_reason
                 assert 'PRIVATE' not in str(caught.value.violations)
             else:
@@ -79,6 +83,49 @@ def test_extraction_still_rejects_bad_provider_output(defect):
         assert all(call['response_format']['type']=='json_schema' for call in calls)
         assert 'PRIVATE' not in json.dumps(calls)
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('repair_in_workflow', [False, True])
+def test_extraction_keeps_valid_skills_when_the_repaired_output_still_has_invalid_entries(repair_in_workflow):
+    python = {'name': 'Python', 'category': 'Technical', 'priority': 'required',
+              'origin': 'employer', 'evidence': 'Python is required.'}
+    git = {**python, 'name': 'Git', 'priority': 'preferred', 'evidence': 'Git is preferred.',
+           'sub_skills': [{'name': 'Branching', 'importance': 'essential'}]}
+    output = {'role': 'Software Engineer Intern', 'field': 'Software', 'company': 'ExampleCo', 'skills': [
+        python,
+        {**python, 'name': 'python', 'priority': 'preferred'},
+        {**python, 'name': 'Java', 'priority': 'suggested'},
+        {**python, 'name': 'SQL', 'origin': 'user_declaration'},
+        {**python, 'name': 'Branching', 'origin': 'generated_guidance'},
+        {**git, 'origin': 'generated_guidance', 'evidence': None},
+        git,
+    ]}
+    calls = []
+
+    def provider(request):
+        calls.append(json.loads(request.content))
+        return httpx.Response(200, json={'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps(output)}}]})
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(provider)) as client:
+            adapter = AIAdapter(settings(), client)
+
+            async def extract(_):
+                return await adapter.generate(AIInput(stage='jd_extraction', source_text=SOURCE),
+                    Operation('synthetic-owner', 'transient', 'jd_extraction'), current_revision=lambda: 'transient',
+                    validate_output=lambda value: validate_extraction(value, None))
+
+            token = recover_responses.set(repair_in_workflow)
+            try:
+                return await structured_node(extract)({})
+            finally:
+                recover_responses.reset(token)
+
+    result = asyncio.run(run())
+    assert len(calls) == 2
+    assert 'duplicate_skill' in json.dumps(calls[1])
+    assert [(skill.name, skill.priority) for skill in result.data.skills] == [('Python', 'required'), ('Git', 'preferred')]
+    assert [sub.name for sub in result.data.skills[1].sub_skills] == ['Branching']
 
 
 def test_extraction_repairs_job_date_evidence_and_derives_normalized_date():

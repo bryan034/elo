@@ -201,9 +201,24 @@ def test_the_request_holds_only_public_details_and_skill_names(opportunity_flow)
     for private in ('PRIVATE','SQL is required',OWNER,'job_url'):assert private not in sent
 
 
+@pytest.mark.parametrize('reply',[
+    lambda body:['Here is what I found about the role.','{"findings":[]}'],
+    lambda body:completion(every_field(body),urls=['https://example.test/another-page']),
+])
+def test_answers_that_fail_validation_finish_the_run_and_list_the_missing_information(opportunity_flow,reply):
+    flow=opportunity_flow;flow[3].reply=reply;ingest(flow)
+    workspace,result,_=research(flow)
+    assert len(flow[3].requests)==5 and result['finished'] and result['status']=='completed'
+    assert all((v['status'],v['error_code'],v['outcome'],v['findings'])==('completed',None,'validation_failed',[]) for v in result['categories'].values())
+    assert workspace['phase']=='ready' and workspace['current']['goal']
+    sections={s['title']:s['items'] for s in workspace['unretrieved']}
+    assert sections['Conversion rates']==['Return offer rate','Past intern cohorts','Offer acceptance']
+    assert set(sections)=={'Interview expectations','Internship insights','Career progression','Conversion rates','Company culture'}
+    research_task=next(t for t in workspace['tasks'] if t['id']=='research')
+    assert research_task['status']=='done' and {t['detail'] for t in research_task['subtasks']}=={'Not found'}
+
+
 @pytest.mark.parametrize('reply,code,outcome',[
-    (lambda body:['Here is what I found about the role.','{"findings":[]}'],'invalid_output','validation_failed'),
-    (lambda body:completion(every_field(body),urls=['https://example.test/another-page']),'invalid_output','validation_failed'),
     (lambda body:httpx.ReadTimeout('synthetic'),'source_timeout','provider_failed'),
     (lambda body:httpx.ConnectError('synthetic'),'source_unavailable','provider_failed'),
     (lambda body:httpx.Response(503,headers={'retry-after':'1'}),'source_unavailable','provider_failed'),
@@ -403,17 +418,17 @@ def test_a_refresh_adds_to_the_findings_already_saved(opportunity_flow):
     assert 'https://third.example/managers' in {s['url'] for s in second['sources']}
 
 
-@pytest.mark.parametrize('reply',[lambda body:httpx.Response(503),lambda body:['Nothing usable | here']])
-def test_a_failed_refresh_keeps_previously_validated_findings(opportunity_flow,reply):
+@pytest.mark.parametrize('reply,status,outcome',[(lambda body:httpx.Response(503),'partial','provider_failed'),(lambda body:['Nothing usable | here'],'completed','findings_found')])
+def test_a_failed_refresh_keeps_previously_validated_findings(opportunity_flow,reply,status,outcome):
     flow=opportunity_flow;ingest(flow);_,first,_=research(flow);levels=saved_levels(flow)
     flow[3].reply=reply
     assert refresh(flow,'company_intelligence').status_code==202
     _,second,_=research(flow)
     value=second['categories']['company_intelligence']
-    assert value['status']=='partial' and value['outcome'] in ('provider_failed','validation_failed')
+    assert (value['status'],value['outcome'])==(status,outcome)
     assert value['findings']==first['categories']['company_intelligence']['findings']
     assert set(value['source_ids'])<={s['source_id'] for s in second['sources']}
-    assert second['status']=='partial' and len(flow[3].requests)==6 and saved_levels(flow)==levels
+    assert second['status']==status and len(flow[3].requests)==6 and saved_levels(flow)==levels
 
 
 def test_an_expired_category_is_researched_again_without_the_fresh_ones(opportunity_flow):

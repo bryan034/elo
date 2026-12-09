@@ -148,11 +148,11 @@ class OpportunityEngine:
         if job.get('answer'):
             requested=[key for key,value in job['categories'].items() if value['status'] in ('pending','running')]
         findings,sources,kept=answer_findings(answer,requested,job['public'])
-        if answer.lines and not kept and not error_code:error_code='invalid_output'
+        unvalidated=bool(answer.lines and not kept and not error_code)
         updates={};results={}
         for key in requested:
             results[key],retained=self.category_result(job,key,findings[key],sources[key],
-                error_code=error_code,attempted=attempted,answered=bool(answer.lines),rejected=answer.rejected+len(answer.facts)-kept,
+                error_code=error_code,attempted=attempted,answered=bool(answer.lines),unvalidated=unvalidated,rejected=answer.rejected+len(answer.facts)-kept,
                 latency=int((time.monotonic()-started)*1000))
             updates[f'categories.{key}']=results[key].model_dump(mode='json')
             updates[f'retained_sources.{key}']=[source.model_dump(mode='json') for source in retained]
@@ -162,12 +162,15 @@ class OpportunityEngine:
         job['categories'].update({key:updates[f'categories.{key}'] for key in requested})
         return False
 
-    def category_result(self,job,category,found,sources,*,error_code,attempted,answered,rejected,latency):
-        """Merge new findings into the category's saved ones and explain its outcome."""
+    def category_result(self,job,category,found,sources,*,error_code,attempted,answered,rejected,latency,unvalidated=False):
+        """Merge new findings into the category's saved ones and explain its outcome.
+
+        An answer whose claims all fail validation completes the category without findings, so the run continues and lists the fields as missing.
+        """
         stamp=now();old=CategoryResult.model_validate(job['categories'][category])
         pages=pool([*job.get('retained_sources',{}).get(category,[]),*[s.model_dump(mode='json') for s in sources]])
         findings,retained=retain_useful(category,one_name_per_round(dedupe_findings(category,[*old.findings,*found])),pages)
-        outcome='validation_failed' if error_code=='invalid_output' else 'provider_failed' if error_code else 'findings_found' if findings else 'information_not_found' if answered else 'no_relevant_sources'
+        outcome='validation_failed' if error_code=='invalid_output' else 'provider_failed' if error_code else 'findings_found' if findings else 'validation_failed' if unvalidated else 'information_not_found' if answered else 'no_relevant_sources'
         status='partial' if error_code and findings else 'failed' if error_code else 'completed'
         missing=[field for field in FIELDS[category] if field not in {f.field for f in findings}]
         warnings=[]

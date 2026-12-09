@@ -3,18 +3,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { formatLevel, namesSkill, rolledLevel, skillLevelOf } from '@/features/assessment/levels';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
 import type { Comparison } from '@/features/assessment/comparison';
-import { goalSubSkills, linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
+import { goalRatingKey, goalSubSkills, linkedProfileSkills, skillParts, subSkillRatingKey, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { skillOutcomes, skillRatings, ratingKey, type Evaluation, type Requirement, type NextStep, type SkillLevel, type SkillRatings } from '@/lib/api/assessment';
 import type { CurrentGoal, ReviewSkill, SubSkillImportance } from '@/lib/api/career';
-import type { Section } from '@/lib/api/workspace-summary';
 import { groupSkills } from '@/lib/skill-groups';
 import { compareStrength, evaluatedSkill, skillStatus, type Relevance, type Skill, type Status } from './skill-cards';
 
 type Shown = { level: number | null; nextStep?: NextStep | null; practicePoints?: number; assessedLevel?: number | null; own?: boolean; estimated?: boolean };
 type Entry = Shown & { skill: Skill; status: Status; target: number | null; missing?: boolean; parent?: ReviewSkill; subSkill?: { importance: SubSkillImportance; explanation?: string } };
-type SkillRow = { name: string; key: string; level: number | null; target: number | null; chips: Entry[]; goalSkill: ReviewSkill; subSkills: { name: string; canonicalId: string | null }[] };
+type SkillRow = { name: string; key: string; level: number | null; target: number | null; chips: Entry[]; subSkills: { name: string; canonicalId: string | null }[] };
 export const targetGap = (level: number, target: number | null) => target == null ? null : level >= target ? 'met' : target - level <= 2 ? 'near' : 'far';
 const goalRelevant = (relevance: Relevance | null) => relevance === 'high' || relevance === 'medium';
+const ratingAnchor = (key: string) => `profile-rating-${encodeURIComponent(key)}`;
 export const activeGoalSkills = (goalSkills: ReviewSkill[]) => goalSkills.filter(item => item.priority !== 'conflicting');
 export const missingGoalSkills = (active: ReviewSkill[], outcomeOf: (item: ReviewSkill) => Requirement | undefined, skills: ProfileSkillRef[]) =>
  active.filter(item => !linkedProfileSkills(item, outcomeOf(item), skills).length)
@@ -22,7 +22,7 @@ export const missingGoalSkills = (active: ReviewSkill[], outcomeOf: (item: Revie
 
 export function SkillsOverview({ token, skills, categories, assessment, comparison, skillLevels, goal, goalRole, onChanged }: {
  token?: string; skills: Skill[]; categories: Record<string, string>; assessment?: Evaluation | null; comparison: Comparison; skillLevels?: SkillLevel[] | null;
- goal: Section<CurrentGoal>; goalRole?: string; onChanged?: () => void;
+ goal?: CurrentGoal; goalRole?: string; onChanged?: () => void;
 }) {
  const [ratings, setRatings] = useState<SkillRatings | null>(null), [showAll, setShowAll] = useState(false), [talking, setTalking] = useState<string | null>(null);
  const [ratingVersion, setRatingVersion] = useState(0);
@@ -34,8 +34,8 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
  }, [token, ratingVersion, comparison.current?.version]);
  const own = useMemo(() => new Map((ratings?.ratings ?? []).map(rating => [rating.key, rating.score])), [ratings]);
  const compared = !!assessment;
- const goalSkills = useMemo(() => goal.status === 'ready' ? goal.data.goal?.skills ?? [] : [], [goal]);
- const goalGroups = goal.status === 'ready' ? goal.data.skill_groups ?? {} : {};
+ const goalSkills = useMemo(() => goal?.goal?.skills ?? [], [goal]);
+ const goalGroups = goal?.skill_groups ?? {};
  const outcomes = useMemo(() => assessment ? skillOutcomes(assessment) : {}, [assessment]);
  const outcomeOf = (item: ReviewSkill) => item.item_id ? outcomes[item.item_id] : undefined;
  const parentOf = (skill: Pick<Skill, 'name' | 'canonicalId'>) => goalSkills.find(item => namesSkill([item], skill))
@@ -79,13 +79,13 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
    status: { relevance: null, state: 'not_recorded' }, target: null, missing: true, parent: item }));
  const rows: SkillRow[] = [...layers].map(([item, children]) => {
   const outcome = outcomeOf(item);
-  const key = item.item_id ?? item.canonical_skill_id ?? item.name;
+  const key = goalRatingKey(item);
   return {
-   name: item.name, key, goalSkill: item, subSkills: children.map(child => ({ name: child.name, canonicalId: child.canonicalId })),
+   name: item.name, key, subSkills: children.map(child => ({ name: child.name, canonicalId: child.canonicalId })),
    level: outcome?.demonstrated_score ?? rolledLevel(children), target: outcome?.required_score ?? item.competence_target?.level ?? null,
    chips: children.map(child => ({
     skill: {
-     ...placeholder(`sub:${key}:${child.id}`, child.name, 'Expected by your goal', child.canonicalId),
+     ...placeholder(subSkillRatingKey(item, child.id), child.name, 'Expected by your goal', child.canonicalId),
      sources: skills.filter(skill => namesSkill(child.evidence, skill)).flatMap(skill => skill.sources),
     },
     status: { relevance: null, state: 'not_recorded' },
@@ -125,24 +125,52 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
  const layerChips = rows.flatMap(row => row.chips);
  const picked = [...layerChips, ...all].find(entry => entry.skill.key === talking);
  const pickedIsOther = hasRelevant && picked != null && !importance(picked);
- const pickedRow = rows.find(row => `skill:${row.key}` === talking);
+ const pickedRow = rows.find(row => row.key === talking);
+ const pickedGoal = goalSkills.find(skill => goalRatingKey(skill) === talking);
+ const pickedGoalOutcome = pickedGoal && outcomeOf(pickedGoal);
+ const pickedGoalLevel = pickedGoal && reported({ name: pickedGoal.name, canonicalId: pickedGoal.canonical_skill_id });
+
+ useEffect(() => {
+  if (!goal?.goal) return;
+  const url = new URL(window.location.href);
+  const requested = url.searchParams.get('rate');
+  if (!requested) return;
+  let key = requested;
+  let anchor = requested;
+  if (!rows.some(row => row.key === requested) && !layerChips.some(entry => entry.skill.key === requested)) {
+   const match = goalSkills.find(skill => goalRatingKey(skill) === requested)
+    ?? goalSkills.find(skill => requested.startsWith(subSkillRatingKey(skill, '')));
+   if (!match) return;
+   const entry = listed.find(item => namesSkill([match], item.skill));
+   const related = listed.find(item => item.parent === match);
+   key = entry?.skill.key ?? goalRatingKey(match);
+   anchor = entry?.skill.key ?? related?.skill.key ?? key;
+  }
+  setTalking(key);
+  const row = document.getElementById(ratingAnchor(anchor)) ?? document.getElementById('your-skills');
+  row?.scrollIntoView?.({ block: 'center' });
+  url.searchParams.delete('rate');
+  window.history.replaceState(window.history.state, '', url);
+ }, [goal, goalSkills, rows, layerChips, listed]);
+
  const talkSkill = useMemo((): TalkSkill | null => {
-  if (pickedRow) {
-   const skill = pickedRow.goalSkill;
-   return { key: `skill:${pickedRow.key}`, name: pickedRow.name, canonicalId: skill.canonical_skill_id, level: pickedRow.level, target: pickedRow.target,
-    meaning: skill.competence_target?.explanation, subSkills: pickedRow.subSkills, tasks: (skill.learning_items ?? []).map(item => ({ name: item.name, reason: item.reason })) };
+  if (!picked && pickedGoal) {
+   return { key: goalRatingKey(pickedGoal), name: pickedGoal.name, canonicalId: pickedGoal.canonical_skill_id,
+    level: pickedRow ? pickedRow.level : pickedGoalLevel?.level ?? pickedGoalOutcome?.demonstrated_score ?? null,
+    target: pickedRow ? pickedRow.target : pickedGoalOutcome?.required_score ?? pickedGoal.competence_target?.level ?? null,
+    meaning: pickedGoal.competence_target?.explanation, subSkills: pickedRow?.subSkills, tasks: (pickedGoal.learning_items ?? []).map(item => ({ name: item.name, reason: item.reason })) };
   }
   if (!picked) return null;
   const match = picked.parent && namesSkill([picked.parent], picked.skill) ? picked.parent : goalSkills.find(item => namesSkill([item], { name: picked.skill.name, canonicalId: picked.skill.canonicalId }));
   return { key: picked.skill.key, name: picked.skill.name, canonicalId: picked.skill.canonicalId, level: picked.level, estimated: picked.estimated, assessedLevel: picked.assessedLevel, nextStep: picked.nextStep, practicePoints: picked.practicePoints, target: pickedIsOther ? null : picked.target ?? match?.competence_target?.level ?? null,
    meaning: picked.subSkill?.explanation ?? match?.competence_target?.explanation, sources: picked.skill.sources, note: picked.skill.note ?? (picked.skill.added ? 'Added in review from your answers.' : null), tasks: (match?.learning_items ?? []).map(item => ({ name: item.name, reason: item.reason })) };
- }, [picked, pickedRow, pickedIsOther, goalSkills]);
+ }, [picked, pickedGoal, pickedGoalLevel, pickedGoalOutcome, pickedRow, pickedIsOther, goalSkills]);
 
  const chip = (entry: Entry, minor: boolean) => {
   const target = entry.target != null ? `, target ${formatLevel(entry.target)}` : '';
   const rated = entry.level == null ? `Not rated${target}` : `${entry.estimated ? 'Estimated level' : 'Level'} ${formatLevel(entry.level)} out of 10${target}${entry.own && !target ? ', your rating' : ''}`;
   const label = !entry.missing ? rated : `${entry.skill.label}, ${entry.level == null ? `not in your skills yet${target}` : rated}`;
-  return <li key={entry.skill.key}><button type="button" className={`pip-launcher ws-sc${entry.missing ? ' missing' : ''}${minor ? ' minor' : ''}${importance(entry) ? ` ${importance(entry)}` : ''}`} aria-label={`${entry.skill.name}, ${label}. Chat with Pip`} aria-haspopup="dialog" onClick={() => setTalking(entry.skill.key)}>
+  return <li key={entry.skill.key} id={ratingAnchor(entry.skill.key)}><button type="button" className={`pip-launcher ws-sc${entry.missing ? ' missing' : ''}${minor ? ' minor' : ''}${importance(entry) ? ` ${importance(entry)}` : ''}`} aria-label={`${entry.skill.name}, ${label}. Chat with Pip`} aria-haspopup="dialog" onClick={() => setTalking(entry.skill.key)}>
    {entry.skill.name}
    <span className={`lv ${entry.level == null ? 'unrated' : targetGap(entry.level, entry.target) ?? ''}`.trimEnd()}>{entry.level != null ? formatLevel(entry.level) : entry.missing ? '–' : '?'}{entry.target != null && <small>/{formatLevel(entry.target)}</small>}</span>
   </button></li>;
@@ -168,12 +196,12 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
    const other = hasRelevant && showAll ? groupChips.filter(entry => !importance(entry)) : [];
    return <section key={group.name} aria-label={group.name}>
     <h3 className="ws-group-t">{group.name}</h3>
-    {groupRows.map(row => <div key={row.key} className="ws-profile-skill-row">
+    {groupRows.map(row => <div key={row.key} id={ratingAnchor(row.key)} className="ws-profile-skill-row">
      <div>
       <h4>{row.name}</h4>
       <div className="ws-rate-line">
        <small>{row.level == null ? 'Not rated' : `${formatLevel(row.level)} / ${row.target == null ? '–' : formatLevel(row.target)}`}</small>
-       <button type="button" className="ws-mini ws-rate-skill" aria-haspopup="dialog" aria-label={`Rate ${row.name}`} onClick={() => setTalking(`skill:${row.key}`)}>Rate skill</button>
+       <button type="button" className="ws-mini ws-rate-skill" aria-haspopup="dialog" aria-label={`Rate ${row.name}`} onClick={() => setTalking(row.key)}>Rate skill</button>
       </div>
      </div>
      <ul className="ws-sc-list" aria-label={`${row.name} sub-skills`}>{row.chips.map(entry => chip(entry, false))}</ul>

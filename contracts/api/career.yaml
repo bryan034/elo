@@ -8760,6 +8760,30 @@
         ],
         "title": "TargetSkill"
       },
+      "UnretrievedSection": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "items"
+        ],
+        "title": "UnretrievedSection"
+      },
       "UrlInput": {
         "properties": {
           "url": {
@@ -8912,6 +8936,14 @@
             },
             "type": "array",
             "title": "Tasks"
+          },
+          "unretrieved": {
+            "items": {
+              "$ref": "#/components/schemas/UnretrievedSection"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Unretrieved"
           },
           "session_id": {
             "anyOf": [
@@ -9090,6 +9122,14 @@
             },
             "type": "array",
             "title": "Tasks"
+          },
+          "unretrieved": {
+            "items": {
+              "$ref": "#/components/schemas/UnretrievedSection"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Unretrieved"
           },
           "session_id": {
             "anyOf": [

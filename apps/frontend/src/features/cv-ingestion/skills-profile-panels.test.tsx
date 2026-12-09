@@ -68,7 +68,7 @@ it('summarises what Pip read: counts, goal coverage, categories, strongest evide
  vi.mocked(cvApi.skills).mockImplementation(async (_token,_signal,id)=>({...emptySkillList,cv_id:id??null,cv_version:1,skills:[{key:'sql',name:'SQL',basis:'level',sources:[]}]}));
  const sql=careerWorkspace.current.goal.skills[0];
  const goal={...careerWorkspace.current,goal:{...careerWorkspace.current.goal,skills:[sql,{...sql,canonical_skill_id:null,skill_id:'ab',name:'A/B testing'},{...sql,canonical_skill_id:null,skill_id:'politics',name:'Politics',priority:'conflicting'}]}};
- const fetchGoal=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>Response.json(goal));
+ const fetchGoal=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>Response.json({...careerWorkspace,phase:'ready',current:goal}));
  try{
   render(<ResumePreview/>);
   const panel=await screen.findByRole('region',{name:'Your CV'});

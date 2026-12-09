@@ -9,6 +9,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from bson import ObjectId
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pymongo import MongoClient
 from pymongo.errors import PyMongoError
@@ -18,6 +19,8 @@ from app.ai.contracts import AIInput
 from app.ai.errors import AIError
 from app.ai.recovery import validation_feedback
 from app.ai.sub_skill_contracts import SubSkillFill
+from app.api.v1.dependencies import owner
+from app.api.v1.workspace import router as workspace_router
 from app.domain.competence import calibrated_goal
 from app.main import create_app
 from app.domain.goal_changes import confirmable, revise
@@ -331,6 +334,39 @@ def test_retries_stop_after_the_failure_limit_for_that_skill_version():
     assert not eligible(saved.skills[0], attempts, now())
     attempts[attempt_key(saved.skills[0])]['failures'] = MAX_FAILURES - 1
     assert eligible(saved.skills[0], attempts, now())
+
+
+def test_workspace_reports_only_current_skill_breakdowns_with_exhausted_retries():
+    missing = [f'Skill {index}' for index in range(45)]
+    saved = goal(*(skill(name) for name in missing),
+        skill('Still retrying'), skill('Atomic'), skill('Edited'), skill('Pending'),
+        skill('Already filled', sub_skills=[{'item_id': 'sub-1', 'name': 'Functions', 'importance': 'essential'}]))
+    attempts = Attempts()
+    failure = {'state': 'failed', 'failures': MAX_FAILURES, 'retry_at': now() + timedelta(minutes=5)}
+    for listed in saved.skills:
+        if listed.name in missing or listed.name in ('Already filled', 'Edited'):
+            attempts.rows[attempt_key(listed)] = failure
+        elif listed.name == 'Still retrying':
+            attempts.rows[attempt_key(listed)] = {**failure, 'failures': MAX_FAILURES - 1}
+        elif listed.name == 'Atomic':
+            attempts.rows[attempt_key(listed)] = {'state': 'done', 'failures': 0, 'retry_at': None}
+    edited_skills = [listed.model_copy(update={'priority': 'preferred'}) if listed.name == 'Edited' else listed
+                     for listed in saved.skills]
+    saved, _ = revise(saved, saved.model_copy(update={'skills': edited_skills}), 'review', now())
+
+    app = FastAPI()
+    app.include_router(workspace_router)
+    app.dependency_overrides[owner] = lambda: OWNER
+    app.state.workspace_store = NS(row=lambda _: {'workspace': {'phase': 'ready', 'kind': 'jd'}},
+        rows=NS(update_one=lambda *_: None), goals=NS(current=lambda _: {'goal': saved, 'selection_version': 1}))
+    app.state.research_store = None
+    app.state.sub_skills = NS(store=attempts, ensure=lambda *_: None)
+
+    with TestClient(app) as client:
+        for path in ('/api/v1/career/workspace', '/api/v1/career/workspace/progress'):
+            response = client.get(path)
+            assert response.status_code == 200
+            assert response.json()['unretrieved'] == [{'title': 'Skills breakdown', 'items': missing}]
 
 
 def test_a_disabled_provider_is_skipped_without_recording_an_attempt():

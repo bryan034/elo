@@ -4,6 +4,10 @@ import { namesSkill } from './levels';
 
 export type ProfileSkillRef = { name: string; canonicalId?: string | null; level?: number | null };
 
+const goalSkillKey = (skill: ReviewSkill) => skill.item_id ?? skill.canonical_skill_id ?? skill.name;
+export const goalRatingKey = (skill: ReviewSkill) => `skill:${goalSkillKey(skill)}`;
+export const subSkillRatingKey = (skill: ReviewSkill, childId: string) => `sub:${goalSkillKey(skill)}:${childId}`;
+
 export function skillParts(skill: ReviewSkill, goalSkills: ReviewSkill[]): LearningItem[] {
  return (skill.learning_items ?? []).filter((item, index, list) => !namesSkill(goalSkills, { name: item.name })
   && list.findIndex(other => namesSkill([other], { name: item.name })) === index);

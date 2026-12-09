@@ -61,10 +61,11 @@ export function progressTasks(value:unknown):value is ProgressTask[]{
  return array(task=>progressTask(task,0),200)(value);
 }
 const tasks=optional(progressTasks);
-const workspace=shape({tasks,session_id:nullable(text),revision:integer,kind:nullable(oneOf('jd','exploration')),phase,current,
+const unretrieved=optional(array(shape({title:value=>typeof value==='string'&&value.length<=120,items:array(text,200)}),12));
+const workspace=shape({tasks,unretrieved,session_id:nullable(text),revision:integer,kind:nullable(oneOf('jd','exploration')),phase,current,
  research_id:nullable(text),research_version:nullable(positive),coverage:array(coverage,6),activities:optional(strings),
  expires_at:nullable(text),exploration_id:nullable(text),edit_question:optional(nullable(text)),...errorFields});
-const progress=shape({tasks,session_id:nullable(text),revision:integer,goal_id:nullable(text),selection_version:integer,phase,
+const progress=shape({tasks,unretrieved,session_id:nullable(text),revision:integer,goal_id:nullable(text),selection_version:integer,phase,
  research_id:nullable(text),activities:strings,result_version:nullable(text),edit_question:optional(nullable(text)),...errorFields});
 const operation=shape({tasks,operation_id:value=>typeof value==='string'&&/^[0-9a-f]{32}$/.test(value),
  status:oneOf('running','repairing','waiting_quota','succeeded'),activities:optional(strings),retry_after:retryAfter,

@@ -22,6 +22,7 @@ from app.schemas.opportunity import OpportunityReport,Finding,ExpectationDepth,E
 OBJECT_ID_LENGTH = 24
 
 MAX_URL_LENGTH = 2048
+MAX_GOAL_SKILLS = 200
 
 SCHEMA_VERSION = 'analysis-v1'
 EmploymentType=Literal['internship','full_time','part_time','contract','unknown']
@@ -499,7 +500,7 @@ class CareerGoal(Document):
     job_url: SourceUrl | None = None
     interests: list[Text] = Field(default_factory=list, max_length=30)
     preferences: list[Text] = Field(default_factory=list, max_length=30)
-    skills: list[TargetSkill] = Field(default_factory=list, max_length=200)
+    skills: list[TargetSkill] = Field(default_factory=list, max_length=MAX_GOAL_SKILLS)
     non_skill_requirements: list[NonSkillRequirement] = Field(default_factory=list, max_length=100)
     summary: Evidence | None = None
     responsibilities: list[Evidence] = Field(default_factory=list, max_length=20)

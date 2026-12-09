@@ -97,5 +97,6 @@
   "retry_after": null,
   "expires_at": null,
   "exploration_id": null,
-  "tasks": []
+  "tasks": [],
+  "unretrieved": []
 }

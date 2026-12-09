@@ -22,7 +22,7 @@ const judged = (skills: Partial<NonNullable<Evaluation['skill_profile']>['skills
 
 beforeEach(()=>{vi.mocked(skillRatings).mockResolvedValue({version:0,ratings:[]});vi.mocked(rateSkill).mockReset();vi.mocked(skillChatHistory).mockReset().mockResolvedValue({turns:[]});});
 const noComparison={current:null,context:null,result:null,matches:null,outcomes:null,error:'',busy:false,compare:vi.fn(),retry:vi.fn()} as unknown as Comparison;
-const ready=(goal:object|null=null)=>({status:'ready' as const,data:{goal,selection_version:1,dependent_results_need_review:false}}) as never;
+const ready=(goal:object|null=null)=>({goal,selection_version:1,dependent_results_need_review:false}) as never;
 const listed = (name: string, fields: Partial<ListedSkill> = {}): ListedSkill => ({
  key: name.toLowerCase(), name, basis: 'none', sources: [], ...fields,
 });
@@ -237,7 +237,7 @@ it('lists only goal skills in each category, most important first, until Show al
 });
 
 it('adds goal skills the CV does not show with a dotted outline, explained in the legend',()=>{
- const goal={status:'ready' as const,data:{goal:{skills:[{name:'Python',priority:'required'},{name:'Kubernetes',canonical_skill_id:'kubernetes',priority:'required',competence_target:{level:6,explanation:'Deploys a service.'}},{name:'Cobol',priority:'conflicting'}]},skill_groups:{Kubernetes:'Cloud & DevOps'},selection_version:1,dependent_results_need_review:false}} as never;
+ const goal={goal:{skills:[{name:'Python',priority:'required'},{name:'Kubernetes',canonical_skill_id:'kubernetes',priority:'required',competence_target:{level:6,explanation:'Deploys a service.'}},{name:'Cobol',priority:'conflicting'}]},skill_groups:{Kubernetes:'Cloud & DevOps'},selection_version:1,dependent_results_need_review:false} as never;
  view(cv([skill('Python'),skill('SQL')]),null,null,null,goal);
  const expected=screen.getByRole('button',{name:'Kubernetes, Expected by your goal, not in your skills yet, target 6. Chat with Pip'});
  expect(expected).toHaveClass('ws-sc','missing','important');

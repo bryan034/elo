@@ -11,8 +11,8 @@ from app.ai.config import AISettings
 from app.ai.contracts import AIInput
 from app.ai.errors import AIError
 from app.ai.jd_contracts import ExtractedJD
-from app.domain.extraction import validate_extraction
-from app.schemas.jd import JDExtraction
+from app.domain.extraction import validate_extraction, validate_skills
+from app.schemas.jd import JDExtraction, ReviewSkill
 
 SOURCE='Analyst: SQL required; Python is preferred.'
 SKILL={'name':'SQL','category':'Technical','priority':'required','origin':'employer','evidence':'SQL required'}
@@ -40,6 +40,20 @@ def test_invalid_extraction_classification_is_rejected(defect):
     if defect=='guidance_evidence':skill.update(origin='generated_guidance',priority='suggested')
     with pytest.raises(AIError,match='invalid_output'):
         extracted({**CONTEXT,'skills':[skill,skill] if defect=='duplicate' else [skill]})
+
+
+@pytest.mark.parametrize('changes,reason', [
+    ({}, 'duplicate_skill'),
+    ({'origin': 'employer', 'priority': 'suggested'}, 'unexpected_origin'),
+    ({'origin': 'user_declaration'}, 'source_quote'),
+    ({'origin': 'generated_guidance', 'priority': 'suggested'}, 'unexpected_origin'),
+])
+def test_chat_skill_validation_still_rejects_invalid_edits(changes, reason):
+    original = ReviewSkill.model_validate(SKILL)
+    proposal = ReviewSkill.model_validate({**SKILL, 'name': 'Python' if changes else 'SQL', **changes})
+    with pytest.raises(AIError) as caught:
+        validate_skills([original, proposal])
+    assert caught.value.reason == reason
 
 
 def test_semantic_extraction_accepts_supporting_summaries_and_optional_evidence():

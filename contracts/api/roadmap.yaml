@@ -9086,6 +9086,14 @@
             "type": "array",
             "title": "Uncovered Requirements"
           },
+          "uncovered_requirement_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Uncovered Requirement Names",
+            "description": "Names resolved from the outline gaps for display."
+          },
           "unresolved": {
             "items": {
               "$ref": "#/components/schemas/UnresolvedOutlineCheck"
@@ -9101,7 +9109,7 @@
           "omitted_items"
         ],
         "title": "PartialOutlineReview",
-        "description": "Backend-recorded repairs after two outline attempts; shown before explicit acceptance."
+        "description": "Repairs recorded when both outline attempts fail validation."
       },
       "Plan": {
         "properties": {

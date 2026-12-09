@@ -34,4 +34,4 @@ Private drafts stay in account-keyed React state. An unsent helper message survi
 
 Roadmap warns when the active CV has not completed review. Missing/outdated evaluation data is listed in the runway's blockers with an Update evaluation button and needs that explicit update before generation; completed current results are reused. An existing evaluation is polled at most 60 times at two-second intervals, within the 240-second total Roadmap operation budget.
 
-Partial roadmaps show backend-recorded omissions and uncovered priorities after two unsuccessful outline-generation attempts; the frontend does not filter or repair model data.
+When a partial roadmap is shown, the notice lists omitted work and the names of uncovered requirements. Dismissing it hides it for that outline revision on this device.

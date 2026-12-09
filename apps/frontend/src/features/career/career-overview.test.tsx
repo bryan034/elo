@@ -83,6 +83,7 @@ it('shows the Pip loading page instead of the old outcomes while a goal change i
  const card=await screen.findByRole('region',{name:'Updating your skills evaluation'});
  expect(within(card).getByRole('list',{name:'Updating your skills evaluation tasks'})).toBeVisible();
  expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
+ expect(screen.queryByRole('img',{name:/2 skills:/})).not.toBeInTheDocument();
  expect(screen.queryByText('9')).not.toBeInTheDocument();
 });
 it('keeps the saved levels in place while a CV change is evaluated',async()=>{
@@ -278,10 +279,45 @@ it('links the three goal pages as tabs and keeps eligibility on About the role',
  expect(within(screen.getByRole('region',{name:'Getting in'})).getByText('A relevant degree')).toBeVisible();
  expect(screen.getByRole('heading',{name:'About the role'})).toBeInTheDocument();
 });
-it('displays extracted categories while research is still running',async()=>{
- overview({...workspace,phase:'researching',research_id:null,tasks:[{id:'research',label:'Research the role',status:'running'}]});expect(screen.getByText('SQL')).toBeVisible();
+it('shows unretrieved information when research finishes and remembers dismissal per run',async()=>{
+ const unretrieved=[{title:'Conversion rates',items:['Return offer rate']},{title:'Internship experience',items:['Pay','Mentorship']}];
+ const finished={...workspace,unretrieved};
+ const view=overview({...finished,phase:'researching'});
+ const dialog=()=>screen.queryByRole('dialog',{name:'Some information is missing'});
+ expect(dialog()).toBeNull();
+ view.rerender(<CareerSessionProvider><CareerGoalOverview workspace={finished} onReload={vi.fn()}/></CareerSessionProvider>);
+ const notice=await screen.findByRole('dialog',{name:'Some information is missing'});
+ expect(within(notice).getByRole('region',{name:'Conversion rates'})).toHaveTextContent('Return offer rate');
+ const internship=within(notice).getByRole('region',{name:'Internship experience'});
+ expect(within(internship).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['Pay','Mentorship']);
+ fireEvent.click(within(notice).getByRole('button',{name:'Got it'}));
+ expect(dialog()).toBeNull();
+
+ view.unmount();
+ const revisited=overview(finished);
+ expect(dialog()).toBeNull();
+ revisited.rerender(<CareerSessionProvider><CareerGoalOverview workspace={{...finished,research_id:'new-research'}} onReload={vi.fn()}/></CareerSessionProvider>);
+ expect(await screen.findByRole('dialog',{name:'Some information is missing'})).toBeVisible();
+});
+
+it('does not show a notice for an empty list after research finishes',()=>{
+ overview({...workspace,unretrieved:[]});
+ expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
+});
+
+it('shows the skills and filters only after research finishes',async()=>{
+ const {rerender}=overview({...workspace,phase:'researching',research_id:null,tasks:[{id:'research',label:'Research the role',status:'running'}]});
  expect(screen.getByRole('list',{name:'Skills needed tasks'})).toHaveTextContent('Research the role, in progress');
  expect(screen.getByText(/You can leave this page while Pip keeps working/)).toBeVisible();
+ expect(screen.getByRole('heading',{name:'Backend Software Engineer'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
+ expect(screen.queryByRole('group',{name:'Filter skills'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('img',{name:/2 skills:/})).not.toBeInTheDocument();
+ rerender(<CareerSessionProvider><CareerGoalOverview workspace={workspace} onReload={vi.fn()}/></CareerSessionProvider>);
+ expect(await screen.findByRole('button',{name:/^SQL/})).toBeVisible();
+ expect(screen.getByRole('group',{name:'Filter skills'})).toBeVisible();
+ expect(screen.getByRole('img',{name:/2 skills:/})).toBeVisible();
+ expect(screen.queryByRole('list',{name:'Skills needed tasks'})).not.toBeInTheDocument();
 });
 it('retries failed setup tasks from the skills overview',async()=>{
  const result={...workspace,phase:'research_failed',tasks:[{
@@ -292,8 +328,9 @@ it('retries failed setup tasks from the skills overview',async()=>{
  const api=vi.mocked(careerApi);
  api.mockResolvedValueOnce({...workspace,phase:'research_pending'} as never);
  overview(result);
- const card=screen.getAllByRole('region',{name:'Skills needed'}).find(region=>region.classList.contains('processing-card'))!;
+ const card=screen.getByRole('region',{name:'Skills needed'});
  expect(card).toHaveTextContent('Pip kept the finished work.');
+ expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
  fireEvent.click(within(card).getByRole('button',{name:'Retry: Research the role'}));
  await waitFor(()=>expect(api).toHaveBeenCalledWith('/workspace/retry','synthetic-token',{method:'POST'}));
 });
@@ -423,9 +460,21 @@ it('opens the sub-skill table in outcome order and keeps rating reasons',()=>{
  expect(unrated.closest('td')).toHaveTextContent(/^Not rated/);
  fireEvent.mouseEnter(unrated.parentElement!);
  expect(screen.getByRole('tooltip')).toHaveTextContent('Pip didn’t find enough in your CV to rate this yet.');
- expect(within(screen.getByRole('tooltip')).getByRole('link',{name:'Rate on Skills Profile'})).toHaveAttribute('href','/cv#your-skills');
- fireEvent.mouseLeave(unrated.parentElement!);
- expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+ const link=within(screen.getByRole('tooltip')).getByRole('link',{name:'Rate on Skills Profile'});
+ vi.useFakeTimers();
+ try {
+  fireEvent.mouseLeave(unrated.parentElement!);
+  expect(link).toBeVisible();
+  fireEvent.mouseEnter(link);
+  act(()=>vi.advanceTimersByTime(200));
+  expect(link).toBeVisible();
+  expect(link).toHaveAttribute('href','/cv?rate=sub%3Asql%3Aplans#your-skills');
+  fireEvent.mouseLeave(unrated.parentElement!);
+  act(()=>vi.advanceTimersByTime(200));
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+ } finally {
+  vi.useRealTimers();
+ }
  expect(screen.queryByRole('list',{name:'SQL sub-skills'})).not.toBeInTheDocument();
  expect(screen.queryByRole('button',{name:/Chat with Pip|See evidence|Plan practice with Pip/})).not.toBeInTheDocument();
  expect(screen.queryByText(/weighted average|how.*weight/i)).not.toBeInTheDocument();
@@ -445,7 +494,15 @@ it('uses goal weights, group shares and targets before any comparison',()=>{
  expect(within(skillRow).getByText('60% of Data')).toBeVisible();
  expect(within(row('Teamwork')).getByText('40% of Data')).toBeVisible();
  expect(skillRow.querySelector('.ws-score')).toHaveTextContent('Not rated / 8');
- expect(within(skillRow.querySelector('.ws-score') as HTMLElement).getByRole('button',{name:'Why SQL isn’t rated'})).toBeVisible();
+ const hint=within(skillRow.querySelector('.ws-score') as HTMLElement).getByRole('button',{name:'Why SQL isn’t rated'});
+ fireEvent.focus(hint);
+ const link=screen.getByRole('link',{name:'Rate on Skills Profile'});
+ expect(link).toHaveAttribute('href','/cv?rate=skill%3Asql#your-skills');
+ fireEvent.blur(hint,{relatedTarget:link});
+ fireEvent.focus(link);
+ fireEvent.keyDown(link,{key:'Escape'});
+ expect(hint).toHaveFocus();
+ expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
  expect(skillRow.querySelector('.ws-lvlbar')).toHaveClass('unrated');
  expect(skillRow.querySelector('.target')).toHaveStyle({left:'80%'});
  expect(screen.getByText('Not rated',{selector:'.ws-key span'})).toBeVisible();

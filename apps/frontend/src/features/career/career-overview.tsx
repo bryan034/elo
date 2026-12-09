@@ -1,4 +1,5 @@
 "use client";
+import { CareerResearchNotice } from './career-research-notice';
 import { PipLauncher } from '@/components/ui/pip-chat';
 
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
@@ -24,7 +25,7 @@ import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, rolledLevel, name
 import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
 import type { NextStep, Requirement, SkillLevel } from '@/lib/api/assessment';
-import { goalSubSkills, linkedProfileSkills, skillParts, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
+import { goalRatingKey, goalSubSkills, linkedProfileSkills, skillParts, subSkillRatingKey, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { PageFlow } from '@/components/ui/page-flow';
 import { loadRoadmap, loadSkills, useSection, type ProfileLevel } from '@/lib/api/workspace-summary';
 import { CareerSetupFooter } from './career-setup-footer';
@@ -173,7 +174,7 @@ function SubSkillTable({row}:{row:Row}){
     <th scope="row">{item.name}</th>
     <td><LevelBar level={item.level} target={item.target} status={levelStatus(item.level,item.target)}/></td>
     <td>{item.level==null
-     ?<>Not rated<NotRatedHint skill={item.name}/>{item.target!=null&&` / ${formatLevel(item.target)}`}</>
+     ?<>Not rated<NotRatedHint skill={item.name} ratingKey={subSkillRatingKey(row.skill,item.id)}/>{item.target!=null&&` / ${formatLevel(item.target)}`}</>
      :`${formatLevel(item.level)} / ${item.target==null?'–':formatLevel(item.target)}`}</td>
     <td><span className="ws-subskill-importance">
      <span className="ws-importance-meter" aria-hidden="true">{[1,2,3].map(segment=><i key={segment} className={segment<=importanceSegments[item.importance]?'on':undefined}/>)}</span>
@@ -194,7 +195,7 @@ function SkillRow({row,group,groupPoints,evidence,talk,awaitingProfile}:{row:Row
    <button className="ws-sk-name" type="button" aria-expanded={open} aria-controls={id} onClick={()=>setOpen(value=>!value)}><b>{skill.name}{row.pending&&<span className="ws-pending">In roadmap</span>}</b></button>
    <LevelBar level={level} target={target} status={status}/>
    <span className="ws-score">
-    {level==null?<>Not rated<NotRatedHint skill={skill.name}/>{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level)} <small>/ {target??10}</small></>}
+    {level==null?<>Not rated<NotRatedHint skill={skill.name} ratingKey={goalRatingKey(skill)}/>{target!=null&&<small> / {target}</small>}</>:<>{formatLevel(level)} <small>/ {target??10}</small></>}
     {importancePoints!=null&&groupPoints>0&&<span className="ws-score-share">{Math.round(importancePoints/groupPoints*100)}% of {group}</span>}
    </span>
    <svg className="ws-chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
@@ -300,6 +301,8 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const working=processing.includes(workspace.phase);
  const tasks=workspace.tasks||[];
  const setupFailed=workspace.phase==='research_failed'&&hasFailedTask(tasks);
+ const showSetup=working||setupFailed;
+ const showSkills=view==='skills'&&!showSetup&&!evaluating;
  const [retrying,setRetrying]=useState(false),[retryError,setRetryError]=useState('');
  async function retrySetup(){
   if(!token||retrying)return;
@@ -343,7 +346,8 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   finally{setDeleting(false);}
  }
  return <section className={`page on ws-page goal-overview career-briefing${view==='skills'?'':' is-wide'}`}>
-  <RoadmapReadyBanner token={token} comparison={comparison}/>
+  <CareerResearchNotice workspace={workspace}/>
+  {(view!=='skills'||showSkills)&&<RoadmapReadyBanner token={token} comparison={comparison}/>}
   <section className="ws-hero ws-goal" id="target" aria-label="Your target role">
    <div>
     <div className="ws-eyebrow">Working towards</div>
@@ -351,7 +355,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
     {(facts.length>0||lateRoadmap)&&<ul className="ws-meta">{facts.map(fact=><li key={fact} className="ws-chip">{fact}</li>)}{lateRoadmap&&<li><Link className="ws-chip warn" href="/roadmap">Your roadmap ends {formatDayMonthYear(lateRoadmap)}. Match the dates</Link></li>}</ul>}
     <div className="ws-actions"><Link className="ws-btn ghost" href="/career-goal/chat?refine=1">Refine goal</Link><button type="button" className="ws-btn ghost" onClick={()=>{if(goalLimited){openPremium('career');return;}session.chooseJD(null);router.push('/career-goal?new=1');}}>Set a new goal</button><button type="button" className="ws-btn ghost" disabled={deleting} onClick={()=>void removeGoal()}>Delete goal</button></div>
    </div>
-   {view==='skills'&&<PriorityRing skills={goal.skills}/>}
+   {showSkills&&<PriorityRing skills={goal.skills}/>}
   </section>
   <PageFlow current="/career-goal">Your goal decides which skills matter and what level to aim for. Change it, and your Skills Profile targets and Roadmap update to match.</PageFlow>
   <div className="ws-row"><nav className="ws-tabs" aria-label="Career goal pages">{tabs.map(tab=><Link key={tab.view} href={tab.href} className={tab.view===view?'on':undefined} aria-current={tab.view===view?'page':undefined}>{tab.label}</Link>)}</nav><span className="ws-saved">Saved automatically</span></div>
@@ -359,15 +363,15 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {loadError&&<div className="notice" role="alert">{loadError} <button className="btn ghost sm" onClick={onReload}>Retry loading goal</button></div>}
   {goal.requirements_need_review&&<p className="notice">Your role context changed. Refine your goal to review which requirements still apply.</p>}
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
-  {view==='skills'&&(working||setupFailed)&&<ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
+  {view==='skills'&&showSetup&&<ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
    retry={{onRetry:()=>void retrySetup(),disabled:working||retrying}}
    footer={<CareerSetupFooter tasks={tasks}>
     <p>You can leave this page while Pip keeps working. Your skills will be here when it’s done.</p>
    </CareerSetupFooter>}>
    {retryError&&<p role="alert">{retryError}</p>}
   </ProcessingCard>}
-  {view==='skills'&&!working&&!setupFailed&&evaluating&&<EvaluationHandoff dark comparison={comparison} title="Updating your skills evaluation" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
-  {view==='skills'&&(working||!evaluating)&&<>
+  {view==='skills'&&!showSetup&&evaluating&&<EvaluationHandoff dark comparison={comparison} title="Updating your skills evaluation" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
+  {showSkills&&<>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} awaitingProfile={evaluation.phase==='empty'||(evaluation.phase==='blocked'&&evaluation.current?.blocked_by==='cv_review_required')} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
    <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>
   </>}
