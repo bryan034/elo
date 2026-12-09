@@ -1,7 +1,7 @@
 """A rejected outline is sent back once for repair; if the repair still fails, elo repairs it itself and still returns a roadmap."""
 import logging
-from planner_fixtures import draft, milestone
-from test_planner_flow import Scripted, client_for, configure, generate, long_draft, objectives
+from planner_fixtures import closing_plan, draft, milestone
+from test_planner_flow import Scripted, Sources, client_for, configure, generate, long_draft, objectives, read
 from app.planning.outlines import OUTLINE_INSTRUCTIONS
 
 GHOST={'id':'ghost','title':'Unknown work','plan_ref':'job:unknown','step_id':'s1','task_ids':[],'minutes':5,'done_when':'Shown working.','deliverable':'Finish 3 unknown tasks','quantity':3}
@@ -58,6 +58,20 @@ def test_checks_the_repair_cannot_fix_are_recorded_and_not_enforced_on_acceptanc
     assert state['operation']['status']=='succeeded',state['operation']
     outline=state['planner']['outline_active']
     assert outline['status']=='accepted' and [e['code'] for e in outline['partial_review']['unresolved']]==['brief_task_uncovered']
+
+def test_the_workspace_names_uncovered_requirements_from_the_saved_outline():
+    sources=Sources()
+    sources.plans.append(closing_plan('job:sql','SQL'))
+    unconfirmed_exclusion={'requirement_ref':'job:python','reason':'Already covered','quote':'Skip Python.'}
+    value=long_draft(exclusions=[unconfirmed_exclusion])
+    model=Scripted([value,value])
+    with client_for(model,sources=sources) as client:
+        state=generate(client,configure(client))
+        assert state['operation']['status']=='succeeded',state['operation']
+        review=read(client)['planner']['outline_active']['partial_review']
+    assert review['uncovered_requirements']==['job:sql']
+    assert review['uncovered_requirement_names']==['SQL']
+    assert [item['title'] for item in review['omitted_items']]==['Exclusion for Python']
 
 def test_milestone_cadence_is_retried_and_unresolved_issues_are_saved_on_acceptance():
     target='2030-02-20'

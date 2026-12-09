@@ -616,9 +616,10 @@ class UnresolvedOutlineCheck(Contract):
     code:str
     message:str
 class PartialOutlineReview(Contract):
-    """Backend-recorded repairs after two outline attempts; shown before explicit acceptance."""
+    """Repairs recorded when both outline attempts fail validation."""
     omitted_items:list[OmittedOutlineItem]
     uncovered_requirements:list[str]=Field(default_factory=list)
+    uncovered_requirement_names:list[str]=Field(default_factory=list,description='Names resolved from the outline gaps for display.')
     unresolved:list[UnresolvedOutlineCheck]=Field(default_factory=list,description='Checks the repaired outline still fails. Their codes are not enforced again when it is accepted or edited.')
 class SavedOutline(SavedRecord):
     partial_review:PartialOutlineReview|None=None
