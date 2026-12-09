@@ -35,59 +35,52 @@ const activeWithOverview = (plannerRunway: Runway = runway()) => {
  return workspace({ planner: planner({ active: plan, active_review: review(plan), overview: overview(), runway: plannerRunway, first_week: { week_start: '2030-01-07', status: 'planned', attempts: 1, outline_id: 'o1' } }) });
 };
 
-it('opens the planner on Change study time with the recommended hours a day, a notice and red stops', async () => {
- const state = activeWithOverview(shortRunway());
- served(state, () => shortRunway());
+const shortBlocks = (): PlannerConfig => config({ weekly_minutes: 290 * 7, blocks: [{ day: 0, start_time: '19:00', duration_minutes: 300, kind: 'preferred' }, { day: 1, start_time: '19:00', duration_minutes: 60, kind: 'preferred' }, { day: 2, start_time: '19:00', duration_minutes: 300, kind: 'preferred' }, { day: 3, start_time: '19:00', duration_minutes: 120, kind: 'preferred' }], blackouts: [] });
+const withBlocks = (state: Workspace, planned: PlannerConfig): Workspace => ({ ...state, planner: { ...state.planner, config: planned } });
+
+it('opens the planner on Change study time with the recommended hours a day, a notice and yellow suggestions naming the short days', async () => {
+ const state = withBlocks(activeWithOverview(), shortBlocks());
+ served(state);
  render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Change study time' }));
  expect(await screen.findByRole('heading', { name: 'Your runway' })).toBeVisible();
  expect(screen.getByRole('textbox', { name: 'Daily study hours' })).toHaveValue('4.83');
- await waitFor(() => expect(lastRunwayConfig().weekly_minutes).toBe(290 * 7));
  await waitFor(() => expect(calls('/planner/config').at(-1)![2].config.weekly_minutes).toBe(290 * 7));
- expect(await screen.findByText(/Your daily study time is now 4 hours 50 minutes\. Add more study times in your day so the extra time fits — the highlighted parts below need a change\./)).toBeVisible();
+ expect(await screen.findByText('Your daily study time is now 4 hours 50 minutes. You can still generate your roadmap as is.')).toBeVisible();
  const daily = await stop('Daily study time');
  const blocks = await stop('Recurring study blocks');
  await waitFor(() => expect(daily).toHaveClass('flagged'));
  expect(blocks).toHaveClass('flagged');
- expect(within(daily).getByText('Needs a change.')).toBeVisible();
- expect(within(blocks).getByText(/Needs a change\./)).toBeVisible();
- expect(within(blocks).getByText(/unblock some time/)).toBeVisible();
+ expect(within(daily).getByText('Suggestion.')).toBeVisible();
+ expect(within(daily).getByText(/Pip suggests adding more study time on 2 days/)).toBeVisible();
+ expect(within(blocks).getByText(/Pip suggests adding study times on Tue and Thu so the extra hours fit\./)).toBeVisible();
+ expect(within(blocks).getByText('3 hours 50 minutes short')).toBeVisible();
+ expect(within(blocks).getByText('2 hours 50 minutes short')).toBeVisible();
+ expect(screen.queryByText('Needs a change.')).toBeNull();
  expect((await stop('Session length'))).not.toHaveClass('flagged');
 });
 
-it('clears the red stops once the runway stops reporting that the hours do not fit, and lets the notice be dismissed', async () => {
- const state = activeWithOverview(shortRunway());
- let fits = false;
- served(state, () => fits ? runway() : shortRunway());
+it('does not flag a fully blocked day, and clears the suggestions once every day has enough time', async () => {
+ const state = withBlocks(activeWithOverview(), config({ weekly_minutes: 290 * 7, blocks: [{ day: 0, start_time: '19:00', duration_minutes: 300, kind: 'preferred' }, { day: 1, start_time: '19:00', duration_minutes: 60, kind: 'preferred' }], blackouts: [{ frequency: 'weekly', start_date: '2030-01-09', end_date: null, interval: 1, weekdays: [1], start_time: null, end_time: null }] }));
+ served(state);
  render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Change study time' }));
+ await screen.findByText(/Your daily study time is now/);
  const daily = await stop('Daily study time');
- await waitFor(() => expect(daily).toHaveClass('flagged'));
- fits = true;
- fireEvent.change(screen.getByRole('textbox', { name: 'Daily study hours' }), { target: { value: '1' } });
- await waitFor(() => expect(daily).not.toHaveClass('flagged'));
- expect(await stop('Recurring study blocks')).not.toHaveClass('flagged');
- expect(screen.queryByText('Needs a change.')).toBeNull();
+ expect(daily).not.toHaveClass('flagged');
+ expect(screen.queryByText(/short$/)).toBeNull();
  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
  expect(screen.queryByText(/Your daily study time is now/)).toBeNull();
 });
 
-it('flags the stops for a positive study shortfall in the runway even without the notice', async () => {
- const state = activeWithOverview(runway({ study: { preferred_minutes: 690, backup_extra_minutes: 120, usable_minutes: 690, shortfall_minutes: 60 } }));
- served(state, () => runway({ study: { preferred_minutes: 690, backup_extra_minutes: 120, usable_minutes: 690, shortfall_minutes: 60 } }));
- render(<RoadmapPlanner />);
- fireEvent.click(await screen.findByRole('button', { name: 'Change study time' }));
- await waitFor(async () => expect(await stop('Daily study time')).toHaveClass('flagged'));
-});
-
 it('does not flag anything or show the notice when settings open from Plan settings', async () => {
- const state = activeWithOverview(shortRunway());
- served(state, () => shortRunway());
+ const state = withBlocks(activeWithOverview(), shortBlocks());
+ served(state);
  render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: /Plan settings/ }));
  await screen.findByRole('heading', { name: 'Your runway' });
  expect(screen.queryByText(/Your daily study time is now/)).toBeNull();
- expect(screen.queryByText('Needs a change.')).toBeNull();
+ expect(screen.queryByText('Suggestion.')).toBeNull();
 });
 
 it('adds an interview date stop after the dates and saves a chosen date', async () => {
