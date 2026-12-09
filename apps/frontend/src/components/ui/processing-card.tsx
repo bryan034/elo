@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { PipWorking } from './pip-chat';
 
 export type ProgressTaskStatus = 'pending' | 'running' | 'done' | 'failed';
-export type ProgressTask = { id: string; label: string; status: ProgressTaskStatus; detail?: string | null; subtasks?: ProgressTask[] };
+export type ProgressTask = { id: string; label: string; status: ProgressTaskStatus; detail?: string | null; started_at?: string | null; finished_at?: string | null; subtasks?: ProgressTask[] };
 
 const statusText: Record<ProgressTaskStatus, string> = { pending: 'not started', running: 'in progress', done: 'done', failed: 'failed' };
 
@@ -54,17 +54,29 @@ export function nextSpans(previous: Spans, tasks: ProgressTask[], seenPending: S
  return spans;
 }
 
+/** Spans the backend recorded; they win over locally observed ones so time spent away from the screen still counts. */
+export function serverSpans(tasks: ProgressTask[]): Spans {
+ const spans: Spans = {};
+ for (const task of tasks) {
+  const start = task.started_at ? Date.parse(task.started_at) : NaN;
+  if (Number.isNaN(start)) continue;
+  const end = task.finished_at ? Date.parse(task.finished_at) : NaN;
+  spans[task.id] = Number.isNaN(end) ? (task.status === 'running' ? { start } : { start, end: start }) : { start, end };
+ }
+ return spans;
+}
+
 function useTaskTimes(title: string, tasks: ProgressTask[]) {
  const [spans, setSpans] = useState<Spans>({});
  const [now, setNow] = useState<number | null>(null);
  const seenPending = useRef(new Set<string>());
- const signature = tasks.map(task => `${task.id}:${task.status}`).join('|');
+ const signature = tasks.map(task => `${task.id}:${task.status}:${task.started_at ?? ''}:${task.finished_at ?? ''}`).join('|');
  useEffect(() => {
   const key = timesKey(title);
   const current = Date.now();
   const next = nextSpans(readSpans(key), tasks, seenPending.current, current);
   try { localStorage.setItem(key, JSON.stringify(next)); } catch {}
-  setSpans(next);
+  setSpans({ ...next, ...serverSpans(tasks) });
   setNow(current);
  }, [title, signature]);
  const running = Object.values(spans).some(span => span.end === undefined);

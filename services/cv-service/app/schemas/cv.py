@@ -402,6 +402,8 @@ class ProgressTask(BaseModel):
     label: str
     status: Literal['pending', 'running', 'done', 'failed']
     detail: str | None = None
+    started_at: str | None = None
+    finished_at: str | None = None
     subtasks: list['ProgressTask'] = Field(default_factory=list)
 
 

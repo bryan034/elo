@@ -125,4 +125,4 @@ class OpportunityStore:
 
     def run_job(self,owner,goal_id,run,*,full=False):
         return self.rows.find_one({'kind':'opportunity_job','owner':owner,'goal_id':goal_id,'run':run},
-            None if full else {**CATEGORY_PROGRESS,**CATEGORY_OUTCOMES,'updated_at':1,'research_id':1,'activities':1,'finished':1,'error_code':1,'next_attempt_at':1,'provider':1,'limit_scope':1},sort=[('created_at',-1)])
+            None if full else {**CATEGORY_PROGRESS,**CATEGORY_OUTCOMES,'created_at':1,'updated_at':1,'research_id':1,'activities':1,'finished':1,'error_code':1,'next_attempt_at':1,'provider':1,'limit_scope':1},sort=[('created_at',-1)])

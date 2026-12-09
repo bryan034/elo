@@ -16,6 +16,7 @@ from app.domain.review_summary import review_summary
 from app.domain.baseline import baseline_estimates, visible_baseline_estimates
 from app.domain.skill_levels import apply_skill_level_reviews
 from app.schemas.cv import Mutation
+from elo_shared.task_times import apply_task_times, stamp_task_times
 
 
 REVIEW_FINISHED = {'reviewed', 'reviewed_with_gaps'}
@@ -31,6 +32,9 @@ def iso(value): return datetime.fromtimestamp(value, timezone.utc).isoformat()
 
 def bump(document, visible=True, *, operational=False):
     document['revision'] += 1
+    operation = document.get('operation')
+    if operation and operation.get('id'):
+        operation['task_times'] = stamp_task_times(processing_tasks(operation), operation.get('task_times', {}))
     if visible: document['version'] += 1
     document['updated_at'] = now()
     maximum = HISTORY_LIMIT_BYTES + (OPERATIONAL_ALLOWANCE_BYTES if operational else 0)
@@ -73,10 +77,16 @@ def processing_tasks(operation):
     ]
 
 
+def timed_processing_tasks(operation):
+    tasks = processing_tasks(operation)
+    apply_task_times(tasks, operation.get('task_times', {}))
+    return tasks
+
+
 def summary(document):
     operation = document['operation']
     return {'id': document['_id'], 'file_name': document['file_name'], 'display_name': document.get('display_name'), 'file_type': document['file_type'],
-        'tasks': processing_tasks(operation),
+        'tasks': timed_processing_tasks(operation),
         'status': operation['status'], 'operation_id': operation['id'], 'version': document['version'],
         'extraction_version': document['extraction_version'], 'effective_version': document['effective_version'],
         'profile_version': document['profile_version'],

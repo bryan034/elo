@@ -198,8 +198,11 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
     <h3 className="ws-group-t">{group.name}</h3>
     {groupRows.map(row => <div key={row.key} id={ratingAnchor(row.key)} className="ws-profile-skill-row">
      <div>
-      <h4>{row.name}<small>{row.level == null ? 'Not rated' : `${formatLevel(row.level)} / ${row.target == null ? '–' : formatLevel(row.target)}`}</small></h4>
-      <button type="button" className="ws-mini ws-rate-skill" aria-haspopup="dialog" aria-label={`Rate ${row.name}`} onClick={() => setTalking(row.key)}>Rate skill</button>
+      <h4>{row.name}</h4>
+      <div className="ws-rate-line">
+       <small>{row.level == null ? 'Not rated' : `${formatLevel(row.level)} / ${row.target == null ? '–' : formatLevel(row.target)}`}</small>
+       <button type="button" className="ws-mini ws-rate-skill" aria-haspopup="dialog" aria-label={`Rate ${row.name}`} onClick={() => setTalking(row.key)}>Rate skill</button>
+      </div>
      </div>
      <ul className="ws-sc-list" aria-label={`${row.name} sub-skills`}>{row.chips.map(entry => chip(entry, false))}</ul>
     </div>)}

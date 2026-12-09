@@ -4039,6 +4039,28 @@
             ],
             "title": "Detail"
           },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
           "subtasks": {
             "items": {
               "$ref": "#/components/schemas/ProgressTask"

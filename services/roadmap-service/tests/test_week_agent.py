@@ -161,7 +161,7 @@ def test_explicit_first_week_retry_publishes_using_the_saved_outline():
     with client_for(model,sources) as client:
         failed=generate(client,configure(client))
         assert [task['status'] for task in failed['tasks']]==['done','done','done','failed']
-        assert failed['tasks'][1]['subtasks']==[{'id':'job:python','label':'Python','status':'done','detail':None,'subtasks':[]}]
+        assert failed['tasks'][1]['subtasks']==[{'id':'job:python','label':'Python','status':'done','detail':None,'started_at':None,'finished_at':None,'subtasks':[]}]
         outline_id=failed['planner']['outline_active']['id']
         saved=plan_week(client,failed,'2030-01-07',retry_first_week=True)
         assert saved['operation']['status']=='succeeded',saved['operation']

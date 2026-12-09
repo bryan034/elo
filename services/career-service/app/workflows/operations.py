@@ -15,6 +15,7 @@ from app.ai.recovery import recover_responses,validation_progress
 from app.repositories.goals import GoalError, MonthlyGoalLimit
 from app.workflows.activity import activity_observer,LABELS
 from app.workflows.setup_tasks import operation_tasks
+from elo_shared.task_times import stamp_task_times
 from app.ai.errors import AIError
 from app.ai.jd_scope import CareerScopeError
 from app.workflows.boundaries import UnexpectedFailure, contained
@@ -94,10 +95,14 @@ class Pending:
     setup: tuple = ()
     extraction: dict = field(default_factory=dict)
     aliases: set[str] = field(default_factory=set)
+    times: dict = field(default_factory=dict)
 
     def progress_tasks(self):
-        if self.kind=='jd' and self.status=='succeeded' and 'tasks' in (self.result or {}):return self.result['tasks']
-        return operation_tasks(self.kind,self.status,self.activities,self.setup)
+        if self.kind=='jd' and self.status=='succeeded' and 'tasks' in (self.result or {}):tasks=self.result['tasks']
+        else:tasks=operation_tasks(self.kind,self.status,self.activities,self.setup)
+        tasks=[task.model_dump() if hasattr(task,'model_dump') else dict(task) for task in tasks]
+        self.times=stamp_task_times(tasks,self.times)
+        return tasks
 
     def view(self):
         return {'tasks':self.progress_tasks(),'operation_id': self.id, 'status': self.status,

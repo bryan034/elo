@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 from elo_shared.runtime import operation_view
+from elo_shared.task_times import apply_task_times, stamp_task_times
 from starlette.concurrency import run_in_threadpool as thread
 
 
@@ -31,12 +32,15 @@ def evaluation_operation(row):
     source = row.get('pending') or row['last_operation']
     view.pop('stage', None)
     saved = row.get('evaluation_progress') or {}
-    tasks = deepcopy(saved['tasks'] if saved.get('id') == source['id'] else evaluation_tasks())
+    current = saved.get('id') == source['id']
+    tasks = deepcopy(saved['tasks'] if current else evaluation_tasks())
+    times = saved.get('times', {}) if current else {}
     if view['status'] == 'succeeded':
         for item in tasks:
             item['status'] = 'done'
             for unit in item['subtasks']:
                 unit['status'] = 'done'
+        apply_task_times(tasks, times)
         view['tasks'] = tasks
         return view
     active = next((item for item in tasks if item['status'] != 'done'), tasks[-1])
@@ -49,6 +53,7 @@ def evaluation_operation(row):
                 unit['status'] = 'failed'
     elif active['status'] == 'pending':
         active['status'] = 'running'
+    apply_task_times(tasks, times)
     view['tasks'] = tasks
     return view
 
@@ -60,13 +65,16 @@ class EvaluationProgress:
         self.row = row
         self.checkpoint = row['pending'].setdefault('checkpoint', {})
         saved = row.get('evaluation_progress') or {}
-        self.tasks = saved['tasks'] if saved.get('id') == row['pending']['id'] else evaluation_tasks()
+        current = saved.get('id') == row['pending']['id']
+        self.tasks = saved['tasks'] if current else evaluation_tasks()
+        self.times = saved.get('times', {}) if current else {}
 
     async def update(self, identifier, status, *, detail=None, subtasks=None):
         item = next(item for item in self.tasks if item['id'] == identifier)
         item.update(status=status, detail=detail)
         if subtasks is not None:
             item['subtasks'] = subtasks
-        self.row['evaluation_progress'] = {'id': self.row['pending']['id'], 'tasks': self.tasks}
+        self.times = stamp_task_times(self.tasks, self.times)
+        self.row['evaluation_progress'] = {'id': self.row['pending']['id'], 'tasks': self.tasks, 'times': self.times}
         self.row['pending']['checkpoint'] = self.checkpoint
         await thread(self.store.checkpoint, self.owner, self.row)

@@ -16,7 +16,7 @@ from app.planning.capacity import Capacity,normalized
 from app.planning.dev_sample import respond as sample_answers,sample_config
 from app.planning.chat import chat_turn
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
-from app.planning.generator import generation_tasks, is_first_week_operation
+from app.planning.generator import is_first_week_operation, stamp_generation_times, timed_generation_tasks
 from app.planning.outlines import activate_outline
 from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals,unrated_skill_count
@@ -34,6 +34,7 @@ ROADMAP_CONTEXT_BYTES=250000
 def create_app(store=None,upstream=None,model=None,clock=None):
     app=application('elo Roadmap Adviser API','ROADMAP',store=store,upstream=upstream,model=model,max_context_bytes=ROADMAP_CONTEXT_BYTES)
     app.state.clock=clock or (lambda:datetime.now(timezone.utc))
+    app.state.stamp_tasks=stamp_generation_times
     shared_lifespan=app.router.lifespan_context
     @asynccontextmanager
     async def lifespan(instance):
@@ -99,7 +100,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
             'assessment':row.get('assessment'),'operation':roadmap_operation_view(row),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
             'stale':bool(row.get('active') and source.get('input_hash') and not assessment_matches(row['active'],source)),
-            'tasks':generation_tasks(row),
+            'tasks':timed_generation_tasks(row),
             'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium',week_tokens=week_tokens(account))}
 
     @app.get('/api/v1/roadmaps/workspace',response_model=Workspace)
