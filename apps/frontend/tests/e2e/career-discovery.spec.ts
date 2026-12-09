@@ -101,6 +101,7 @@ test('discovery suggests three directions, resumes the one saved chat, researche
  await directions.locator('.discovery-direction').filter({hasText:'Solutions Engineer'}).getByRole('button',{name:'Research this'}).click();
  const progress=page.getByRole('region',{name:'Researching · Solutions Engineer'});
  await expect(progress).toContainText('Find job listings');
+ await progress.locator('.task-row').filter({hasText:'Find job listings'}).getByRole('button',{expanded:false}).click();
  await expect(progress).toContainText('Search Singapore');
  await expect(progress).toContainText('14 listings analysed');
  await expect(directions.locator('.discovery-direction').filter({hasText:'Solutions Engineer'})).toContainText('Selected');

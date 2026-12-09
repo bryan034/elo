@@ -376,6 +376,7 @@ it('researches a chosen direction, marks it selected and dims the others',async(
  expect(after[0]).toHaveClass('is-dimmed');expect(after[2]).toHaveClass('is-dimmed');expect(after[1]).not.toHaveClass('is-dimmed');
  expect(screen.queryByRole('button',{name:'Research this'})).toBeNull();
  expect(screen.queryByRole('button',{name:/Suggest 3 more/})).toBeNull();
+ fireEvent.click(within(stepRows(progress)[1]).getByRole('button',{expanded:false}));
  expect(within(progress).getByText('Search Singapore').closest('li')).toHaveTextContent('14 listings analysed');
  expect(within(progress).getByText('Search Remote APAC').closest('li')).toHaveTextContent('6 listings analysed');
  expect(within(progress).getByText(/You can leave this page while Pip keeps researching/)).toBeVisible();
@@ -450,6 +451,7 @@ it('shows research steps with finished steps done and the current step active',a
  expect(rows[3]).toHaveAttribute('aria-current','step');
  fireEvent.click(within(rows[1]).getByRole('button',{expanded:false}));
  expect(within(rows[1]).getByText('Search Singapore').closest('li')).toHaveTextContent('14 listings analysed');
+ fireEvent.click(within(rows[3]).getByRole('button',{expanded:false}));
  expect(within(rows[3]).getByText('Extract skills').closest('li')).toHaveClass('is-running');
  expect(within(card).getByText(/You can leave this page while Pip keeps researching/)).toBeVisible();
  expect(within(card).queryByText(/fixing issues/)).toBeNull();
