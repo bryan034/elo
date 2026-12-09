@@ -15,6 +15,7 @@ from app.workflows.structured import structured_node
 from app.workflows.current import workspace_revision
 from app.workflows.citations import summary_text, summary_text_with_emphasis, source_links
 from app.schemas.opportunity import plain_text
+from app.core.user_messages import STILL_WORKING, UPDATED_ELSEWHERE
 
 LISTED_SKILLS = 10
 
@@ -119,13 +120,13 @@ async def summarize(request, account, body):
         row = await thread(repo.check, account, body.session_id, body.expected_version)
         w = row['workspace']
         if w.get('phase') not in ('ready','research_failed') or w.get('research_id') != body.research_id:
-            raise GoalError('Research changed or is incomplete. Reload your career goal.')
+            raise GoalError(UPDATED_ELSEWHERE)
         goal = (await thread(repo.goals.current, account))['goal']
         record = await thread(request.app.state.research_store.read, account, goal.id, body.research_id, current=True, goal_version=goal.version)
         if not record or not record.intelligence or record.intelligence.status not in ('completed','partial','failed'):
             raise GoalError('Complete opportunity research before preparing the summary.')
         if any(getattr(category,'status',None) in ('pending','running') for category in record.intelligence.categories.values()):
-            raise GoalError('Research is still running. Wait before preparing the summary.')
+            raise GoalError(STILL_WORKING)
         return goal, record
 
     goal, record = await snapshot()

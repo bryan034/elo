@@ -7,6 +7,7 @@ from app.schemas.analysis import InterviewResearch,Generation
 from app.domain.review import MAPPING_VERSION
 from app.workflows.opportunity.domain import public_opportunity
 from app.domain.source_scope import verify
+from app.core.user_messages import AI_FAILED, UPDATED_ELSEWHERE
 
 VERIFIED_EVIDENCE='saved-question-evidence-v2'
 
@@ -53,12 +54,12 @@ class QuestionMemory:
             for finding in kept:
                 if finding.field!=focus or any(not any(quote in text for text in original.get(sid,[]))
                     for sid,quote in zip(finding.source_ids,finding.quotes)):
-                    raise GoalError('Question evidence did not match the retrieved public source.',503)
+                    raise GoalError(AI_FAILED,503)
             for finding in findings:
                 if finding.scope!='exact' or any(not (source:=source_map.get(sid)) or not verify(
                         source.url,source.title,quote,goal,published=source.published_date).verified
                         for sid,quote in zip(finding.source_ids,finding.quotes)):
-                    raise GoalError('Only verified job evidence can be saved.',422)
+                    raise GoalError(AI_FAILED,422)
             retained=[source.model_copy(update={'evidence':'\n'.join(dict.fromkeys(
                 quote for f in kept for sid,quote in zip(f.source_ids,f.quotes) if sid==identifier))})
                 for identifier,source in source_map.items() if identifier in used]
@@ -80,4 +81,4 @@ class QuestionMemory:
                 except DuplicateKeyError:continue
             self.workspace.check(owner,w['session_id'],w['revision'])
             return record
-        raise GoalError('New question findings arrived concurrently. Retry to load the saved evidence.')
+        raise GoalError(UPDATED_ELSEWHERE)

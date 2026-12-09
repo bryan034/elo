@@ -169,7 +169,7 @@ def test_oversized_job_description_is_rejected_before_ai():
     assert not provider.inputs
 
 
-@pytest.mark.parametrize('code,detail',[('model_unavailable','not available'),('invalid_output','invalid structured response')])
+@pytest.mark.parametrize('code,detail',[('model_unavailable','This isn’t available right now. Please try again later.'),('invalid_output','Pip couldn’t finish this. Try again.')])
 def test_safe_actionable_ai_error_messages(code,detail):
     app=create_app(profile_client=httpx.AsyncClient(base_url='http://profile.test',transport=httpx.MockTransport(profile)))
     async def rejected():raise AIError(code)
@@ -177,7 +177,7 @@ def test_safe_actionable_ai_error_messages(code,detail):
     with TestClient(app) as client:
         response=client.post('/api/v1/career/synthetic-ai-error',json={'text':SOURCE})
     assert response.status_code==503
-    assert response.json()['code']==code and detail in response.json()['detail']
+    assert response.json()['code']==code and response.json()['detail']==detail
     assert SOURCE not in response.text
 
 

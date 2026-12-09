@@ -7,6 +7,7 @@ from app.repositories.goals import GoalError,fingerprint,now
 from app.repositories.research import ResearchStore
 from app.schemas.opportunity import CATEGORIES, CategoryResult, MAX_CATEGORY_SOURCES
 from .domain import public_opportunity,rating_skills
+from app.core.user_messages import SAVE_FAILED, STILL_WORKING, UPDATED_ELSEWHERE
 
 CATEGORY_PROGRESS={f'categories.{key}.{field}':1 for key in CATEGORIES for field in ('status','error_code')}
 CATEGORY_OUTCOMES={f'categories.{key}.{field}':1 for key in CATEGORIES for field in ('outcome','missing_fields')}
@@ -37,20 +38,20 @@ class OpportunityStore:
         receipt_id='oi-command:'+fingerprint({'owner':owner,'key':key})
         receipt=self.rows.find_one({'_id':receipt_id})
         if receipt:
-            if receipt['digest']!=digest or receipt['goal_id']!=goal.id:raise GoalError('This research request key was already used for different details.')
+            if receipt['digest']!=digest or receipt['goal_id']!=goal.id:raise GoalError(SAVE_FAILED)
             return self.rows.find_one({'_id':receipt['job_id']})
         old=self.rows.find_one({'_id':identifier})
         if old:
-            if old['digest']!=digest or old['goal_id']!=goal.id:raise GoalError('This research request key was already used for different details.')
+            if old['digest']!=digest or old['goal_id']!=goal.id:raise GoalError(SAVE_FAILED)
             return old
         active=self.rows.find_one({'kind':'opportunity_job','owner':owner,'goal_id':goal.id,'run':run,'finished':False})
         if active:
             requested=[command['category']] if command.get('category') else list(CATEGORIES)
-            if (command.get('refresh') or command.get('category')) and not set(requested)<=set(active.get('requested',CATEGORIES)):raise GoalError('Another category refresh is running. Retry this refresh after it finishes.')
+            if (command.get('refresh') or command.get('category')) and not set(requested)<=set(active.get('requested',CATEGORIES)):raise GoalError(STILL_WORKING)
             try:self.rows.insert_one({'_id':receipt_id,'kind':'opportunity_command','owner':owner,'goal_id':goal.id,'digest':digest,'job_id':active['_id']})
             except DuplicateKeyError:
                 receipt=self.rows.find_one({'_id':receipt_id})
-                if receipt['digest']!=digest:raise GoalError('This research key was used for different details.') from None
+                if receipt['digest']!=digest:raise GoalError(SAVE_FAILED) from None
             return active
         cached=self.cached(context);categories={k:CategoryResult().model_dump(mode='json') for k in CATEGORIES}
         sources=[]
@@ -72,7 +73,7 @@ class OpportunityStore:
         except DuplicateKeyError:
             existing=self.rows.find_one({'_id':identifier})
             if existing:
-                if existing['digest']!=digest:raise GoalError('Concurrent research request changed.') from None
+                if existing['digest']!=digest:raise GoalError(UPDATED_ELSEWHERE) from None
                 return existing
             return self.start(owner,goal,selection,session,run,key,command)
         return row
@@ -107,7 +108,7 @@ class OpportunityStore:
         update={'$set':values}
         if retry:update['$max']={'next_attempt_at':retry}
         result=self.rows.update_one({'_id':identifier,'worker_token':token},update)
-        if not result.matched_count:raise GoalError('A newer worker replaced this research run.')
+        if not result.matched_count:raise GoalError(UPDATED_ELSEWHERE)
 
     def renew(self,identifier,token):
         self.rows.update_one({'_id':identifier,'worker_token':token},{'$set':{'worker_until':now()+timedelta(seconds=LEASE_SECONDS)}})

@@ -318,7 +318,7 @@ def test_saved_guidance_cannot_be_raised_to_required_without_judged_provenance()
     from app.repositories.goals import GoalError
     before = prepare(goal(skills=[skill('Facet indexing', origin='generated_guidance', priority='suggested', item_id='a')]), extracted=False, map_skills=False)
     raised = before.model_copy(update={'skills': [before.skills[0].model_copy(update={'priority': 'required'})]})
-    with pytest.raises(GoalError, match='Guidance must be suggested'):
+    with pytest.raises(GoalError, match='Something went wrong saving this'):
         prepare(raised, before, map_skills=False)
 
 

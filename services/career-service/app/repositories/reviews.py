@@ -10,6 +10,7 @@ from app.domain.goal_changes import revise
 from app.assessment.inputs import inputs_changed
 from app.schemas.analysis import CareerGoal, TargetSkill, mongo_document
 from app.schemas.jd import JDExtraction, RequirementReview
+from app.core.user_messages import NOT_FOUND, SAVE_FAILED, UPDATED_ELSEWHERE
 
 
 class ReviewStore:
@@ -20,7 +21,7 @@ class ReviewStore:
     def _row(self, identifier, owner):
         row = self.rows.find_one({'_id': ObjectId(identifier), 'user_id': owner})
         if not row or row.get('record_type') == 'exploration_draft':
-            raise GoalError('Career goal review was not found.', 404)
+            raise GoalError(NOT_FOUND, 404)
         return row
 
     def get(self, identifier, owner):
@@ -44,14 +45,14 @@ class ReviewStore:
         row = self.rows.find_one({'_id': ObjectId(stable_id(owner,key,'jd-review')), 'user_id':owner})
         if not row: return None
         if row.get('source_hash') != digest:
-            raise GoalError('This extraction key was used for a different description.')
+            raise GoalError(SAVE_FAILED)
         return self.get(str(row['_id']),owner)
 
     def create(self, owner, key, digest, content, generation, source_kind):
         replay = self.replay_extraction(owner,key,digest)
         if replay: return replay
         stamp = now()
-        if any(v.origin=='market_research' for v in [*content.skills,*content.non_skill_requirements]):raise GoalError('Market evidence must come from career discovery.',422)
+        if any(v.origin=='market_research' for v in [*content.skills,*content.non_skill_requirements]):raise GoalError(SAVE_FAILED,422)
         prepared = prepare(content, extracted=True)
         draft = RequirementReview(_id=stable_id(owner,key,'jd-review'), user_id=owner, version=1,
             skill_mapping_version=MAPPING_VERSION, created_at=stamp, updated_at=stamp,
@@ -70,14 +71,14 @@ class ReviewStore:
         digest = fingerprint(body.model_dump(mode='json'))
         for receipt in row.get('receipts',[]):
             if receipt['key'] == key:
-                if receipt['hash'] != digest: raise GoalError('This save key was used with different edits.')
+                if receipt['hash'] != digest: raise GoalError(SAVE_FAILED)
                 return self.get(identifier,owner)
         draft = self.get(identifier,owner)
         if draft.version != body.expected_version:
-            raise GoalError('This review changed in another request. Reload it before saving.')
+            raise GoalError(UPDATED_ELSEWHERE)
         content = prepare(body.content, draft.content)
         if draft.target_type == 'career_exploration' and (any(s.origin == 'employer' for s in content.skills) or any(r.origin == 'employer' for r in content.non_skill_requirements)):
-            raise GoalError('Exploration considerations must be user declarations or suggested guidance.',422)
+            raise GoalError(SAVE_FAILED,422)
         contextual = any(getattr(content,f) != getattr(draft.content,f) for f in METADATA)
         needs_review = (draft.requirements_need_review or contextual) and not body.acknowledge_context
         origins = {f:draft.metadata_origins.get(f,'extracted') if getattr(content,f)==getattr(draft.content,f) else 'user' for f in METADATA}
@@ -85,7 +86,7 @@ class ReviewStore:
         receipt = {'key':key,'hash':digest,**({'chat_hash':chat_receipt['hash']} if chat_receipt else {})}
         if row.get('record_type') != 'requirement_review':
             selected=self.state.find_one({'_id':owner}) or {}
-            if selected.get('goal_id')!=ObjectId(identifier):raise GoalError('This goal is no longer current.')
+            if selected.get('goal_id')!=ObjectId(identifier):raise GoalError(UPDATED_ELSEWHERE)
             if not changed:
                 self.rows.update_one({'_id':ObjectId(identifier),'user_id':owner,'version':body.expected_version},{'$push':{'receipts':{'$each':[receipt],'$slice':-100}}})
                 return self.get(identifier,owner)
@@ -93,7 +94,7 @@ class ReviewStore:
             values.update(requirements_need_review=needs_review,readiness='pending')
             previous=load_goal(row)
             try:candidate=CareerGoal.model_validate({**{k:v for k,v in row.items() if k in CareerGoal.model_fields or k=='_id'},**values})
-            except ValueError:raise GoalError('The edited career goal is inconsistent.',422) from None
+            except ValueError:raise GoalError(SAVE_FAILED,422) from None
             revised,new_target=revise(previous,candidate,'chat' if chat_receipt else 'review',now(),force=True)
             if new_target and on_new_target:on_new_target()
             values={k:v for k,v in mongo_document(revised).items() if k!='_id'}
@@ -102,7 +103,7 @@ class ReviewStore:
             if result.matched_count:inputs_changed()
             else:
                 latest=self._row(identifier,owner)
-                if receipt not in latest.get('receipts',[]):raise GoalError('Your career goal changed. Reload before retrying.')
+                if receipt not in latest.get('receipts',[]):raise GoalError(UPDATED_ELSEWHERE)
             return self.get(identifier,owner)
         values = {'content':content.model_dump(mode='python'),'metadata_origins':origins,'requirements_need_review':needs_review}
         if changed: values.update(version=draft.version+1,updated_at=now())
@@ -114,11 +115,11 @@ class ReviewStore:
             {'$set':values,'$push':{'receipts':{'$each':[receipt],'$slice':-100}}})
         if not result.matched_count:
             latest=self._row(identifier,owner)
-            if receipt not in latest.get('receipts',[]): raise GoalError('This review changed. Reload before retrying.')
+            if receipt not in latest.get('receipts',[]): raise GoalError(UPDATED_ELSEWHERE)
         return self.get(identifier,owner)
 
     def goal(self, draft, owner, key, data):
-        if draft.version != data.expected_review_version: raise GoalError('The review changed. Reload before confirming.')
+        if draft.version != data.expected_review_version: raise GoalError(UPDATED_ELSEWHERE)
         content=draft.content
         if any(getattr(data,f) != getattr(content,f) for f in METADATA) or data.target_type != draft.target_type:
             raise GoalError('Confirm the saved review values. Save your edits first.',422)
@@ -139,7 +140,7 @@ class ReviewStore:
         identifier=stable_id(owner,key,'guidance-review')
         existing=self.rows.find_one({'_id':ObjectId(identifier),'user_id':owner})
         if existing:
-            if existing.get('source_hash')!=digest: raise GoalError('This guidance key was used for different details.')
+            if existing.get('source_hash')!=digest: raise GoalError(SAVE_FAILED)
             return self.get(identifier,owner)
         stamp=now();prepared=prepare(content,extracted=True)
         draft=RequirementReview(_id=identifier,user_id=owner,version=1,skill_mapping_version=MAPPING_VERSION,

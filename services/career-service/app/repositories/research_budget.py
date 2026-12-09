@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pymongo.errors import DuplicateKeyError
 from app.repositories.goals import GoalError, stable_id
+from app.core.user_messages import AI_BUSY, RESEARCH_UNAVAILABLE
 
 SEARCH_REQUESTS = 25
 SEARCH_TOKENS = 20_000
@@ -12,7 +13,7 @@ class ResearchLimit(GoalError):
     code = 'research_budget_exhausted'
 
     def __init__(self):
-        super().__init__('This research reached its search request or token limit.', 429)
+        super().__init__(RESEARCH_UNAVAILABLE, 429)
 
 
 class ResearchBudget:
@@ -25,7 +26,7 @@ class ResearchBudget:
             self.rows.update_one({'_id': self.key}, {'$setOnInsert': {'requests': 0, 'tokens': 0}}, upsert=True)
         except DuplicateKeyError:
             if not self.rows.find_one({'_id': self.key}, {'_id': 1}):
-                raise GoalError('Research usage could not be reserved. Retry shortly.', 503) from None
+                raise GoalError(AI_BUSY, 503) from None
         for _ in range(25):
             current = self.rows.find_one({'_id': self.key})
             tokens = min(requested, SEARCH_TOKENS - current['tokens'])
@@ -35,7 +36,7 @@ class ResearchBudget:
                 {'$inc': {'requests': 1, 'tokens': tokens}})
             if result.matched_count:
                 return tokens
-        raise GoalError('Research usage could not be reserved. Retry shortly.', 503)
+        raise GoalError(AI_BUSY, 503)
 
     def settle(self, reserved, used):
         if used != reserved:

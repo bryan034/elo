@@ -198,7 +198,7 @@ def test_failed_report_with_pending_category_cannot_publish_a_summary():
         request,body,_,calls,record=environment()
         record.intelligence.status='failed'
         record.intelligence.categories['interviews'].status='pending'
-        with pytest.raises(GoalError,match='still running'):await summarize(request,'owner',body)
+        with pytest.raises(GoalError,match='Still working on this'):await summarize(request,'owner',body)
         assert not calls
     asyncio.run(run())
 

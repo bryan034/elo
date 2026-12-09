@@ -1,4 +1,5 @@
 import asyncio
+import re
 from io import BytesIO
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -12,6 +13,7 @@ from app.main import create_app
 from app.domain.documents import document_text, validate_text
 from app.domain.preview import run_preview
 from app.clients import job_url
+from app.clients.public_url import URL_IMPORT_FAILED, URL_MULTIPLE_JOBS
 from app.schemas.preview import MAX_FILE, MAX_TEXT, MAX_BODY
 
 BASE='/api/v1/career/imports'
@@ -123,7 +125,7 @@ def test_text_boundaries_preserve_unicode_and_whitespace():
     text=' \n'+'🧭'*(MAX_TEXT-3)+'\n'
     assert document_text(text.encode(),'.txt')['text']==text
     with pytest.raises(ValueError,match='20,000'):document_text(('🧭'*(MAX_TEXT+1)).encode(),'.txt')
-    with pytest.raises(ValueError,match='No readable'):validate_text(' \n\t')
+    with pytest.raises(ValueError,match='readable text'):validate_text(' \n\t')
 
 
 def test_file_size_boundaries_and_body_limit():
@@ -136,7 +138,7 @@ def test_file_size_boundaries_and_body_limit():
         assert accepted.status_code==200
         rejected = client.post(BASE+'/document',files={'file':('role.txt',b'x'*(maximum+1),'text/plain')},headers=AUTH)
         assert rejected.status_code==413
-        assert '2 MiB' in rejected.json()['detail']
+        assert '2 MB' in rejected.json()['detail']
         assert client.post(BASE+'/document',content=b'x'*(MAX_BODY+1),headers=AUTH).status_code==413
         assert client.post(BASE+'/document',content=(b'x'*65536 for _ in range(170)),headers={**AUTH,'Content-Type':'multipart/form-data; boundary=test'}).status_code in {400,413}
 
@@ -163,12 +165,12 @@ def test_form_structure_and_filename_are_checked():
 
 
 def test_docx_archive_and_xml_safety():
-    with pytest.raises(ValueError,match='macro'):document_text(docx(extra={'word/vbaProject.bin':b'fake'}),'.docx')
+    with pytest.raises(ValueError,match='macro-enabled'):document_text(docx(extra={'word/vbaProject.bin':b'fake'}),'.docx')
     data=BytesIO()
     with ZipFile(data,'w') as archive:
         archive.writestr('[Content_Types].xml','<Types/>')
         archive.writestr('word/document.xml','<!DOCTYPE x [<!ENTITY test SYSTEM "file:///etc/passwd">]><x>&test;</x>')
-    with pytest.raises(ValueError,match='could not be read'):document_text(data.getvalue(),'.docx')
+    with pytest.raises(ValueError,match='couldn’t be read'):document_text(data.getvalue(),'.docx')
 
 
 def test_timeout_and_child_failure_are_sanitized():
@@ -202,7 +204,7 @@ def test_unsafe_url_syntax_rejected(url):
 
 @pytest.mark.parametrize('address',['127.0.0.1','10.0.0.1','169.254.169.254','192.168.1.1','0.0.0.0','::1','fe80::1','::ffff:127.0.0.1','100.64.0.1'])
 def test_private_and_special_dns_addresses_rejected(address):
-    with patch('socket.getaddrinfo',return_value=[(2,1,6,'',(address,80))]),pytest.raises(ValueError,match='Private'):
+    with patch('socket.getaddrinfo',return_value=[(2,1,6,'',(address,80))]),pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):
         job_url.destination('https://example.test/job')
 
 
@@ -217,7 +219,7 @@ def test_redirect_dns_checked_before_connection():
     def fetch(url,deadline):
         job_url.destination(url);connected.append(url)
         return 302,{'location':'http://internal.test/job'},b''
-    with patch('socket.getaddrinfo',dns),pytest.raises(ValueError,match='Private'):
+    with patch('socket.getaddrinfo',dns),pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):
         job_url.fetch_following('https://example.test/job',999999999999,fetch)
     assert connected==['https://example.test/job']
 
@@ -262,12 +264,12 @@ def test_compressed_responses_are_decoded_and_the_encoding_header_dropped(encodi
 
 def test_decompression_is_bounded_and_rejects_unreadable_or_unsupported_bodies():
     import gzip
-    with pytest.raises(ValueError,match='too large'):
+    with pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):
         job_url.decode_body(gzip.compress(b'x'*(job_url.MAX_DOWNLOAD+1)),'gzip')
     assert len(job_url.decode_body(gzip.compress(b'x'*job_url.MAX_DOWNLOAD),'gzip'))==job_url.MAX_DOWNLOAD
-    with pytest.raises(ValueError,match='unreadable'):job_url.decode_body(b'not gzip','gzip')
-    with pytest.raises(ValueError,match='unreadable'):job_url.decode_body(gzip.compress(b'x'*1000)[:-12],'gzip')
-    with pytest.raises(ValueError,match='unsupported'):job_url.decode_body(b'x','br')
+    with pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):job_url.decode_body(b'not gzip','gzip')
+    with pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):job_url.decode_body(gzip.compress(b'x'*1000)[:-12],'gzip')
+    with pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):job_url.decode_body(b'x','br')
 
 
 def test_jobposting_and_readable_html_extraction():
@@ -275,7 +277,7 @@ def test_jobposting_and_readable_html_extraction():
     text=job_url.extract_page(page)
     assert 'Analyst' in text and 'SQL or Python' in text and 'Ignore' not in text
     assert job_url.extract_page(b'<nav>Ignore</nav><main><h1>Analyst</h1><p>Build <strong>models</strong>.</p><p>SQL</p></main>')=='Analyst\nBuild models.\nSQL'
-    with pytest.raises(ValueError,match='multiple jobs'):
+    with pytest.raises(ValueError,match=re.escape(URL_MULTIPLE_JOBS)):
         job_url.extract_page(b'<script type="application/ld+json">[{"@type":"JobPosting"},{"@type":"JobPosting"}]</script>')
 
 
@@ -288,7 +290,7 @@ def test_blocked_or_unsupported_job_page_has_fallback(status,content_type):
 
 
 def test_redirect_limits():
-    with pytest.raises(ValueError,match='too many'):
+    with pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):
         job_url.fetch_following('https://example.test/job',999999,lambda u,d:(302,{'location':'/again'},b''))
 
 
@@ -339,7 +341,7 @@ def test_redirect_destination_is_validated_before_job_content():
         requested.append(url)
         if url=='https://example.test/job':return 302,{'location':'https://www.linkedin.com/jobs/view/1'},b''
         raise AssertionError('blocked destination job must not be downloaded')
-    with patch('socket.getaddrinfo',public_dns),pytest.raises(job_url.AccessBlocked,match='LinkedIn does not allow'):
+    with patch('socket.getaddrinfo',public_dns),pytest.raises(job_url.AccessBlocked,match=re.escape(URL_IMPORT_FAILED)):
         job_url.import_url('https://example.test/job',fetch)
     assert requested==['https://example.test/job']
 

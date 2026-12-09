@@ -138,7 +138,7 @@ def test_public_research_quota_rechecks_current_workspace(monkeypatch,outcome):
                     assert 'https://example.test/job' in jobs.read('owner',job.id)['result'].reply
                 else:
                     assert len(model_calls)==1
-                    with pytest.raises(GoalError,match='rate limit'):jobs.read('owner',job.id)
+                    with pytest.raises(GoalError,match='Pip is busy right now'):jobs.read('owner',job.id)
             assert cleanup==[(None,'running',None)]
             async def fresh():return {'saved':True}
             retry=jobs.submit('owner','new','new-context','chat',fresh)

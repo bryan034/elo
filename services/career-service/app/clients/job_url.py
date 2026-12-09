@@ -11,7 +11,7 @@ from urllib.parse import urlsplit, urljoin
 from bs4 import BeautifulSoup
 from app.domain.documents import validate_text
 from app.schemas.preview import MAX_JD_TEXT,URL_NETWORK_TIMEOUT,URL_IMPORT_TIMEOUT
-from app.clients.public_url import AccessBlocked, destination, html_text
+from app.clients.public_url import AccessBlocked, URL_IMPORT_FAILED, URL_JOB_GONE, URL_MULTIPLE_JOBS, URL_PREVIEW_CHECK_PAGE, URL_PREVIEW_TEMPORARY, destination, html_text
 from app.clients.public_job_api import read_preview
 
 MAX_REDIRECTS = 3
@@ -26,17 +26,17 @@ REQUEST_HEADERS = {'User-Agent': AGENT, 'Accept': 'text/html,application/xhtml+x
 class RenderRequired(ValueError):
     """An accessible page needs the isolated JavaScript renderer."""
     def __init__(self,url):
-        super().__init__('This page needs JavaScript. Paste the description or upload a document.')
+        super().__init__(URL_IMPORT_FAILED)
         self.url=url
 
 
 class PageTimeout(ValueError):
-    """A retryable public-page timeout, distinct from TLS or access failures."""
+    """A retryable public-page timeout, distinct from access failures."""
 
 
 def network_timeout(deadline):
     remaining=deadline-time.monotonic()
-    if remaining<=0:raise PageTimeout('The website import timed out. Retry, paste the description or upload a document.')
+    if remaining<=0:raise PageTimeout(URL_IMPORT_FAILED)
     return min(URL_NETWORK_TIMEOUT,remaining)
 
 
@@ -60,24 +60,24 @@ def request_page(url, deadline):
         if response.status in {301, 302, 303, 307, 308}:
             return response.status, headers, b''
         if int(headers.get('content-length', '0')) > MAX_DOWNLOAD:
-            raise ValueError('The webpage is too large. Paste just the job description instead.')
+            raise ValueError(URL_IMPORT_FAILED)
         data = bytearray()
         while True:
             transport.settimeout(network_timeout(deadline))
             chunk = response.read1(min(65536, MAX_DOWNLOAD + 1 - len(data)))
             data.extend(chunk)
-            if len(data) > MAX_DOWNLOAD: raise ValueError('The webpage is too large. Paste the description instead.')
+            if len(data) > MAX_DOWNLOAD: raise ValueError(URL_IMPORT_FAILED)
             if not chunk or response.isclosed(): break
         data = decode_body(bytes(data), headers.pop('content-encoding', 'identity'))
         return response.status, headers, data
     except TimeoutError as exc:
-        raise PageTimeout('The website timed out while reading the webpage. Retry, paste the description or upload a document.') from exc
+        raise PageTimeout(URL_IMPORT_FAILED) from exc
     except ssl.SSLCertVerificationError as exc:
-        raise ValueError('The website’s TLS certificate could not be verified. Paste the description or upload a document.') from exc
+        raise ValueError(URL_IMPORT_FAILED) from exc
     except ssl.SSLError as exc:
-        raise ValueError('A secure TLS connection to the website could not be established. Retry, paste the description or upload a document.') from exc
+        raise ValueError(URL_IMPORT_FAILED) from exc
     except (OSError, http.client.HTTPException) as exc:
-        raise ValueError('The website could not be reached. Retry, paste the description or upload a document.') from exc
+        raise ValueError(URL_IMPORT_FAILED) from exc
     finally:
         if response is not None:response.close()
         connection.close()
@@ -90,7 +90,7 @@ def decode_body(data, encoding):
         return data
     modes = {'gzip': (31,), 'x-gzip': (31,), 'deflate': (15, -15)}.get(encoding)
     if modes is None:
-        raise ValueError('This website uses an unsupported response format. Paste the description instead.')
+        raise ValueError(URL_IMPORT_FAILED)
     for wbits in modes:
         decoder = zlib.decompressobj(wbits)
         try:
@@ -98,10 +98,10 @@ def decode_body(data, encoding):
         except zlib.error:
             continue
         if len(body) > MAX_DOWNLOAD or decoder.unconsumed_tail:
-            raise ValueError('The webpage is too large. Paste the description instead.')
+            raise ValueError(URL_IMPORT_FAILED)
         if decoder.eof:
             return body
-    raise ValueError('This website returned an unreadable compressed response. Paste the description instead.')
+    raise ValueError(URL_IMPORT_FAILED)
 
 
 def fetch_with_timeout_retry(url,deadline,fetch):
@@ -117,9 +117,9 @@ def fetch_following(url, deadline, fetch=request_page):
         status, headers, data = fetch(url, deadline)
         if status not in {301, 302, 303, 307, 308}: return url, status, headers, data
         location = headers.get('location')
-        if not location: raise ValueError('The website returned an invalid redirect. Paste the description instead.')
+        if not location: raise ValueError(URL_IMPORT_FAILED)
         url = urljoin(url, location)
-    raise ValueError('The website redirects too many times. Paste the description instead.')
+    raise ValueError(URL_IMPORT_FAILED)
 
 
 def posting_context(job):
@@ -181,14 +181,15 @@ def extract_page(data):
         try: scan(json.loads(script.string or ''))
         except (ValueError, RecursionError): continue
     if len(jobs) > 1:
-        raise ValueError('This page contains multiple jobs. Open one job listing or paste one description.')
+        raise ValueError(URL_MULTIPLE_JOBS)
     if jobs and jobs[0].get('description'):
         title = jobs[0].get('title')
         text = '\n\n'.join(filter(None, [html_text(title) if isinstance(title, str) else '', posting_context(jobs[0]), html_text(str(jobs[0]['description']))]))
     else:
         text = html_text(str(soup))
-    if not text.strip(): raise ValueError('No readable description was found. The site may require JavaScript or sign-in; paste the description or upload a document.')
-    return validate_text(text, max_text=MAX_JD_TEXT)
+    if not text.strip(): raise ValueError(URL_IMPORT_FAILED)
+    try: return validate_text(text, max_text=MAX_JD_TEXT)
+    except ValueError: raise ValueError(URL_IMPORT_FAILED) from None
 
 
 def import_url(url, fetch=request_page):
@@ -202,11 +203,11 @@ def import_url(url, fetch=request_page):
         lambda u,d: fetch(u,d) if u == url else checked_redirect(u,d,fetch))
     check_page_status(status)
     if headers.get('content-type','').split(';')[0].lower() not in {'text/html','application/xhtml+xml'}:
-        raise ValueError('Use a public HTML job page, or upload the document instead.')
+        raise ValueError(URL_IMPORT_FAILED)
     check_access_page(data)
     if needs_rendering(data):raise RenderRequired(final)
     return {'kind':'url','text':extract_page(data),'source_name':urlsplit(final).hostname or 'Job page','source_url':final,
-            'notices':['Check that this preview contains one complete job description. Website navigation or missing sections may need editing.', 'This is a temporary preview; no role or skills have been interpreted.']}
+            'notices':[URL_PREVIEW_CHECK_PAGE, URL_PREVIEW_TEMPORARY]}
 
 
 def checked_redirect(url, deadline, fetch):
@@ -217,10 +218,7 @@ def checked_redirect(url, deadline, fetch):
 def check_page_status(status):
     if status==HTTPStatus.OK:return
     if status in (401,403,429):raise AccessBlocked()
-    if status in (404,410):message='This job page is no longer available or the link is incorrect.'
-    elif status>=HTTPStatus.INTERNAL_SERVER_ERROR:message='This website is temporarily unavailable.'
-    else:message='This website did not return an accessible job page.'
-    raise ValueError(message+' Paste the description or upload a document.')
+    raise ValueError(URL_JOB_GONE if status in (404,410) else URL_IMPORT_FAILED)
 
 
 def check_access_page(data):
