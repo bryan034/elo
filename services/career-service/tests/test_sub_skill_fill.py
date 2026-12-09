@@ -358,7 +358,7 @@ def test_workspace_reports_only_current_skill_breakdowns_with_exhausted_retries(
     app.include_router(workspace_router)
     app.dependency_overrides[owner] = lambda: OWNER
     app.state.workspace_store = NS(row=lambda _: {'workspace': {'phase': 'ready', 'kind': 'jd'}},
-        goals=NS(current=lambda _: {'goal': saved, 'selection_version': 1}))
+        rows=NS(update_one=lambda *_: None), goals=NS(current=lambda _: {'goal': saved, 'selection_version': 1}))
     app.state.research_store = None
     app.state.sub_skills = NS(store=attempts, ensure=lambda *_: None)
 
