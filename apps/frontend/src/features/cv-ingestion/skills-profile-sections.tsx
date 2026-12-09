@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { linkedProfileSkills } from '@/features/assessment/goal-breakdown';
 import type { Requirement } from '@/features/roadmap/types';
 import type { ReviewSkill } from '@/lib/api/career';
@@ -81,6 +81,33 @@ const entryRow = (entry: ProfileEntry): ExperienceRow => ({
 });
 export const rowKind = (kind: CvDetail['items'][number]['kind']) => (kind === 'experience' ? 'work' : kind) as ExperienceRow['kind'];
 
+function ExperienceTags({ tags, tagClass }: { tags: string[]; tagClass?: (tag: string) => string | undefined }) {
+ const ordered = [...tags].sort((a, b) => Number(Boolean(tagClass?.(b))) - Number(Boolean(tagClass?.(a))));
+ const list = useRef<HTMLUListElement>(null);
+ const [open, setOpen] = useState(false);
+ const [overflowing, setOverflowing] = useState(false);
+ useEffect(() => {
+  const node = list.current;
+  if (!node) return;
+  const measure = () => {
+   const first = node.firstElementChild as HTMLElement | null;
+   const last = node.lastElementChild as HTMLElement | null;
+   if (first) node.style.setProperty('--ws-tagline', `${first.offsetHeight}px`);
+   setOverflowing(Boolean(first && last && last.offsetTop > first.offsetTop));
+  };
+  measure();
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(measure);
+  observer.observe(node);
+  return () => observer.disconnect();
+ }, [ordered.length]);
+ const clamped = overflowing && !open;
+ return <div className="ws-exptagswrap">
+  <ul ref={list} className={`ws-exptags${clamped ? ' is-clamped' : ''}`} aria-label="Skills used">{ordered.map(tag => <li key={tag} className={tagClass?.(tag)}>{tag}</li>)}</ul>
+  {overflowing && <button type="button" className="ws-exptagstoggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>{open ? 'Show less' : 'Show more'}</button>}
+ </div>;
+}
+
 export function ExperienceList({ id, title, eyebrow, rows, initialFilter = 'all', tagClass, note }: {
  id: string; title: string; eyebrow?: string; rows: ExperienceRow[]; initialFilter?: ExperienceFilter; tagClass?: (tag: string) => string | undefined; note?: string;
 }) {
@@ -101,7 +128,7 @@ export function ExperienceList({ id, title, eyebrow, rows, initialFilter = 'all'
      <p className="ws-expkind">{kindLabel[row.kind] ?? readable(row.kind)}</p>
      <div className="ws-exphead"><h3>{row.title}</h3>{row.status && <span className={`ws-expstatus is-${row.status.tone}`}>{row.status.label}</span>}</div>
      {row.description && <p className="ws-expdesc">{row.description}</p>}
-     {row.tags.length > 0 && <ul className="ws-exptags" aria-label="Skills used">{row.tags.map(tag => <li key={tag} className={tagClass?.(tag)}>{tag}</li>)}</ul>}
+     {row.tags.length > 0 && <ExperienceTags tags={row.tags} tagClass={tagClass}/>}
      {row.warning && <p className="ws-expwarn">{row.warning}</p>}
     </div>
    </li>)}
