@@ -10,6 +10,7 @@ import { LockedPreview } from './overview';
 import { LockOverlay, lockLabel } from './week-lock';
 import { categoryLabels } from './task-copy';
 import { WeekBrief } from './week-brief';
+import { useScrollChain } from './scroll-chain';
 import type { Session, WeeklyObjective } from './types';
 
 const Chevron = ({ back = false }: { back?: boolean }) => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d={back ? 'm15 6-6 6 6 6' : 'm9 6 6 6-6 6'} /></svg>;
@@ -281,6 +282,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const focus = weekFocus(plan.config, dates, items, days.flatMap(entry => entry.blackouts));
  const weekHasToday = dates.includes(today);
  const scroller = useRef<HTMLDivElement>(null);
+ useScrollChain(scroller);
  useEffect(() => { if (scroller.current) scroller.current.scrollTop = (focus - range.start) / 60 * HOUR; }, [dates[0], focus, range.start]);
  const height = (range.end - range.start) / 60 * HOUR;
  const top = (minute: number) => (minute - range.start) / 60 * HOUR;
