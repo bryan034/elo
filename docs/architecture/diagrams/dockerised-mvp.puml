@@ -46,7 +46,6 @@ node "Docker Compose — elo-profile" {
     node "One-shot database initialisers\nmongodb-career-init\nmongodb-planning-init\nmongodb-jobs-init\nmongodb-socials-init" as Init
   }
   artifact "profile_data\nPersistent MongoDB files" as Data
-  artifact "cv_uploads\nPrivate originals; expiry cleanup\n24-hour default retention" as Uploads
 }
 
 Browser --> Gateway : Pages, assets and /api/v1 requests
@@ -77,7 +76,6 @@ Jobs --> JobsDB
 Socials --> SocialsDB
 Init --> Mongo : Bootstrap service users / databases
 Mongo --> Data
-CV --> Uploads
 CV --> Models
 Career --> Models
 Assessment --> Models

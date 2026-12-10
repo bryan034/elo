@@ -21,8 +21,7 @@ the private CV uploads volume outside this repository. Have the new stack
 initialize its scoped users, then restore domain collections into the matching
 new databases, preserving document IDs, indexes, original files, service passwords
 and `OTP_HASH_SECRET`. Do not restore old database users or replace the new admin
-credentials. Copy the uploads into the new `cv_uploads` volume before serving CV
-requests. Verify ownership, saved CV originals, goals and plans before retiring
+credentials. Verify ownership, saved CVs, goals and plans before retiring
 any old volume. This rename does not perform that migration automatically.
 
 Sign out before switching deployments and sign in again afterward: browser
@@ -271,8 +270,12 @@ Profile account. Uploading a file never changes the selected CV. Choose a ready
 CV explicitly before using its versioned capability input.
 
 CV uploads accept files up to 2 MiB. The gateway allows 3 MiB for the multipart request. PDF/DOCX parsing is bounded; OCR is not included.
-Originals use the private `cv_uploads` volume for the documented retry window.
-Only structured extraction and bounded evidence are saved in MongoDB.
+Originals are kept in the private `cv_originals` collection for the documented retry window
+and then removed. Structured extraction and bounded evidence are kept.
+
+Installations that used the retired `cv_uploads` volume do not copy its files into
+MongoDB. An upload still queued or processing at the upgrade fails, and the user
+uploads the file again. Remove the old volume once you no longer need it.
 
 Configure the model and key using [OpenRouter setup](#career-model-and-search-configuration) to enable structured extraction, text routing and clarification-answer interpretation. The public template configures `CV_LLM_BASE_URL` for OpenRouter and `CV_LLM_MODEL` from the shared model setting. `CV_LLM_RESPONSE_MODE=json_schema` requests schema-constrained extraction and repair; selected providers/models must support it. A durable LangGraph validates output and allows one repair before reporting failure. Chat and clarification interpretation retain JSON-object output. The server validates schema, string lengths, dates and cited evidence before publication; constrained decoding does not guarantee semantic correctness. See the [CV harness](../services/cv-service/SPEC.md#extraction-runtime-harness). Missing model configuration is a processing error, never a synthetic successful extraction. Automated tests do not call providers.
 

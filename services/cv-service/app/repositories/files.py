@@ -1,4 +1,5 @@
-"""Originals are private, finite-lived retry material, not public file URLs."""
+"""Originals are private, finite-lived retry material, not public file URLs. MongoDB holds the bytes; local
+lock files serialise the work on one CV."""
 import os
 import fcntl
 import hashlib
@@ -9,7 +10,8 @@ from uuid import UUID
 
 
 class FileStore:
-    def __init__(self, path):
+    def __init__(self, path, originals):
+        self.originals = originals
         self.root = Path(path)
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.root.chmod(0o700)
@@ -17,10 +19,6 @@ class FileStore:
         self.lock_root.mkdir(exist_ok=True, mode=0o700)
         self._locks = [RLock() for _ in range(256)]
         self._local = local()
-
-    def path(self, identifier):
-        UUID(identifier)
-        return self.root / identifier
 
     @contextmanager
     def lock(self, identifier, blocking=True):
@@ -53,60 +51,29 @@ class FileStore:
                 os.close(descriptor)
             mutex.release()
 
-    def temporary(self, identifier):
-        return self.root / ('.upload-' + self.path(identifier).name)
-
     def write(self, identifier, data):
+        UUID(identifier)
         with self.lock(identifier):
-            path, temporary = self.path(identifier), self.temporary(identifier)
-            if path.exists():
-                if path.read_bytes() != data: raise FileExistsError('Saved original bytes differ.')
-                return
-            temporary.unlink(missing_ok=True)
-            descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            try:
-                with os.fdopen(descriptor, 'wb') as file:
-                    file.write(data)
-                    file.flush()
-                    os.fsync(file.fileno())
-                os.replace(temporary, path)
-                self._sync_directory()
-            finally:
-                temporary.unlink(missing_ok=True)
-
-    def _sync_directory(self):
-        descriptor = os.open(self.root, os.O_RDONLY)
-        try: os.fsync(descriptor)
-        finally: os.close(descriptor)
+            if not self.originals.insert(identifier, data) and self.originals.read(identifier) != data:
+                raise FileExistsError('Saved original bytes differ.')
 
     def read(self, identifier):
-        with self.lock(identifier): return self.path(identifier).read_bytes()
+        with self.lock(identifier): data = self.originals.read(identifier)
+        if data is None: raise FileNotFoundError(identifier)
+        return data
 
     def remove(self, identifier):
-        with self.lock(identifier):
-            self.path(identifier).unlink(missing_ok=True)
-            self.temporary(identifier).unlink(missing_ok=True)
-            self._sync_directory()
+        with self.lock(identifier): self.originals.delete(identifier)
 
-    def exists(self, identifier): return self.path(identifier).is_file()
+    def exists(self, identifier): return self.originals.describe(identifier) is not None
 
     def size(self, identifier):
-        return sum(path.stat().st_size for path in (self.path(identifier), self.temporary(identifier)) if path.is_file())
+        row = self.originals.describe(identifier)
+        return row['size'] if row else 0
 
-    def originals(self):
-        for path in self.root.iterdir():
-            try: UUID(path.name)
-            except ValueError: continue
-            if path.is_file(): yield path
+    def saved_at(self, identifier):
+        row = self.originals.describe(identifier)
+        return row['saved_at'] if row else None
 
-    @staticmethod
-    def stored_identifier(path):
-        value = path.name.removeprefix('.upload-')
-        UUID(value)
-        return value
-
-    def storage_files(self):
-        for path in self.root.iterdir():
-            try: self.stored_identifier(path)
-            except ValueError: continue
-            if path.is_file(): yield path
+    def stored(self, after=None, limit=0):
+        return self.originals.listing(after, limit)

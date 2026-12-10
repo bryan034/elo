@@ -19,6 +19,7 @@ from app.workflows.chat import focused_chat, edit_goal
 from app.workflows.context_chat import semantic_chat
 from app.workflows.goal_summary import summarize
 from app.workflows.operations import Operations
+from tests.operation_helpers import settled
 from tests.web_search import cited, response
 
 
@@ -55,14 +56,14 @@ def test_changed_workspace_releases_chat_during_long_quota_wait(monkeypatch,work
                      'focused':lambda:focused_chat(request,'owner',row,body),
                      'edit':lambda:edit_goal(request,'owner',row,body),
                      'summary':lambda:summarize(request,'owner',body)}[workflow]
-            jobs=Operations();accepted=jobs.submit('owner','original',workflow,'chat',execute)
-            await jobs.jobs[accepted['operation_id']].task
-            with pytest.raises(AIError,match='stale_input'):jobs.read('owner',accepted['operation_id'])
+            jobs=Operations();accepted=await jobs.submit('owner','original',workflow,'chat',execute)
+            await settled(jobs,accepted)
+            with pytest.raises(AIError,match='stale_input'):await jobs.read('owner',accepted['operation_id'])
             assert len(calls)==1 and waits==[5]
             async def fresh():return {'saved':True}
-            retry=jobs.submit('owner','new','new-context','chat',fresh)
-            await jobs.jobs[retry['operation_id']].task
-            assert jobs.read('owner',retry['operation_id'])['status']=='succeeded'
+            retry=await jobs.submit('owner','new','new-context','chat',fresh)
+            await settled(jobs,retry)
+            assert (await jobs.read('owner',retry['operation_id']))['status']=='succeeded'
             await jobs.close()
     asyncio.run(run())
 
@@ -124,25 +125,25 @@ def test_public_research_quota_rechecks_current_workspace(monkeypatch,outcome):
             async def execute():
                 try:return await semantic_chat(request,'owner',row,body)
                 finally:cleanup.append((quota_reason.get(),job.status,job.resume_at))
-            jobs=Operations();accepted=jobs.submit('owner','original','research','chat',execute)
-            job=jobs.jobs[accepted['operation_id']]
-            await job.task
+            jobs=Operations();accepted=await jobs.submit('owner','original','research','chat',execute)
+            job=jobs.live[accepted['operation_id']]
+            await jobs.tasks[job.id]
             if outcome in ('revision','session'):
-                with pytest.raises(AIError,match='stale_input'):jobs.read('owner',job.id)
+                with pytest.raises(AIError,match='stale_input'):await jobs.read('owner',job.id)
                 assert len(model_calls)==len(searches)==1 and waits==[5]
             else:
                 assert len(searches)==2 and waits==[5,2] and sum(waits)==7
                 assert len({json.loads(request.content)['input'] for request in searches})==1
                 if outcome=='unchanged':
                     assert len(model_calls)==3
-                    assert 'https://example.test/job' in jobs.read('owner',job.id)['result'].reply
+                    assert 'https://example.test/job' in (await jobs.read('owner',job.id))['result'].reply
                 else:
                     assert len(model_calls)==1
-                    with pytest.raises(GoalError,match='Pip is busy right now'):jobs.read('owner',job.id)
+                    with pytest.raises(GoalError,match='Pip is busy right now'):await jobs.read('owner',job.id)
             assert cleanup==[(None,'running',None)]
             async def fresh():return {'saved':True}
-            retry=jobs.submit('owner','new','new-context','chat',fresh)
-            await jobs.jobs[retry['operation_id']].task
-            assert jobs.read('owner',retry['operation_id'])['status']=='succeeded'
+            retry=await jobs.submit('owner','new','new-context','chat',fresh)
+            await settled(jobs,retry)
+            assert (await jobs.read('owner',retry['operation_id']))['status']=='succeeded'
             await jobs.close()
     asyncio.run(run())

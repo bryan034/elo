@@ -11,6 +11,7 @@ from app.schemas.analysis import ResearchSource
 from app.workflows.citations import normalize_citations, render_citations, summary_text_with_emphasis
 from app.workflows.goal_summary import summarize
 from app.workflows.operations import Operations
+from tests.operation_helpers import settled
 from tests.test_goal_chat_presentation import environment
 
 SOURCES={'s1':'https://example.test/job','s2':'https://example.test/account'}
@@ -76,9 +77,9 @@ def test_async_summary_repairs_only_presentation_and_rechecks_the_goal(caplog,re
             return NS(data=output)
         request.app.state.ai=NS(generate=generate)
         jobs=Operations()
-        accepted=jobs.submit('owner','key','snapshot','summary',lambda:summarize(request,'owner',body))
-        await jobs.jobs[accepted['operation_id']].task
-        result=jobs.read('owner',accepted['operation_id'])
+        accepted=await jobs.submit('owner','key','snapshot','summary',lambda:summarize(request,'owner',body))
+        await settled(jobs,accepted)
+        result=await jobs.read('owner',accepted['operation_id'])
         assert result['status']=='succeeded' and '[Source]' in result['result']['reply']
         assert len(calls)==2 and len(checks)==5
         assert feedback[1]['violations']==[{'field':'blocks' if issue=='missing_research_reference' else 'blocks.0.references','issue':issue}]
@@ -91,12 +92,12 @@ def test_async_summary_repairs_only_presentation_and_rechecks_the_goal(caplog,re
 def test_repeated_summary_failure_is_bounded_and_displays_only_saved_evidence():
     async def run():
         request,body,_,calls,_=environment('PRIVATE_DISCARDED_VALUE',references=('missing_fact',))
-        jobs=Operations();accepted=jobs.submit('owner','key','snapshot','summary',lambda:summarize(request,'owner',body))
-        job=jobs.jobs[accepted['operation_id']];await job.task
+        jobs=Operations();accepted=await jobs.submit('owner','key','snapshot','summary',lambda:summarize(request,'owner',body))
+        job=await settled(jobs,accepted)
         assert job.status=='succeeded' and len(calls)==2
         assert job.validation_feedback is None
         assert 'PRIVATE_DISCARDED_VALUE' not in json.dumps(job.view())
-        reply=jobs.read('owner',job.id)['result']['reply']
+        reply=(await jobs.read('owner',job.id))['result']['reply']
         assert 'Showing saved facts' in reply
         assert 'An interview is reported. [Source](<https://example.test/job>)' in reply
         await jobs.close()
@@ -112,8 +113,8 @@ def test_failed_operation_response_includes_id_and_only_safe_validation_details(
         async def fail():
             raise AIError('invalid_output',True,reason='provenance',fields=('reply',),
                           violations=({'field':'reply','issue':'missing_finding_citation'},))
-        accepted=jobs.submit('owner','key','digest','summary',fail)
-        await jobs.jobs[accepted['operation_id']].task
+        accepted=await jobs.submit('owner','key','digest','summary',fail)
+        await settled(jobs,accepted)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app),base_url='http://test') as client:
             path='/api/v1/career/workspace/operations/'+accepted['operation_id']
             result=await client.get(path)

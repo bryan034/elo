@@ -2,6 +2,7 @@
 from app.domain.errors import Conflict
 from app.repositories.cv import CAPACITY_FIELDS, SUMMARY_FIELDS
 from copy import deepcopy
+from time import time
 from threading import RLock
 
 
@@ -112,11 +113,42 @@ class MemoryExtractionStateStore:
             if not self.documents.get(identifier, {}).get('erased'): self.documents.pop(identifier, None)
 
 
+class MemoryOriginalRepository:
+    def __init__(self):
+        self.rows = {}
+        self.lock = RLock()
+
+    def insert(self, identifier, data):
+        with self.lock:
+            if identifier in self.rows: return False
+            self.rows[identifier] = {'data': bytes(data), 'size': len(data), 'saved_at': time()}
+            return True
+
+    def read(self, identifier):
+        with self.lock:
+            return self.rows[identifier]['data'] if identifier in self.rows else None
+
+    def describe(self, identifier):
+        with self.lock:
+            row = self.rows.get(identifier)
+            return {'_id': identifier, 'size': row['size'], 'saved_at': row['saved_at']} if row else None
+
+    def listing(self, after=None, limit=0):
+        with self.lock:
+            identifiers = sorted(key for key in self.rows if not after or key > after)
+            return [self.describe(key) for key in identifiers[:limit or None]]
+
+    def delete(self, identifier):
+        with self.lock:
+            self.rows.pop(identifier, None)
+
+
 class MemoryCvRepository:
     """Deterministic test adapter implementing the same compare-and-set boundary."""
     def __init__(self):
         self.conversations = MemoryConversationRepository()
         self.admission = MemoryAdmissionLedger()
+        self.originals = MemoryOriginalRepository()
         self.extraction_states = MemoryExtractionStateStore()
         self.documents, self.selections = {}, {}
         self.lock = RLock()

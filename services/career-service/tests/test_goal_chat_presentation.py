@@ -243,9 +243,9 @@ def test_summary_remount_reuses_the_same_operation():
     async def run():
         jobs=Operations();calls=[]
         async def execute():calls.append(1);return {'reply':'Saved overview'}
-        first=jobs.submit('owner','key1','snapshot','summary',execute)
+        first=await jobs.submit('owner','key1','snapshot','summary',execute)
         await asyncio.sleep(0)
-        second=jobs.submit('owner','key2','snapshot','summary',execute)
+        second=await jobs.submit('owner','key2','snapshot','summary',execute)
         assert first['operation_id']==second['operation_id'] and second['status']=='succeeded'
         assert calls==[1]
         await jobs.close()
@@ -290,8 +290,8 @@ def test_summary_reconnects_to_an_unfinished_snapshot():
     async def run():
         jobs=Operations();gate=asyncio.Event()
         async def execute():await gate.wait();return {'reply':'Overview'}
-        first=jobs.submit('owner','key1','snapshot','summary',execute)
-        second=jobs.submit('owner','key2','snapshot','summary',execute)
+        first=await jobs.submit('owner','key1','snapshot','summary',execute)
+        second=await jobs.submit('owner','key2','snapshot','summary',execute)
         assert first['operation_id']==second['operation_id']
         await jobs.close()
     asyncio.run(run())

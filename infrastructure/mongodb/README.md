@@ -24,7 +24,7 @@ Agents use separate disposable projects/databases with explicit synthetic settin
 
 ## CV originals and history
 
-Only CV mounts `cv_uploads`, which temporarily retains private original PDF/DOCX files for the documented retry window. MongoDB stores structured extraction and bounded evidence, not a public file URL or full parsing text. Cleanup respects processing leases and records deletion. Expired originals require re-upload; metadata expiry alone cannot remove a filesystem file. Saved conversation segments do not automatically expire and are separate from factual CV versions.
+CV keeps private original PDF/DOCX bytes in `cv_originals`, one document per CV, for the documented retry window. No API exposes a file URL or full parsing text. The CV worker removes expired originals while respecting processing leases, so expired originals require re-upload. Saved conversation segments do not automatically expire and are separate from factual CV versions.
 
 ## Production proposal
 

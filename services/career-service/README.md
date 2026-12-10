@@ -24,7 +24,7 @@ concurrently with no time limit.
 
 ## JD inputs — J01 / J06 / J07
 
-Pasted text stays in browser memory until explicitly submitted for extraction. `POST /api/v1/career/imports/url` and `/imports/document` return bounded temporary previews. JD documents have a 2 MiB file limit. `/explorations/cv/document` supplies optional temporary CV context. Inputs and originals are not retained as raw JD/CV text. URL/document safeguards are detailed in [SPECIFICATION.md](SPECIFICATION.md).
+Pasted text stays in browser memory until explicitly submitted for extraction. `POST /api/v1/career/imports/url` and `/imports/document` return bounded temporary previews. JD documents have a 2 MiB file limit. `/explorations/cv/document` supplies optional temporary CV context. Originals are not retained; raw JD text is kept only while its background extraction is unfinished. URL/document safeguards are detailed in [SPECIFICATION.md](SPECIFICATION.md).
 
 JD inputs are capped at 8,000 characters. Temporary CV files are capped at 2 MiB. The optional `AI_CONTEXT_TOKENS` setting lets Career check the full prompt before sending it. The provider controls generation output limits.
 
@@ -63,10 +63,11 @@ references; each reference must still resolve to the retrieved snapshot.
 Rejected model text is not retained. Failed AI operation responses include
 `operation_id` and fixed issue codes under `diagnostic.violations`; the ID also
 appears in the initial 202 response, polling URL and content-free failure logs.
-Operations are owner-scoped, remain in worker memory for at most 24 hours and are
-lost on restart; they are not stored in MongoDB. Retention is capped at 128 jobs
-per worker, 16 per owner and 32 reconnect aliases per job. Capacity evicts the
-oldest terminal jobs; active work is preserved and excess admission returns 429.
+Operations are owner-scoped and stored in `career_operations` for at most 24 hours,
+so results and failures survive a restart. The submitted input is kept only while an
+operation is unfinished; polling an interrupted operation restarts it. Limits are 128
+running jobs per process, 16 retained per owner and 32 reconnect aliases per job.
+Capacity evicts the owner's oldest terminal job; excess admission returns 429.
 Failed polling reconstructs a fresh error from safe data, without retained tracebacks. See
 [analysis contracts](ANALYSIS_CONTRACTS.md) for recovery and diagnostic details.
 

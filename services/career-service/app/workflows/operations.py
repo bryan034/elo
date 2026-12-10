@@ -1,6 +1,7 @@
-"""Owner-scoped transient jobs keep quota waits outside gateway request timeouts.
+"""Owner-scoped background jobs keep quota waits outside gateway request timeouts.
 
-Inputs/results live in this worker's memory for at most 24 hours, never MongoDB.
+Records live in the operation store for at most 24 hours, so any process can answer a poll and
+restart an interrupted job from its saved input. Memory holds only the jobs this process is running.
 """
 import asyncio
 import math
@@ -8,11 +9,17 @@ import time
 import logging
 import re
 from contextvars import ContextVar
+from contextlib import suppress
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
+from pymongo.errors import PyMongoError
+from starlette.concurrency import run_in_threadpool as thread
 from app.ai.waiting import quota_progress,quota_reason
 from app.ai.recovery import recover_responses,validation_progress
 from app.repositories.goals import GoalError, MonthlyGoalLimit
+from app.repositories.operations import ACTIVE, MemoryOperationStore
+from app.schemas.workspace import ProgressTask
 from app.workflows.activity import activity_observer,LABELS
 from app.workflows.setup_tasks import operation_tasks
 from elo_shared.task_times import stamp_task_times
@@ -26,8 +33,11 @@ ERROR_STATUSES = range(400, 600)
 
 extraction_steps = ContextVar('career_extraction_steps', default=None)
 operation_times = ContextVar('career_operation_times', default=None)
+resumed_operation = ContextVar('career_resumed_operation', default=False)
 
 GENERIC_FAILURE = AI_FAILED
+
+LEASE_SECONDS = 60
 
 
 class OperationConflict(GoalError):
@@ -51,7 +61,7 @@ class Failure:
                 fields=error.fields, violations=error.violations, provider=error.provider,
                 provider_error=error.provider_error, limit_scope=error.limit_scope,
                 retry_after=error.retry_after, input_count=error.input_count)
-            retry_at = time.monotonic() + safe.retry_after if code == 'model_daily_allowance' and safe.retry_after else None
+            retry_at = time.time() + safe.retry_after if code == 'model_daily_allowance' and safe.retry_after else None
             return cls('ai', {name: getattr(safe, name) for name in
                 ('code','retryable','reason','fields','violations','provider','provider_error',
                  'limit_scope','retry_after','input_count')}, retry_at)
@@ -69,7 +79,7 @@ class Failure:
 
     def exception(self):
         if self.retry_at is not None:
-            return AIError(**{**self.values, 'retry_after': max(0, math.ceil(self.retry_at - time.monotonic()))})
+            return AIError(**{**self.values, 'retry_after': max(0, math.ceil(self.retry_at - time.time()))})
         if self.kind == 'ai': return AIError(**self.values)
         if self.kind == 'scope': return CareerScopeError()
         if self.kind == 'monthly_goal': return MonthlyGoalLimit()
@@ -84,7 +94,10 @@ class Pending:
     digest: str
     kind: str
     id: str = field(default_factory=lambda: uuid4().hex)
-    created: float = field(default_factory=time.monotonic)
+    created: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    worker: str = field(default_factory=lambda: uuid4().hex)
+    input: dict | None = None
+    resumed: bool = False
     status: str = 'running'
     resume_at: float | None = None
     limit_scope: str | None = None
@@ -92,12 +105,31 @@ class Pending:
     validation_feedback: dict | None = None
     result: dict | None = None
     error: Failure | None = None
-    task: asyncio.Task | None = None
     activities: list[str] = field(default_factory=list)
     setup: tuple = ()
     extraction: dict = field(default_factory=dict)
     aliases: set[str] = field(default_factory=set)
     times: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_record(cls, row):
+        error=row['error']
+        return cls(row['user_id'], row['key'], row['digest'], row['kind'], id=row['_id'], created=row['created_at'],
+            worker=row['worker'], input=row['input'], status=row['status'], resume_at=row['resume_at'],
+            limit_scope=row['limit_scope'], provider=row['provider'], validation_feedback=row['validation_feedback'],
+            result=row['result'], error=Failure(**error) if error else None, activities=row['activities'],
+            setup=tuple(ProgressTask.model_validate(task) for task in row['setup']), extraction=row['extraction'],
+            aliases=set(row['aliases']), times=row['times'])
+
+    def state(self):
+        """The fields that change while the job runs."""
+        self.progress_tasks()
+        error=self.error
+        return {'status': self.status, 'resume_at': self.resume_at, 'limit_scope': self.limit_scope,
+            'provider': self.provider, 'validation_feedback': self.validation_feedback, 'result': self.result,
+            'error': {'kind': error.kind, 'values': error.values, 'retry_at': error.retry_at} if error else None,
+            'activities': list(self.activities), 'extraction': dict(self.extraction), 'times': dict(self.times),
+            'input': self.input if self.status in ACTIVE else None}
 
     def progress_tasks(self):
         if self.kind=='jd' and self.status=='succeeded' and 'tasks' in (self.result or {}):tasks=self.result['tasks']
@@ -108,7 +140,7 @@ class Pending:
 
     def view(self):
         return {'tasks':self.progress_tasks(),'operation_id': self.id, 'status': self.status,
-                'retry_after': max(0, math.ceil(self.resume_at-time.monotonic())) if self.resume_at else None,
+                'retry_after': max(0, math.ceil(self.resume_at-time.time())) if self.resume_at else None,
                 'result': self.result if self.status == 'succeeded' else None,
                 'activities':self.activities,'validation_feedback': self.validation_feedback,'limit_scope':self.limit_scope,'provider':self.provider}
 
@@ -116,92 +148,147 @@ class Pending:
 class Operations:
     lifetime = 86400
 
-    def __init__(self, *, max_jobs=128, max_owner_jobs=16, max_aliases=32):
+    def __init__(self, store=None, *, max_jobs=128, max_owner_jobs=16, max_aliases=32):
         if any(type(value) is not int or value < 1 for value in (max_jobs,max_owner_jobs,max_aliases)):
             raise ValueError('Operation capacities must be positive integers.')
         self.max_jobs, self.max_owner_jobs, self.max_aliases = max_jobs,max_owner_jobs,max_aliases
-        self.jobs = {}
+        self.store = store if store is not None else MemoryOperationStore()
+        self.live, self.tasks = {}, {}
+        self.admission = asyncio.Lock()
+        self.closing = False
 
-    def alias(self, job, key):
+    def lease(self):
+        return datetime.now(timezone.utc)+timedelta(seconds=LEASE_SECONDS)
+
+    def interrupted(self, job, lease_until):
+        return job.status in ACTIVE and job.id not in self.live and lease_until <= datetime.now(timezone.utc)
+
+    async def alias(self, job, key):
         if key != job.key and key not in job.aliases:
             if len(job.aliases) >= self.max_aliases:
                 raise OperationConflict('operation_capacity', AI_BUSY, 429)
             job.aliases.add(key)
+            await thread(self.store.update, job.id, {'aliases': sorted(job.aliases)})
 
-    def make_room(self, owner):
-        for same_owner, limit in ((True,self.max_owner_jobs),(False,self.max_jobs)):
-            candidates = [job for job in self.jobs.values() if not same_owner or job.owner == owner]
-            if len(candidates) < limit: continue
-            terminal = sorted((job for job in candidates if job.status in ('succeeded','failed')), key=lambda job: job.created)
-            if not terminal:
-                raise OperationConflict('operation_capacity', AI_BUSY, 429)
-            del self.jobs[terminal[0].id]
+    async def make_room(self, jobs):
+        if sum(not task.done() for task in self.tasks.values()) >= self.max_jobs:
+            raise OperationConflict('operation_capacity', AI_BUSY, 429)
+        if len(jobs) < self.max_owner_jobs: return
+        terminal = next((job for job in jobs if job.status in ('succeeded','failed')), None)
+        if terminal is None:
+            raise OperationConflict('operation_capacity', AI_BUSY, 429)
+        await thread(self.store.delete, terminal.id)
 
-    def prune(self):
-        for id, job in list(self.jobs.items()):
-            if time.monotonic()-job.created >= self.lifetime:
-                if job.task and not job.task.done(): job.task.cancel()
-                del self.jobs[id]
+    async def submit(self, owner, key, digest, kind, execute, *, setup=(), payload=None):
+        async with self.admission:
+            return await self.admit(owner, key, digest, kind, execute, setup, payload)
 
-    def submit(self, owner, key, digest, kind, execute, *, setup=()):
-        self.prune()
+    async def admit(self, owner, key, digest, kind, execute, setup, payload):
+        rows = await thread(self.store.owned, owner)
+        jobs = [self.live.get(row['_id']) or Pending.from_record(row) for row in rows]
+        leases = {row['_id']: row['lease_until'] for row in rows}
         extraction = {}
-        for job in list(self.jobs.values()):
-            if job.owner != owner: continue
+        for job in list(jobs):
+            interrupted = self.interrupted(job, leases[job.id])
             if job.key == key or key in job.aliases:
                 if job.digest != digest or job.kind != kind:
                     raise OperationConflict('operation_key_reused',SAVE_FAILED)
                 if job.error is not None:
-                    if job.error.retry_at is not None and job.error.retry_at > time.monotonic():
+                    if job.error.retry_at is not None and job.error.retry_at > time.time():
                         raise job.error.exception()
                     extraction = job.extraction
-                    del self.jobs[job.id]
+                    await thread(self.store.delete, job.id)
+                    jobs.remove(job)
                     break
+                if interrupted: await self.resume(job, execute)
                 return job.view()
-            if job.kind == kind and job.status in ('running', 'repairing', 'waiting_quota'):
+            if job.kind == kind and job.status in ACTIVE:
                 if kind in ('jd','summary') and job.digest==digest:
-                    self.alias(job,key)
+                    await self.alias(job,key)
+                    if interrupted: await self.resume(job, execute)
                     return job.view()
-                raise OperationConflict('operation_in_progress',STILL_WORKING)
+                if not interrupted:
+                    raise OperationConflict('operation_in_progress',STILL_WORKING)
+                await thread(self.store.delete, job.id)
+                jobs.remove(job)
         if kind == 'summary':
-            for job in self.jobs.values():
-                if job.owner == owner and job.kind == kind and job.digest == digest and job.error is None:
-                    self.alias(job,key)
+            for job in jobs:
+                if job.kind == kind and job.digest == digest and job.error is None:
+                    await self.alias(job,key)
                     return job.view()
-        self.make_room(owner)
-        job = Pending(owner, key, digest, kind, setup=setup, extraction=extraction)
+        await self.make_room(jobs)
+        job = Pending(owner, key, digest, kind, setup=setup, extraction=extraction, input=payload)
         if extraction.get('identified'):job.activities.append('extracting_requirements')
-        self.jobs[job.id] = job
-        job.task = asyncio.create_task(self.run(job, execute))
+        await thread(self.store.insert, {**job.state(), '_id': job.id, 'user_id': owner, 'key': key, 'digest': digest,
+            'kind': kind, 'aliases': [], 'setup': [task.model_dump(mode='json') for task in setup],
+            'created_at': job.created, 'expires_at': job.created+timedelta(seconds=self.lifetime),
+            'worker': job.worker, 'lease_until': self.lease()})
+        self.launch(job, execute)
         return job.view()
 
+    async def resume(self, job, execute):
+        worker = uuid4().hex
+        if not await thread(self.store.claim, job.id, worker, self.lease()): return
+        job.worker, job.status, job.resume_at, job.resumed = worker, 'running', None, True
+        self.launch(job, execute)
+
+    def launch(self, job, execute):
+        self.live[job.id] = job
+        task = self.tasks[job.id] = asyncio.create_task(self.run(job, execute))
+        task.add_done_callback(lambda _: self.tasks.pop(job.id, None))
+
+    async def save(self, job, lease_until):
+        try:
+            await thread(self.store.update, job.id, {**job.state(), 'lease_until': lease_until}, worker=job.worker)
+        except PyMongoError:
+            logging.getLogger('uvicorn.error').warning('operation_save_failed operation_id=%s', job.id)
+
+    async def keep(self, job, changed, finished):
+        """Save progress as it happens and renew the lease while the job is quiet."""
+        while not finished.is_set():
+            with suppress(TimeoutError):
+                await asyncio.wait_for(changed.wait(), LEASE_SECONDS/4)
+            changed.clear()
+            if not finished.is_set(): await self.save(job, self.lease())
+
     async def run(self, job, execute):
+        loop = asyncio.get_running_loop()
+        changed, finished = asyncio.Event(), asyncio.Event()
+        def dirty(): loop.call_soon_threadsafe(changed.set)
         def progress(seconds):
             reason=quota_reason.get() or {}
             job.limit_scope=reason.get('limit_scope');job.provider=reason.get('provider')
             job.status = 'waiting_quota' if seconds is not None else 'repairing' if job.validation_feedback else 'running'
-            job.resume_at = time.monotonic()+seconds if seconds is not None else None
+            job.resume_at = time.time()+seconds if seconds is not None else None
+            dirty()
         def repairing(feedback):
             job.validation_feedback = feedback
             if job.status != 'waiting_quota': job.status = 'repairing' if feedback else 'running'
+            dirty()
         def observed(stage):
             if stage in LABELS and stage not in job.activities:job.activities=(job.activities+[stage])[-12:]
+            dirty()
         def stamped_times():
             job.progress_tasks()
             return dict(job.times)
         extraction_context=extraction_steps.set(job.extraction if job.kind=='jd' else None)
         times_context=operation_times.set(stamped_times)
+        resumed_context=resumed_operation.set(job.resumed)
         activity_context=activity_observer.set(observed)
         context = quota_progress.set(progress)
         recovery = recover_responses.set(True)
         observer = validation_progress.set(repairing)
+        keeper = asyncio.create_task(self.keep(job, changed, finished))
+        shutdown = False
         try:
             async with asyncio.timeout(self.lifetime):
                 job.result = await contained(execute(), (AIError, GoalError))
             job.status = 'succeeded'
         except asyncio.CancelledError:
-            job.status = 'failed'
-            job.error = Failure.capture(GoalError(TIMED_OUT, 409))
+            shutdown = self.closing
+            if not shutdown:
+                job.status = 'failed'
+                job.error = Failure.capture(GoalError(TIMED_OUT, 409))
             raise
         except (AIError, GoalError, TimeoutError, UnexpectedFailure) as error:
             job.status, job.error = 'failed', Failure.capture(error)
@@ -216,14 +303,26 @@ class Operations:
             if job.status=='succeeded':job.extraction.clear()
             extraction_steps.reset(extraction_context)
             operation_times.reset(times_context)
+            resumed_operation.reset(resumed_context)
             activity_observer.reset(activity_context)
             quota_progress.reset(context)
             recover_responses.reset(recovery)
             validation_progress.reset(observer)
+            finished.set()
+            changed.set()
+            await keeper
+            if not shutdown:
+                await self.save(job, self.lease())
+                self.live.pop(job.id, None)
 
-    def read(self, owner, id, on_failure=None):
-        self.prune()
-        job = self.jobs.get(id)
+    async def read(self, owner, id, on_failure=None, resume=None):
+        job = self.live.get(id)
+        if job is None:
+            row = await thread(self.store.get, owner, id)
+            if row is not None:
+                job = Pending.from_record(row)
+                if resume and job.input is not None and self.interrupted(job, row['lease_until']):
+                    await self.resume(job, resume(job.kind, job.input))
         if job is None or job.owner != owner:
             raise GoalError(NOT_FOUND, 404)
         if job.error is not None:
@@ -232,7 +331,11 @@ class Operations:
         return job.view()
 
     async def close(self):
-        tasks = [job.task for job in self.jobs.values() if job.task]
+        """Stop running jobs but leave them unfinished, so the next process can restart them."""
+        self.closing = True
+        tasks = list(self.tasks.values())
         for task in tasks: task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        self.jobs.clear()
+        for job in list(self.live.values()):
+            await self.save(job, datetime.now(timezone.utc))
+        self.live.clear()

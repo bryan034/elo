@@ -73,7 +73,7 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
             app.state.extractor = extractor or Extractor()
             if dev_reset_enabled(): app.state.extractor = SampleExtractor(app.state.extractor)
             app.state.interpreter = interpreter or Interpreter()
-            app.state.files = FileStore(settings.storage_path)
+            app.state.files = FileStore(settings.storage_path, app.state.repository.originals)
             app.state.service = CvService(app.state.repository, app.state.files, settings)
             app.state.conversations = ConversationService(app.state.service, chat_provider or ConversationRouter())
             app.state.decisions_client = decisions_client if decisions_client is not None else DecisionsClient()
