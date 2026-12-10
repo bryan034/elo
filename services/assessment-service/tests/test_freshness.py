@@ -45,6 +45,25 @@ def test_cv_goal_and_review_overlay_changes_make_the_saved_evaluation_outdated(c
         assert current['evaluation']['freshness']=='outdated' and reason in current['evaluation']['reasons']
 
 
+def test_declared_skills_and_profile_edits_never_make_the_saved_evaluation_outdated():
+    class Edited(Sources):
+        profile={'version':1,'education':None,'onboarding_complete':True}
+        async def account(self,token):return {'id':self.owner,'token':token,'profile':self.profile}
+    sources=Edited();model=Interpreter()
+    with TestClient(create_app(MemoryStore(),sources,model)) as client:
+        state=evaluated(client)
+        calls=(model.calls,model.skill_calls)
+        sources.source['declarations']=[{'id':'manual1','name':'Docker','description':'I containerised my own API.','contributions':[]}]
+        sources.source['declarations_version']+=1
+        sources.profile={**sources.profile,'version':2,'education':{'degree':'BSc Computing'}}
+        current=client.get('/api/v1/assessments/current',headers=H).json()
+        assert not current['stale'] and not current['updating'] and current['blocked_by'] is None
+        assert current['evaluation']['freshness']=='current' and current['evaluation']['reasons']==[]
+        assert current['result']['id']==state['result']['id'] and (model.calls,model.skill_calls)==calls
+        sources.source['cv_version']+=1
+        assert 'cv_changed' in client.get('/api/v1/assessments/current',headers=H).json()['evaluation']['reasons']
+
+
 def test_research_expiring_and_a_new_day_never_make_the_saved_evaluation_outdated():
     from datetime import datetime, timedelta, timezone
     class Researched(Sources):

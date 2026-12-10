@@ -26,7 +26,7 @@ export function useUnretrievedNotice(runKey: string | null | undefined, sections
  return { open: !!open && open === runKey, dismiss };
 }
 
-export function UnretrievedDialog({ event, sections, onClose }: { event: string; sections: UnretrievedSection[]; onClose: () => void }) {
+export function UnretrievedDialog({ event, sections, onClose, title = 'Pip missed out these fields!', description }: { event: string; sections: UnretrievedSection[]; onClose: () => void; title?: string; description?: string }) {
  const dialog = useRef<HTMLDivElement>(null);
  const close = useRef<HTMLButtonElement>(null);
  const returnTo = useRef<HTMLElement | null>(null);
@@ -44,8 +44,8 @@ export function UnretrievedDialog({ event, sections, onClose }: { event: string;
     if (event.key === 'Tab') { event.preventDefault(); close.current?.focus(); }
    }}>
    <Image className="unretrieved-dialog-pip" src="/brand/pip-the-sprout.svg?pose=gentle-wave#gentle-wave" alt="" width={64} height={64} unoptimized draggable={false} />
-   <h2 id="unretrieved-dialog-title">Pip missed out these fields!</h2>
-   <p id="unretrieved-dialog-description">Pip was unable to retrieve the following information while extracting <strong>{event}</strong>. Everything else has been saved!</p>
+   <h2 id="unretrieved-dialog-title">{title}</h2>
+   <p id="unretrieved-dialog-description">{description ?? <>Pip was unable to retrieve the following information while extracting <strong>{event}</strong>. Everything else has been saved!</>}</p>
    {filled.map(section => <section key={section.title} className="unretrieved-dialog-section" aria-label={section.title}>
     <h3>{section.title}</h3>
     <ul>{section.items.map(item => <li key={item}>{item}</li>)}</ul>
