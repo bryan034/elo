@@ -7,7 +7,7 @@ unchanged is copied from the latest saved assessment without a model call.
 import asyncio
 import math
 from elo_shared.runtime import Problem, digest
-from app.domain import OutputProblem
+from app.domain import OutputProblem, left_out
 from app.schemas import ClosingPlan, plan_batch_schema
 
 PLAN_VERSION = 'closing-plan-2'
@@ -220,12 +220,18 @@ def check_plan(draft, gap):
 
 
 async def draft_batch(model, gaps):
-    """Plans for one batch of at most four gaps. Gaps whose plan still fails after one repair come back in `failed`."""
+    """Plans for one batch of at most four gaps. Gaps whose plan still fails after one repair, or whose model call still
+    fails after its automatic retry, come back in `failed`."""
     pending = {gap['input']['ref']: gap for gap in gaps}
     plans, repair = {}, {}
     for attempt in range(2):
         context = {'gaps': [gap['input'] for gap in pending.values()], **repair}
-        output = await model.generate(plan_batch_schema(list(pending)), INSTRUCTIONS, context)
+        try:
+            output = await model.generate(plan_batch_schema(list(pending)), INSTRUCTIONS, context)
+        except Problem as error:
+            if not left_out(error):
+                raise
+            break
         drafts, feedback = {}, {}
         for draft in output.plans:
             if draft.ref in drafts:

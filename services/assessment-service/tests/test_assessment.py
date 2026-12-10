@@ -176,6 +176,62 @@ def test_quota_retry_resumes_completed_batches_without_repeating_model_calls(mon
         assert len(model.calls[0])==8
 
 
+class FailingRequirements:
+    """Synthetic model whose requirement comparison still fails after its automatic retry when `fails(refs)` holds."""
+    configured=True
+    def __init__(self,fails,error=('The adviser could not produce a valid response.',502,'model_output')):
+        self.fails=fails;self.error=error;self.calls=[]
+    async def generate(self,schema,instructions,context):
+        if schema is SkillBatch:return judge(context)
+        refs=[r['ref'] for r in context['requirements']];self.calls.append(refs)
+        if self.fails(refs,len(self.calls)):raise Problem(*self.error)
+        return Batch(outcomes=[{'requirement_ref':ref,'components':[{'dimension':'capability','status':'uncertain','explanation':'No relevant evidence.','evidence_refs':[]}],
+            'recommendation':None,'mapping_method':'unresolved','mapping_reason':'Unmapped synthetic skill.'} for ref in refs])
+
+
+def nine_skills():
+    sources=Sources()
+    sources.goal['skills']=[{**sources.goal['skills'][0],'item_id':'req'+str(i),'name':'Synthetic skill '+str(i)} for i in range(9)]
+    return sources
+
+
+def start(client):
+    client.post('/api/v1/assessments',json={'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True},headers=H)
+    return finish(client)
+
+
+def test_a_requirement_batch_that_still_fails_is_left_out_and_the_evaluation_finishes():
+    model=FailingRequirements(lambda refs,call:len(refs)==1)
+    with TestClient(create_app(MemoryStore(),nine_skills(),model)) as client:
+        state=start(client)
+        assert state['operation']['status']=='succeeded' and len(state['result']['job_skill_gaps'])==8
+        assert state['result']['unretrieved']==[{'title':'Goal skills not compared','items':['Synthetic skill 8']}]
+        assert all(task['status']=='done' for task in state['operation']['tasks'])
+
+
+def test_an_evaluation_with_no_comparable_requirement_ends_without_a_result_or_a_retry_loop():
+    model=FailingRequirements(lambda refs,call:True)
+    with TestClient(create_app(MemoryStore(),nine_skills(),model)) as client:
+        state=start(client)
+        assert state['operation']['status']=='failed' and state['result'] is None
+        assert state['operation']['error']['code']=='model_output'
+        calls=len(model.calls)
+        current=client.get('/api/v1/assessments/current',headers=H).json()
+        assert current['blocked_by']=='retry_required' and not current['updating'] and len(model.calls)==calls
+
+
+def test_a_provider_quota_wait_resumes_on_its_own_once_the_wait_passes(monkeypatch):
+    model=FailingRequirements(lambda refs,call:call==1,('Provider capacity.',429,'model_quota',30))
+    with TestClient(create_app(MemoryStore(),Sources(),model)) as client:
+        assert start(client)['operation']['status']=='failed'
+        assert client.get('/api/v1/assessments/current',headers=H).json()['blocked_by']=='model_quota'
+        future=time.time()+31
+        monkeypatch.setattr('elo_shared.runtime.time.time',lambda:future)
+        monkeypatch.setattr('app.freshness.time.time',lambda:future)
+        state=until(client,lambda value:value.get('result'))
+        assert state['result']['unretrieved']==[] and len(model.calls)==2
+
+
 def test_whole_source_item_cannot_bypass_its_denied_or_team_skill_claim():
     with pytest.raises(Problem):
         validate_batch(outcome('supported',None),[{'ref':'sql','kind':'job_skill','canonical_skill_id':'language.sql'}],
@@ -482,7 +538,7 @@ def test_retry_discards_pre_v2_scores_only_when_source_revisions_still_match():
     class Failing(Interpreter):
         fail=True
         async def generate(self,schema,instructions,context):
-            if schema is SkillBatch and self.fail: raise Problem('Synthetic failure.',503,'model_provider')
+            if schema is SkillBatch and self.fail: raise Problem('Synthetic outage.',503,'upstream')
             return await super().generate(schema,instructions,context)
     model=Failing();store=MemoryStore()
     body={'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True}
@@ -508,7 +564,7 @@ def test_retry_after_inputs_changed_restarts_from_the_latest_inputs():
     class Failing(Interpreter):
         fail=True
         async def generate(self,schema,instructions,context):
-            if schema is SkillBatch and self.fail: raise Problem('Synthetic failure.',503,'model_provider')
+            if schema is SkillBatch and self.fail: raise Problem('Synthetic outage.',503,'upstream')
             return await super().generate(schema,instructions,context)
     sources=Sources();model=Failing();store=MemoryStore()
     body={'expected_version':0,'mutation_id':str(uuid4()),'allow_partial':True}

@@ -21,15 +21,15 @@ class Planner:
     """Synthetic provider: canned dev-sample answers, recording each closing-plan request."""
     configured = True
 
-    def __init__(self, fail=None, edit=None):
+    def __init__(self, fail=None, edit=None, error=('The adviser provider could not complete this request.', 503, 'model_provider')):
         self.plan_contexts = []
-        self.fail, self.edit = fail, edit
+        self.fail, self.edit, self.error = fail, edit, error
 
     async def generate(self, schema, instructions, context):
         if issubclass(schema, PlanBatch):
             self.plan_contexts.append(copy.deepcopy(context))
             if self.fail and self.fail(context):
-                raise Problem('The adviser provider could not complete this request.', 503, 'model_provider')
+                raise Problem(*self.error)
             answer = respond(schema, context)
             if self.edit:
                 self.edit(answer, context)
@@ -273,15 +273,28 @@ def test_only_the_owners_current_evaluation_can_be_planned():
         assert outdated.status_code == 409 and outdated.json()['code'] == 'evaluation_changed'
 
 
-def test_a_failed_operation_reports_its_error_and_a_retry_skips_finished_batches():
+def test_a_gap_whose_model_call_still_fails_is_left_out_and_the_assessment_finishes():
     data = sources('SQL', 'Go', 'Rust', 'Java')
-    failing = {'on': True}
-    model = Planner(fail=lambda context: failing['on'] and any(gap['name'] == 'Java' for gap in context['gaps']))
+    model = Planner(fail=lambda context: any(gap['name'] == 'Java' for gap in context['gaps']))
     with TestClient(create_app(MemoryStore(), data, model)) as client:
         result = evaluate(client)
         assert request(client, result).status_code == 202
         state = settle(client)
-        assert state['status'] == 'failed' and state['error']['code'] == 'model_provider' and state['assessment'] is None
+        assert state['status'] == 'ready' and state['assessment']['status'] == 'partial'
+        planned = {plan['name'] for plan in state['assessment']['plans']}
+        assert 'Java' not in planned and {'SQL', 'Go', 'Rust'} <= planned
+
+
+def test_a_failed_operation_reports_its_error_and_a_retry_skips_finished_batches():
+    data = sources('SQL', 'Go', 'Rust', 'Java')
+    failing = {'on': True}
+    model = Planner(fail=lambda context: failing['on'] and any(gap['name'] == 'Java' for gap in context['gaps']),
+                    error=('The adviser is waiting for provider capacity.', 429, 'model_quota'))
+    with TestClient(create_app(MemoryStore(), data, model)) as client:
+        result = evaluate(client)
+        assert request(client, result).status_code == 202
+        state = settle(client)
+        assert state['status'] == 'failed' and state['error']['code'] == 'model_quota' and state['assessment'] is None
         assert len(model.plan_contexts) == 2
         failing['on'] = False
         assert request(client, result).status_code == 202

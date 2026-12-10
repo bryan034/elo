@@ -437,7 +437,7 @@ def test_failed_scoring_batch_is_the_only_batch_retried():
             if schema is SkillBatch:
                 self.attempted.append([skill['name'] for skill in context['skills']])
                 if len(self.attempted) == 2:
-                    raise Problem('Synthetic provider failure.', 503, 'model_provider')
+                    raise Problem('Synthetic outage.', 503, 'upstream')
             return await super().generate(schema, instructions, context)
 
     sources = Sources()
@@ -466,6 +466,26 @@ def test_failed_scoring_batch_is_the_only_batch_retried():
     assert model.calls == 1 and len(model.attempted) == 3
     assert model.attempted[-1] == model.attempted[-2]
     assert len(store.results) == 1
+
+
+def test_a_scoring_batch_whose_model_call_still_fails_is_listed_as_not_scored():
+    class BatchFailure(Interpreter):
+        async def generate(self, schema, instructions, context):
+            if schema is SkillBatch and any(skill['name'] == 'Synthetic skill 18' for skill in context['skills']):
+                raise Problem('The adviser could not produce a valid response.', 502, 'model_output')
+            return await super().generate(schema, instructions, context)
+
+    sources = Sources()
+    claims = sources.source['items'][0]['skill_claims']
+    claims.extend({**claims[0], 'name': f'Synthetic skill {number}'} for number in range(19))
+    with TestClient(create_app(MemoryStore(), sources, BatchFailure())) as client:
+        client.post('/api/v1/assessments', headers=H, json={'expected_version': 0, 'mutation_id': str(uuid4()), 'allow_partial': True})
+        state = finish(client)
+    assert state['operation']['status'] == 'succeeded'
+    assert state['result']['skill_profile']['status'] == 'partial'
+    [section] = state['result']['unretrieved']
+    assert section['title'] == 'Skills not scored' and 'Synthetic skill 18' in section['items'] and len(section['items']) == 5
+    assert all(task['status'] == 'done' for task in state['operation']['tasks'])
 
 
 def _add_python(sources):

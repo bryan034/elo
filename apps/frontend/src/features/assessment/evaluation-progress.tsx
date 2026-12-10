@@ -1,26 +1,18 @@
 "use client";
 import type { ReactNode } from 'react';
-import { failedTaskCount, ProcessingCard, type ProgressTask } from '@/components/ui/processing-card';
-import type { EvaluationOperation } from '@/lib/api/assessment';
+import { ProcessingCard, type ProgressTask } from '@/components/ui/processing-card';
+import { UnretrievedDialog, useUnretrievedNotice } from '@/components/ui/unretrieved-dialog';
 import { friendlyOperationError } from '@/lib/errors';
 import type { Comparison } from './comparison';
 
 const starting = (label: string, detail?: string): ProgressTask[] => [{ id: 'starting', label, status: 'running', detail }];
 
-export function evaluationRetryLabel(operation: EvaluationOperation | null | undefined) {
- const count = operation?.status === 'failed' && operation.error?.code !== 'inputs_changed' ? failedTaskCount(operation.tasks ?? []) : 0;
- return count ? `Retry ${count} failed ${count === 1 ? 'task' : 'tasks'}` : null;
-}
-
-export function EvaluationProcessing({ comparison, title, footer, dark }: { comparison: Pick<Comparison, 'current'> & Partial<Pick<Comparison, 'awaitingRevision' | 'busy' | 'compare'>>; title: string; footer: ReactNode; dark?: boolean }) {
+export function EvaluationProcessing({ comparison, title, footer, dark }: { comparison: Pick<Comparison, 'current'> & Partial<Pick<Comparison, 'awaitingRevision'>>; title: string; footer: ReactNode; dark?: boolean }) {
  const current = comparison.current;
  const saved = comparison.awaitingRevision ? null : current?.tasks ?? current?.operation?.tasks;
  const tasks = saved?.length ? saved
   : starting('Gather your evidence', current?.blocked_by === 'research_pending' ? 'Waiting for your Career Goal research' : undefined);
- const { compare } = comparison;
- const retry = compare && evaluationRetryLabel(current?.operation)
-  ? { onRetry: () => void compare(), disabled: comparison.busy || !!current?.operation?.retry_after } : undefined;
- return <ProcessingCard dark={dark} title={title} tasks={tasks} estimateMinutes={3} footer={footer} retry={retry}/>;
+ return <ProcessingCard dark={dark} title={title} tasks={tasks} estimateMinutes={3} footer={footer}/>;
 }
 
 export function evaluationHandoffFailed({ phase, current }: Pick<Comparison, 'phase' | 'current'>) {
@@ -33,18 +25,30 @@ export function evaluationHandoffPending(comparison: Pick<Comparison, 'phase' | 
   evaluationHandoffFailed(comparison);
 }
 
+function handoffMessage({ phase, current, error }: Pick<Comparison, 'phase' | 'current' | 'error'>) {
+ if (phase === 'error') return error;
+ if (current?.blocked_by === 'model_quota') return 'Pip is waiting for model capacity and will carry on automatically.';
+ if (current?.blocked_by === 'retry_required') return friendlyOperationError(current.operation?.error,
+  'Pip couldn’t compare any of your skills with your goal. It will try again when your CV or goal changes.');
+ return 'Your skills check isn’t available right now. It will carry on when the service is back.';
+}
+
 export function EvaluationHandoff({ comparison, title, footer, dark }: { comparison: Comparison; title: string; footer: ReactNode; dark?: boolean }) {
- const { phase, current } = comparison;
+ const { phase } = comparison;
  if (phase === 'error' || phase === 'blocked') {
-  const canRetryRun = current?.blocked_by === 'retry_required' || current?.blocked_by === 'model_quota';
-  const error = canRetryRun
-   ? friendlyOperationError(current?.operation?.error, 'Pip couldn’t finish evaluating your skills.')
-   : 'Your skills check isn’t available right now. Try again in a moment.';
-  const reRun = phase === 'blocked' && canRetryRun;
-  return <ProcessingCard dark={dark} title={title} tasks={[{id: 'evaluation', label: 'Compare your skills with your goal', status: 'failed'}]}
-   retry={{ onRetry: reRun ? () => void comparison.compare() : comparison.retry, disabled: comparison.busy || (canRetryRun && !!current?.operation?.retry_after), label: reRun ? 'Retry evaluation' : 'Check evaluation' }}>
-   <p role="alert">{phase === 'error' ? comparison.error : error}</p>
+  const waiting = comparison.current?.blocked_by === 'model_quota';
+  return <ProcessingCard dark={dark} title={title} tasks={[{ id: 'evaluation', label: 'Compare your skills with your goal', status: waiting ? 'running' : 'failed' }]}>
+   <p role={waiting ? 'status' : 'alert'}>{handoffMessage(comparison)}</p>
+   {phase === 'error' && <button type="button" className="btn ghost sm" onClick={comparison.retry}>Reload evaluation</button>}
   </ProcessingCard>;
  }
  return <EvaluationProcessing comparison={comparison} title={title} footer={footer} dark={dark}/>;
+}
+
+/** Explains, once per finished Evaluation, what it left out after automatic retries. */
+export function EvaluationLeftOutNotice({ comparison }: { comparison: Pick<Comparison, 'phase' | 'result'> }) {
+ const result = comparison.phase === 'current' ? comparison.result : null;
+ const sections = result?.unretrieved ?? [];
+ const { open, dismiss } = useUnretrievedNotice(result ? `evaluation:${result.id}` : null, sections);
+ return open ? <UnretrievedDialog sections={sections} onClose={dismiss}/> : null;
 }

@@ -16,8 +16,8 @@ from elo_shared.runtime import application, authenticated, Problem, begin, run_o
 from app.schemas import EvaluationCommand, EvaluationRead, Generate, InputsChanged, InputsChangedAccepted, Result, Context, Current, ComparisonSnapshot, DashboardSource, RequirementsRefresh, RequirementsRefreshed, SkillRatingInput, SkillRatings, SkillReevaluateInput, SkillReevaluated, SkillGroupReevaluateInput, SkillGroupReevaluated, SkillChatInput, SkillChatOutput, SkillChatReply, SkillChatHistory, SkillPracticeInput, SkillPracticeSaved, RoadmapAssessmentRequest, RoadmapAssessmentRun, RoadmapAssessmentState, batch_schema
 from app.inputs import GOAL_REFINEMENTS, capture, goal_skill_requirements, input_hash, legacy_input_hash, planning_hash
 from app.chats import SkillChats, chat_key, elo_turn, model_conversation, person_turn
-from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, model_evidence
-from app.skills import current_goal_scores, evaluate_skills, reuse_plan, link_profile, find_skill, new_sub_skills, reevaluate_skill, reevaluate_skills, skill_context, CHAT_INSTRUCTIONS
+from app.domain import OutputProblem, INSTRUCTIONS, validate_batch, group_outcome, left_out, model_evidence
+from app.skills import current_goal_scores, evaluate_skills, left_out_sections, reuse_plan, link_profile, find_skill, new_sub_skills, reevaluate_skill, reevaluate_skills, skill_context, CHAT_INSTRUCTIONS
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks, requirement_tasks
@@ -44,13 +44,18 @@ def check_input_revision(snapshot, expected_hash, automatic):
 async def judge_requirements(model,requirements,evidence,refining=None):
     """Compare one batch of at most eight requirements with the evidence, repairing rejected output once.
 
-    When the repair is still rejected, the components that break a rule are kept as uncertain rather than failing
-    the whole evaluation."""
+    When the repair is still rejected, the components that break a rule are kept as uncertain and requirements the
+    output left out are dropped, rather than failing the whole evaluation. A model call that still fails after its
+    automatic retry drops the batch."""
     model_context={'requirements':requirements,'evidence':model_evidence(evidence,requirements)}
     schema=batch_schema(requirements,evidence)
     log=logging.getLogger('uvicorn.error')
     for attempt in range(2):
-        output=await model.generate(schema,INSTRUCTIONS,model_context)
+        try:output=await model.generate(schema,INSTRUCTIONS,model_context)
+        except Problem as error:
+            if not left_out(error):raise
+            log.warning('Evidence batch left out after the model call failed (%s)',error.code)
+            return []
         try:
             return validate_batch(output,requirements,evidence)
         except Problem as error:
@@ -165,13 +170,16 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
                     fresh=await capture(app.state.upstream,await app.state.upstream.account(account['token']))
                     check_input_revision(fresh,snapshot['input_hash'],automatic)
                 identifier=str(uuid5(NAMESPACE_URL,'assessment:'+account['id']+':'+row['pending']['id']))
-                row['result']=await thread(app.state.store.save_result,account['id'],{**kept,'id':identifier,'request_hash':row['pending']['hash'],'created_at':stamp()})
+                kept={**kept,'id':identifier,'request_hash':row['pending']['hash'],'created_at':stamp()}
+                kept['unretrieved']=left_out_sections(kept,snapshot['requirements'])
+                row['result']=await thread(app.state.store.save_result,account['id'],kept)
                 return row
 
         requirements=snapshot['requirements']
+        compared=checkpoint.setdefault('compared',len(outcomes))
         async def report_comparison(detail=None):
-            await progress.update('compare','running',detail=detail,subtasks=requirement_tasks(requirements,len(outcomes),8))
-        for start in range(len(outcomes),len(requirements),8):
+            await progress.update('compare','running',detail=detail,subtasks=requirement_tasks(requirements,compared,8))
+        for start in range(compared,len(requirements),8):
             batch=requirements[start:start+8]
             await report_comparison()
             verified=await app.state.upstream.account(account['token'])
@@ -180,7 +188,10 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             check_input_revision(live,snapshot['input_hash'],automatic)
             outcomes.extend(await judge_requirements(app.state.model,batch,snapshot['evidence'],
                 lambda: report_comparison('Refining the response…')))
-        await progress.update('compare','done',subtasks=requirement_tasks(requirements,len(outcomes)))
+            compared=checkpoint['compared']=start+len(batch)
+        if requirements and not outcomes:
+            raise Problem('Pip couldn’t compare any of your skills with your goal. It will try again when your CV or goal changes.',502,'model_output')
+        await progress.update('compare','done',subtasks=requirement_tasks(requirements,len(requirements)))
         if 'skill_plan' not in checkpoint:
             checkpoint['skill_plan']=reuse_plan(snapshot,None if checkpoint.get('skill_batches') else row.get('result'))
         skill_profile=await evaluate_skills(app.state.model,snapshot,outcomes,checkpoint,progress.update)
@@ -200,6 +211,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             'constraints':[o for o in outcomes if o['kind']=='constraint'],'groups':group_results,'priorities':priorities,
             'analysis_status':'succeeded' if snapshot['research_coverage'] in ('available','no_findings') else 'partial',
             'research_coverage':snapshot['research_coverage'],'skill_profile':skill_profile}
+        result['unretrieved']=left_out_sections(result,requirements)
         result=await thread(app.state.store.save_result,account['id'],result)
         row['result']=result;return row
 

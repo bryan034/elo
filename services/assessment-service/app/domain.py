@@ -10,6 +10,12 @@ class OutputProblem(Problem):
         super().__init__(detail,502,'assessment_output')
         self.feedback=feedback
 
+LEFT_OUT_CODES=frozenset({'model_output','model_provider','model_timeout','model_context','assessment_output'})
+
+def left_out(error):
+    """Whether a model failure that survived its automatic retry should leave its piece out rather than fail the run."""
+    return isinstance(error,Problem) and error.code in LEFT_OUT_CODES
+
 MODEL_CONTEXT_BUDGET=124000
 _ONLY_LOCAL=('provenance','evidence')
 
@@ -110,16 +116,20 @@ def validate_batch(output,requirements,evidence,downgraded=None):
     """Check a model batch against the supplied requirements and evidence.
 
     Strict by default: the first broken rule raises OutputProblem. With a `downgraded` list, components that break a
-    rule are marked uncertain instead (invented refs dropped, quotes cleared) and their repair feedback is appended.
+    rule are marked uncertain instead (invented refs dropped, quotes cleared), unknown or repeated outcomes are
+    ignored, missing requirements are simply absent from the results, and the repair feedback is appended.
     """
     expected={r['ref']:r for r in requirements}
     refs=[o.requirement_ref for o in output.outcomes]
     if len(refs)!=len(set(refs)) or set(refs)!=set(expected):
         missing,extra=sorted(set(expected)-set(refs)),sorted({r for r in refs if r not in expected or refs.count(r)>1})
-        raise OutputProblem('Pip couldn’t finish this. Try again.',
-            f'Return exactly one outcome per supplied requirement ref. Missing: {missing[:20]}; unknown or repeated: {extra[:20]}.')
-    results=[]
+        feedback=f'Return exactly one outcome per supplied requirement ref. Missing: {missing[:20]}; unknown or repeated: {extra[:20]}.'
+        if downgraded is None:raise OutputProblem('Pip couldn’t finish this. Try again.',feedback)
+        downgraded.append(feedback)
+    results=[];seen=set()
     for outcome in output.outcomes:
+        if outcome.requirement_ref not in expected or outcome.requirement_ref in seen:continue
+        seen.add(outcome.requirement_ref)
         requirement=expected[outcome.requirement_ref]
         dimensions={c.dimension for c in outcome.components}
         required=set()

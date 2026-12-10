@@ -7,10 +7,10 @@ evidence is unchanged is kept without a model call.
 """
 from elo_shared.competence_scale import GRADING_TEXT, NEXT_STEP_TEXT, SCALE_TEXT
 from elo_shared.persona import PIP_VOICE
-from elo_shared.runtime import digest
+from elo_shared.runtime import Problem, digest
 from elo_shared.skill_tree import gap_priority, priority_points, rolled_level, rolled_target, weights
 from elo_shared.skills import normalize, resolve
-from app.domain import OutputProblem, ratio
+from app.domain import OutputProblem, left_out, ratio
 from app.inputs import goal_skill_requirements, requirement_sub_skills
 from app.schemas import SkillBatch, SkillRelevanceBatch
 from app.competence import cv_level, evidence_level, level_change, level_kept, next_message, role_level, usable_records, RUBRIC_VERSION
@@ -273,7 +273,12 @@ def reuse_plan(snapshot, saved):
 
 async def _judged(model, schema, instructions, context, validate, refining):
     for attempt in range(2):
-        output = await model.generate(schema, instructions, context)
+        try:
+            output = await model.generate(schema, instructions, context)
+        except Problem as error:
+            if not left_out(error):
+                raise
+            return None
         try:
             return validate(output)
         except OutputProblem as error:
@@ -358,6 +363,20 @@ async def evaluate_skills(model, snapshot, outcomes, progress, update):
     failed = sum(1 for batch in scored + linked if batch is None)
     status = 'evaluated' if not failed else 'partial' if evaluated else 'failed'
     return {'status': status, 'rubric_version': RUBRIC_VERSION, 'skills': evaluated}
+
+
+def left_out_sections(result, requirements):
+    """What a finished evaluation left out after automatic retries: goal requirements with no outcome and Skills
+    Profile skills with no score, as user-facing names."""
+    compared = {o['ref'] for section in ('job_skill_gaps', 'interview_prep_gaps', 'constraints') for o in result[section]}
+    goal = [r.get('name') or r['ref'] for r in requirements if r['ref'] not in compared]
+    profile = result.get('skill_profile') or {}
+    scored = {_skill_identity(skill) for skill in profile.get('skills', [])}
+    skills = [skill['name'] for skill in profile_skills(result['evidence']) if _skill_identity(skill) not in scored] \
+        if profile.get('status') in ('partial', 'failed') else []
+    sections = [{'title': 'Goal skills not compared', 'items': goal}, {'title': 'Skills not scored', 'items': skills}]
+    return [{'title': section['title'], 'items': [_clip(item, 200) for item in dict.fromkeys(section['items'])][:50]}
+            for section in sections if section['items']]
 
 
 def weighted_skill_level(outcome, skills):

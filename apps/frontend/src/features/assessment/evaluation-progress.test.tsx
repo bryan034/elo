@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { EvaluationProcessing } from './evaluation-progress';
+import { EvaluationHandoff, EvaluationLeftOutNotice, EvaluationProcessing } from './evaluation-progress';
+import type { Comparison } from './comparison';
+import type { Evaluation } from '@/features/roadmap/types';
 import type { CurrentEvaluation } from '@/lib/api/assessment';
 
 it('renders the evidence task and dependency detail from the comparison response', () => {
@@ -13,16 +15,40 @@ it('renders the evidence task and dependency detail from the comparison response
  expect(screen.getByText('Waiting for your Career Goal research')).toBeVisible();
 });
 
-it('retries a failed evaluation task through the comparison and keeps it disabled while busy', () => {
- const compare = vi.fn();
+it('shows a failed evaluation task without a retry button', () => {
  const tasks = [{ id: 'compare', label: 'Compare your skills with your goal', status: 'failed' }];
  const current = {
-  version: 1, operation: { id: 'op', status: 'failed', error: { code: 'model_failed', message: 'x' }, tasks }, result: null, stale: false, ready: true, issues: [], blocked_by: null,
+  version: 1, operation: { id: 'op', status: 'failed', error: { code: 'model_output', message: 'x' }, tasks }, result: null, stale: false, ready: true, issues: [], blocked_by: null,
   tasks,
  } as unknown as CurrentEvaluation;
- const view = render(<EvaluationProcessing comparison={{ current, compare, busy: false }} title="Evaluating skills" footer={null}/>);
- fireEvent.click(screen.getByRole('button', { name: 'Retry: Compare your skills with your goal' }));
- expect(compare).toHaveBeenCalledOnce();
- view.rerender(<EvaluationProcessing comparison={{ current, compare, busy: true }} title="Evaluating skills" footer={null}/>);
- expect(screen.getByRole('button', { name: 'Retry: Compare your skills with your goal' })).toBeDisabled();
+ render(<EvaluationProcessing comparison={{ current }} title="Evaluating skills" footer={null}/>);
+ expect(screen.getByText('Compare your skills with your goal')).toBeVisible();
+ expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
+});
+
+it('explains a blocked evaluation without offering a retry', () => {
+ const current = { version: 1, operation: { id: 'op', status: 'failed', error: { code: 'model_output', detail: 'x' }, tasks: [] }, result: null, stale: false, ready: true, issues: [], blocked_by: 'retry_required', tasks: [] } as unknown as CurrentEvaluation;
+ const comparison = { phase: 'blocked', current, error: '', retry: vi.fn() } as unknown as Comparison;
+ render(<EvaluationHandoff comparison={comparison} title="Evaluating skills" footer={null}/>);
+ expect(screen.getByRole('alert')).toBeVisible();
+ expect(screen.queryByRole('button')).toBeNull();
+});
+
+it('opens the left-out popup once for a finished evaluation and remembers the dismissal', () => {
+ localStorage.clear();
+ const result = { id: 'eval-1', unretrieved: [{ title: 'Goal skills not compared', items: ['Kubernetes'] }] } as unknown as Evaluation;
+ const view = render(<EvaluationLeftOutNotice comparison={{ phase: 'current', result }}/>);
+ expect(screen.getByRole('dialog')).toHaveTextContent('Kubernetes');
+ fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+ expect(screen.queryByRole('dialog')).toBeNull();
+ view.unmount();
+ render(<EvaluationLeftOutNotice comparison={{ phase: 'current', result }}/>);
+ expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('waits until the evaluation has finished before opening the left-out popup', () => {
+ localStorage.clear();
+ const result = { id: 'eval-2', unretrieved: [{ title: 'Skills not scored', items: ['Go'] }] } as unknown as Evaluation;
+ render(<EvaluationLeftOutNotice comparison={{ phase: 'updating', result }}/>);
+ expect(screen.queryByRole('dialog')).toBeNull();
 });

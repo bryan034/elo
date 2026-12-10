@@ -163,6 +163,9 @@ class Outcome(Practised):
     profile_skills:list[dict]=Field(default_factory=list)
     importance_points:int|None=Field(default=None,description="A job skill's share of its display group, from Career's tier: core 3, supporting 2, peripheral 1. When the goal snapshot has none, from the goal priority: required 3, preferred 2, otherwise 1.")
     sub_skills:list[SubSkillOutcome]=Field(default_factory=list,description='The goal skill\'s sub-skills; empty when it has none. When at least one is rated, the skill level and target are their importance-weighted averages.')
+class UnretrievedSection(Contract):
+    title:str=Field(max_length=120)
+    items:list[Annotated[str,StringConstraints(max_length=200)]]=Field(max_length=50)
 class Result(Contract):
     schema_version:Literal['assessment-v1']
     id:str
@@ -184,6 +187,7 @@ class Result(Contract):
     research_coverage:Literal['available','no_findings','unavailable','stale','partial']
     # Absent on results saved before per-skill evaluation existed.
     skill_profile:SkillProfile|None=None
+    unretrieved:list[UnretrievedSection]=Field(default_factory=list,max_length=12,description='What this evaluation left out because it still failed after automatic retries: goal skills not compared and Skills Profile skills not scored.')
 class GoalRequirementChange(Contract):
     """A goal requirement added, edited or removed since the saved evaluation, within the same goal target."""
     ref:str
