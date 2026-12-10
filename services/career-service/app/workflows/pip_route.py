@@ -16,7 +16,7 @@ KEYWORDS = tuple((target, re.compile(r'\b(?:' + '|'.join(words) + r')\b')) for t
     (PipTarget.chats_socials, ('coffee chats?', 'experts?', 'mentors?', 'mentorship', 'networking', 'socials?')),
     (PipTarget.jobs, ('jobs?', 'openings?', 'vacanc(?:y|ies)', 'hiring', 'apply', 'applications?', 'listings?')),
     (PipTarget.skills_profile, ('cv', 'resume', 'résumé', 'skills?', 'skill gaps?', 'skills profile')),
-    (PipTarget.roadmap_adviser_chat, ('roadmap', 'study', 'studying', 'study plan', 'schedule', 'learn', 'learning')),
+    (PipTarget.roadmap_adviser_chat, ('roadmap', 'study', 'studying', 'study plan', r'(?:re)?schedule', r're-?plan(?:ning)?', 'learn', 'learning')),
     (PipTarget.career_discovery_chat, ('explore', 'exploring', 'directions?', 'not sure what', 'which career', 'unsure')),
     (PipTarget.career_goal_chat, ('career goal', 'goals?', 'career')),
     (PipTarget.settings, ('settings',)),
@@ -48,6 +48,5 @@ async def model_route(request, account, message):
 async def route(request, account, message):
     chosen = await model_route(request, account, message)
     target = getattr(chosen, 'target', None)
-    if target not in DESTINATIONS:
-        return keyword_route(message)
-    return PipRouteView(reply=chosen.reply, destination=DESTINATIONS[target])
+    view = PipRouteView(reply=chosen.reply, destination=DESTINATIONS[target]) if target in DESTINATIONS else keyword_route(message)
+    return view, getattr(chosen, 'title', None)

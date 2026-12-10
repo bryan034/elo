@@ -28,6 +28,19 @@ the form reported against the saved settings and appends one question about the
 next one (`app/planning/planner_questions.py`). Required fields (start, target,
 daily study time, study blocks, learning focus) are asked until filled; an empty
 optional field (blackouts) is offered once. With a plan present, it asks nothing.
+With a roadmap active, a message asking to replan one week (for example "replan my week 1" or
+"move my Thursday tasks, I'm busy") sets `week_replan` in the model output: the `week_start` of
+the outline week it means (numbered from 1, or "this week", "next week" or a named date, resolved
+from today in the user's time zone), any dates named and a short instruction; a day the user
+cannot study is also saved as a once blackout. `app/planning/chat_weeks.py` treats it as
+untrusted: it resolves the planning window, and the account may replan an accepted week the
+week rules let it revise, or the week open for planning; a Free account also needs its week
+allowance, as on `POST /planner/weeks/generate`. Inside access, the week agent revises (or plans)
+that week with the instruction and publishes it straight away, like the roadmap page does.
+Outside access, or with a named date outside the window, nothing changes, settings included, and
+the reply is a fixed message naming the days and dates the account can replan, such as "On the
+Free plan you can replan Wed 9 Jan to Tue 15 Jan (week 1). Upgrade to Premium to replan other
+weeks." A failed week agent leaves everything unchanged and the reply says so.
 The learning focus (chosen goal skills, learning styles and the user's own notes) is appended
 to the outline and week agent system prompts (`app/planning/preferences.py`); it never overrides
 their rules.
@@ -84,7 +97,10 @@ gap ID still links milestones and weeks.
 Every generated outline is activated by the generation operation, a first roadmap or a
 regeneration; `auto_accept` is ignored. Planner chat revisions and `PATCH /planner/outlines/{id}`
 edits activate the same way. Activation records a history snapshot and pace baseline, and queues
-`planner.first_week` for the first open week. It writes to an in-memory working copy, so checkpoints
+`planner.first_week` for the first open week. When the outline replaces an active one, the first
+window from today that can hold study is queued even when it is an accepted week: the week agent
+then revises it against the new outline, keeping finished and touched work as any revision does,
+and this revision never uses a Free week allowance or a bought week. It writes to an in-memory working copy, so checkpoints
 never save an unactivated outline and a failure leaves the active roadmap unchanged. The
 `/accept` and `/discard` routes remain only to resolve an outline preview saved before automatic
 activation; a stored preview never decides `planner.outdated`.

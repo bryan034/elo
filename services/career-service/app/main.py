@@ -23,6 +23,7 @@ from app.assessment.inputs import AssessmentInputChanges
 from app.repositories.research_budget import ResearchLimit
 from app.repositories.goals import GoalStore, GoalError, MonthlyGoalLimit
 from app.repositories.operations import MongoOperationStore
+from app.repositories.pip_chats import MemoryPipChatStore, MongoPipChatStore, PipChatNotFound
 from app.api.v1.assessment_input import router as assessment_input_router
 from app.api.v1.goals import router as goals_router
 from app.api.v1.cv_confirmation import router as cv_confirmation_router
@@ -99,6 +100,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             db = mongo[os.getenv('MONGODB_DATABASE','elo_career')]
         app.state.operations = Operations(MongoOperationStore(db) if db is not None else None)
         app.state.goal_store = GoalStore(db) if db is not None else None
+        app.state.pip_chats = MongoPipChatStore(db) if db is not None else MemoryPipChatStore()
         app.state.review_store = review_store if review_store is not None else ReviewStore(db) if db is not None else None
         app.state.research_store = ResearchStore(db) if db is not None else None
         if app.state.research_store is not None:
@@ -107,6 +109,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             try:
                 await run_in_threadpool(app.state.goal_store.ensure_indexes)
                 await run_in_threadpool(app.state.operations.store.ensure_indexes)
+                await run_in_threadpool(app.state.pip_chats.ensure_indexes)
             except PyMongoError:
                 if mongo is not None: mongo.close()
                 raise RuntimeError('Career storage could not connect. Check database setup.') from None
@@ -188,7 +191,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
 
     @app.exception_handler(GoalError)
     async def goal_error(request, error):
-        return JSONResponse({'detail':error.message,**getattr(request.state,'operation_failure',{}),**({'code':error.code} if isinstance(error,(OperationConflict,CareerScopeError,MonthlyGoalLimit,ResearchLimit)) else {})},error.status)
+        return JSONResponse({'detail':error.message,**getattr(request.state,'operation_failure',{}),**({'code':error.code} if isinstance(error,(OperationConflict,CareerScopeError,MonthlyGoalLimit,ResearchLimit,PipChatNotFound)) else {})},error.status)
 
     @app.exception_handler(PyMongoError)
     async def storage_error(request, error):

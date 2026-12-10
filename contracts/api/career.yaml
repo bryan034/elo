@@ -2135,7 +2135,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PipRouteView"
+                  "$ref": "#/components/schemas/PipRoutedView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The chat is missing, expired or belongs to another account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportErrorView"
                 }
               }
             }
@@ -2156,6 +2166,89 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/api/v1/career/pip/chats": {
+      "get": {
+        "tags": [
+          "Pip helper"
+        ],
+        "summary": "Chats",
+        "operationId": "chats_api_v1_career_pip_chats_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipChatList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/career/pip/chats/{chat_id}": {
+      "get": {
+        "tags": [
+          "Pip helper"
+        ],
+        "summary": "Chat",
+        "operationId": "chat_api_v1_career_pip_chats__chat_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "chat_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Chat Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipChat"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The chat is missing, expired or belongs to another account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/career/imports/url": {
@@ -6285,6 +6378,138 @@
         ],
         "title": "OpportunityView"
       },
+      "PipChat": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/PipChatMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at",
+          "messages"
+        ],
+        "title": "PipChat"
+      },
+      "PipChatList": {
+        "properties": {
+          "chats": {
+            "items": {
+              "$ref": "#/components/schemas/PipChatSummary"
+            },
+            "type": "array",
+            "title": "Chats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "chats"
+        ],
+        "title": "PipChatList"
+      },
+      "PipChatMessage": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "pip"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipDestination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "content",
+          "destination",
+          "created_at"
+        ],
+        "title": "PipChatMessage"
+      },
+      "PipChatSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PipChatSummary"
+      },
       "PipDestination": {
         "properties": {
           "kind": {
@@ -6324,6 +6549,17 @@
             "maxLength": 1000,
             "minLength": 1,
             "title": "Message"
+          },
+          "chat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Id"
           }
         },
         "additionalProperties": false,
@@ -6333,7 +6569,7 @@
         ],
         "title": "PipRouteCommand"
       },
-      "PipRouteView": {
+      "PipRoutedView": {
         "properties": {
           "reply": {
             "type": "string",
@@ -6350,15 +6586,19 @@
                 "type": "null"
               }
             ]
+          },
+          "chat": {
+            "$ref": "#/components/schemas/PipChatSummary"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "reply",
-          "destination"
+          "destination",
+          "chat"
         ],
-        "title": "PipRouteView"
+        "title": "PipRoutedView"
       },
       "PipTarget": {
         "type": "string",

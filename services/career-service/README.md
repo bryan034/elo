@@ -97,7 +97,11 @@ Saved-goal Q&A uses backend topic routing and allowlisted projected facts. Expli
 
 ## Pip helper
 
-- `POST /api/v1/career/pip/route` — Takes one trimmed `message` (1–1,000 characters) from the workspace Pip chat and returns a one- or two-sentence `reply` and a `destination` (`kind` `chat` or `page`, `target`, `href`, `label`). One small `pip_route` model call in Pip's voice picks a `target` from a fixed enum; `href` and `label` always come from the server whitelist in `app/schemas/pip.py`, never from the model. If the model is disabled, fails, takes over 15 seconds or returns an invalid target, a keyword fallback chooses; with no match, `destination` is null and the reply asks the user to pick an option. Nothing is stored and no Free-plan allowance is used.
+- `POST /api/v1/career/pip/route` — Takes one trimmed `message` (1–1,000 characters) from the workspace Pip chat, with an optional `chat_id`, and returns a one- or two-sentence `reply`, the saved `chat` summary and a `destination` (`kind` `chat` or `page`, `target`, `href`, `label`). One small `pip_route` model call in Pip's voice picks a `target` from a fixed enum; `href` and `label` always come from the server whitelist in `app/schemas/pip.py`, never from the model. If the model is disabled, fails or returns an invalid target, a keyword fallback chooses; with no match, `destination` is null and the reply asks the user to pick an option. The message and reply are saved to the account’s chat: a new one without `chat_id`, otherwise that one (404 `not_found` when missing, expired or another account’s). No Free-plan allowance is used.
+- `GET /api/v1/career/pip/chats` — The account’s saved chats (`id`, `title`, `created_at`, `updated_at`), latest activity first, at most 50.
+- `GET /api/v1/career/pip/chats/{chat_id}` — One chat with its `messages` (`role` `user` or `pip`, `content`, `destination`, `created_at`), oldest first.
+
+A chat’s title is set once from its first message: the routing call’s `title`, or a phrase derived from the message, at most 60 characters. A chat keeps its latest 200 messages and is deleted 90 days after its last one (MongoDB TTL on `career_pip_chats.expires_at`; reads hide expired chats before the TTL monitor removes them).
 
 ## Access and setup
 

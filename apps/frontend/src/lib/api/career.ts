@@ -162,9 +162,18 @@ export type DiscoveryView={available:boolean;session:DiscoverySession|null;intro
 
 export type PipTarget='dashboard'|'career_goal'|'interview_preparation'|'about_the_role'|'skills_profile'|'roadmap'|'jobs'|'chats_socials'|'calendar'|'profile'|'settings'|'billing'|'career_goal_chat'|'career_discovery_chat'|'roadmap_adviser_chat';
 export type PipDestination={kind:'chat'|'page';target:PipTarget;href:string;label:string};
-export type PipRoute={reply:string;destination:PipDestination|null};
-export function routePipMessage(message:string,token:string,signal?:AbortSignal):Promise<PipRoute>{
- return careerApi<PipRoute>('/pip/route',token,{method:'POST',body:JSON.stringify({message}),signal});
+export type PipChatSummary={id:string;title:string;created_at:string;updated_at:string};
+export type PipChatMessage={id:string;role:'user'|'pip';content:string;destination:PipDestination|null;created_at:string};
+export type PipChat=PipChatSummary&{messages:PipChatMessage[]};
+export type PipRoute={reply:string;destination:PipDestination|null;chat:PipChatSummary};
+export function routePipMessage(message:string,token:string,signal?:AbortSignal,chatId?:string):Promise<PipRoute>{
+ return careerApi<PipRoute>('/pip/route',token,{method:'POST',body:JSON.stringify({message,chat_id:chatId??null}),signal});
+}
+export async function listPipChats(token:string,signal?:AbortSignal):Promise<PipChatSummary[]>{
+ return (await careerApi<{chats:PipChatSummary[]}>('/pip/chats',token,{signal})).chats;
+}
+export function readPipChat(chatId:string,token:string,signal?:AbortSignal):Promise<PipChat>{
+ return careerApi<PipChat>(`/pip/chats/${encodeURIComponent(chatId)}`,token,{signal});
 }
 export function isGoalLimit(cause: unknown): cause is CareerApiError {
  return cause instanceof CareerApiError && cause.code === 'career_monthly_allowance';

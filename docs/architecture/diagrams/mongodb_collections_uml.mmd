@@ -209,6 +209,17 @@ class career_operations {
     +Date expires_at [TTL_24h]
 }
 
+class career_pip_chats {
+    <<private>>
+    +String _id
+    +String user_id
+    +String title
+    +Object[] messages [latest_200]
+    +Date created_at
+    +Date updated_at
+    +Date expires_at [TTL_90d_after_last_message]
+}
+
 class cv_upload_capacity {
     <<operational>>
     +String _id [uploads]
@@ -279,6 +290,7 @@ cv_selections --> cvs : validates owner and version
 cv_upload_capacity --> cvs : reserves record and original capacity
 cvs "1" --> "0..1" cv_originals : temporary private original
 users "1" --> "0..*" career_operations : owns background work
+users "1" --> "0..*" career_pip_chats : owns Pip chats
 note for cv_upload_capacity "One journaled CAS ledger; account totals derived from at most 20,000 fixed-shape entries. File locks and generation checks fence publication/deletion; no TTL release of uncertain bytes. Development reset releases only the caller's entries after their CV records and files are removed, including stale entries from earlier resets."
 users "1" --> "0..*" cv_conversations : owns private retained history
 cv_conversations --> cvs : optional source reference

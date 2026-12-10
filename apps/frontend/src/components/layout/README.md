@@ -3,7 +3,10 @@
 `WorkspaceShell` provides a persistent left sidebar on desktop and a Menu button
 that expands the same navigation above content on mobile. Links follow the journey:
 Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Chats & Socials and
-Calendar sit below a divider in a second **More** navigation. On mobile a title bar shows the logo and the current
+Calendar sit below a divider in a second **More** navigation, followed by **Pip chats**: a disclosure that
+lists past chats (`GET /api/v1/career/pip/chats`, newest first) in a window five rows tall, with loading, empty
+and retry states. The list reloads when opened and after Pip answers; choosing a chat opens Pip on it and
+closes the mobile menu. Chats are kept for 3 months after the last message. On mobile a title bar shows the logo and the current
 page's name next to Menu. The workspace layout renders the shell outside
 `WorkspaceGuard`, so the sidebar stays on screen while the session is checked. Selecting a link closes
 the mobile menu; Escape closes it and returns focus to Menu. Nested routes keep
@@ -16,8 +19,11 @@ provider. Skills Profile (`/cv`) and Search Jobs (`/jobs`) remain separate desti
 `WorkspacePip` shows a draggable Pip on every workspace page (arrow keys move it; a drag never opens it).
 It can be placed anywhere in the viewport, including every corner; on career chat pages its unmoved default rests above the composer instead of shrinking the travel area.
 Clicking Pip opens a side chat (`PipHelperChat`) that asks "What do you need help with?" and offers quick
-replies, which navigate without an API call. The header names the current page's area (Career, Roadmap, Skills or Jobs), or Help elsewhere. A typed message goes to `POST /api/v1/career/pip/route`; Pip's
+replies, which navigate without an API call. The header shows **Online** for a new chat, then the chat's title once Pip answers. A typed message goes to `POST /api/v1/career/pip/route`, with the
+`chat_id` on follow-ups; Pip's
 reply is shown and the app navigates to the returned page or chat. For a chat, the message is stored once in
 `sessionStorage` (`elo.pip.handoff`, two minutes) and the Pip chat closes: the saved-goal chat sends it, while
-the exploration, discovery and roadmap chats pre-fill their composer. The mascot size setting sits in the
-chat's settings menu (`⋯`). Escape closes that menu first; Escape or Close then returns focus to Pip.
+the exploration, discovery and roadmap chats pre-fill their composer. Closing Pip ends the conversation on
+screen; opening Pip again starts a new one. A past chat loads from `GET /api/v1/career/pip/chats/{chat_id}` and
+continues in place. The sidebar and Pip talk through the window events in `pip-chat-events.ts`. **New chat** and
+the mascot size setting sit in the chat's settings menu (`⋯`). Escape closes that menu first; Escape or Close then returns focus to Pip.

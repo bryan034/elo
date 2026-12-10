@@ -1,4 +1,5 @@
-"""Pip's workspace helper: one message in, a short reply and a whitelisted destination out."""
+"""Pip's workspace helper: one message in, a short reply and a whitelisted destination out, kept as a chat."""
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -56,8 +57,36 @@ DESTINATIONS = {target: PipDestination(kind=kind, target=target, href=href, labe
 
 class PipRouteCommand(Model):
     message: PipMessage
+    chat_id: str | None = None
 
 
 class PipRouteView(Model):
     reply: str = Field(min_length=1, max_length=400)
     destination: PipDestination | None
+
+
+class PipChatSummary(Model):
+    id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class PipRoutedView(PipRouteView):
+    chat: PipChatSummary
+
+
+class PipChatList(Model):
+    chats: list[PipChatSummary]
+
+
+class PipChatMessage(Model):
+    id: str
+    role: Literal['user', 'pip']
+    content: str
+    destination: PipDestination | None
+    created_at: datetime
+
+
+class PipChat(PipChatSummary):
+    messages: list[PipChatMessage]

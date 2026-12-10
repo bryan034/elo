@@ -4,6 +4,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSPrope
 import Image from 'next/image';
 import { SideChatChoice } from '@/components/ui/side-chat';
 import { PipHelperChat } from './pip-helper-chat';
+import { onPipChatOpen } from './pip-chat-events';
+import type { PipChatSummary } from '@/lib/api/career';
 
 const sizes = ['small', 'medium', 'large'] as const;
 type PipSize = (typeof sizes)[number];
@@ -96,6 +98,9 @@ export function WorkspacePip() {
  const imageSource = reducedMotion ? '/brand/pip-the-sprout.svg' : `/brand/pip-the-sprout.svg?pose=${pose}#${pose}`;
  const chatId = useId();
  const [chatOpen, setChatOpen] = useState(false);
+ const [conversation, setConversation] = useState<{ key: number; saved: PipChatSummary | null }>({ key: 0, saved: null });
+ const startConversation = (saved: PipChatSummary | null) => setConversation(current => ({ key: current.key + 1, saved }));
+ useEffect(() => onPipChatOpen(saved => { startConversation(saved); setChatOpen(true); }), []);
 
  const [settled, setSettled] = useState(false);
  useEffect(() => {
@@ -169,6 +174,7 @@ export function WorkspacePip() {
 
  function closeChat(returnFocus: boolean) {
   setChatOpen(false);
+  startConversation(null);
   if (returnFocus) requestAnimationFrame(() => toggle.current?.focus());
  }
 
@@ -193,11 +199,18 @@ export function WorkspacePip() {
     onPointerLeave={() => setHovering(false)}
     data-dragging={dragging} data-settled={settled} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
     onPointerCancel={cancelDrag} onLostPointerCapture={cancelDrag} onKeyDown={moveWithKeys}
-    onClick={event => { if (!(event.detail && suppressClick.current)) setChatOpen(open => !open); }}
+    onClick={event => {
+     if (event.detail && suppressClick.current) return;
+     if (chatOpen) closeChat(false);
+     else setChatOpen(true);
+    }}
    >
     <Image src={imageSource} alt="" width={152} height={152} unoptimized draggable={false} />
    </button>
   </div>
-  {chatOpen && <PipHelperChat id={chatId} onClose={closeChat} menu={<SideChatChoice label="Mascot size" value={preferences.size} options={sizeOptions} onChange={size => save({ ...preferences, size })} />} />}
+  {chatOpen && <PipHelperChat key={conversation.key} id={chatId} savedChat={conversation.saved} onClose={closeChat} menu={<>
+   <button type="button" className="side-chat-menu-action" onClick={() => startConversation(null)}>New chat</button>
+   <SideChatChoice label="Mascot size" value={preferences.size} options={sizeOptions} onChange={size => save({ ...preferences, size })} />
+  </>} />}
  </>;
 }

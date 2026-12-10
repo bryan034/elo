@@ -5,13 +5,14 @@ from uuid import NAMESPACE_URL, uuid5
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore
-from planner_fixtures import NOW, OWNER, closing_plan
+from planner_fixtures import NOW, OWNER, assignment, closing_plan
 from test_briefs import step, two_steps
-from test_planner_flow import (accept_outline, published_week, H, PREFIX, RESET_DAY, Clock, Scripted, Sources, carry_all, client_for, configure, finish, generate, long_draft, next_window, plan_week, read,
+from test_planner_flow import (accept_outline, accepted, published_week, H, PREFIX, RESET_DAY, Clock, Scripted, Sources, carry_all, client_for, configure, finish, generate, long_draft, next_window, plan_week, read,
     request, task, week_draft)
 from app.main import create_app
 from app.planning.generator import generation_tasks
 from app.planning.outlines import ROADMAP_ASSESSMENT
+from app.planning.week_agent import WEEK_TOKEN_SPEND
 
 RUNNING={'status':'running','stage':'writing_plans','assessment':None,'error':None}
 
@@ -141,9 +142,10 @@ def test_accepting_a_stored_outline_preview_queues_the_first_open_week(legacy_pr
         response=request(client,'/outlines/'+candidate['id']+'/accept',state)
         assert response.status_code==200,response.text
         first=response.json()['planner']['first_week']
-        assert (first['outline_id'],first['week_start'],first['status'])==(candidate['id'],'2030-01-14','queued')
+        assert (first['outline_id'],first['week_start'],first['status'])==(candidate['id'],'2030-01-07','queued')
         state=finish(client)
         assert state['planner']['first_week']['outline_id']==candidate['id'] and state['planner']['first_week']['status'] in ('planned','failed')
+        assert model.sent('WeekDraft')[-1]['week_start']=='2030-01-07'
 
 
 def test_the_operation_view_names_the_kind_of_pending_work():
@@ -214,3 +216,16 @@ def test_new_outline_operation_restarts_the_times():
     tasks=timed_generation_tasks(row)
     assert tasks[0]['started_at']!='2030-01-01T00:00:00+00:00' and tasks[0]['finished_at'] is None
     assert all('started_at' not in task for task in tasks[1:])
+
+def test_a_first_week_replanned_for_a_new_outline_never_spends_a_free_week(monkeypatch):
+    store=MemoryStore();sources=Sources('free')
+    model=Scripted([long_draft()],weeks=[week_draft([assignment()]),week_draft([task('r1','Write a health check')])])
+    with TestClient(create_app(store,sources,model,clock=lambda:NOW)) as client:
+        accepted(client)
+        row=store.load(OWNER);row['planner']['first_week'].update(status='queued',attempts=0,revision=True);store.cas(OWNER,row['version'],row)
+        monkeypatch.setattr('app.planning.week_agent.limited_week',lambda *_:True)
+        monkeypatch.setattr('app.planning.week_agent.free_week_available',lambda *_:False)
+        state=finish(client)
+        assert state['operation']['status']=='succeeded',state['operation']
+        assert state['planner']['first_week']['status']=='planned' and published_week(state,'2030-01-07')['revision']==2
+        assert sources.spends==[] and WEEK_TOKEN_SPEND not in sources.writes
