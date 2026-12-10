@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/icon';
 import { PipAvatar } from '@/components/ui/pip-chat';
@@ -8,6 +8,24 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { listPipChats, type PipChatSummary } from '@/lib/api/career';
 import { errorText } from '@/lib/errors';
 import { onPipChatsChanged, openPipChat } from './pip-chat-events';
+
+const openKey = 'elo:pip-chats-open';
+const openChanged = 'elo:pip-chats-open-changed';
+
+function readOpen() {
+ try { return localStorage.getItem(openKey) === '1'; } catch { return false; }
+}
+
+function writeOpen(open: boolean) {
+ try { localStorage.setItem(openKey, open ? '1' : '0'); } catch {}
+ window.dispatchEvent(new Event(openChanged));
+}
+
+function subscribeOpen(listener: () => void) {
+ window.addEventListener(openChanged, listener);
+ window.addEventListener('storage', listener);
+ return () => { window.removeEventListener(openChanged, listener); window.removeEventListener('storage', listener); };
+}
 
 const singaporeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' });
 const shortDate = new Intl.DateTimeFormat('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short' });
@@ -23,7 +41,7 @@ export function PipChats({ onOpen }: { onOpen: () => void }) {
  const { token } = useProfile();
  const panelId = useId();
  const router = useRouter();
- const [open, setOpen] = useState(false);
+ const open = useSyncExternalStore(subscribeOpen, readOpen, () => false);
  const [loaded, setLoaded] = useState<{ token: string; chats: PipChatSummary[] } | null>(null);
  const [error, setError] = useState('');
  const [refresh, setRefresh] = useState(0);
@@ -44,13 +62,14 @@ export function PipChats({ onOpen }: { onOpen: () => void }) {
  function select(chat: PipChatSummary) {
   onOpen();
   if (!chat.href) return openPipChat(chat);
-  const { pathname } = new URL(chat.href, window.location.origin);
-  if (pathname === window.location.pathname) window.location.assign(chat.href);
-  else router.push(chat.href);
+  const target = new URL(chat.href, window.location.origin);
+  if (target.pathname !== window.location.pathname) return router.push(chat.href);
+  if (target.search !== window.location.search) window.history.pushState(null, '', chat.href);
+  window.dispatchEvent(new PopStateEvent('popstate'));
  }
 
  return <div className="pip-chats">
-  <button type="button" className="pip-chats-toggle" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(value => !value)}>
+  <button type="button" className="pip-chats-toggle" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => writeOpen(!open)}>
    <PipAvatar />
    Pip chats
    <Icon name="chevron" />
