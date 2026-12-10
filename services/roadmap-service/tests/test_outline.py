@@ -251,10 +251,12 @@ def test_milestone_dated_from_an_earlier_week_start_is_moved_to_the_planning_sta
 
 
 def test_the_outline_model_reads_plans_without_task_details_or_input_hashes():
+    from app.planning.briefs import planning_ranks
     from app.planning.outlines import model_plans
     plan={'ref':'job:python','kind':'job_skill','name':'Python','priority':1,'input_hash':'hash',
           'steps':[{'id':'s1','title':'Build','done_when':'Done.','proves_example':'An API.',
                     'tasks':[{'id':'t1','title':'Write it','detail':'Long guidance for the week planner.','est_minutes':60}]}]}
-    assert model_plans([plan])==[{'ref':'job:python','kind':'job_skill','name':'Python','priority':1,
+    assert model_plans([plan],planning_ranks([plan],None,()))==[{'ref':'job:python','kind':'job_skill','name':'Python','priority':1,
+        'planning_rank':1,'selected':False,'importance':None,
         'steps':[{'id':'s1','title':'Build','done_when':'Done.','proves_example':'An API.','tasks':[{'id':'t1','title':'Write it','est_minutes':60}]}]}]
     assert plan['input_hash']=='hash' and plan['steps'][0]['tasks'][0]['detail']

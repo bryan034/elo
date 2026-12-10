@@ -85,5 +85,5 @@ def test_milestone_cadence_is_retried_and_unresolved_issues_are_saved_on_accepta
     expected={'milestone_too_long','too_few_milestones'}
     assert {e['code'] for e in model.sent('OutlineDraft')[1]['validation_errors']}==expected
     outline=state['planner']['outline_active']
-    assert outline['status']=='accepted' and outline['generation']['prompt_version']=='roadmap-outline-v8'
+    assert outline['status']=='accepted' and outline['generation']['prompt_version']=='roadmap-outline-v9'
     assert {e['code'] for e in outline['partial_review']['unresolved']}==expected
