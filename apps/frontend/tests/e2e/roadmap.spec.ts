@@ -277,7 +277,11 @@ test('moves and resizes the full-body Pip launcher and remembers it after reload
  expect(moved.x).toBeCloseTo(start.x - 130, 0);
  expect(moved.y).toBeCloseTo(start.y - 210, 0);
  await pip.click();
- await panel.getByLabel('Mascot size').selectOption('large');
+ await panel.getByRole('button', { name: 'Chat settings' }).click();
+ await panel.getByRole('group', { name: 'Mascot size' }).getByRole('radio', { name: 'Large' }).check();
+ await page.keyboard.press('Escape');
+ await expect(panel.getByRole('group', { name: 'Mascot size' })).toBeHidden();
+ await expect(panel).toBeVisible();
  await page.keyboard.press('Escape');
  await expect(panel).toBeHidden();
  await expect(pip).toHaveCSS('width', '152px');
@@ -313,9 +317,11 @@ test('moves Pip beside the open side chat and grows the message box up to five l
  await pip.click();
  await page.getByRole('region', { name: 'Ask Pip for help' }).getByRole('button', { name: 'Plan my roadmap' }).click();
  const box = chat.getByRole('textbox');
- await expect(box).toHaveAttribute('placeholder', 'Ask Pip!');
+ await expect(box).toHaveAttribute('placeholder', 'Ask Pip anything');
  const edge = await chat.boundingBox();
  if (!edge) throw new Error('Side chat is missing');
+ const content = await page.locator('.roadmap-main').boundingBox();
+ expect((content?.x ?? 0) + (content?.width ?? Infinity)).toBeLessThanOrEqual(edge.x);
  await expect.poll(async () => { const at = await pip.boundingBox(); return at ? Math.round(at.x + at.width) : 0; }).toBe(Math.round(edge.x - 12));
  expect((await pip.boundingBox())?.y).toBeCloseTo(home.y, 0);
 

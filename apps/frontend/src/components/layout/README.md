@@ -19,5 +19,5 @@ Clicking Pip opens a side chat (`PipHelperChat`) that asks "What do you need hel
 replies, which navigate without an API call. A typed message goes to `POST /api/v1/career/pip/route`; Pip's
 reply is shown and the app navigates to the returned page or chat. For a chat, the message is stored once in
 `sessionStorage` (`elo.pip.handoff`, two minutes) and the Pip chat closes: the saved-goal chat sends it, while
-the exploration, discovery and roadmap chats pre-fill their composer. The mascot size setting sits at the
-bottom of the chat. Escape or Close returns focus to Pip.
+the exploration, discovery and roadmap chats pre-fill their composer. The mascot size setting sits in the
+chat's settings menu (`⋯`). Escape closes that menu first; Escape or Close then returns focus to Pip.

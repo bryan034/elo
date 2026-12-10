@@ -2,10 +2,12 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import Image from 'next/image';
+import { SideChatChoice } from '@/components/ui/side-chat';
 import { PipHelperChat } from './pip-helper-chat';
 
 const sizes = ['small', 'medium', 'large'] as const;
 type PipSize = (typeof sizes)[number];
+const sizeOptions = [{ value: 'small', label: 'Small' }, { value: 'medium', label: 'Medium' }, { value: 'large', label: 'Large' }] as const satisfies readonly { value: PipSize; label: string }[];
 type Position = { x: number; y: number };
 type Preferences = { position: Position | null; size: PipSize };
 const home: Position = { x: 1, y: 1 };
@@ -53,7 +55,8 @@ function useChatDock(area: RefObject<HTMLDivElement | null>, toggle: RefObject<H
   if (area.current) sizes.observe(area.current);
   if (toggle.current) sizes.observe(toggle.current);
   window.addEventListener('resize', measure);
-  return () => { mutations.disconnect(); sizes.disconnect(); window.removeEventListener('resize', measure); };
+  document.addEventListener('animationend', measure);
+  return () => { mutations.disconnect(); sizes.disconnect(); window.removeEventListener('resize', measure); document.removeEventListener('animationend', measure); };
  }, [area, toggle]);
  return dock;
 }
@@ -195,15 +198,6 @@ export function WorkspacePip() {
     <Image src={imageSource} alt="" width={152} height={152} unoptimized draggable={false} />
    </button>
   </div>
-  {chatOpen && <PipHelperChat id={chatId} onClose={closeChat} footer={<label className="workspace-pip-size">Mascot size
-   <select value={preferences.size} onChange={event => {
-    const size = sizes.find(option => option === event.target.value);
-    if (size) save({ ...preferences, size });
-   }}>
-    <option value="small">Small</option>
-    <option value="medium">Medium</option>
-    <option value="large">Large</option>
-   </select>
-  </label>} />}
+  {chatOpen && <PipHelperChat id={chatId} onClose={closeChat} menu={<SideChatChoice label="Mascot size" value={preferences.size} options={sizeOptions} onChange={size => save({ ...preferences, size })} />} />}
  </>;
 }

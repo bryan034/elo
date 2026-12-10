@@ -94,9 +94,22 @@ it('does not open the chat after a drag, but does after a plain click', () => {
 
 it('keeps the mascot size setting inside the chat', () => {
  const region = open();
- fireEvent.change(within(region).getByRole('combobox', { name: 'Mascot size' }), { target: { value: 'large' } });
+ fireEvent.click(within(region).getByRole('button', { name: 'Chat settings' }));
+ fireEvent.click(within(within(region).getByRole('group', { name: 'Mascot size' })).getByRole('radio', { name: 'Large' }));
  expect(document.querySelector('.workspace-pip')).toHaveAttribute('data-size', 'large');
  expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ size: 'large' });
+});
+
+it('closes only the settings menu on Escape and keeps the chat open', () => {
+ const region = open();
+ const settings = within(region).getByRole('button', { name: 'Chat settings' });
+ fireEvent.click(settings);
+ fireEvent.keyDown(within(region).getByRole('radio', { name: 'Medium' }), { key: 'Escape' });
+ expect(within(region).queryByRole('group', { name: 'Mascot size' })).toBeNull();
+ expect(settings).toHaveFocus();
+ expect(chat()).toBeInTheDocument();
+ fireEvent.keyDown(settings, { key: 'Escape' });
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
 });
 
 it('routes quick replies locally without calling the API', () => {
@@ -205,7 +218,8 @@ it('drags Pip to the bottom-right and saves that corner', () => {
 it('keeps the default home unplaced until the user moves Pip, even after changing size', () => {
  localStorage.clear();
  const region = open();
- fireEvent.change(within(region).getByRole('combobox', { name: 'Mascot size' }), { target: { value: 'small' } });
+ fireEvent.click(within(region).getByRole('button', { name: 'Chat settings' }));
+ fireEvent.click(within(within(region).getByRole('group', { name: 'Mascot size' })).getByRole('radio', { name: 'Small' }));
  expect(document.querySelector('.workspace-pip')).not.toHaveAttribute('data-placed');
  expect(JSON.parse(localStorage.getItem('elo.pip.preferences')!)).toMatchObject({ position: null, size: 'small' });
 });

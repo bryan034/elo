@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatThinking } from '@/components/ui/side-chat';
+import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
 import { useProfile } from '@/features/profile/profile-provider';
 import { routePipMessage, type PipDestination } from '@/lib/api/career';
 import { featureFlags } from '@/lib/feature-flags';
@@ -21,7 +21,7 @@ const quickReplies: QuickReply[] = [
 
 type Entry = { id: number; from: 'pip' | 'you' | 'alert'; text: string };
 
-export function PipHelperChat({ id, onClose, footer }: { id: string; onClose: (returnFocus: boolean) => void; footer?: ReactNode }) {
+export function PipHelperChat({ id, onClose, menu }: { id: string; onClose: (returnFocus: boolean) => void; menu?: ReactNode }) {
  const router = useRouter();
  const { token } = useProfile();
  const composerId = useId();
@@ -39,7 +39,7 @@ export function PipHelperChat({ id, onClose, footer }: { id: string; onClose: (r
 
  useEffect(() => {
   input.current?.focus();
-  const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') closing.current(true); };
+  const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) closing.current(true); };
   document.addEventListener('keydown', escape);
   return () => { document.removeEventListener('keydown', escape); request.current?.abort(); };
  }, []);
@@ -86,23 +86,20 @@ export function PipHelperChat({ id, onClose, footer }: { id: string; onClose: (r
   }
  }
 
- return <div className="side-chat side-chat-dock helper-open workspace-pip-chat">
-  <section id={id} className="adviser-conversation" aria-label="Ask Pip for help">
-   <SideChatHeader context="Help" note="Tell me what you need and I’ll take you to the right place." onClose={() => onClose(true)} />
-   <div className="adviser-messages" ref={log} role="log" aria-label="Messages with Pip">
-    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
-    {entries.map(entry => entry.from === 'alert'
-     ? <p key={entry.id} className="side-chat-note alert" role="alert">{entry.text}</p>
-     : <SideChatMessage key={entry.id} from={entry.from}>{entry.text}</SideChatMessage>)}
-    {busy && <SideChatThinking />}
-    {(showReplies || failedMessage) && <div className="adviser-starters side-chat-replies">
-     {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage, true)}>Try again</button>}
-     {quickReplies.filter(option => featureFlags.jobs || option.destination.target !== 'jobs').map(option => <button key={option.label} type="button" disabled={busy} onClick={() => choose(option)}>{option.label}</button>)}
-    </div>}
-   </div>
-   <SideChatComposer id={composerId} label="Tell Pip what you need" value={draft} onChange={setDraft} onSend={() => void ask(draft.trim())}
-    canSend={!!draft.trim() && !busy && !!token} maxLength={1000} inputRef={input} />
-   {footer}
-  </section>
- </div>;
+ return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat">
+  <SideChatHeader context="Help" note="Tell me what you need and I’ll take you to the right place." onClose={() => onClose(true)} menu={menu} />
+  <div className="adviser-messages" ref={log} role="log" aria-label="Messages with Pip">
+   <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
+   {entries.map(entry => entry.from === 'alert'
+    ? <p key={entry.id} className="side-chat-note alert" role="alert">{entry.text}</p>
+    : <SideChatMessage key={entry.id} from={entry.from}>{entry.text}</SideChatMessage>)}
+   {busy && <SideChatThinking />}
+   {(showReplies || failedMessage) && <SideChatReplies>
+    {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage, true)}>Try again</button>}
+    {quickReplies.filter(option => featureFlags.jobs || option.destination.target !== 'jobs').map(option => <button key={option.label} type="button" disabled={busy} onClick={() => choose(option)}>{option.label}</button>)}
+   </SideChatReplies>}
+  </div>
+  <SideChatComposer id={composerId} label="Tell Pip what you need" value={draft} onChange={setDraft} onSend={() => void ask(draft.trim())}
+   canSend={!!draft.trim() && !busy && !!token} maxLength={1000} inputRef={input} />
+ </SideChatPanel>;
 }
