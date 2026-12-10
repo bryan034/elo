@@ -161,10 +161,10 @@ describe('single career conversation',()=>{
   await screen.findByText(closing);
   const call=vi.mocked(careerApi).mock.calls.find(v=>v[0]==='/workspace/jd')!;
   expect(JSON.parse(call[2]!.body as string)).toMatchObject({text:'Private synthetic Python JD'});
-  expect(screen.getByRole('log')).toHaveTextContent('Python');expect(screen.getByRole('log')).toHaveTextContent('Technical interview');
+  expect(screen.getByRole('log')).toHaveTextContent('Build APIs');expect(screen.getByRole('log')).toHaveTextContent('Technical interview');
   expect(screen.queryByRole('button',{name:/Confirm.*goal/})).toBeNull();
   expect(replace).not.toHaveBeenCalledWith('/career-goal');
-  for(const name of ['Engineer',/Skills required/,/Interview process/])expect(within(screen.getByRole('log')).getByRole('heading',{name})).toBeInTheDocument();
+  for(const name of ['Engineer',/Interview process/])expect(within(screen.getByRole('log')).getByRole('heading',{name})).toBeInTheDocument();
   expect(screen.getByText('Technical interview',{selector:'strong'})).toBeVisible();
   const cards=screen.getByRole('heading',{name:'Engineer'}).closest('.agent-message')!;
   expect(cards.compareDocumentPosition(screen.getByText(closing))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

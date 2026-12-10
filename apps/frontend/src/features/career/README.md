@@ -82,13 +82,16 @@ older workspace read is still pending. Research reads continue for pending/runni
 categories even in a finished historical snapshot, and reload when the workspace
 phase changes. Completion automatically starts the summary operation and displays
 the goal conversation without a page refresh. When the saved research has findings, Pip's
-first message is the findings cards (`goal-findings.tsx`): What you’ll do (up to five duties),
-Skills required, Interview process, then Company culture, Career progression, Intake &
+first message is the findings cards (`goal-findings.tsx`): What you’ll do (up to five duties,
+full width), Interview process (full width), then Company culture, Career progression, Intake &
 conversion (role-specific findings first, otherwise labelled company-wide), Pay and General
-sentiment. Skills required lists skill names only. Each other section shows at most three
-points, spread across its topics; work-life balance findings are not shown. Pay shows intern and
+sentiment, in two columns where they pair. Cards in a row are equal height and their links sit on
+the same line. Each section shows at most three points, spread across its topics; work-life
+balance findings are not shown. Each point carries numbered superscript citations that link to one
+Sources list at the end of the cards, and keeps its scope tag (for example Related role) beside the
+text. Skills are not shown here; they live on the Career Goal page. Pay shows intern and
 full-time pay for internships and only the role's pay otherwise, labelled an estimate unless the
-figure is high-confidence and specific to the role. For internships, intern pay is listed first and a missing figure says it was not found. Only sections with saved data appear; the first three start expanded and cards
+figure is high-confidence and specific to the role. For internships, intern pay is listed first and a missing figure says it was not found. Only sections with saved data appear; duties and the interview process start expanded and cards
 side by side open together. A closing message then points to the Career Goal page. Failed
 research, or research without findings, shows the summary reply instead. The setup card renders the task statuses and details Career returns. The active task stays in progress during a provider cooldown. The checklist disappears once the summary arrives.
 
