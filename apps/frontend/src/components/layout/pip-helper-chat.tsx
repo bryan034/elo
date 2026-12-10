@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
 import { useProfile } from '@/features/profile/profile-provider';
 import { routePipMessage, type PipDestination } from '@/lib/api/career';
@@ -19,10 +19,19 @@ const quickReplies: QuickReply[] = [
  { label: 'Find jobs', reply: 'Let’s look for openings that fit your goal.', destination: { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' } },
 ];
 
+const agents = [
+ { path: '/career-goal', label: 'Career' },
+ { path: '/roadmap', label: 'Roadmap' },
+ { path: '/cv', label: 'Skills' },
+ { path: '/jobs', label: 'Jobs' },
+];
+const agentLabel = (pathname: string) => agents.find(({ path }) => pathname === path || pathname.startsWith(`${path}/`))?.label ?? 'Help';
+
 type Entry = { id: number; from: 'pip' | 'you' | 'alert'; text: string };
 
 export function PipHelperChat({ id, onClose, menu }: { id: string; onClose: (returnFocus: boolean) => void; menu?: ReactNode }) {
  const router = useRouter();
+ const agent = agentLabel(usePathname());
  const { token } = useProfile();
  const composerId = useId();
  const [entries, setEntries] = useState<Entry[]>([]);
@@ -87,7 +96,7 @@ export function PipHelperChat({ id, onClose, menu }: { id: string; onClose: (ret
  }
 
  return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat">
-  <SideChatHeader context="Help" note="Tell me what you need and I’ll take you to the right place." onClose={() => onClose(true)} menu={menu} />
+  <SideChatHeader context={agent} note="Tell me what you need and I’ll take you to the right place." onClose={() => onClose(true)} menu={menu} />
   <div className="adviser-messages" ref={log} role="log" aria-label="Messages with Pip">
    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
    {entries.map(entry => entry.from === 'alert'
