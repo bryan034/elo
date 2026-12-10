@@ -175,10 +175,11 @@ test('research citations sit beside supported claims',async({page})=>{
  const log=page.getByRole('log');
  await expectGoalFindings(log,'Data Analyst');
  const claim=log.getByRole('listitem').filter({hasText:'SQL joins'});
- await expect(claim.getByRole('link',{name:'example.test'})).toHaveAttribute('href','https://www.example.test/interview#rounds');
- await expect(log.getByRole('listitem').filter({hasText:'Reported interview rounds:'}).getByRole('link',{name:'example.test'})).toBeVisible();
+ await expect(claim.getByRole('link',{name:'Source 1'})).toHaveAttribute('href','#findings-source-1');
+ await expect(log.getByRole('listitem').filter({hasText:'Reported interview rounds:'}).getByRole('link',{name:'Source 1'})).toBeVisible();
+ await expect(log.getByRole('link',{name:'example.test'})).toHaveAttribute('href','https://www.example.test/interview#rounds');
  await page.screenshot({path:test.info().outputPath('inline-citations-desktop.png'),fullPage:true});
  await page.setViewportSize({width:390,height:844});
- await expect(claim.getByRole('link',{name:'example.test'})).toBeVisible();
+ await expect(claim.getByRole('link',{name:'Source 1'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
