@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from 'react';
-import { clashWith, isDone, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes } from './roadmap-day';
+import { clashWith, isDone, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
 import { SkillLine } from './skill-gains';
 import { UnsavedDialog, blankDraft, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
 import type { TaskCheckGrade, TaskCheckQuestions } from '@/lib/api/roadmap';
@@ -22,7 +22,7 @@ export type RoadmapActions = {
  gradeCheck: (session: Session, answers: { question: string; answer: string }[]) => Promise<TaskCheckGrade>;
 };
 export type ViewName = 'day' | 'week' | 'month' | 'week-overview' | 'milestones' | 'progress' | 'backlog' | 'overview';
-export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; actions: RoadmapActions; go: (view: ViewName, date?: string) => void };
+export type ViewContext = { plan: PlannedRoadmap; review: PlanReview; sessions: Session[]; today: string; nowMinute: number | null; version: number; catalog: SkillOption[]; frozen: boolean; lockedWeek: WeekLock; actions: RoadmapActions; go: (view: ViewName, date?: string) => void };
 
 export function useNowMinute(timeZone: string) {
  const read = useCallback(() => {

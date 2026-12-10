@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import type { WeekPreview, Outline, PlannedRoadmap, Workspace } from '../../src/features/roadmap/types';
+import type { WeekPreview, Outline, PlanOverview, PlannedRoadmap, Workspace } from '../../src/features/roadmap/types';
+import { addDays } from '../../src/features/roadmap/roadmap-calendar';
 import { blankPlanner, config, review, roadmap, runway, workspace } from '../fixtures/roadmap-workspace';
 
 function initial(): Workspace { return workspace({ planner: { ...blankPlanner(), inputs: { goal: { role: 'Backend developer', target_type: 'specific_job', skills: [{ name: 'Python' }] }, cv: { id: 'synthetic-cv', name: 'synthetic-cv.docx' }, skills: [{ ref: 'cv:skill', name: 'Git', kind: 'skill', text: 'Used Git on a synthetic project.' }], experience: [{ ref: 'cv:project', name: 'Synthetic API project', kind: 'project', text: 'Built an API.' }], skill_groups: { Git: 'Tools' } } } }); }
@@ -20,11 +21,12 @@ for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'
    config: config({ start_date: '2029-12-20', target_date: '2030-03-12' }),
    assignments: [...base.assignments, { ...base.assignments[0], id: 'future', key: 'future', date: '2030-02-01', task: 'Build the February demo.' }],
   });
-  const state = workspace({ planner: { ...initial().planner, config: plan.config, active: plan, active_review: review(plan) } });
+  const weeks = ['2030-01-07', '2030-01-14', '2030-01-21', '2030-01-28', '2030-02-04', '2030-02-11', '2030-02-18', '2030-02-25', '2030-03-04'].map((start, index) => ({ week_start: start, start_date: start, end_date: addDays(start, 6), locked: index > 1 }));
+  const state = workspace({ planner: { ...initial().planner, config: plan.config, active: plan, active_review: review(plan), overview: { weeks } as PlanOverview } });
   await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
   await page.goto('/roadmap?view=month&date=2030-01-09');
 
-  const banner = page.getByRole('region', { name: 'Future months require Premium' });
+  const banner = page.getByRole('region', { name: 'This month requires Premium' });
   const previous = page.getByRole('button', { name: 'Previous month' });
   const next = page.getByRole('button', { name: 'Next month' });
   const currentTask = page.getByRole('button', { name: /Details: Write one tested Python endpoint/ });
@@ -65,12 +67,14 @@ for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'
   await expect(upgrade).toBeFocused();
   await next.click();
   await expect(page.getByRole('heading', { name: 'March 2030' })).toBeVisible();
-  await expect(banner).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Weeks 8–9 are a Premium feature. Upgrade to Premium' })).toBeVisible();
+  await previous.click();
   await page.reload();
   await expect(banner).toBeVisible();
   await previous.click();
-  await previous.click();
   await expect(banner).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Weeks 3–4 are a Premium feature. Upgrade to Premium' })).toBeVisible();
   await expect(currentTask).toBeVisible();
  });
 }

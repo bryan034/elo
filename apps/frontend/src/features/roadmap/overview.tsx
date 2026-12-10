@@ -2,6 +2,8 @@
 import { Fragment, useState, type CSSProperties } from 'react';
 import { openPremium } from '@/lib/api/premium';
 import { shortDate } from './roadmap-calendar';
+import { weekRuns } from './roadmap-day';
+import { LockIcon, LockOverlay } from './week-lock';
 import type { ExpectationStatus, OverviewImportance, OverviewKind, PlanOverview, StudyTimeChange } from './types';
 import '@/styles/roadmap-overview.css';
 
@@ -104,6 +106,7 @@ function TaskBreakdown({ overview, today }: { overview: PlanOverview; today: str
  const nowIndex = weeks.findIndex(week => week.start_date <= today && today <= week.end_date);
  const interview = overview.interview_date ? weeks.findIndex(week => week.start_date <= overview.interview_date! && overview.interview_date! <= week.end_date) : -1;
  const span = weeks.length ? `${shortDate(weeks[0].start_date)} – ${shortDate(weeks[weeks.length - 1].end_date)}` : '';
+ const locks = weekRuns(weeks.map((week, index) => week.locked ? index + 1 : null));
  return <section className="rv-card" aria-labelledby="ov-syl-h">
   <div className="ov-head"><h2 id="ov-syl-h">Task breakdown</h2>{span && <span className="ov-small">{span}</span>}</div>
   {rows.length === 0 || weeks.length === 0 ? <p className="rv-empty">No task breakdown is available for this roadmap.</p> : <>
@@ -111,9 +114,10 @@ function TaskBreakdown({ overview, today }: { overview: PlanOverview; today: str
     <div className="ov-gantt" style={{ '--ov-weeks': weeks.length } as CSSProperties}>
      <div className="ov-g-line ov-g-head" aria-hidden="true">
       <span />
-      {weeks.map((week, index) => <span key={week.week_start} className={index === nowIndex ? 'now' : undefined} title={`${shortDate(week.start_date)} – ${shortDate(week.end_date)}`}>W{index + 1}{index === interview && ' ◆'}</span>)}
+      {weeks.map((week, index) => <span key={week.week_start} className={[index === nowIndex && 'now', week.locked && 'locked'].filter(Boolean).join(' ') || undefined} title={`${shortDate(week.start_date)} – ${shortDate(week.end_date)}`}>W{index + 1}{index === interview && ' ◆'}</span>)}
      </div>
      <ul className="ov-g-rows">{rows.map(row => <GanttRow key={row.gap_id} row={row} weeks={weeks} nowIndex={nowIndex} interview={interview} />)}</ul>
+     {locks.length > 0 && <div className="ov-g-locks">{locks.map(run => <LockOverlay key={run.from} firstWeek={run.firstWeek} lastWeek={run.lastWeek} style={{ gridColumn: `${run.from + 2} / ${run.to + 3}` }} />)}</div>}
     </div>
    </div>
    <ul className="ov-legend" aria-label="Legend">
@@ -127,12 +131,15 @@ function TaskBreakdown({ overview, today }: { overview: PlanOverview; today: str
 
 function GanttRow({ row, weeks, nowIndex, interview }: { row: SyllabusRow; weeks: Week[]; nowIndex: number; interview: number }) {
  const first = Math.max(row.first_week, 0); const last = Math.min(row.last_week, weeks.length - 1);
- const dates = `${shortDate(weeks[first].start_date)} – ${shortDate(weeks[last].end_date)}`;
+ const barRuns = (locked: boolean) => weekRuns(weeks.map((week, index) => index >= first && index <= last && week.locked === locked ? index + 1 : null)).map(run => ({ ...run, locked }));
+ const open = barRuns(false); const hidden = barRuns(true);
  const kind = row.kind ? `${kindLabel[row.kind]}. ` : '';
+ const spans = open.map(run => `${weekRange(run.from, run.to)} (${shortDate(weeks[run.from].start_date)} – ${shortDate(weeks[run.to].end_date)})`).join(', ');
+ const label = open.length ? `${row.name}: ${spans}. ${kind}${statusLabel[row.status]}.${hidden.length ? ' Other weeks are Premium.' : ''}` : `${row.name}: Premium weeks only.`;
  return <li className="ov-g-line ov-g-row">
   <span className="ov-g-name" style={{ gridColumn: 1 }} title={row.name}>{row.name}</span>
-  {weeks.map((week, index) => <i key={week.week_start} className={`ov-g-cell${index === nowIndex ? ' now' : ''}${index === interview ? ' interview' : ''}`} style={{ gridColumn: index + 2 }} aria-hidden="true" />)}
-  <span className={`ov-g-bar ${tone(row.status, row.kind)}`} role="img" style={{ gridColumn: `${first + 2} / ${last + 3}` }} aria-label={`${row.name}: ${weekRange(first, last)} (${dates}). ${kind}${statusLabel[row.status]}.`} />
+  {weeks.map((week, index) => <i key={week.week_start} className={`ov-g-cell${index === nowIndex ? ' now' : ''}${index === interview ? ' interview' : ''}${week.locked ? ' locked' : ''}`} style={{ gridColumn: index + 2 }} aria-hidden="true" />)}
+  {[...open, ...hidden].map((run, index) => <span key={run.from} className={`ov-g-bar ${tone(row.status, row.kind)}${run.locked ? ' locked' : ''}`} style={{ gridColumn: `${run.from + 2} / ${run.to + 3}` }} {...(index === 0 ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} />)}
  </li>;
 }
 
@@ -222,10 +229,10 @@ function SkillsTable({ expectations, target }: { expectations: Expectation[]; ta
  </section>;
 }
 
-function LockedPreview({ label, summary }: { label: string; summary?: string }) {
+export function LockedPreview({ label, summary }: { label: string; summary?: string }) {
  return <button type="button" className="ov-wk locked" aria-label={label} onClick={() => openPremium('plan')}>
   <span className="ov-wk-blur" aria-hidden="true">{summary && <span>{summary}</span>}<i /><i /><i className="short" /></span>
-  <span className="ov-wk-lock"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>Upgrade to Premium</span>
+  <span className="ov-wk-lock"><LockIcon />Upgrade to Premium</span>
  </button>;
 }
 
