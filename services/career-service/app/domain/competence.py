@@ -13,7 +13,6 @@ import re
 from elo_shared.competence_scale import MIN_LEVEL, MAX_LEVEL
 from elo_shared.skill_tree import DEFAULT_TIER, sub_skill_target, tier_points
 from app.schemas.analysis import CompetenceTarget, TargetExample, duty_tier
-from app.repositories.goals import now
 
 SENIORITY_BASE = (
     (r'\b(principal|distinguished|fellow|director|vp|vice president|head of)\b', 6, 'principal or director role'),
@@ -60,9 +59,9 @@ def stated_bounds(skill):
     return PROFICIENCY_BOUNDS[skill.required_proficiency]
 
 
-def fresh_report(research):
+def finished_report(research):
     report=getattr(research, 'intelligence', None)
-    if not report or report.status not in {'completed','partial'} or report.expires_at<=now(): return None
+    if not report or report.status not in {'completed','partial'}: return None
     return report
 
 
@@ -106,8 +105,8 @@ def weighted_level(skill, goal, categories, research_tier):
 
 
 def research_rating(skill, research):
-    """The fresh model rating for this skill, the public sources it cites and those discussing the skill."""
-    report=fresh_report(research)
+    """The saved model rating for this skill, the public sources it cites and those discussing the skill."""
+    report=finished_report(research)
     if not report: return None,[],[]
     urls={s.source_id:s.url for s in research.sources}
     rating=next((r for r in getattr(report,'skill_levels',None) or [] if _key(r.skill)==_key(skill.name)), None)
@@ -141,7 +140,7 @@ def reported_examples(rating, research):
 
 
 def target_for(skill, research=None, goal=None):
-    report=fresh_report(research)
+    report=finished_report(research)
     employment=getattr(report,'employment_type','unknown')
     if goal is not None and employment!='unknown' and goal.employment_type=='unknown':
         goal=goal.model_copy(update={'employment_type':employment})

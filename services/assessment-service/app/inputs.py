@@ -1,7 +1,5 @@
 """Versioned snapshots read only through the owning services' APIs."""
 import asyncio
-from datetime import datetime, timezone
-from zoneinfo import ZoneInfo
 from elo_shared.runtime import digest
 from elo_shared.skill_tree import IMPORTANCE, MAX_SUB_SKILLS, sub_skill_target
 from elo_shared.skills import identity, resolve, MAPPING_VERSION
@@ -83,10 +81,7 @@ async def capture(upstream,account):
         intelligence=research.get('intelligence')
         interview=(intelligence or {}).get('categories',{}).get('interview_intelligence',{})
         if intelligence:
-            expires=interview.get('expires_at') or intelligence.get('expires_at')
-            stale=bool(expires and datetime.fromisoformat(expires.replace('Z','+00:00'))<=datetime.now(timezone.utc))
-            if stale:coverage='stale'
-            elif interview.get('status')=='completed': coverage='available' if interview.get('findings') else 'no_findings'
+            if interview.get('status')=='completed': coverage='available' if interview.get('findings') else 'no_findings'
             elif interview.get('status')=='partial':coverage='partial'
         elif research.get('research_status') in ('succeeded','no_findings'):
             coverage='available' if research.get('skills') else 'no_findings'
@@ -136,10 +131,9 @@ async def capture(upstream,account):
     interview_status=((research or {}).get('intelligence') or {}).get('categories',{}).get('interview_intelligence',{}).get('status')
     research_pending=bool(career.get('research_pending') or research and (
         research.get('research_status') in ('pending','processing') or interview_status in ('pending','running')))
-    time_sensitive=bool(goal.get('non_skill_requirements') or any(item.get('ongoing') for item in source['items']))
     skill_versions={r['ref']:r.get('version') or 1 for r in requirements if r['kind']=='job_skill'}
     condition_hashes={r['ref']:digest({k:v for k,v in r.items() if k not in ('ref','kind')}) for r in requirements if r['kind']=='constraint'}
-    vector={'evidence_hash':digest(evidence),'source_mode':'cv_and_profile' if cv_id else 'profile_only','as_of_date':datetime.now(ZoneInfo('Asia/Singapore')).date().isoformat() if time_sensitive else None,'cv_id':cv_id,'cv_version':source['cv_version'],'extraction_version':source['extraction_version'],
+    vector={'evidence_hash':digest(evidence),'source_mode':'cv_and_profile' if cv_id else 'profile_only','as_of_date':None,'cv_id':cv_id,'cv_version':source['cv_version'],'extraction_version':source['extraction_version'],
         'effective_version':source['effective_version'],'cv_selection_version':source['selection_version'],
         'declarations_version':source['declarations_version'],'profile_version':account['profile']['version'],
         'goal_id':goal['_id'],'goal_version':goal['version'],'goal_selection_version':career['selection_version'],

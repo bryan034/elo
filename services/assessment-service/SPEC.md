@@ -19,7 +19,7 @@ The owner must have a generated Career goal containing at least one skill/condit
 
 Career exports `/api/v1/career/assessment-input`, containing its exact current goal/selection and current owner-linked research. CV exports `/{id}/assessment-input`, reusing its versioned capability snapshot and rejecting unfinished interpretations. Unlike CV's target-confirmed clarification envelope, this source export does not acknowledge a goal for factual clarification. Assessment separately binds and revalidates the full Career target; no confirmation stamp is silently created.
 
-Capture CV/version/extraction/effective/selection revisions, declarations revision, Profile version, goal/version/selection, research/version/coverage and registry version. Recheck before publication and on current reads. A Singapore comparison date is additionally pinned for conditions or ongoing evidence, so time-sensitive results become stale on a later date. This is API-based revalidation, not a cross-service transaction. History stays immutable; changed sources mark the current comparison and consuming roadmap stale.
+Capture CV/version/extraction/effective/selection revisions, declarations revision, Profile version, goal/version/selection, research/version/coverage and registry version. Recheck before publication and on current reads. Elapsed time never makes a result stale: research coverage comes from the saved research content, not its expiry, and no comparison date is pinned. This is API-based revalidation, not a cross-service transaction. History stays immutable; changed sources mark the current comparison and consuming roadmap stale.
 
 `GET /dashboard-source` reads the account's saved result and the current input vector without launching or resuming pending model work. It reports current, stale, missing, not-ready, unavailable or conflicting input states and retains the saved result when input sources cannot be checked. A changed Assessment workspace during capture returns a conflict rather than combining versions. The version and source vector support bounded consumer rechecks; they do not constitute a cross-service atomic snapshot. Its workspace update time and result creation time come from the saved records, not the read time.
 
@@ -329,12 +329,12 @@ The input vector includes `evidence_hash` over the full admissible evidence, inc
 reviewed status and CV skill-level overlays. A rating or review change therefore invalidates
 an earlier evaluation even if extracted text and effective evidence versions did not change.
 CV selection/versions, declarations, profile, goal selection/versions, research coverage/versions,
-time-sensitive dates, skill registry and scoring rubric are also checked. Results lacking the
+skill registry and scoring rubric are also checked. Results lacking the
 current skill profile/rubric are evaluated again. No saved result is rewritten.
 
 Reason codes: `cv_changed` (CV selection or versions), `evidence_changed` (evidence hash,
-declarations or profile version), `date_changed` (the Singapore as-of date used when the goal
-has non-skill requirements or the CV has an ongoing role), `goal_changed`, `research_changed`,
+declarations or profile version), `date_changed` (only for results saved with a Singapore
+as-of date, which new captures no longer pin), `goal_changed`, `research_changed`,
 `registry_changed`, `inputs_not_ready` and `evaluation_update_required` (old rubric, failed
 profile or other input drift). Clients use them to tell goal-driven from CV-driven updates.
 

@@ -45,6 +45,34 @@ def test_cv_goal_and_review_overlay_changes_make_the_saved_evaluation_outdated(c
         assert current['evaluation']['freshness']=='outdated' and reason in current['evaluation']['reasons']
 
 
+def test_research_expiring_and_a_new_day_never_make_the_saved_evaluation_outdated():
+    from datetime import datetime, timedelta, timezone
+    class Researched(Sources):
+        def __init__(self):
+            super().__init__()
+            self.source['items'][0]['ongoing']=True
+            self.goal['non_skill_requirements']=[{'requirement_id':'n1','description':'Available to start in January'}]
+            self.expires=datetime.now(timezone.utc)+timedelta(hours=1)
+        async def read(self,service,path,token,params=None):
+            if service!='career':return await super().read(service,path,token,params)
+            interview={'status':'completed','expires_at':self.expires.isoformat(),
+                'findings':[{'finding_id':'q1','field':'interview_questions','value':'Explain a Python project'}]}
+            research={'_id':'research1','version':1,'research_status':'succeeded',
+                'intelligence':{'expires_at':self.expires.isoformat(),'categories':{'interview_intelligence':interview}}}
+            return {'ready':True,'goal':self.goal,'selection_version':1,'research':research}
+    sources=Researched();model=Interpreter()
+    with TestClient(create_app(MemoryStore(),sources,model)) as client:
+        saved=evaluated(client)
+        calls=model.calls
+        sources.expires=datetime.now(timezone.utc)-timedelta(days=30)
+        current=client.get('/api/v1/assessments/current',headers=H).json()
+        context=client.get('/api/v1/assessments/context',headers=H).json()
+        assert current['evaluation']['freshness']=='current' and not current['stale'] and not current['updating']
+        assert current['result']['id']==saved['result']['id'] and model.calls==calls
+        assert context['research_coverage']=='available' and context['inputs']['as_of_date'] is None
+        assert any(gap['ref']=='interview:q1' for gap in current['result']['interview_prep_gaps'])
+
+
 def test_source_outage_retains_result_but_never_reports_current():
     class Unavailable(Sources):
         unavailable=False
