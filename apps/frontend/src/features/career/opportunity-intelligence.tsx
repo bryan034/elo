@@ -80,7 +80,7 @@ export function OpportunityIntelligence({goalId,section='interview',goal,goalVer
     loaded=true;stamp=progress.result_version;setData(value);setError('');
    }
    if(!progress.finished)timer=setTimeout(()=>void load(),2000);
-  }catch{if(!abort.signal.aborted)setError('Opportunity research could not be loaded. Your goal and available findings are preserved.');}}
+  }catch{if(!abort.signal.aborted)setError('We couldn’t load the job market research. Your goal is safe — try again.');}}
   void load();return()=>{abort.abort();clearTimeout(timer);};
  },[token,path,attempt]);
  const keys:IntelligenceCategory[]=section==='interview'?['interview_intelligence']:[...roleCategories];

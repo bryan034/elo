@@ -32,10 +32,10 @@ CATEGORY_LABELS = {
 
 def clean_text(value: str) -> str:
     if not isinstance(value, str):
-        raise ValueError("Enter a text name or description.")
+        raise ValueError("Enter a name or description.")
     value = value.strip()
     if not value or any(ord(c) < 32 or ord(c) == 127 for c in value):
-        raise ValueError("Enter a nonblank name or description without control characters.")
+        raise ValueError("Enter a name or description.")
     return value
 
 
@@ -83,7 +83,7 @@ class EducationPatch(BaseModel):
     @model_validator(mode="after")
     def validate_year(self):
         if "study_year" in self.model_fields_set and self.study_year is None:
-            raise ValueError("Study year must be a positive whole number, not null.")
+            raise ValueError("Enter your study year as a whole number, 1 or more.")
         return self
 
 
@@ -142,11 +142,16 @@ class ProfilePatch(BaseModel):
 
     @model_validator(mode="after")
     def validate_supplied_fields(self):
-        for name in ("application_date", "time_zone", "weekly_hours"):
+        required_messages = {
+            "application_date": "Choose an application date.",
+            "time_zone": "We couldn’t read your time zone. Check your device’s date and time settings.",
+            "weekly_hours": "Enter your weekly study hours.",
+        }
+        for name, message in required_messages.items():
             if name in self.model_fields_set and getattr(self, name) is None:
-                raise ValueError(f"{name} cannot be null.")
+                raise ValueError(message)
         if "occupational_status" in self.model_fields_set and self.occupational_status is None:
-            raise ValueError("Occupational status cannot be null.")
+            raise ValueError("Choose your occupational status.")
         if "education" in self.model_fields_set and self.education is None:
             raise ValueError("Update individual education fields instead of clearing all education.")
         if "employment" in self.model_fields_set and self.employment is None:

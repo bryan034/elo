@@ -264,7 +264,7 @@ it('preserves goal details when no role research has been saved',async()=>{
 it('reports loading failures and retries reading research without requesting a summary',async()=>{
  mockApi({fail:true});renderRole();
  const alert=await screen.findByRole('alert');
- expect(alert).toHaveTextContent('Opportunity research could not be loaded');
+ expect(alert).toHaveTextContent('We couldn’t load the job market research');
  mockApi();fireEvent.click(within(alert).getByRole('button',{name:'Retry loading research'}));
  expect(await screen.findByText(roleResearch.internship_insights!.findings[2].value)).toBeVisible();
 });

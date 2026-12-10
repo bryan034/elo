@@ -44,7 +44,7 @@ class Sources:
         if path==WEEK_TOKEN_SPEND:
             key=body['key']
             if key not in self.spends:
-                if self.spend_conflict or not self.week_tokens:raise Problem('No extra weeks are available.',409)
+                if self.spend_conflict or not self.week_tokens:raise Problem('There are no more weeks to add to this roadmap.',409)
                 self.spends.append(key);self.week_tokens-=1
                 if self.lose_spend_response:
                     self.lose_spend_response=False

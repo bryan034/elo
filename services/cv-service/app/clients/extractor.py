@@ -137,13 +137,13 @@ class Extractor:
         if (not isinstance(values, list) or len(values) > len(refs)
                 or any(type(index) is not int or not 0 <= index < len(refs) for index in values)
                 or len(set(values)) != len(values)):
-            raise ExtractionFailure('Evidence verification returned an invalid result. Retry this saved upload.',
+            raise ExtractionFailure('Pip couldn’t finish this. Try again.',
                                     'extraction_validation', 'invalid_response')
         return frozenset((refs[index]['block_id'], refs[index]['excerpt']) for index in values)
 
     def _generate(self, blocks, *, repair=None, previous_failure=None):
         if not self.configured:
-            raise ExtractionFailure('CV extraction is not configured. Ask the administrator to configure the CV model, then retry this saved upload.',
+            raise ExtractionFailure('This isn’t available right now. Please try again later.',
                                     'model_request', 'not_configured')
         schema_in_prompt = self.response_mode == 'json_object'
         decoding_schema = extraction_schema()
@@ -158,7 +158,7 @@ class Extractor:
 
     def _complete(self, payload, *, usage_stage="extraction"):
         stage = 'model_request'
-        unavailable = 'CV extraction is temporarily unavailable or returned an invalid result. Your saved inputs are safe; retry later.'
+        unavailable = 'Pip couldn’t finish this. Try again.'
         try:
             request_timeout = httpx.Timeout(None, connect=10)
             with Client(timeout=request_timeout, follow_redirects=False, trust_env=True) as client:
@@ -170,7 +170,7 @@ class Extractor:
                     for part in response.iter_bytes():
                         data.extend(part)
                         if len(data) > 1024 * 1024:
-                            raise ExtractionFailure('The model response exceeded the safe processing limit. Retry this upload.', stage, 'response_too_large')
+                            raise ExtractionFailure('Pip couldn’t finish this. Try again.', stage, 'response_too_large')
             stage = 'response_decode'
             result = json.loads(data)
             raise_for_completion_error(result)
@@ -180,7 +180,7 @@ class Extractor:
             if not isinstance(choice, dict):
                 raise ExtractionFailure(unavailable, stage, 'invalid_response')
             if choice['finish_reason'] != 'stop':
-                raise ExtractionFailure('The model returned an incomplete extraction. Retry this upload or use a shorter CV.', stage, 'incomplete_output')
+                raise ExtractionFailure('Pip couldn’t finish this. Try again.', stage, 'incomplete_output')
             raw_content = choice['message']['content']
             if not isinstance(raw_content, str):
                 raise ExtractionFailure(unavailable, stage, 'invalid_response')

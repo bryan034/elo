@@ -32,7 +32,7 @@ export function SchoolBrowser({ category, onSelect, initialCountry = '', onCount
         if (controller.signal.aborted) return;
         setCountries(items);
         setCountry(value => items.some(c => c.code === value) ? value : '');
-      }).catch(e => { if (e.name !== 'AbortError') setCountryError('Countries could not load. Retry the directory.'); });
+      }).catch(e => { if (e.name !== 'AbortError') setCountryError('Countries didn’t load. Try again.'); });
     return () => controller.abort();
   }, [category, retry]);
   useEffect(() => {
@@ -46,7 +46,7 @@ export function SchoolBrowser({ category, onSelect, initialCountry = '', onCount
         .then(next => {
           if (!controller.signal.aborted) setResults(previous => ({ ...next,
             items: page && previous ? [...previous.items, ...next.items.filter(s => !previous.items.some(p => p.id === s.id))] : next.items }));
-        }).catch(e => { if (e.name !== 'AbortError') setError('School suggestions could not load. Please retry.'); })
+        }).catch(e => { if (e.name !== 'AbortError') setError('School suggestions didn’t load. Try again.'); })
         .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     }, 200);
     return () => { clearTimeout(timer); controller.abort(); };

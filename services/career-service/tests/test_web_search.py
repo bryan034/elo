@@ -5,6 +5,7 @@ import httpx
 import pytest
 from app.clients import search_sources
 from app.clients.search_sources import SourceAPIs, SourceRateLimit, SearchBackendError, cited_line, completion_shape
+from app.core.user_messages import RESEARCH_UNAVAILABLE
 from app.repositories.goals import GoalError
 from app.schemas.analysis import ResearchContext
 from tests.web_search import citation, response
@@ -107,7 +108,7 @@ def test_failures_report_the_provider_error_after_one_request(reply,reason):
     assert error.value.reason==reason
     assert len(calls)==1
     if reply.status_code==503:
-        assert 'temporarily unavailable' in str(error.value).casefold()
+        assert str(error.value)==RESEARCH_UNAVAILABLE
 
 
 def test_close_releases_the_sdk_client():
@@ -143,7 +144,7 @@ def test_answers_without_citations_return_no_sources():
 
 def test_missing_key_reports_unconfigured_search():
     calls=[]
-    with pytest.raises(GoalError,match='CAREER_RESEARCH_API_KEY'):
+    with pytest.raises(GoalError,match='isn’t available right now'):
         sources_for(httpx.Response(500),api_key='',calls=calls)
     assert calls==[]
 

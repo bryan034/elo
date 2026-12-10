@@ -38,7 +38,7 @@ it('retains the exact request identity after an interrupted response and status 
 });
 it('requires reviewing the newer goal after a stale confirmation response',async()=>{
  vi.mocked(confirmCvGoal).mockRejectedValue(new CareerApiError('Goal changed.',409));const input=props();render(<CvGoalConfirmationCard {...input}/>);
- const button=await screen.findByRole('button',{name:'Confirm goal'});await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);await screen.findByText('Goal changed.');expect(button).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Reload saved goal'}));expect(input.onReload).toHaveBeenCalledOnce();expect(screen.queryByRole('link',{name:'Review CV clarifications'})).not.toBeInTheDocument();
+ const button=await screen.findByRole('button',{name:'Confirm goal'});await waitFor(()=>expect(button).toBeEnabled());fireEvent.click(button);await screen.findByText('This was updated somewhere else. Refresh to see the latest, then try again.');expect(button).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Reload saved goal'}));expect(input.onReload).toHaveBeenCalledOnce();expect(screen.queryByRole('link',{name:'Review CV clarifications'})).not.toBeInTheDocument();
 });
 it('does not confirm a goal when the current server selection differs from the displayed revision',async()=>{
  vi.mocked(getCvGoalConfirmation).mockResolvedValue(state({goal_version:4,selection_version:9}));render(<CvGoalConfirmationCard {...props()}/>);

@@ -78,24 +78,24 @@ it('respects reduced motion and shows older replies without animation',()=>{
 
 it('explains invalid AI answers without exposing diagnostics and keeps recovery available',()=>{
  render(<AgentRecovery message="PRIVATE provider_json diagnostic" code="invalid_output" onRetry={()=>{}}/>);
- expect(screen.getByRole('alert')).toHaveTextContent('The AI returned an answer that could not be validated');
+ expect(screen.getByRole('alert')).toHaveTextContent('Pip couldn’t finish this. Try again.');
  expect(screen.queryByText(/PRIVATE/)).toBeNull();
  expect(screen.getByRole('button',{name:'Retry'})).toBeEnabled();
 });
 
 it.each([
- ['invalid_response','Career returned an invalid response'],
- ['provider_schema','rejected the JSON schema'],
- ['provider_parameter','rejected a request setting'],
- ['provider_configuration','connection settings were rejected'],
- ['model_budget_unavailable','could not reserve model usage'],
+ ['invalid_response','Pip couldn’t finish this. Try again.'],
+ ['provider_schema','This isn’t available right now'],
+ ['provider_parameter','This isn’t available right now'],
+ ['provider_configuration','This isn’t available right now'],
+ ['model_budget_unavailable','Pip is busy right now'],
  ['model_daily_allowance','resets at midnight UTC'],
- ['output_limit','exceeded the allowed size'],
- ['incomplete_output','ended before the answer was complete'],
- ['timeout','took too long to respond'],
- ['context_limit','too much information'],
- ['stale_input','career goal changed'],
- ['','connection or service problem'],
+ ['output_limit','a bit long for Pip'],
+ ['incomplete_output','Pip couldn’t finish this. Try again.'],
+ ['timeout','Pip took too long to respond'],
+ ['context_limit','a bit long for Pip'],
+ ['stale_input','career goal was updated somewhere else'],
+ ['','Pip couldn’t finish this. Try again.'],
 ])('explains %s failures with a retry button', (code,explanation)=>{
  const retry=vi.fn();
  render(<AgentRecovery message="PRIVATE provider diagnostic" code={code} onRetry={retry}/>);
@@ -112,7 +112,7 @@ it('keeps token errors and the countdown visible',()=>{
 
 it('explains disabled AI without displaying private configuration diagnostics',()=>{
  render(<AgentRecovery message="PRIVATE server configuration diagnostic" code="not_configured" onRetry={()=>{}}/>);
- expect(screen.getByRole('alert')).toHaveTextContent('AI is disabled.');
+ expect(screen.getByRole('alert')).toHaveTextContent('This isn’t available right now.');
  expect(screen.queryByText(/PRIVATE/)).toBeNull();
  expect(screen.getByRole('button',{name:'Retry'})).toBeEnabled();
 });

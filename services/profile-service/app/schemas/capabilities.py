@@ -27,11 +27,11 @@ class CapabilityCreate(BaseModel):
     @classmethod
     def bounded_text(cls, value, info):
         if not isinstance(value, str):
-            raise ValueError("Enter a text name and description.")
+            raise ValueError("Enter a name and description.")
         value = value.strip()
         allowed = {"\n", "\t"} if info.field_name == "description" else set()
         if not value or any((ord(c) < 32 and c not in allowed) or ord(c) == 127 for c in value):
-            raise ValueError("Enter nonblank text without control characters.")
+            raise ValueError("Enter some text.")
         return value
 
     @model_validator(mode="after")
@@ -39,9 +39,9 @@ class CapabilityCreate(BaseModel):
         if self.mode == "attach" and bool(self.attach_to_id) == bool(self.cv_match):
             raise ValueError("Choose one existing declaration or CV item to attach to.")
         if self.mode != "attach" and self.attach_to_id is not None:
-            raise ValueError("A declaration attachment requires attach mode.")
+            raise ValueError("Choose which item to attach this to.")
         if self.mode == "new" and self.cv_match is not None:
-            raise ValueError("Choose attach or distinct for a matching CV item.")
+            raise ValueError("Choose whether to attach this to the matching CV item or keep it separate.")
         return self
 
 

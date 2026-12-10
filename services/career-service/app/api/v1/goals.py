@@ -18,13 +18,14 @@ from app.schemas.preview import MONTHLY_GOAL_RESPONSE
 from app.schemas.analysis import Contract, DomainId
 from pydantic import Field
 from app.domain.competence import calibrated_goal
+from app.core.user_messages import CVS_UNAVAILABLE, NEWER_CONVERSATION, NOT_AVAILABLE
 
 router=APIRouter(prefix='/api/v1/career', tags=['J08 exploration / J09 goal confirmation'])
 
 
 def store(request):
     if request.app.state.goal_store is None:
-        raise GoalError('Career storage is not configured. Check the setup guide.',503)
+        raise GoalError(NOT_AVAILABLE,503)
     return request.app.state.goal_store
 
 
@@ -35,7 +36,7 @@ def draft_view(draft):
 
 async def selected_cv(request, cv_id, account):
     if request.app.state.cv is None:
-        raise GoalError('The CV service is unavailable. Retry or continue without a CV.',503)
+        raise GoalError(CVS_UNAVAILABLE,503)
     return await request.app.state.cv.get(cv_id, request.headers.get('authorization',''), account)
 
 
@@ -59,7 +60,7 @@ async def assessment_status(request: Request, account=Depends(owner)):
     cv_client=request.app.state.cv
     uploaded=None
     try:
-        if cv_client is None:raise GoalError('CV service unavailable.',503)
+        if cv_client is None:raise GoalError(CVS_UNAVAILABLE,503)
         token=request.headers.get('authorization','')
         rows=[cv for cv in (await cv_client.list(token))[:50] if cv.user_id in (None,account)]
         uploaded=bool(rows)
@@ -71,7 +72,7 @@ async def assessment_status(request: Request, account=Depends(owner)):
             if any(not isinstance(cv,BaseException) and cv.user_id==account and cv.extraction_status=='succeeded' and cv.skills for cv in snapshots):
                 return AssessmentStatus(status='evaluated',cv_uploaded=True,skills_evaluated=True)
             failed=failed or any(isinstance(cv,BaseException) for cv in snapshots)
-        if failed:raise GoalError('CV service unavailable.',503)
+        if failed:raise GoalError(CVS_UNAVAILABLE,503)
         return AssessmentStatus(status='not_evaluated',cv_uploaded=True,skills_evaluated=False)
     except GoalError:
         return AssessmentStatus(status='unavailable',cv_uploaded=uploaded,skills_evaluated=None)
@@ -113,7 +114,7 @@ async def answer(draft_id: str, body: SendAnswer, request: Request, account=Depe
     workspace=getattr(request.app.state,'workspace_store',None)
     if workspace:
         active=(await run_in_threadpool(workspace.row,account)).get('workspace',{})
-        if active and (active.get('exploration_id')!=draft_id or active.get('review_id')):raise GoalError('This conversation has been replaced. Open your current career goal.')
+        if active and (active.get('exploration_id')!=draft_id or active.get('review_id')):raise GoalError(NEWER_CONVERSATION)
     repository=store(request)
     digest=fingerprint(body.model_dump(mode='json'))
     replay=await run_in_threadpool(repository.replay_turn,draft_id,account,key,digest)

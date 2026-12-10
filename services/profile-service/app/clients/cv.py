@@ -16,9 +16,9 @@ def validate_cv_match(match, name, authorization):
                              headers={"Authorization": authorization}, timeout=5,
                              allow_redirects=False, stream=True) as response:
                 if response.status_code == 401:
-                    raise HTTPException(401, "Your session ended. Sign in again.")
+                    raise HTTPException(401, "You’ve been signed out. Sign in again to continue.")
                 if response.status_code in (403, 404):
-                    raise CapabilityConflict("The matching CV is unavailable. Reload and review your draft.", "match_changed")
+                    raise CapabilityConflict("This was updated somewhere else. Refresh to see the latest, then try again.", "match_changed")
                 if response.status_code != 200:
                     raise ValueError("CV unavailable")
                 chunks, size = [], 0
@@ -33,7 +33,7 @@ def validate_cv_match(match, name, authorization):
         item = next((row for row in cv["items"] if isinstance(row, dict) and row.get("id") == match.item_id), None)
         if (cv.get("id") != match.cv_id or cv.get("version") != match.cv_version or cv.get("status") != "ready"
             or not item or item.get("removed")):
-            raise CapabilityConflict("The matching CV item changed or was removed. Reload and review your draft.", "match_changed")
+            raise CapabilityConflict("This was updated somewhere else. Refresh to see the latest, then try again.", "match_changed")
         if not isinstance(item.get("skill_ids", []), list) or any(not isinstance(v, str) for v in item.get("skill_ids", [])):
             raise ValueError("Invalid CV skill identity")
         canonical = skill_id(name)
@@ -60,4 +60,4 @@ def validate_cv_match(match, name, authorization):
             raise ValueError("Invalid source fingerprint")
         return {**item, "_attachment_fingerprint": fingerprint, "_matched_skill_id": canonical}
     except (requests.RequestException, ValueError, TypeError, AttributeError) as exc:
-        raise HTTPException(503, "CV source verification is unavailable. Keep your draft and retry.") from exc
+        raise HTTPException(503, "Part of elo isn’t responding right now. Try again in a moment.") from exc

@@ -75,7 +75,7 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
         def dev_reset(request: Request, background: BackgroundTasks, owner: Annotated[str, Depends(current_owner)]):
             capabilities = request.app.state.capabilities
             if capabilities is None:
-                raise HTTPException(503, "Account storage unavailable. Please retry.")
+                raise HTTPException(503, "We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.")
             account = capabilities.account(owner)
             capabilities.accounts.update_one({"owner": owner}, {"$unset": {
                 "capability_declarations": "", "declarations_version": "", "capability_last_mutation": "",
@@ -90,12 +90,12 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
                              owner: Annotated[str, Depends(current_owner)]):
             capabilities = request.app.state.capabilities
             if capabilities is None:
-                raise HTTPException(503, "Account storage unavailable. Please retry.")
+                raise HTTPException(503, "We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.")
             changed = capabilities.accounts.update_one(
                 {"owner": owner}, {"$set": {"dev_account_type_override": change.account_type}},
             )
             if not changed.matched_count:
-                raise HTTPException(401, "Your account is unavailable. Sign in again.")
+                raise HTTPException(401, "You’ve been signed out. Sign in again to continue.")
             return {"account_type": change.account_type}
 
     @app.middleware("http")
@@ -114,13 +114,13 @@ def create_app(repository=None, accounts=None, mailer=None, capabilities=None):
 
     @app.exception_handler(PyMongoError)
     async def database_error(request: Request, exc: PyMongoError):
-        return JSONResponse(status_code=503, content={"detail": "Profile storage unavailable; keep your inputs and retry."})
+        return JSONResponse(status_code=503, content={"detail": "We couldn’t reach your saved work just now. Nothing was lost — try again in a moment."})
 
     @app.exception_handler(StripeError)
     @app.exception_handler(BillingProviderError)
     async def billing_error(request: Request, exc):
         logger.warning('Stripe billing request failed (%s).', type(exc).__name__)
-        return JSONResponse(status_code=503, content={"detail": "Stripe billing is temporarily unavailable. Try again."})
+        return JSONResponse(status_code=503, content={"detail": "Payments aren’t available right now. Try again in a few minutes."})
 
     return app
 

@@ -74,12 +74,12 @@ test('chat hides validation diagnostics and replaces repair activity with a Mark
  await page.getByRole('button',{name:'Send message'}).click();
  expect((await (await diagnostic).json()).code).toBe('invalid_output');
  await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeVisible();
- await expect(log.getByRole('alert')).toContainText('The AI returned an answer that could not be validated');
+ await expect(log.getByRole('alert')).toContainText('Pip couldn’t finish this. Try again.');
  await expect(page.getByText('PRIVATE provider JSON diagnostic')).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Message Pip'})).toHaveValue('Explain the assessment');
  failureMode='rate_limited';
  await page.getByRole('button',{name:'Retry',exact:true}).click();
- await expect(log.getByRole('alert')).toContainText('AI provider quota');
+ await expect(log.getByRole('alert')).toContainText('Pip is busy right now');
  await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeDisabled();
 });
 

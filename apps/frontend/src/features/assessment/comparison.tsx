@@ -93,7 +93,7 @@ export function useComparison(token: string | undefined, revision?: string, { li
    if (!signal.aborted) { command.current = null; setAttempt(value => value + 1); announceInputsChanged(); }
   } catch (cause) { if (!signal.aborted) {
    if (cause && typeof cause === 'object' && 'status' in cause && cause.status === 409) { command.current = null; setAttempt(value => value + 1); }
-   else setError(errorText(cause, 'Could not start the comparison. Retry to recover the same request.'));
+   else setError(errorText(cause, 'We couldn’t start comparing your skills. Try again.'));
   } }
   finally { if (!signal.aborted) { sending.current = false; setBusy(false); } }
  }

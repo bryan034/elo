@@ -569,7 +569,7 @@ def test_live_pending_lease_blocks_fresh_retries_and_expiry_allows_recovery(harn
             assert entered.wait(5)
             pending = app.state.service.get('owner-a', cv['id'])
             for _ in range(3):
-                with pytest.raises(Conflict, match='still being interpreted'):
+                with pytest.raises(Conflict, match='still working on this answer'):
                     retry_interpretation(app.state.service, 'owner-a', cv['id'], question['id'],
                         Mutation.model_validate(mutation(pending['version'])), interpreter)
             assert interpreter.calls == 1
@@ -599,7 +599,7 @@ def test_interpretation_capacity_is_nonblocking_and_recoverable(harness):
         failed = response.json()
         q = next(q for q in failed['clarifications'] if q['id'] == question['id'])
         assert q['answer'] == PERSONAL and q['interpretation_status'] == 'failed'
-        assert 'account is still running' in q['interpretation_error']
+        assert 'busy right now' in q['interpretation_error']
         assert app.state.interpreter.calls == 0
     finally:
         os.close(descriptor)

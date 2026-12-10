@@ -74,7 +74,7 @@ def summarize(outcomes):
     group_results=[]
     for key,items in groups.items():
         operators={i.get('group_operator','all') for i in items}
-        if len(operators)!=1:raise Problem('A requirement group has conflicting AND/OR operators. Review the goal.',409,'goal_conditions')
+        if len(operators)!=1:raise Problem('Your goal has conflicting requirements. Review it and try again.',409,'goal_conditions')
         operator=next(iter(operators))
         group_results.append({'id':key,'operator':operator,'requirement_refs':[i['ref'] for i in items],
             'match_status':group_outcome(items,operator),
@@ -145,7 +145,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         if not checkpoint:await progress.update('evidence','running')
         if snapshot['cv_reviewed'] is False:raise review_required()
         if snapshot['research_coverage'] not in ('available','no_findings') and not row['pending']['body']['allow_partial']:
-            raise Problem('Interview research is unavailable, incomplete or stale. Retry research or choose a labelled target-only analysis.',409,'research_partial')
+            raise Problem('Interview research isn’t ready. Retry the research, or continue with the job requirements only.',409,'research_partial')
         checkpoint.update(input_hash=snapshot['input_hash'],scoring_rubric=RUBRIC_VERSION)
         snapshot=checkpoint.setdefault('snapshot',snapshot)
         outcomes=checkpoint.setdefault('outcomes',[])

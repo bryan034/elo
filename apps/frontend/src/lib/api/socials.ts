@@ -61,9 +61,9 @@ async function request<T>(path: string, token: string, check: (value: unknown) =
  const value: unknown = await response.json().catch(() => null);
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', { detail: token }));
-  throw new SocialsError(isObject(value) && typeof value.detail === 'string' ? value.detail : 'Chats & Socials is temporarily unavailable.', response.status);
+  throw new SocialsError(isObject(value) && typeof value.detail === 'string' ? value.detail : 'Chats aren’t loading right now. Try again in a moment.', response.status);
  }
- if (!check(value)) throw new SocialsError('Chats & Socials returned an unexpected response. Try again shortly.', 502);
+ if (!check(value)) throw new SocialsError('Chats aren’t loading right now. Try again in a moment.', 502);
  return value;
 }
 

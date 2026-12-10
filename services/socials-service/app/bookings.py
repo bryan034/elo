@@ -25,7 +25,7 @@ def mutation_key(wallet, kind, command):
     payload = digest([kind, command.model_dump(mode='json')])
     existing = wallet['receipts'].get(key)
     if existing is not None and existing['payload'] != payload:
-        raise Problem('This action ID was used with different details.', 409, 'mutation_reused')
+        raise Problem('Something went wrong saving this. Refresh the page and try again.', 409, 'mutation_reused')
     return key, payload, existing
 
 
@@ -309,7 +309,7 @@ class Socials:
         except DuplicateKeyError:
             row = self.reports.find_one(identity)
             if (row['booking_id'], row['reason']) != (booking_id, command.reason):
-                raise Problem('This action ID was used with different details.', 409, 'mutation_reused')
+                raise Problem('Something went wrong saving this. Refresh the page and try again.', 409, 'mutation_reused')
         return ReportReceipt(id=row['_id'])
 
     def report_queue(self):

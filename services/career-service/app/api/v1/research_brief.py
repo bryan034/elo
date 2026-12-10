@@ -7,6 +7,7 @@ from app.api.v1.interview_prep import owned_goal,research_state
 from app.repositories.goals import GoalError
 from app.schemas.research_brief import BriefCommand,InterviewBriefView,RoleBriefView
 from app.workflows import research_brief as briefs
+from app.core.user_messages import STILL_WORKING, UPDATED_ELSEWHERE
 
 router=APIRouter(prefix='/api/v1/career/goals',tags=['Research briefs (v2)'])
 
@@ -37,9 +38,9 @@ async def read_view(request,account,goal_id,tab):
 
 async def generate_view(request,account,goal_id,body,tab):
     goal=await owned_goal(request,account,goal_id)
-    if goal.version!=body.expected_version:raise GoalError('The current career goal changed. Reload before generating.')
+    if goal.version!=body.expected_version:raise GoalError(UPDATED_ELSEWHERE)
     finished,record=await research_state(request,account,goal)
-    if not finished:raise GoalError('Research is still running. The brief is generated when it finishes.')
+    if not finished:raise GoalError(STILL_WORKING)
     if not body.refresh:
         saved=await briefs.read_saved(request,account,goal,record,tab)
         if saved:return {'status':'ready','brief':saved}

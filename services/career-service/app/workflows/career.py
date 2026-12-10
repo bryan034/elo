@@ -35,6 +35,7 @@ from app.repositories.goals import GoalError,now
 from app.repositories.workspace import research_thread_id
 import json
 from app.schemas.research import ResearchBatch
+from app.core.user_messages import AI_FAILED, AI_TOO_LONG, JOB_NOT_IDENTIFIED, RESEARCH_WAITING, STILL_WORKING, TIMED_OUT, UPDATED_ELSEWHERE
 
 MIN_FIRST_ROUND_SOURCES = 2
 
@@ -92,13 +93,13 @@ class CareerWorkflow:
             if recover_responses.get():
                 row=await thread(self.workspaces.row,account)
                 if row.get('incoming',{}).get('key')!=key:
-                    raise GoalError('A newer description replaced this input.')
+                    raise GoalError(UPDATED_ELSEWHERE)
             result=await self.app.state.ai.generate(AIInput(stage='jd_extraction',source_text=body.text,source_urls=[body.source_url] if body.source_url else []),
                 Operation(account,'transient','jd_extraction'),current_revision=lambda:'transient',validate_output=lambda o:validate_extraction(o,body.source_url))
             return {'result':result}
         def validate(state):
             validate_extraction(state['result'].data,body.source_url)
-            if not state['result'].data.role or not state['result'].data.field:raise GoalError('Include an identifiable job role and field in the description.',422)
+            if not state['result'].data.role or not state['result'].data.field:raise GoalError(JOB_NOT_IDENTIFIED,422)
             return state
         graph=StateGraph(dict);graph.add_node('interpret_jd',structured_node(interpret));graph.add_node('validate_structure',validate)
         graph.add_edge(START,'interpret_jd');graph.add_edge('interpret_jd','validate_structure');graph.add_edge('validate_structure',END)
@@ -107,8 +108,8 @@ class CareerWorkflow:
 
     async def valid(self,state):
         row=await thread(self.workspaces.check,state['owner'],state['session'],state['revision'])
-        if row['workspace'].get('expires_at',now())<=now():raise GoalError('Temporary workflow expired; resume the saved goal.')
-        if row['workspace']['run_id']!=state['run'] or str(row['goal_id'])!=state['goal_id']:raise GoalError('A newer goal replaced this workflow.')
+        if row['workspace'].get('expires_at',now())<=now():raise GoalError(TIMED_OUT)
+        if row['workspace']['run_id']!=state['run'] or str(row['goal_id'])!=state['goal_id']:raise GoalError(UPDATED_ELSEWHERE)
         return row
 
     async def goal(self,state):
@@ -147,7 +148,7 @@ class CareerWorkflow:
             return {'opportunity_deferred':True}
         smart=research_search.enabled(self)
         cache=await thread(repo.begin,context_for(goal),False)
-        if cache.get('processing'):raise GoalError('Matching public research is already running. Retry shortly.',503)
+        if cache.get('processing'):raise GoalError(STILL_WORKING,503)
         if cache.get('record'):
             record=cache.pop('record');return {'cache':{'reused':True},'research_id':record.id,'coverage':[c.model_dump() for c in record.coverage]}
         return {'cache':cache,'round':0,'smart_search':smart}
@@ -163,7 +164,7 @@ class CareerWorkflow:
             if state.get('smart_search'):
                 await research_search.renew(self,state)
                 query=research_search.next_query(state,context_for(goal))
-                if query is None:raise GoalError('No additional distinct interview searches could be planned.',503)
+                if query is None:raise GoalError(AI_FAILED,503)
                 sources=await provider.collect_query(context_for(goal),query)
             else:sources=await provider.collect(context_for(goal),state.get('round',0))
             batch=normalize_batch(sources);sources=batch.sources
@@ -177,7 +178,7 @@ class CareerWorkflow:
                     'coverage':[{'platform':'web','status':'unavailable',
                                  'limit_reached':True,'round':state.get('round',0)}]}
         except (GoalError,TimeoutError,ValueError) as error:
-            message=error.message if isinstance(error,GoalError) else ('Public research timed out. Retry shortly.' if isinstance(error,TimeoutError) else 'The search provider returned research data that could not be validated. Retry interview research.')
+            message=error.message if isinstance(error,GoalError) else (TIMED_OUT if isinstance(error,TimeoutError) else AI_FAILED)
             return {'source_error':message,'coverage':[{'platform':'web','status':'unavailable','round':state.get('round',0)}]}
 
     def after_assess(self,state):
@@ -191,7 +192,7 @@ class CareerWorkflow:
         await self.valid(state)
         if state.get('smart_search'):return await research_search.assess(self,state)
         if not any(v['status'] in ('succeeded','no_findings') for v in state.get('coverage',[])):
-            raise GoalError(state.get('source_error') or 'Interview research is unavailable. Retry shortly.',503)
+            raise GoalError(state.get('source_error') or AI_FAILED,503)
         return {'round':state.get('round',0)+1}
 
     async def synthesize(self,state):
@@ -217,7 +218,7 @@ class CareerWorkflow:
     async def publish(self,state):
         await self.valid(state)
         record=await thread(self.app.state.research_store.records.get_research,state['research_id'])
-        if not record or record.research_status not in ('succeeded','no_findings'):raise GoalError('Interview research needs retry.',503)
+        if not record or record.research_status not in ('succeeded','no_findings'):raise GoalError(AI_FAILED,503)
         await thread(self.app.state.research_store.attach,state['owner'],state['goal_id'],state['selection'],state['run'],state['run'],record,goal_version=state['revision'],reused=state.get('cache',{}).get('reused',False))
         await thread(self.workspaces.phase,state['owner'],state['session'],state['run'],'ready',coverage=state.get('coverage',[]),research_id=record.id,error=None,error_code=None,retry_after=None)
 
@@ -277,8 +278,8 @@ class CareerWorkflow:
                         {'$unset':{'workspace.refining_response':''}})
                     return
                 latest=await thread(self.workspaces.check,owner,session,w['revision'])
-                if latest['workspace']['run_id']!=run:raise GoalError('A newer goal replaced this work.')
-                if latest['workspace'].get('expires_at',now())<=now():raise GoalError('Temporary workflow expired.')
+                if latest['workspace']['run_id']!=run:raise GoalError(UPDATED_ELSEWHERE)
+                if latest['workspace'].get('expires_at',now())<=now():raise GoalError(TIMED_OUT)
                 await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run},
                     {'$set':{'workspace.worker_until':now()+timedelta(seconds=lease_seconds),'workspace.refining_response':True}})
                 snapshot=await self.graph.aget_state(config)
@@ -309,7 +310,7 @@ class CareerWorkflow:
                     token=(checkpoint.values.get('cache') or {}).get('token')
                     if token:
                         await thread(self.db.research_contexts.update_one,{'lease.token':token},{'$set':{'lease.expires_at':now()+timedelta(seconds=retry+120)}})
-                message=f'The AI provider quota was reached. Resuming automatically in {retry} seconds.' if quota else error.message if isinstance(error,GoalError) else f'The input leaves insufficient output room in the configured model context ({error.input_count} estimated). Shorten the saved career context before retrying.' if isinstance(error,AIError) and error.code=='input_limit' else 'Research could not finish. Your latest career goal is saved; retry research.'
+                message=RESEARCH_WAITING if quota else error.message if isinstance(error,GoalError) else AI_TOO_LONG if isinstance(error,AIError) and error.code=='input_limit' else 'Research could not finish. Your latest career goal is saved; retry research.'
                 await thread(self.workspaces.phase,owner,session,run,'waiting_quota' if quota else 'research_failed',error=message,error_code=error.code if isinstance(error,AIError) else 'research_unavailable',retry_after=retry)
                 if quota:
                     await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run},{'$set':{'workspace.worker_until':now()+timedelta(seconds=retry+lease_seconds)}})

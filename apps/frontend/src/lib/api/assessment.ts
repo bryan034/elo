@@ -46,7 +46,7 @@ export async function assessmentApi<T>(path: string, token: string, body?: unkno
  const value = await response.json();
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', {detail: token}));
-  throw Object.assign(new Error(typeof value?.detail === 'string' ? value.detail : 'Your comparison could not be completed. Reload and try again.'), {code: value?.code, status: response.status});
+  throw Object.assign(new Error(typeof value?.detail === 'string' ? value.detail : 'We couldn’t compare your skills this time. Try again.'), {code: value?.code, status: response.status});
  }
  return value as T;
 }

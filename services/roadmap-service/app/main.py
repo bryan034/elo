@@ -143,13 +143,13 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         fingerprint=digest({'operation':operation,'payload':payload}) if operation else digest(payload)
         prior=next((r for r in row['receipts'] if r['id']==key),None)
         if prior:
-            if prior['hash']!=fingerprint:raise Problem('This request key was used for a different change.')
+            if prior['hash']!=fingerprint:raise Problem('Something went wrong saving this. Refresh the page and try again.')
             row=await thread(app.state.store.load,account['id'])
             source=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
             return visible(row,await sync_saved_practice(account,row,source),account)
         if row.get('pending'):raise Problem('Wait for the current adviser response before applying a change.')
-        if row['version']!=body.expected_version:raise Problem('Your plan changed in another session. Reload before applying the change.')
-        if len(row['receipts'])>=1000:raise Problem('This workspace reached its retained-operation capacity.',413,'workspace_capacity')
+        if row['version']!=body.expected_version:raise Problem('This was updated somewhere else. Refresh to see the latest, then try again.')
+        if len(row['receipts'])>=1000:raise Problem('You’ve reached the limit of changes for this roadmap.',413,'workspace_capacity')
         plan=planner_state(row)['active']
         source=await context(account,tolerate_unavailable=True,plan=plan)
         if not allow_goal_replacement:require_goal_alignment(plan,source)

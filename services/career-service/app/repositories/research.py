@@ -12,6 +12,7 @@ from app.assessment.inputs import inputs_changed
 from app.domain.review import MAPPING_VERSION
 from app.schemas.analysis import ResearchContext
 from app.workflows.opportunity.domain import public_opportunity
+from app.core.user_messages import NOT_FOUND, TIMED_OUT, UPDATED_ELSEWHERE
 
 POLICY='public-interview-research-v5'
 FRESHNESS=timedelta(days=7)
@@ -27,9 +28,9 @@ class ResearchStore:
 
     def goal(self,owner,goal_id,version=None):
         goal=self.records.get_private('career_goals',goal_id,owner)
-        if not goal:raise GoalError('Confirmed career goal was not found.',404)
+        if not goal:raise GoalError(NOT_FOUND,404)
         if version is not None and not same_target(goal,version):
-            raise GoalError('Your career goal changed. Reload before using its research.')
+            raise GoalError(UPDATED_ELSEWHERE)
         return goal
 
     def context_keys(self,goal):
@@ -59,8 +60,8 @@ class ResearchStore:
         linked=self.linked(owner,goal_id,current=current,goal_version=goal.version if goal else None)
         if research_id and research_id not in linked:
             if current and research_id in self.linked(owner,goal_id):
-                raise GoalError('This research belongs to an earlier goal revision. Refresh research for the current goal.')
-            raise GoalError('Research reference was not found for this goal.',404)
+                raise GoalError(UPDATED_ELSEWHERE)
+            raise GoalError(NOT_FOUND,404)
         record=self.records.get_research(research_id or linked[-1]) if linked else None
         if goal:self.goal(owner,goal_id,goal.version)
         return record
@@ -83,11 +84,11 @@ class ResearchStore:
 
     def finish(self,context,token,record):
         if not self.cache.find_one({'_id':context.reuse_key(),'lease.token':token,'lease.expires_at':{'$gt':now()}}):
-            raise GoalError('Research lease expired. Retry to load the latest result.')
+            raise GoalError(TIMED_OUT)
         record=self.records.save_research(record,trusted_sources={s.source_id:s for s in record.sources})
         updated=self.cache.update_one({'_id':context.reuse_key(),'lease.token':token},
             {'$set':{'result':record.id,'status':record.research_status,'policy':self.policy},'$unset':{'lease':''}})
-        if not updated.matched_count:raise GoalError('Newer research superseded this request.')
+        if not updated.matched_count:raise GoalError(UPDATED_ELSEWHERE)
         return record
 
     def fail(self,context,token,status):
@@ -95,15 +96,15 @@ class ResearchStore:
 
     def attach(self,owner,goal_id,selection,key,digest,record,*,goal_version,reused=False):
         if type(goal_version) is not int or goal_version<1:
-            raise GoalError('The research revision is unavailable. Refresh the current goal.')
+            raise GoalError(UPDATED_ELSEWHERE)
         goal=self.goal(owner,goal_id,goal_version)
         if record.context_key not in self.context_keys(goal):
-            raise GoalError('The public research context changed. Research was retained as history.')
+            raise GoalError(UPDATED_ELSEWHERE)
         receipt={'key':key,'hash':digest,'goal_id':goal_id,'goal_version':goal_version,'research_id':record.id}
         meta={'reused':reused,'goal_version':goal_version,'target_revision':goal.target_revision,'context_key':record.context_key}
         before=self.state.find_one({'_id':owner},{'research_links.'+goal_id:1,'research_link_meta.'+goal_id+'.'+record.id:1}) or {}
         matched=self.state.update_one({'_id':owner,'version':selection,'goal_id':ObjectId(goal_id)},
             {'$set':{'research_link_meta.'+goal_id+'.'+record.id:meta},'$addToSet':{'research_links.'+goal_id:record.id},'$push':{'research_receipts':{'$each':[receipt],'$slice':-100}}})
-        if not matched.matched_count:raise GoalError('The selected goal changed. Research was not attached to your goal.')
+        if not matched.matched_count:raise GoalError(UPDATED_ELSEWHERE)
         if record.id not in before.get('research_links',{}).get(goal_id,[]) or before.get('research_link_meta',{}).get(goal_id,{}).get(record.id)!=meta:inputs_changed()
         self.goal(owner,goal_id,goal_version)

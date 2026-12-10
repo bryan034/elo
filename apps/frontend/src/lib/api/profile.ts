@@ -11,7 +11,7 @@ export async function profileApi<T>(path: string, init: RequestInit = {}, token?
     const message = typeof body.detail === 'string' ? body.detail
       : Array.isArray(body.detail) ? body.detail.map((error: { loc?: (string | number)[]; msg?: string }) =>
         `${error.loc?.filter(p => p !== 'body').join('.') || 'Profile'}: ${error.msg || 'Invalid value'}`).join(' ')
-      : response.status >= 500 ? 'elo is temporarily unavailable. Please retry.' : 'Please check your selections and try again.';
+      : response.status >= 500 ? 'Part of elo isn’t responding right now. Try again in a moment.' : 'Please check your selections and try again.';
     throw new ApiError(message, response.status);
   }
   return response.json();

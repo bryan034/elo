@@ -38,7 +38,7 @@ class AccountRepository:
                     and existing['status'] == 'pending' and existing['intent'] == data.intent and existing.get('auth_mode') == settings.mode
                     and existing['attempt_expires_at'].replace(tzinfo=now().tzinfo) > now()):
                     return {'nonce': existing['nonce']}
-                raise HTTPException(409, 'This access attempt is no longer current. Start again.')
+                raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
             record = {'_id': key, 'generation': data.generation, 'attempt': digest(data.attempt_id), 'intent': data.intent,
                       'auth_mode': settings.mode, 'nonce': token_urlsafe(32), 'status': 'pending',
                       'expires_at': now() + timedelta(minutes=10), 'attempt_expires_at': now() + timedelta(minutes=10), 'active_session': None}
@@ -51,13 +51,13 @@ class AccountRepository:
                     return {'nonce': record['nonce']}
                 except DuplicateKeyError:
                     pass
-        raise HTTPException(409, 'Another access attempt started. Please retry.')
+        raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
 
     def attempt(self, data, settings):
         flow = self.flows.find_one({'_id': digest(data.flow_id), 'attempt': digest(data.attempt_id)})
         if (not flow or flow['status'] not in ('pending', 'completed') or flow.get('auth_mode') != settings.mode
             or flow['attempt_expires_at'].replace(tzinfo=now().tzinfo) <= now()):
-            raise HTTPException(409, 'Access attempt cancelled, changed mode or expired. Start again.')
+            raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return flow
 
     def finish(self, data, settings, verify, source):
@@ -66,7 +66,7 @@ class AccountRepository:
                             data.credential, digest(data.session_token))
         if flow.get('fingerprint'):
             if flow['fingerprint'] != fingerprint:
-                raise HTTPException(409, 'This attempt has already been used. Start again to change account details.')
+                raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         else:
             account, registration, replaces, step_up = self.authenticate(data, flow, settings, verify, source)
             changes = {'fingerprint': fingerprint, 'account_id': account['id'], 'session_hash': digest(data.session_token)}
@@ -81,7 +81,7 @@ class AccountRepository:
             if not claim.modified_count:
                 current = self.flows.find_one({'_id': flow['_id'], 'attempt': flow['attempt']})
                 if not current or current.get('fingerprint') != fingerprint or current['status'] not in ('pending', 'completed'):
-                    raise HTTPException(409, 'Access attempt cancelled or superseded. Start again.')
+                    raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
             flow = self.attempt(data, settings)
         account = self.bound_account(flow)
         if flow.get('registration_candidate') and flow.get('otp_verified'):
@@ -94,14 +94,14 @@ class AccountRepository:
         google = data.credential is not None
         if google:
             if settings.mode != 'google' or data.email is not None or data.password is not None:
-                raise HTTPException(401, 'Google access is unavailable for this request.')
+                raise HTTPException(401, 'Google sign-in didn’t work. Try again.')
             claims = verify(data.credential, settings.google_client_id, flow['nonce'])
             try:
                 email = normalize_email(claims.get('email'))
             except ValueError as exc:
-                raise HTTPException(401, 'Google must provide a verified email address.') from exc
+                raise HTTPException(401, 'Your Google account needs a verified email. Verify it with Google, or sign up with email.') from exc
             if claims.get('email_verified') is not True:
-                raise HTTPException(401, 'Google must provide a verified email address.')
+                raise HTTPException(401, 'Your Google account needs a verified email. Verify it with Google, or sign up with email.')
             identity, provider = 'google:' + claims['sub'], 'google'
             name = str(claims.get('name') or email.split('@')[0])[:80]
         else:
@@ -122,7 +122,7 @@ class AccountRepository:
         if flow['intent'] == 'login':
             if google:
                 if not account:
-                    raise HTTPException(404, 'Account not found. Choose Create account first.')
+                    raise HTTPException(404, 'We couldn’t find an account with that email. Create one to get started.')
                 return account, False, None, False
             buckets = self.verification.password_buckets(settings.otp_secret, identity, source)
             self.verification.check_password_source(buckets)
@@ -150,9 +150,9 @@ class AccountRepository:
     def bound_account(self, flow):
         account = flow.get('registration_candidate') or self.accounts.find_one({'id': flow.get('account_id')})
         if not account:
-            raise HTTPException(409, 'This account access changed. Start again.')
+            raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         if flow.get('credential_hash') != account.get('password_hash'):
-            raise HTTPException(409, 'Your password changed. Start a new sign-in attempt.')
+            raise HTTPException(409, 'You’ve been signed out. Sign in again to continue.')
         return account
 
     def reclaimable_reservation(self, account):
@@ -207,7 +207,7 @@ class AccountRepository:
     def publish(self, data, flow, account, settings):
         session_hash = digest(data.session_token)
         if flow.get('session_hash') != session_hash:
-            raise HTTPException(409, 'The verification session changed. Start again.')
+            raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         self.sessions.update_one({'_id': session_hash}, {'$setOnInsert': {
             'account_id': account['id'], 'flow': flow['_id'], 'auth_mode': settings.mode,
             'credential_hash': account.get('password_hash'),
@@ -219,13 +219,13 @@ class AccountRepository:
         if not updated.modified_count:
             latest = self.flows.find_one({'_id': flow['_id']})
             if not latest or latest.get('status') != 'completed' or latest.get('fingerprint') != flow['fingerprint']:
-                raise HTTPException(409, 'Access attempt cancelled or superseded. Start again.')
+                raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return self.session(data.session_token, settings)
 
     def verify_email(self, data, settings):
         flow = self.attempt(data, settings)
         if flow.get('session_hash') != digest(data.session_token) or not flow.get('account_id'):
-            raise HTTPException(409, 'This verification request does not match account access. Start again.')
+            raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         account = self.bound_account(flow)
         verified = self.verification.consume(data, flow, account, settings)
         if verified.get('registration_candidate'):
@@ -234,25 +234,25 @@ class AccountRepository:
             updated = self.accounts.update_one({'id': account['id'], 'identity': account['identity'], 'email': account['email']},
                                               {'$set': {'email_verified': True, 'email_verified_at': now()}})
             if not updated.matched_count:
-                raise HTTPException(409, 'This account access changed. Start again.')
+                raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return self.publish(data, verified, account, settings)
 
     def resend(self, data, settings):
         flow = self.attempt(data, settings)
         if flow['status'] != 'pending' or flow.get('session_hash') != digest(data.session_token) or not flow.get('account_id'):
-            raise HTTPException(409, 'Start a new verification attempt.')
+            raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
         return self.verification.send(flow, self.bound_account(flow), settings, self.mailer, resend=True)
 
     def session(self, token, settings=None):
         session = self.sessions.find_one({'_id': digest(token), 'revoked': False, 'expires_at': {'$gt': now()}})
         if (not session or (settings and session.get('auth_mode') != settings.mode)
             or not self.flows.find_one({'_id': session['flow'], 'active_session': session['_id'], 'status': 'completed'})):
-            raise HTTPException(401, 'Your session ended. Please sign in again.')
+            raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         account = self.accounts.find_one({'id': session['account_id'], 'email_verified': True})
         if not account:
             raise HTTPException(401, 'Verify your email and sign in again.')
         if session.get('credential_hash') != account.get('password_hash'):
-            raise HTTPException(401, 'Your password changed. Please sign in again.')
+            raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         return {**account, 'account_type': effective_account_type(account, self.billing_livemode),
                 'week_tokens': week_token_balance(account),
                 'expires_at': session['expires_at'].replace(tzinfo=now().tzinfo)}

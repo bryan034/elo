@@ -8,6 +8,7 @@ from app.workflows.activity import activity
 from app.clients.search_sources import SourceRateLimit
 from app.ai.waiting import quota_progress, quota_reason
 from app.domain.source_scope import SINGAPORE,target_place
+from app.core.user_messages import RESEARCH_UNAVAILABLE
 
 SEARCH_ATTEMPTS = 2
 
@@ -52,7 +53,7 @@ async def research_question(request, title, focus, check, *, query=None):
     provider = request.app.state.research_client
     collect = getattr(provider, 'collect_question_query', None) or getattr(provider, 'collect_query', None)
     if not callable(collect):
-        raise GoalError('Public research is unavailable. Your saved goal remains available.', 503)
+        raise GoalError(RESEARCH_UNAVAILABLE, 503)
     context = ResearchContext(**{key: title.get(key) for key in
         ('role', 'field', 'company', 'location', 'seniority_level')})
     query = query or question_queries(title,focus)[0]

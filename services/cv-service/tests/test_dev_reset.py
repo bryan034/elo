@@ -73,7 +73,7 @@ def test_reset_restores_original_byte_capacity(reset_harness):
     limits(app, max_original_bytes_per_owner=len(docx()))
     assert upload(client).status_code == 202
     denied = upload(client)
-    assert denied.status_code == 409 and 'private upload storage is full' in denied.json()['detail']
+    assert denied.status_code == 409 and 'Your upload space is full' in denied.json()['detail']
 
     assert client.post('/api/v1/cv/dev/reset').status_code == 200
 

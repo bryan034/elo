@@ -52,15 +52,15 @@ def test_model_provider_quota_is_still_enforced_without_immediate_retry():
 
 
 @pytest.mark.parametrize('code,scope,status,fragment',[
-    ('input_limit',None,422,'configured model context'),
-    ('rate_limited','provider',429,'AI provider')])
+    ('input_limit',None,422,'That’s a bit long for Pip. Shorten it and try again.'),
+    ('rate_limited','provider',429,'Pip is busy right now. Try again in a minute.')])
 def test_api_explains_context_and_provider_limits(code,scope,status,fragment):
     def profile(req):return httpx.Response(200,json={'id':'synthetic','email_verified':True} if req.url.path.endswith('/session') else {'onboarding_complete':True})
     def processor(*args):raise AIError(code,limit_scope=scope,input_count=4100,retry_after=23 if scope else None,provider='compatible')
     upstream=httpx.AsyncClient(base_url='http://profile.test',transport=httpx.MockTransport(profile))
     with TestClient(create_app(profile_client=upstream,processor=processor)) as client:
         response=client.post('/api/v1/career/imports/url',headers={'Authorization':'Bearer synthetic'},json={'url':'https://example.test/job'})
-        assert response.status_code==status and fragment in response.json()['detail']
+        assert response.status_code==status and response.json()['detail']==fragment
         if scope:
             assert response.json()['limit_scope']==scope
             assert response.json()['retry_after']==23 and response.headers['Retry-After']=='23'

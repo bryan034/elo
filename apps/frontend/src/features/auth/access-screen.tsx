@@ -49,7 +49,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  const finish = useCallback(async (credential?: string) => {
   if (locked.current) return; locked.current = true; setBusy(true); setError(''); setAccountNotFound(false);
   try { await completeAccess(credential ? { credential } : { ...(intent === 'register' ? { name } : {}), email, password }); setPassword(''); }
-  catch (e) { setError(errorText(e, 'Could not finish. Please retry.')); setAccountNotFound(intent === 'login' && e instanceof ApiError && e.status === 404); }
+  catch (e) { const missing = intent === 'login' && e instanceof ApiError && e.status === 404; setError(missing ? 'We couldn’t find an account with that email. Create one to get started.' : errorText(e, 'That didn’t go through. Try again.')); setAccountNotFound(missing); }
   finally { locked.current = false; setBusy(false); }
  }, [intent, name, email, password, completeAccess]);
  function submit(event: FormEvent) { event.preventDefault(); void finish(); }

@@ -36,5 +36,5 @@ class SyntheticUpstream:
         from elo_shared.runtime import Problem
         accounts = {'Bearer owner': 'owner-account', 'Bearer other': 'other-account'}
         if token not in accounts:
-            raise Problem('Sign in to continue.', 401, 'session')
+            raise Problem('You’ve been signed out. Sign in again to continue.', 401, 'session')
         return {'id': accounts[token], 'email_verified': True, 'profile': {'onboarding_complete': True}, 'token': token}

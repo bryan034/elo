@@ -92,9 +92,9 @@ test('saved CVs keep the active CV and compose capability input through real ser
  expect((await page.request.get('/api/v1/cv')).status()).toBe(401);
 
  const conversationList = await (await account.get(`/api/v1/cv/conversations?cv_id=${cvId}`)).json();
- page.once('dialog', dialog => dialog.accept());
  await chooseCv(page, cvId);
  await page.locator('.cv-pick-links').getByRole('button', {name:'Delete CV',exact:true}).click();
+ await page.getByRole('alertdialog').getByRole('button', {name:'Delete CV',exact:true}).click();
  await expect(page.locator(`.cv-pick[data-shown-cv="${cvId}"]`)).toHaveCount(0);
  await expect(page.getByLabel('Selected CV', {exact:true})).toContainText('No active CV yet.');
  expect((await account.get(`/api/v1/cv/${cvId}`)).status()).toBe(404);

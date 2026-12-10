@@ -4,7 +4,7 @@ import json
 import re
 from http import HTTPStatus
 from urllib.parse import urlsplit
-from app.clients.public_url import destination,html_text
+from app.clients.public_url import URL_IMPORT_FAILED,URL_JOB_GONE,URL_PREVIEW_CHECK,URL_PREVIEW_TEMPORARY,destination,html_text
 from app.domain.documents import validate_text
 from app.schemas.preview import MAX_JD_TEXT
 
@@ -41,8 +41,8 @@ def read_preview(parsed,url,deadline,fetch):
     if target is None:return None
     provider,_,job_id,api=target
     status,headers,data=fetch(api,deadline)
-    if status==HTTPStatus.NOT_FOUND:raise ValueError(f'This job is no longer available on {"MyCareersFuture" if provider=="MyCareersFuture" else "the employer’s public job board"}. Paste the description or upload a document.')
-    if status!=HTTPStatus.OK:raise ValueError('The public job API is unavailable. Retry, paste the description or upload a document.')
+    if status==HTTPStatus.NOT_FOUND:raise ValueError(URL_JOB_GONE)
+    if status!=HTTPStatus.OK:raise ValueError(URL_IMPORT_FAILED)
     try:
         if headers.get('content-type','').split(';')[0].strip().lower()!='application/json':raise ValueError
         job=json.loads(data)
@@ -91,12 +91,10 @@ def read_preview(parsed,url,deadline,fetch):
         if not isinstance(title,str) or not html_text(title).strip() or not description.strip():raise ValueError
         text=validate_text('\n\n'.join([html_text(title),*lines,description]),max_text=MAX_JD_TEXT)
     except (ValueError,TypeError,AttributeError,KeyError,RecursionError):
-        raise ValueError('The public job API did not return a matching readable job description within the limits. Paste the description or upload a document.') from None
-    origin='the public MyCareersFuture job API' if provider=='MyCareersFuture' else f'the employer’s public {provider} Job Board API'
+        raise ValueError(URL_IMPORT_FAILED) from None
+    origin='MyCareersFuture' if provider=='MyCareersFuture' else 'the employer’s job board'
     return {'kind':'url','text':text,'source_name':parsed.hostname,'source_url':url,
-        'notices':[f'Retrieved from {origin}: {api}. The source link is the original job page.',
-            'Check that this preview contains one complete job description.',
-            'This is a temporary preview; no role or skills have been interpreted.']}
+        'notices':[f'Retrieved from {origin}. The source link is the original job page.',URL_PREVIEW_CHECK,URL_PREVIEW_TEMPORARY]}
 
 
 def mycareersfuture_job(job,job_id):

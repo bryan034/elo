@@ -27,11 +27,11 @@ def test_pdf_docx_sources_and_size_boundary():
     for data, extension, location in ((docx(), '.docx', 'Paragraph 1'), (pdf(), '.pdf', 'Page 1')):
         result = parse_document(data, extension, max_file_bytes=len(data))
         assert result['blocks'][0]['location'] == location
-        with pytest.raises(ValueError, match='limit'): parse_document(data, extension, max_file_bytes=len(data)-1)
+        with pytest.raises(ValueError, match='too big'): parse_document(data, extension, max_file_bytes=len(data)-1)
 
 
-@pytest.mark.parametrize('data,extension,phrase', [(b'', '.pdf', 'non-empty'), (b'plain text', '.pdf', 'format'),
-    (b'%PDF-broken', '.pdf', 'read'), (pdf(encrypted=True), '.pdf', 'Password'), (pdf(text=''), '.pdf', 'No readable'),
+@pytest.mark.parametrize('data,extension,phrase', [(b'', '.pdf', 'is empty'), (b'plain text', '.pdf', 'look like a PDF'),
+    (b'%PDF-broken', '.pdf', 'read'), (pdf(encrypted=True), '.pdf', 'Password'), (pdf(text=''), '.pdf', 'find any text'),
     (b'not a zip', '.docx', 'read'), (docx(), '.txt', 'Choose a PDF')])
 def test_rejected_documents(data, extension, phrase):
     with pytest.raises(ValueError, match=phrase): parse_document(data, extension)
@@ -42,7 +42,7 @@ def test_docx_expansion_and_entities_are_bounded():
     with ZipFile(output, 'w', compression=ZIP_DEFLATED) as archive:
         archive.writestr('[Content_Types].xml', '<Types/>')
         archive.writestr('word/document.xml', 'x' * (33 * 1024 * 1024))
-    with pytest.raises(ValueError, match='expands'): parse_document(output.getvalue(), '.docx')
+    with pytest.raises(ValueError, match='too complex'): parse_document(output.getvalue(), '.docx')
     output = BytesIO()
     with ZipFile(output, 'w') as archive:
         archive.writestr('[Content_Types].xml', '<Types/>')
@@ -75,7 +75,7 @@ def test_dense_acyclic_dependencies_are_linear_and_cycles_rejected():
     assert len(validate_extraction({'items': items}, blocks, 'dense-cv')) == 80
     assert monotonic() - started < 2
     items[0]['supporting_items'] = [79]
-    with pytest.raises(ValueError, match='circular'): validate_extraction({'items': items}, blocks, 'dense-cv')
+    with pytest.raises(ValueError, match='finish this'): validate_extraction({'items': items}, blocks, 'dense-cv')
 
 
 def test_normalized_repeated_skill_labels_keep_one_support_source():

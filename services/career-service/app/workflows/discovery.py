@@ -37,6 +37,7 @@ from app.domain.discovery_conversation import conversational_reply
 from app.domain.discovery_readiness import clarification_bundle,grounded_understanding,ready_for_research,research_context,missing_fields,places,search_places,filter_places
 from pymongo.errors import PyMongoError
 from app.workflows.boundaries import UnexpectedFailure, contained
+from app.core.user_messages import CHAT_FULL, NEWER_CONVERSATION, NOT_FOUND, SAVE_FAILED, STILL_WORKING, UPDATED_ELSEWHERE
 
 HIGHLIGHTED_SKILLS = 8
 NARROWED_REQUIREMENTS = 8
@@ -86,7 +87,7 @@ def skippable(row,error):
 def check_conversation_capacity(row):
     messages=row.get('messages',[])
     if len(messages)>=MAX_TRANSCRIPT_MESSAGES or len(json.dumps(messages,ensure_ascii=False).encode())>=MAX_TRANSCRIPT_BYTES:
-        raise GoalError('This conversation is full. Save your reviewed goal before starting another discovery.',422)
+        raise GoalError(CHAT_FULL,422)
 
 
 def readable(row):
@@ -285,7 +286,7 @@ class DiscoveryEngine:
         query={'_id':identifier,'kind':'career_discovery'}
         if owner:query['owner']=owner
         row=self.rows.find_one(query)
-        if not row:raise GoalError('Career discovery was not found.',404)
+        if not row:raise GoalError(NOT_FOUND,404)
         return readable(row)
 
     def current(self,owner):
@@ -328,9 +329,9 @@ class DiscoveryEngine:
         state=store.state.find_one({'_id':owner})
         receipt=state.get('discovery_restart') or {}
         if receipt.get('key')==key:
-            if receipt['hash']!=digest:raise GoalError('This request key was used for another restart.')
+            if receipt['hash']!=digest:raise GoalError(SAVE_FAILED)
             return self.get(identifier,owner)
-        changed=GoalError('Your career goal changed. Reload before starting over.')
+        changed=GoalError(UPDATED_ELSEWHERE)
         if body.goal_id is not None:
             if not ObjectId.is_valid(body.goal_id) or body.expected_selection_version is None:raise changed
             store.delete_current(owner,key,body.goal_id,body.expected_selection_version)
@@ -348,12 +349,12 @@ class DiscoveryEngine:
     def research_row(self,state):
         row=self.get(state['id'])
         if row.get('run')!=state['run'] or row.get('lease')!=state['lease']:
-            raise GoalError('This research was superseded.')
+            raise GoalError(UPDATED_ELSEWHERE)
         return row
 
     def update(self,row,**values):
         query={'_id':row['_id'],'run':row['run'],'lease':row['lease']}
-        if not self.rows.update_one(query,{'$set':{**values,'updated_at':now()}}).matched_count:raise GoalError('This research scope changed; open the current discovery.')
+        if not self.rows.update_one(query,{'$set':{**values,'updated_at':now()}}).matched_count:raise GoalError(UPDATED_ELSEWHERE)
 
     async def model(self,row,stage,data,validate=None):
         token=quota_progress.set(None)
@@ -368,10 +369,10 @@ class DiscoveryEngine:
         row=await thread(self.get,identifier,owner);digest=fingerprint(body.model_dump(mode='json'))
         receipt=next((v for v in row['receipts'] if v['key']==key),None)
         if receipt:
-            if receipt['hash']!=digest:raise GoalError('This message key was used for another message.')
+            if receipt['hash']!=digest:raise GoalError(SAVE_FAILED)
             return row
-        if row['version']!=body.expected_version:raise GoalError('Reload the latest discovery before changing its scope.')
-        if row.get('publication_until',now())>now():raise GoalError('Your career goal is updating. Retry this message shortly.')
+        if row['version']!=body.expected_version:raise GoalError(UPDATED_ELSEWHERE)
+        if row.get('publication_until',now())>now():raise GoalError(STILL_WORKING)
         check_conversation_capacity(row)
         facts=research_facts(row)
         allowed={source for fact in facts for source in fact['source_ids']}
@@ -477,7 +478,7 @@ class DiscoveryEngine:
         config={'configurable':{'thread_id':'discovery-conversation:'+identifier+':'+key}}
         with tracing_context(enabled=False):
             snapshot=await compiled.aget_state(config)
-            if snapshot.values and snapshot.values.get('digest')!=digest:raise GoalError('This message key was used for another message.')
+            if snapshot.values and snapshot.values.get('digest')!=digest:raise GoalError(SAVE_FAILED)
             value=await compiled.ainvoke(None if snapshot.next else {},config) if not snapshot.values or snapshot.next else snapshot.values
         decision=value['decision']
         rejected=decision['action']=='REJECT_OUT_OF_SCOPE'
@@ -521,7 +522,7 @@ class DiscoveryEngine:
             {'$set':values,'$inc':{'version':1},'$push':{
                 'messages':{'$each':[{'role':'user','content':body.message},{'role':'assistant','content':reply}]},
                 'receipts':{'$each':[{'key':key,'hash':digest}],'$slice':-100}}})
-        if not changed.matched_count:raise GoalError('A newer discovery message arrived; reload it.')
+        if not changed.matched_count:raise GoalError(UPDATED_ELSEWHERE)
         return await thread(self.get,identifier,owner)
 
     async def ground(self,row,key,decision):
@@ -561,9 +562,9 @@ class DiscoveryEngine:
         row=await thread(self.get,identifier,owner);digest=fingerprint({'more':body.model_dump(mode='json')})
         receipt=next((v for v in row['receipts'] if v['key']==key),None)
         if receipt:
-            if receipt['hash']!=digest:raise GoalError('This request key was used for another request.')
+            if receipt['hash']!=digest:raise GoalError(SAVE_FAILED)
             return row
-        if row['version']!=body.expected_version:raise GoalError('Reload the latest discovery before asking for more directions.')
+        if row['version']!=body.expected_version:raise GoalError(UPDATED_ELSEWHERE)
         if row.get('stage')!='awaiting_direction':raise GoalError('There are no directions to replace.')
         check_conversation_capacity(row)
         decision=Decision.model_validate(row['decision'])
@@ -576,14 +577,14 @@ class DiscoveryEngine:
                 'suggested_areas':list(dict.fromkeys([*excluded,*[item['area'] for item in directions]]))[-MAX_EXCLUDED_AREAS:]},
              '$inc':{'version':1},'$push':{'messages':{'role':'assistant','content':directions_reply(more=True)},
                 'receipts':{'$each':[{'key':key,'hash':digest}],'$slice':-100}}})
-        if not changed.matched_count:raise GoalError('A newer discovery message arrived; reload it.')
+        if not changed.matched_count:raise GoalError(UPDATED_ELSEWHERE)
         return await thread(self.get,identifier,owner)
 
     def confirmation_values(self,row,area,decision,plan,career_stage='unspecified'):
         """Research values for a chosen direction; the monthly allowance is checked before research starts."""
         direction=matching_direction(row.get('directions'),area)
         if not direction:raise GoalError('Choose one of the suggested directions.')
-        if row['status'] in ('researching','waiting'):raise GoalError('Research is already running for this chat.')
+        if row['status'] in ('researching','waiting'):raise GoalError(STILL_WORKING)
         current=Decision.model_validate(decision) if decision else None
         if not current or not current.scope:raise GoalError('Complete the discovery context in chat before choosing a direction.',422)
         self.app.state.goal_store.check_replacement(row['owner'],plan)
@@ -600,9 +601,9 @@ class DiscoveryEngine:
         row=self.get(identifier,owner);digest=fingerprint({'confirm':body.model_dump(mode='json')})
         receipt=next((v for v in row['receipts'] if v['key']==key),None)
         if receipt:
-            if receipt['hash']!=digest:raise GoalError('This request key was used for another request.')
+            if receipt['hash']!=digest:raise GoalError(SAVE_FAILED)
             return row
-        if row['version']!=body.expected_version or row.get('publication_until',now())>now():raise GoalError('This discovery changed. Reload it before choosing a direction.')
+        if row['version']!=body.expected_version or row.get('publication_until',now())>now():raise GoalError(UPDATED_ELSEWHERE)
         check_conversation_capacity(row)
         values,scope=self.confirmation_values(row,body.area,row.get('decision'),plan,career_stage)
         reply=research_message(scope)
@@ -612,13 +613,13 @@ class DiscoveryEngine:
             {'$set':values,'$inc':{'version':1},'$push':{
                 'messages':{'$each':[{'role':'user','content':'Let’s research '+scope.area+'.'},{'role':'assistant','content':reply}]},
                 'receipts':{'$each':[{'key':key,'hash':digest}],'$slice':-100}}})
-        if not changed.matched_count:raise GoalError('A newer discovery message arrived; reload it.')
+        if not changed.matched_count:raise GoalError(UPDATED_ELSEWHERE)
         return self.get(identifier,owner)
 
     def publication_selection(self,row):
         store=self.app.state.goal_store
         selection=store.state.find_one({'_id':row['owner']}) or {}
-        if selection.get('active_discovery')!=row['_id']:raise GoalError('A newer conversation replaced this discovery. Start a new chat to change your goal.')
+        if selection.get('active_discovery')!=row['_id']:raise GoalError(NEWER_CONVERSATION)
         return selection.get('version',0)
 
     def research_values(self,row,scope,understanding,plan,reuse=None):
@@ -962,7 +963,7 @@ class DiscoveryEngine:
             current=self.app.state.goal_store.current(owner).get('goal')
             own_goal=current and current.discovery and current.discovery.research_id.split(':')[0]==row['_id']
             if not own_goal and self.publication_selection(row)!=row['publication_selection_version']:
-                raise GoalError('The current goal changed during discovery. Choose this direction again.')
+                raise GoalError(UPDATED_ELSEWHERE)
             goal=self.app.state.review_store.goal(review,owner,key,command)
             memory=(row.get('decision') or {}).get('memory',{})
             goal.interests=memory.get('interests',[]);goal.preferences=memory.get('preferences',[])

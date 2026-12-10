@@ -2,7 +2,9 @@
 import json
 from unittest.mock import patch
 import pytest
+import re
 from app.clients import job_url
+from app.clients.public_url import URL_IMPORT_FAILED, URL_JOB_GONE
 
 URL='https://careers.roblox.com/jobs/8143981'
 API='https://boards-api.greenhouse.io/v1/boards/roblox/jobs/8143981'
@@ -30,7 +32,7 @@ def test_known_employer_uses_matching_public_api_and_preserves_both_source_refer
     for text in ('Product Management Intern','Company: Roblox','San Mateo','Research user needs','Analyse product data'):
         assert text in result['text']
     assert 'application-form question' not in result['text'] and '&lt;' not in result['text']
-    assert any(API in notice for notice in result['notices'])
+    assert any('employer’s job board' in notice for notice in result['notices'])
 
 
 @pytest.mark.parametrize('updates',[
@@ -42,7 +44,7 @@ def test_known_employer_uses_matching_public_api_and_preserves_both_source_refer
 ])
 def test_mismatched_or_unreadable_api_data_cannot_become_the_job(updates):
     def fetch(url,deadline):return 200,{'content-type':'application/json'},json.dumps(posting(**updates)).encode()
-    with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match='matching readable'):
+    with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):
         job_url.import_url(URL,fetch)
 
 
@@ -77,7 +79,7 @@ def test_arbitrary_hosts_keep_the_existing_html_flow():
 
 def test_private_dns_is_rejected_before_any_api_request():
     def forbidden(*args):pytest.fail('Unsafe input must not trigger acquisition')
-    with patch('socket.getaddrinfo',return_value=[(2,1,6,'',('127.0.0.1',443))]),pytest.raises(ValueError,match='Private'):
+    with patch('socket.getaddrinfo',return_value=[(2,1,6,'',('127.0.0.1',443))]),pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):
         job_url.import_url(URL,forbidden)
 
 
@@ -127,7 +129,7 @@ def test_unsupported_or_spoofed_paths_cannot_construct_api_targets(url):
 def test_lever_mismatched_id_and_host_are_rejected():
     url='https://jobs.lever.co/synthetic/12345678-1234-1234-1234-123456789abc'
     for job in ({'id':'other'}, {'id':url.rsplit('/',1)[1],'text':'Role','description':'<p>SQL</p>','hostedUrl':'https://other.test/job'}):
-        with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match='matching readable'):
+        with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):
             job_url.import_url(url,lambda *args:(200,{'content-type':'application/json'},json.dumps(job).encode()))
 
 
@@ -165,7 +167,7 @@ def test_mycareersfuture_links_use_the_public_job_api(url):
             'Analyse product data with SQL.','Degree in a quantitative field.'):
         assert text in result['text']
     assert 'application-form question' not in result['text'] and '<p>' not in result['text']
-    assert result['source_url']==url and any('MyCareersFuture' in notice and MCF_API in notice for notice in result['notices'])
+    assert result['source_url']==url and any('MyCareersFuture' in notice for notice in result['notices'])
 
 
 def test_mycareersfuture_keeps_employer_hidden_details_hidden():
@@ -185,12 +187,12 @@ def test_mycareersfuture_keeps_employer_hidden_details_hidden():
 ])
 def test_mycareersfuture_mismatched_or_unreadable_jobs_are_rejected(updates):
     def fetch(url,deadline):return 200,{'content-type':'application/json'},json.dumps(mcf_job(**updates)).encode()
-    with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match='matching readable'):
+    with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match=re.escape(URL_IMPORT_FAILED)):
         job_url.import_url(MCF_URL,fetch)
 
 
 def test_mycareersfuture_missing_job_names_the_board():
-    with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match='no longer available on MyCareersFuture'):
+    with patch('socket.getaddrinfo',public_dns),pytest.raises(ValueError,match=re.escape(URL_JOB_GONE)):
         job_url.import_url(MCF_URL,lambda *args:(404,{'content-type':'application/json'},b'{}'))
 
 

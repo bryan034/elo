@@ -66,11 +66,11 @@ def write_result(action):
     except ProfileValidationError as exc:
         raise HTTPException(422, [{"loc": ["body", *exc.field.split(".")], "msg": exc.message, "type": "value_error"}]) from exc
     except MutationConflict as exc:
-        raise HTTPException(409, "This request key was already used for different changes. Start a new save after reviewing your draft.") from exc
+        raise HTTPException(409, "Something went wrong saving this. Refresh the page and try again.") from exc
     except VersionConflict as exc:
-        raise HTTPException(409, "Your profile changed elsewhere. Reload the latest values and reconcile your draft before saving again.") from exc
+        raise HTTPException(409, "Your profile was updated somewhere else. Refresh to see the latest, then save again.") from exc
     except PeriodNotFound as exc:
-        raise HTTPException(404, "This availability period no longer exists. Reload and review your draft.") from exc
+        raise HTTPException(404, "This time block was removed somewhere else. Refresh and try again.") from exc
 
 
 def request_key(value):
@@ -126,7 +126,7 @@ def get_planning_inputs(owner: Annotated[str, Depends(current_owner)], time_zone
                         start_date: CalendarDate | None = None, end_date: CalendarDate | None = None,
                         repo=Depends(repository)):
     if (start_date is None) != (end_date is None):
-        raise HTTPException(422, "Provide both start_date and end_date for a capacity window.")
+        raise HTTPException(422, "Choose both a start and end date.")
     try:
         return planning_inputs(repo.current(owner), time_zone,
                                date.fromisoformat(start_date) if start_date else None,
@@ -139,5 +139,5 @@ def get_planning_inputs(owner: Annotated[str, Depends(current_owner)], time_zone
 def get_version(version: int, owner: Annotated[str, Depends(current_owner)], repo=Depends(repository)):
     profile = repo.version(owner, version)
     if profile is None:
-        raise HTTPException(404, "Profile version not found.")
+        raise HTTPException(404, "We couldn’t load your profile. Refresh and try again.")
     return present_profile(profile)

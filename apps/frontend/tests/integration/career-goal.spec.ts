@@ -18,7 +18,7 @@ test('Career previews validate real sessions, read a document and discard source
  await page.getByLabel('Job description document',{exact:true}).setInputFiles({name:'role.txt',mimeType:'text/plain',buffer:Buffer.from(source)});
  await expect(page.getByRole('textbox',{name:'Review and edit the preview'})).toHaveValue(source);
  await page.getByRole('tab',{name:'Job URL'}).click();await page.getByLabel('Job description URL',{exact:true}).fill('http://127.0.0.1/job');
- await page.getByRole('button',{name:'Import job page'}).click();await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('Private, local and internal');
+ await page.getByRole('button',{name:'Import job page'}).click();await expect(page.getByRole('tabpanel').getByRole('alert')).toContainText('Oops! URL does not work');
  await page.getByRole('tab',{name:'Paste description'}).click();await page.getByRole('textbox',{name:'Job description',exact:true}).fill(source);
  const stored=await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));expect(stored).not.toContain('Synthetic analyst');
  const failure=page.waitForResponse(response=>response.url().includes('/api/v1/career/workspace/operations/')&&response.status()===503);
@@ -32,7 +32,7 @@ test('Career previews validate real sessions, read a document and discard source
   expect.objectContaining({id:'read_jd',status:'failed'}),
  ])});
  const checklist=page.getByRole('region',{name:'Skills needed'});
- await expect(checklist.getByRole('alert')).toContainText('AI is disabled');
+ await expect(checklist.getByRole('alert')).toContainText('This isn’t available right now');
  await expect(checklist.getByRole('listitem').filter({hasText:'Read the job description, failed'})).toBeVisible();
  await expect(checklist.getByRole('button',{name:'Retry: Read the job description',exact:true})).toBeEnabled();
  await expect(page).toHaveURL(/\/career-goal\/job-description$/);

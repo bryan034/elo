@@ -41,7 +41,7 @@ def auth_settings() -> AuthSettings:
 
 def verify_google(credential, audience, nonce):
     if not audience:
-        raise HTTPException(503, 'Google sign-in is not configured on the server.')
+        raise HTTPException(503, 'Google sign-in isn’t available right now. Use email instead.')
     if not credential:
         raise HTTPException(401, 'Choose a Google account to continue.')
     try:
@@ -50,18 +50,18 @@ def verify_google(credential, audience, nonce):
             raise ValueError('Invalid issuer, subject or nonce')
         return claims
     except TransportError as exc:
-        raise HTTPException(503, 'Google verification unavailable; please retry.') from exc
+        raise HTTPException(503, 'Google sign-in didn’t work. Try again.') from exc
     except (ValueError, GoogleAuthError) as exc:
-        raise HTTPException(401, 'Google sign-in expired or invalid. Start again.') from exc
+        raise HTTPException(401, 'Google sign-in timed out. Try again.') from exc
 
 
 def current_account(request: FastAPIRequest,
                     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)]) -> dict:
     if credentials is None:
-        raise HTTPException(401, 'Sign in to access your profile.')
+        raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
     accounts = getattr(request.app.state, 'accounts', None)
     if accounts is None:
-        raise HTTPException(503, 'Account storage unavailable. Please retry.')
+        raise HTTPException(503, 'We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.')
     return accounts.session(credentials.credentials, request.app.state.auth_settings)
 
 

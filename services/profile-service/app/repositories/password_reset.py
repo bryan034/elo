@@ -29,7 +29,7 @@ class PasswordResetRepository:
             self.resets.insert_one(record)
             try:
                 if mailer is None:
-                    raise HTTPException(503, 'Email delivery unavailable. Please retry.')
+                    raise HTTPException(503, 'We couldn’t send your email right now. Try again in a few minutes.')
                 mailer.send_password_reset(email, code)
             except Exception:
                 self.resets.delete_one({'_id': record['_id']})
@@ -44,11 +44,11 @@ class PasswordResetRepository:
              'expires_at': {'$gt': now()}, 'attempts': {'$lt': 5}},
             {'$inc': {'attempts': 1}}, return_document=ReturnDocument.AFTER)
         if not record or not compare_digest(record['code_hash'], keyed(settings.otp_secret, data.challenge_id, data.code)):
-            raise HTTPException(400, 'Reset code incorrect, expired or exhausted. Request a new code if needed.')
+            raise HTTPException(400, 'That code didn’t work. Send a new one and try again.')
         changed = self.accounts.update_one(
             {'id': record['account_id'], 'password_hash': record['password_hash'],
              'email_verified': True},
             {'$set': {'password_hash': hasher.hash(data.password), 'password_changed_at': now()}})
         if not changed.modified_count:
-            raise HTTPException(400, 'This reset code has already been used or the account changed. Request a new code.')
+            raise HTTPException(400, 'This code has already been used. Send a new one.')
         return {'ok': True}
