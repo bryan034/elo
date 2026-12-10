@@ -289,13 +289,17 @@ def test_accepted_future_week_is_marked_for_review_when_its_objective_changes():
     with client_for(model,clock=clock) as client:
         state=accepted(client)
         store=client.app.state.store
+        before=copy.deepcopy(store.data[OWNER]['planner']['outline_active'])
         block=copy.deepcopy(store.data[OWNER]['planner']['week_blocks'][0])
         block.update(id='future-week',week_start='2030-01-21',start_date='2030-01-21',end_exclusive='2030-01-28',task_ids=[])
         store.data[OWNER]['planner']['week_blocks'].append(block)
         state=accept_week(client,next_window(client,clock))
         future=next(b for b in state['planner']['week_blocks'] if b['id']=='future-week')
         assert future['needs_review'] is True
-        assert state['planner']['outline_active']['weeks'][2]['objective']==change['objective']
+        after=state['planner']['outline_active']
+        assert after['weeks'][2]['objective']==change['objective']
+        estimate=lambda outline:next(m['estimated_minutes'] for m in outline['milestones'] if m['key']=='m1')
+        assert estimate(after)==estimate(before)-before['weeks'][2]['estimated_minutes']+after['weeks'][2]['estimated_minutes']
 
 def test_availability_change_during_final_acceptance_fence_prevents_publication(legacy_previews):
     class ChangingSources(Sources):

@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month, singapore_month_start
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
-from app.planning.briefs import outline_ranks
+from app.planning.briefs import milestone_minutes, outline_ranks, outside_briefs
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning.capacity import OVERRUN_MINUTES, Capacity, Placer, interview_focus, session_break, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
@@ -555,6 +555,20 @@ def review_carryover(state,identifier,decisions,now,source=None):
         ranks=outline_ranks(state['outline_candidate'] or state['outline_active'],config.learning_topics))
     candidate['tasks']=routines+placed;candidate['unplaced']=unplaced
 
+def rehome(plan,milestones):
+    """Move each kept task whose milestone the outline no longer has to the outline milestone whose window holds its date, or the nearest one; an undated task goes to the earliest."""
+    keys={m['key'] for m in milestones}
+    if not milestones:return
+    def distance(milestone,day):
+        first,last=day_of(milestone['projected_start']),day_of(milestone['projected_end'])
+        return 0 if first<=day<=last else min(abs((first-day).days),abs((day-last).days))
+    earliest=min(milestones,key=lambda m:str(m['projected_start']))
+    for task in ensure_tasks(plan):
+        if task.get('removed') or not task.get('milestone_key') or task['milestone_key'] in keys:continue
+        slots=task.get('schedule') or []
+        day=day_of(slots[0]['date']) if slots else day_of(task['anytime_date']) if task.get('anytime_date') else None
+        task['milestone_key']=(min(milestones,key=lambda m:(distance(m,day),str(m['projected_start']))) if day else earliest)['key']
+
 def publish_outline(outline,active):
     """The active plan carrying this outline's milestones, keeping recorded outcomes, reached checkpoints and every task."""
     active=copy.deepcopy(active)
@@ -575,7 +589,7 @@ def publish_outline(outline,active):
                 prior=reached.get(checkpoint['key']) or {}
                 if prior.get('reached_at') and prior.get('title')==checkpoint['title'] and str(prior.get('date'))==str(checkpoint['date']):
                     checkpoint['reached_at']=prior['reached_at']
-        keys={m['key'] for m in milestones};milestones.extend(copy.deepcopy(m) for m in active['milestones'] if m['key'] not in keys)
+        rehome(active,milestones)
     else:
         active={'schema_version':'roadmap-v2','id':outline['id'],'assignments':[],'editable_tasks':[],
             'created_at':stamp(),'base_active_id':None,'completed_at_generation':0,'revision_review':[],'changes':None}
@@ -654,7 +668,10 @@ def accept_week(state,source,identifier,now):
         if len(history)>=100:raise Problem('You’ve reached the limit of changes for this roadmap.',413,'workspace_capacity')
         history.append(copy.deepcopy(outline))
         changes={change['week_start']:change for change in candidate['objective_changes']}
+        outside=outside_briefs(outline['milestones'],outline.get('weeks',[]))
         outline['weeks']=[{**w,**{k:v for k,v in changes[w['week_start']].items() if k not in ('previous','reason')},'revised_reason':changes[w['week_start']]['reason']} if w['week_start'] in changes else w for w in outline.get('weeks',[])]
+        totals=milestone_minutes(outline['milestones'],outline['weeks'],outside)
+        for milestone in outline['milestones']:milestone['estimated_minutes']=totals[milestone['key']]
         outline['revision']+=1
         for accepted in state.get('week_blocks',[]):
             if accepted['week_start'] in changes:accepted['needs_review']=True
