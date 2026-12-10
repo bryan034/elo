@@ -8,6 +8,7 @@ import { Icon } from '@/components/ui/icon';
 import { DevTools } from '@/features/dev/dev-tools';
 import { useProfile } from '@/features/profile/profile-provider';
 import { statuses, studyYearLabel } from '@/features/profile/types';
+import { PipChats } from './pip-chats';
 const nav = [
  { href: '/dashboard', label: 'Home', icon: 'home' },
  { href: '/career-goal', label: 'Career Goal', icon: 'brief' },
@@ -60,7 +61,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
    <Link href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></Link>
    <nav className="nav" aria-label="Main navigation">{nav.map(n => <Link key={n.href} href={n.href} className={isActive(n.href) ? 'on' : ''} aria-current={isActive(n.href) ? 'page' : undefined}><Icon name={n.icon}/>{n.label}</Link>)}</nav>
    <hr className="nav-divider"/>
-   <nav className="nav" aria-label="More">{more.map(n => <Link key={n.href} href={n.href} className={isActive(n.href) ? 'on' : ''} aria-current={isActive(n.href) ? 'page' : undefined}><Icon name={n.icon}/>{n.label}</Link>)}</nav>
+   <nav className="nav" aria-label="More">{more.map(n => <Link key={n.href} href={n.href} className={isActive(n.href) ? 'on' : ''} aria-current={isActive(n.href) ? 'page' : undefined}><Icon name={n.icon}/>{n.label}</Link>)}<PipChats onOpen={() => setMenuOpen(false)}/></nav>
    <div className="side-bottom">{featureFlags.settings && <Link href="/settings" className={`profile-link ${isActive('/settings') ? 'on' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>Settings</Link>}    <Link href="/profile" className="me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={account?.name ? `Open profile for ${account.name}` : 'Open your profile'}>
      <div className="avatar" aria-hidden="true"><Icon name="user"/></div>
      <div><strong>{account?.name || 'Your workspace'}</strong><div className="small">{detail}</div></div>

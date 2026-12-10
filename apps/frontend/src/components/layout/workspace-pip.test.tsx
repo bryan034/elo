@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { WorkspacePip, movePosition } from './workspace-pip';
-import { routePipMessage, type PipRoute } from '@/lib/api/career';
+import { CareerApiError, readPipChat, routePipMessage, type PipRoute } from '@/lib/api/career';
 
 const flags = vi.hoisted(() => ({ jobs: true }));
 vi.mock('@/lib/feature-flags', () => ({ featureFlags: flags }));
@@ -12,7 +12,9 @@ const push = vi.hoisted(() => vi.fn());
 const route = vi.hoisted(() => ({ path: '/dashboard' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => route.path }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ token: 'synthetic-session' }) }));
-vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn() }));
+vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn() }));
+const saved = { id: 'chat-1', title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
+const answered = (reply: string, destination: PipRoute['destination'] = null): PipRoute => ({ reply, destination, chat: saved });
 
 class TestPointerEvent extends MouseEvent {
  pointerId: number; isPrimary: boolean; pointerType: string;
@@ -28,7 +30,7 @@ beforeAll(() => {
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { flags.jobs = true; route.path = '/dashboard'; push.mockReset(); vi.mocked(routePipMessage).mockReset(); });
+beforeEach(() => { flags.jobs = true; route.path = '/dashboard'; push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); });
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
 const chat = () => screen.getByRole('region', { name: 'Ask Pip for help' });
@@ -52,12 +54,49 @@ it('opens a side chat that asks what the user needs, focused on the composer', a
  expect(region.closest('.side-chat.helper-open')).not.toBeNull();
 });
 
-it.each([
- ['/dashboard', 'Help'], ['/career-goal', 'Career'], ['/career-goal/interview', 'Career'],
- ['/roadmap', 'Roadmap'], ['/cv', 'Skills'], ['/jobs', 'Jobs'],
-])('names the agent for %s in the header', (path, label) => {
- route.path = path;
- expect(open().querySelector('.adviser-context')).toHaveTextContent(label);
+const caption = () => chat().querySelector('.adviser-context');
+
+it('shows Online for a new chat, then the chat title, and keeps follow-ups in that chat', async () => {
+ route.path = '/roadmap';
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
+ open();
+ expect(caption()).toHaveTextContent('Online');
+ expect(caption()).not.toHaveClass('adviser-context-title');
+ type('replan my week 1');
+ await within(chat()).findByText('Which week?');
+ expect(caption()).toHaveTextContent('Replan week 1');
+ expect(caption()).toHaveClass('adviser-context-title');
+ expect(routePipMessage).toHaveBeenNthCalledWith(1, 'replan my week 1', 'synthetic-session', expect.any(AbortSignal), undefined);
+ type('the first one');
+ await waitFor(() => expect(routePipMessage).toHaveBeenNthCalledWith(2, 'the first one', 'synthetic-session', expect.any(AbortSignal), 'chat-1'));
+});
+
+it('starts a new chat from the menu', async () => {
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
+ open();
+ type('replan my week 1');
+ await within(chat()).findByText('Which week?');
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Chat settings' }));
+ fireEvent.click(within(chat()).getByRole('button', { name: 'New chat' }));
+ expect(caption()).toHaveTextContent('Online');
+ expect(within(chat()).queryByText('Which week?')).toBeNull();
+ type('something else');
+ await waitFor(() => expect(routePipMessage).toHaveBeenLastCalledWith('something else', 'synthetic-session', expect.any(AbortSignal), undefined));
+});
+
+it('drops an expired chat so the retry starts a new one', async () => {
+ vi.mocked(routePipMessage).mockResolvedValueOnce(answered('Which week?'))
+  .mockRejectedValueOnce(new CareerApiError('Chat not found', 404))
+  .mockResolvedValueOnce(answered('Sure.'));
+ open();
+ type('replan my week 1');
+ await within(chat()).findByText('Which week?');
+ type('the first one');
+ expect(await screen.findByRole('alert')).toHaveTextContent('That chat is no longer available.');
+ expect(caption()).toHaveTextContent('Online');
+ fireEvent.click(within(chat()).getByRole('button', { name: 'Try again' }));
+ await within(chat()).findByText('Sure.');
+ expect(routePipMessage).toHaveBeenLastCalledWith('the first one', 'synthetic-session', expect.any(AbortSignal), undefined);
 });
 
 it('hides the Find jobs shortcut when jobs are disabled', () => {
@@ -69,8 +108,8 @@ it('hides the Find jobs shortcut when jobs are disabled', () => {
 
 it('stays put when a typed message routes to disabled jobs', async () => {
  flags.jobs = false;
- vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Let’s look for openings.',
-  destination: { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' } });
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s look for openings.',
+  { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' }));
  open();
  type('Find me an internship');
  expect(await within(chat()).findByText('Jobs aren’t available yet.')).toBeInTheDocument();
@@ -140,10 +179,10 @@ it('routes a typed message through the API, shows the reply and opens the page',
  vi.mocked(routePipMessage).mockImplementation(() => new Promise(resolve => { answer = resolve; }));
  open();
  type('  Where do I see interview questions?  ');
- expect(routePipMessage).toHaveBeenCalledWith('Where do I see interview questions?', 'synthetic-session', expect.any(AbortSignal));
+ expect(routePipMessage).toHaveBeenCalledWith('Where do I see interview questions?', 'synthetic-session', expect.any(AbortSignal), undefined);
  expect(screen.getByRole('status', { name: 'Pip is thinking' })).toBeInTheDocument();
- await act(async () => answer({ reply: 'Your interview preparation page lists likely questions.',
-  destination: { kind: 'page', target: 'interview_preparation', href: '/career-goal/interview', label: 'Interview preparation' } }));
+ await act(async () => answer(answered('Your interview preparation page lists likely questions.',
+  { kind: 'page', target: 'interview_preparation', href: '/career-goal/interview', label: 'Interview preparation' })));
  expect(within(chat()).getByText('Your interview preparation page lists likely questions.')).toBeInTheDocument();
  expect(screen.queryByRole('status', { name: 'Pip is thinking' })).toBeNull();
  expect(push).toHaveBeenCalledWith('/career-goal/interview');
@@ -151,8 +190,8 @@ it('routes a typed message through the API, shows the reply and opens the page',
 });
 
 it('hands a typed message to the destination chat once and closes', async () => {
- vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Let’s plan that together.',
-  destination: { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' } });
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s plan that together.',
+  { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' }));
  open();
  type('I can only study on weekends');
  await waitFor(() => expect(push).toHaveBeenCalledWith('/roadmap?chat=1'));
@@ -163,7 +202,7 @@ it('hands a typed message to the destination chat once and closes', async () => 
 });
 
 it('asks the user to pick an option when nothing matches', async () => {
- vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Pick one of the options below.', destination: null });
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Pick one of the options below.'));
  open();
  type('Tell me a joke');
  expect(await within(chat()).findByText('Pick one of the options below.')).toBeInTheDocument();
@@ -173,14 +212,14 @@ it('asks the user to pick an option when nothing matches', async () => {
 
 it('offers a retry and the quick replies when the route request fails', async () => {
  vi.mocked(routePipMessage).mockRejectedValueOnce(new Error('Career Goal is unavailable. Please retry.'))
-  .mockResolvedValueOnce({ reply: 'Let’s look at your skills.', destination: { kind: 'page', target: 'skills_profile', href: '/cv', label: 'Skills Profile' } });
+  .mockResolvedValueOnce(answered('Let’s look at your skills.', { kind: 'page', target: 'skills_profile', href: '/cv', label: 'Skills Profile' }));
  open();
  type('How good is my SQL?');
  expect(await screen.findByRole('alert')).toHaveTextContent('Career Goal is unavailable. Please retry.');
  for (const name of ['Discuss my career goal', 'Plan my roadmap', 'Improve my skills', 'Find jobs']) expect(within(chat()).getByRole('button', { name })).toBeEnabled();
  fireEvent.click(within(chat()).getByRole('button', { name: 'Try again' }));
  await waitFor(() => expect(push).toHaveBeenCalledWith('/cv'));
- expect(routePipMessage).toHaveBeenNthCalledWith(2, 'How good is my SQL?', 'synthetic-session', expect.any(AbortSignal));
+ expect(routePipMessage).toHaveBeenNthCalledWith(2, 'How good is my SQL?', 'synthetic-session', expect.any(AbortSignal), undefined);
  expect(within(chat()).getAllByText('How good is my SQL?')).toHaveLength(1);
  expect(within(chat()).queryByRole('button', { name: 'Try again' })).toBeNull();
 });
