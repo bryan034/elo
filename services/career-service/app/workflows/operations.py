@@ -19,6 +19,7 @@ from elo_shared.task_times import stamp_task_times
 from app.ai.errors import AIError
 from app.ai.jd_scope import CareerScopeError
 from app.workflows.boundaries import UnexpectedFailure, contained
+from app.core.user_messages import AI_BUSY, AI_FAILED, NOT_FOUND, SAVE_FAILED, STILL_WORKING, TIMED_OUT
 
 MAX_FAILURE_MESSAGE = 1024
 ERROR_STATUSES = range(400, 600)
@@ -26,7 +27,7 @@ ERROR_STATUSES = range(400, 600)
 extraction_steps = ContextVar('career_extraction_steps', default=None)
 operation_times = ContextVar('career_operation_times', default=None)
 
-GENERIC_FAILURE = 'This temporary operation failed. Retry your retained input.'
+GENERIC_FAILURE = AI_FAILED
 
 
 class OperationConflict(GoalError):
@@ -124,7 +125,7 @@ class Operations:
     def alias(self, job, key):
         if key != job.key and key not in job.aliases:
             if len(job.aliases) >= self.max_aliases:
-                raise OperationConflict('operation_capacity', 'Too many reconnect attempts. Use the existing operation link or retry after it finishes.', 429)
+                raise OperationConflict('operation_capacity', AI_BUSY, 429)
             job.aliases.add(key)
 
     def make_room(self, owner):
@@ -133,7 +134,7 @@ class Operations:
             if len(candidates) < limit: continue
             terminal = sorted((job for job in candidates if job.status in ('succeeded','failed')), key=lambda job: job.created)
             if not terminal:
-                raise OperationConflict('operation_capacity', 'Career is processing the current requests. Retry shortly; your saved goal is unchanged.', 429)
+                raise OperationConflict('operation_capacity', AI_BUSY, 429)
             del self.jobs[terminal[0].id]
 
     def prune(self):
@@ -149,7 +150,7 @@ class Operations:
             if job.owner != owner: continue
             if job.key == key or key in job.aliases:
                 if job.digest != digest or job.kind != kind:
-                    raise OperationConflict('operation_key_reused','This request changed after it started. Return to Career Goal and submit the updated description again.')
+                    raise OperationConflict('operation_key_reused',SAVE_FAILED)
                 if job.error is not None:
                     if job.error.retry_at is not None and job.error.retry_at > time.monotonic():
                         raise job.error.exception()
@@ -161,7 +162,7 @@ class Operations:
                 if kind in ('jd','summary') and job.digest==digest:
                     self.alias(job,key)
                     return job.view()
-                raise OperationConflict('operation_in_progress','Another request is still being processed. Wait for it to finish before submitting different input.')
+                raise OperationConflict('operation_in_progress',STILL_WORKING)
         if kind == 'summary':
             for job in self.jobs.values():
                 if job.owner == owner and job.kind == kind and job.digest == digest and job.error is None:
@@ -200,7 +201,7 @@ class Operations:
             job.status = 'succeeded'
         except asyncio.CancelledError:
             job.status = 'failed'
-            job.error = Failure.capture(GoalError('This temporary operation was cancelled. Retry your retained input.', 409))
+            job.error = Failure.capture(GoalError(TIMED_OUT, 409))
             raise
         except (AIError, GoalError, TimeoutError, UnexpectedFailure) as error:
             job.status, job.error = 'failed', Failure.capture(error)
@@ -224,7 +225,7 @@ class Operations:
         self.prune()
         job = self.jobs.get(id)
         if job is None or job.owner != owner:
-            raise GoalError('Temporary operation not found. Retry your retained input.', 404)
+            raise GoalError(NOT_FOUND, 404)
         if job.error is not None:
             if on_failure: on_failure(job.progress_tasks())
             raise job.error.exception()

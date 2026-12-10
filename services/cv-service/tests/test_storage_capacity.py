@@ -86,7 +86,7 @@ def test_expiry_releases_bytes_but_preserves_saved_record_limit(harness):
     expire(app.state.repository, 'owner-a', second.json()['id'])
     app.state.worker.cleanup()
     denied = upload(client)
-    assert denied.status_code == 409 and 'saved CV limit' in denied.json()['detail']
+    assert denied.status_code == 409 and 'limit of saved CVs' in denied.json()['detail']
     assert len(app.state.repository.admission.read()['entries']) == 2
     assert all(entry['bytes'] == 0 for entry in app.state.repository.admission.read()['entries'].values())
 

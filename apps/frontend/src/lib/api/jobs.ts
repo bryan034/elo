@@ -25,7 +25,7 @@ export type JobFilters = {
 
 export class JobsError extends Error { constructor(message: string, public status: number, public code: string) { super(message); } }
 
-const invalid = () => new JobsError('The job service returned an unexpected response. Retry shortly.', 502, 'invalid_response');
+const invalid = () => new JobsError('Jobs aren’t loading right now. Try again in a moment.', 502, 'invalid_response');
 const isOptions = (value: unknown) => Array.isArray(value) && value.every(o => typeof o?.value === 'string' && Number.isInteger(o?.count));
 const isApplication = (value: Application) => typeof value?.id === 'string' && Number.isInteger(value?.version) && typeof value?.status === 'string' && typeof value?.snapshot?.title === 'string';
 
@@ -35,7 +35,7 @@ async function request(path: string, token: string, init: RequestInit = {}): Pro
  const value = await response.json().catch(() => ({}));
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', { detail: token }));
-  throw new JobsError(typeof value.detail === 'string' ? value.detail : 'The job service is temporarily unavailable. Retry shortly.', response.status, value.code || 'request_failed');
+  throw new JobsError(typeof value.detail === 'string' ? value.detail : 'Jobs aren’t loading right now. Try again in a moment.', response.status, value.code || 'request_failed');
  }
  return value;
 }

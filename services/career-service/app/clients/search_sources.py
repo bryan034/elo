@@ -21,6 +21,7 @@ from app.ai.metrics import observe_usage
 from app.clients.research import normalize_sources
 from app.schemas.discovery import DiscoverySource
 from http import HTTPStatus
+from app.core.user_messages import AI_BUSY, AI_FAILED, NOT_AVAILABLE, NOT_FOUND, RESEARCH_UNAVAILABLE, TIMED_OUT
 
 SENTENCE_LOOKBACK = 160
 EXCERPT_LEAD = 100
@@ -96,7 +97,7 @@ class SourceRateLimit(GoalError):
         try:delay=float(retry_after)
         except (TypeError,ValueError):delay=30
         self.retry_after=max(1,min(3600,int(delay))) if math.isfinite(delay) else 30
-        super().__init__('Research API rate limit reached (HTTP 429). Wait before retrying interview research.',503)
+        super().__init__(AI_BUSY,503)
 
 
 MODEL_ID=re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,99}')
@@ -142,10 +143,10 @@ class CitedLine:
 
 def search_choice(payload):
     if not isinstance(payload,dict) or payload.get('error'):
-        raise SearchBackendError('invalid_response','Web search returned an error instead of research results.')
+        raise SearchBackendError('invalid_response',AI_FAILED)
     choices=payload.get('choices')
     if not isinstance(choices,list) or len(choices)!=1 or not isinstance(choices[0],dict) or not isinstance(choices[0].get('message'),dict):
-        raise SearchBackendError('invalid_response','Web search returned an unreadable response.')
+        raise SearchBackendError('invalid_response',AI_FAILED)
     return choices[0]
 
 
@@ -160,9 +161,9 @@ def response_usage(usage):
 def completion_shape(payload):
     """Fold a Responses API result into one chat-style choice: joined output text and re-offset url_citation annotations."""
     if not isinstance(payload,dict) or payload.get('error'):
-        raise SearchBackendError('invalid_response','Web search returned an error instead of research results.')
+        raise SearchBackendError('invalid_response',AI_FAILED)
     output=payload.get('output')
-    if not isinstance(output,list):raise SearchBackendError('invalid_response','Web search returned an unreadable response.')
+    if not isinstance(output,list):raise SearchBackendError('invalid_response',AI_FAILED)
     text='';annotations=[]
     for item in output:
         if not isinstance(item,dict) or item.get('type')!='message' or not isinstance(item.get('content'),list):continue
@@ -266,7 +267,7 @@ class SourceAPIs:
         return bool(self.api_key.strip() and self.search_model.strip())
 
     async def search(self,query,**kwargs):
-        if not self.configured:raise GoalError('Configure CAREER_RESEARCH_API_KEY, recreate the career-service container and retry.',503)
+        if not self.configured:raise GoalError(NOT_AVAILABLE,503)
         try:
             return await self.web_search(query,**self.bounded(kwargs))
         except SearchBackendError as error:
@@ -292,7 +293,7 @@ class SourceAPIs:
     async def reserve(self, requested, minimum):
         budget = active_budget()
         if budget is None:
-            if self.metered:raise GoalError('Public research has no active run.',503)
+            if self.metered:raise GoalError(NOT_FOUND,503)
             if requested < minimum:raise ResearchLimit()
             return None, requested
         return budget, await run_in_threadpool(budget.reserve, requested, minimum)
@@ -321,19 +322,19 @@ class SourceAPIs:
                 if budget is not None and HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR:
                     await run_in_threadpool(budget.settle, reserved, 0)
                 if status==HTTPStatus.TOO_MANY_REQUESTS:
-                    if b'insufficient_quota' in await response.aread():raise SearchBackendError('quota','OpenAI credits or usage quota are exhausted (HTTP 429).')
-                    raise SearchBackendError('rate_limited','Web search rate limit reached (HTTP 429).',response.headers.get('retry-after'))
-                if status in (401,403):raise SearchBackendError('access','Web search credentials or access need checking.')
-                if status>=HTTPStatus.INTERNAL_SERVER_ERROR:raise SearchBackendError('unavailable',f'Web search is temporarily unavailable (HTTP {status}). Retry shortly.')
-                if status!=HTTPStatus.OK:raise SearchBackendError('unavailable',f'Web search failed (HTTP {status}).')
+                    if b'insufficient_quota' in await response.aread():raise SearchBackendError('quota',RESEARCH_UNAVAILABLE)
+                    raise SearchBackendError('rate_limited',AI_BUSY,response.headers.get('retry-after'))
+                if status in (401,403):raise SearchBackendError('access',RESEARCH_UNAVAILABLE)
+                if status>=HTTPStatus.INTERNAL_SERVER_ERROR:raise SearchBackendError('unavailable',RESEARCH_UNAVAILABLE)
+                if status!=HTTPStatus.OK:raise SearchBackendError('unavailable',RESEARCH_UNAVAILABLE)
                 data=bytearray()
                 async for chunk in response.aiter_bytes():
                     data.extend(chunk)
-                    if len(data)>SEARCH_RESPONSE_BYTES:raise SearchBackendError('invalid_response','The search response exceeded its limit.')
-        except (httpx.TimeoutException,TimeoutError):raise SearchBackendError('timeout','Web search timed out.') from None
-        except httpx.HTTPError:raise SearchBackendError('unavailable','Could not connect to web search.') from None
+                    if len(data)>SEARCH_RESPONSE_BYTES:raise SearchBackendError('invalid_response',AI_FAILED)
+        except (httpx.TimeoutException,TimeoutError):raise SearchBackendError('timeout',TIMED_OUT) from None
+        except httpx.HTTPError:raise SearchBackendError('unavailable',RESEARCH_UNAVAILABLE) from None
         try:result=json.loads(bytes(data))
-        except (ValueError,UnicodeError):raise SearchBackendError('invalid_response','Web search returned an unreadable response.') from None
+        except (ValueError,UnicodeError):raise SearchBackendError('invalid_response',AI_FAILED) from None
         if isinstance(result,dict):
             usage = response_usage(result.get('usage'))
             observe_usage(usage)
@@ -350,7 +351,7 @@ class SourceAPIs:
             if error.reason=='rate_limited':raise SourceRateLimit(error.retry_after,self.provider) from None
             raise
         except (ResearchLimit,SourceRateLimit):raise
-        except GoalError:raise SearchBackendError('unavailable','Public research could not be started. Retry shortly.') from None
+        except GoalError:raise SearchBackendError('unavailable',AI_FAILED) from None
 
     async def web_search(self,query,*,country='ALL',focus=None,max_sources=6,evidence_chars=2400,discovery=False):
         payload=await self.complete_search(self.search_payload(SEARCH_PROMPT,'Search query: '+query[:500],country,

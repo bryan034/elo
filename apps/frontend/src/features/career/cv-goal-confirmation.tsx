@@ -24,7 +24,7 @@ export function CvGoalConfirmationCard({goal,selectionVersion,token,onReload,onC
   attempt.current??={expected_goal_id:goal._id,expected_goal_version:goal.version,expected_selection_version:selectionVersion,mutation_id:crypto.randomUUID()};
   setSaving(true);setError('');
   try{const value=await confirmCvGoal(attempt.current,token,lifetime.current.signal);if(lifetime.current.signal.aborted)return;setState(value);setStale(!matches(value));attempt.current=null;}
-  catch(cause){if(!lifetime.current.signal.aborted){setError(errorText(cause, 'Could not confirm the goal. Check its saved status before retrying.'));if(cause instanceof CareerApiError&&cause.status===409){setStale(true);attempt.current=null;}}}
+  catch(cause){if(!lifetime.current.signal.aborted){setError(errorText(cause, 'We couldn’t confirm your goal. Try again.'));if(cause instanceof CareerApiError&&cause.status===409){setStale(true);attempt.current=null;}}}
   finally{if(!lifetime.current.signal.aborted)setSaving(false);}
  }
  const confirmed=Boolean(state?.confirmed&&!stale),blocked=Boolean(!token||loading||saving||stale||!state||state.reason||goal.requirements_need_review);

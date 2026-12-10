@@ -48,7 +48,7 @@ def compare_source(service, owner, identifier, mutation):
     if identifier == mutation.source_cv_id: raise Conflict('Choose a different saved CV to compare.')
     source = service.get(owner, mutation.source_cv_id)
     if source['version'] != mutation.source_version or source['operation']['status'] != 'ready':
-        raise Conflict('The previous source changed or is not ready. Refresh before comparing.')
+        raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     def transform(document):
         if document.get('candidate'): raise Conflict('Resolve the existing source comparison first.')
         if document['overlays'] or document['clarifications']:
@@ -64,11 +64,11 @@ def resolve(service, owner, identifier, mutation):
     fingerprint = digest({'operation': 'reconcile', 'data': mutation.model_dump(mode='json')})
     key = str(mutation.mutation_id)
     if key in previous['receipts']:
-        if previous['receipts'][key] != fingerprint: raise Conflict('This request key was used for another change.')
+        if previous['receipts'][key] != fingerprint: raise Conflict('Something went wrong saving this. Refresh the page and try again.')
         return previous
     candidate = previous.get('candidate')
     if previous['version'] != mutation.expected_version or not candidate or candidate['id'] != mutation.candidate_id:
-        raise Conflict('The comparison changed. Your choices are retained; refresh the source comparison.')
+        raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     if previous['operation']['status'] not in {'ready', 'failed'}:
         raise Conflict('Wait for processing to finish before resolving this comparison.')
     if previous['operation']['status'] == 'failed' and previous['operation'].get('error', {}).get('code') != 'reconciliation_required':
@@ -76,7 +76,7 @@ def resolve(service, owner, identifier, mutation):
     if mutation.action == 'accept_candidate' and candidate['source_cv_id'] != identifier:
         source = service.get(owner, candidate['source_cv_id'])
         if source['version'] != candidate['source_version']:
-            raise Conflict('The previous CV changed after comparison. Keep this result and compare it again.')
+            raise Conflict('This was updated somewhere else. Refresh to see the latest, then try again.')
     document = deepcopy(previous)
     before = effective_fingerprint(document)
     if mutation.action == 'accept_candidate':
@@ -121,7 +121,7 @@ def resolve(service, owner, identifier, mutation):
                     extraction_version=document['extraction_version'] + int(same_source),
                     status='answered', answer_revision=1, interpretation_status='failed',
                     resolution='unresolved', interpretation=None,
-                    interpretation_error='Source changed. Retry interpretation against the reviewed evidence.',
+                    interpretation_error='This was updated somewhere else. Refresh to see the latest, then try again.',
                     interpretation_token=None, interpretation_lease_until=0,
                     reconciliation_required=False,
                     followup_of=identities[old_question['followup_of']][:32]

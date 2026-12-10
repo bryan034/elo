@@ -7,6 +7,7 @@ from bson import ObjectId
 from app.repositories.goals import GoalError, fingerprint, now
 from app.schemas.analysis import CareerGoal
 from app.schemas.cv_confirmation import CvConfirmedContext, CvConfirmationView
+from app.core.user_messages import SAVE_FAILED, UPDATED_ELSEWHERE
 
 MIN_SUBJECT_CHARS = 2
 
@@ -84,7 +85,7 @@ class CvConfirmationService:
             if identity(state)!=identity(again): continue
             goal=CareerGoal.model_validate({k:v for k,v in raw.items() if k in CareerGoal.model_fields or k=='_id'}) if raw else None
             return again,goal
-        raise GoalError('Your Career goal changed while loading. Reload and review it again.')
+        raise GoalError(UPDATED_ELSEWHERE)
 
     def view(self, owner):
         state,goal=self.snapshot(owner)
@@ -108,18 +109,18 @@ class CvConfirmationService:
         before=self.view(owner)
         expected=(body['expected_goal_id'],body['expected_goal_version'],body['expected_selection_version'])
         actual=(before['goal_id'],before['goal_version'],before['selection_version'])
-        if expected!=actual: raise GoalError('Your Career goal changed. Reload and confirm the current version.')
+        if expected!=actual: raise GoalError(UPDATED_ELSEWHERE)
         if before['reason']: raise GoalError(before['reason'],422)
         state,goal=self.snapshot(owner)
         for receipt in state.get('cv_confirmation_receipts',[]):
             if receipt['key']==key:
-                if receipt['hash']!=digest: raise GoalError('This confirmation key was used with different details.')
+                if receipt['hash']!=digest: raise GoalError(SAVE_FAILED)
                 current=self.view(owner)
-                if not current['confirmed']: raise GoalError('Your Career goal changed. Review it again before confirming.')
+                if not current['confirmed']: raise GoalError(UPDATED_ELSEWHERE)
                 return current
         context=project(goal,state['version'])
         if (goal.id,goal.version,state['version'])!=expected:
-            raise GoalError('Your Career goal changed. Reload and confirm the current version.')
+            raise GoalError(UPDATED_ELSEWHERE)
         stamp={'goal_id':goal.id,'goal_version':goal.version,'selection_version':state['version'],
                'projection_hash':fingerprint(context),'goal_hash':fingerprint(confirmable(goal)),'confirmed_at':now()}
         receipt={'key':key,'hash':digest}
@@ -129,15 +130,15 @@ class CvConfirmationService:
         if not result.matched_count:
             latest=self.state.find_one({'_id':owner}) or {}
             prior=next((r for r in latest.get('cv_confirmation_receipts',[]) if r['key']==key),None)
-            if prior!=receipt: raise GoalError('Your Career goal changed. Reload and review it again.')
+            if prior!=receipt: raise GoalError(UPDATED_ELSEWHERE)
         after=self.view(owner)
         if (after['goal_id'],after['goal_version'],after['selection_version'])!=expected or not after['confirmed']:
-            raise GoalError('Your Career goal changed while confirming. Review the current version.')
+            raise GoalError(UPDATED_ELSEWHERE)
         return after
 
     def context(self, owner, identifier=None, version=None):
         value=self.view(owner)
         context=value['context']
         if identifier is not None and (not context or context['id']!=identifier or context['version']!=version):
-            raise GoalError('This Career goal is no longer the current confirmed version.')
+            raise GoalError(UPDATED_ELSEWHERE)
         return context

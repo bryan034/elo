@@ -219,5 +219,5 @@ class JobsStore:
 
     def _raise_missing_or_changed(self, owner, identifier):
         if self.applications.find_one({'_id': identifier, 'user_id': owner}, {'_id': 1}):
-            raise Problem('This saved job changed in another session. Reload and retry.', 409, 'conflict')
+            raise Problem('This was updated somewhere else. Refresh to see the latest, then try again.', 409, 'conflict')
         raise Problem('This saved job was not found.', 404, 'not_found')

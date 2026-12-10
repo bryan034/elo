@@ -32,7 +32,7 @@ test('P13 uses canonical completion, guards deep links and distinguishes profile
  outage=true;
  await page.goto('/profile');
  await expect(page).toHaveURL(/\/profile$/);
- await expect(page.getByRole('main').getByRole('alert')).toContainText('Synthetic profile outage');
+ await expect(page.getByRole('main').getByRole('alert')).toContainText('We couldn’t load your profile. Try again.');
  await expect(page.getByRole('button',{name:'Retry profile'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Enter elo'})).toHaveCount(0);
  outage=false;

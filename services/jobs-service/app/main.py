@@ -32,7 +32,7 @@ def create_app(store=None, upstream=None, clock=None, catalogue=None):
         if cached is not None:
             return cached
         if app.state.store.database is None:
-            raise Problem('Service storage is not configured.', 503, 'storage')
+            raise Problem('This isn’t available right now. Please try again later.', 503, 'storage')
         store = JobsStore(app.state.store.database, live=catalogue if isinstance(catalogue, LiveJobs) else None)
         store.ensure_indexes()
         app.state.jobs = store

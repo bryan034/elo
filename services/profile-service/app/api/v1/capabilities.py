@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/v1/profile/capabilities", tags=["C07 manual capa
 def repository(request: Request):
     result = getattr(request.app.state, "capabilities", None)
     if result is None:
-        raise HTTPException(503, "Capability storage is unavailable. Keep your draft and retry.")
+        raise HTTPException(503, "We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.")
     return result
 
 

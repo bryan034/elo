@@ -93,7 +93,7 @@ class PlannerConfig(Contract):
     @model_validator(mode='after')
     def coherent(self):
         try:ZoneInfo(self.time_zone)
-        except (ZoneInfoNotFoundError,ValueError):raise ValueError('Choose a valid planning time zone.') from None
+        except (ZoneInfoNotFoundError,ValueError):raise ValueError('Choose a time zone from the list.') from None
         if len(set(self.learning_focus))!=len(self.learning_focus):raise ValueError('Choose each learning focus once.')
         if any(period.end_date<period.start_date for period in self.reduced_periods):raise ValueError('A reduced-availability period ends before it starts.')
         return self

@@ -213,7 +213,7 @@ describe('single career conversation',()=>{
   fireEvent.change(box,{target:{value:'Change my company to Example'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
   await screen.findByRole('button',{name:'Retry'});
   expect(box).toHaveValue('Change my company to Example');
-  expect(screen.getByRole('alert')).toHaveTextContent('connection or service problem');expect(screen.queryByText('Provider unavailable')).toBeNull();
+  expect(screen.getByRole('alert')).toHaveTextContent('Pip couldn’t finish this. Try again.');expect(screen.queryByText('Provider unavailable')).toBeNull();
   const first=vi.mocked(careerApi).mock.calls.filter(c=>c[0]==='/workspace/messages')[0][2]?.headers;
   failChat=false;fireEvent.click(screen.getByRole('button',{name:'Send message'}));await screen.findByText('Practise Python for the reported coding exercise.');
   expect(vi.mocked(careerApi).mock.calls.filter(c=>c[0]==='/workspace/messages')[1][2]?.headers).toEqual(first);
@@ -909,7 +909,7 @@ it('retains the summary, earlier replies and failed questions through errors and
   return original(path,token,options);
  });
  fireEvent.change(box,{target:{value:'My failed question'}});fireEvent.click(screen.getByRole('button',{name:'Send message'}));
- expect(await screen.findByRole('alert')).toHaveTextContent('answer that could not be validated');
+ expect(await screen.findByRole('alert')).toHaveTextContent('Pip couldn’t finish this. Try again.');
  const log=screen.getByRole('log');
  expect(within(log).getByRole('heading',{name:'Engineer'})).toBeInTheDocument();expect(log).toHaveTextContent(closing);expect(log).toHaveTextContent('My first question');
  expect(log).toHaveTextContent('Practise Python for the reported coding exercise.');expect(log).toHaveTextContent('My failed question');

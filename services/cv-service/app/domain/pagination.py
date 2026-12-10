@@ -18,7 +18,7 @@ def decode_cursor(value):
         if not isinstance(identifier, str) or str(UUID(identifier)) != identifier: raise ValueError
         return timestamp, identifier
     except (ValueError, TypeError, OverflowError) as exc:
-        raise CvError('The saved CV page cursor is invalid. Refresh the list.', 422) from exc
+        raise CvError('We couldn’t load your CVs. Refresh and try again.', 422) from exc
 
 
 def encode_cursor(document):

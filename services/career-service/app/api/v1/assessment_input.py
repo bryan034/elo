@@ -7,6 +7,7 @@ from app.api.v1.goals import store
 from app.repositories.goals import GoalError
 from elo_shared.skills import identity, MAPPING_VERSION
 from app.domain.competence import calibrated_goal
+from app.core.user_messages import UPDATED_ELSEWHERE
 
 router=APIRouter(prefix='/api/v1/career',tags=['Assessment handoff'])
 
@@ -21,7 +22,7 @@ async def assessment_input(request:Request,account=Depends(owner)):
     record=await thread(research_store.read,account,goal.id,current=True,goal_version=goal.version) if research_store else None
     latest=await thread(goals.current,account,for_assessment=True)
     if latest!=first:
-        raise GoalError('The selected goal or research changed during input assembly. Reload and retry.')
+        raise GoalError(UPDATED_ELSEWHERE)
     data=calibrated_goal(goal,record).model_dump(mode='json',by_alias=True)
     for skill in data['skills']: skill.update(identity(skill['name'],skill['category']))
     ready=bool(goal.skills or goal.non_skill_requirements) and goal.generation is not None and not goal.requirements_need_review

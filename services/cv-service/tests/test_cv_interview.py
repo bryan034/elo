@@ -549,7 +549,7 @@ def test_old_evidence_failure_retries_under_review_policy_and_resumes(harness, m
     from app.clarification import service as clarification
     original = clarification.validate_review_interpretation
     def rejected(*args):
-        raise ValueError('Some interpreted skill details are not supported by your answer. Your answer is saved; clarify or retry interpretation.')
+        raise ValueError('Pip couldn’t finish this. Try again.')
     monkeypatch.setattr(clarification, 'validate_review_interpretation', rejected)
     chat = send(client, chat, 'I built the Python API with guidance.')
     action = next(a for a in chat['messages'][-1]['actions'] if a['kind'] == 'clarify')
@@ -878,7 +878,7 @@ def test_oversized_recalled_answer_fails_without_truncating_saved_content(harnes
         'status': 'answered', 'interpretation_status': 'ready', 'resolution': 'partial'})
     original = deepcopy(document)
     assert build_context(conversation, document, memory)['answer_retrieval_required']
-    with pytest.raises(ValueError, match='too large'):
+    with pytest.raises(ValueError, match='long for Pip'):
         build_context(conversation, document, memory, recall_ids=['answer:large'])
     assert document == original
 

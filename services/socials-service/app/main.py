@@ -28,7 +28,7 @@ Account = Annotated[dict, Depends(authenticated)]
 def get_socials(request: Request):
     store = request.app.state.socials
     if store is None:
-        raise Problem('Chats & Socials storage is unavailable.', 503, 'storage')
+        raise Problem('We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.', 503, 'storage')
     return store
 
 
@@ -105,11 +105,11 @@ def create_app(*, store=None, upstream=None, operator_ids=None, recover=True):
 
     @app.exception_handler(RequestValidationError)
     async def validation(request, error):
-        return JSONResponse({'detail': 'Check the supplied values and field limits.', 'code': 'validation'}, 422)
+        return JSONResponse({'detail': 'Some details are missing or too long. Check the form and try again.', 'code': 'validation'}, 422)
 
     @app.exception_handler(PyMongoError)
     async def storage(request, error):
-        return JSONResponse({'detail': 'Chats & Socials storage is unavailable. Retry this action.', 'code': 'storage'}, 503)
+        return JSONResponse({'detail': 'We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.', 'code': 'storage'}, 503)
 
     @app.get('/health', include_in_schema=False)
     async def health():

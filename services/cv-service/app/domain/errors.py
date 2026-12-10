@@ -8,7 +8,7 @@ class CvError(Exception):
 
 
 class Conflict(CvError):
-    def __init__(self, detail='This CV changed in another session. Refresh and reconcile your saved draft before retrying.'):
+    def __init__(self, detail='This was updated somewhere else. Refresh to see the latest, then try again.'):
         super().__init__(detail, 409)
 
 

@@ -75,12 +75,12 @@ async function request<T>(path: string, token: string, signal: AbortSignal, guar
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired',{detail:token}));
   const raw = record(value) ? value.detail : null;
-  const message = text(raw) ? raw : record(raw) && text(raw.message) ? raw.message : response.status === 413 ? 'This file exceeds the upload limit. Choose a smaller file.' : response.status === 409 ? 'This saved information changed. Refresh it and review your draft before trying again.' : response.status === 422 ? 'Check the entered values and try again. Your draft is still here.' : 'This request couldn’t be completed. Check the saved status and retry.';
+  const message = text(raw) ? raw : record(raw) && text(raw.message) ? raw.message : response.status === 413 ? 'This file is too big. Choose one under 2 MB.' : response.status === 409 ? 'This was updated somewhere else. Refresh to see the latest, then try again.' : response.status === 422 ? 'Check the entered values and try again. Your draft is still here.' : 'That didn’t go through. Refresh and try again.';
   const error = new CvApiError(message,response.status,record(value) && text(value.code) ? value.code : record(raw) && text(raw.code) ? raw.code : undefined);
   promptUpgrade(error, 'cv');
   throw error;
  }
- if (!guard(value)) throw new Error('The server returned an incomplete response. Refresh the saved status before trying again.');
+ if (!guard(value)) throw new Error('Something went wrong loading this. Try again.');
  return value;
 }
 const cv = (id: string) => `/cv/${encodeURIComponent(id)}`;

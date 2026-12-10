@@ -87,7 +87,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
         try {const latest=await profileApi<Profile>('',{},token);if(latest.onboarding_complete&&setProfile(latest)){return;}}catch{}
       }
       setConflict(e instanceof ApiError&&e.status===409);
-      setError(errorText(e, 'Saving failed. Your selections are retained; please retry.'));
+      setError(errorText(e, 'That didn’t save. Your changes are still here — try again.'));
     } finally {setSaving(false);}
   }
   const disabled = saving || loading || initializedSource !== educationSource || !authMode || needsSignIn || !profile || !!configError;

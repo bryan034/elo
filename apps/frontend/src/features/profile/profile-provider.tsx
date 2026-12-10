@@ -77,7 +77,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    await profileApi('/auth/logout', { method: 'POST' }, pending);
    if (sessionStorage.getItem(PENDING) === pending) { sessionStorage.removeItem(PENDING); setLogoutError(''); }
   } catch {
-   if (sessionStorage.getItem(PENDING) === pending) setLogoutError('Server sign-out could not be confirmed. This browser remains locked. Retry sign-out or explicitly sign in again.');
+   if (sessionStorage.getItem(PENDING) === pending) setLogoutError('We couldn’t finish signing you out. Try again, or sign in again.');
   }
  }, []);
  const signOut = useCallback(() => {
@@ -109,14 +109,14 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   async function check() {
    const who = await profileApi<unknown>('/auth/session', { signal: controller.signal }, checkedToken);
    if (!current() || controller.signal.aborted) return;
-   if (!validAccount(who)) throw new Error('Session response could not be validated.');
+   if (!validAccount(who)) throw new Error('We couldn’t check you’re still signed in. Try again.');
    if (who.id !== checkedAccount!.id || (who.expires_at && Date.parse(who.expires_at) <= Date.now()))
     throw new ApiError('Your session is no longer valid. Please sign in again.', 401);
    const refresh = needsProfileValidation.current;
    const saved = refresh ? await profileApi<Profile>('', { signal: controller.signal }, checkedToken) : undefined;
    if (refresh && (!saved || !Number.isSafeInteger(saved.version) || saved.version < 0
        || !saved.education || typeof saved.education !== 'object' || typeof saved.onboarding_complete !== 'boolean'))
-    throw new Error('Profile validation unavailable.');
+    throw new Error('We couldn’t load your profile. Try again.');
    return { who, saved };
   }
   flight.promise = (async () => {
@@ -135,7 +135,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
    } catch (error) {
     if (!current()) return;
     if (error instanceof ApiError && error.status === 401) signOut();
-    else setSessionError('Session validation unavailable. Reconnect before continuing. Your unsaved work is still in this tab.');
+    else setSessionError('We couldn’t check you’re still signed in. Check your connection and try again — your unsaved work is still here.');
    } finally {
     clearTimeout(timeout!);
     if (validation.current === flight) {
@@ -186,7 +186,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     if (controller.signal.aborted || id !== operation.current) return;
     if (!['google', 'email', 'local_test'].includes(auth.mode)) throw new Error('Invalid account configuration.');
     setCategories(options); setMode(auth.mode); setGoogleEnabled(auth.google_enabled === true); setDevelopmentToolsEnabled(auth.development_tools_enabled === true);
-    if (sessionStorage.getItem(PENDING)) { setLogoutError('Sign-out is pending. Retry sign-out or explicitly sign in again.'); return; }
+    if (sessionStorage.getItem(PENDING)) { setLogoutError('Still signing you out. Try again, or sign in again.'); return; }
     let stored: { marker: string; epoch: string } | null;
     try { stored = JSON.parse(sessionStorage.getItem(SESSION) || 'null'); }
     catch { clear(); return; }
@@ -198,7 +198,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
      if (error instanceof ApiError && error.status === 401) { clear(); nextEpoch(); return; } throw error;
     }
     if (controller.signal.aborted || id !== operation.current || stored.epoch !== localStorage.getItem(EPOCH)) return;
-    if (!validAccount(who)) throw new Error('Session response could not be validated. Please retry connection.');
+    if (!validAccount(who)) throw new Error('We couldn’t check you’re still signed in. Try again.');
     if ((currentAccount.current && who.id !== currentAccount.current.id)
         || (who.expires_at && Date.parse(who.expires_at) <= Date.now())) { clear(); nextEpoch(); return; }
     activeToken.current = stored.marker; activeEpoch.current = stored.epoch; setToken(stored.marker); currentAccount.current = who; setAccount(who);
@@ -207,8 +207,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
      if (!controller.signal.aborted && id === operation.current && (!latestProfile.current || saved.version >= latestProfile.current.version)
          && !(latestProfile.current?.onboarding_complete && !saved.onboarding_complete)) { latestProfile.current = saved; setProfile(saved); }
      else if (!controller.signal.aborted && id === operation.current && latestProfile.current) setProfile(latestProfile.current);
-    } catch (error) { if (!controller.signal.aborted && id === operation.current) setLoadError(errorText(error, 'Profile unavailable. Retry loading.')); }
-   } catch (error) { if (!controller.signal.aborted && id === operation.current) setConfigError(errorText(error, 'Account access unavailable. Please retry.')); }
+    } catch (error) { if (!controller.signal.aborted && id === operation.current) setLoadError(errorText(error, 'We couldn’t load your profile. Try again.')); }
+   } catch (error) { if (!controller.signal.aborted && id === operation.current) setConfigError(errorText(error, 'We couldn’t reach your account. Try again.')); }
    finally { if (!controller.signal.aborted) setLoading(false); }
   }
   void load(); return () => controller.abort();

@@ -8,7 +8,7 @@ import { SectionTitle } from '@/components/ui/workspace-ui';
 type PeriodDraft = { id?: string; start_date: string; end_date: string; hours: string };
 export function deviceTimeZone() {
  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
- if (!zone) throw new Error('Your device time zone is unavailable. Check your device settings and retry.');
+ if (!zone) throw new Error('We couldn’t read your time zone. Check your device’s date and time settings.');
  return zone;
 }
 function numericHours(text: string, allowZero: boolean) {
@@ -74,7 +74,7 @@ export function PlanningPreferences() {
   } catch(e) {
    if (controller.signal.aborted) return;
    setConflict(e instanceof ApiError && [404,409].includes(e.status));
-   setError((e as Error).message || 'Saving failed. Your changes are retained; retry.');
+   setError((e as Error).message || 'That didn’t save. Your changes are still here — try again.');
   } finally { if (!controller.signal.aborted) setBusy(false); }
  }
  function saveDeadline(event: FormEvent) {

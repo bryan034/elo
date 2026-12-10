@@ -26,7 +26,7 @@ export function useSection<T>(load: (token: string, signal: AbortSignal) => Prom
   load(token, controller.signal).then(data => {
    if (!controller.signal.aborted) setState({ status: 'ready', data });
   }).catch((cause: unknown) => {
-   if (!controller.signal.aborted) setState({ status: 'error', message: errorText(cause, 'This could not be loaded. Retry shortly.') });
+   if (!controller.signal.aborted) setState({ status: 'error', message: errorText(cause, 'Something went wrong loading this. Try again.') });
   });
   return () => controller.abort();
  }, [load, token, attempt]);
@@ -54,7 +54,7 @@ export async function loadSkills(token: string, signal: AbortSignal): Promise<Sk
 export async function loadRoadmap(token: string, signal: AbortSignal) {
  const zone = (() => { try { return `?time_zone=${encodeURIComponent(deviceTimeZone())}`; } catch { return ''; } })();
  const workspace = await roadmapApi<Workspace>(`/workspace${zone}`, token, undefined, signal);
- if (!workspace.planner) throw new Error('Your roadmap could not be read. Retry shortly.');
+ if (!workspace.planner) throw new Error('We couldn’t load your roadmap. Try again — your saved work is safe.');
  return workspace;
 }
 

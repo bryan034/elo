@@ -7,6 +7,7 @@ from app.repositories.goals import GoalError
 from app.schemas.jd import JDExtraction
 from app.domain.competence import target_for, sub_skill_targets
 from app.domain.sub_skills import settle, kept_sub_skills
+from app.core.user_messages import SAVE_FAILED
 
 REGISTRY = json.loads((Path(__file__).parents[1] / 'data' / 'skill-registry.json').read_text())
 MAPPING_VERSION = REGISTRY['version']
@@ -28,13 +29,13 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
             item[key] = str(uuid4()) if extracted or not item.get(key) else item[key]
             prior = old.get(item[key], {})
             if item[key] in ids:
-                raise GoalError('Each skill or condition needs a distinct item identity.', 422)
+                raise GoalError(SAVE_FAILED, 422)
             ids.add(item[key])
             item['source_urls'] = old[item[key]].get('source_urls',[]) if item[key] in old and not extracted else [data['job_url']] if data['job_url'] else []
             if item.get('group_id'):
                 group = item['group_id']
                 if group in groups and groups[group] != item['group_operator']:
-                    raise GoalError('Items in one alternatives group must use the same AND/OR rule.', 422)
+                    raise GoalError(SAVE_FAILED, 422)
                 groups[group] = item['group_operator']
             if kind == 'skills':
                 name = (' '.join(item['name'].casefold().split()), ' '.join(item['category'].casefold().split()))
@@ -56,11 +57,11 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
                     if item['centrality'] is None:
                         item['centrality'] = prior.get('centrality')
                 if item['origin'] == 'employer' and item['priority'] == 'suggested':
-                    raise GoalError('Label inferred skills as suggested guidance.', 422)
+                    raise GoalError(SAVE_FAILED, 422)
                 if item['origin'] == 'generated_guidance' and (item['priority'] not in ('suggested', 'required') or item['evidence'] is not None):
-                    raise GoalError('Guidance must be suggested or judged important and cannot claim employer evidence.', 422)
+                    raise GoalError(SAVE_FAILED, 422)
             elif item['origin'] == 'generated_guidance' and item['priority'] != 'suggested':
-                raise GoalError('Exploration guidance is not an employer condition.', 422)
+                raise GoalError(SAVE_FAILED, 422)
             if item['origin']=='market_research' and not extracted:
                 prior=old.get(item[key],{})
                 if prior.get('origin')!='market_research' or any(item.get(f)!=prior.get(f) for f in ('name','category','description','evidence')):
@@ -71,9 +72,9 @@ def prepare(content, previous=None, *, extracted=False, map_skills=True):
             judged = extracted and kind == 'skills' and item.get('priority_origin') == 'generated_guidance'
             item['priority_origin'] = 'user_declaration' if priority_changed else prior.get('priority_origin') if prior else 'generated_guidance' if judged else item['origin']
             if item['priority_origin'] == 'generated_guidance' and item['priority'] not in ('suggested', 'required' if kind == 'skills' else 'suggested'):
-                raise GoalError('AI planning importance can only mark a skill as suggested or important.', 422)
+                raise GoalError(SAVE_FAILED, 422)
             if kind == 'skills' and item['origin'] == 'generated_guidance' and item['priority'] == 'required' and item['priority_origin'] != 'generated_guidance':
-                raise GoalError('Guidance must be suggested and cannot claim employer evidence.', 422)
+                raise GoalError(SAVE_FAILED, 422)
             item['correction'] = 'extracted' if extracted else old.get(item[key], {}).get('correction', 'user') if comparable == original else 'user'
     settle(data['skills'])
     result=JDExtraction.model_validate(data)

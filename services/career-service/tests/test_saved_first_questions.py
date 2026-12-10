@@ -195,11 +195,11 @@ def test_store_refuses_unverified_evidence_and_rechecks_employer_and_role(flow):
     foreign=ResearchSource(source_id='au',platform='other',url='https://www.seek.com.au/x',
                            evidence='Data Analyst salary in Sydney is AUD 5000 per month.')
     unscoped=([passage_finding('compensation',foreign.evidence,foreign)],[foreign])
-    with pytest.raises(GoalError,match='verified'):memory.save(OWNER,row,'compensation',*unscoped)
+    with pytest.raises(GoalError,match='Pip couldn’t finish this'):memory.save(OWNER,row,'compensation',*unscoped)
     other_role=ResearchSource(source_id='marketing',platform='other',url='https://example.test/marketing',
                               evidence='Marketing intern salary in Singapore is SGD 900 per month.')
     forged=passage_finding('compensation',other_role.evidence,other_role,verified=True)
-    with pytest.raises(GoalError,match='verified'):memory.save(OWNER,row,'compensation',[forged],[other_role])
+    with pytest.raises(GoalError,match='Pip couldn’t finish this'):memory.save(OWNER,row,'compensation',[forged],[other_role])
     assert memory.entries(OWNER,row)==[]
     record=memory.save(OWNER,row,'compensation',*evidence())
     assert record.generation.prompt_version==VERIFIED_EVIDENCE and len(memory.entries(OWNER,row))==1

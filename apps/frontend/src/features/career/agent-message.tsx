@@ -66,28 +66,28 @@ export function AgentRecovery({message,code,onRetry,disabled=false,label='Retry'
  const unavailable=code==='not_configured';
  const scope=code==='career_scope';
  const explanations:Record<string,string>={
-  invalid_response:'Career returned an invalid response. Retry to load a validated response. Your saved goal remains available.',
-  invalid_output:'The AI returned an answer that could not be validated, so it could not be shown. Retry to generate another answer.',
-  incomplete_output:'The AI response ended before the answer was complete. Retry to generate a complete answer.',
-  timeout:'The AI service took too long to respond. Retry your message.',
-  context_limit:'There is too much information for the AI to process in one request. Try a more focused question.',
-  stale_input:'Your career goal changed while the answer was being prepared. Retry using the current goal.',
-  provider_auth:'The AI service could not authenticate. Its connection needs to be fixed before retrying.',
-  provider_access:'The AI service is not currently accessible. Its access needs to be restored before retrying.',
-  model_unavailable:'The configured AI model is unavailable. Retry when the service is available.',
-  model_budget_unavailable:'The service could not reserve model usage. Retry when the service is available.',
-  provider_schema:'The model service rejected the JSON schema. Check its supported response format before retrying.',
-  provider_parameter:'The model service rejected a request setting. Check its supported parameters before retrying.',
-  provider_configuration:'The model connection settings were rejected. Check the endpoint, model and response format before retrying.',
-  output_limit:'The AI response exceeded the allowed size. Retry with a more focused request.',
+  invalid_response:'Pip couldn’t finish this. Try again.',
+  invalid_output:'Pip couldn’t finish this. Try again.',
+  incomplete_output:'Pip couldn’t finish this. Try again.',
+  timeout:'Pip took too long to respond. Try again.',
+  context_limit:'That’s a bit long for Pip. Shorten it and try again.',
+  stale_input:'Your career goal was updated somewhere else. Try again to use the latest version.',
+  provider_auth:'This isn’t available right now. Please try again later.',
+  provider_access:'This isn’t available right now. Please try again later.',
+  model_unavailable:'This isn’t available right now. Please try again later.',
+  model_budget_unavailable:'Pip is busy right now. Try again in a minute.',
+  provider_schema:'This isn’t available right now. Please try again later.',
+  provider_parameter:'This isn’t available right now. Please try again later.',
+  provider_configuration:'This isn’t available right now. Please try again later.',
+  output_limit:'That’s a bit long for Pip. Shorten it and try again.',
  };
  return <div role="alert" className={tokenLimit?'goal-error':'agent-recovery'}>
   {scope&&<p>Please provide a job description to set your career goal. Pip can’t process unrelated documents or carry out unrelated tasks.</p>}
-  {unavailable&&<p>AI is disabled. Configure the Career service to enable Pip, then retry.</p>}
+  {unavailable&&<p>This isn’t available right now. Please try again later.</p>}
   {conflict&&<p>{code==='operation_in_progress'?'Another request is still being processed. Wait for it to finish before submitting different input.':'This request changed after it started. Return to Career Goal and submit the updated description again.'}</p>}
   {tokenLimit&&<p>{code==='model_daily_allowance'?'The daily model allowance has been reached. It resets at midnight UTC.':seconds!==undefined?message.replace(/ Retry after [\d.]+ seconds\./,''):message}</p>}
   {tokenLimit&&seconds!==undefined&&<p role="status">{seconds>0?`Try again in ${code==='model_daily_allowance'?formatWait(seconds):`${seconds} seconds`}.`:'You can retry now.'}</p>}
-  {!tokenLimit&&!conflict&&!unavailable&&!scope&&<p>{explanations[code]||'The request could not be completed because of a connection or service problem. Retry your request.'}</p>}
+  {!tokenLimit&&!conflict&&!unavailable&&!scope&&<p>{explanations[code]||'Pip couldn’t finish this. Try again.'}</p>}
   <button className="btn ghost sm" disabled={disabled} onClick={onRetry}>{label}</button>
  </div>;
 }

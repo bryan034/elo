@@ -40,14 +40,14 @@ class BodyLimit:
         try: length = int(headers.get(b'content-length', b'0'))
         except ValueError: length = maximum + 1
         if length < 0 or length > maximum:
-            return await JSONResponse({'detail': 'This request exceeds the configured upload/text limit.'}, 413,
+            return await JSONResponse({'detail': 'This is too big to upload. Choose a file under 2 MB or shorten the text.'}, 413,
                                       headers={'Cache-Control': 'no-store'})(scope, receive, send)
         size = 0
         async def limited():
             nonlocal size
             message = await receive()
             size += len(message.get('body', b''))
-            if size > maximum: raise HTTPException(413, 'This request exceeds the configured upload/text limit.')
+            if size > maximum: raise HTTPException(413, 'This is too big to upload. Choose a file under 2 MB or shorten the text.')
             return message
         await self.app(scope, limited, send)
 
@@ -112,7 +112,7 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
         async def dev_reset(request: Request, account=Depends(authenticated)):
             repository = request.app.state.repository
             collection = getattr(repository, 'collection', None)
-            if collection is None: raise HTTPException(503, 'CV storage is not configured.')
+            if collection is None: raise HTTPException(503, 'This isn’t available right now. Please try again later.')
             def work():
                 identifiers = [str(row['_id']) for row in collection.find({'user_id': account['id']}, {'_id': 1})]
                 deleted = reset_owner_data(collection.database, account['id'], keep=('cv_upload_capacity',))
@@ -139,7 +139,7 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, exc):
-        return JSONResponse({'detail': 'Enter valid fields within the documented limits; keep your draft and correct the input.'}, 422)
+        return JSONResponse({'detail': 'Some details are missing or too long. Check the form and try again.'}, 422)
 
     @app.exception_handler(CvError)
     async def domain_error(request, exc):
@@ -149,7 +149,7 @@ def create_app(repository=None, profile_client=None, extractor=None, settings=No
 
     @app.exception_handler(PyMongoError)
     async def storage_error(request, exc):
-        return JSONResponse({'detail': 'CV storage is unavailable. Keep your inputs and retry.'}, 503)
+        return JSONResponse({'detail': 'We couldn’t reach your saved work just now. Nothing was lost — try again in a moment.'}, 503)
 
     return app
 

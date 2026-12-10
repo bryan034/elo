@@ -13,12 +13,12 @@ export async function importCareer(path: 'url' | 'document', body: string | Form
  const result = await response.json().catch(() => ({}));
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', { detail: token }));
-  const error = new CareerApiError(record(result)&&typeof result.detail === 'string' ? result.detail : response.status === 413 ? 'Choose a file up to 2 MiB.' : 'The preview service is unavailable. Retry or paste the description.', response.status, record(result)&&typeof result.code === 'string' ? result.code : undefined);
+  const error = new CareerApiError(record(result)&&typeof result.detail === 'string' ? result.detail : response.status === 413 ? 'This file is too big. Choose one under 2 MB.' : 'Oops! URL does not work, try pasting the job description or uploading it as a document!', response.status, record(result)&&typeof result.code === 'string' ? result.code : undefined);
   promptUpgrade(error,'career');
   throw error;
  }
  if (!careerPreview(result))
-  throw new Error('The source returned an invalid preview. Retry or paste the description.');
+  throw new Error('Oops! URL does not work, try pasting the job description or uploading it as a document!');
  return result;
 }
 
@@ -55,7 +55,7 @@ export async function careerApi<T>(path:string,token:string, options:RequestInit
  if(!response.ok){
   if(response.status===401)window.dispatchEvent(new CustomEvent('elo:expired',{detail:token}));
   const error=record(body)?body:{};
-  const failure=new CareerApiError(typeof error.detail==='string'?error.detail:'Career Goal is unavailable. Please retry.',response.status,typeof error.code==='string'?error.code:undefined,typeof error.retry_after==='number'?error.retry_after:undefined,typeof error.operation_id==='string'?error.operation_id:undefined,progressTasks(error.tasks)?error.tasks:undefined);
+  const failure=new CareerApiError(typeof error.detail==='string'?error.detail:'We couldn’t load your career goal. Try again.',response.status,typeof error.code==='string'?error.code:undefined,typeof error.retry_after==='number'?error.retry_after:undefined,typeof error.operation_id==='string'?error.operation_id:undefined,progressTasks(error.tasks)?error.tasks:undefined);
   promptUpgrade(failure,'career');
   throw failure;
  }
@@ -63,7 +63,7 @@ export async function careerApi<T>(path:string,token:string, options:RequestInit
  return body as T;
 }
 export function assertCareerResponse(path:string,body:unknown):void{
- if(!validCareerResponse(path,body))throw new CareerApiError('Career returned an invalid response. Retry loading your saved goal.',502,'invalid_response');
+ if(!validCareerResponse(path,body))throw new CareerApiError('Something went wrong loading this. Try again.',502,'invalid_response');
 }
 export async function importExplorationCV(file:File,token:string,signal:AbortSignal):Promise<CareerPreview>{
  const body=new FormData();body.set('file',file);

@@ -53,7 +53,7 @@ test('planning preferences persist, detect conflicts, prorate capacity and never
  const other=await api.patch('/api/v1/profile',{headers:{'Idempotency-Key':crypto.randomUUID()},data:{expected_version:version,weekly_hours:15.5}});
  expect(other.ok()).toBe(true);
  await prefs.getByRole('button',{name:'Save application date',exact:true}).click();
- await expect(prefs.getByRole('alert')).toContainText('changed elsewhere');
+ await expect(prefs.getByRole('alert')).toContainText('updated somewhere else');
  await expect(prefs.getByLabel('Application date',{exact:true})).toHaveValue(future(100));
  await prefs.getByRole('button',{name:'Load latest saved values (keep planning drafts)',exact:true}).click();
  await expect(prefs.getByText(/Latest saved values loaded/)).toBeVisible();

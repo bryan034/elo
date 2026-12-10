@@ -27,11 +27,12 @@ from app.workflows.chat import focused_chat, edit_goal
 from app.domain.goal_edits import apply_changes
 from app.domain.competence import calibrated_goal
 from elo_shared.skills import MAPPING_VERSION
+from app.core.user_messages import SAVE_FAILED, STORAGE_UNAVAILABLE, TIMED_OUT, UPDATED_ELSEWHERE
 
 router=APIRouter(prefix='/api/v1/career/workspace',tags=['Single career workspace / LangGraph'])
 
 def store(request):
-    if request.app.state.workspace_store is None:raise GoalError('Career storage is unavailable.',503)
+    if request.app.state.workspace_store is None:raise GoalError(STORAGE_UNAVAILABLE,503)
     return request.app.state.workspace_store
 
 async def read_unretrieved(request, goal, job):
@@ -189,7 +190,7 @@ async def answer_message(body,request,account,key,account_type=None):
     if await thread(repo.chat_replay,account,key,digest,body.session_id):
         return {'reply':'Your requested career goal changes have already been saved.','proposed_skills':None,'edit_status':'saved','workspace':await state(request,account)}
     row=await thread(repo.check,account,body.session_id,body.expected_version);w=row['workspace']
-    if w.get('expires_at',now())<=now():raise GoalError('Temporary workflow expired. Resume your saved career goal.')
+    if w.get('expires_at',now())<=now():raise GoalError(TIMED_OUT)
     with research_budget(repo.goals.db,account,'chat',f'{body.session_id}:{key}'):
         answer=await focused_chat(request,account,row,body)
     if answer is not None:
@@ -249,13 +250,13 @@ async def direction(body:Direction,request:Request,account=Depends(owner),key=De
     digest=fingerprint(body.model_dump())
     receipt=w.get('direction_receipt') or {}
     if receipt.get('key')==key:
-        if receipt['hash']!=digest:raise GoalError('This direction key was used for a different choice.')
+        if receipt['hash']!=digest:raise GoalError(SAVE_FAILED)
         await thread(repo.goals.clear_discoveries,account)
         return await state(request,account)
     await thread(repo.goals.check_replacement,account,account_type)
     if w.get('kind')!='exploration' or not w.get('exploration_id'):raise GoalError('Start career exploration first.')
     draft=await thread(repo.goals.draft,w['exploration_id'],account)
-    if draft.version!=body.expected_version or draft.next_question() or body.index>=len(draft.suggestions):raise GoalError('The available directions changed. Reload the conversation.')
+    if draft.version!=body.expected_version or draft.next_question() or body.index>=len(draft.suggestions):raise GoalError(UPDATED_ELSEWHERE)
     suggestion=draft.suggestions[body.index]
     if w.get('review_id'):return await state(request,account)
     stamp=now()

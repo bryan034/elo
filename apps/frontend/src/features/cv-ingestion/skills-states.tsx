@@ -137,7 +137,7 @@ export function ReviewNotFinished({reviewTopics, goalRole, review, saveCv, savin
        <span><strong>{topic.title}</strong><small>{index === 0 ? 'Next up' : 'Not started'}</small></span>
       </li>
      )}</ol>
-    </> : reviewTopics ? <p className="skills-unfinished-breakdown">{reviewTopics.failed ? 'Review progress is unavailable.' : 'Your topics appear here once you start the review.'}</p> :
+    </> : reviewTopics ? <p className="skills-unfinished-breakdown">{reviewTopics.failed ? 'Review progress didn’t load.' : 'Your topics appear here once you start the review.'}</p> :
      <Skeleton label="Loading review topics…">
       <SkeletonLine height={8}/>
       <SkeletonLine width="75%"/>

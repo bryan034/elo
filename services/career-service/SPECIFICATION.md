@@ -56,14 +56,9 @@ disabled for imports; request bodies/URL fields/documents are not logged.
   `Accept-Language: en-SG,en`. Sites decide access on their own servers: their
   refusals and challenges below always stop the import.
 - Blocked sites: page 401/403/429 responses and sign-in, captcha or verification
-  pages return: the information could not be extracted from this website; copy and
-  paste the job description instead. The job aggregators LinkedIn, Indeed,
-  Glassdoor and JobStreet, whose terms forbid automated reading, are refused before
-  any network request (including as redirect or renderer destinations) with the
-  same first sentence followed by a site-named explanation, for example: LinkedIn
-  does not allow its job listings to be read automatically; open the job on
-  LinkedIn, copy the description and paste it here. The Career Goal page shows the
-  site-specific guidance when present, with a paste option.
+  pages stop the import. The job aggregators LinkedIn, Indeed, Glassdoor and
+  JobStreet, whose terms forbid automated reading, are refused before any network
+  request (including as redirect or renderer destinations).
   Pin connections to validated globally routable DNS addresses; reject mixed
   private/public results and private/loopback/link-local/metadata destinations.
   HTTPS verifies the original hostname using TLS and never follows unchecked DNS.
@@ -99,6 +94,10 @@ disabled for imports; request bodies/URL fields/documents are not logged.
   A 403 does not claim sign-in is required. Recognisable HTML access verification,
   CAPTCHA and sign-in pages are rejected even with status 200. URL import errors
   offer direct paste/document actions while retaining existing drafts.
+- Every job-link failure shows one plain message: "Oops! URL does not work, try
+  pasting the job description or uploading it as a document!" Two exceptions: a
+  page listing several jobs asks for a single listing or a pasted description, and
+  a job that is no longer listed asks for a pasted description or document.
 - JavaScript fallback: a successful HTML page with a short script
   shell or a JavaScript-required message may request one isolated Playwright Chromium
   render. Existing JobPosting data and ordinary static pages avoid the browser.
@@ -111,7 +110,7 @@ disabled for imports; request bodies/URL fields/documents are not logged.
   are blocked. A closed proxy and disabled browser DNS prevent direct HTTP egress.
   Limits: 64 resource reads (each with at most one timeout retry), 16 MiB total
   fetched data, 2 MiB per response/rendered HTML, at most three redirects per chain,
-  one renderer per container and the original shared 25-second import budget.
+  one renderer per container (a second import waits for it until the shared 25-second import budget runs out).
   Missing browser binaries, unsupported dynamic requests or incomplete rendering
   return paste/upload fallback. Availability is best effort, including for Indeed.
   No model calls or persistent preview storage are added.

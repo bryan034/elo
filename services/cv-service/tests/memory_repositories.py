@@ -125,9 +125,9 @@ class MemoryCvRepository:
         with self.lock:
             previous = self.by_upload_key(document['user_id'], document['upload_key'])
             if previous:
-                if previous.get('deletion'): raise Conflict('This upload was deleted. Start a new upload with a new request identity.')
+                if previous.get('deletion'): raise Conflict('Something went wrong saving this. Refresh the page and try again.')
                 if previous['upload_fingerprint'] != document['upload_fingerprint']:
-                    raise Conflict('This upload key was already used for a different file.')
+                    raise Conflict('Something went wrong saving this. Refresh the page and try again.')
                 return previous
             self.documents[document['_id']] = deepcopy(document)
             return deepcopy(document)

@@ -21,7 +21,7 @@ class CapabilityRepository:
     def account(self, owner):
         account = self.accounts.find_one({"owner": owner})
         if not account:
-            raise HTTPException(401, "Your account is unavailable. Sign in again.")
+            raise HTTPException(401, "You’ve been signed out. Sign in again to continue.")
         return account
 
     @staticmethod
@@ -49,7 +49,7 @@ class CapabilityRepository:
             previous = account.get("capability_declarations", [])
             target = next((row for row in previous if row["id"] == request.declaration_id), None)
             if target is None:
-                raise CapabilityConflict("This capability is unavailable. Reload before changing its attachment.", "match_changed")
+                raise CapabilityConflict("This was updated somewhere else. Refresh to see the latest, then try again.", "match_changed")
             cv_item = validate_cv(target["name"]) if request.cv_match else None
             return revise_attachment(previous, request, cv_item)
         return self.mutate(owner, request, revise, operation="attachment")
@@ -66,7 +66,7 @@ class CapabilityRepository:
         query = {"user_id": account["id"], "mutation_id": request.mutation_id}
         receipt = self.receipts.find_one(query)
         if receipt and receipt["fingerprint"] != fingerprint:
-            raise CapabilityConflict("This request key was already used for different changes. Use a new key.", "mutation_conflict")
+            raise CapabilityConflict("Something went wrong saving this. Refresh the page and try again.", "mutation_conflict")
         self.seal(account)
         if receipt and (receipt.get("completed") or account.get("capability_last_mutation") == request.mutation_id):
             return self.current(owner)
@@ -74,10 +74,10 @@ class CapabilityRepository:
             latest = self.account(owner)
             replay = self.receipts.find_one(query)
             if replay and replay["fingerprint"] != fingerprint:
-                raise CapabilityConflict("This request key was already used for different changes. Use a new key.", "mutation_conflict")
+                raise CapabilityConflict("Something went wrong saving this. Refresh the page and try again.", "mutation_conflict")
             if replay and (replay.get("completed") or latest.get("capability_last_mutation") == request.mutation_id):
                 return self.present(latest)
-            raise CapabilityConflict("Your capabilities changed elsewhere. Reload and reconcile your draft.")
+            raise CapabilityConflict("Your profile was updated somewhere else. Refresh to see the latest, then save again.")
         previous = account.get("capability_declarations", [])
         revised = revise(account)
         changed = revised != previous
@@ -90,7 +90,7 @@ class CapabilityRepository:
         except DuplicateKeyError:
             candidate = self.receipts.find_one(query)
             if candidate["fingerprint"] != fingerprint:
-                raise CapabilityConflict("This request key was already used for different changes. Use a new key.", "mutation_conflict")
+                raise CapabilityConflict("Something went wrong saving this. Refresh the page and try again.", "mutation_conflict")
         if candidate.get("completed"):
             return self.current(owner)
         version_filter = ({"$or": [{"declarations_version": 0}, {"declarations_version": {"$exists": False}}]}
@@ -103,8 +103,8 @@ class CapabilityRepository:
         if not result.modified_count:
             replay = self.receipts.find_one(query)
             if replay and replay["fingerprint"] != fingerprint:
-                raise CapabilityConflict("This request key was already used for different changes. Use a new key.", "mutation_conflict")
+                raise CapabilityConflict("Something went wrong saving this. Refresh the page and try again.", "mutation_conflict")
             if latest.get("capability_last_mutation") != request.mutation_id and not replay.get("completed"):
-                raise CapabilityConflict("Your capabilities changed elsewhere. Reload and reconcile your draft.")
+                raise CapabilityConflict("Your profile was updated somewhere else. Refresh to see the latest, then save again.")
         self.seal(latest)
         return self.present(latest)

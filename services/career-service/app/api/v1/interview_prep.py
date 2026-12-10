@@ -6,6 +6,7 @@ from app.api.v1.dependencies import owner, identifier
 from app.repositories.goals import GoalError
 from app.schemas.interview_prep import SuggestCommand
 from app.workflows import interview_prep as prep
+from app.core.user_messages import NOT_FOUND, STILL_WORKING, UPDATED_ELSEWHERE
 
 router=APIRouter(prefix='/api/v1/career/goals',tags=['Interview preparation suggestions'])
 
@@ -13,7 +14,7 @@ router=APIRouter(prefix='/api/v1/career/goals',tags=['Interview preparation sugg
 async def owned_goal(request,account,goal_id):
     state=await thread(request.app.state.goal_store.current,account)
     goal=state['goal']
-    if not goal or goal.id!=identifier(goal_id):raise GoalError('This career goal was not found.',404)
+    if not goal or goal.id!=identifier(goal_id):raise GoalError(NOT_FOUND,404)
     return goal
 
 
@@ -38,9 +39,9 @@ async def read(goal_id:str,request:Request,account=Depends(owner)):
 @router.post('/{goal_id}/interview-prep')
 async def generate(goal_id:str,body:SuggestCommand,request:Request,account=Depends(owner)):
     goal=await owned_goal(request,account,goal_id)
-    if goal.version!=body.expected_version:raise GoalError('The current career goal changed. Reload before generating.')
+    if goal.version!=body.expected_version:raise GoalError(UPDATED_ELSEWHERE)
     finished,record=await research_state(request,account,goal)
-    if not finished:raise GoalError('Interview research is still running. Suggestions are generated when it finishes.')
+    if not finished:raise GoalError(STILL_WORKING)
     if not body.refresh:
         saved=await prep.read_saved(request,account,goal,record)
         if saved:return jsonable_encoder({'status':'ready','suggestions':saved})

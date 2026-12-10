@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 from fastapi import HTTPException
+from app.clients.public_url import URL_IMPORT_FAILED
 from app.schemas.preview import URL_WORKER_TIMEOUT,DOCUMENT_WORKER_TIMEOUT,URL_IMPORT_TIMEOUT
 
 
@@ -19,9 +20,9 @@ def run_preview(kind, data, extension=''):
             timeout=URL_WORKER_TIMEOUT if kind=='url' else DOCUMENT_WORKER_TIMEOUT, check=True)
         payload = json.loads(result.stdout)
     except subprocess.TimeoutExpired as exc:
-        raise HTTPException(422, 'Processing took too long. Retry, paste the description or choose another document.') from exc
+        raise HTTPException(422, URL_IMPORT_FAILED if kind=='url' else 'Processing took too long. Retry, paste the description or choose another document.') from exc
     except (subprocess.SubprocessError, ValueError) as exc:
-        raise HTTPException(422, 'This source could not be processed within the limits. Paste the description or choose another document.') from exc
+        raise HTTPException(422, URL_IMPORT_FAILED if kind=='url' else 'We couldn’t read this document. Try another file or paste the description.') from exc
     if kind=='url' and payload.get('render_url'):
         payload=run_browser_preview(payload['render_url'],deadline)
     if payload.get('error'):
@@ -31,7 +32,7 @@ def run_preview(kind, data, extension=''):
 
 def run_browser_preview(url,deadline):
     remaining=deadline-time.monotonic()
-    if remaining<=0:raise HTTPException(422,'The import timed out. Paste the description or upload a document.')
+    if remaining<=0:raise HTTPException(422,URL_IMPORT_FAILED)
     with tempfile.TemporaryDirectory(prefix='elo-browser-') as directory:
         process=subprocess.Popen([sys.executable,'-m','app.workers.browser_preview',str(remaining)],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
@@ -44,7 +45,7 @@ def run_browser_preview(url,deadline):
             if not isinstance(payload,dict):raise ValueError
             return payload
         except (subprocess.SubprocessError,ValueError):
-            raise HTTPException(422,'The JavaScript preview could not be prepared within the import limits. Paste the description or upload a document.') from None
+            raise HTTPException(422,URL_IMPORT_FAILED) from None
         finally:
             descendants=child_processes(process.pid)
             for child in reversed(descendants):

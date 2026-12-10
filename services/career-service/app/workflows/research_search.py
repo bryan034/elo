@@ -9,6 +9,7 @@ from app.clients.research import normalize_sources
 from app.clients.search_sources import error_excerpt
 from app.repositories.goals import GoalError,now
 from datetime import timedelta
+from app.core.user_messages import TIMED_OUT
 
 MAX_STALLED_ROUNDS = 2
 
@@ -54,7 +55,7 @@ async def renew(workflow,state):
     if token:
         lease=await thread(workflow.db.research_contexts.update_one,{'lease.token':token,'lease.expires_at':{'$gt':now()}},
                            {'$set':{'lease.expires_at':expires}})
-        if not lease.matched_count:raise GoalError('Research lease expired. Retry the saved research.')
+        if not lease.matched_count:raise GoalError(TIMED_OUT)
 
 
 async def plan(workflow,state):

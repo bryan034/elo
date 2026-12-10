@@ -258,3 +258,8 @@
 }
 .findings-review{margin:0;padding:10px 12px;border:1px solid var(--warn-line);border-radius:10px;background:var(--warn-bg);font-size:13px}
 .findings-review a{text-decoration:underline}
+.goal-tabs button{position:relative}
+.goal-tab-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:var(--slate)}
+.goal-tab-badge::before{content:"";width:10px;height:10px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:goal-tab-spin .8s linear infinite}
+.goal-tab-dot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 2px var(--white)}
+@keyframes goal-tab-spin{to{transform:rotate(360deg)}}
