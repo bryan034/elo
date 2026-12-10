@@ -8,7 +8,6 @@ import { openPremium } from '@/lib/api/premium';
 import { takePipHandoff } from '@/lib/pip-handoff';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
-import { EvaluationLeftOutNotice } from '@/features/assessment/evaluation-progress';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
 import { useSearchParams } from 'next/navigation';
@@ -344,7 +343,6 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   </div>{helper}</div>
   {showOutline && planner.outline_active && <OutlineNotice outline={planner.outline_active} />}
   {!processingOnly && <WeekNotice blocks={planner.week_blocks ?? []} />}
-  <EvaluationLeftOutNotice comparison={evaluation} />
  </section>;
 }
 
@@ -355,14 +353,14 @@ function OutlineNotice({ outline }: { outline: Outline }) {
   { title: 'Requirements not yet covered', items: [...new Set(review?.uncovered_requirement_names)] },
  ];
  const { open, dismiss } = useUnretrievedNotice(`roadmap:${outline.id}:${outline.revision}`, sections);
- return open ? <UnretrievedDialog sections={sections} onClose={dismiss} /> : null;
+ return open ? <UnretrievedDialog event="your roadmap" sections={sections} onClose={dismiss} /> : null;
 }
 
 function WeekNotice({ blocks }: { blocks: NonNullable<Planner['week_blocks']> }) {
  const latest = [...blocks].reverse().find(block => block.left_out?.length);
  const sections = [{ title: 'Left out of this week', items: latest?.left_out ?? [] }];
  const { open, dismiss } = useUnretrievedNotice(latest ? `week:${latest.id}:${latest.revision ?? 1}` : null, sections);
- return open ? <UnretrievedDialog sections={sections} onClose={dismiss} /> : null;
+ return open ? <UnretrievedDialog event="this week's plan" sections={sections} onClose={dismiss} /> : null;
 }
 
 function GenerationProgress({ tasks, reconnecting, context }: { tasks: NonNullable<Workspace['tasks']>; reconnecting: boolean; context: Context }) {

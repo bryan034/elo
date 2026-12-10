@@ -95,10 +95,10 @@ it('shows summary progress and automatically replaces it with the completed answ
   expect(screen.queryByRole('textbox',{name:'Message Pip'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Refining the response');
-  expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
+  expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
   await act(async()=>{await vi.advanceTimersByTimeAsync(1000);});
   expect(screen.getByRole('log')).toHaveTextContent('Your automatic career summary.');
-  expect(screen.getByRole('dialog',{name:'Some information is missing'})).toHaveTextContent('Return offer rate');
+  expect(screen.getByRole('dialog',{name:'Pip missed out these fields!'})).toHaveTextContent('Return offer rate');
   expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
   expect(screen.queryByText('Current step')).toBeNull();
   expect(api.mock.calls.filter(([path])=>path==='/workspace/summary')).toHaveLength(1);
