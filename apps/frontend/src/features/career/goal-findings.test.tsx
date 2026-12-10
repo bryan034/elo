@@ -27,7 +27,7 @@ const section=(name:string)=>screen.getByRole('button',{name:new RegExp(name)});
 const body=(name:string)=>document.getElementById(section(name).getAttribute('aria-controls')!)!;
 
 describe('GoalFindings',()=>{
- it('shows only sections backed by data, in order, with the first three expanded',()=>{
+ it('shows only sections backed by data, in order, with interview and duties expanded',()=>{
   render(<GoalFindings goal={goal} research={view({
    interview_intelligence:category([finding('recruitment_stages','Online test',{round_number:1,round_name:'Online test'}),finding('round_format','**60-minute** SQL test',{round_number:1}),finding('recruitment_stages','Panel interview',{round_number:2}),finding('difficulty','Reported as **average**')]),
    internship_insights:category([finding('compensation','**SGD 1k–2k** per month',{confidence:'low',scope:'general'})]),
@@ -36,9 +36,9 @@ describe('GoalFindings',()=>{
    conversion_outcomes:category([],'not_applicable'),
   })}/>);
   expect(screen.getByRole('heading',{level:2,name:'Data Science Intern'})).toBeVisible();
-  const titles=screen.getAllByRole('heading',{level:3}).map(heading=>heading.textContent?.replace(/\d.*$/,''));
-  expect(titles).toEqual(['What you’ll do','Skills required','Interview process','Company culture','Pay','General sentiment']);
-  for(const name of ['What you’ll do','Skills required','Interview process'])expect(section(name)).toHaveAttribute('aria-expanded','true');
+  const titles=screen.getAllByRole('heading',{level:3}).map(heading=>heading.textContent);
+  expect(titles).toEqual(['What you’ll do','Interview process','Company culture','Pay','General sentiment']);
+  for(const name of ['What you’ll do','Interview process'])expect(section(name)).toHaveAttribute('aria-expanded','true');
   for(const name of ['Company culture','Pay','General sentiment']){expect(section(name)).toHaveAttribute('aria-expanded','false');expect(body(name)).not.toBeVisible();}
  });
 
@@ -55,10 +55,10 @@ describe('GoalFindings',()=>{
    finding('company_culture','Culture one'),finding('company_culture','Culture two'),finding('company_culture','Culture three'),
    finding('team_culture','Team one'),finding('management','Manager one'),
   ])})}/>);
-  expect(section('Company culture')).toHaveTextContent('3 points');
+  expect(section('Company culture')).not.toHaveTextContent(/\d/);
   fireEvent.click(section('Company culture'));
   const points=within(body('Company culture')).getAllByRole('listitem');
-  expect(points.map(point=>point.querySelector('p')?.textContent)).toEqual(['Culture one','Team one','Manager one']);
+  expect(points.map(point=>point.querySelector('.findings-text')?.textContent)).toEqual(['Culture one','Team one','Manager one']);
  });
 
  it('shows intern and full-time pay for internships and marks uncertain figures as estimates',()=>{
@@ -81,7 +81,6 @@ describe('GoalFindings',()=>{
   render(<GoalFindings goal={{...goal,employment_type:'internship'}} research={view({
    career_progression:category([finding('conversion_salary','**SGD 5,000** per month')]),
   })}/>);
-  expect(section('Pay')).toHaveTextContent('1 figure');
   fireEvent.click(section('Pay'));
   const rows=within(body('Pay')).getAllByRole('listitem');
   expect(rows[0]).toHaveTextContent('Intern payNo intern pay found.');
@@ -100,16 +99,13 @@ describe('GoalFindings',()=>{
   expect(screen.queryByText(/SGD 9,000/)).toBeNull();
  });
 
- it('limits duties to five, lists skills by name and links to the skills page',()=>{
+ it('limits duties to five and leaves skills to the Career Goal page',()=>{
   render(<GoalFindings goal={goal} research={view({company_intelligence:category([finding('company_culture','Flat teams')])})}/>);
   const duties=within(body('What you’ll do')).getAllByRole('listitem');
   expect(duties).toHaveLength(5);
   expect(body('What you’ll do')).not.toHaveTextContent('Attend stand-ups');
-  const skills=body('Skills required');
-  expect(skills).not.toHaveTextContent('Join and aggregate tables');
-  expect(within(within(skills).getByRole('list',{name:'Required skills'})).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['SQL','Communication']);
-  expect(skills).not.toHaveTextContent('Tableau');
-  expect(within(skills).getByRole('link',{name:'View skills →'})).toHaveAttribute('href','/career-goal');
+  expect(screen.queryByRole('button',{name:/Skills required/})).toBeNull();
+  expect(screen.queryByRole('list',{name:'Required skills'})).toBeNull();
  });
 
  it('orders interview stages, drops confidence labels and keeps scope tags',()=>{
@@ -121,8 +117,29 @@ describe('GoalFindings',()=>{
   expect(stages.map(stage=>stage.querySelector('.findings-stage-name')?.textContent)).toEqual(['Online test','Panel interview']);
   expect(stages[1]).toHaveTextContent('Related role');
   expect(screen.queryByText(/confidence/i)).toBeNull();
-  expect(within(stages[0]).getByRole('link',{name:'example.test'})).toHaveAttribute('href','https://www.example.test/report');
+  expect(within(stages[0]).getByRole('link',{name:'Source 1'})).toHaveAttribute('href','#findings-source-1');
   expect(within(body('Interview process')).getByRole('link',{name:'Interview preparation →'})).toHaveAttribute('href','/career-goal/interview');
+ });
+
+ it('numbers each source once, lists them at the bottom and keeps the scope tag beside the text',()=>{
+  const research=view({
+   company_intelligence:category([finding('company_culture','Flat teams',{scope:'related_role'}),finding('team_culture','Small teams',{source_ids:['s1','s2']})]),
+   career_progression:category([finding('career_path','Analyst after graduation',{source_ids:['s2']})]),
+  });
+  research.sources=[...research.sources!,{...research.sources![0],source_id:'s2',url:'https://careers.example.org/path',title:'Path'}];
+  render(<GoalFindings goal={goal} research={research}/>);
+  fireEvent.click(section('Company culture'));
+  const [flat,small]=within(body('Company culture')).getAllByRole('listitem');
+  expect(flat.querySelector('.findings-text')).toHaveTextContent('Flat teams');
+  expect(within(flat).getByRole('link',{name:'Source 1'})).toHaveAttribute('href','#findings-source-1');
+  expect(flat.querySelector('.findings-tag')).toHaveTextContent('Related role');
+  expect(within(small).getAllByRole('link').map(link=>link.textContent)).toEqual(['1','2']);
+  expect(within(body('Career progression')).getByRole('link',{name:'Source 2'})).toBeInTheDocument();
+  expect(screen.queryByRole('link',{name:'example.test'})).toBeVisible();
+  const list=within(screen.getByText('Sources').closest('details')!).getAllByRole('listitem');
+  expect(list.map(item=>item.textContent)).toEqual(['example.test','careers.example.org']);
+  expect(within(list[1]).getByRole('link')).toHaveAttribute('href','https://careers.example.org/path');
+  expect(list[1]).toHaveAttribute('id','findings-source-2');
  });
 
  it('prefers role-specific conversion findings and labels company-wide ones otherwise',()=>{
