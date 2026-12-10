@@ -5,7 +5,7 @@ import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { useToast } from '@/components/ui/toast';
 import { announceInputsChanged, useComparison, withSavedEvaluation } from '@/features/assessment/comparison';
 import { AccountPanel } from '@/features/profile/account-panel';
-import { goalSkillLevel } from '@/features/career/career-overview';
+import { goalSkillLevel, skillImportance } from '@/features/career/career-overview';
 import { useProfile } from '@/features/profile/profile-provider';
 import { roadmapDateLocked } from '@/features/roadmap/roadmap-calendar';
 import type { Workspace } from '@/features/roadmap/types';
@@ -69,7 +69,9 @@ function RoadmapTimeline({ planner, today, premium }: { planner: NonNullable<Wor
  const weeks = planner.runway.calendar?.weeks;
  const week = planWeek(planner.active?.first_planning_week ?? planner.runway.resolved.start_date, today, weeks);
  const end = target ?? line.rows[line.rows.length - 1]?.end ?? today;
- const cls = (index: number) => index === 0 ? 's1' : index === 1 ? 's2' : 's3';
+ const passed = line.rows.filter(row => row.end < today).length;
+ const upcoming = line.rows.map((row, index) => ({ row, index })).filter(({ row }) => row.end >= today).slice(0, 4);
+ const cls = (index: number) => index <= passed ? 's1' : index === passed + 1 ? 's2' : 's3';
  return <div className="ws-hero-path">
   <div className="ws-tl-top"><span><b>Today</b> {longDay(today)}</span>{week && weeks ? <span>Week {week} of {weeks}</span> : <span/>}<span><b>Target</b> {formatDayMonthYear(end)}</span></div>
   {line.rows.length > 0 ? <>
@@ -78,10 +80,10 @@ function RoadmapTimeline({ planner, today, premium }: { planner: NonNullable<Wor
     {line.buffer > 0 && <i className="sb" style={{ flex: line.buffer }}/>}
    </div>
    <div className="ws-tl-months" aria-hidden="true">{monthTicks(today, end).map((name, index) => <span key={index}>{name}</span>)}</div>
-   <div className="ws-tl-cards">{line.rows.map((row, index) => {
+   <div className="ws-tl-cards">{upcoming.map(({ row, index }) => {
     const primary = row.checkpoints.find(item => !item.reached_at && item.date >= today) ?? row.checkpoints.at(-1);
     const summary = <>
-     <div className="ws-tl-head"><span className={`num${index === 1 ? ' n2' : index > 1 ? ' n3' : ''}`}>{index + 1}</span><span className="meta">{row.started && row.total ? `${row.done} of ${plural(row.total, 'session')}` : row.started ? hours(row.minutes) : row.startsIn > 0 ? `Starts in ${plural(row.startsIn, 'day')}` : hours(row.minutes)}</span></div>
+     <div className="ws-tl-head"><span className={`num${cls(index) === 's2' ? ' n2' : cls(index) === 's3' ? ' n3' : ''}`}>{index + 1}</span><span className="meta">{row.started && row.total ? `${row.done} of ${plural(row.total, 'session')}` : row.started ? hours(row.minutes) : row.startsIn > 0 ? `Starts in ${plural(row.startsIn, 'day')}` : hours(row.minutes)}</span></div>
      <b>{row.title}</b><span className="dates">{shortDate(row.start)} – {shortDate(row.end)}</span>
     </>;
     return <div key={row.id} className={`ws-tl-card${row.id === line.current ? ' now' : ''}`}>
@@ -245,6 +247,8 @@ function RoadmapCard({ section, retry, sessions, premium }: { section: Section<W
 }
 
 const matchPill = { supported: 'have', covered: 'have', partial: 'part', confirmed_shortfall: 'gap', uncertain: 'unk' } as const;
+const importanceRank = { essential: 0, unclear: 1, nice: 2 } as const;
+const byImportance = (a: { rank: number; points: number }, b: { rank: number; points: number }) => a.rank - b.rank || b.points - a.points;
 const levelText = (value: number) => String(Math.round(value * 10) / 10);
 
 function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<CurrentGoal>; skills: Section<SkillsSummary>; comparison: ReturnType<typeof useComparison>; retry: () => void }) {
@@ -256,17 +260,19 @@ function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<Current
  const ranked = current && matches && ready ? current.skills.flatMap(skill => {
   const outcome = skill.item_id ? comparison.outcomes?.[skill.item_id] : undefined;
   const { level, target } = goalSkillLevel(skill, outcome, ready.levels, comparison.context?.skill_levels);
-  if (level == null || target == null || target <= 0) return [];
+  if (target == null || target <= 0) return [];
   const match = skill.item_id ? matches[skill.item_id] : undefined;
   return [{
    key: skill.canonical_skill_id || skill.name.trim().toLowerCase(),
    name: skill.name,
-   level,
+   level: level ?? 0,
    target,
-   progress: Math.min(level / target, 1),
+   progress: Math.min((level ?? 0) / target, 1),
+   rank: importanceRank[skillImportance(skill)],
+   points: comparison.outcomes?.[skill.item_id ?? '']?.importance_points ?? skill.importance_points ?? 0,
    pill: match ? matchPill[match] : 'unk',
   }];
- }).sort((a, b) => b.progress - a.progress) : [];
+ }).sort((a, b) => b.progress - a.progress || byImportance(a, b)) : [];
  const unique = new Map<string, (typeof ranked)[number]>();
  for (const skill of ranked) {
   if (!unique.has(skill.key)) unique.set(skill.key, skill);
@@ -276,7 +282,7 @@ function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<Current
  const reservedForBehind = Math.min(3, Math.floor(rankedSkills.length / 2), behindCount);
  const closest = rankedSkills.slice(0, Math.min(3, rankedSkills.length - reservedForBehind));
  const furthest = rankedSkills.slice(closest.length).filter(skill => skill.progress < 1)
-  .sort((a, b) => a.progress - b.progress).slice(0, 3);
+  .sort((a, b) => a.progress - b.progress || byImportance(a, b)).slice(0, 3);
  return <article className="ws-card" aria-labelledby="home-skills-title">
   <div className="ws-k"><span id="home-skills-title">Skills on track</span><Link href="/cv">Skills Profile</Link></div>
   {(skills.status === 'loading' || goal.status === 'loading') && <CardSkeleton label="Loading your skills…"/>}
@@ -300,7 +306,7 @@ function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<Current
   {ready && ready.total > 0 && current && matches && <>
    <div className="ws-big">{onTrack}<small>of {plural(total, 'goal skill')} on track</small></div>
    {total > 0 && <div className="ws-track" role="progressbar" aria-label="Goal skills on track" aria-valuemin={0} aria-valuemax={total} aria-valuenow={onTrack}><i style={{ width: `${onTrack / total * 100}%` }}/></div>}
-   {total > 0 && rankedSkills.length === 0 && <p className="ws-sub">No goal skills have both a current level and a target yet.</p>}
+   {total > 0 && rankedSkills.length === 0 && <p className="ws-sub">No goal skills have a target yet.</p>}
    {rankedSkills.length > 0 && <div className="ws-skill-rankings">{[{ title: 'Closest to target', rows: closest }, { title: 'Furthest behind', rows: furthest }].map(({ title, rows }) => rows.length > 0 && (
     <section key={title} aria-label={title}>
      <h3>{title}</h3>
