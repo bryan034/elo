@@ -31,7 +31,7 @@ from app.schemas.roadmap import OperationAccepted, PlannerConfig
 from app.schemas.weeks import CarryDecision, GenerateWeek, ReviewCarryover
 
 MAX_WEEK_BYTES=256*1024
-MAX_ACTIVE_BYTES=512*1024
+MAX_ACTIVE_BYTES=3*1024*1024
 MAX_UNFINISHED=40
 FOCUS_CATEGORIES=('interview_prep','practice')
 TIME_PERCENT={'busier':75,'freer':125}
@@ -240,6 +240,27 @@ def revision_basis(active,block,now,config):
     plan['editable_tasks']=[task for task in tasks if task['id'] not in set(replaced)]
     project_assignments(plan)
     return plan,replaced
+
+def open_blocks(state,config,now):
+    """Accepted weeks that have not ended."""
+    today=Capacity(config,now).today.isoformat()
+    return [block for block in state.get('week_blocks',[]) if block.get('end_exclusive','')>today]
+
+def released_weeks(state,plan,config,now):
+    """The plan with the untouched future work of every accepted week that has not ended released, so a new outline can plan that time."""
+    for block in open_blocks(state,config,now):plan,_=revision_basis(plan,block,now,config)
+    return plan
+
+def scrap_weeks(state,plan,keys,config,now):
+    """Scrap each accepted week that has not ended and holds work of a milestone outside `keys`: its untouched future work is removed and the week is left open to plan again. Returns the plan without that work."""
+    tasks={task['id']:task for task in ensure_tasks(copy.deepcopy(plan))} if plan else {}
+    for block in open_blocks(state,config,now):
+        held=[tasks[ident] for ident in block.get('task_ids',[]) if ident in tasks and not tasks[ident].get('removed')]
+        if not any(task.get('milestone_key') and task['milestone_key'] not in keys for task in held):continue
+        if len(state.get('week_history',[]))>=100:raise Problem('You’ve reached the limit of changes for this roadmap. Your saved work remains available.',413,'workspace_capacity')
+        plan,_=revision_basis(plan,block,now,config)
+        state.setdefault('week_history',[]).append(copy.deepcopy(block));state['week_blocks'].remove(block)
+    return plan
 
 def task_record(item,identifier,outline,week,*,catalog=None,routine_id=None):
     gap=next((g for g in outline['gaps'] if g['id']==item.get('gap_id')),None)

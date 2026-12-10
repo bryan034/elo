@@ -25,7 +25,7 @@ from app.planning.goal_alignment import assessment_matches, goal_alignment, skil
 from app.planning.state import (progress_for_target, roadmap_operation_view, ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
     shape_digest, schedule_digest, with_periods, planning_source_changed)
 from app.planning.validator import check_gaps, check_milestones, issue
-from app.planning.weeks import publish_outline, queue_first_week, routine_occurrences
+from app.planning.weeks import publish_outline, queue_first_week, released_weeks, routine_occurrences, scrap_weeks
 from app.schemas.base import Mutation
 from app.schemas.outlines import EditOutline
 from app.schemas.roadmap import ClosingPlan, GeneratePlan, OperationAccepted, Outline, OutlineDraft, PlannerConfig
@@ -358,7 +358,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
         row['pending']['closing_plan_tasks']=[{'id':plan['ref'],'label':plan['name'],'status':'done'} for plan in plans]
     await set_stage(app,row,owner,'writing')
     state=destination();saved_plan=state['active'];active=progress_for_target(saved_plan,source);accepted=state['outline_active'];now=app.state.clock()
-    completed=completed_sessions(active);capacity=Capacity(config,now,outline_reservations(active))
+    completed=completed_sessions(active);capacity=Capacity(config,now,outline_reservations(released_weeks(state,active,config,now) if accepted and active else active))
     report=capacity.report(allow_past_start=bool(active or accepted))
     if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
     permitted=sorted(permitted_refs({'assessment':result},plans));exclusions=authorized_exclusions(state['outline_candidate'] or accepted)
@@ -468,7 +468,8 @@ def accept_outline(state,source,identifier,now,*,premium):
     previous=state['active']
     if goal_alignment(previous,source)['status']=='misaligned':
         state['week_blocks']=[];state['month_blocks']=[]
-    state['active']=publish_outline(candidate,progress)
+    kept=scrap_weeks(state,progress,{m['key'] for m in candidate['milestones']},current_config,now) if active and progress else progress
+    state['active']=publish_outline(candidate,kept)
     mark_plan_membership_changes(progress,state['active'])
     queue_first_week(state,current_config,now,premium=premium,replan=bool(active))
 
