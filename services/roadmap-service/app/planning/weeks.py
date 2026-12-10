@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month, singapore_month_start
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
+from app.planning.briefs import outline_ranks
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning.capacity import OVERRUN_MINUTES, Capacity, Placer, interview_focus, session_break, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
@@ -314,8 +315,10 @@ def over_hours(placer,place):
     try:return place()
     finally:placer.overrun=0
 
-def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None):
+def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None,ranks=None):
     """Place carried work, then new tasks, spread across the week's study days. Work goes past the user's hours, by at most OVERRUN_MINUTES, only when it fits no other way; what still cannot fit is deferred or listed, never dropped.
+
+    New tasks are placed in the planning order of their closing plans (`ranks`, by plan ref), so the lowest-ranked work is what is left unplaced when the week runs out.
 
     When the interview focus starts or ends inside the week, interview preparation and practice take its dates first and other work the dates outside it.
     """
@@ -324,6 +327,8 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None
     inside={day for day in placer.days() if focus and focus[0]<=day<=focus[1]}
     outside=set(placer.days())-inside;mixed=bool(inside and outside)
     focused=lambda task:task.get('category') in FOCUS_CATEGORIES
+    ranks=ranks or {}
+    def rank(task):return ranks.get(task.get('plan_ref'),len(ranks)+1)
     limit=carry_limit(config);carried=0
     placer.spread(sum(entry['minutes'] if entry['action']=='split' else entry['estimated_minutes'] for entry in carryover if entry['action'] in ('carry','split'))+sum(task['estimated_minutes'] for task in tasks))
     for entry in carryover:
@@ -337,7 +342,7 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None
             entry.update(action='defer',adjusted=True,reason='Kept in your backlog: no free study time this week can hold it.');continue
         entry['schedule']=schedule;carried+=minutes
     ends=saved_ends(existing,config);results={};needed={ident for task in tasks for ident in task['prerequisites']}
-    for task in [*(task for task in tasks if task['id'] in needed),*sorted((task for task in tasks if task['id'] not in needed),key=lambda task:(mixed and not focused(task),-task['estimated_minutes']))]:
+    for task in [*(task for task in tasks if task['id'] in needed),*sorted((task for task in tasks if task['id'] not in needed),key=lambda task:(mixed and not focused(task),rank(task),-task['estimated_minutes']))]:
         blocked=any(not results.get(ident) for ident in task['prerequisites'] if ident in {t['id'] for t in tasks})
         after=max((ends[ident] for ident in task['prerequisites'] if ident in ends),default=None)
         prefer=(inside if focused(task) else outside) if mixed and task['id'] not in needed else None
@@ -542,7 +547,8 @@ def review_carryover(state,identifier,decisions,now,source=None):
     if candidate['basis']!=week_basis(state['outline_candidate'] or state['outline_active'],existing,day_of(candidate['start_date']),day_of(candidate['end_exclusive']),unfinished(existing,Capacity(config,now))):raise Problem('Your saved work changed. Generate a fresh preview.',409,'week_stale')
     routines=[t for t in candidate['tasks'] if t['id'] in candidate.get('routine_task_ids',[])]
     drafts=[{**t,'schedule':[]} for t in [*candidate['tasks'],*candidate.get('unplaced',[])] if t['id'] not in candidate.get('routine_task_ids',[])]
-    placed,unplaced=arrange(config,now,existing,start,end,routines,candidate['carryover'],drafts,candidate.get('feedback'))
+    placed,unplaced=arrange(config,now,existing,start,end,routines,candidate['carryover'],drafts,candidate.get('feedback'),
+        ranks=outline_ranks(state['outline_candidate'] or state['outline_active'],config.learning_topics))
     candidate['tasks']=routines+placed;candidate['unplaced']=unplaced
 
 def publish_outline(outline,active):

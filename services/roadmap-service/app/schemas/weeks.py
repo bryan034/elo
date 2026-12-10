@@ -87,6 +87,9 @@ class HandoffPlan(Contract):
     target:PlanLevel
     steps:list[ClosingStep]
     sub_skills:list[dict]=Field(default_factory=list,exclude_if=lambda skills:not skills)
+    planning_rank:int
+    selected:bool
+    importance:Literal['essential','important','supporting']|None
 class StudySlot(Contract):
     start:str
     end:str

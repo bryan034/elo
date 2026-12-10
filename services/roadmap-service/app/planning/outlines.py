@@ -14,7 +14,7 @@ from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from elo_shared.salvage import left_out
 from app.planning.capacity import Capacity, interview_focus
-from app.planning.briefs import check_briefs, derived_gaps, prioritize_plans, prioritize_steps, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
+from app.planning.briefs import check_briefs, derived_gaps, planning_ranks, prioritize_steps, rank_plans, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
 from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.outline_repair import drop_routines, parse_omissions, repair_outline, settle_quantities
@@ -32,7 +32,7 @@ from app.schemas.roadmap import ClosingPlan, GeneratePlan, OperationAccepted, Ou
 from app.schemas.planner import Workspace
 
 OUTLINE_MODEL_ATTEMPTS=2
-OUTLINE_PROMPT_VERSION='roadmap-outline-v8'
+OUTLINE_PROMPT_VERSION='roadmap-outline-v9'
 PRE_CADENCE_PROMPT_VERSIONS={None,*(f'roadmap-outline-v{version}' for version in range(1,8))}
 ROADMAP_ASSESSMENT='/internal/v1/assessments/roadmap'
 ASSESSMENT_POLL_SECONDS=2
@@ -40,7 +40,9 @@ OUTLINE_INSTRUCTIONS='''Create a milestone outline and weekly briefs for the use
 
 Closing plans. closing_plans holds Assessment's plan for each gap: the baseline level (0 for a skill the user has not rated, which elo treats as no understanding yet), the target level, and ordered steps, each with a done_when check and specific tasks. gaps lists the gap id elo derived for each plan, matched by requirement_ref; use only these gap ids. Do not invent, merge or relabel gaps.
 
-Sub-skills. A layered plan lists its open sub_skills with their baseline_level, target_level, weight and gap_priority (weight × missing levels), in descending gap_priority. Prefer higher gap_priority work earlier across plans while respecting prerequisites, diagnostics and the interview date. For any step with a sub_skill, name that sub-skill in the brief item and make its deliverable demonstrate that sub-skill. Use the parent gap id for the item's week and milestone.
+Planning order. closing_plans and gaps are listed in planning order, and each carries planning_rank (1 comes first), selected (the user chose this skill to prioritise) and importance (essential, important or supporting; null for interview preparation or when Assessment gave none). The order is: selected skills first, essential before important before supporting; then the skills the user did not select, again essential before important before supporting. Give time in that order. Plan each selected skill to reach 100% of its target level by the target date before giving time to any lower-ranked skill, and schedule higher-ranked work no later than lower-ranked work where prerequisites allow. When the runway cannot hold everything, the lowest-ranked work is what goes to beyond_deadline: never list a higher-ranked gap there while a lower-ranked one gets time. Interview-preparation plans keep the interview rules below whatever their rank, and diagnostic steps and step order still come first.
+
+Sub-skills. A layered plan lists its open sub_skills with their baseline_level, target_level, weight and gap_priority (weight × missing levels), in descending gap_priority. Within a plan, prefer higher gap_priority work earlier while respecting prerequisites, diagnostics and the interview date. For any step with a sub_skill, name that sub-skill in the brief item and make its deliverable demonstrate that sub-skill. Use the parent gap id for the item's week and milestone.
 
 Milestones. Return milestones with prerequisite order, demonstrable outcomes, dates, effort and gap_ids. Plan one milestone every 2–4 weeks, with at most 28 days per window including both dates and at least three milestones for a runway of six weeks or more (one per full two weeks on shorter runways, with a minimum of one when work fits). Split large gaps across milestones with distinct demonstrable outcomes. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Size milestone estimated_minutes so the weeks inside each milestone can be filled.
 
@@ -252,15 +254,18 @@ async def closing_plans(app,account,result):
         raise Problem('Your skill assessment returned plans elo could not use. Generate your roadmap again.',502,'assessment_invalid')
     return value['id'],plans
 
-def model_plans(plans,sub_skills=None):
-    """Closing plans as the outline model reads them: task details and input hashes stay with the saved plans for the week planner."""
+def model_plans(plans,ranks,sub_skills=None):
+    """Closing plans as the outline model reads them, in planning order: task details and input hashes stay with the saved plans for the week planner."""
     context=[]
     for plan in plans:
         focus=sub_skill_focus((sub_skills or {}).get(plan['ref'],()))
         context.append({**unrated_as_zero({k:v for k,v in plan.items() if k!='input_hash'}),
             **({'sub_skills':focus} if focus else {}),
             'steps':[{**step,'tasks':[{k:v for k,v in task.items() if k!='detail'} for task in step['tasks']]} for step in plan['steps']]})
-    return prioritize_plans(context)
+    return rank_plans(context,ranks)
+
+def model_gaps(gaps,ranks):
+    return sorted(({**{k:gap[k] for k in ('id','name','requirement_ref','status','priority')},**ranks[gap['requirement_ref']]} for gap in gaps),key=lambda gap:gap['planning_rank'])
 
 def model_outline(outline):
     return {k:v for k,v in outline.items() if k not in ('assessment','closing_plans')} if outline else None
@@ -324,8 +329,9 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     if not report['can_generate']:raise Problem(' '.join(i['message'] for i in report['issues']),409,'generation_blocked')
     permitted=sorted(permitted_refs({'assessment':result},plans));exclusions=authorized_exclusions(state['outline_candidate'] or accepted)
     focus=interview_focus(config,capacity.target)
+    ranks=planning_ranks(plans,result,config.learning_topics)
     context={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'role':result.get('role'),
-        'closing_plans':model_plans(plans,sub_skills),'gaps':[{k:gap[k] for k in ('id','name','requirement_ref','status','priority')} for gap in gaps],
+        'closing_plans':model_plans(plans,ranks,sub_skills),'gaps':model_gaps(gaps,ranks),
         'settings':config.model_dump(mode='json',exclude={'reduced_periods','time_format','goal_unit'}),
         'planning_start':capacity.start.isoformat(),'interview_date':report['resolved']['interview_date'],
         'interview_focus':{'start_date':focus[0].isoformat(),'interview_date':focus[1].isoformat()} if focus else None,'runway':{k:report[k] for k in ('calendar','study')},'weekly_capacity':report['weeks'],

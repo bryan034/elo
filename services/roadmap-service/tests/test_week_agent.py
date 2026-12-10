@@ -110,7 +110,8 @@ def test_the_week_agent_gets_one_brief_its_plans_steps_and_the_time_available():
         first=model.sent('WeekDraft')[0]
         assert first['brief']['items'][0]['step_id']=='s1' and first['brief']['planner_notes']=='Finish step s1 first.'
         assert [w['week_start'] for w in first['next_briefs']]==['2030-01-14','2030-01-21']
-        assert first['closing_plans']==[{'ref':'job:python','kind':'job_skill','name':'Python','baseline':two_steps()['baseline'],'target':two_steps()['target'],'steps':[step('s1',('t1',60))]}]
+        assert first['closing_plans']==[{'ref':'job:python','kind':'job_skill','name':'Python','baseline':two_steps()['baseline'],'target':two_steps()['target'],'steps':[step('s1',('t1',60))],
+            'planning_rank':1,'selected':False,'importance':None}]
         assert first['availability'] and all('2030-01-09'<=day['date']<'2030-01-16' and day['free_minutes']>0 for day in first['availability'])
         assert {'assessment','goal_requirements','objective'}.isdisjoint(first) and first['progress']['unfinished']==[]
         saved=state['planner']['active']['editable_tasks'][0]

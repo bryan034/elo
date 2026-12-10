@@ -1,7 +1,11 @@
 """Gaps derived from Assessment's closing plans, and the checks that keep weekly briefs tied to those plans. No model calls happen here."""
 import re
 from datetime import date
+from elo_shared.skills import normalize, resolve
 from app.planning.validator import issue
+
+IMPORTANCE_BY_POINTS={3:'essential',2:'important',1:'supporting'}
+IMPORTANCE_ORDER=('essential','important','supporting')
 
 VAGUE_START=re.compile(r'(?:study|learn|review|revise|practi[sc]e|work(?:ing)? on|continue|understand|improve|go through|get familiar|explore|focus on|keep)\b',re.I)
 
@@ -70,8 +74,35 @@ def prioritize_steps(plans,sub_skills):
         result.append({**plan,'steps':steps})
     return result
 
-def prioritize_plans(plans):
-    return sorted(plans,key=lambda plan:-max((skill['gap_priority'] for skill in plan.get('sub_skills',())),default=0))
+def selected_refs(plans,topics):
+    """Closing plans the user chose to prioritise: a learning topic names the plan's skill, or resolves to its canonical skill id."""
+    names={normalize(topic) for topic in topics or ()}
+    ids={resolve(topic) for topic in topics or ()}-{None}
+    return {plan['ref'] for plan in plans if normalize(plan['name']) in names or plan.get('canonical_skill_id') in ids}
+
+def importance_by_ref(assessment):
+    return {gap['ref']:IMPORTANCE_BY_POINTS.get(gap.get('importance_points')) for gap in (assessment or {}).get('job_skill_gaps') or []}
+
+def planning_ranks(plans,assessment,topics):
+    """Each closing plan's place in planning order, from 1, with whether the user selected it and its importance.
+
+    Selected skills come first, then the rest; within each, essential, important, then supporting skills, then plans without an importance.
+    Assessment's priority and the name break ties.
+    """
+    chosen=selected_refs(plans,topics);importance=importance_by_ref(assessment)
+    def tier(ref):return IMPORTANCE_ORDER.index(importance[ref]) if importance.get(ref) in IMPORTANCE_ORDER else len(IMPORTANCE_ORDER)
+    ordered=sorted(plans,key=lambda plan:(plan['ref'] not in chosen,tier(plan['ref']),plan['priority'],plan['name'].casefold(),plan['ref']))
+    return {plan['ref']:{'planning_rank':rank,'selected':plan['ref'] in chosen,'importance':importance.get(plan['ref'])} for rank,plan in enumerate(ordered,1)}
+
+def outline_ranks(outline,topics):
+    """Planning rank by closing plan ref for a saved outline or active plan."""
+    outline=outline or {}
+    ranks=planning_ranks(outline.get('closing_plans') or [],outline.get('assessment'),topics)
+    return {ref:entry['planning_rank'] for ref,entry in ranks.items()}
+
+def rank_plans(plans,ranks):
+    """Plans in planning order, each carrying its planning_rank, selected flag and importance."""
+    return sorted(({**plan,**ranks[plan['ref']]} for plan in plans),key=lambda plan:plan['planning_rank'])
 
 def item_errors(label,item,plans,gap_of,week_gaps,milestone_gaps):
     """Every way one brief item fails to point at its closing plan, or at the gaps of its week and milestone."""

@@ -2,14 +2,13 @@
 from datetime import date
 from math import ceil
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS
-from app.planning.briefs import sub_skills_by_ref
+from app.planning.briefs import IMPORTANCE_BY_POINTS, outline_ranks, sub_skills_by_ref
 
 ROUNDING=15
 DAILY_ROUNDING=5
 AT_RISK_COVERAGE=0.6
 TOPIC_LENGTH=32
 MAX_COVERS=6
-IMPORTANCE_BY_POINTS={3:'essential',2:'important',1:'supporting'}
 
 def names_text(names):
     if len(names)<=1:return ''.join(names)
@@ -88,8 +87,8 @@ def sub_skill_rows(plan,sub_skills,reached,finished,outside,whole):
             'baseline':baseline,'target':target,'projected':projected,'coverage':coverage,'needed_minutes':needed,'status':status})
     return sorted(rows,key=lambda r:(-r['weight'],r['name'].casefold()))
 
-def expectations_for(source,tasks,available):
-    """Skills in priority order, each given the study time left after the more important ones."""
+def expectations_for(source,tasks,available,topics=()):
+    """Skills in planning order, each given the study time left after the higher-ranked ones."""
     gaps={g['id']:g for g in source.get('gaps') or []}
     gap_ref={g['id']:g['requirement_ref'] for g in gaps.values() if g.get('requirement_ref')}
     gap_of={g['requirement_ref']:g for g in gaps.values() if g.get('requirement_ref')}
@@ -99,7 +98,8 @@ def expectations_for(source,tasks,available):
     points={g['ref']:g.get('importance_points') for g in assessment.get('job_skill_gaps') or []}
     left=available;rows=[]
     plans=[p for p in source.get('closing_plans') or [] if p['ref'] not in excluded]
-    for plan in sorted(plans,key=lambda p:(p['priority'],p['name'].casefold())):
+    ranks=outline_ranks(source,topics)
+    for plan in sorted(plans,key=lambda p:ranks[p['ref']]):
         total=plan_minutes(plan);finished=min(total,done.get(plan['ref'],0))
         outside=min(total-finished,beyond.get(plan['ref'],0))
         allotted=min(total-finished-outside,left);left-=allotted
@@ -230,7 +230,7 @@ def overview_view(plan,outline,config,runway,weeks,*,free=False):
     if not source:return None
     tasks=[t for t in (plan or {}).get('editable_tasks') or [] if not t.get('removed')]
     study=runway.get('study') or {};available=study.get('usable_minutes',0)
-    rows=expectations_for(source,tasks,available)
+    rows=expectations_for(source,tasks,available,config.learning_topics)
     resolved=runway.get('resolved') or {}
     time=time_for(rows,config.weekly_minutes,available,study.get('shortfall_minutes',0),len({b.day for b in config.blocks}),remaining_weeks(resolved))
     target=resolved.get('target_date');today=resolved.get('today') or ''

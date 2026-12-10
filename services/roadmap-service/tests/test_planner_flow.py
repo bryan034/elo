@@ -635,7 +635,8 @@ def test_the_panel_shows_the_goal_and_skills_and_the_outline_model_gets_closing_
         plan=sent['closing_plans'][0];expected=closing_plan()
         assert len(sent['closing_plans'])==1 and 'input_hash' not in plan and plan['ref']==expected['ref']
         assert [[t for t in step['tasks']] for step in plan['steps']]==[[{k:v for k,v in t.items() if k!='detail'} for t in step['tasks']] for step in expected['steps']]
-        assert sent['gaps']==[{'id':'python','name':'Python','requirement_ref':'job:python','status':'confirmed_gap','priority':1}]
+        assert sent['gaps']==[{'id':'python','name':'Python','requirement_ref':'job:python','status':'confirmed_gap','priority':1,
+            'planning_rank':1,'selected':False,'importance':None}]
 
 def test_missing_assessment_requires_explicit_evaluation_before_planning():
     sources=Sources();sources.result=None;model=Scripted([draft()])
