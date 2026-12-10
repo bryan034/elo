@@ -1,11 +1,17 @@
 """Gaps derived from Assessment's closing plans, and the checks that keep weekly briefs tied to those plans. No model calls happen here."""
+import copy
 import re
-from datetime import date
+from datetime import date, timedelta
+from uuid import NAMESPACE_URL, uuid5
 from elo_shared.skills import normalize, resolve
+from app.planning.tasks import ensure_tasks
 from app.planning.validator import issue
 
 IMPORTANCE_BY_POINTS={3:'essential',2:'important',1:'supporting'}
 IMPORTANCE_ORDER=('essential','important','supporting')
+
+WEEK_MINUTES=7*24*60
+MILESTONE_MINUTES=60000
 
 VAGUE_START=re.compile(r'(?:study|learn|review|revise|practi[sc]e|work(?:ing)? on|continue|understand|improve|go through|get familiar|explore|focus on|keep)\b',re.I)
 
@@ -26,6 +32,65 @@ def deliverable_errors(label,item):
 def settle_quantity(item):
     """Clear a quantity the deliverable text does not state, so the count never contradicts what the user reads."""
     if item.quantity is not None and not re.search(rf'(?<!\d){item.quantity}(?!\d)',item.deliverable or ''):item.quantity=None
+
+def part(value,name,default=None):
+    return value.get(name,default) if isinstance(value,dict) else getattr(value,name,default)
+
+def as_date(value):
+    return value if isinstance(value,date) else date.fromisoformat(str(value))
+
+def brief_minutes(week):
+    """A weekly brief's effort: the total of its items' minutes, or its estimate when it has no items."""
+    items=part(week,'items') or []
+    return min(WEEK_MINUTES,sum(part(item,'minutes') for item in items)) if items else part(week,'estimated_minutes',0)
+
+def saved_work(plan):
+    """A plan's saved tasks by milestone: the minutes they hold in sessions or on an anytime date, their estimates, and every saved task id."""
+    tasks=ensure_tasks(copy.deepcopy(plan)) if plan else []
+    allocated={};estimated={}
+    for task in tasks:
+        key=task.get('milestone_key')
+        if task.get('removed') or not key:continue
+        estimated[key]=estimated.get(key,0)+task.get('estimated_minutes',0)
+        allocated[key]=allocated.get(key,0)+(task['estimated_minutes'] if not task.get('schedule') and task.get('anytime_date') else sum(slot['duration_minutes'] for slot in task.get('schedule',[])))
+    return allocated,estimated,{task['id'] for task in tasks}
+
+def routine_task_id(rule_id,day):
+    return str(uuid5(NAMESPACE_URL,'roadmap:routine:'+rule_id+':'+day.isoformat()))
+
+def routine_dates(rule,start,known_ids=()):
+    """Dates from `start` on which a routine creates a task that is not saved yet."""
+    day=as_date(part(rule,'start_date'));end=as_date(part(rule,'end_date'));weekdays=part(rule,'weekdays')
+    while day<=end:
+        if day.weekday() in weekdays and day>=start and routine_task_id(part(rule,'id'),day) not in known_ids:yield day
+        day+=timedelta(days=1)
+
+def routine_minutes(rules,start,known_ids=()):
+    """Minutes of the routine occurrences still to be created from `start`, by milestone key. A routine longer than a year counts nothing."""
+    minutes={}
+    for rule in rules:
+        if (as_date(part(rule,'end_date'))-as_date(part(rule,'start_date'))).days>366:continue
+        key=part(rule,'milestone_key')
+        minutes[key]=minutes.get(key,0)+part(rule,'duration_minutes')*sum(1 for _ in routine_dates(rule,start,known_ids))
+    return minutes
+
+def saved_minutes(plan):
+    """Each milestone's saved tasks, by the larger of their estimates and the time they hold."""
+    allocated,estimated,_=saved_work(plan)
+    return {key:max(allocated.get(key,0),estimated.get(key,0)) for key in allocated.keys()|estimated.keys()}
+
+def outside_briefs(milestones,weeks):
+    """Each milestone's effort outside its weekly briefs, as an outline records it: its estimate less its briefs' minutes, never below zero."""
+    briefs=milestone_minutes(milestones,weeks)
+    return {part(m,'key'):max(0,part(m,'estimated_minutes')-briefs[part(m,'key')]) for m in milestones}
+
+def milestone_minutes(milestones,weeks,carried=None):
+    """Each milestone's estimated minutes by key: the minutes of the weekly briefs assigned to it plus `carried`, its effort outside the briefs."""
+    totals={part(m,'key'):(carried or {}).get(part(m,'key'),0) for m in milestones}
+    for week in weeks:
+        key=part(week,'milestone_key')
+        if key in totals:totals[key]+=brief_minutes(week)
+    return {key:min(MILESTONE_MINUTES,minutes) for key,minutes in totals.items()}
 
 def slug(text):
     return re.sub(r'[^a-z0-9]+','-',text.lower()).strip('-')[:80].rstrip('-')

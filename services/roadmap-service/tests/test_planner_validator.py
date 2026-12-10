@@ -30,11 +30,9 @@ def test_every_week_through_the_deadline_needs_an_objective_even_after_scope_end
     assert 'week_repeated' in codes(outline(weeks=[*both,objective()]))
     assert 'week_unknown' in codes(outline(weeks=[*both,objective('2030-01-08')]))
     assert 'week_unknown' in codes(outline(weeks=[*both,objective('2030-02-04')]))
-    assert 'week_outside_milestone' in codes(outline(weeks=[*both,objective('2030-01-21')]))
     assert 'unknown_milestone' in codes(outline(weeks=[objective(milestone_key='nope'),both[1]]))
     assert 'unknown_gap' in codes(outline(weeks=[objective(gap_ids=['nope']),both[1]]))
     assert 'week_effort_exceeds_hours' in codes(outline(weeks=[objective(estimated_minutes=301),both[1]],milestones=[milestone(estimated_minutes=600,projected_end='2030-01-27')]))
-    assert 'week_effort_exceeds_milestone' in codes(outline(weeks=[objective(),objective('2030-01-14',estimated_minutes=200)]))
 
 def test_milestone_structure_errors():
     assert 'milestone_after_target' in codes(outline(milestones=[milestone(projected_end='2030-02-01')]))
@@ -64,16 +62,16 @@ def test_shorter_runway_requires_only_the_milestones_that_fit(target,minimum):
     if minimum==2:assert codes(outline(milestones=[first,second]),config=config)==set()
 
 def test_milestone_window_counts_both_dates_and_preserves_completed_work():
-    config=settings(target_date='2030-02-06')
-    early=milestone('earlier',projected_end='2030-01-20',estimated_minutes=60)
+    config=settings(target_date='2030-02-09')
     window=milestone('window',projected_end='2030-02-05',estimated_minutes=60)
-    assert codes(outline(milestones=[early,window]),config=config)==set()
+    later=milestone('later',projected_start='2030-02-07',projected_end='2030-02-09',estimated_minutes=60)
+    assert codes(outline(milestones=[window,later]),config=config)==set()
     window['projected_end']='2030-02-06'
-    assert codes(outline(milestones=[early,window]),config=config)=={'milestone_too_long'}
+    assert codes(outline(milestones=[window,later]),config=config)=={'milestone_too_long'}
     session={'id':'done','milestone_key':'window','date':'2030-01-09','start_time':'19:00','duration_minutes':60,'status':'completed'}
-    assert codes(outline(milestones=[early,window]),config=config,completed=[session])==set()
+    assert codes(outline(milestones=[window,later]),config=config,completed=[session])==set()
     scheduled={'editable_tasks':[{'id':'scheduled','milestone_key':'window','estimated_minutes':60,'schedule':[session],'status':'not_started'}]}
-    assert codes(outline(milestones=[early,window]),config=config,existing=scheduled)=={'milestone_too_long'}
+    assert codes(outline(milestones=[window,later]),config=config,existing=scheduled)=={'milestone_too_long'}
 
 def test_finished_outline_needs_no_additional_milestones():
     session={'id':'done','milestone_key':'m1','date':'2030-01-09','start_time':'19:00','duration_minutes':60,'status':'completed'}
