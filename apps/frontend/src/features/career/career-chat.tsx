@@ -23,7 +23,7 @@ export function CareerChat(){
  const [startedWithJD]=useState(()=>!!session.jd||params.get('source')==='jd');
  const [workspace,setWorkspace]=useState<CareerWorkspace>(),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[code,setCode]=useState(''),[loadAttempt,setLoadAttempt]=useState(0);
  useEffect(()=>{if(!token)return;const abort=new AbortController();void careerApi<CareerWorkspace>('/workspace',token,{signal:abort.signal}).then(v=>{if(!abort.signal.aborted){setWorkspace(v);setLoaded(true);}}).catch(c=>{if(!abort.signal.aborted){setError(c.message);setCode(errorCode(c));setLoaded(true);}});return()=>abort.abort();},[token,loadAttempt]);
- if(startedWithJD||session.jd||params.get('source')==='jd'||workspace?.current.goal)return <JobReviewChat/>;
+ if(startedWithJD||session.jd||params.get('source')==='jd'||workspace?.current.goal)return <JobReviewChat key={params.get('refine')==='1'?'refine':'ask'}/>;
  if(!loaded)return <ChatSkeleton label="Opening your career conversation…"/>;
  if(error)return <AgentRecovery message={error} code={code} onRetry={()=>{setError('');setCode('');setLoaded(false);setLoadAttempt(v=>v+1);}}/>;
  return <ExplorationChat initialDraftId={workspace?.exploration_id||null}/>;

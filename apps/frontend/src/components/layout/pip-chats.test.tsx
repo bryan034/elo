@@ -18,7 +18,7 @@ beforeAll(() => {
   matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { vi.mocked(listPipChats).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(routePipMessage).mockReset(); });
+beforeEach(() => { localStorage.clear(); push.mockReset(); window.history.replaceState(null, '', '/'); vi.mocked(listPipChats).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(routePipMessage).mockReset(); });
 
 const summary = (id: string, title: string): PipChatSummary => ({ id, kind: 'helper', href: null, title, created_at: '2026-01-05T02:00:00Z', updated_at: '2026-01-05T02:00:00Z' });
 const history: PipChat = { ...summary('chat-1', 'Replan week 1'), messages: [
@@ -108,4 +108,34 @@ it('shows Pip beside the list and opens a chat from another screen on its page',
  fireEvent.click(await screen.findByRole('button', { name: /Python · Skill rating/ }));
  expect(push).toHaveBeenCalledWith('/cv?rate=Python');
  expect(readPipChat).not.toHaveBeenCalled();
+});
+
+it('keeps the list open or closed as last chosen across reloads', async () => {
+ vi.mocked(listPipChats).mockResolvedValue([summary('chat-1', 'Replan week 1')]);
+ const first = render(<PipChats onOpen={vi.fn()} />);
+ fireEvent.click(screen.getByRole('button', { name: 'Pip chats' }));
+ expect(await screen.findByTitle('Replan week 1')).toBeInTheDocument();
+ first.unmount();
+ const second = render(<PipChats onOpen={vi.fn()} />);
+ expect(screen.getByRole('button', { name: 'Pip chats' })).toHaveAttribute('aria-expanded', 'true');
+ expect(await screen.findByTitle('Replan week 1')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Pip chats' }));
+ second.unmount();
+ render(<PipChats onOpen={vi.fn()} />);
+ expect(screen.getByRole('button', { name: 'Pip chats' })).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('opens a chat on the current page without reloading it', async () => {
+ window.history.replaceState(null, '', '/cv');
+ vi.mocked(listPipChats).mockResolvedValue([{ ...summary('skill-1', 'Python · Skill rating'), kind: 'skill', href: '/cv?rate=Python' }]);
+ const popstate = vi.fn();
+ window.addEventListener('popstate', popstate);
+ render(<PipChats onOpen={vi.fn()} />);
+ fireEvent.click(screen.getByRole('button', { name: 'Pip chats' }));
+ fireEvent.click(await screen.findByRole('button', { name: /Python · Skill rating/ }));
+ window.removeEventListener('popstate', popstate);
+ expect(`${window.location.pathname}${window.location.search}`).toBe('/cv?rate=Python');
+ expect(popstate).toHaveBeenCalledTimes(1);
+ expect(push).not.toHaveBeenCalled();
+ expect(screen.getByRole('button', { name: 'Pip chats' })).toHaveAttribute('aria-expanded', 'true');
 });

@@ -130,6 +130,12 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
  const pickedGoalOutcome = pickedGoal && outcomeOf(pickedGoal);
  const pickedGoalLevel = pickedGoal && reported({ name: pickedGoal.name, canonicalId: pickedGoal.canonical_skill_id });
 
+ const [visit, setVisit] = useState(0);
+ useEffect(() => {
+  const revisit = () => setVisit(count => count + 1);
+  window.addEventListener('popstate', revisit);
+  return () => window.removeEventListener('popstate', revisit);
+ }, []);
  useEffect(() => {
   if (!goal?.goal) return;
   const url = new URL(window.location.href);
@@ -156,7 +162,7 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   row?.scrollIntoView?.({ block: 'center' });
   url.searchParams.delete('rate');
   window.history.replaceState(window.history.state, '', url);
- }, [goal, goalSkills, rows, layerChips, listed, all]);
+ }, [goal, goalSkills, rows, layerChips, listed, all, visit]);
 
  const talkSkill = useMemo((): TalkSkill | null => {
   if (!picked && pickedGoal) {
