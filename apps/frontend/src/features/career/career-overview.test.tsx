@@ -283,10 +283,10 @@ it('shows unretrieved information when research finishes and remembers dismissal
  const unretrieved=[{title:'Conversion rates',items:['Return offer rate']},{title:'Internship experience',items:['Pay','Mentorship']}];
  const finished={...workspace,unretrieved};
  const view=overview({...finished,phase:'researching'});
- const dialog=()=>screen.queryByRole('dialog',{name:'Some information is missing'});
+ const dialog=()=>screen.queryByRole('dialog',{name:'Pip missed out these fields!'});
  expect(dialog()).toBeNull();
  view.rerender(<CareerSessionProvider><CareerGoalOverview workspace={finished} onReload={vi.fn()}/></CareerSessionProvider>);
- const notice=await screen.findByRole('dialog',{name:'Some information is missing'});
+ const notice=await screen.findByRole('dialog',{name:'Pip missed out these fields!'});
  expect(within(notice).getByRole('region',{name:'Conversion rates'})).toHaveTextContent('Return offer rate');
  const internship=within(notice).getByRole('region',{name:'Internship experience'});
  expect(within(internship).getAllByRole('listitem').map(item=>item.textContent)).toEqual(['Pay','Mentorship']);
@@ -297,12 +297,12 @@ it('shows unretrieved information when research finishes and remembers dismissal
  const revisited=overview(finished);
  expect(dialog()).toBeNull();
  revisited.rerender(<CareerSessionProvider><CareerGoalOverview workspace={{...finished,research_id:'new-research'}} onReload={vi.fn()}/></CareerSessionProvider>);
- expect(await screen.findByRole('dialog',{name:'Some information is missing'})).toBeVisible();
+ expect(await screen.findByRole('dialog',{name:'Pip missed out these fields!'})).toBeVisible();
 });
 
 it('does not show a notice for an empty list after research finishes',()=>{
  overview({...workspace,unretrieved:[]});
- expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
 });
 
 it('shows the skills and filters only after research finishes',async()=>{

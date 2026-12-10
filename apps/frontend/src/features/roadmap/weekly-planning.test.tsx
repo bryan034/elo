@@ -24,7 +24,7 @@ beforeEach(()=>{api.mockReset();profile.account={id:'owner'};window.history.repl
 it('creates and displays the active tasks without an outline timeline or acceptance step',async()=>{
  serve(workspace());render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Create roadmap'}));
  await screen.findByRole('navigation',{name:'Roadmap views'});
- expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
  expect(api.mock.calls.find(c=>c[0]==='/planner/outlines/generate')?.[2]).toMatchObject({auto_accept:true});
  expect(api.mock.calls.some(c=>c[0].endsWith('/accept'))).toBe(false);
  expect(screen.queryByRole('region',{name:'Review roadmap preview'})).toBeNull();
@@ -47,14 +47,14 @@ it('lists omissions and uncovered requirement names once per generated outline',
  serve(workspace(),generated);
  const { unmount } = render(<RoadmapPlanner/>);
  fireEvent.click(await screen.findByRole('button',{name:'Create roadmap'}));
- const dialog = within(await screen.findByRole('dialog',{name:'Some information is missing'}));
+ const dialog = within(await screen.findByRole('dialog',{name:'Pip missed out these fields!'}));
  expect(dialog.getAllByRole('listitem').map(item=>item.textContent)).toEqual(['Practise code review','SQL']);
  fireEvent.click(dialog.getByRole('button',{name:'Got it'}));
- expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
  unmount();
  render(<RoadmapPlanner/>);
  await screen.findByRole('navigation',{name:'Roadmap views'});
- expect(screen.queryByRole('dialog',{name:'Some information is missing'})).toBeNull();
+ expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
 });
 it('returns from settings to tasks after updating the roadmap',async()=>{
  const plan=roadmap();serve(workspace({planner:planner({active:{...plan,id:'old'},active_review:review(plan),outline_active:outline()})}));

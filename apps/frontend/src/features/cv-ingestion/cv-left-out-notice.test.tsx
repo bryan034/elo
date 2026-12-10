@@ -9,8 +9,10 @@ const cv = (changes: Partial<CvSummary> = {}) => ({ id: 'cv-1', extraction_versi
 beforeEach(() => localStorage.clear());
 
 it('lists the parts of a finished CV that could not be extracted once', () => {
- const view = render(<CvLeftOutNotice cv={cv()}/>);
- expect(screen.getByRole('dialog')).toHaveTextContent('Project A');
+ const view = render(<CvLeftOutNotice cv={cv({ display_name: 'Resume 2026' })}/>);
+ const dialog = screen.getByRole('dialog', { name: 'Pip missed out these fields!' });
+ expect(dialog).toHaveAccessibleDescription('Pip was unable to retrieve the following information while extracting Resume 2026. Everything else has been saved!');
+ expect(dialog).toHaveTextContent('Project A');
  fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
  expect(screen.queryByRole('dialog')).toBeNull();
  view.unmount();

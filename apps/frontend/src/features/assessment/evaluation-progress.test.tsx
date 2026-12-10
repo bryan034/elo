@@ -43,6 +43,7 @@ it('opens the left-out popup once for a finished evaluation and remembers the di
  const result = { id: 'eval-1', unretrieved: [{ title: 'Goal skills not compared', items: ['Kubernetes'] }] } as unknown as Evaluation;
  const view = render(<EvaluationLeftOutNotice comparison={{ phase: 'current', result }}/>);
  expect(screen.getByRole('dialog')).toHaveTextContent('Kubernetes');
+ expect(screen.getByText('your skills evaluation', { selector: 'strong' })).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
  expect(screen.queryByRole('dialog')).toBeNull();
  view.unmount();
