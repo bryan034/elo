@@ -286,7 +286,8 @@ def test_retry_reuses_the_saved_goal_and_four_successful_categories(opportunity_
     workspace,first,_=research(flow)
     job=job_row(flow)
     assert workspace['phase']=='ready' and workspace['error'] is None
-    assert {s['title']:s['items'] for s in workspace['unretrieved']}['Research not retrieved']==['Company culture']
+    from app.workflows.unretrieved import FIELD_LABELS
+    assert {s['title']:s['items'] for s in workspace['unretrieved']}=={'Company culture':[FIELD_LABELS[field] for field in FIELDS['company_intelligence']]}
     tasks=workspace['tasks']
     assert [task['status'] for task in tasks]==['done','done','done','done']
     assert [(task['status'],task.get('detail')) for task in tasks[2]['subtasks']][-1]==('done','Left out')
