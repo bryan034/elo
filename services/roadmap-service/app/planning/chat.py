@@ -5,6 +5,7 @@ from pydantic import ValidationError
 from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
+from app.planning.chat_weeks import replan_from_chat, roadmap_weeks
 from app.planning.capacity import SESSION_EXCEEDS_DAY, Capacity, blackout_problem, daily_minutes, normalized, session_exceeds_day
 from app.planning.outlines import activate_outline, model_outline
 from app.planning.planner_questions import READY, REQUIRED, next_field, open_fields, question
@@ -23,7 +24,9 @@ settings is read fresh from the planner form on every message and is the user's 
 
 Never compute available hours or claim the schedule fits: the planner form shows the calculated runway. You cannot start generation or apply a plan.
 
-When current_plan is present and the user asks to change it, set revision_instruction to a short, precise description of the change, and include any settings changes. This revises the outline and applies it straight away. Week-by-week tasks are planned from the roadmap page, not from chat. Do not set revision_instruction when the user only asks a question. Completed sessions cannot be changed. Factual skill corrections belong in Skills Profile, so point the user there.'''
+When current_plan is present and the user asks to change it, set revision_instruction to a short, precise description of the change, and include any settings changes. This revises the outline and applies it straight away. Do not set revision_instruction when the user only asks a question. Completed sessions cannot be changed. Factual skill corrections belong in Skills Profile, so point the user there.
+
+When roadmap_weeks is present and the user asks to replan or change the tasks of one week, such as 'replan my week 1' or 'move my Thursday tasks, I'm busy', set week_replan instead of revision_instruction. week_start is the week_start from roadmap_weeks of the week they mean: week numbers count roadmap_weeks from 1, 'this week' is the week holding current_date, 'next week' is the one after it, and a named day or date is the week holding it, resolved from current_date. dates lists the dates they named, and none when they named none. instruction says in one short sentence what to change. When they say they cannot study on a day, also add that date as a once blackout in settings. elo checks whether they can replan that week, replans it and tells them the result after your reply, so never say the week is already replanned and never tell them which weeks they can replan.'''
 
 def apply_settings(config,patch,today):
     """Merge a chat patch. An invalid patch changes nothing and returns the reason to show."""
@@ -82,7 +85,7 @@ def build_graph():
 PLANNER_TURN=build_graph()
 
 async def chat_turn(app,row,account,evaluate,read_context):
-    """One saved chat message: answer, collect settings, ask the next planner question and, with a plan present, revise the outline."""
+    """One saved chat message: answer, collect settings, ask the next planner question and, with a plan present, revise the outline or replan one week."""
     body=row['pending']['body'];state=planner_state(row)
     source=await read_context(account,plan=state['active'])
     require_goal_alignment(state['active'],source)
@@ -95,15 +98,20 @@ async def chat_turn(app,row,account,evaluate,read_context):
     reported=body.get('empty_fields') or []
     request={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'planning_defaults':source['planning_defaults'],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods'}),'study_hours_per_day':round(config.weekly_minutes/7/60,2) if config.weekly_minutes else None,'runway':{k:report[k] for k in ('issues','notices','calendar','study')},
-        'current_plan':model_outline(outline),'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
+        'current_plan':model_outline(outline),'roadmap_weeks':roadmap_weeks(state['outline_active']) if state['outline_active'] and state['active'] else None,'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
         'history_window':'Latest 12 messages; saved settings preserve earlier choices.','user_message':body['message']}
     turn=await PLANNER_TURN.ainvoke({'model':app.state.model,'request':request,'reported':reported,
         'asked':[field for m in row['messages'] if m.get('role')=='assistant' for field in m.get('asks') or []],
         'editing':bool(outline or state['active']),'before':config,'gaps_before':open_fields(reported,config,{i['code'] for i in report['issues']}),
         'clock':now,'today':capacity.today,'completed':completed,'allow_past_start':allow_past_start,'goal':source['goal'],'defaults':source['planning_defaults']})
-    output,updated,note=turn['output'],turn['config'],turn['note']
+    output,updated,note=turn['output'],turn['config'],turn['note'];reply=turn['reply']
     if output.revision_instruction and (outline or state['active']) and not note:
         await activate_outline(app,row,account,evaluate,read_context,config=updated,instruction=output.revision_instruction,user_message=body['message'])
         state=planner_state(row)
-    else:state['config']=updated.model_dump(mode='json')
-    row['messages'].append({'id':row['pending']['id']+':reply','role':'assistant','content':turn['reply'],'created_at':stamp(),'asks':[turn['ask']] if turn['ask'] else []})
+    elif output.week_replan and state['outline_active'] and state['active'] and not note:
+        outcome,replanned=await replan_from_chat(app,row,account,read_context,output.week_replan,updated)
+        reply=reply+'\n\n'+outcome if replanned else outcome
+    else:
+        state['config']=updated.model_dump(mode='json')
+        if output.week_replan and note:reply+=' I haven’t replanned the week.'
+    row['messages'].append({'id':row['pending']['id']+':reply','role':'assistant','content':reply,'created_at':stamp(),'asks':[turn['ask']] if turn['ask'] else []})
