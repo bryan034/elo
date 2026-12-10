@@ -21,7 +21,7 @@ from app.skills import current_goal_scores, evaluate_skills, left_out_sections, 
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks, requirement_tasks
-from app.freshness import automatic_evaluation, evaluation_status, skill_refreshing
+from app.freshness import automatic_evaluation, compared_inputs, evaluation_status, personal_ref, skill_refreshing
 from app.dev_sample import respond as sample_answers
 from app.closing import assessment_hash, career_prep, close_gaps, plan_gaps
 from app.closing_store import closing_store
@@ -338,7 +338,8 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         evaluation=evaluation_status(row,snapshot)
         view={k:snapshot.get(k) for k in ('ready','issues','goal','cv','input_hash','planning_hash','inputs','research_coverage','evidence','cv_reviewed','research_pending')} | {'model_available':app.state.model.configured,'evaluation':evaluation}
         if not snapshot['ready']:return view
-        view['legacy_input_hash']=legacy_input_hash(snapshot['inputs'])
+        compared=compared_inputs(row['result'],snapshot) if row.get('result') else snapshot['inputs']
+        view.update(input_hash=input_hash(compared),planning_hash=planning_hash(compared),legacy_input_hash=legacy_input_hash(compared))
         saved=await thread(saved_practice().read,owner)
         return {**view,'practice_digest':saved['digest'],
             'skill_levels':skill_levels(snapshot,row['result'] if evaluation['freshness']=='current' else None,saved)}
@@ -480,8 +481,8 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
     async def reevaluate(body:SkillReevaluateInput,account=Depends(authenticated)):
         """Re-judge one skill after the person added evidence for it, and replace only that skill in the saved evaluation.
 
-        Only this skill's evidence reaches the model. The saved evaluation moves to the new inputs only when the sole
-        change since it was made is evidence for this skill or a new as-of date; otherwise a full evaluation is needed.
+        Only this skill's evidence reaches the model. The saved evaluation moves to the new inputs only when the person's
+        own declared evidence is all that changed since it was made; otherwise a full evaluation is needed.
         While it runs, a claim on the workspace holds off automatic full evaluations; one refresh runs at a time."""
         return await claimed_refresh(account,body.name,[body],lambda *state:refresh_skill(account,body,*state))
 
@@ -507,8 +508,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
             if all(skill_key(known)!=skill_key(skill) for known in skills):skills.append(skill)
         status=evaluation_status(row,snapshot);before=result['evidence'];now=snapshot['evidence']
         changed=[ref for ref in {*before,*now} if before.get(ref)!=now.get(ref)]
-        mine={source['ref'] for skill in skills for source in skill['sources']}
-        if set(status['reasons'])-{'evidence_changed','date_changed'} or any(ref not in mine or not ref.startswith('declaration:') for ref in changed):
+        if set(status['reasons'])-{'date_changed'} or any(not personal_ref(ref) for ref in changed):
             raise Problem('Your inputs changed beyond this skill. Re-evaluate your skills to update your level.',409,'full_evaluation_required')
         if skill_refreshing(row):raise Problem('Another skill is being re-evaluated. Try again shortly.',409,'skill_refresh_pending')
         claim={'name':name,'token':str(uuid4()),'until':time.time()+SKILL_REFRESH_SECONDS}

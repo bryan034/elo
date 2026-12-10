@@ -1165,7 +1165,7 @@
     "/api/v1/assessments/skills/reevaluate": {
       "post": {
         "summary": "Reevaluate",
-        "description": "Re-judge one skill after the person added evidence for it, and replace only that skill in the saved evaluation.\n\nOnly this skill's evidence reaches the model. The saved evaluation moves to the new inputs only when the sole\nchange since it was made is evidence for this skill or a new as-of date; otherwise a full evaluation is needed.\nWhile it runs, a claim on the workspace holds off automatic full evaluations; one refresh runs at a time.",
+        "description": "Re-judge one skill after the person added evidence for it, and replace only that skill in the saved evaluation.\n\nOnly this skill's evidence reaches the model. The saved evaluation moves to the new inputs only when the person's\nown declared evidence is all that changed since it was made; otherwise a full evaluation is needed.\nWhile it runs, a claim on the workspace holds off automatic full evaluations; one refresh runs at a time.",
         "operationId": "reevaluate_api_v1_assessments_skills_reevaluate_post",
         "requestBody": {
           "content": {
