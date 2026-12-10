@@ -9663,7 +9663,8 @@
           "goal_refine",
           "discovery",
           "cv_review",
-          "quiz"
+          "quiz",
+          "task"
         ],
         "title": "PipChatKind"
       },
@@ -9678,7 +9679,8 @@
               "goal_refine",
               "discovery",
               "cv_review",
-              "quiz"
+              "quiz",
+          "task"
             ],
             "title": "Kind"
           },

@@ -310,3 +310,21 @@ it('opens the Premium dialog from the exhausted quiz allowance message', async (
  fireEvent.click(within(panel).getByRole('button', { name: 'See Premium' }));
  expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Unlimited Check yourself quizzes');
 });
+
+it('starts a Pip chat about the task from the suggested questions', async () => {
+ quiz([rich, after], { '/planner/tasks/ask': [{ task_id: 't1', reply: 'Open the router file first.' }, new Error('unavailable'), { task_id: 't1', reply: 'You add one route.' }] });
+ const dialog = await openTask();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Ask Pip' }));
+ const panel = within(dialog).getByRole('region', { name: 'Ask Pip about this task' });
+ fireEvent.click(within(panel).getByRole('button', { name: 'Where should I start?' }));
+ expect(await within(panel).findByText('Open the router file first.')).toBeVisible();
+ expect(calls('/planner/tasks/ask')[0][2]).toEqual({ task_id: 't1', messages: [{ role: 'user', content: 'Where should I start?' }] });
+ expect(within(panel).queryByRole('button', { name: 'Where should I start?' })).not.toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button', { name: 'What does this task do?' }));
+ expect(await within(panel).findByRole('alert')).toHaveTextContent('unavailable');
+ fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+ expect(await within(panel).findByText('You add one route.')).toBeVisible();
+ expect(calls('/planner/tasks/ask')[2][2]).toEqual(calls('/planner/tasks/ask')[1][2]);
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Check yourself' }));
+ expect(within(dialog).queryByRole('region', { name: 'Ask Pip about this task' })).not.toBeInTheDocument();
+});

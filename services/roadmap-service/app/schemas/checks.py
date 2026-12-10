@@ -1,6 +1,6 @@
-"""Pip's "Check yourself" quiz on one task: three questions, then a review of the answers."""
+"""Pip's help on one task: the "Check yourself" quiz and free-form questions."""
 from typing import Annotated, Literal
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, field_validator
 from .base import Contract
 from .tasks import CheckQuestion, Key
 
@@ -55,3 +55,23 @@ class CheckGrade(Contract):
     understanding:Understanding
     summary:str
     reviews:list[ReviewedAnswer]
+
+class AskTurn(Contract):
+    role:Literal['user','pip']
+    content:Answer
+
+class TaskAskRequest(Contract):
+    task_id:Key
+    messages:list[AskTurn]=Field(min_length=1,max_length=12,description='The conversation so far, ending with the new question.')
+
+    @field_validator('messages')
+    @classmethod
+    def ends_with_a_question(cls,messages):
+        if messages[-1].role!='user':raise ValueError('The last message must be the question to answer.')
+        return messages
+
+class TaskAskDraft(Contract):
+    reply:Answer
+
+class TaskAnswer(TaskAskDraft):
+    task_id:str

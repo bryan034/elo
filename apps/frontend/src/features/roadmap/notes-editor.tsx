@@ -151,7 +151,7 @@ export function NotesEditor({ value, label, disabled = false, onSave, onDraft }:
  const command = (name: string, arg?: string) => { editor.current?.focus(); document.execCommand(name, false, arg); changed(); };
  const tools: Tool[][] = [
   [{ label: 'Bold', text: 'B', run: () => command('bold') }, { label: 'Italic', text: 'I', run: () => command('italic') }, { label: 'Underline', text: 'U', run: () => command('underline') }],
-  [{ label: 'Heading', text: 'Heading', run: () => command('formatBlock', 'h3') }, { label: 'Bulleted list', text: '• List', run: () => command('insertUnorderedList') }, { label: 'Numbered list', text: '1. List', run: () => command('insertOrderedList') }],
+  [{ label: 'Heading', text: 'Heading', run: () => command('formatBlock', 'h3') }, { label: 'Bulleted list', text: '• List', run: () => command('insertUnorderedList') }],
  ];
  const status = { saved: 'All changes saved', saving: 'Saving…', unsaved: 'Unsaved changes', failed: 'Not saved. Keep typing or try again.', too_long: `Notes can hold up to ${MAX_TEXT.toLocaleString('en-GB')} characters.` }[state];
  return <div className="notes-editor">

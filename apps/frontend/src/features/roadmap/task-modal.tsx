@@ -7,7 +7,7 @@ import { NotesEditor } from './notes-editor';
 import { addDays, weekdayName } from './roadmap-calendar';
 import { clashWith, currentSession, isDone, onDay, toMinutes } from './roadmap-day';
 import { RatingScale, SkillPicker, isDirty, resourceUrl, titleFits, titleWords } from './task-form';
-import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags } from './task-sections';
+import { CheckYourself, CopyTask, DoneWhen, FeelScale, Outcome, Prerequisites, Replan, Resources, Steps, TaskTags, type TaskPanel } from './task-sections';
 import { TaskTimer } from './task-timer';
 import { TimingBar, type FullScreen } from './task-timing';
 import './task-modal.css';
@@ -139,6 +139,7 @@ function DeleteTaskDialog({ title, busy, disabled, error, trigger, cancel, confi
 function ExistingTask({ context, editor, levels, session }: { context: ViewContext; editor: TaskEditor; levels?: SkillLevel[] | null; session: Session }) {
  const { plan, sessions, today, nowMinute, frozen, actions } = context;
  const { draft, base } = editor.editing!;
+ const [panel, setPanel] = useState<TaskPanel>(null);
  const [marking, setMarking] = useState(false);
  const [justDone, setJustDone] = useState(false);
  const [confirmDelete, setConfirmDelete] = useState(false);
@@ -207,10 +208,10 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
     <RatingScale label="How confident are you that you could do this again on your own?" value={draft.confidence} low="Not yet" high="Completely" disabled={busy} onChange={confidence => editor.change({ confidence })} />
     <FeelScale value={draft.feel} disabled={busy} onChange={feel => editor.change({ feel })} />
    </section>}
-   <CopyTask session={session} draft={draft} />
+   <CopyTask session={session} draft={draft} actions={actions} panel={panel} setPanel={setPanel} />
    <h3 className="tm-lab">Your notes</h3>
    <NotesEditor label={`Notes for ${base.title}`} value={base.notes} disabled={busy} onDraft={notes => editor.change({ notes })} />
-   <CheckYourself session={session} actions={actions} />
+   <CheckYourself session={session} actions={actions} panel={panel} setPanel={setPanel} />
    {!done && <Replan session={session} disabled={busy} onReplan={replan} />}
   </div>
  </Shell>

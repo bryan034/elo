@@ -1,0 +1,63 @@
+"use client";
+import { useEffect, useRef, useState } from 'react';
+import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
+import { useProfile } from '@/features/profile/profile-provider';
+import type { TaskAskTurn } from '@/lib/api/roadmap';
+import { friendlyError } from '@/lib/errors';
+import type { RoadmapActions } from './day-list';
+import type { Session } from './types';
+
+const SUGGESTIONS = ['What does this task do?', 'Where should I start?'];
+const QUESTION_LIMIT = 1000;
+const HISTORY_LIMIT = 11;
+
+export function TaskAsk({ session, actions, onClose }: { session: Session; actions: RoadmapActions; onClose: () => void }) {
+ const [turns, setTurns] = useState<TaskAskTurn[]>([]);
+ const [text, setText] = useState('');
+ const [busy, setBusy] = useState(false);
+ const [problem, setProblem] = useState('');
+ const input = useRef<HTMLTextAreaElement>(null);
+ const log = useRef<HTMLDivElement>(null);
+ const open = useRef(true);
+ const [chat] = useState(() => `${session.id.slice(0, 120)}:${Date.now()}`);
+ const { token } = useProfile();
+
+ useEffect(() => { open.current = true; input.current?.focus(); return () => { open.current = false; }; }, []);
+ useEffect(() => { const node = log.current; if (node) node.scrollTop = node.scrollHeight; }, [turns, busy, problem]);
+
+ async function send(history: TaskAskTurn[]) {
+  setTurns(history); setBusy(true); setProblem('');
+  try {
+   const recent = history.slice(-HISTORY_LIMIT).map(turn => ({ ...turn, content: turn.content.slice(0, 2000) }));
+   const { reply } = await actions.askTask(session, recent);
+   const answered: TaskAskTurn[] = [...history, { role: 'pip', content: reply }];
+   if (token) void recordPipChat(token, { kind: 'task', subject: chat, title: `Ask Pip: ${session.title}`, messages: answered });
+   if (open.current) setTurns(answered);
+  } catch (cause) {
+   if (open.current) setProblem(friendlyError(cause, 'Pip couldn’t reply just now. Try again.') ?? '');
+  } finally {
+   if (open.current) setBusy(false);
+  }
+ }
+ function ask(question: string) {
+  const value = question.trim();
+  if (!value || busy) return;
+  setText('');
+  const answered = turns.at(-1)?.role === 'user' ? turns.slice(0, -1) : turns;
+  void send([...answered, { role: 'user', content: value }]);
+ }
+ const suggestions = SUGGESTIONS.filter(question => !turns.some(turn => turn.content === question));
+
+ return <SideChatPanel label="Ask Pip about this task" overlay className="tm-ask" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+  <SideChatHeader context="Ask Pip" note={session.title} onClose={onClose} />
+  <div className="adviser-messages" ref={log} role="log" aria-label="Messages about this task" aria-live="polite">
+   <SideChatMessage from="pip">What would you like to know about <strong>{session.title}</strong>?</SideChatMessage>
+   {turns.map((turn, index) => <SideChatMessage key={index} from={turn.role === 'pip' ? 'pip' : 'you'}>{turn.content}</SideChatMessage>)}
+   {busy && <SideChatThinking />}
+   {problem && <div className="roadmap-notice" role="alert"><p>{problem}</p><button type="button" className="btn" onClick={() => void send(turns)}>Try again</button></div>}
+   {!busy && suggestions.length > 0 && <SideChatReplies>{suggestions.map(question => <button key={question} type="button" onClick={() => ask(question)}>{question}</button>)}</SideChatReplies>}
+  </div>
+  <SideChatComposer id={`ask-${session.id}`} label="Your question about this task" value={text} onChange={setText} onSend={() => ask(text)} canSend={!!text.trim() && !busy} maxLength={QUESTION_LIMIT} inputRef={input} />
+ </SideChatPanel>;
+}

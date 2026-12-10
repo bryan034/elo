@@ -74,6 +74,7 @@ class PipChatKind(StrEnum):
     discovery = 'discovery'
     cv_review = 'cv_review'
     quiz = 'quiz'
+    task = 'task'
 
 
 class PipChatTurn(Model):
@@ -83,7 +84,7 @@ class PipChatTurn(Model):
 
 class PipChatRecord(Model):
     """A chat held on another screen; `subject` tells apart the chats of one kind."""
-    kind: Literal['skill', 'roadmap', 'goal', 'goal_refine', 'discovery', 'cv_review', 'quiz']
+    kind: Literal['skill', 'roadmap', 'goal', 'goal_refine', 'discovery', 'cv_review', 'quiz', 'task']
     subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)] | None = None
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     messages: list[PipChatTurn] = Field(default_factory=list, max_length=20)

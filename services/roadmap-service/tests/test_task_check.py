@@ -6,7 +6,7 @@ import anyio
 import pytest
 from pydantic import ValidationError
 from elo_shared.runtime import Problem
-from app.schemas.checks import CheckGradeDraft, CheckQuestionsDraft
+from app.schemas.checks import CheckGradeDraft, CheckQuestionsDraft, TaskAskDraft
 from planner_fixtures import draft
 from test_editable_tasks import by_title, definition, save
 from test_planner_flow import H, PREFIX, Clock, Scripted, Sources, accepted, client_for, read
@@ -30,7 +30,7 @@ class Quiz(Scripted):
         self.replies = list(replies)
 
     async def generate(self, schema, instructions, context):
-        if schema not in (CheckQuestionsDraft, CheckGradeDraft):
+        if schema not in (CheckQuestionsDraft, CheckGradeDraft, TaskAskDraft):
             return await super().generate(schema, instructions, context)
         self.contexts.append(context)
         self.instructions.append(instructions)
@@ -223,3 +223,30 @@ def test_concurrent_free_quizzes_can_only_claim_three_slots():
         assert sorted(response.status_code for response in responses) == [200, 200, 200, 429]
         assert sorted(response.json()['allowance']['used'] for response in responses if response.is_success) == [1, 2, 3]
         assert next(response for response in responses if response.status_code == 429).json()['code'] == 'quiz_monthly_allowance'
+
+
+def question(client, **body):
+    return client.post(PREFIX + '/tasks/ask', headers=H, json=body)
+
+
+def test_pip_answers_a_question_about_the_task_and_saves_nothing():
+    model = Quiz({'reply': 'Start by writing three bullet points.'})
+    with client_for(model, Sources()) as client:
+        state, task = quiz_task(client)
+        messages = [{'role': 'user', 'content': 'Where should I start?'}]
+        response = question(client, task_id=task['id'], messages=messages)
+        assert response.status_code == 200, response.text
+        assert response.json() == {'task_id': task['id'], 'reply': 'Start by writing three bullet points.'}
+        assert model.contexts[-1]['task']['title'] == 'Practise explaining a project'
+        assert model.contexts[-1]['messages'] == messages
+        assert 'json' in model.instructions[-1]
+        assert read(client)['version'] == state['version']
+
+
+def test_task_questions_need_an_owned_task_and_end_with_the_user():
+    with client_for(Quiz(), Sources()) as client:
+        _, task = quiz_task(client)
+        asked = {'role': 'user', 'content': 'What does this task do?'}
+        assert question(client, task_id='missing', messages=[asked]).status_code == 404
+        assert question(client, task_id=task['id'], messages=[]).status_code == 422
+        assert question(client, task_id=task['id'], messages=[asked, {'role': 'pip', 'content': 'Hi'}]).status_code == 422

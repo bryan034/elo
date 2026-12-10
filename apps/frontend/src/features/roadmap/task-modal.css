@@ -33,6 +33,8 @@
 .tm-side-block .tm-lab{margin:0}
 .tm-hint{margin:0;font-size:13px;line-height:1.5;color:var(--slate)}
 .tm-check{align-self:flex-start}
+.rv-btn.tm-check{background:var(--forest);border-color:var(--forest);color:var(--white)}
+.rv-btn.tm-check:hover:not(:disabled){background:var(--forest-ink)}
 .tm-quiz-turn{display:flex;flex-direction:column;gap:10px}
 .tm-quiz-count{font-size:12px;font-weight:600;color:var(--slate)}
 .side-chat .adviser-messages .tm-quiz-result{max-width:100%}
