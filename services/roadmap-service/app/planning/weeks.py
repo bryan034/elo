@@ -476,13 +476,18 @@ def last_week_summary(existing,week):
     return {'tasks_planned':len(members),'tasks_completed':len(done),'minutes_planned':sum(minutes(t) for t in members),
         'minutes_completed':sum(minutes(t) for t in done),'average_difficulty':mean('difficulty'),'average_confidence':mean('confidence')}
 
-def first_open_week(state,outline,config,now,*,premium=False):
-    """The window a new outline should open with: the first open window from today that can hold study, named as `windows` names it."""
+def first_open_week(state,outline,config,now,*,premium=False,replan=False):
+    """The window a new outline should open with: the first window from today that can hold study, named as `windows` names it.
+
+    Without `replan` accepted windows are passed over. With it, an accepted week counts too, measured with its untouched future work released, so a replaced outline plans its current week again.
+    """
     omitted={item['id'] for item in (outline.get('partial_review') or {}).get('omitted_items',[]) if item['kind']=='week'}
-    reserved=reservations(state.get('active'))
+    capacity=Capacity(config,now)
     for window in windows({**state,'outline_active':outline},config,now,premium=premium):
-        if window['block'] or window['briefs'] and all(w['week_start'] in omitted for w in window['briefs']):continue
-        if week_target(config,now,reserved,window['start'],window['end'])['target_minutes']:return day_of(window['key'])
+        block=window['block']
+        if block and not (replan and block in state.get('week_blocks',[])) or window['briefs'] and all(w['week_start'] in omitted for w in window['briefs']):continue
+        basis=revision_basis(state['active'],block,now,config)[0] if block else state.get('active')
+        if week_target(config,now,reservations(basis),max(window['start'],capacity.start),window['end'])['target_minutes']:return day_of(window['key'])
     return None
 
 def log_rejection(operation_id,attempt,draft,target,errors):
@@ -656,10 +661,14 @@ def accept_week(state,source,identifier,now):
     first=state.get('first_week')
     if first and first.get('week_start')==candidate['week_start']:first.update(status='planned',error=None)
 
-def queue_first_week(state,config,now,*,premium):
-    """Hand the first open window of a newly accepted outline to the week agent, which plans it on the next roadmap read."""
-    outline=state['outline_active'];week=first_open_week(state,outline,config,now,premium=premium)
-    state['first_week']={'outline_id':outline['id'],'week_start':week.isoformat(),'status':'queued','attempts':0,'error':None,'sample':SAMPLE.get()} if week else None
+def queue_first_week(state,config,now,*,premium,replan=False):
+    """Hand the first open window of a newly accepted outline to the week agent, which plans it on the next roadmap read.
+
+    With `replan` the outline replaced another one, so an accepted current week is queued as a revision against the new outline.
+    """
+    outline=state['outline_active'];week=first_open_week(state,outline,config,now,premium=premium,replan=replan)
+    state['first_week']={'outline_id':outline['id'],'week_start':week.isoformat(),'status':'queued','attempts':0,'error':None,'sample':SAMPLE.get(),
+        'revision':bool(week_block(state,week))} if week else None
 
 def register_week_routes(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner/weeks'
@@ -675,12 +684,12 @@ def register_week_routes(app,context,mutate,worker):
             outline=state.get('outline_active');source=await context(account,plan=outline)
             check_basis(state,source,outline)
             first=state.get('first_week') or {}
-            if body.retry_first_week and (body.revision or body.feedback or first.get('status')!='failed'
+            if body.retry_first_week and (body.revision!=bool(first.get('revision')) or body.feedback or first.get('status')!='failed'
                     or first.get('week_start')!=body.week_start.isoformat() or first.get('outline_id')!=outline['id']):
                 raise Problem('There is no failed first week to retry for this outline.',409,'week_not_found')
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
             window=find_window(state,config,now,body.week_start.isoformat(),premium=account_type(account)=='premium',accepted=bool(block))
-            check_week_allowance(account,state,outline,body.week_start,now)
+            if not (body.retry_first_week and body.revision):check_week_allowance(account,state,outline,body.week_start,now)
             if body.replan_request and not body.revision:raise Problem('A task can only be re-planned by revising its accepted week.',422,'validation')
             if body.revision:
                 if not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')

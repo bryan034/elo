@@ -1,4 +1,5 @@
 """Regression cases found while reviewing automatic roadmap activation."""
+from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem
@@ -24,10 +25,35 @@ def test_r2_update_with_all_weeks_scheduled_preserves_tasks_and_activates_outlin
         assert state['operation']['status']=='succeeded',state['operation']
         assert state['planner']['active']['summary']==updated['summary']
         assert state['planner']['outline_active']['summary']==updated['summary']
-        assert state['planner']['active']['editable_tasks']==before
-        assert [b['task_ids'] for b in state['planner']['week_blocks']]==[b['task_ids'] for b in blocks]
-        assert model.schemas==['OutlineDraft','WeekDraft','OutlineDraft']
-        assert state['planner']['outline_candidate'] is None
+        after=[t for t in state['planner']['active']['editable_tasks'] if not t.get('removed')]
+        assert sorted(t['title'] for t in after)==sorted(t['title'] for t in before) and {t['id'] for t in after}.isdisjoint(t['id'] for t in before)
+        assert [(b['week_start'],b['revision']) for b in state['planner']['week_blocks']]==[(blocks[0]['week_start'],2)]
+        assert model.schemas==['OutlineDraft','WeekDraft','OutlineDraft','WeekDraft']
+        assert state['planner']['outline_candidate'] is None and state['planner']['first_week']['status']=='planned'
+
+
+def test_r2_update_replans_the_accepted_current_week_and_keeps_finished_work():
+    short=draft(milestones=[milestone(estimated_minutes=155,projected_end='2030-01-13')],
+        assignments=[assignment(),assignment('a2',title='Document the endpoint (Part 1 of 2)',task='Document the endpoint.',duration_minutes=50),
+            assignment('a3',title='Document the endpoint (Part 2 of 2)',task='Document the endpoint.',duration_minutes=45,prerequisites=['a2'])])
+    updated={**short,'summary':'Updated outline that adds logging.'}
+    replanned=week_draft([task('r1','Add request logging',60),task('r2','Write a health check',45)])
+    model=Scripted([short,updated],weeks=[week_draft(short['assignments']),replanned])
+    with TestClient(create_app(MemoryStore(),Sources(),model,clock=lambda:NOW)) as client:
+        state,_=create(client,configure(client,target_date='2030-01-13',break_minutes_per_hour=0,weekly_minutes=1260,
+            blocks=[{'day':2,'start_time':'19:00','duration_minutes':180}]))
+        finished=next(t for t in state['planner']['active']['editable_tasks'] if t['generated_key']=='a1')
+        response=client.post(PREFIX+'/tasks/status',headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4()),'task_id':finished['id'],'status':'completed'})
+        assert response.status_code==200,response.text
+        state,_=create(client,response.json())
+        assert state['operation']['status']=='succeeded',state['operation']
+        planner=state['planner']
+        assert model.sent('WeekDraft')[-1]['week_start']=='2030-01-07'
+        kept={t['generated_key']:t for t in planner['active']['editable_tasks'] if not t.get('removed')}
+        assert set(kept)=={'a1','r1','r2'} and kept['a1']['status']=='completed' and kept['a1']['id']==finished['id'] and kept['a1']['schedule']==finished['schedule']
+        block,=planner['week_blocks']
+        assert block['revision']==2 and not block.get('needs_review') and 'partial_plan' not in {r['code'] for r in block['target']['reasons']} and set(block['task_ids'])=={t['id'] for t in kept.values()}
+        assert planner['first_week']=={**planner['first_week'],'outline_id':planner['outline_active']['id'],'week_start':'2030-01-07','status':'planned'}
 
 
 @pytest.mark.parametrize('change_after',[1,2])

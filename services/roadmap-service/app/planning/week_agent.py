@@ -18,7 +18,7 @@ from elo_shared.salvage import left_out as left_out_failure
 from elo_shared.skills import normalize
 from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, prioritize_plans, settle_quantity, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
 from app.planning.capacity import Capacity
-from app.planning.generator import set_stage
+from app.planning.generator import is_first_week_operation, set_stage
 from app.planning.capacity import interview_date_for, interview_focus, shortest_session, to_clock
 from app.planning.placement import reservations, slot_limit, week_target
 from app.planning.practice import known_levels, known_skills
@@ -72,6 +72,8 @@ Adapting. progress, last_week and week_stats show what the user actually did: co
 Other weeks. other_weeks lists the saved tasks around this week: earlier weeks, tasks already kept in this week and accepted later weeks. Each has its task_id, title, label, category, week_start, status, estimated_minutes, confidence, difficulty, feel, has_evidence and prerequisites. Make sure every task's prerequisites are met: when a task needs work that no earlier or same-week task has delivered, write that work first in this week and list it in prerequisites, and never put a task before the work it needs. The service schedules every prerequisite in an earlier slot than the task that needs it. Never write a task that duplicates one in other_weeks or progress; build on it instead.
 
 Repeating. Repeat an earlier task only when progress shows it was not done properly: it is not completed, its confidence is low, its feel is too_hard, or it was finished without evidence or a rating. Then give the new task repeat_of, the task_id of the earlier task, and repeat_reason, a short reason the user can read that names what progress showed. Reshape the repeat so it helps, for example with smaller steps or a different dataset. A task in progress.unfinished is decided in carryover and never repeated. Everywhere else, never repeat or reword an earlier task.
+
+Chat request. When instruction is present, the user asked Pip in chat to replan this week, for example to make it lighter or to change its focus. Follow it within the brief and new_task_minutes. Dates the user cannot study are already left out of availability.
 
 Re-planning. When replan_request is present, the user asked to reshape one task, task_id and title, giving reasons (too_long, too_hard, no_time, missing_prerequisite or other) and a note. Write this week again with that task reshaped to answer the request: shorter for too_long or no_time, easier with smaller steps for too_hard, split into smaller tasks when it is large, or with a prerequisite task first for missing_prerequisite. Keep the rest of the week as it is, and keep to the brief and new_task_minutes.
 
@@ -224,17 +226,18 @@ def link_items(draft,brief,outline):
         item=items.get(task.brief_item_id)
         if item and item['plan_ref'] in gap_of:task.gap_id=gap_of[item['plan_ref']]
 
-async def plan_week(app,row,account,read_context,*,mode):
-    """Write, check and place one week, and store it as the week preview. `mode` is 'first', 'next' or 'revise'.
+async def plan_week(app,row,account,read_context,*,mode,request=None):
+    """Write, check and place one week, and store it as the week preview. `mode` is 'first', 'next' or 'revise'; a first week replanned for a replaced outline is a revision.
 
+    `request` holds the week's details when they are not the pending operation's body, as for a week replanned from chat.
     A failure leaves every saved plan unchanged. A checkpoint replaces the row's planner state, so it is read again before saving.
     """
     state=planner_state(row);source=await read_context(account,plan=state['active']);now=app.state.clock()
     config=saved_config(state,periods=source.get('planning_defaults',{}).get('availability_periods'))
     outline=state.get('outline_active')
     check_basis(state,source,outline)
-    active=state['active'];body=row['pending']['body']
-    week=day_of(body['week_start']);revise=mode=='revise';feedback=body.get('feedback')
+    active=state['active'];body=request or row['pending']['body']
+    week=day_of(body['week_start']);revise=mode=='revise' or bool(body.get('revision'));feedback=body.get('feedback')
     block=week_block(state,week)
     if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
     if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
@@ -279,6 +282,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         progress={'completed':[summary(t) for t in tasks if t['status']=='completed'][-40:],'in_progress':[summary(t) for t in tasks if t['status']=='in_progress'],
             'unfinished':[summary(t) for t in pending],'removed':[t['title'] for t in (ensure_tasks(copy.deepcopy(existing)) if existing else []) if t.get('removed')][-20:]},
         other_weeks=other_weeks([t for t in tasks if not t.get('routine_rule_id')],week),replan_request=replan_view(active,body['replan_request']) if body.get('replan_request') else None,
+        instruction=body.get('instruction'),
         last_week=last_week_summary(existing,week),week_stats=planning_stats(existing,config,now,week),feedback=feedback,
         settings={**{k:getattr(config,k) for k in ('learning_focus','learning_notes','learning_topics')},'unfinished_default':config.unfinished_default if feedback is None else 'carry',
             'interview_date':interview_date_for(config,capacity.target),'interview_focus':{'start_date':focus[0],'interview_date':focus[1]} if focus else None}).model_dump(mode='json')
@@ -359,16 +363,16 @@ async def plan_week(app,row,account,read_context,*,mode):
         'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v9'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
-    if limited_week(latest,outline,week):
+    if limited_week(latest,outline,week) and not (revise and is_first_week_operation(row['pending'])):
         if free_week_available(state,published_at):state['extra_week_month']=singapore_month(published_at)
         else:await spend_week_token(app,latest['token'],candidate['id'])
     state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
     if mode=='next':state['next_window']={'outline_id':outline['id'],'week_start':week.isoformat()}
     return candidate
 
-async def publish_week(app,row,account,read_context,*,mode):
+async def publish_week(app,row,account,read_context,*,mode,request=None):
     """Plan a week and publish it straight away; no week waits for review."""
-    candidate=await plan_week(app,row,account,read_context,mode=mode)
+    candidate=await plan_week(app,row,account,read_context,mode=mode,request=request)
     state=planner_state(row)
     source=await read_context(account,plan=state['active'])
     accept_week(state,source,candidate['id'],app.state.clock())
@@ -406,11 +410,11 @@ async def resume_first_week(app,account,row,worker):
     if entry['status']=='queued':
         outline=state.get('outline_active') or {}
         if outline.get('id')!=entry['outline_id']:state['first_week']=None
-        elif week_block(state,date.fromisoformat(entry['week_start'])):entry.update(status='planned',error=None)
+        elif week_block(state,date.fromisoformat(entry['week_start'])) and not entry.get('revision'):entry.update(status='planned',error=None)
         else:
             attempt=entry['attempts']+1
             body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,entry['outline_id']+':first-week:'+str(attempt))),
-                'week_start':entry['week_start'],'revision':False,'feedback':None}
+                'week_start':entry['week_start'],'revision':bool(entry.get('revision')),'feedback':None}
             updated['pending']={'id':body['mutation_id'],'body':body,'kind':'week_generate','hash':digest({'kind':'week_generate','payload':body}),
                 'status':'pending','stage':'preparing','lease':0,'first_week':True}
             entry.update(status='running',attempts=attempt,operation_id=body['mutation_id'])

@@ -122,6 +122,7 @@ class WeekHandoff(Contract):
     progress:dict
     other_weeks:dict
     replan_request:dict|None=None
+    instruction:str|None=Field(default=None,description='What the user asked for this week in chat.')
     last_week:dict|None
     week_stats:dict|None=Field(default=None,description='How the week before this one went against the week before that: completion and reschedule rates, minutes, skill points per skill, carried-over tasks, days over the daily limit, the longest session and recent weekly history; null when it had no tasks.')
     feedback:dict|None

@@ -429,7 +429,7 @@ def accept_outline(state,source,identifier,now,*,premium):
         state['week_blocks']=[];state['month_blocks']=[]
     state['active']=publish_outline(candidate,progress)
     mark_plan_membership_changes(progress,state['active'])
-    queue_first_week(state,current_config,now,premium=premium)
+    queue_first_week(state,current_config,now,premium=premium,replan=bool(active))
 
 async def activate_outline(app,row,account,evaluate,read_context,**revision):
     """Write an outline, activate it and save the active plan. The row's planner state changes only when every step succeeds."""
