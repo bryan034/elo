@@ -92,13 +92,13 @@ def test_an_agreeing_research_tier_adds_no_duties_note():
     assert target.rating_reason == 'Interviews test scripting.' and DUTIES_NOTE not in target.explanation
 
 
-def test_a_fresh_rating_sets_the_tier_of_a_job_skill_without_centrality():
+def test_a_saved_rating_sets_the_tier_of_a_job_skill_without_centrality():
     listed = skill(priority='preferred')
     assert target_for(listed, goal=goal()).level == 5
     assert target_for(listed, report('core'), goal()).level == 7
     assert target_for(listed, report('core', status='partial'), goal()).level == 7
     assert target_for(listed, report('peripheral'), goal()).level == 4
-    assert target_for(listed, report('core', expired=True), goal()).level == 5
+    assert target_for(listed, report('core', expired=True), goal()).level == 7
 
 
 def test_exploration_takes_the_higher_of_research_and_centrality():
@@ -107,7 +107,7 @@ def test_exploration_takes_the_higher_of_research_and_centrality():
     assert target_for(low, goal=exploring).level == 4
     raised = target_for(low, report('core'), exploring)
     assert (raised.level, raised.tier) == (7, 'core') and DUTIES_NOTE not in raised.explanation
-    assert target_for(low, report('core', expired=True), exploring).level == 4
+    assert target_for(low, report('core', expired=True), exploring).level == 7
     assert target_for(guidance(centrality='core'), report('peripheral'), exploring).level == 7
 
 
@@ -259,9 +259,9 @@ def test_a_research_rating_explains_the_employer_demand_examples_and_reason():
     assert (target.employer_demand, target.reported_examples, target.rating_reason) == (None, [], 'Interviews test scripting.')
 
 
-@pytest.mark.parametrize('research,level', [(report('core', expired=True), 5), (report('core', status='failed'), 5),
+@pytest.mark.parametrize('research,level', [(report('core', status='failed'), 5),
                                             (report('core', name='Facet indexing'), 6), (None, 5)])
-def test_without_a_fresh_rating_the_weights_still_set_the_target(research, level):
+def test_without_a_finished_rating_the_weights_still_set_the_target(research, level):
     assert target_for(skill(), research, goal()).level == level
 
 
