@@ -312,6 +312,7 @@ test('moves Pip beside the open side chat and grows the message box up to five l
  await expect(close).toBeVisible();
  await close.click();
  await expect.poll(async () => (await pip.boundingBox())?.x).toBeGreaterThan(1300);
+ await pip.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
  const home = await pip.boundingBox();
  if (!home) throw new Error('Pip launcher is missing');
  await pip.click();
