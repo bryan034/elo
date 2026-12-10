@@ -4765,6 +4765,15 @@
             "type": "boolean",
             "title": "Source Available"
           },
+          "unretrieved": {
+            "items": {
+              "$ref": "#/components/schemas/UnretrievedSection"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Unretrieved",
+            "description": "Parts of the CV the latest extraction left out because they still failed validation after retrying."
+          },
           "skill_groups": {
             "additionalProperties": {
               "type": "string"
@@ -5360,6 +5369,15 @@
           "source_available": {
             "type": "boolean",
             "title": "Source Available"
+          },
+          "unretrieved": {
+            "items": {
+              "$ref": "#/components/schemas/UnretrievedSection"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Unretrieved",
+            "description": "Parts of the CV the latest extraction left out because they still failed validation after retrying."
           }
         },
         "type": "object",
@@ -7920,6 +7938,30 @@
           "message"
         ],
         "title": "NextStep"
+      },
+      "UnretrievedSection": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "items"
+        ],
+        "title": "UnretrievedSection"
       }
     },
     "securitySchemes": {

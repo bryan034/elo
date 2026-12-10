@@ -1,11 +1,11 @@
-"""A partly verified extraction is kept: verified items normally, the rest flagged as unconfirmed."""
-from copy import deepcopy
+"""A partly verified extraction is kept: verified items normally, the rest left out and named."""
 from dataclasses import replace
 import json
 import pytest
 from app.conversation.interview_memory import topic_ids
 from app.domain.capabilities import effective_items
-from app.domain.partial_validation import ISSUE_MESSAGE, salvage
+from app.domain.capabilities import validate_extraction
+from app.domain.partial_validation import LEFT_OUT_TITLE, salvage
 from app.domain.extraction_errors import EvidenceValidationError
 from app.workflows.extraction import ExtractionHarness
 from tests.conftest import ready
@@ -37,26 +37,20 @@ def kept(candidate, **options):
     return salvage(candidate, BLOCKS, 'synthetic-cv', lambda blocks, refs: frozenset(), **options)
 
 
-def test_an_unverifiable_item_is_flagged_and_keeps_its_extracted_context():
+def test_an_unverifiable_item_is_left_out_and_named():
     result = kept({'items': [education(), project(), skill()]})
-    assert [i['kind'] for i in result.items] == ['education', 'project', 'skill']
-    flagged = result.items[1]
-    assert flagged['validation_issue'] == {'status': 'unverified', 'code': 'source_excerpt', 'message': ISSUE_MESSAGE}
-    assert flagged['id'] in result.flagged and len(result.flagged) == 1
-    assert flagged['title'] == 'Project Finch' and flagged['description'] == 'Reporting tool built with a team'
-    assert flagged['evidence'] == [{'id': 'b2', 'location': 'Paragraph 2', 'excerpt': 'Invented text not in the CV'}]
-    assert flagged['skill_names'] == ['Python'] and flagged['provenance'] == 'inferred'
-    assert flagged['support_uncertain'] is True and flagged['uncertainties'] == ['claim']
-    assert flagged['start_date'] is None and flagged['review_evidence'] == []
-    assert all('validation_issue' not in item for item in (result.items[0], result.items[2]))
-    assert any('1 extracted section could not be verified' in notice for notice in result.notices)
+    assert [i['kind'] for i in result.items] == ['education', 'skill']
+    assert all('validation_issue' not in item for item in result.items)
+    assert result.left_out == ['Project Finch']
+    assert result.unretrieved == [{'title': LEFT_OUT_TITLE, 'items': ['Project Finch']}]
+    assert result.notices == ['1 part of your CV could not be extracted after retrying and was left out.']
 
 
 def test_verified_items_keep_the_identity_they_would_have_had_without_flagging():
     from app.domain.capabilities import validate_extraction
     full = validate_extraction({'items': [education(), skill()]}, BLOCKS, 'synthetic-cv')
     result = kept({'items': [education(), project(), skill()]})
-    assert [result.items[0]['id'], result.items[2]['id']] == [full[0]['id'], full[1]['id']]
+    assert [result.items[0]['id'], result.items[1]['id']] == [full[0]['id'], full[1]['id']]
 
 
 def test_nothing_verified_still_fails_the_whole_extraction():
@@ -81,23 +75,23 @@ def test_a_circular_relationship_between_items_is_not_kept():
     assert kept({'items': [first, second]}) is None
 
 
-def test_unreadable_entries_are_dropped_and_counted_not_flagged():
+def test_unreadable_entries_are_left_out_with_a_readable_name():
     unreadable = [{**project(), 'kind': 'invented'}, 'text', {**project(), 'title': ''}]
     result = kept({'items': [education(), *unreadable]})
-    assert [i['kind'] for i in result.items] == ['education'] and result.flagged == [] and result.dropped == 3
-    assert any('3 extracted entries could not be read or verified and were left out' in n for n in result.notices)
+    assert [i['kind'] for i in result.items] == ['education']
+    assert result.left_out == ['Project Finch', 'An unreadable entry', 'A project']
+    assert result.notices == ['3 parts of your CV could not be extracted after retrying and were left out.']
 
 
-def test_schema_invalid_item_is_flagged_with_bounded_text():
-    result = kept({'items': [education(), project(description='D ' * 3000, evidence=[{'block_id': 'b2', 'excerpt': BLOCKS[1]['text']}] * 7)]})
-    flagged = result.items[1]
-    assert flagged['validation_issue']['code'] == 'schema_validation'
-    assert len(flagged['description']) <= 4000 and flagged['title'] == 'Project Finch'
+def test_a_schema_invalid_item_is_left_out_with_a_bounded_name():
+    result = kept({'items': [education(), project(title='T ' * 300, description='D ' * 3000, evidence=[{'block_id': 'b2', 'excerpt': BLOCKS[1]['text']}] * 7)]})
+    assert [i['kind'] for i in result.items] == ['education']
+    assert len(result.left_out) == 1 and len(result.left_out[0]) <= 200
 
 
-def test_evidence_citing_an_unknown_block_is_dropped_from_the_flagged_item():
+def test_an_item_citing_an_unknown_block_is_left_out():
     result = kept({'items': [education(), project(evidence=[{'block_id': 'zzz', 'excerpt': 'x'}, {'block_id': 'b2', 'excerpt': 'Not in CV'}])]})
-    assert [e['id'] for e in result.items[1]['evidence']] == ['b2']
+    assert [i['kind'] for i in result.items] == ['education'] and result.left_out == ['Project Finch']
 
 
 def test_other_information_keeps_only_what_verifies():
@@ -106,14 +100,15 @@ def test_other_information_keeps_only_what_verifies():
         {'block_id': 'b1', 'excerpt': 'Invented fact'}, {'block_id': 'zzz', 'excerpt': 'x'}]})
     assert result.other_information == [{'id': 'b1', 'location': 'Paragraph 1', 'excerpt': 'BSc Computing'}]
     assert result.other_dropped == 2
+    assert result.unretrieved == [{'title': LEFT_OUT_TITLE, 'items': ['2 other details']}]
 
 
 def test_relationships_to_kept_items_are_remapped_and_dropped_items_are_ignored():
     derived = {**skill(), 'supporting_items': [1, 3, 99, 0, 'x', 2]}
     result = kept({'items': [education(), project(), derived, {**project(), 'kind': 'invented'}]})
     by_kind = {i['kind']: i for i in result.items}
-    assert by_kind['skill']['supporting_item_ids'] == [by_kind['project']['id'], by_kind['education']['id']]
-    assert by_kind['project']['supporting_item_ids'] == []
+    assert set(by_kind) == {'education', 'skill'}
+    assert by_kind['skill']['supporting_item_ids'] == [by_kind['education']['id']]
 
 
 def test_semantic_support_is_reused_not_requested_again():
@@ -124,14 +119,25 @@ def test_semantic_support_is_reused_not_requested_again():
         return frozenset((ref['block_id'], ref['excerpt']) for ref in refs if ref['block_id'] == 'b1')
     result = salvage({'items': [paraphrase, project()]}, BLOCKS, 'synthetic-cv', verify)
     assert len(calls) == 1 and [r['block_id'] for r in calls[0]] == ['b1', 'b2']
-    assert 'validation_issue' not in result.items[0] and 'validation_issue' in result.items[1]
+    assert [i['kind'] for i in result.items] == ['education'] and result.left_out == ['Project Finch']
     reused = salvage({'items': [paraphrase, project()]}, BLOCKS, 'synthetic-cv', verify, frozenset({('b1', 'Studied computing at Example University.')}))
     assert len(calls) == 1 and reused.items[0]['evidence'][0]['excerpt'] == 'Studied computing at Example University.'
 
 
+def saved_with_unverified(*raw):
+    """Items saved by an earlier release that kept an unverifiable section as unconfirmed; the last one is unconfirmed."""
+    items = validate_extraction({'items': list(raw)}, BLOCKS, 'synthetic-cv')
+    items[-1].update(provenance='inferred', support_uncertain=True, uncertainties=['claim'],
+                     validation_issue={'status': 'unverified', 'code': 'source_excerpt', 'message': 'Explain it in the review chat to confirm it.'})
+    return items
+
+
+def verified_project():
+    return project(evidence=[{'block_id': 'b2', 'excerpt': BLOCKS[1]['text']}])
+
+
 def test_a_user_explanation_resolves_the_flag_and_flagged_skills_stay_uncertain():
-    result = kept({'items': [education(), project()]})
-    document = {'original_items': deepcopy(result.items), 'overlays': {}, 'clarifications': [], 'history': [], 'version': 1}
+    document = {'original_items': saved_with_unverified(education(), verified_project()), 'overlays': {}, 'clarifications': [], 'history': [], 'version': 1}
     flagged = next(i for i in effective_items(document) if i['kind'] == 'project')
     assert flagged['validation_issue'] and flagged['support_uncertain']
     assert all(c['support_uncertain'] for c in flagged['skill_claims'])
@@ -140,11 +146,10 @@ def test_a_user_explanation_resolves_the_flag_and_flagged_skills_stay_uncertain(
     assert 'validation_issue' not in resolved
 
 
-def test_flagged_sections_of_any_kind_become_review_topics_with_a_warning():
-    result = kept({'items': [{**education(), 'evidence': [{'block_id': 'b1', 'excerpt': 'Made up'}]}, skill(), project()]})
-    items = effective_items({'original_items': deepcopy(result.items), 'overlays': {}, 'clarifications': [], 'history': [], 'version': 1})
+def test_saved_unconfirmed_sections_still_become_review_topics():
+    items = effective_items({'original_items': saved_with_unverified(skill(), verified_project()), 'overlays': {}, 'clarifications': [], 'history': [], 'version': 1})
     flagged_ids = {i['id'] for i in items if i.get('validation_issue')}
-    assert {i['kind'] for i in items if i['id'] in flagged_ids} == {'education', 'project'}
+    assert {i['kind'] for i in items if i['id'] in flagged_ids} == {'project'}
     assert set(topic_ids(items)) == flagged_ids
 
 
@@ -163,8 +168,8 @@ def test_the_harness_keeps_a_partial_extraction_only_when_allowed():
     assert len(calls) == 2
     lenient, calls = build(True)
     result = lenient.run()
-    assert len(calls) == 2 and len(result['items']) == 3
-    assert [i['kind'] for i in result['items'] if i.get('validation_issue')] == ['project']
+    assert len(calls) == 2 and [i['kind'] for i in result['items']] == ['education', 'skill']
+    assert result['unretrieved'] == [{'title': LEFT_OUT_TITLE, 'items': ['Project Finch']}]
     assert result['partial_notices']
 
 
@@ -177,17 +182,16 @@ def worker_candidate(harness):
     return items
 
 
-def test_the_last_attempt_publishes_verified_items_and_flags_the_rest(harness):
+def test_the_last_attempt_publishes_verified_items_and_lists_the_rest(harness):
     client, app, extractor, *_ = harness
     extractor.payload = worker_candidate(harness)
     cv = ready(harness)
     assert cv['error'] is None and cv['status'] == 'ready'
-    flagged = [i for i in cv['items'] if i.get('validation_issue')]
-    assert [i['title'] for i in flagged] == ['Project A'] and flagged[0]['validation_issue']['status'] == 'unverified'
-    assert [i['title'] for i in cv['items'] if not i.get('validation_issue')] == ['Example University', 'SQL']
-    assert any('could not be verified' in notice for notice in cv['notices'])
-    project_skills = [s for s in cv['skills'] if s['name'] == 'Python']
-    assert project_skills and project_skills[0]['sources'][0]['support_uncertain'] is True
+    assert [i['title'] for i in cv['items']] == ['Example University', 'SQL']
+    assert cv['unretrieved'] == [{'title': LEFT_OUT_TITLE, 'items': ['Project A']}]
+    assert any('could not be extracted' in notice for notice in cv['notices'])
+    listed = client.get('/api/v1/cv').json()['cvs']
+    assert next(item for item in listed if item['id'] == cv['id'])['unretrieved'] == cv['unretrieved']
 
 
 def test_repaired_rejection_publishes_partial_without_restarting_extraction(harness, monkeypatch):
@@ -199,23 +203,15 @@ def test_repaired_rejection_publishes_partial_without_restarting_extraction(harn
     result = read_result(client, queued)
     assert result['status'] == 'ready' and len(calls) == 2
     cv = client.get('/api/v1/cv/' + queued['id']).json()
-    assert any(item.get('validation_issue') for item in cv['items'])
-    assert any(not item.get('validation_issue') for item in cv['items'])
+    assert cv['items'] and all(not item.get('validation_issue') for item in cv['items'])
+    assert cv['unretrieved'] and cv['unretrieved'][0]['items']
 
 
-def test_the_chat_and_topic_list_flag_the_section_and_say_it_again_in_the_first_question(harness):
+def test_a_section_left_out_of_the_extraction_is_not_raised_in_the_review_chat(harness):
     client, app, extractor, *_ = harness
     extractor.payload = worker_candidate(harness)
     cv, chat, provider = opened(harness)
     chat = send(client, chat, 'Review my CV', command='review')
-    topics = chat['interview']['topics']
-    assert [(t['title'], t['validation']) for t in topics] == [('Project A', 'unverified')]
-    question = chat['active_question']['question']
-    first = next(m['text'] for m in chat['messages'] if m['role'] == 'assistant' and question in m['text'])
-    assert first.startswith('Heads up: I couldn’t automatically verify “Project A” against your CV')
-    assert 'explain this section to me here in the chat' in first
-    focused = next(c for c in provider.calls if c.get('task') == 'cv_interview_plan')['focused_source']
-    assert focused['validation_issue']['status'] == 'unverified'
-    chat = send(client, chat, 'Skip', command='skip')
-    texts = [m['text'] for m in chat['messages'] if m['role'] == 'assistant']
-    assert texts[-1] == 'What was the scope of your task?' and sum('Heads up' in text for text in texts) == 1
+    assert 'Project A' not in [t['title'] for t in chat['interview']['topics']]
+    assert not any(t.get('validation') == 'unverified' for t in chat['interview']['topics'])
+    assert not any('Heads up' in m['text'] for m in chat['messages'] if m['role'] == 'assistant')

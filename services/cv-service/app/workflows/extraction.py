@@ -21,6 +21,7 @@ class ExtractionState(TypedDict, total=False):
     items: list
     other_information: list
     partial_notices: list
+    unretrieved: list
     feedback: list
     needs_repair: bool
     repair_attempts: int
@@ -70,7 +71,7 @@ class ExtractionHarness:
                 kept = salvage(state['candidate'], blocks, self.cv_id, self.verify_evidence, support) if self.allow_partial else None
                 if kept is None: raise
                 return {'items': kept.items, 'other_information': kept.other_information,
-                        'partial_notices': kept.notices, 'needs_repair': False}
+                        'partial_notices': kept.notices, 'unretrieved': kept.unretrieved, 'needs_repair': False}
             return {'feedback': feedback_for(error), 'needs_repair': True}
         return {'items': items, 'other_information': other, 'needs_repair': False}
 

@@ -1724,6 +1724,30 @@
       "title": "SkillSource",
       "type": "object"
     },
+    "UnretrievedSection": {
+      "properties": {
+        "title": {
+          "maxLength": 120,
+          "title": "Title",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "items"
+      ],
+      "title": "UnretrievedSection",
+      "type": "object"
+    },
     "ValidationIssue": {
       "properties": {
         "status": {
@@ -1860,6 +1884,15 @@
     "source_available": {
       "title": "Source Available",
       "type": "boolean"
+    },
+    "unretrieved": {
+      "description": "Parts of the CV the latest extraction left out because they still failed validation after retrying.",
+      "items": {
+        "$ref": "#/$defs/UnretrievedSection"
+      },
+      "maxItems": 12,
+      "title": "Unretrieved",
+      "type": "array"
     },
     "skill_groups": {
       "additionalProperties": {

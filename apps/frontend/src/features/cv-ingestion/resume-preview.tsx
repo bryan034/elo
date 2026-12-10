@@ -17,7 +17,8 @@ import { errorText } from '@/lib/errors';
 import { isPremiumRequired, openPremium } from '@/lib/api/premium';
 import { billingRedirect } from '@/lib/api/billing';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
-import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
+import { EvaluationHandoff, EvaluationLeftOutNotice, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
+import { CvLeftOutNotice } from './cv-left-out-notice';
 
 const processing=(status:string)=>status==='queued'||status==='processing';
 const mergeCvs=(first:CvList['cvs'],next:CvList['cvs'])=>[...new Map([...first,...next].map(cv=>[cv.id,cv])).values()];
@@ -309,7 +310,7 @@ function ResumeWorkspace({token,premium}:{token:string;premium:boolean}) {
   {(file||!allowanceUsed)&&<button className="btn pri" disabled={!file||Boolean(busy)||uploadLocked||!policy.extraction_configured||atCapacity||allowanceUsed}><Icon name="up"/>{busy==='upload'?'Uploading…':pendingUpload.current?'Retry upload':reuploadTarget?'Re-upload same source':'Analyse CV'}</button>}
  </form></>:<p className="small">{policyError||'Loading supported formats and upload limit…'}</p>}{policyError&&<button className="btn ghost sm" onClick={()=>void getPolicy()}>Retry upload settings</button>}</section>;
  const uploadPanel=uploadContent;
- return <CvDrafts.Provider value={drafts}>{dialog}<section aria-busy={!initialized} className={`page on cv-workspace${chatOpen&&!waitingProcessing?' cv-review-screen':''}`}><div hidden={(chatOpen&&!waitingProcessing)||summaryOpen}>
+ return <CvDrafts.Provider value={drafts}>{dialog}<CvLeftOutNotice cv={detail}/><EvaluationLeftOutNotice comparison={comparison}/><section aria-busy={!initialized} className={`page on cv-workspace${chatOpen&&!waitingProcessing?' cv-review-screen':''}`}><div hidden={(chatOpen&&!waitingProcessing)||summaryOpen}>
   {(!chatOpen||waitingProcessing)&&(shownCv&&!firstUpload?<SkillsProcessing token={token} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} cv={shownCv} busy={Boolean(busy)} cancel={()=>{const item=list?.cvs.find(cv=>cv.id===shownCv.id);if(item)void deleteCv(item);}} review={waitingProcessing?undefined:()=>void review(shownCv.id)}/>:<SkillsProfileSummary firstUpload={firstUpload} token={token} comparison={comparison} title={<PageTitle title="Skills Profile" info="Levels come from your CV and review answers; practical competence hasn’t been tested. A missing detail is uncertain, not absent. Job-specific evaluation happens against your Career Goal."/>} profile={skillsProfile} cv={detail??selectedCv} recentReview={recentReview} declarations={declarations} error={skillsError} activeCvId={list?.selection.cv_id??null} cvPicker={savedCvs} shownCv={panelCv} uploadPanel={uploadPanel} onSkillsChanged={()=>void refresh()} review={review} retry={()=>void getSkillsProfile()} save={()=>void saveProfile()} saving={busy==='profile'} saveCv={()=>void saveCvProfile()} savingCv={busy==='cv-profile'} pending={chatWorking}/>)}
   <div>
   <p aria-label="Selected CV" className={`small cv-baseline-status${firstUpload||readingCv||inSummary?' cv-visually-hidden':''}`}>{list?.selection.cv_id?<>Active CV: <strong>{list.cvs.find(cv=>cv.id===list.selection.cv_id)?.display_name??list.cvs.find(cv=>cv.id===list.selection.cv_id)?.file_name??selectedCv?.display_name??selectedCv?.file_name??'Saved CV'}</strong></>:list?'No active CV yet.':''}</p>
