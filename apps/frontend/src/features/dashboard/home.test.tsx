@@ -178,7 +178,7 @@ test('Skills on track shows both ends of a short list without repeating skills',
  expect(progress).toHaveAttribute('aria-valuemax', '3');
 });
 
-test('Skills on track ranks available levels against their own targets and shows three per list', async () => {
+test('Skills on track ranks levels against their own targets and shows three per list', async () => {
  const ratings = [
   { name: 'SQL', level: 6, target: 6, canonicalId: 'sql' },
   { name: 'SQL queries', level: 7, target: 6, canonicalId: 'sql' },
@@ -210,5 +210,37 @@ test('Skills on track ranks available levels against their own targets and shows
  const closest = await within(card).findByRole('region', { name: 'Closest to target' });
  const furthest = within(card).getByRole('region', { name: 'Furthest behind' });
  expect(within(closest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['SQL6 / 6', 'Excel9 / 8', 'Reporting4 / 5']);
- expect(within(furthest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Statistics1 / 4', 'Forecasting2 / 5', 'Spreadsheets1 / 2']);
+ expect(within(furthest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Python0 / 9', 'Statistics1 / 4', 'Forecasting2 / 5']);
+});
+
+test('the hero shows one row of four milestones, starting at the first that has not ended', async () => {
+ const rows = [['2026-10-01', '2026-11-05'], ['2026-10-20', '2026-11-06'], ['2026-11-07', '2026-12-01'], ['2026-12-02', '2027-01-01'], ['2027-01-02', '2027-02-01'], ['2027-02-02', '2027-03-01']]
+  .map(([projected_start, projected_end], index) => ({ id: `id-${index}`, key: `k${index}`, title: `Stage ${index + 1}`, estimated_minutes: 60, projected_start, projected_end, checkpoints: [] }));
+ const workspace = withRoadmap([])['/roadmaps/workspace'];
+ stub({ ...skillsReady, '/roadmaps/workspace': { ...workspace, planner: { ...workspace.planner, active: { ...active, milestones: rows } } } });
+ render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
+ expect(await screen.findByRole('img', { name: /Timeline of 6 milestones/ })).toBeInTheDocument();
+ expect([...document.querySelectorAll('.ws-tl-card b')].map(title => title.textContent)).toEqual(['Stage 2', 'Stage 3', 'Stage 4', 'Stage 5']);
+});
+
+test('Skills on track counts unrated skills as 0 and puts essential skills first among ties', async () => {
+ const rows = [
+  { name: 'Nice A', priority: 'suggested' }, { name: 'Nice B', priority: 'suggested' }, { name: 'Nice C', priority: 'suggested' },
+  { name: 'Core A', priority: 'required' }, { name: 'Core B', priority: 'preferred' }, { name: 'Core C', priority: 'required' },
+  { name: 'Core D', priority: 'required' },
+ ];
+ stub({
+  '/career/goals/current': goal(rows.map((row, index) => ({ ...skills[0], ...row, item_id: String(index) }))),
+  '/assessments/context': { ready: true, model_available: true, input_hash: 'h' },
+  '/assessments/current': {
+   version: 1, stale: false, ready: true, model_available: true, operation: null, tasks: [], issues: [],
+   result: { input_hash: 'h', groups: [], priorities: [], job_skill_gaps: rows.map((row, index) => ({ ref: `job:${index}`, name: row.name, match_status: 'uncertain', demonstrated_score: null, required_score: 5 })) },
+  },
+ });
+ render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
+ const card = await screen.findByRole('article', { name: 'Skills on track' });
+ const closest = await within(card).findByRole('region', { name: 'Closest to target' });
+ const furthest = within(card).getByRole('region', { name: 'Furthest behind' });
+ expect(within(closest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Core A0 / 5', 'Core B0 / 5', 'Core C0 / 5']);
+ expect(within(furthest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Core D0 / 5', 'Nice A0 / 5', 'Nice B0 / 5']);
 });
