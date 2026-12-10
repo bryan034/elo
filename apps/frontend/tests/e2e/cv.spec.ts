@@ -1,6 +1,7 @@
 import { chooseCv, expectActiveCv, openCvMenu, openCvPanel, openCvUploadPanel, mockEmptyConversation } from '../fixtures/cv-ui';
 import {test,expect,type Page} from '@playwright/test';
 import {policy,savedCv,emptyDeclarations,clarificationState} from '../fixtures/cv';
+import {careerFixture} from './career-fixture';
 import type {CvDetail,Declarations} from '../../src/features/cv-ingestion/types';
 async function workspace(page:Page){
  await mockEmptyConversation(page);
@@ -40,6 +41,52 @@ test('saved CV upload, explicit selection and reload',async({page},testInfo)=>{
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.getByRole('button',{name:'About Skills Profile'}).focus();await expect(page.getByRole('button',{name:'About Skills Profile'})).toBeFocused();
  await page.screenshot({path:testInfo.outputPath('cv-mobile.png'),fullPage:true});
  const stored=await page.evaluate(()=>JSON.stringify([Object.entries(localStorage),Object.entries(sessionStorage)]));expect(stored).not.toContain('synthetic fixture');
+});
+
+test('jumps to the upload panel from the Skills Profile banner and keeps its coverage tied to the active CV', async ({page}) => {
+ await workspace(page);
+ await page.setViewportSize({width:390,height:680});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ const active = {...savedCv('active'), profile_reviewed_effective_version:1};
+ const other = {...savedCv('other'), display_name:'Other CV', skills:[], profile_reviewed_effective_version:1};
+ await page.route('**/api/v1/profile/capabilities', route => route.fulfill({json:emptyDeclarations}));
+ await page.route('**/api/v1/career/workspace', route => route.fulfill({json:careerFixture(route.request().url(), {
+  phase:'ready', current:{goal:{
+   _id:'synthetic-goal',version:1,target_type:'career_exploration',role:'Data analyst',field:'Analytics',readiness:'ready',
+   skills:[
+    {item_id:'python',name:'Python',category:'Technical',priority:'required',origin:'employer'},
+    {item_id:'sql',name:'SQL',category:'Technical',priority:'required',origin:'employer'},
+   ],
+  }},
+ })}));
+ await page.route('**/api/v1/cv{,/**}', route => {
+  const path = new URL(route.request().url()).pathname;
+  if (path.endsWith('/policy')) return route.fulfill({json:policy});
+  if (path === '/api/v1/cv') return route.fulfill({json:{cvs:[active,other],selection:{cv_id:active.id,version:1}}});
+  if (path.endsWith('/active')) return route.fulfill({json:active});
+  if (path.endsWith('/other')) return route.fulfill({json:other});
+  return route.fallback();
+ });
+
+ await page.goto('/cv');
+ const banner = page.locator('header').filter({has:page.getByRole('heading',{name:'Skills Profile',exact:true})});
+ await expect(banner.getByRole('link',{name:'Data analyst'})).toBeVisible();
+ await expect(banner).toContainText('1 of 2 Goal skills covered by your active CV');
+ const upload = page.getByRole('region',{name:'Upload your CV'});
+ const uploadHeading = upload.getByRole('heading',{name:'Upload a new CV'});
+ await expect(uploadHeading).not.toBeInViewport();
+ await banner.getByRole('button',{name:'Upload new CV'}).press('Enter');
+ await expect(upload).toBeFocused();
+ await expect(uploadHeading).toBeInViewport();
+ await expect(upload.getByLabel('CV document')).toBeEnabled();
+
+ await chooseCv(page,other.id);
+ const cv = page.getByRole('region',{name:'Your CV',exact:true});
+ await expect(cv.getByText('0/2')).toBeVisible();
+ await expect(banner).toContainText('1 of 2 Goal skills covered by your active CV');
+ for (const name of ['View details','Refine CV','Rename','Delete CV']) {
+  await expect(cv.getByRole('button',{name,exact:true})).toHaveCSS('border-radius','999px');
+ }
 });
 
 test('failed pending replacement preserves the selected source and offers processing retry',async({page})=>{

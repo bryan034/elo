@@ -415,7 +415,7 @@
 .page.cv-workspace, .cv-workspace .ws-page, .cv-workspace .skills-home, .cv-workspace .cv-results-page{width:100%;max-width:none}
 .cv-workspace .ws-head{gap:12px 24px}
 .cv-workspace .ws-head>div{min-width:0}
-.cv-workspace :is(.ws-lead, .ws-sum, .skills-hero-line, .skills-home-intro){max-width:80ch}
+.cv-workspace :is(.ws-lead, .skills-hero-line, .skills-home-intro){max-width:80ch}
 @media (min-width:1440px){
  .cv-workspace .ws-cv{grid-template-columns:minmax(0,2fr) minmax(320px,1fr)}
 }
