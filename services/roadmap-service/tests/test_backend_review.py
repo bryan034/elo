@@ -132,12 +132,12 @@ def test_preview_basis_detects_edits_to_carried_work(field,value):
     outline={'id':'outline','revision':1};old=saved_task();new={**old,field:value}
     assert week_basis(outline,{'editable_tasks':[old]},START,END,[old])!=week_basis(outline,{'editable_tasks':[new]},START,END,[new])
 
-def test_future_objectives_respect_reduced_capacity_and_milestone_scope():
+def test_future_objectives_respect_reduced_capacity_but_not_milestone_estimates():
     output=week_draft(objective_changes=[{**outline_data()['weeks'][2],'estimated_minutes':300,'reason':'Adjust pace.'}])
     config=PlannerConfig.model_validate({**CONFIG.model_dump(mode='json'),'reduced_periods':[{'start_date':'2030-01-21','end_date':'2030-01-27','weekly_minutes':60}]})
     errors=week_errors(output,config=config)
     assert any('available study capacity' in e for e in errors)
-    assert any('estimated effort' in e for e in errors)
+    assert not any('estimated effort' in e for e in errors)
 
 def test_goal_cv_ready_and_availability_changes_are_fenced_but_skill_changes_are_not():
     before={'ready':True,'input_hash':'same','inputs':{'goal_id':'g','goal_target_revision':1,'cv_id':'cv1'},'planning_defaults':{'availability_periods':[]},'evaluation':{'freshness':'current'}}

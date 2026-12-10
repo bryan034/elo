@@ -127,8 +127,13 @@ brief item needs a task unless its work is carried over or moved to a later brie
 `objective_changes`, and an item's tasks come within 25% of its share of the time left for new
 work. New tasks may total up to 15 minutes more than the time left for them; placement keeps
 each day and week within the user's hours when it can and goes up to 15 minutes past them only
-for work that does not otherwise fit. Two model attempts are made. When the second still fails a
-check, the service keeps the usable part of that draft (dropping tasks that redo saved work,
+for work that does not otherwise fit. A revised brief's `estimated_minutes` is the total of its
+items' minutes, whatever the model wrote (a week of an outline without closing plans keeps its
+saved minutes), and weekly briefs are not checked against milestone estimates. Two model attempts
+are made. When the second passes the draft checks but cannot be scheduled, one more attempt is
+made, told which tasks were left out and whether each had no free slot or waited on an unplaced
+prerequisite; if that attempt fails the checks, the second draft is used. When no attempt
+succeeds, the service keeps the usable part of the draft it ended on (dropping tasks that redo saved work,
 duplicate a key or title, lose a prerequisite or do not fit, and its later-week changes), places
 it, adds a `partial_plan` reason to the preview's `target`, and lists the titles of drafted tasks it
 left out in the saved week's `left_out`. A correction call whose model request still fails after its
@@ -174,7 +179,7 @@ them. Next planning opens on the reset day (Premium) or the window's last day (F
 every task in the current window is complete; Free accounts ignore `plan_day`. No-progress
 windows can still be planned and reviewed. Accepted weeks keep their exact dates.
 
-The model writes actionable titles under 12 whitespace-separated words (at most 11, up to 160 characters), brief instructions, a required `description` with detailed numbered steps and practical completion guidance, observable criteria and effort. The week agent writes each step for a reader with no prior understanding of the task, whatever its difficulty. Description is stored on canonical editable tasks and returned in week previews, task reads and session views. New or edited task titles use the same word limit; historical titles remain readable. Older tasks without descriptions return null; no model-generated guidance is retroactively invented. Descriptions may be edited through the existing task edit API and retained in its change history.
+The model writes actionable titles under 12 whitespace-separated words (at most 11, up to 160 characters), brief instructions, a required `description` with detailed numbered steps and practical completion guidance, observable criteria and effort. The week agent writes each step for a reader with no prior understanding of the task, whatever its difficulty, using as many steps as the task needs, up to 20. Description is stored on canonical editable tasks and returned in week previews, task reads and session views. New or edited task titles use the same word limit; historical titles remain readable. Older tasks without descriptions return null; no model-generated guidance is retroactively invented. Descriptions may be edited through the existing task edit API and retained in its change history.
 
 Each generated task also has a required `label` naming what it is for (a project, problem set, course or topic; every step of one project shares the label) and up to eight `materials`: named resources such as LeetCode problems by number and title, book chapters or documentation sections, never URLs. A project named in the learning notes, topics, goal or objective is broken into ordered step tasks. Week validation rejects a task that mentions LeetCode without a problem number. Label and materials are stored on editable tasks and returned in previews, task reads and session views; older and user-created tasks have a null label and no materials.
 

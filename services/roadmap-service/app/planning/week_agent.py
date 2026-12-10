@@ -25,16 +25,16 @@ from app.planning.practice import known_levels, known_skills
 from app.planning.preferences import learner_preferences
 from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
 from app.planning.tasks import ensure_tasks
-from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, normal_title, other_weeks, poorly_done, record_fields, repeat_errors, replan_view, schedule_order_errors, step_errors
+from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, normal_title, other_weeks, poorly_done, record_fields, repeat_errors, replan_view, schedule_order_errors, step_errors, unplaced_errors, unplaced_log
 from app.planning.week_summary import planning_stats
 from app.planning.weeks import (MAX_WEEK_BYTES, TIME_PERCENT, accept_week, apply_carry_choices, arrange, bounded_size, build_carryover, carried_minutes, carry_limit, check_basis, check_week,
     WEEK_ALLOWANCE_USED, day_of, find_window, focus_errors, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
-    task_record, unfinished, week_basis, week_block)
+    settle_objective_minutes, task_record, unfinished, week_basis, week_block)
 from app.schemas.weeks import WeekDraft, WeekHandoff
 
 WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
 
-WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. Write only this week's tasks; the service schedules them, so never give dates or times.
+WEEK_INSTRUCTIONS='''Plan one week of a personal study roadmap from its brief. The week plan is a preparation aid for achieving the week's goal, the brief's objective and expected_outcome, so every task and step prepares the user to reach it. Write only this week's tasks; the service schedules them, so never give dates or times.
 
 The brief. brief says what this week is for: its objective, expected_outcome, focus, planner_notes and items. Each item is part of one closing-plan step: plan_ref, step_id, the step's task_ids to work on this week, minutes and done_when. closing_plans holds those plans with the user's baseline and target level and the referenced steps, each with its done_when check and tasks. Each item has a deliverable, the concrete result the user must have by the end of the week, with its quantity when countable. Every task carries out one brief item: return that item's id as brief_item_id, copied exactly, and trace to its deliverable. Break each deliverable into slot-sized tasks that together cover all of it, such as 12 problems split across several sessions, and give every item at least one task. Size an item's tasks close to its minutes; when carried work or routines use part of the week, scale every item and its deliverable quantity down by the same share, and keep the deliverable's meaning. Follow planner_notes. settings.interview_date is when the user's interview is, or their target date when they are unsure. Interview-preparation work should build towards it and peak in the weeks just before it, core skills the interview tests should be covered before it, and work after an interview that falls before the target date is lower priority. next_briefs shows the next two weeks, so leave their work to them.
 
@@ -53,7 +53,7 @@ Tasks. Each task has:
 - description: a short paragraph on what the task is about and why it matters this week. Put the steps in steps, not here.
 - category: the kind of work, one of practice, learn, review, project or interview_prep. It is different from label, which names the project or topic.
 - outcome: one sentence on what the user will have produced by the end, such as 'By the end you have a notebook reporting churn by month.' It names something the user can see or open.
-- steps: the ordered steps of the task, a guideline for finishing it within its time. Each has text and minutes. text says exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out the step and how to check it. Assume the user has zero understanding of the task, however easy or hard it is: every step gives enough context for them to understand it and do it, saying what each term, tool or concept in it means, why the step is done and how to go about it, so someone starting something new has clear, detailed direction. This sets how steps are explained, not which tasks you choose or how hard they are. Keep each step to one concrete action, in at most 600 characters. The minutes of all steps add up to duration_minutes, never more, so a task of 45 minutes has steps such as 10, 25 and 10. The last step checks the result against completion_outcome. Never number the text; the service numbers steps.
+- steps: the ordered steps of the task, a guideline for finishing it within its time. Each has text and minutes. text says exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out the step and how to check it. Assume the user has zero understanding of the task, however easy or hard it is: every step gives enough context for them to understand it and do it, saying what each term, tool or concept in it means, why the step is done and how to go about it, so someone starting something new has clear, detailed direction. This sets how steps are explained, not which tasks you choose or how hard they are. Keep each step to one concrete action, in at most 600 characters. There is no fixed number of steps: use as many as it takes to make the task clear and digestible. The minutes of all steps add up to duration_minutes, never more, so share the task's time across however many steps it has. The last step checks the result against completion_outcome. Never number the text; the service numbers steps.
 - check_questions: zero to three short questions the user answers from memory when the task is done, to check they understood it. Use none for a task that only produces something.
 - prerequisites: tasks that must be done first. Each entry is the key of an earlier task in this week's list or the task_id of a saved task from other_weeks. Leave it empty when nothing is needed first.
 - repeat_of and repeat_reason: null, except for a repeated task as described under Repeating.
@@ -81,7 +81,7 @@ Re-planning. When replan_request is present, the user asked to reshape one task,
 
 Unfinished work. For every task in progress.unfinished return one carryover entry with its task_id, a short reason the user can read, and an action: carry (do the whole task this week), split (do `minutes` of it this week and leave the rest in the backlog), defer (leave it in the backlog for a later week) or drop (it is no longer worth doing). Saved sessions, including missed sessions, already count against the capacity of their scheduled week. Carried work also uses this week's available hours. Subtract any carried or split minutes scheduled this week from new_task_minutes, and carry at most carry_limit_minutes. Follow settings.unfinished_default when it is carry or defer unless the progress clearly argues otherwise. When feedback is present the user has already chosen: defer every task in feedback.skip_task_ids, and carry or split every other unfinished task. A carried task that belongs to one of this week's brief items counts as work on that item.
 
-Later weeks. Only when this week's progress means a later brief no longer makes sense, return objective_changes for those weeks with the full replacement brief, including its one-sentence expected_outcome, focus (at most three short points), items and planner_notes, and a reason. When this week cannot hold a brief item, move it into a later week's items in objective_changes with a reason instead of writing a task for it. Otherwise return none.
+Later weeks. Only when this week's progress means a later brief no longer makes sense, return objective_changes for those weeks with the full replacement brief, including its one-sentence expected_outcome, focus (at most three short points), items and planner_notes, and a reason. The service totals the items' minutes to get that week's estimated_minutes, so size the items to fit the week. When this week cannot hold a brief item, move it into a later week's items in objective_changes with a reason instead of writing a task for it. Otherwise return none.
 
 This week's feedback. feedback.confidence is how confident the user feels going into the week: when low, favour consolidation, smaller steps and review; when high, raise the difficulty. feedback.time_available says the user has less time (busier) or more (freer) this week only, and feedback.adjust_days lists the weekdays affected, Monday 0. new_task_minutes, availability and daily_limit_minutes already include that change, so follow them.
 
@@ -298,9 +298,12 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
             item=items.get(t.brief_item_id)
             fields={**record_fields(t,resolved[t.key]),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
             records.append(task_record(fields,ids[t.key],outline,week,catalog=catalog))
-        return (carryover,*arrange(config,now,existing,start,end,routines,carryover,records,feedback,ranks=outline_ranks(outline,config.learning_topics)))
-    draft=None;complete=False;dropped=[]
-    for attempt in range(1,WEEK_MODEL_ATTEMPTS+1):
+        reasons={}
+        placed,unplaced=arrange(config,now,existing,start,end,routines,carryover,records,feedback,ranks=outline_ranks(outline,config.learning_topics),reasons=reasons)
+        return carryover,placed,unplaced,reasons
+    draft=None;complete=False;dropped=[];attempt=0;schedulable=None
+    while attempt<WEEK_MODEL_ATTEMPTS+bool(schedulable):
+        attempt+=1
         request={**context,'validation_errors':errors}
         if errors:
             await set_stage(app,row,account['id'],'correcting');request['previous_output']=previous
@@ -313,6 +316,7 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         draft=written;previous=draft.model_dump(mode='json')
         dropped=[str(item.get('title') or '').strip()[:160] for item in draft.left_out.get('tasks',[]) if isinstance(item,dict) and str(item.get('title') or '').strip()]
         for item in (item for change in draft.objective_changes for item in change.items):settle_quantity(item)
+        settle_objective_minutes(draft,outline)
         link_items(draft,brief,outline)
         apply_carry_choices(draft,pending,feedback)
         room,wanted=new_task_room(draft,pending,config,target,routines,scope,feedback)
@@ -321,13 +325,17 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         errors=(check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)+brief_errors(draft,brief,outline,pending,wanted,TIME_PERCENT['freer']/100 if time_change=='freer' else 1)
             +step_errors(draft)+(length_errors(draft,longest,shortest_session(config)) if longest else [])+duplicate_errors(draft)+link_failures+repeat_errors(draft,tasks,pending))
         if errors:
-            log_rejection(operation_id,attempt,draft,target,errors);continue
+            log_rejection(operation_id,attempt,draft,target,errors)
+            if schedulable:
+                draft,dropped,room,errors=schedulable;break
+            continue
         await set_stage(app,row,account['id'],'scheduling')
-        carryover,placed,unplaced=place(draft,resolved,ids)
-        errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit one free study slot left this week, after the tasks it depends on. Shorten or remove it." for t in unplaced]+schedule_order_errors(placed)+focus_errors(placed,focus)
+        carryover,placed,unplaced,reasons=place(draft,resolved,ids)
+        errors=unplaced_errors(unplaced,reasons)+schedule_order_errors(placed)+focus_errors(placed,focus)
         if not errors:
             complete=True;break
         log_rejection(operation_id,attempt,draft,target,errors)
+        if attempt==WEEK_MODEL_ATTEMPTS:schedulable=(draft,dropped,room,errors)
     if draft is None:
         raise Problem('Pip couldn’t plan this week. Your accepted work is unchanged; plan the week again when you’re ready.',502,'model_output')
     left_out=list(dropped)
@@ -336,9 +344,9 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         drafted=[t.title for t in draft.tasks]
         salvage(draft,scope,tasks,routines,pending,end,config)
         ids={t.key:new_task_id(operation_id,t.key) for t in draft.tasks}
-        carryover,placed,_=place(draft,link_errors(draft,tasks,end,ids)[1],ids)
+        carryover,placed,unplaced,reasons=place(draft,link_errors(draft,tasks,end,ids)[1],ids)
         if not placed and not any(entry['schedule'] for entry in carryover):raise Problem('The proposed week did not fit your schedule. Your accepted work is unchanged. '+errors[0],502,'week_validation')
-        logging.getLogger('uvicorn.error').warning('Week draft published in part %s',json.dumps({'operation_id':operation_id,'drafted':len(drafted),'placed':len(placed)}))
+        logging.getLogger('uvicorn.error').warning('Week draft published in part %s',json.dumps({'operation_id':operation_id,'drafted':len(drafted),'placed':len(placed),'unplaced':unplaced_log(unplaced,reasons)}))
         kept={t['title'] for t in placed}
         left_out+=[title for title in drafted if title not in kept]
         target['reasons'].append({'code':'partial_plan','message':'This week could not be planned to meet every check, so it shows the work that fits your schedule'
@@ -363,7 +371,7 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
         'tasks':routines+placed,'unplaced':[],'left_out':list(dict.fromkeys(left_out))[:40],'carryover':carryover,'objective_changes':changes,
-        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v9'}}
+        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v10'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
     if limited_week(latest,outline,week) and not (revise and is_first_week_operation(row['pending'])):
