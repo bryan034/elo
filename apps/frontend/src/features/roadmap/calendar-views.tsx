@@ -2,9 +2,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import { openPremium } from '@/lib/api/premium';
 import { Backlog } from './backlog';
+import { DayCheckpoints, Flag, checkpointsOn } from './day-checkpoints';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
-import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, roadmapDateLocked, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
-import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, isDone, listOrder, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
+import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
+import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, isDone, listOrder, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes, weekRuns } from './roadmap-day';
+import { LockedPreview } from './overview';
+import { LockOverlay, lockLabel } from './week-lock';
 import { categoryLabels } from './task-copy';
 import { WeekBrief } from './week-brief';
 import type { Session, WeeklyObjective } from './types';
@@ -41,9 +44,9 @@ function WeekStrip({ context, day, editor }: { context: ViewContext; day: string
    </div>
   </div>
   <div className="rv-strip" role="group" aria-label="Days this week">
-   {dates.map(date => { const items = onDay(sessions, date); const done = items.filter(isDone).length; const share = items.length ? done / items.length : 0;
+   {dates.map(date => { const locked = context.lockedWeek(date) !== null; const items = locked ? [] : onDay(sessions, date); const done = items.filter(isDone).length; const share = items.length ? done / items.length : 0;
     return <button key={date} type="button" className={`rv-strip-day${date === today ? ' today' : ''}`} aria-pressed={date === day}
-     aria-label={`${weekdayName(date)} ${shortDate(date)}${date === today ? ', today' : ''}: ${done} of ${count(items.length, 'task')} done. Show this day’s to-do list.`} onClick={() => pick(date)}>
+     aria-label={`${weekdayName(date)} ${shortDate(date)}${date === today ? ', today' : ''}: ${locked ? 'Premium' : `${done} of ${count(items.length, 'task')} done`}. Show this day’s to-do list.`} onClick={() => pick(date)}>
      <span className="rv-strip-name">{weekdayName(date)}</span>
      <span className="rv-strip-ring"><svg viewBox="0 0 64 64" aria-hidden="true">
       {date === today && <circle cx="32" cy="32" r="30.5" fill="none" stroke="var(--mint)" strokeWidth="3" />}
@@ -98,11 +101,22 @@ function DayRail({ context, day, items, next, showNext }: { context: ViewContext
  </aside>;
 }
 
-export function TodayView({ context, day, editor, premium }: { context: ViewContext; day: string; editor: TaskEditor; premium: boolean }) {
- const { plan, sessions, today, frozen, nowMinute, go } = context;
+function LockedDay({ context, day, editor, week }: { context: ViewContext; day: string; editor: TaskEditor; week: number }) {
+ return <div className="rv-cols">
+  <section className="rv-card wide rv-main rv-today" aria-labelledby="day-title">
+   <h2 id="day-title" className="rv-title">{day === context.today ? 'Today' : dayTitle(day)}</h2>
+   <WeekStrip context={context} day={day} editor={editor} />
+   <div className="rv-day-locked"><LockedPreview label={lockLabel(week)} /></div>
+  </section>
+  <div className="rv-rail rv-rail-locked" aria-hidden="true">{[0, 1, 2].map(card => <div key={card} className="rv-card"><i /><i /></div>)}</div>
+ </div>;
+}
+
+export function TodayView({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
+ const { sessions, today, frozen, nowMinute, go, lockedWeek } = context;
+ const week = lockedWeek(day);
+ if (week !== null) return <LockedDay context={context} day={day} editor={editor} week={week} />;
  const items = onDay(sessions, day);
- const checkpoints = roadmapDateLocked(day, today, premium) ? [] : plan.milestones.flatMap(milestone =>
-  (milestone.checkpoints ?? []).filter(checkpoint => checkpoint.date === day).map(checkpoint => ({ milestone, checkpoint })));
  const isToday = day === today;
  const current = isToday ? currentSession(items, today, nowMinute) : null;
  const next = day >= today ? upcoming(sessions.filter(item => item.id !== current?.id), day, isToday ? nowMinute ?? 0 : 0) : null;
@@ -111,12 +125,6 @@ export function TodayView({ context, day, editor, premium }: { context: ViewCont
  return <div className="rv-cols">
   <section className="rv-card wide rv-main rv-today" aria-labelledby="day-title">
    <h2 id="day-title" className="rv-title">{isToday ? 'Today' : dayTitle(day)}</h2>
-   {checkpoints.length > 0 && <ul className="rv-day-checkpoints" aria-label="Checkpoints">
-    {checkpoints.map(({ milestone, checkpoint }) => <li key={`${milestone.id}:${checkpoint.key}`}>
-     <Flag size={16} />
-     <div><strong>{checkpoint.title}</strong><span>{milestone.title}{checkpoint.reached_at ? ' · Reached' : ''}</span></div>
-    </li>)}
-   </ul>}
    {focus && <button type="button" className="rv-focus" aria-haspopup={focus.date === today ? 'dialog' : undefined}
     onClick={() => focus.date === today ? editor.open(focus.id) : go('day', focus.date)}>
     <span className="rv-focus-status">{current ? 'Now' : 'Up next'}</span>{' '}
@@ -127,8 +135,9 @@ export function TodayView({ context, day, editor, premium }: { context: ViewCont
    <WeekStrip context={context} day={day} editor={editor} />
    {day < today && <p className="rv-note">This day has passed. You can still tick or untick tasks; anything left unticked goes to your backlog.</p>}
    {isToday && <Backlog context={context} />}
+   <DayCheckpoints context={context} day={day} />
    <TaskList items={items} context={context} editor={editor} nextId={next?.id} currentId={current?.id} />
-   {!items.length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
+   {!items.length && !checkpointsOn(context, day).length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
    {day >= today && <button type="button" className="rv-btn rv-add" disabled={frozen} aria-haspopup="dialog" onClick={() => editor.startNew(day)}><Plus />Add a task</button>}
   </section>
   <DayRail context={context} day={day} items={items} next={next} showNext={day > today || !!current} />
@@ -255,12 +264,14 @@ function useTileMove(scroller: RefObject<HTMLDivElement | null>, draggable: (ses
 }
 
 export function WeekView({ context, day, editor, brief, planWeek }: { context: ViewContext; day: string; editor: TaskEditor; brief?: WeeklyObjective; planWeek?: { label: string; run: () => void } | null }) {
- const { sessions, today, plan, frozen, go, nowMinute } = context;
+ const { sessions, today, plan, frozen, go, nowMinute, lockedWeek } = context;
  const dates = weekDates(day, plan.config.week_start_day);
- const items = sessions.filter(item => dates.includes(item.date));
+ const locks = weekRuns(dates.map(lockedWeek));
+ const items = sessions.filter(item => dates.includes(item.date) && lockedWeek(item.date) === null);
  const { first, last } = planBounds(context);
  const days = dates.map(date => ({
   date,
+  locked: lockedWeek(date) !== null,
   list: onDay(items, date).sort(listOrder),
   blocked: blockedOutDay(plan.config, date),
   blackouts: (plan.config.blackouts ?? []).flatMap(rule =>
@@ -276,7 +287,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const anyRows = Math.max(1, ...days.map(entry => entry.list.filter(item => !item.start_time).length));
  const planned = minutesOf(items);
  const { drag, handlers } = useSlotDrag(range, (date, slot) => editor.startNew(date, slot));
- const dropOpen = (date: string) => date >= today && !blockedOutDay(plan.config, date) && !frozen;
+ const dropOpen = (date: string) => date >= today && lockedWeek(date) === null && !blockedOutDay(plan.config, date) && !frozen;
  const dropClash = (session: Session, date: string, start: number) => clashWith(onDay(sessions, date).filter(item => item.id !== session.id), toClock(start), session.duration_minutes);
  const { moving, handlers: tile } = useTileMove(scroller, session => !!session.start_time && !isDone(session) && dropOpen(session.date),
   (session, date, start) => { if ((date === session.date && toClock(start) === session.start_time) || !dropOpen(date) || dropClash(session, date, start)) return; void context.actions.saveSession(session.id, { date, start_time: toClock(start) }, false); });
@@ -286,7 +297,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const hours = Array.from({ length: (range.end - range.start) / 60 - 1 }, (_, index) => range.start + (index + 1) * 60);
  const label = (item: Session) => { const state = tileState(item); return `${item.title}, ${item.start_time ? timeRange(item) : 'any time'}, ${shortLength(item.duration_minutes)}${state ? `, ${state}` : ''}`; };
  return <>
- {brief && dates[6] >= today && <WeekBrief week={brief} planWeek={planWeek} frozen={frozen} />}
+ {brief && !locks.length && dates[6] >= today && <WeekBrief week={brief} planWeek={planWeek} frozen={frozen} />}
  <section className="rv-week" aria-labelledby="wk-title">
   <div className="rv-week-head">
    <div className="rv-nav">
@@ -297,19 +308,20 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
    <dl className="rv-week-sum"><div><dt>Tasks</dt><dd>{items.length}</dd></div><div><dt>Planned</dt><dd>{shortLength(planned)}</dd></div><div><dt>Done</dt><dd>{items.filter(isDone).length}</dd></div></dl>
   </div>
   <div ref={scroller} className={`rv-week-scroll${moving ? ' moving' : ''}`}><div className="rv-cal" style={{ gridTemplateColumns: '48px repeat(7, minmax(0, 1fr))', '--rv-any': `${anyRows * ANY_ROW + 10}px` } as CSSProperties}>
-   <div className="rv-cal-gutter" aria-hidden="true">
+   <div className="rv-cal-gutter" aria-hidden="true" style={{ gridColumn: 1, gridRow: 1 }}>
     <div className="rv-cal-head" /><div className="rv-cal-any">all-day</div>
     <div className="rv-cal-hours" style={{ height }}>{hours.map(minute => <span key={minute} style={{ top: top(minute) }}>{clockText(toClock(minute))}</span>)}</div>
    </div>
-   {days.map(({ date, list, blocked, blackouts }) => { const isToday = date === today; const open = date >= today && !blocked && !frozen;
+   {days.map(({ date, locked, list, blocked, blackouts }, column) => { const isToday = date === today; const open = date >= today && !locked && !blocked && !frozen;
     const dayMinutes = minutesOf(list);
-    return <div key={date} className={`rv-cal-day${isToday ? ' today' : ''}${blocked ? ' blocked' : ''}`} role="group" aria-label={`${weekdayName(date)} ${shortDate(date)}${isToday ? ', today' : ''}`}>
+    return <div key={date} className={`rv-cal-day${isToday ? ' today' : ''}${blocked && !locked ? ' blocked' : ''}`} style={{ gridColumn: column + 2, gridRow: 1 }} role="group" aria-label={`${weekdayName(date)} ${shortDate(date)}${isToday ? ', today' : ''}${locked ? ', Premium' : ''}`}>
      <h3 className="rv-cal-head"><button type="button" className="rv-cal-day-link" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => editor.leave(() => { editor.cancelNew(); go('day', date); })}>
-      <span className="rv-cal-name">{weekdayName(date)} <b>{dayOfMonth(date)}</b></span><small>{blocked ? 'Blocked out' : dayMinutes ? shortLength(dayMinutes) : ' '}</small>
+      <span className="rv-cal-name">{weekdayName(date)} <b>{dayOfMonth(date)}</b></span><small>{blocked && !locked ? 'Blocked out' : dayMinutes ? shortLength(dayMinutes) : ' '}</small>
      </button></h3>
      <div className="rv-cal-any">{list.filter(item => !item.start_time).map(item => <button key={item.id} type="button" className={`rv-cal-chip ${tileState(item)}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} onClick={() => editor.open(item.id)}>{isDone(item) && <Tick size={11} />}{item.title}</button>)}</div>
      <div className={`rv-cal-body${open ? ' open' : ''}`} data-date={date} style={{ height }} {...(open ? handlers(date) : {})}>
-      {!blocked && blackouts.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
+      {locked && <span className="rv-cal-blur" aria-hidden="true">{[0, 150].map(offset => <i key={offset} style={{ top: top(focus + 60 + offset), height: HOUR * 1.5 }} />)}</span>}
+      {!blocked && !locked && blackouts.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {placeTimed(list).map(({ session: item, start, end, lane, lanes }) => { const short = end - start < 30;
        return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${short ? ' short' : ''}${moving?.id === item.id ? ' lifted' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} {...tileEvents(item)} onClick={() => tile(item).click(() => editor.open(item.id))}
         style={{ top: top(start) + 1, height: Math.max((end - start) / 60 * HOUR - 3, 18), left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}>
@@ -320,26 +332,31 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
       {moving?.date === date && movingSession && <div className={`rv-cal-ghost${!dropOpen(date) || dropClash(movingSession, date, moving.start) ? ' bad' : ''}`} aria-hidden="true" style={{ top: top(moving.start) + 1, height: moving.minutes / 60 * HOUR - 3 }}>{movingSession.title}<span>{spanText(moving.start, moving.start + moving.minutes)}</span></div>}
       {drag?.date === date && <div className="rv-cal-ghost" aria-hidden="true" style={{ top: top(drag.start) + 1, height: (drag.end - drag.start) / 60 * HOUR - 3 }}>New task<span>{spanText(drag.start, drag.end)}</span></div>}
      </div>
-     {!list.length && <span className="rv-vh">No sessions</span>}
+     {!list.length && !locked && <span className="rv-vh">No sessions</span>}
     </div>; })}
+   {locks.map(run => <div key={run.from} className="rv-cal-lock" style={{ gridColumn: `${run.from + 2} / ${run.to + 3}`, gridRow: 1 }}><LockOverlay firstWeek={run.firstWeek} lastWeek={run.lastWeek} /></div>)}
   </div></div>
-  {!items.length && !(brief && dates[6] >= today) && <p className="rv-empty">{dates[6] < today ? 'No sessions were planned for this week.' : 'Sessions for this week aren’t planned yet. Plan the next week from your milestone outline.'}</p>}
+  {!items.length && !locks.length && !(brief && dates[6] >= today) && <p className="rv-empty">{dates[6] < today ? 'No sessions were planned for this week.' : 'Sessions for this week aren’t planned yet. Plan the next week from your milestone outline.'}</p>}
  </section>
  </>;
 }
 
-const Flag = ({ size = 11 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h11l-2 4 2 4H5" fill="currentColor" /></svg>;
 const chipLabel = (session: Session) => `Details: ${isDone(session) ? 'Done · ' : session.missed ? 'Missed · ' : ''}${session.title}${session.start_time ? `, ${session.start_time}` : ''}`;
 
-export function MonthView({ context, day, editor, premium }: { context: ViewContext; day: string; editor: TaskEditor; premium: boolean }) {
- const { sessions, today, plan, go } = context;
+export function MonthView({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
+ const { sessions, today, plan, go, lockedWeek } = context;
  const { first, last } = planBounds(context);
  const viewedMonth = monthKey(day);
- const locked = roadmapDateLocked(day, today, premium);
+ const rows = monthWeeks(day, plan.config.week_start_day).map(monday => ({ monday, dates: weekDates(monday, plan.config.week_start_day) }));
+ const locked = rows.flatMap(row => row.dates).filter(date => monthKey(date) === viewedMonth).every(date => lockedWeek(date) !== null);
+ const groups: { key: string; rows: ((typeof rows)[number] & { locks: ReturnType<typeof weekRuns> })[] }[] = [];
+ for (const row of rows) {
+  const locks = locked ? [] : weekRuns(row.dates.map(lockedWeek));
+  const key = locks.map(run => `${run.from}-${run.to}`).join();
+  const group = groups[groups.length - 1];
+  if (group?.key === key) group.rows.push({ ...row, locks }); else groups.push({ key, rows: [{ ...row, locks }] });
+ }
  const nextMonth = addMonths(day, 1);
- const upcomingMonth = addMonths(today, 1);
- const lastMonth = monthKey(!premium && upcomingMonth > last ? upcomingMonth : last);
- const lastVisibleDay = addDays(upcomingMonth, -1);
  const milestones = locked ? [] : orderedMilestones(plan);
  const checkpoints = milestones.flatMap(milestone => (milestone.checkpoints || []).map(checkpoint => ({ ...checkpoint, milestone })));
  return <section className="rv-card" aria-labelledby="m-title">
@@ -347,7 +364,7 @@ export function MonthView({ context, day, editor, premium }: { context: ViewCont
    <div className="rv-nav">
     <button className="rv-ico" type="button" aria-label="Previous month" disabled={monthKey(addMonths(day, -1)) < monthKey(first)} onClick={() => go('month', addMonths(day, -1))}><Chevron back /></button>
     <h2 id="m-title" className="rv-title">{monthTitle(day)}</h2>
-    <button className="rv-ico" type="button" aria-label="Next month" disabled={monthKey(nextMonth) > lastMonth} onClick={() => go('month', nextMonth)}><Chevron /></button>
+    <button className="rv-ico" type="button" aria-label="Next month" disabled={monthKey(nextMonth) > monthKey(last)} onClick={() => go('month', nextMonth)}><Chevron /></button>
    </div>
    {!locked && <><button type="button" className="rv-link" onClick={() => go('milestones')}>Open milestones</button>
    <p className="rv-legend" style={{ margin: 0 }}><span><i className="rv-chip-dot" />Missed</span><span><Flag size={12} />Checkpoint</span></p></>}
@@ -355,31 +372,37 @@ export function MonthView({ context, day, editor, premium }: { context: ViewCont
   <div className={`rv-month-body${locked ? ' locked' : ''}`}>
    <div className="rv-month-scroll" inert={locked}><div className="rv-month">
     <div className="rv-month-head" aria-hidden="true">{weekDates('2030-01-09', plan.config.week_start_day).map(date => <span key={date}>{weekdayName(date)}</span>)}</div>
-    {monthWeeks(day, plan.config.week_start_day).map(monday => {
-     const bars = milestones.flatMap((milestone, index) => { const end = !premium && milestone.projected_end > lastVisibleDay ? lastVisibleDay : milestone.projected_end; const columns = end < milestone.projected_start ? null : weekColumns(monday, milestone.projected_start, end); return columns ? [{ milestone, index, ...columns }] : []; });
+    {groups.map(group => { const weekRows = group.rows.map(({ monday, dates }) => {
+     const bars = milestones.flatMap((milestone, index) => { const shown = dates.filter(date => lockedWeek(date) === null && date >= milestone.projected_start && date <= milestone.projected_end); const columns = shown.length ? weekColumns(monday, shown[0], shown[shown.length - 1]) : null; return columns ? [{ milestone, index, ...columns, startsHere: milestone.projected_start >= monday }] : []; });
      return <div className="rv-month-week" key={monday}>
       {bars.length > 0 && <div className="rv-month-bars">{bars.map(({ milestone, index, from, to, startsHere }) => <button key={milestone.id} type="button" className={`rv-mbar${startsHere ? '' : ' cont'}${milestone.outcome.demonstrated ? ' reached' : ''}`} style={{ gridColumn: `${from} / ${to + 1}` }} onClick={() => go('milestones')}>{index + 1} · {milestone.title}{milestone.outcome.demonstrated ? ' ✓' : startsHere ? '' : ' (continues)'}</button>)}</div>}
-      <div className="rv-month-days">{weekDates(monday, plan.config.week_start_day).map(date => {
+      <div className="rv-month-days">{dates.map(date => {
        const outside = monthKey(date) !== viewedMonth;
        const cellClass = `rv-cell${outside ? ' outside' : ''}${date === today ? ' today' : ''}`;
-       if (locked || roadmapDateLocked(date, today, premium)) return <div key={date} className={cellClass}>
+       const dayLocked = lockedWeek(date) !== null;
+       if (locked || dayLocked) return <div key={date} className={`${cellClass}${dayLocked ? ' locked' : ''}`}>
         <span className="rv-cell-num">{dayOfMonth(date)}</span>
-        {locked && !outside && <span className="rv-chip rv-month-placeholder" />}
+        {!(locked && outside) && <span className="rv-chip rv-month-placeholder" aria-hidden="true" />}
        </div>;
        const items = onDay(sessions, date).sort(listOrder); const done = items.filter(isDone);
        const flag = checkpoints.find(item => item.date === date);
        return <div key={date} className={cellClass}>
         <button type="button" className="rv-daylink" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => go('day', date)} />
         <div className="rv-cell-top"><span className="rv-cell-num">{dayOfMonth(date)}</span>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
-        {flag && <span className="rv-flag"><Flag />{flag.title}</span>}
+        {flag && <span className="rv-flag"><Flag /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{flag.title}</span></span>}
         {items.slice(0, 2).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.title} aria-haspopup="dialog" aria-label={chipLabel(item)} onClick={() => editor.open(item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
         {items.length > 2 && <span className="rv-more">+{items.length - 2} more</span>}
        </div>; })}</div>
+     </div>; });
+     const [head] = group.rows; const tail = group.rows[group.rows.length - 1];
+     return head.locks.length === 0 ? weekRows : <div key={head.monday} className="rv-month-lockgroup">
+      {weekRows}
+      {head.locks.map((run, index) => <LockOverlay key={run.from} firstWeek={run.firstWeek} lastWeek={tail.locks[index].lastWeek} style={{ left: `${run.from / 7 * 100}%`, width: `${(run.to - run.from + 1) / 7 * 100}%` }} />)}
      </div>; })}
    </div></div>
-   {locked && <div className="rv-month-upgrade" role="region" aria-label="Future months require Premium">
-    <h3>See future months with Premium</h3>
-    <p role="status">Free accounts can view the current month and earlier months.</p>
+   {locked && <div className="rv-month-upgrade" role="region" aria-label="This month requires Premium">
+    <h3>See these weeks with Premium</h3>
+    <p role="status">Free accounts can view the first 2 weeks and the weeks they have planned.</p>
     <button type="button" className="btn primary" onClick={() => openPremium('plan')}>Upgrade to Premium</button>
    </div>}
   </div>

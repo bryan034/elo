@@ -94,6 +94,17 @@ Closing-plan steps can name a `sub_skill`. The outline receives open sub-skills 
 to prioritise brief items around prerequisites, diagnostics, and the interview date. The parent
 gap ID still links milestones and weeks.
 
+Closing plans and gaps reach the outline and week planners in planning order, each with
+`planning_rank`, `selected` and `importance`: skills the user selected in `learning_topics`
+(matched by trimmed, case-insensitive name or canonical skill ID) first, then the rest; within
+each, essential, important, then supporting skills (Evaluation importance points 3, 2, 1), then
+plans without an importance such as interview preparation; Assessment priority and name break
+ties. Selected skills are planned to reach their target level before lower-ranked work gets time,
+and the lowest-ranked work goes beyond the deadline first. Sub-skill `gap_priority` orders work
+within a plan. Week placement places new tasks in the same order, so the lowest-ranked tasks are
+the ones left unplaced, and the overview allots study time in that order. Interview-preparation
+plans keep the interview-date and interview-focus rules whatever their rank.
+
 Every generated outline is activated by the generation operation, a first roadmap or a
 regeneration; `auto_accept` is ignored. Planner chat revisions and `PATCH /planner/outlines/{id}`
 edits activate the same way. Activation records a history snapshot and pace baseline, and queues
