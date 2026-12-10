@@ -1,4 +1,5 @@
 """Deterministic roadmap overview: milestones, what each skill gap can realistically close by the target date, the time that would close the rest, and a week-by-week outline. Reads saved data only."""
+from datetime import date
 from math import ceil
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS
 from app.planning.briefs import sub_skills_by_ref
@@ -9,7 +10,6 @@ AT_RISK_COVERAGE=0.6
 TOPIC_LENGTH=32
 MAX_COVERS=6
 IMPORTANCE_BY_POINTS={3:'essential',2:'important',1:'supporting'}
-MAX_WEEKLY_MINUTES=7*24*60
 
 def names_text(names):
     if len(names)<=1:return ''.join(names)
@@ -114,24 +114,35 @@ def expectations_for(source,tasks,available):
             'sub_skills':sub_skill_rows(plan,sub_skills.get(plan['ref'],()),reached,finished,outside,{'coverage':coverage,'status':status})})
     return rows
 
-def time_for(rows,budget,available,blocked=0):
-    """Remaining plan time against the study time the current settings leave, and the extra weekly time that would close the difference.
+def time_for(rows,budget,available,blocked,study_days,weeks):
+    """Remaining plan time against the study time the current settings leave, and the daily time that would reach the whole target.
 
+    The weekly time the remaining plan needs is spread over the remaining weeks, then over the `study_days` a week the user has study blocks on.
     `blocked` is the part of the user's daily hours that their study blocks cannot hold. It is reported only: daily hours are a limit, not a target.
     """
     needed=sum(r['needed_minutes'] for r in rows);outside=sum(r['beyond_minutes'] for r in rows)
     shortfall=min(needed,max(needed-available,outside))
-    extra=recommended=None;short=[r['name'] for r in rows if not r['closes']]
-    if shortfall and budget and available>0:
-        extra=ceil(shortfall/(available/budget)/ROUNDING)*ROUNDING
-        if budget+extra<=MAX_WEEKLY_MINUTES:recommended=budget+extra
-        else:extra=None
+    extra=recommended=per_day=None;short=[r['name'] for r in rows if not r['closes']]
+    daily=round((budget or 0)/7)
+    if shortfall and weeks and study_days:
+        weekly=ceil(needed/weeks/ROUNDING)*ROUNDING
+        per_day=ceil(weekly/study_days/DAILY_ROUNDING)*DAILY_ROUNDING
+        if daily<per_day<=24*60:
+            recommended=per_day*study_days;extra=recommended-daily*study_days
+        else:per_day=None
     text=None
     if extra:
         text=f"About {duration_text(extra)} more a week, {duration_text(recommended)} in all, would let you reach the target in {names_text(short)}."
-    per_day=None if recommended is None else ceil(recommended/7/DAILY_ROUNDING)*DAILY_ROUNDING
-    return {'budget_minutes_per_week':budget or 0,'budget_minutes_per_day':round((budget or 0)/7),'recommended_minutes_per_day':per_day,'needed_minutes':needed,'available_minutes':available,'blocked_minutes':blocked,'shortfall_minutes':shortfall,
+    return {'budget_minutes_per_week':budget or 0,'budget_minutes_per_day':daily,'recommended_minutes_per_day':per_day,'needed_minutes':needed,'available_minutes':available,'blocked_minutes':blocked,'shortfall_minutes':shortfall,
         'extra_minutes_per_week':extra,'recommended_minutes_per_week':recommended,'short_gap_names':short,'recommendation':text}
+
+def remaining_weeks(resolved):
+    """Weeks from the later of today and the start date to the target date, inclusive; None without a target."""
+    target=resolved.get('target_date')
+    if not target:return None
+    first=max(d for d in (resolved.get('today'),resolved.get('start_date')) if d)
+    days=(date.fromisoformat(target)-date.fromisoformat(first)).days+1
+    return days/7 if days>0 else None
 
 def milestone_status(milestone,tasks,today):
     members=[t for t in tasks if t.get('milestone_key')==milestone['key'] and not t.get('removed')]
@@ -220,8 +231,9 @@ def overview_view(plan,outline,config,runway,weeks,*,free=False):
     tasks=[t for t in (plan or {}).get('editable_tasks') or [] if not t.get('removed')]
     study=runway.get('study') or {};available=study.get('usable_minutes',0)
     rows=expectations_for(source,tasks,available)
-    time=time_for(rows,config.weekly_minutes,available,study.get('shortfall_minutes',0))
-    resolved=runway.get('resolved') or {};target=resolved.get('target_date');today=resolved.get('today') or ''
+    resolved=runway.get('resolved') or {}
+    time=time_for(rows,config.weekly_minutes,available,study.get('shortfall_minutes',0),len({b.day for b in config.blocks}),remaining_weeks(resolved))
+    target=resolved.get('target_date');today=resolved.get('today') or ''
     names={g['id']:g['name'] for g in source.get('gaps') or []}
     deadline=source.get('deadline_outcome') or {}
     milestone_rows=milestones_for(source,tasks,today)

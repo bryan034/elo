@@ -52,8 +52,8 @@ it('opens the planner on Change study time with the recommended hours a day, a n
  await waitFor(() => expect(daily).toHaveClass('flagged'));
  expect(blocks).toHaveClass('flagged');
  expect(within(daily).getByText('Suggestion.')).toBeVisible();
- expect(within(daily).getByText(/Pip suggests adding more study time on 2 days/)).toBeVisible();
- expect(within(blocks).getByText(/Pip suggests adding study times on Tue and Thu so the extra hours fit\./)).toBeVisible();
+ expect(within(daily).getByText('Add study time on Tue and Thu to fit these hours.')).toBeVisible();
+ expect(within(blocks).getByText('Add study times on Tue and Thu so the extra hours fit.')).toBeVisible();
  expect(within(blocks).getByText('3 hours 50 minutes short')).toBeVisible();
  expect(within(blocks).getByText('2 hours 50 minutes short')).toBeVisible();
  expect(screen.queryByText('Needs a change.')).toBeNull();

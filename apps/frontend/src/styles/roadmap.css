@@ -600,7 +600,9 @@
 .road-stop.flagged .road-content{background:var(--warn-bg);box-shadow:inset 3px 0 0 var(--warn-line-strong)}
 .block-day.short .block-cell{background:var(--warn-bg);box-shadow:inset 0 0 0 2px var(--warn-line-strong)}
 .block-short{font-size:11px;font-weight:600;color:var(--growing-ink);text-align:center}
-.road-flag{display:flex;align-items:flex-start;gap:8px;margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--growing-ink)}
+.road-flag{display:flex;align-items:flex-start;gap:8px;min-width:0;margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--growing-ink);white-space:nowrap}
 .road-flag svg{flex:none;margin-top:4px}
+.road-flag strong{flex:none}
+.road-flag span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .study-change-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
 .study-change-notice p{margin:0;flex:1 1 280px}

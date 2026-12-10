@@ -8877,7 +8877,7 @@
               }
             ],
             "title": "Recommended Minutes Per Day",
-            "description": "recommended_minutes_per_week as a daily figure, rounded up to 5 minutes; null when there is no recommendation."
+            "description": "Daily study time that would reach the whole target: the weekly time the remaining plan needs, rounded up to 15 minutes, over the weekdays with study blocks, rounded up to 5 minutes. Null with no shortfall, no study blocks or target, or when it would not raise the current daily time."
           },
           "needed_minutes": {
             "type": "integer",
@@ -8907,7 +8907,7 @@
               }
             ],
             "title": "Extra Minutes Per Week",
-            "description": "Extra weekly time that would cover the shortfall, rounded up to 15 minutes; null with no shortfall or no way to estimate it."
+            "description": "recommended_minutes_per_week less the current daily time on the same study days; null when there is no recommendation."
           },
           "recommended_minutes_per_week": {
             "anyOf": [
