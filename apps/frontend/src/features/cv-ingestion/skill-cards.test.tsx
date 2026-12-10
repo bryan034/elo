@@ -419,7 +419,7 @@ it('groups layered goal skills, uses sub-skill badges and hides renamed profile 
  expect(chip('Async programming')).toHaveTextContent('Async programming–/5');
  expect(chip('Async programming').querySelector('.lv')).toHaveClass('unrated');
  expect(chip('SQL')).toHaveClass('ws-sc','important');
- expect(chip('SQL')).toHaveTextContent('SQL?/6');
+ expect(chip('SQL')).toHaveTextContent('SQL–/6');
  expect(screen.getByText('Expected by your goal, not in your skills yet')).toBeVisible();
  expect(screen.queryByRole('button',{name:/^(Fast\s?API|Python),/i})).not.toBeInTheDocument();
  expect(screen.queryByText('Not in your goal')).not.toBeInTheDocument();
