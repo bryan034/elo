@@ -15,7 +15,7 @@ FIELD_LABELS={
 
 
 def research_sections(job):
-    """One section per researched category whose fields have no validated finding, once the run has finished."""
+    """One section per researched category whose fields have no validated finding, and the categories that failed outright, once the run has finished."""
     if not job or not job.get('finished'):return []
     sections=[]
     for category in CATEGORIES:
@@ -23,6 +23,9 @@ def research_sections(job):
         if value.get('status') in (None,'not_applicable','pending','running'):continue
         items=list(dict.fromkeys(FIELD_LABELS.get(field,field.replace('_',' ').capitalize()) for field in value.get('missing_fields') or []))
         if items:sections.append({'title':CATEGORY_LABELS[category],'items':items})
+    failed=[CATEGORY_LABELS[category] for category in CATEGORIES
+        if ((job.get('categories') or {}).get(category) or {}).get('status')=='failed' and not ((job.get('categories') or {}).get(category) or {}).get('missing_fields')]
+    if failed:sections.append({'title':'Research not retrieved','items':failed})
     return sections
 
 

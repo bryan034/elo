@@ -303,12 +303,13 @@ class OpportunityEngine:
             pending=not job['finished'] or any(v.status in ('pending','running') for v in categories)
             if not pending and (expectations:=goal_expectations(record,now())):
                 await thread(self.app.state.goal_store.record_research,job['owner'],job['goal_id'],job.get('target_revision',1),expectations)
-            failed=any(v.status in ('failed','partial') or v.error_code for v in categories)
+            applicable=[v for v in categories if v.status!='not_applicable']
+            failed=bool(applicable) and all(v.status=='failed' for v in applicable)
             code=next((v.error_code for v in categories if v.error_code),None) or job.get('error_code')
             waiting=pending and code=='source_rate_limited' and job['next_attempt_at']>now()
             phase=('waiting_quota' if waiting else 'researching') if pending else 'research_failed' if failed else 'ready'
             retry=max(1,int((job['next_attempt_at']-now()).total_seconds())) if waiting else None
-            message=SEARCH_ALLOWANCE_WAIT if waiting else 'Some research categories could not finish. Available findings remain readable.'
+            message=SEARCH_ALLOWANCE_WAIT if waiting else 'Research could not finish. Your career goal remains saved.'
             await thread(self.app.state.workspace_store.phase,job['owner'],job['session'],job['run'],phase,research_id=record.id,
                 error=None if phase in ('ready','researching') else message,error_code=None if phase in ('ready','researching') else code or 'research_unavailable',retry_after=retry,limit_scope=job.get('limit_scope'),provider=job.get('provider'))
         except GoalError:pass

@@ -54,7 +54,8 @@ def workspace_tasks(goal, workspace, job, phase):
     skills.detail = f'{len(goal.skills)} skills found'
     if job:
         categories = job.get('categories',{})
-        statuses = {'completed':'done','not_applicable':'done','partial':'failed','failed':'failed','running':'running'}
+        left_out = 'failed' if failed else 'done'
+        statuses = {'completed':'done','not_applicable':'done','partial':left_out,'failed':left_out,'running':'running'}
         for task in research.subtasks:
             category = categories.get(task.id,{})
             task.status = statuses.get(category.get('status'),'pending')
@@ -62,6 +63,8 @@ def workspace_tasks(goal, workspace, job, phase):
                 task.detail = 'Does not apply'
             elif category.get('status') == 'completed' and category.get('outcome') in NOT_FOUND_OUTCOMES:
                 task.detail = 'Not found'
+            elif category.get('status') == 'failed' and not failed:
+                task.detail = 'Left out'
         if all(task.status == 'done' for task in research.subtasks):
             research.status = 'done'
             summary.status = 'failed' if failed else 'done' if phase == 'ready' else 'running' if 'preparing_summary' in job.get('activities',[]) else 'pending'
