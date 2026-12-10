@@ -68,12 +68,12 @@ export function nextCheckpoint(milestones: PlanMilestone[], sessions: HomeSessio
  return { number: found.number, title: found.checkpoint.title, date: found.checkpoint.date, days: daysBetween(today, found.checkpoint.date), milestone: found.milestone, total: members.length, done: members.filter(item => item.done).length };
 }
 
-export type TimelineMilestone = { id: string; title: string; start: string; end: string; days: number; minutes: number; checkpoints: boolean[]; done: number; total: number; started: boolean; startsIn: number };
+export type TimelineMilestone = { id: string; title: string; start: string; end: string; days: number; minutes: number; checkpoints: NonNullable<PlanMilestone['checkpoints']>; done: number; total: number; started: boolean; startsIn: number };
 export function timeline(milestones: PlanMilestone[], sessions: HomeSession[], today: string, target: string | null) {
  const rows: TimelineMilestone[] = [...milestones].sort((a, b) => a.projected_start.localeCompare(b.projected_start)).map(item => {
   const members = sessions.filter(session => session.milestoneKey === item.key);
   return { id: item.id, title: item.title, start: item.projected_start, end: item.projected_end, days: Math.max(1, daysBetween(item.projected_start, item.projected_end) + 1), minutes: item.estimated_minutes,
-   checkpoints: (item.checkpoints ?? []).map(checkpoint => Boolean(checkpoint.reached_at)), done: members.filter(session => session.done).length, total: members.length, started: item.projected_start <= today, startsIn: daysBetween(today, item.projected_start) };
+   checkpoints: [...(item.checkpoints ?? [])].sort((a, b) => a.date.localeCompare(b.date)), done: members.filter(session => session.done).length, total: members.length, started: item.projected_start <= today, startsIn: daysBetween(today, item.projected_start) };
  });
  const lastEnd = rows.length ? rows[rows.length - 1].end : null;
  const buffer = lastEnd && target && target > lastEnd ? daysBetween(lastEnd, target) : 0;

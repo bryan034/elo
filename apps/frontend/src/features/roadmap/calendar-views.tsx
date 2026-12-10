@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import { openPremium } from '@/lib/api/premium';
 import { Backlog } from './backlog';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
-import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
+import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, roadmapDateLocked, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
 import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, isDone, listOrder, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
 import { categoryLabels } from './task-copy';
 import { WeekBrief } from './week-brief';
@@ -98,9 +98,11 @@ function DayRail({ context, day, items, next, showNext }: { context: ViewContext
  </aside>;
 }
 
-export function TodayView({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
- const { sessions, today, frozen, nowMinute, go } = context;
+export function TodayView({ context, day, editor, premium }: { context: ViewContext; day: string; editor: TaskEditor; premium: boolean }) {
+ const { plan, sessions, today, frozen, nowMinute, go } = context;
  const items = onDay(sessions, day);
+ const checkpoints = roadmapDateLocked(day, today, premium) ? [] : plan.milestones.flatMap(milestone =>
+  (milestone.checkpoints ?? []).filter(checkpoint => checkpoint.date === day).map(checkpoint => ({ milestone, checkpoint })));
  const isToday = day === today;
  const current = isToday ? currentSession(items, today, nowMinute) : null;
  const next = day >= today ? upcoming(sessions.filter(item => item.id !== current?.id), day, isToday ? nowMinute ?? 0 : 0) : null;
@@ -109,6 +111,12 @@ export function TodayView({ context, day, editor }: { context: ViewContext; day:
  return <div className="rv-cols">
   <section className="rv-card wide rv-main rv-today" aria-labelledby="day-title">
    <h2 id="day-title" className="rv-title">{isToday ? 'Today' : dayTitle(day)}</h2>
+   {checkpoints.length > 0 && <ul className="rv-day-checkpoints" aria-label="Checkpoints">
+    {checkpoints.map(({ milestone, checkpoint }) => <li key={`${milestone.id}:${checkpoint.key}`}>
+     <Flag size={16} />
+     <div><strong>{checkpoint.title}</strong><span>{milestone.title}{checkpoint.reached_at ? ' · Reached' : ''}</span></div>
+    </li>)}
+   </ul>}
    {focus && <button type="button" className="rv-focus" aria-haspopup={focus.date === today ? 'dialog' : undefined}
     onClick={() => focus.date === today ? editor.open(focus.id) : go('day', focus.date)}>
     <span className="rv-focus-status">{current ? 'Now' : 'Up next'}</span>{' '}
@@ -326,9 +334,8 @@ const chipLabel = (session: Session) => `Details: ${isDone(session) ? 'Done · '
 export function MonthView({ context, day, editor, premium }: { context: ViewContext; day: string; editor: TaskEditor; premium: boolean }) {
  const { sessions, today, plan, go } = context;
  const { first, last } = planBounds(context);
- const currentMonth = monthKey(today);
  const viewedMonth = monthKey(day);
- const locked = !premium && viewedMonth > currentMonth;
+ const locked = roadmapDateLocked(day, today, premium);
  const nextMonth = addMonths(day, 1);
  const upcomingMonth = addMonths(today, 1);
  const lastMonth = monthKey(!premium && upcomingMonth > last ? upcomingMonth : last);
@@ -355,7 +362,7 @@ export function MonthView({ context, day, editor, premium }: { context: ViewCont
       <div className="rv-month-days">{weekDates(monday, plan.config.week_start_day).map(date => {
        const outside = monthKey(date) !== viewedMonth;
        const cellClass = `rv-cell${outside ? ' outside' : ''}${date === today ? ' today' : ''}`;
-       if (locked || (!premium && date > lastVisibleDay)) return <div key={date} className={cellClass}>
+       if (locked || roadmapDateLocked(date, today, premium)) return <div key={date} className={cellClass}>
         <span className="rv-cell-num">{dayOfMonth(date)}</span>
         {locked && !outside && <span className="rv-chip rv-month-placeholder" />}
        </div>;
