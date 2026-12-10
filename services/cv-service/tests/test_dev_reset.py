@@ -64,7 +64,7 @@ def test_reset_repairs_capacity_left_by_an_earlier_reset(reset_harness):
     assert response.status_code == 200, response.text
     assert response.json()['deleted']['cv_upload_capacity'] == 3
     assert app.state.repository.admission.read()['entries'] == {}
-    assert list(app.state.files.storage_files()) == []
+    assert app.state.files.stored() == []
     assert upload(client).status_code == 202
 
 

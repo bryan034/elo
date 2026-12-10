@@ -22,6 +22,7 @@ from app.clients.assessment import AssessmentClient, TIMEOUT_SECONDS as ASSESSME
 from app.assessment.inputs import AssessmentInputChanges
 from app.repositories.research_budget import ResearchLimit
 from app.repositories.goals import GoalStore, GoalError, MonthlyGoalLimit
+from app.repositories.operations import MongoOperationStore
 from app.api.v1.assessment_input import router as assessment_input_router
 from app.api.v1.goals import router as goals_router
 from app.api.v1.cv_confirmation import router as cv_confirmation_router
@@ -89,7 +90,6 @@ class BodyLimit:
 def create_app(profile_client=None, processor=run_preview, database=None, ai=None, cv_client=None, review_store=None, research_client=None, context_ai=None, assessment_client=None):
     @asynccontextmanager
     async def lifespan(app):
-        app.state.operations = Operations()
         app.state.role_summary_tasks = {}
         app.state.brief_tasks = {}
         mongo = None
@@ -97,13 +97,16 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
         if db is None and os.getenv('MONGODB_URI'):
             mongo = MongoClient(os.environ['MONGODB_URI'], tz_aware=True, serverSelectionTimeoutMS=5000)
             db = mongo[os.getenv('MONGODB_DATABASE','elo_career')]
+        app.state.operations = Operations(MongoOperationStore(db) if db is not None else None)
         app.state.goal_store = GoalStore(db) if db is not None else None
         app.state.review_store = review_store if review_store is not None else ReviewStore(db) if db is not None else None
         app.state.research_store = ResearchStore(db) if db is not None else None
         if app.state.research_store is not None:
             await run_in_threadpool(app.state.research_store.ensure_indexes)
         if app.state.goal_store is not None:
-            try: await run_in_threadpool(app.state.goal_store.ensure_indexes)
+            try:
+                await run_in_threadpool(app.state.goal_store.ensure_indexes)
+                await run_in_threadpool(app.state.operations.store.ensure_indexes)
             except PyMongoError:
                 if mongo is not None: mongo.close()
                 raise RuntimeError('Career storage could not connect. Check database setup.') from None

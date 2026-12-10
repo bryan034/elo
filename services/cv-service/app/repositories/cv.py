@@ -5,6 +5,7 @@ from pymongo.errors import DuplicateKeyError
 from app.domain.errors import Conflict
 from app.repositories.conversations import ConversationRepository
 from app.repositories.admission import AdmissionLedger
+from app.repositories.originals import OriginalRepository
 from app.repositories.extraction_state import ExtractionStateStore
 
 
@@ -20,6 +21,7 @@ class CvRepository:
     def __init__(self, database):
         self.conversations = ConversationRepository(database)
         self.admission = AdmissionLedger(database)
+        self.originals = OriginalRepository(database)
         self.extraction_states = ExtractionStateStore(database)
         self.collection = database.cvs
         self.selections = database.cv_selections

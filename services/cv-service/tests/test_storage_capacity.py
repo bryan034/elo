@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import replace
-import os
 import multiprocessing
 from threading import Event
 from uuid import uuid4
@@ -12,6 +11,7 @@ from app.domain.errors import Conflict
 from app.domain.service import CvService, now
 from app.domain.storage import CapacityError, CapacityUnavailable, UploadCapacity
 from app.repositories.files import FileStore
+from tests.memory_repositories import MemoryOriginalRepository
 from tests.conftest import allow_parallel_analysis, docx, mutation, ready, upload, select
 
 
@@ -33,6 +33,13 @@ def expire(repository, owner, identifier):
     return repository.replace(original, changed)
 
 
+def age(repository, *identifiers):
+    originals = repository.originals
+    for identifier in identifiers:
+        if hasattr(originals, 'collection'): originals.collection.update_one({'_id': identifier}, {'$set': {'saved_at': now() - 7200}})
+        else: originals.rows[identifier]['saved_at'] = now() - 7200
+
+
 def reset_ledger(repository):
     ledger = repository.admission
     if hasattr(ledger, 'collection'): ledger.collection.delete_one({'_id': 'uploads'})
@@ -43,7 +50,7 @@ def test_parallel_storage_admission_is_bounded_per_owner(harness, monkeypatch):
     _, app, *_ = harness
     allow_parallel_analysis(app, monkeypatch)
     limits(app, max_saved_cvs_per_owner=3)
-    other = CvService(app.state.repository, FileStore(app.state.settings.storage_path), app.state.settings)
+    other = CvService(app.state.repository, FileStore(app.state.settings.storage_path, app.state.repository.originals), app.state.settings)
     def attempt(index):
         try: return send(app.state.service if index % 2 else other)['_id']
         except CapacityError: return None
@@ -55,7 +62,7 @@ def test_parallel_storage_admission_is_bounded_per_owner(harness, monkeypatch):
     ledger = app.state.repository.admission.read()
     assert len(ledger['entries']) == 6
     assert sum(entry['bytes'] for entry in ledger['entries'].values()) == 6 * len(docx())
-    assert len(list(app.state.files.originals())) == 6
+    assert len(app.state.files.stored()) == 6
 
 
 def test_parallel_duplicate_upload_reuses_identity_and_capacity(harness):
@@ -65,7 +72,7 @@ def test_parallel_duplicate_upload_reuses_identity_and_capacity(harness):
         results = list(executor.map(lambda _: send(app.state.service, key=key)['_id'], range(12)))
     assert len(set(results)) == 1
     assert len(app.state.repository.admission.read()['entries']) == 1
-    assert len(list(app.state.files.originals())) == 1
+    assert len(app.state.files.stored()) == 1
     with pytest.raises(Conflict): send(app.state.service, key=key, data=docx(['A different synthetic source']))
     assert app.state.files.read(results[0]) == docx()
 
@@ -95,18 +102,17 @@ class SimulatedCrash(BaseException):
     pass
 
 
-@pytest.mark.parametrize('stage', ['reserved', 'partial-file', 'published-file', 'inserted-record'])
+@pytest.mark.parametrize('stage', ['reserved', 'published-file', 'inserted-record'])
 def test_restart_recovers_every_upload_publication_boundary(harness, monkeypatch, stage):
     _, app, *_ = harness
     service, repo, files = app.state.service, app.state.repository, app.state.files
     key = str(uuid4())
     write, insert, commit = files.write, repo.insert, service.capacity.commit
     def interrupted_write(identifier, data):
-        if stage == 'partial-file': files.temporary(identifier).write_bytes(data[:20])
         raise SimulatedCrash()
     def interrupted_insert(document): raise SimulatedCrash()
     def interrupted_commit(identifier, generation): raise SimulatedCrash()
-    if stage in {'reserved', 'partial-file'}: monkeypatch.setattr(files, 'write', interrupted_write)
+    if stage == 'reserved': monkeypatch.setattr(files, 'write', interrupted_write)
     elif stage == 'published-file': monkeypatch.setattr(repo, 'insert', interrupted_insert)
     else: monkeypatch.setattr(service.capacity, 'commit', interrupted_commit)
     with pytest.raises(SimulatedCrash): send(service, key=key)
@@ -114,15 +120,15 @@ def test_restart_recovers_every_upload_publication_boundary(harness, monkeypatch
     monkeypatch.setattr(files, 'write', write)
     monkeypatch.setattr(repo, 'insert', insert)
     monkeypatch.setattr(service.capacity, 'commit', commit)
-    restarted = CvService(repo, FileStore(files.root), app.state.settings)
+    restarted = CvService(repo, FileStore(files.root, repo.originals), app.state.settings)
     restarted.capacity.recover()
     if stage == 'inserted-record':
         entry = next(iter(repo.admission.read()['entries'].values()))
         assert entry['record'] and entry['state'] == 'published' and entry['bytes'] == len(docx())
-        assert len(list(files.originals())) == 1
+        assert len(files.stored()) == 1
     else:
         assert repo.admission.read()['entries'] == {}
-        assert list(files.storage_files()) == []
+        assert files.stored() == []
     saved = send(restarted, key=key)
     assert saved['original_available'] and files.read(saved['_id']) == docx()
     assert len(repo.admission.read()['entries']) == 1
@@ -155,7 +161,7 @@ def test_recovery_cannot_release_a_live_writer(harness, monkeypatch):
         assert release.wait(5)
         write(identifier, data)
     monkeypatch.setattr(app.state.files, 'write', delayed_write)
-    other = UploadCapacity(app.state.repository, FileStore(app.state.files.root), app.state.settings)
+    other = UploadCapacity(app.state.repository, FileStore(app.state.files.root, app.state.repository.originals), app.state.settings)
     with ThreadPoolExecutor(max_workers=1) as executor:
         future = executor.submit(send, app.state.service)
         assert started.wait(5)
@@ -215,12 +221,12 @@ def test_legacy_overlimit_records_remain_readable_and_selected(harness):
     assert set(seen) == {cv['id'] for cv in cvs}
 
 
-def test_legacy_orphan_and_partial_files_do_not_charge_an_account(harness):
+def test_untracked_originals_do_not_charge_an_account(harness):
     _, app, *_ = harness
-    original, partial = str(uuid4()), str(uuid4())
-    app.state.files.write(original, b'x' * 100)
-    app.state.files.temporary(partial).write_bytes(b'x' * 50)
-    for path in app.state.files.storage_files(): os.utime(path, (now() - 7200, now() - 7200))
+    first, second = str(uuid4()), str(uuid4())
+    app.state.files.write(first, b'x' * 100)
+    app.state.files.write(second, b'x' * 50)
+    age(app.state.repository, first, second)
     reset_ledger(app.state.repository)
     settings = limits(app, max_original_bytes_per_owner=1)
     capacity = UploadCapacity(app.state.repository, app.state.files, settings)
@@ -229,7 +235,7 @@ def test_legacy_orphan_and_partial_files_do_not_charge_an_account(harness):
     generation = capacity.reserve('owner-a', identifier, 1, str(uuid4()), 'a' * 64)
     capacity.release_bytes(identifier, generation)
     capacity.cleanup_orphans(now() - 3600)
-    assert list(app.state.files.storage_files()) == []
+    assert app.state.files.stored() == []
     assert capacity.ledger.read()['untracked_bytes'] == 0
     assert capacity.ledger.read()['entries'] == {}
 
@@ -238,7 +244,7 @@ def test_legacy_orphan_credit_recovers_after_unlink_crash(harness, monkeypatch):
     _, app, *_ = harness
     identifier = str(uuid4())
     app.state.files.write(identifier, b'x' * 100)
-    os.utime(app.state.files.path(identifier), (now() - 7200, now() - 7200))
+    age(app.state.repository, identifier)
     reset_ledger(app.state.repository)
     capacity = UploadCapacity(app.state.repository, app.state.files, app.state.settings)
     remove = app.state.files.remove
@@ -249,10 +255,10 @@ def test_legacy_orphan_credit_recovers_after_unlink_crash(harness, monkeypatch):
     with pytest.raises(SimulatedCrash): capacity.cleanup_orphans(now() - 3600)
     assert capacity.entry(identifier)['bytes'] == 100
     monkeypatch.setattr(app.state.files, 'remove', remove)
-    restarted = UploadCapacity(app.state.repository, FileStore(app.state.files.root), app.state.settings)
+    restarted = UploadCapacity(app.state.repository, FileStore(app.state.files.root, app.state.repository.originals), app.state.settings)
     restarted.recover()
     assert restarted.entry(identifier) is None
-    assert list(app.state.files.storage_files()) == []
+    assert app.state.files.stored() == []
 
 
 def test_list_uses_bounded_projection_and_validates_cursor(harness, monkeypatch):
@@ -276,7 +282,7 @@ def test_policy_reports_owner_limits(harness):
 
 def hold_process_lock(directory, identifier, acquired):
     from time import sleep
-    files = FileStore(directory)
+    files = FileStore(directory, None)
     with files.lock(identifier):
         acquired.set()
         sleep(20)
@@ -290,7 +296,7 @@ def test_file_lock_excludes_another_process_and_recovers_after_process_death(tmp
     process.start()
     try:
         assert acquired.wait(10)
-        files = FileStore(tmp_path)
+        files = FileStore(tmp_path, None)
         with files.lock(identifier, blocking=False) as locked: assert locked is False
         process.terminate()
         process.join(10)
@@ -302,8 +308,8 @@ def test_file_lock_excludes_another_process_and_recovers_after_process_death(tmp
 
 
 def test_lock_metadata_is_bounded_for_rejected_or_distinct_identifiers(tmp_path):
-    files = FileStore(tmp_path)
+    files = FileStore(tmp_path, MemoryOriginalRepository())
     for _ in range(1000):
         with files.lock(str(uuid4())): pass
     assert len(list(files.lock_root.iterdir())) <= 256
-    assert list(files.storage_files()) == []
+    assert files.stored() == []

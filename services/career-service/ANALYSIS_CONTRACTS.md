@@ -260,8 +260,8 @@ Content-free operation_failed logs carry the same ID and operation kind. Failed
 operations retain bounded safe error data and validation feedback, never exception objects, request tracebacks or rejected replies.
 To locate an operation, use the initial POST's 202 response or the Network polling URL;
 GET of a failed operation reconstructs a fresh error with the same safe status/code, without another provider call. Operations
-live only in worker memory for up to 24 hours and are lost on service restart; there is
-no MongoDB operation record or raw-response lookup. Default retention limits are 128 jobs per worker, 16 per owner and 32 reconnect aliases per retained job. Admission evicts the oldest terminal entry when needed; it does not cancel active work or discard accepted aliases within a retained job. Full active capacity or alias capacity returns `429` / `operation_capacity`. A terminal cache eviction is reported as an expired/unavailable operation on later polling; durable goals and research remain intact. They never return unvalidated
+are stored in `career_operations` for up to 24 hours (TTL index) and survive service restarts; there is
+no raw-response lookup. Default limits are 128 running jobs per process, 16 retained per owner and 32 reconnect aliases per retained job. Admission evicts the owner's oldest terminal entry when needed; it does not cancel active work or discard accepted aliases within a retained job. Full active capacity or alias capacity returns `429` / `operation_capacity`. An evicted or expired entry is reported as an expired/unavailable operation on later polling; durable goals and research remain intact. They never return unvalidated
 provider bodies. Without the header, compatibility APIs still
 return immediate 429 errors and their retry delay.
 
@@ -271,7 +271,7 @@ reattaches to the existing owner/kind/digest operation; accepted key aliases rep
 that operation's result, without extra extraction calls. A different pending input
 returns `409` / `operation_in_progress`; a reused key with changed details returns
 `409` / `operation_key_reused`. Capacity admission returns `429` / `operation_capacity`. Only fixed conflict/capacity explanations are displayed;
-raw provider diagnostics stay out of the interface. No raw JD is added to storage.
+raw provider diagnostics stay out of the interface.
 
 `ai/waiting.py` provides a task-local progress callback. The adapter
 rechecks cancellation/revision every five seconds during long waits, then retries only the
@@ -285,11 +285,13 @@ from foreground callbacks. Non-resetting input/context/output caps, bad credenti
 invalid JSON and graph recursion failures are not quota waits. JSON failures use the
 separate structured-output correction flow below.
 
-Transient extraction/chat jobs and idempotency receipts are worker-local memory only,
-expire after 24 hours and are cancelled on shutdown. Raw JD/chat inputs never enter
-MongoDB checkpoints. A restart interrupts these jobs; the browser retains its submitted
-input while mounted and can retry. This mode uses the current single Career worker;
-replicated deployment needs affinity or a shared job registry before distributing polls.
+Extraction, summary and chat jobs are records in `career_operations`. While a job is
+unfinished the record holds its submitted input, including raw JD or chat text; the
+input is cleared when the job succeeds or fails and the record expires after 24 hours.
+Raw inputs never enter MongoDB checkpoints. The running process holds a 60-second lease
+that it renews. A graceful shutdown releases the lease; after a crash it expires. The
+next poll or identical submission then restarts the job from its saved input, repeating
+any unfinished model calls. Idempotency keys keep a repeated save from applying twice.
 Previously validated current goals/research stay durable throughout waits/failures.
 
 There is no application-enforced requests-per-minute or tokens-per-minute limit.

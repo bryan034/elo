@@ -1,4 +1,4 @@
-"""Bounded upload admission and recovery for standalone MongoDB/local files.
+"""Bounded upload admission and recovery for standalone MongoDB.
 
 One ledger CAS reserves both a record and its bytes. An uncertain publication stays
 charged until recovery establishes whether the CV record committed.
@@ -9,6 +9,7 @@ from heapq import nsmallest
 from time import time
 from uuid import UUID, uuid4
 from bson import BSON
+from pymongo.errors import PyMongoError
 from elo_shared.plans import singapore_month, singapore_month_start
 from app.domain.errors import Conflict, CvError, MonthlyUploadLimit
 
@@ -69,20 +70,20 @@ class UploadCapacity:
                     'bytes': self.files.size(identifier), 'generation': str(uuid4()),
                     'state': 'published', 'key': '', 'fingerprint': '', 'at': time()}
             untracked = 0
-            for path in self.files.storage_files():
-                identifier = self.files.stored_identifier(path)
+            for original in self.files.stored():
+                identifier = original['_id']
                 if identifier in entries: continue
                 if len(entries) == MAX_LEDGER_ENTRIES:
-                    untracked += path.stat().st_size
+                    untracked += original['size']
                     blocked = blocked or 'Uploads aren’t available right now. Your existing CVs are still readable. Try again later.'
                     continue
                 entries[identifier] = {'owner': None, 'record': False,
                     'bytes': self.files.size(identifier), 'generation': str(uuid4()),
-                    'state': 'orphan', 'key': '', 'fingerprint': '', 'at': path.stat().st_mtime}
+                    'state': 'orphan', 'key': '', 'fingerprint': '', 'at': original['saved_at']}
             document = {'_id': 'uploads', 'revision': 1, 'entries': entries,
                         'untracked_bytes': untracked, 'blocked': blocked}
             if len(BSON.encode(document)) > MAX_LEDGER_BYTES:
-                document.update(entries={}, untracked_bytes=sum(path.stat().st_size for path in self.files.storage_files()),
+                document.update(entries={}, untracked_bytes=sum(original['size'] for original in self.files.stored()),
                     blocked='Uploads aren’t available right now. Your existing CVs are still readable. Try again later.')
             self.ledger.replace(None, document)
 
@@ -204,7 +205,7 @@ class UploadCapacity:
                 entry = self.entry(identifier)
                 if entry is not None and entry['owner'] != owner: raise CapacityUnavailable()
                 try: self.files.remove(identifier)
-                except OSError as exc:
+                except (OSError, PyMongoError) as exc:
                     raise CvError('CV reset could not remove all uploaded files. Retry Start afresh to finish cleanup.', 503) from exc
                 def change(document):
                     current = document['entries'].get(identifier)
@@ -259,17 +260,17 @@ class UploadCapacity:
                 continue
 
     def cleanup_orphans(self, before):
-        paths = nsmallest(100, (path for path in self.files.storage_files()
-            if self.orphan_cursor is None or path.name > self.orphan_cursor), key=lambda path: path.name)
-        if not paths:
+        originals = self.files.stored(self.orphan_cursor, 100)
+        if not originals:
             self.orphan_cursor = None
             return
-        for path in paths:
-            self.orphan_cursor = path.name
+        for original in originals:
+            identifier = self.orphan_cursor = original['_id']
             try:
-                identifier = self.files.stored_identifier(path)
                 with self.files.lock(identifier, blocking=False) as acquired:
-                    if not acquired or not path.exists() or path.stat().st_mtime >= before: continue
+                    if not acquired: continue
+                    saved_at = self.files.saved_at(identifier)
+                    if saved_at is None or saved_at >= before: continue
                     entry = self.entry(identifier)
                     if entry is not None and entry['state'] == 'pending': continue
                     record = self.repository.capacity_record(identifier)

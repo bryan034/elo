@@ -189,6 +189,26 @@ class cv_selections {
     +Integer version
 }
 
+class cv_originals {
+    <<operational>>
+    +String _id [CV UUID]
+    +Binary data
+    +Integer size
+    +Double saved_at
+}
+
+class career_operations {
+    <<operational>>
+    +String _id
+    +String user_id
+    +String kind [jd|summary|chat]
+    +String status
+    +Object input? [only_while_unfinished]
+    +Object result?
+    +Date lease_until
+    +Date expires_at [TTL_24h]
+}
+
 class cv_upload_capacity {
     <<operational>>
     +String _id [uploads]
@@ -257,6 +277,8 @@ class career_state {
 users "1" --> "0..1" cv_selections : owns explicit source selection
 cv_selections --> cvs : validates owner and version
 cv_upload_capacity --> cvs : reserves record and original capacity
+cvs "1" --> "0..1" cv_originals : temporary private original
+users "1" --> "0..*" career_operations : owns background work
 note for cv_upload_capacity "One journaled CAS ledger; account totals derived from at most 20,000 fixed-shape entries. File locks and generation checks fence publication/deletion; no TTL release of uncertain bytes. Development reset releases only the caller's entries after their CV records and files are removed, including stale entries from earlier resets."
 users "1" --> "0..*" cv_conversations : owns private retained history
 cv_conversations --> cvs : optional source reference

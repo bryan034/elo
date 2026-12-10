@@ -36,8 +36,6 @@ services:
       context: ../../services/cv-service
       dockerfile: Dockerfile.example
     expose: ["8000"]
-    volumes:
-      - cv_uploads:/app/uploads
     networks: [backend, database]
 
   career-service:
@@ -90,5 +88,4 @@ networks:
     internal: true
 
 volumes:
-  cv_uploads: {}
   mongodb_data: {}

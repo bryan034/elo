@@ -8,6 +8,7 @@ from app.ai.config import AISettings
 from app.ai.contracts import AIInput
 from app.ai.waiting import quota_progress
 from app.workflows.operations import Operations
+from tests.operation_helpers import settled
 from app.workflows.operations import OperationConflict
 from app.repositories.goals import GoalError
 
@@ -85,21 +86,21 @@ def test_operations_are_owner_scoped_idempotent_and_cancel_on_shutdown():
             calls.append(1); quota_progress.get()(10); entered.set()
             await finished.wait()
             return {'answer':'Done'}
-        first=jobs.submit('alice','key','digest','jd',execute)
+        first=await jobs.submit('alice','key','digest','jd',execute)
         await entered.wait()
-        assert jobs.read('alice',first['operation_id'])['status']=='waiting_quota'
-        assert jobs.submit('alice','key','digest','jd',execute)['operation_id']==first['operation_id']
-        with pytest.raises(GoalError): jobs.read('bob',first['operation_id'])
-        with pytest.raises(GoalError): jobs.submit('alice','key','different','jd',execute)
-        finished.set(); await jobs.jobs[first['operation_id']].task
-        assert jobs.read('alice',first['operation_id'])['result']=={'answer':'Done'}
+        assert (await jobs.read('alice',first['operation_id']))['status']=='waiting_quota'
+        assert (await jobs.submit('alice','key','digest','jd',execute))['operation_id']==first['operation_id']
+        with pytest.raises(GoalError): await jobs.read('bob',first['operation_id'])
+        with pytest.raises(GoalError): await jobs.submit('alice','key','different','jd',execute)
+        finished.set(); await settled(jobs,first)
+        assert (await jobs.read('alice',first['operation_id']))['result']=={'answer':'Done'}
         assert calls==[1]
         async def pending(): await asyncio.Event().wait()
-        second=jobs.submit('alice','next','digest','jd',pending)
-        task=jobs.jobs[second['operation_id']].task
+        second=await jobs.submit('alice','next','digest','jd',pending)
+        task=jobs.tasks[second['operation_id']]
         await asyncio.sleep(0)
         await jobs.close()
-        assert task.cancelled() and not jobs.jobs
+        assert task.cancelled() and not jobs.live and not jobs.tasks
     asyncio.run(run())
 
 
@@ -110,18 +111,18 @@ def test_reopening_the_same_jd_reattaches_during_a_long_quota_wait():
         async def execute():
             calls.append(1);quota_progress.get()(600);entered.set()
             await release.wait();return {'goal':'synthetic'}
-        first=jobs.submit('alice','first-key','same-jd','jd',execute)
+        first=await jobs.submit('alice','first-key','same-jd','jd',execute)
         await entered.wait()
-        reopened=jobs.submit('alice','remounted-key','same-jd','jd',execute)
+        reopened=await jobs.submit('alice','remounted-key','same-jd','jd',execute)
         assert reopened['operation_id']==first['operation_id']
         assert reopened['status']=='waiting_quota' and 590<=reopened['retry_after']<=600
-        with pytest.raises(OperationConflict) as error:jobs.submit('alice','different-key','other-jd','jd',execute)
+        with pytest.raises(OperationConflict) as error:await jobs.submit('alice','different-key','other-jd','jd',execute)
         assert error.value.code=='operation_in_progress'
-        with pytest.raises(OperationConflict) as error:jobs.submit('alice','remounted-key','other-jd','jd',execute)
+        with pytest.raises(OperationConflict) as error:await jobs.submit('alice','remounted-key','other-jd','jd',execute)
         assert error.value.code=='operation_key_reused'
-        with pytest.raises(GoalError):jobs.read('bob',first['operation_id'])
-        release.set();await jobs.jobs[first['operation_id']].task
-        assert jobs.submit('alice','remounted-key','same-jd','jd',execute)['result']=={'goal':'synthetic'}
+        with pytest.raises(GoalError):await jobs.read('bob',first['operation_id'])
+        release.set();await settled(jobs,first)
+        assert (await jobs.submit('alice','remounted-key','same-jd','jd',execute))['result']=={'goal':'synthetic'}
         assert calls==[1]
         await jobs.close()
     asyncio.run(run())

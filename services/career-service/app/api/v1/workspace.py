@@ -14,7 +14,7 @@ from app.workflows.activity import activity
 from app.domain.questions import REFUSAL
 from app.repositories.research_budget import research_budget
 from app.repositories.goals import GoalError,fingerprint,stable_id,now
-from app.schemas.analysis import Contract, CareerGoal
+from app.schemas.analysis import Contract, CareerGoal, Generation
 from app.schemas.jd import JDSource, SaveReview, ChatText, JDExtraction
 from app.schemas.opportunity import SEARCH_ALLOWANCE_WAIT
 from app.schemas.workspace import WorkspaceView,OperationView,OperationError,WorkspaceChatReply,WorkspaceProgress,ProgressTask
@@ -22,7 +22,7 @@ from app.schemas.preview import MONTHLY_GOAL_RESPONSE
 from app.workflows.goal_summary import summarize
 from app.workflows.setup_tasks import timed_workspace_tasks
 from app.workflows.unretrieved import unretrieved_sections
-from app.workflows.operations import extraction_steps,operation_times
+from app.workflows.operations import extraction_steps,operation_times,resumed_operation
 from app.workflows.chat import focused_chat, edit_goal
 from app.domain.goal_edits import apply_changes
 from app.domain.competence import calibrated_goal
@@ -101,22 +101,25 @@ async def ingest(body:JDSource,request:Request,account=Depends(owner),key=Depend
     digest=fingerprint(body.model_dump(mode='json'))
     if prefer == 'respond-async':
         if account_type=='free':await thread(store(request).check_input,account,key,digest,account_type)
-        return request.app.state.operations.submit(account,key,digest,'jd',
-            lambda: ingest_jd(body,request,account,key,digest,account_type))
+        return await submit_operation(request,account,key,digest,'jd',body,account_type)
     return await ingest_jd(body,request,account,key,digest,account_type)
 
 async def ingest_jd(body,request,account,key,digest,account_type):
     repo=store(request)
+    if resumed_operation.get():await thread(repo.release_input,account,key)
     if not await thread(repo.claim_input,account,key,digest,account_type):return await state(request,account)
     async def renew():await thread(repo.renew_input,account,key)
     try:
         steps=extraction_steps.get()
-        result=steps.get('requirements') if steps is not None else None
-        if result is None:
+        saved=steps.get('requirements') if steps is not None else None
+        if saved is None:
             async with leased(renew,INPUT_LEASE_SECONDS):
                 result=await request.app.state.workflow.extract(body,account,key)
-            if steps is not None:steps['requirements']=result
-        review=await thread(repo.reviews.create,account,key,digest,result.data,result.generation,'url' if body.source_url else body.source_kind)
+            data,generation=result.data,result.generation
+            if steps is not None:steps['requirements']={'data':data.model_dump(mode='json'),'generation':generation.model_dump(mode='json')}
+        else:
+            data,generation=JDExtraction.model_validate(saved['data']),Generation.model_validate(saved['generation'])
+        review=await thread(repo.reviews.create,account,key,digest,data,generation,'url' if body.source_url else body.source_kind)
         activity('saving_goal')
         times=operation_times.get()
         await thread(repo.activate,account,stable_id(account,key,'workspace'),review,input_key=key,digest=digest,
@@ -165,8 +168,7 @@ async def summary(body:SummaryRequest,request:Request,response:Response,account=
         response.status_code=202
         workspace=await state(request,account)
         tasks=tuple(ProgressTask.model_validate(task) for task in workspace['tasks'])
-        return request.app.state.operations.submit(account,key,fingerprint(body.model_dump(mode='json')),'summary',
-            lambda:summarize(request,account,body),setup=tasks)
+        return await submit_operation(request,account,key,fingerprint(body.model_dump(mode='json')),'summary',body,setup=tasks)
     return await summarize(request,account,body)
 
 @router.post('/messages',response_model=WorkspaceChatReply|OperationView,responses={202:{'model':OperationView},**MONTHLY_GOAL_RESPONSE})
@@ -174,8 +176,7 @@ async def message(body:Chat,request:Request,response:Response,account=Depends(ow
     if prefer == 'respond-async':
         key=request_key(idempotency_key or '')
         response.status_code=202
-        return request.app.state.operations.submit(account,key,fingerprint(body.model_dump(mode='json')),'chat',
-            lambda: answer_message(body,request,account,key,account_type))
+        return await submit_operation(request,account,key,fingerprint(body.model_dump(mode='json')),'chat',body,account_type)
     return await answer_message(body,request,account,request_key(idempotency_key) if idempotency_key else str(uuid4()),account_type)
 
 @router.get('/operations/{operation_id}',response_model=OperationView,responses={
@@ -183,7 +184,26 @@ async def message(body:Chat,request:Request,response:Response,account=Depends(ow
 async def operation(operation_id:str,request:Request,account=Depends(owner)):
     def failed(tasks):
         if tasks:request.state.operation_failure={'operation_id':operation_id,'tasks':jsonable_encoder(tasks)}
-    return request.app.state.operations.read(account,operation_id,failed)
+    def resume(kind,payload):
+        body=OPERATION_BODIES[kind].model_validate(payload['body'])
+        return operation_work(request,account,kind,body,payload['key'],payload['digest'],payload['account_type'])
+    return await request.app.state.operations.read(account,operation_id,failed,resume)
+
+OPERATION_BODIES={'jd':JDSource,'summary':SummaryRequest,'chat':Chat}
+
+def operation_work(request,account,kind,body,key,digest,account_type):
+    """The coroutine factory for a background operation, with a result that can be stored."""
+    async def execute():
+        if kind=='jd':result=await ingest_jd(body,request,account,key,digest,account_type)
+        elif kind=='summary':result=await summarize(request,account,body)
+        else:result=await answer_message(body,request,account,key,account_type)
+        return jsonable_encoder(result)
+    return execute
+
+async def submit_operation(request,account,key,digest,kind,body,account_type=None,setup=()):
+    work=operation_work(request,account,kind,body,key,digest,account_type)
+    return await request.app.state.operations.submit(account,key,digest,kind,work,setup=setup,
+        payload={'body':body.model_dump(mode='json'),'key':key,'digest':digest,'account_type':account_type})
 
 async def answer_message(body,request,account,key,account_type=None):
     repo=store(request);digest=fingerprint(body.model_dump(mode='json'))

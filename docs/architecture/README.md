@@ -37,7 +37,6 @@ flowchart TB
             Init[One-shot database initialisers]
         end
         Data[(profile_data: MongoDB files)]
-        Uploads[(cv_uploads: originals with expiry cleanup)]
     end
 
     Browser -->|Pages, assets and API requests| Gateway
@@ -46,7 +45,6 @@ flowchart TB
     APIs -->|Data-owning services| Mongo
     Init --> Mongo
     Mongo --> Data
-    APIs -->|CV| Uploads
     APIs -->|Service-specific outbound requests| External
 ```
 
@@ -65,7 +63,7 @@ See the [API dependency diagram](diagrams/service-api-dependencies.mmd) and [ser
 - Each backend service owns its data and deploys independently. The dashboard aggregates through APIs and has no independent database.
 - Compose runs one MongoDB container on the internal database network, with a separate database and credentials for each data-owning service. MongoDB Atlas remains a production proposal.
 - CV processing/conversation tasks and Career workflows execute inside their owning services with durable operation state, bounded work and recovery fencing. No separate worker microservice is introduced.
-- CV originals use the private `cv_uploads` named volume. The ingestion worker removes expired originals (24-hour default retention) and releases their byte reservations. The latest extraction graph state, including parsed text, is persisted separately in `cv_extraction_states`; saved evidence and history remain in MongoDB.
+- CV originals are stored in the private `cv_originals` collection. The ingestion worker removes expired originals (24-hour default retention) and releases their byte reservations. The latest extraction graph state, including parsed text, is persisted separately in `cv_extraction_states`; saved evidence and history remain in MongoDB.
 - The home dashboard can mark Roadmap tasks complete and refresh its saved views. Scheduled progress reviews remain unimplemented.
 - Planned replanning must preserve completed work and student edits without silently changing goals, deadlines or availability.
 - Model calls and workers run inside the owning services. No separate AI microservice, message broker or vector database is deployed.

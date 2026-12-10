@@ -90,12 +90,14 @@ def test_concurrent_private_original_publication_is_complete(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
     from uuid import uuid4
     from app.repositories.files import FileStore
-    files = FileStore(str(tmp_path))
+    from tests.memory_repositories import MemoryOriginalRepository
+    files = FileStore(str(tmp_path), MemoryOriginalRepository())
     identifier, data = str(uuid4()), b'synthetic bytes' * 1000
     with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda _: files.write(identifier, data), range(8)))
     assert files.read(identifier) == data
-    assert {path.name for path in tmp_path.iterdir()} == {identifier, '.locks'}
+    assert {path.name for path in tmp_path.iterdir()} == {'.locks'}
     assert files.lock_root.is_dir() and len(list(files.lock_root.iterdir())) <= 256
     assert files.lock_root.stat().st_mode & 0o777 == 0o700
-    assert files.path(identifier).stat().st_mode & 0o777 == 0o600
+    assert [row['size'] for row in files.stored()] == [len(data)]
+    with pytest.raises(FileExistsError): files.write(identifier, b'different bytes')

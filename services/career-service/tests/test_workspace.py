@@ -565,3 +565,31 @@ def test_a_new_job_description_replaces_the_target_inside_the_same_goal(flow):
     assert second['_id']==first['_id'] and second['target_revision']==2 and second['version']==first['version']+1
     assert (second['changes'][-1]['kind'],second['changes'][-1]['source'])==('new_target','jd') and 'role' in second['changes'][-1]['fields']
     assert db.career_goals.count_documents({'user_id':OWNER})==1
+
+
+def test_a_job_description_operation_interrupted_by_a_restart_finishes_when_polled(flow):
+    client,db,ai,sources=flow
+    stalled=AI()
+    async def never(request,operation,**kwargs):await asyncio.Event().wait()
+    stalled.generate=never
+    def profile(req):
+        if not req.url.path.endswith('/session'):return httpx.Response(200,json={'onboarding_complete':True})
+        return httpx.Response(200,json={'id':OWNER,'email_verified':True,'account_type':'premium'})
+    def app(model):
+        return create_app(database=db,ai=model,research_client=sources,
+            profile_client=httpx.AsyncClient(base_url='http://profile.test',transport=httpx.MockTransport(profile)))
+    with TestClient(app(stalled)) as first:
+        accepted=first.post(BASE+'/jd',headers={**headers(),'Prefer':'respond-async'},json={'text':'SQL is required.'})
+        assert accepted.status_code==202,accepted.text
+        operation=BASE+'/operations/'+accepted.json()['operation_id']
+        assert first.get(operation,headers=headers()).json()['status']=='running'
+    saved=db.career_operations.find_one()
+    assert saved['status']=='running' and saved['input']['body']['text']=='SQL is required.'
+    with TestClient(app(ai)) as second:
+        for _ in range(150):
+            result=second.get(operation,headers=headers()).json()
+            if result['status']=='succeeded':break
+            time.sleep(.03)
+        assert result['status']=='succeeded',result
+        assert result['result']['current']['goal']['role']=='Data Analyst'
+    assert db.career_operations.find_one()['input'] is None
