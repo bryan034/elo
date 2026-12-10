@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS, account_type, singapore_month, singapore_month_start
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
-from app.planning.briefs import outline_ranks
+from app.planning.briefs import milestone_minutes, outline_ranks, outside_briefs
 from app.planning.goal_alignment import assessment_matches, require_goal_alignment
 from app.planning.capacity import OVERRUN_MINUTES, Capacity, Placer, interview_focus, session_break, shortest_session, to_minute
 from app.planning.milestone_membership import mark_plan_membership_changes
@@ -30,8 +30,8 @@ from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted, PlannerConfig
 from app.schemas.weeks import CarryDecision, GenerateWeek, ReviewCarryover
 
-MAX_WEEK_BYTES=128*1024
-MAX_ACTIVE_BYTES=512*1024
+MAX_WEEK_BYTES=256*1024
+MAX_ACTIVE_BYTES=3*1024*1024
 MAX_UNFINISHED=40
 FOCUS_CATEGORIES=('interview_prep','practice')
 TIME_PERCENT={'busier':75,'freer':125}
@@ -241,6 +241,27 @@ def revision_basis(active,block,now,config):
     project_assignments(plan)
     return plan,replaced
 
+def open_blocks(state,config,now):
+    """Accepted weeks that have not ended."""
+    today=Capacity(config,now).today.isoformat()
+    return [block for block in state.get('week_blocks',[]) if block.get('end_exclusive','')>today]
+
+def released_weeks(state,plan,config,now):
+    """The plan with the untouched future work of every accepted week that has not ended released, so a new outline can plan that time."""
+    for block in open_blocks(state,config,now):plan,_=revision_basis(plan,block,now,config)
+    return plan
+
+def scrap_weeks(state,plan,keys,config,now):
+    """Scrap each accepted week that has not ended and holds work of a milestone outside `keys`: its untouched future work is removed and the week is left open to plan again. Returns the plan without that work."""
+    tasks={task['id']:task for task in ensure_tasks(copy.deepcopy(plan))} if plan else {}
+    for block in open_blocks(state,config,now):
+        held=[tasks[ident] for ident in block.get('task_ids',[]) if ident in tasks and not tasks[ident].get('removed')]
+        if not any(task.get('milestone_key') and task['milestone_key'] not in keys for task in held):continue
+        if len(state.get('week_history',[]))>=100:raise Problem('You’ve reached the limit of changes for this roadmap. Your saved work remains available.',413,'workspace_capacity')
+        plan,_=revision_basis(plan,block,now,config)
+        state.setdefault('week_history',[]).append(copy.deepcopy(block));state['week_blocks'].remove(block)
+    return plan
+
 def task_record(item,identifier,outline,week,*,catalog=None,routine_id=None):
     gap=next((g for g in outline['gaps'] if g['id']==item.get('gap_id')),None)
     result={'id':identifier,'title':item['title'],'label':item.get('label'),'materials':list(item.get('materials') or []),'instructions':item['instructions'],'description':item['description'],
@@ -315,12 +336,14 @@ def over_hours(placer,place):
     try:return place()
     finally:placer.overrun=0
 
-def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None,ranks=None):
+def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None,ranks=None,reasons=None):
     """Place carried work, then new tasks, spread across the week's study days. Work goes past the user's hours, by at most OVERRUN_MINUTES, only when it fits no other way; what still cannot fit is deferred or listed, never dropped.
 
     New tasks are placed in the planning order of their closing plans (`ranks`, by plan ref), so the lowest-ranked work is what is left unplaced when the week runs out.
 
     When the interview focus starts or ends inside the week, interview preparation and practice take its dates first and other work the dates outside it.
+
+    `reasons`, when given, is filled by unplaced task id with ('no_slot', None) or ('prerequisite_unplaced', that prerequisite's id).
     """
     placer=Placer(config,now,reservations(existing)+[slot for task in routines for slot in task['schedule']],start,end,feedback)
     focus=interview_focus(config,placer.capacity.target)
@@ -342,13 +365,15 @@ def arrange(config,now,existing,start,end,routines,carryover,tasks,feedback=None
             entry.update(action='defer',adjusted=True,reason='Kept in your backlog: no free study time this week can hold it.');continue
         entry['schedule']=schedule;carried+=minutes
     ends=saved_ends(existing,config);results={};needed={ident for task in tasks for ident in task['prerequisites']}
+    drafted={task['id'] for task in tasks};reasons={} if reasons is None else reasons
     for task in [*(task for task in tasks if task['id'] in needed),*sorted((task for task in tasks if task['id'] not in needed),key=lambda task:(mixed and not focused(task),rank(task),-task['estimated_minutes']))]:
-        blocked=any(not results.get(ident) for ident in task['prerequisites'] if ident in {t['id'] for t in tasks})
+        blocked=next((ident for ident in task['prerequisites'] if ident in drafted and not results.get(ident)),None)
         after=max((ends[ident] for ident in task['prerequisites'] if ident in ends),default=None)
         prefer=(inside if focused(task) else outside) if mixed and task['id'] not in needed else None
         schedule=None if blocked else over_hours(placer,lambda:placer.place_whole(task['estimated_minutes'],after,compact=task['id'] in needed or bool(task['prerequisites']),prefer=prefer))
         results[task['id']]=schedule
         if schedule:ends[task['id']]=slot_end(schedule[-1],config)
+        else:reasons[task['id']]=('prerequisite_unplaced',blocked) if blocked else ('no_slot',None)
     placed=[{**task,'schedule':results[task['id']]} for task in tasks if results[task['id']]]
     unplaced=[{**task,'schedule':[]} for task in tasks if not results[task['id']]]
     return placed,unplaced
@@ -371,6 +396,13 @@ def planned_dates(candidate,config,now):
 def week_opening(week,config):
     """Start of the planned week, for validating later projected capacity."""
     return datetime.combine(day_of(week),datetime.min.time(),tzinfo=ZoneInfo(config.time_zone))
+
+def settle_objective_minutes(draft,outline):
+    """A replacement brief's minutes are the sum of its items. Outlines saved before closing plans have no items, so their week keeps its saved minutes."""
+    saved={row['week_start']:row['estimated_minutes'] for row in outline.get('weeks',[])}
+    for change in draft.objective_changes:
+        itemised=change.items or outline.get('closing_plans')
+        change.estimated_minutes=sum(item.minutes for item in change.items) if itemised else saved.get(change.week_start.isoformat(),0)
 
 def check_week(draft,outline,config,existing,routines,pending,target,scope,*,feedback=None,diagnostics=(),source=None):
     """Every reason the proposed week cannot be used, before any session is placed."""
@@ -421,13 +453,6 @@ def check_week(draft,outline,config,existing,routines,pending,target,scope,*,fee
         if change.milestone_key not in milestones:errors.append(f'{label} has an unknown milestone.')
         if change.estimated_minutes>(config.weekly_minutes or 0):errors.append(f'{label} estimates more than the weekly hours.')
         if any(gap not in {g['id'] for g in outline['gaps']} for gap in change.gap_ids):errors.append(f'{label} names an unknown gap.')
-    changed_rows={change.week_start.isoformat():change.model_dump(mode='json') for change in draft.objective_changes}
-    projected=[changed_rows.get(row['week_start'],row) for row in outline.get('weeks',[])]
-    estimates={}
-    for row in projected:
-        estimates[row['milestone_key']]=estimates.get(row['milestone_key'],0)+row['estimated_minutes']
-    for key,minutes in estimates.items():
-        if key in milestones and minutes>milestones[key]['estimated_minutes']:errors.append(f"Future objectives exceed milestone '{key}' estimated effort.")
     available=Capacity(config,week_opening(target['week_start'],config)).weeks() if draft.objective_changes else []
     available={row['week_start']:row['usable_minutes'] for row in available}
     for change in draft.objective_changes:
@@ -551,6 +576,20 @@ def review_carryover(state,identifier,decisions,now,source=None):
         ranks=outline_ranks(state['outline_candidate'] or state['outline_active'],config.learning_topics))
     candidate['tasks']=routines+placed;candidate['unplaced']=unplaced
 
+def rehome(plan,milestones):
+    """Move each kept task whose milestone the outline no longer has to the outline milestone whose window holds its date, or the nearest one; an undated task goes to the earliest."""
+    keys={m['key'] for m in milestones}
+    if not milestones:return
+    def distance(milestone,day):
+        first,last=day_of(milestone['projected_start']),day_of(milestone['projected_end'])
+        return 0 if first<=day<=last else min(abs((first-day).days),abs((day-last).days))
+    earliest=min(milestones,key=lambda m:str(m['projected_start']))
+    for task in ensure_tasks(plan):
+        if task.get('removed') or not task.get('milestone_key') or task['milestone_key'] in keys:continue
+        slots=task.get('schedule') or []
+        day=day_of(slots[0]['date']) if slots else day_of(task['anytime_date']) if task.get('anytime_date') else None
+        task['milestone_key']=(min(milestones,key=lambda m:(distance(m,day),str(m['projected_start']))) if day else earliest)['key']
+
 def publish_outline(outline,active):
     """The active plan carrying this outline's milestones, keeping recorded outcomes, reached checkpoints and every task."""
     active=copy.deepcopy(active)
@@ -571,7 +610,7 @@ def publish_outline(outline,active):
                 prior=reached.get(checkpoint['key']) or {}
                 if prior.get('reached_at') and prior.get('title')==checkpoint['title'] and str(prior.get('date'))==str(checkpoint['date']):
                     checkpoint['reached_at']=prior['reached_at']
-        keys={m['key'] for m in milestones};milestones.extend(copy.deepcopy(m) for m in active['milestones'] if m['key'] not in keys)
+        rehome(active,milestones)
     else:
         active={'schema_version':'roadmap-v2','id':outline['id'],'assignments':[],'editable_tasks':[],
             'created_at':stamp(),'base_active_id':None,'completed_at_generation':0,'revision_review':[],'changes':None}
@@ -650,7 +689,10 @@ def accept_week(state,source,identifier,now):
         if len(history)>=100:raise Problem('You’ve reached the limit of changes for this roadmap.',413,'workspace_capacity')
         history.append(copy.deepcopy(outline))
         changes={change['week_start']:change for change in candidate['objective_changes']}
+        outside=outside_briefs(outline['milestones'],outline.get('weeks',[]))
         outline['weeks']=[{**w,**{k:v for k,v in changes[w['week_start']].items() if k not in ('previous','reason')},'revised_reason':changes[w['week_start']]['reason']} if w['week_start'] in changes else w for w in outline.get('weeks',[])]
+        totals=milestone_minutes(outline['milestones'],outline['weeks'],outside)
+        for milestone in outline['milestones']:milestone['estimated_minutes']=totals[milestone['key']]
         outline['revision']+=1
         for accepted in state.get('week_blocks',[]):
             if accepted['week_start'] in changes:accepted['needs_review']=True

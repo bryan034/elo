@@ -132,12 +132,12 @@ def test_preview_basis_detects_edits_to_carried_work(field,value):
     outline={'id':'outline','revision':1};old=saved_task();new={**old,field:value}
     assert week_basis(outline,{'editable_tasks':[old]},START,END,[old])!=week_basis(outline,{'editable_tasks':[new]},START,END,[new])
 
-def test_future_objectives_respect_reduced_capacity_and_milestone_scope():
+def test_future_objectives_respect_reduced_capacity_but_not_milestone_estimates():
     output=week_draft(objective_changes=[{**outline_data()['weeks'][2],'estimated_minutes':300,'reason':'Adjust pace.'}])
     config=PlannerConfig.model_validate({**CONFIG.model_dump(mode='json'),'reduced_periods':[{'start_date':'2030-01-21','end_date':'2030-01-27','weekly_minutes':60}]})
     errors=week_errors(output,config=config)
     assert any('available study capacity' in e for e in errors)
-    assert any('estimated effort' in e for e in errors)
+    assert not any('estimated effort' in e for e in errors)
 
 def test_goal_cv_ready_and_availability_changes_are_fenced_but_skill_changes_are_not():
     before={'ready':True,'input_hash':'same','inputs':{'goal_id':'g','goal_target_revision':1,'cv_id':'cv1'},'planning_defaults':{'availability_periods':[]},'evaluation':{'freshness':'current'}}
@@ -289,13 +289,17 @@ def test_accepted_future_week_is_marked_for_review_when_its_objective_changes():
     with client_for(model,clock=clock) as client:
         state=accepted(client)
         store=client.app.state.store
+        before=copy.deepcopy(store.data[OWNER]['planner']['outline_active'])
         block=copy.deepcopy(store.data[OWNER]['planner']['week_blocks'][0])
         block.update(id='future-week',week_start='2030-01-21',start_date='2030-01-21',end_exclusive='2030-01-28',task_ids=[])
         store.data[OWNER]['planner']['week_blocks'].append(block)
         state=accept_week(client,next_window(client,clock))
         future=next(b for b in state['planner']['week_blocks'] if b['id']=='future-week')
         assert future['needs_review'] is True
-        assert state['planner']['outline_active']['weeks'][2]['objective']==change['objective']
+        after=state['planner']['outline_active']
+        assert after['weeks'][2]['objective']==change['objective']
+        estimate=lambda outline:next(m['estimated_minutes'] for m in outline['milestones'] if m['key']=='m1')
+        assert estimate(after)==estimate(before)-before['weeks'][2]['estimated_minutes']+after['weeks'][2]['estimated_minutes']
 
 def test_availability_change_during_final_acceptance_fence_prevents_publication(legacy_previews):
     class ChangingSources(Sources):

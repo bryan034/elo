@@ -11,6 +11,7 @@ LATER_LIMIT=30
 LOW_CONFIDENCE=4
 STEP_TOLERANCE_MINUTES=5
 STEP_TOLERANCE_SHARE=0.1
+UNPLACED_LOG_LIMIT=20
 PART=re.compile(r'\(\s*part\s+(?P<part>\d+)\s+of\s+(?P<total>\d+)\s*\)\s*$',re.IGNORECASE)
 
 def new_task_id(operation_id,key):
@@ -99,6 +100,20 @@ def schedule_order_errors(tasks):
             if needed and max((slot['date'],slot['start_time']) for slot in needed['schedule'])>=first:
                 errors.append(f"Task '{task['generated_key']}' is scheduled before its prerequisite '{needed['generated_key']}'.")
     return errors
+
+def unplaced_errors(unplaced,reasons):
+    keys={task['id']:task['generated_key'] for task in unplaced};errors=[]
+    for task in unplaced:
+        reason,needed=reasons[task['id']];label=f"Task '{task['generated_key']}' could not be scheduled"
+        if reason=='prerequisite_unplaced':
+            errors.append(f"{label} because its prerequisite '{keys[needed]}' could not be scheduled. Make '{keys[needed]}' fit, reorder the work or remove both.")
+        else:
+            errors.append(f"{label}: no free study slot left this week holds its {task['estimated_minutes']} minutes after the tasks it depends on. Shorten it, reorder the work or remove it.")
+    return errors
+
+def unplaced_log(unplaced,reasons):
+    titles={task['id']:task['title'] for task in unplaced}
+    return [{'title':task['title'],'minutes':task['estimated_minutes'],'reason':reasons[task['id']][0],'prerequisite':titles.get(reasons[task['id']][1])} for task in unplaced[:UNPLACED_LOG_LIMIT]]
 
 def link_errors(draft,existing,end,ids):
     """Unknown, later-week or cyclic prerequisites. Returns the errors and each task's prerequisite ids by key."""

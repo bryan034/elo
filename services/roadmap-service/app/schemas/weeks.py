@@ -27,7 +27,7 @@ class SkillGain(Contract):
     points:float=Field(strict=True,ge=0.01,le=1.0,description='How much completing the task raises the level of this skill on the 1-10 scale.')
 
 class WeekStep(Contract):
-    text:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]
+    text:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]=Field(description='One concrete action, with enough context for someone new to the task to understand and do it.')
     minutes:int=Field(strict=True,ge=1,le=1200,description='How long this step takes; the steps add up to about duration_minutes.')
 
 class WeekTask(Contract):
@@ -39,7 +39,7 @@ class WeekTask(Contract):
     description:Text=Field(description='What the task is about and why it matters now, in a short paragraph that ends with how to check the result. Without steps, write numbered, concrete steps instead.')
     category:TaskCategory|None=Field(default=None,description='The kind of work: practice, learn, review, project or interview_prep.')
     outcome:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='One sentence on what the user will have produced by the end.')
-    steps:list[WeekStep]=Field(default_factory=list,max_length=12,description='The ordered steps of the task, each with its minutes.')
+    steps:list[WeekStep]=Field(default_factory=list,max_length=20,description='The ordered steps of the task, each with its minutes: as many as it takes to make the task clear and digestible.')
     check_questions:list[CheckQuestion]=Field(default_factory=list,max_length=3,description='Zero to three short questions the user answers from memory afterwards.')
     prerequisites:list[Key]=Field(default_factory=list,max_length=8,description="The key of an earlier task of this week's list, or the task_id of an earlier week's task, that must be done first.")
     repeat_of:Key|None=Field(default=None,description='The task_id of an earlier task this task repeats because it was not done properly.')
@@ -63,7 +63,7 @@ class ObjectiveChange(Contract):
     week_start:date
     objective:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
     expected_outcome:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
-    estimated_minutes:int=Field(strict=True,ge=0,le=10080)
+    estimated_minutes:int=Field(strict=True,ge=0,le=10080,description="The service replaces this with the total of the items' minutes.")
     milestone_key:Key
     focus:list[Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=100)]]=Field(default_factory=list,max_length=3,description='Up to three short points on what to concentrate on this week. Empty on outlines saved before focus points.')
     gap_ids:list[Key]=Field(default_factory=list,max_length=8)
