@@ -13,6 +13,48 @@ async function signIn(page: Page, accountType: 'free' | 'premium' = 'free') {
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'>) {
+ test(`Home opens the checkpoint day in Today for ${accountType} accounts`, async ({ page }) => {
+  await signIn(page, accountType);
+  const base = roadmap();
+  const plan = roadmap({
+   config: config({ target_date: '2030-02-07' }),
+   milestones: [{ ...base.milestones[0], projected_end: '2030-02-07', checkpoints: [
+    { key: 'demo', title: 'Record the API demo', date: '2030-01-31', reached_at: null },
+    { key: 'review', title: 'Review the API demo', date: '2030-02-01', reached_at: null },
+   ] }],
+  });
+  const state = workspace({ planner: { ...initial().planner, config: plan.config, runway: runway(), active: plan, active_review: review(plan) } });
+  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
+  await page.route('**/api/v1/career/goals/current', route => route.fulfill({ json: { selection_version: 1, dependent_results_need_review: false, goal: {
+   _id: 'synthetic-goal', version: 1, target_type: 'specific_job', role: 'Backend developer', field: 'Software', company: null, location: null,
+   seniority_level: null, job_url: null, skills: [], interests: [], preferences: [], readiness: 'ready', exploration_draft_id: null, exploration_draft_version: null,
+  } } }));
+  await page.route('**/api/v1/profile/skills-profile', route => route.fulfill({ json: { version: 0, status: 'empty', saved_at: null, areas: {}, entries: [] } }));
+  await page.route('**/api/v1/cv/skills', route => route.fulfill({ json: {
+   cv_id: null, cv_version: null, profile_version: 0, declarations_version: 1, skills: [{ key: 'python', name: 'Python', basis: 'declared', sources: [] }],
+  } }));
+  await page.goto('/dashboard');
+
+  await page.getByRole('link', { name: /Next checkpoint 1: Record the API demo/ }).click();
+  await expect(page).toHaveURL(/\/roadmap\?view=day&date=2030-01-31$/);
+  await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('list', { name: 'Checkpoints' })).toContainText('Record the API demo');
+
+  await page.goto('/dashboard');
+  const hero = page.getByRole('region', { name: 'Welcome back, Synthetic.' });
+  if (accountType === 'free') {
+   const locked = hero.getByRole('img', { name: /Checkpoint on 1 Feb requires Premium/ });
+   await expect(locked).toHaveCSS('filter', 'blur(3px)');
+   await expect(hero.getByRole('link', { name: /Review the API demo/ })).toHaveCount(0);
+  } else {
+   await hero.getByRole('link', { name: /Review the API demo/ }).click();
+   await expect(page).toHaveURL(/\/roadmap\?view=day&date=2030-02-01$/);
+   await expect(page.getByRole('list', { name: 'Checkpoints' })).toContainText('Review the API demo');
+  }
+ });
+}
+
+for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'>) {
  test(`shows the right monthly calendar access for ${accountType} accounts`, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, accountType);

@@ -78,8 +78,22 @@ test('with a roadmap, the hero shows only the timeline and the cards show today,
  expect(within(week).getByText('Nothing to catch up on.')).toBeVisible();
  const roadmap = screen.getByRole('article', { name: /Roadmap/ });
  expect(within(roadmap).getByText(/days to 4 May 2027/).parentElement).toHaveTextContent('179days to 4 May 2027');
- expect(within(roadmap).getByText('Flow recorded')).toBeVisible();
+ expect(within(roadmap).getByRole('link', { name: 'Next checkpoint 1: Flow recorded, 26 Nov' })).toHaveAttribute('href', '/roadmap?view=day&date=2026-11-26');
+ expect(within(roadmap).getByRole('link', { name: 'Checkpoint 1: Flow recorded, 26 Nov' })).toHaveAttribute('href', '/roadmap?view=day&date=2026-11-26');
+ expect(screen.getByRole('link', { name: 'Foundations: open checkpoint on 26 Nov in Today' })).toHaveAttribute('href', '/roadmap?view=day&date=2026-11-26');
  expect(screen.queryByRole('article', { name: /Goal match|Your progress|Coming up/ })).not.toBeInTheDocument();
+});
+
+test('a Free account sees a blurred, non-clickable next checkpoint outside the current month', async () => {
+ const workspace = withRoadmap([])['/roadmaps/workspace'];
+ const plan = { ...active, milestones: [{ ...milestones[0], checkpoints: [{ key: 'c1', title: 'Flow recorded', date: '2026-12-01', reached_at: null }] }] };
+ stub({ ...skillsReady, '/roadmaps/workspace': { ...workspace, planner: { ...workspace.planner, active: plan } } });
+ render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
+ const roadmap = await screen.findByRole('article', { name: 'Roadmap' });
+ expect(await within(roadmap).findByText('Next checkpoint requires Premium')).toBeVisible();
+ expect(within(roadmap).queryByRole('link', { name: /Flow recorded/ })).not.toBeInTheDocument();
+ expect(within(roadmap).queryByRole('heading', { name: 'Flow recorded' })).not.toBeInTheDocument();
+ expect(within(roadmap).getByRole('img', { name: 'Checkpoint on 1 Dec requires Premium' })).toHaveClass('ws-checkpoint-blur');
 });
 
 test('ticking a task completes it, and unticking reopens it, through the Roadmap command', async () => {
@@ -150,12 +164,51 @@ test('Skills on track keeps showing the saved comparison while a new one runs', 
  expect(screen.queryByRole('heading', { name: 'Compare your skills with your career goal' })).not.toBeInTheDocument();
 });
 
-test('Skills on track tags each skill to strengthen with its level out of the role target', async () => {
+test('Skills on track shows both ends of a short list without repeating skills', async () => {
  const gap = (id: string, status: string, level: number, target: number) => ({ ref: `job:${id}`, name: id, match_status: status, demonstrated_score: level, required_score: target, competence_score: level });
  stub({ '/assessments/context': { ready: true, model_available: true, input_hash: 'h' }, '/assessments/current': { version: 1, stale: false, ready: true, model_available: true, operation: null, tasks: [], issues: [], result: { input_hash: 'h', groups: [], priorities: [], job_skill_gaps: [gap('a', 'supported', 8, 8), gap('b', 'confirmed_shortfall', 3, 7), gap('c', 'partial', 5, 6)] } } });
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
- const card = (await screen.findByText('Skills on track')).closest('article') as HTMLElement;
- expect(await within(card).findByLabelText('Level 5 of 6')).toHaveTextContent('5 / 6');
- expect(within(card).getByLabelText('Level 3 of 7')).toHaveTextContent('3 / 7');
- expect(within(card).getByText('1')).toBeVisible();
+ const card = await screen.findByRole('article', { name: 'Skills on track' });
+ const closest = await within(card).findByRole('region', { name: 'Closest to target' });
+ const furthest = within(card).getByRole('region', { name: 'Furthest behind' });
+ expect(within(closest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['SQL8 / 8', 'Excel5 / 6']);
+ expect(within(furthest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Testing3 / 7']);
+ const progress = within(card).getByRole('progressbar', { name: 'Goal skills on track' });
+ expect(progress).toHaveAttribute('aria-valuenow', '1');
+ expect(progress).toHaveAttribute('aria-valuemax', '3');
+});
+
+test('Skills on track ranks available levels against their own targets and shows three per list', async () => {
+ const ratings = [
+  { name: 'SQL', level: 6, target: 6, canonicalId: 'sql' },
+  { name: 'SQL queries', level: 7, target: 6, canonicalId: 'sql' },
+  { name: 'Excel', level: 9, target: 8 },
+  { name: 'Reporting', level: 4, target: 5 },
+  { name: 'Data modelling', level: 7, target: 10 },
+  { name: 'Spreadsheets', level: 1, target: 2 },
+  { name: 'Forecasting', level: 2, target: 5 },
+  { name: 'Statistics', level: 1, target: 4 },
+  { name: 'Python', level: null, target: 9 },
+  { name: 'Visualisation', level: 2, target: null },
+ ];
+ const goalSkills = ratings.map(({ name, canonicalId }, index) => ({
+  ...skills[0], name, item_id: String(index), canonical_skill_id: canonicalId,
+ }));
+ const gaps = ratings.map(({ name, level, target }, index) => ({
+  ref: `job:${index}`, name, match_status: 'partial', demonstrated_score: level, required_score: target,
+ }));
+ stub({
+  '/career/goals/current': goal(goalSkills),
+  '/assessments/context': { ready: true, model_available: true, input_hash: 'h' },
+  '/assessments/current': {
+   version: 1, stale: false, ready: true, model_available: true, operation: null, tasks: [], issues: [],
+   result: { input_hash: 'h', groups: [], priorities: [], job_skill_gaps: gaps },
+  },
+ });
+ render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
+ const card = await screen.findByRole('article', { name: 'Skills on track' });
+ const closest = await within(card).findByRole('region', { name: 'Closest to target' });
+ const furthest = within(card).getByRole('region', { name: 'Furthest behind' });
+ expect(within(closest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['SQL6 / 6', 'Excel9 / 8', 'Reporting4 / 5']);
+ expect(within(furthest).getAllByRole('listitem').map(row => row.textContent)).toEqual(['Statistics1 / 4', 'Forecasting2 / 5', 'Spreadsheets1 / 2']);
 });
