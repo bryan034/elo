@@ -156,7 +156,7 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   row?.scrollIntoView?.({ block: 'center' });
   url.searchParams.delete('rate');
   window.history.replaceState(window.history.state, '', url);
- }, [goal, goalSkills, rows, layerChips, listed]);
+ }, [goal, goalSkills, rows, layerChips, listed, all]);
 
  const talkSkill = useMemo((): TalkSkill | null => {
   if (!picked && pickedGoal) {

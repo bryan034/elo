@@ -244,7 +244,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
     }
    }
   } finally {if (!lifetime.current.signal.aborted) {setReopening(false); setBusy(''); composer.current?.focus();}}
- }, [accept, busy, refresh, resumeBlocked, setDraft, syncLoadedActions, token, unavailable, unconfirmedMessage, uploadedReview]);
+ }, [accept, busy, refresh, resumeBlocked, setDraft, syncLoadedActions, token, unavailable, unconfirmedMessage, uploadedReview, cvId, detail?.display_name, detail?.file_name]);
  async function decide(actionId: string, decision: Omit<ConversationDecision, 'mutation_id' | 'expected_revision'>) {
   const active = current.current;
   if (!active || busy || active.id !== newestId.current) return;
