@@ -27,15 +27,20 @@ function NameList({ names, more = 0 }: { names: string[]; more?: number }) {
  return <>{parts.map((part, index) => <span key={index}>{index === 0 ? '' : index === parts.length - 1 ? ' and ' : ', '}{part}</span>)}</>;
 }
 
+export function cvGoalCoverage(cv: CvDetail | null | undefined, goalSkills: ReviewSkill[] | null, outcomes: Outcomes) {
+ if (!goalSkills) return { missing: [], total: 0 };
+ const refs = cv?.skills.map(skill => ({ name: skill.name, canonicalId: skill.canonical_skill_id ?? null })) ?? [];
+ const missing = missingGoalSkills(goalSkills, item => item.item_id ? outcomes[item.item_id] : undefined, refs);
+ const total = missingGoalSkills(goalSkills, () => undefined, []).length;
+ return { missing, total };
+}
+
 export function CvReadPanel({ cv, picker, previewing, activeCvId, goalSkills, outcomes, categories }: {
  cv: CvDetail | null | undefined; picker?: ReactNode; previewing: boolean; activeCvId: string | null;
  goalSkills: ReviewSkill[] | null; outcomes: Outcomes; categories: Record<string, string>;
 }) {
  const items = experienceItems(cv ?? null);
- const refs = cv ? cv.skills.map(skill => ({ name: skill.name, canonicalId: skill.canonical_skill_id ?? null })) : [];
- const outcomeOf = (item: ReviewSkill) => item.item_id ? outcomes[item.item_id] : undefined;
- const missing = goalSkills ? missingGoalSkills(goalSkills, outcomeOf, refs) : [];
- const goalTotal = goalSkills ? missingGoalSkills(goalSkills, () => undefined, []).length : 0;
+ const { missing, total: goalTotal } = cvGoalCoverage(cv, goalSkills, outcomes);
  const topCategories = cv ? groupSkills(cv.skills, skill => skill.name, { ...categories, ...cv.skill_groups }).filter(group => group.name !== OTHER_SKILLS).slice(0, 2).map(group => group.name.toLowerCase()) : [];
  const rated = cv ? cv.skills.filter(skill => skill.skill_level?.level != null).sort((a, b) => b.skill_level!.level! - a.skill_level!.level!).slice(0, 2) : [];
  const sourceOf = (ids: string[]) => items.find(item => ids.includes(item.id))?.title;

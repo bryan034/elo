@@ -4,7 +4,7 @@ import { EvaluationHandoff } from '@/features/assessment/evaluation-progress';
 import { skillOutcomes } from '@/lib/api/assessment';
 import {skillCardGroups, skillCards} from './skill-cards';
 import {activeGoalSkills, SkillsOverview} from './skills-overview';
-import {CvReadPanel, ExperienceEvidence, experienceItems} from './skills-profile-sections';
+import {cvGoalCoverage, CvReadPanel, ExperienceEvidence, experienceItems} from './skills-profile-sections';
 import {cvApi} from '@/lib/api/cv';
 import {careerApi, type CareerWorkspace} from '@/lib/api/career';
 import {useSection} from '@/lib/api/workspace-summary';
@@ -24,7 +24,8 @@ const labels: Record<string, string> = {education:'Education',work:'Work and int
 const readable = (value: string) => value.replaceAll('_', ' ');
 const loadCareerWorkspace = (token: string, signal: AbortSignal) => careerApi<CareerWorkspace>('/workspace', token, { signal });
 
-export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison: evaluation, error, review, retry, save, saving, saveCv, savingCv, pending, firstUpload=false, activeCvId=null, cvPicker, shownCv, uploadPanel, onSkillsChanged}: {
+export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison: evaluation, error, review, retry, save, saving, saveCv, savingCv, pending, firstUpload=false, activeCvId=null, cvPicker, shownCv, uploadPanel, activeCv, onJumpToUpload, onSkillsChanged}: {
+ activeCv?: CvDetail | null; onJumpToUpload?: () => void;
  uploadPanel?: ReactNode; cvPicker?: ReactNode; shownCv?: CvDetail | null; onSkillsChanged?: () => void;
  firstUpload?: boolean; activeCvId?: string|null; token?: string; title?: ReactNode; profile: SkillsProfile | null; cv: CvDetail | null; declarations: Declarations | null; error: string;
  recentReview?: CvSummary; comparison: Comparison;
@@ -102,17 +103,34 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  const saveDraft = profile?.status === 'draft';
  const assessment = otherCv(comparison.result) ? null : comparison.result;
  const evidenceOutcomes = assessment && evidenceCv?.id === cv?.id ? skillOutcomes(assessment) : {};
+ const coverage = activeCv?.status === 'ready' ? cvGoalCoverage(
+  activeCv, goalSkills, comparison.result?.inputs?.cv_id === activeCv.id ? skillOutcomes(comparison.result) : {},
+ ) : null;
+ const covered = coverage ? coverage.total - coverage.missing.length : 0;
  const panelCvId = shownCv === undefined ? cv?.id : shownCv?.id;
  const evidenceNote = [unexplored.length ? `Not yet explored: ${unexplored.join(', ')}.` : '', answered.length ? `${answered.join('; ')}.` : ''].filter(Boolean).join(' ');
  return <div className="ws-page">
   <RoadmapReadyBanner token={token} comparison={comparison}/>
-  <div className="ws-head">
+  <header className="ws-hero ws-goal ws-skills-hero">
    <div>
+    <p className="ws-eyebrow">CV and skill evidence</p>
     {title}
-    {skills.length > 0 && <p className="ws-sum"><b>{skills.length} {skills.length === 1 ? 'skill' : 'skills'}</b> from <b>{experiences} {experiences === 1 ? 'experience' : 'experiences'}</b>{goalRole && !comparisonUnavailable ? <>, compared with <Link href="/career-goal">{goalRole}</Link></> : null}</p>}
-    {profile && profile.status !== 'empty' && <p className="ws-sub">{profile.status === 'saved' ? 'Saved profile' : 'Draft saved'}</p>}
+    {goalRole && <p className="ws-skills-hero-meta">Working towards <Link href="/career-goal">{goalRole}</Link></p>}
+    {skills.length > 0 && <p className="ws-skills-hero-meta"><b>{skills.length} {skills.length === 1 ? 'skill' : 'skills'}</b> from <b>{experiences} {experiences === 1 ? 'experience' : 'experiences'}</b></p>}
+    {profile && profile.status !== 'empty' && <p className="ws-skills-hero-meta">{profile.status === 'saved' ? 'Saved profile' : 'Draft saved'}</p>}
+    {onJumpToUpload && <div className="ws-actions">
+     <button type="button" className="ws-btn ghost" onClick={onJumpToUpload}>Upload new CV <span aria-hidden="true">↓</span></button>
+    </div>}
    </div>
-  </div>
+   {coverage && coverage.total > 0 && <div className="ws-ring-box">
+    <svg className="ws-skills-coverage" width="108" height="108" viewBox="0 0 108 108" aria-hidden="true">
+     <circle cx="54" cy="54" r="46" fill="none" stroke="var(--slate)" strokeWidth="10"/>
+     {covered > 0 && <circle cx="54" cy="54" r="46" fill="none" stroke="var(--mint)" strokeWidth="10" pathLength="100" strokeDasharray={`${covered / coverage.total * 100} 100`} transform="rotate(-90 54 54)"/>}
+     <text x="54" y="54" dy=".35em" textAnchor="middle" fill="currentColor">{covered}/{coverage.total}</text>
+    </svg>
+    <p className="ws-skills-coverage-label"><span className="cv-visually-hidden">{covered} of {coverage.total} </span>Goal skills covered by your active CV</p>
+   </div>}
+  </header>
   <PageFlow current="/cv">Your skills are measured against your Career Goal. Anything below its target becomes a task in your Roadmap, and finishing tasks raises your levels here.</PageFlow>
   {error && <div role="alert" className="ws-error"><p>{error}</p><button type="button" className="ws-mini" onClick={retry}>Retry skills profile</button></div>}
   {evaluationFailed && !comparisonUnavailable && <div role="alert" className="ws-error"><p>{friendlyOperationError(comparison.current?.operation?.error, 'Pip couldn’t finish evaluating your skills.')}</p><button type="button" className="ws-mini" disabled={comparison.busy || !!comparison.current?.operation?.retry_after} onClick={() => void comparison.compare()}>{comparison.busy ? 'Starting evaluation…' : 'Evaluate again'}</button></div>}
