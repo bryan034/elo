@@ -107,11 +107,11 @@ test('workspace uses saved profile data, preserves navigation and leaves missing
    await expect(page.getByRole('link',{name:'Open CV'})).toHaveAttribute('href','/cv');
    await expect(page.getByRole('link',{name:'Open Career Goal'})).toHaveAttribute('href','/career-goal');
    await expect(page.getByRole('button',{name:'Generate roadmap'})).toHaveCount(0);
-  } else await expect(page.getByText('Event discovery is coming soon.')).toBeVisible();
+  } else await expect(page.getByRole('group',{name:'Calendar view'})).toBeVisible();
  }
  await page.getByRole('button',{name:'Month',exact:true}).click();
  await expect(page.getByRole('button',{name:'Month',exact:true})).toHaveAttribute('aria-pressed','true');
- await expect(page.locator('[aria-label="Month calendar"] .cal-month-head span')).toHaveCount(7);
+ await expect(page.locator('[aria-label="Month calendar"] .rv-month-head span')).toHaveCount(7);
  await expect(page.getByRole('button',{name:'+ Add',exact:true})).toHaveCount(0);
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Skills Profile'}).click();
  await expect(pip).toBeVisible();
