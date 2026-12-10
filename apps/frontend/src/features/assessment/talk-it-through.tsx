@@ -8,7 +8,7 @@ import { roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
-import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
+import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
 import { announceInputsChanged, type Comparison } from './comparison';
 import { formatLevel, levelText, ratingExplanation } from './levels';
 import { NextStepNote } from './next-step';
@@ -81,13 +81,11 @@ export function TalkItThrough(props: Props) {
   return () => { clearTimeout(timer); document.removeEventListener('keydown', key); opener.current?.focus(); };
  }, [open]);
  if (!skill) return null;
- return <div className="side-chat side-chat-dock helper-open">
-  <section ref={drawer} className="adviser-conversation" aria-label={`Chat with Pip about ${skill.name}`}>
-   <SideChatHeader context={props.mode === 'build' ? 'Practice' : 'Skill rating'} note="Ask why, or tell me what you know. Everything you add stays yours to change." onClose={onClose} closeRef={close}/>
-   <SideChatStatus><strong>{skill.name}</strong> · {levelText(skill.level, skill.target)}</SideChatStatus>
-   <Conversation key={skill.key} {...props} skill={skill}/>
-  </section>
- </div>;
+ return <SideChatPanel label={`Chat with Pip about ${skill.name}`} panelRef={drawer}>
+  <SideChatHeader context={props.mode === 'build' ? 'Practice' : 'Skill rating'} note="Ask why, or tell me what you know. Everything you add stays yours to change." onClose={onClose} closeRef={close}/>
+  <SideChatStatus><strong>{skill.name}</strong> · {levelText(skill.level, skill.target)}</SideChatStatus>
+  <Conversation key={skill.key} {...props} skill={skill}/>
+ </SideChatPanel>;
 }
 
 function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged }: Props & { skill: TalkSkill }) {
@@ -239,9 +237,9 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
     : message.kind === 'task' ? <div key={message.id} className="side-chat-task">{message.body}</div>
     : message.kind === 'wait' ? (message.body === THINKING ? <SideChatThinking key={message.id}/> : <SideChatMessage key={message.id} from="pip" status>{message.body}</SideChatMessage>)
     : <SideChatMessage key={message.id} from={message.kind === 'elo' ? 'pip' : 'you'}>{message.body}</SideChatMessage>)}
-   {!!replies.length && <div className="adviser-starters side-chat-replies">{replies.map(reply => reply.href
+   {!!replies.length && <SideChatReplies>{replies.map(reply => reply.href
     ? <Link key={reply.label} className={reply.solid ? 'solid' : undefined} href={reply.href}>{reply.label}</Link>
-    : <button key={reply.label} type="button" className={reply.solid ? 'solid' : undefined} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</div>}
+    : <button key={reply.label} type="button" className={reply.solid ? 'solid' : undefined} disabled={busy} onClick={reply.run}>{reply.label}</button>)}</SideChatReplies>}
   </div>
   <SideChatComposer id={`skill-chat-${skill.key}`} label="Your message" value={draft} onChange={setDraft} onSend={send} canSend={!!draft.trim() && !busy} disabled={busy} maxLength={1800} inputRef={input} />
  </>;

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
-import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatThinking } from '@/components/ui/side-chat';
+import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatThinking } from '@/components/ui/side-chat';
 import { openPremium } from '@/lib/api/premium';
 import { RoadmapError, type TaskCheckQuestions, type TaskCheckGrade, type TaskCheckVerdict } from '@/lib/api/roadmap';
 import { friendlyError } from '@/lib/errors';
@@ -76,8 +76,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
 
  const shown = questions.slice(0, Math.min(answers.length + 1, QUIZ_LENGTH));
  const waiting = !problem && (step === 'asking' || step === 'grading');
- return <aside className="side-chat tm-quiz" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-  <section className="adviser-conversation" aria-label="Check yourself with Pip">
+ return <SideChatPanel label="Check yourself with Pip" overlay className="tm-quiz" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
    <SideChatHeader context="Check yourself" note={session.title} onClose={onClose} closeLabel="Close check yourself" />
    <div className="adviser-messages" role="log" aria-label="Check yourself with Pip" aria-live="polite">
     <SideChatMessage from="pip">Let’s check what you took from <strong>{session.title}</strong>. I’ll ask three questions, one at a time. Answer from memory, then I’ll review your answers.</SideChatMessage>
@@ -97,8 +96,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
     {step === 'graded' && <div className="tm-quiz-again"><button type="button" className="rv-btn sm pri" onClick={() => void ask()}>Try new questions</button></div>}
    </div>
    {step === 'answering' && <SideChatComposer id={`quiz-answer-${session.id}`} label={`Your answer to question ${answers.length + 1}`} value={text} onChange={setText} onSend={answer} canSend={!!text.trim()} maxLength={ANSWER_LIMIT} inputRef={input} />}
-  </section>
- </aside>;
+ </SideChatPanel>;
 }
 
 function Review({ grade }: { grade: TaskCheckGrade }) {
