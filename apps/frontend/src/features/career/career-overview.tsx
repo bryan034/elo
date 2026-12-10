@@ -82,7 +82,7 @@ const sentence=(value:string)=>value.charAt(0).toUpperCase()+value.slice(1);
 
 type Importance='essential'|'nice'|'unclear';
 const importanceLabels:Record<Importance,string>={essential:'Essential',nice:'Nice to have',unclear:'Conflicting requirements'};
-const skillImportance=(skill:ReviewSkill):Importance=>skill.priority==='required'||skill.priority==='preferred'?'essential':skill.priority==='conflicting'?'unclear':'nice';
+export const skillImportance=(skill:ReviewSkill):Importance=>skill.priority==='required'||skill.priority==='preferred'?'essential':skill.priority==='conflicting'?'unclear':'nice';
 const inferredImportance=(skill:ReviewSkill)=>(skill.priority_origin??skill.origin)==='generated_guidance';
 const tidy=(value:number)=>Math.round(value*10)/10;
 
