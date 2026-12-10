@@ -30,7 +30,7 @@ const toggle = () => within(more()).getByRole('button', { name: 'Pip chats' });
 const pipChat = () => screen.getByRole('region', { name: 'Ask Pip for help' });
 const show = () => render(<WorkspaceShell><WorkspacePip /></WorkspaceShell>);
 
-it('sits below Calendar and lists past chats in a five-row scroll window', async () => {
+it('sits below Calendar and lists past chats by day in a window that fills the sidebar', async () => {
  vi.mocked(listPipChats).mockResolvedValue([1, 2, 3, 4, 5, 6].map(n => summary(`chat-${n}`, `Chat ${n}`)));
  show();
  expect([...more().querySelectorAll('a, button')].map(item => item.textContent)).toEqual(['Chats & Socials', 'Calendar', 'Pip chats']);
@@ -40,11 +40,12 @@ it('sits below Calendar and lists past chats in a five-row scroll window', async
  expect(toggle()).toHaveAttribute('aria-expanded', 'true');
  expect(screen.getByRole('status')).toHaveTextContent('Loading chats…');
  const list = await screen.findByRole('list', { name: 'Past chats with Pip' });
- expect(list).toHaveClass('pip-chats-window');
- expect(within(list).getAllByRole('button').map(row => row.textContent)).toEqual([1, 2, 3, 4, 5, 6].map(n => `Chat ${n}5 Jan`));
- expect(screen.getByText('Chats are kept for 3 months after the last message.')).toBeInTheDocument();
+ expect(list).toHaveClass('pip-chats-list');
+ expect(within(list).getAllByRole('button').map(row => row.textContent)).toEqual([1, 2, 3, 4, 5, 6].map(n => `Chat ${n}`));
+ expect(within(list).getByRole('list', { name: '5 Jan' })).toBeInTheDocument();
+ expect(screen.getByText('Kept for 3 months after the last message.')).toBeInTheDocument();
  expect(readFileSync(join(process.cwd(), 'src/styles/elo-theme.css'), 'utf8'))
-  .toMatch(/\.pip-chats-window\{ max-height: calc\(5 \* var\(--pip-chat-row\)\); overflow-y: auto;/);
+  .toMatch(/\.pip-chats-panel\{ flex: 1; min-height: 0; overflow-y: auto;/);
 });
 
 it('shows an empty state and refreshes each time it is opened', async () => {
@@ -64,7 +65,7 @@ it('offers a retry when the list fails', async () => {
  fireEvent.click(toggle());
  expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t load your chats.');
  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
- expect(await screen.findByTitle('Replan week 1')).toBeInTheDocument();
+ expect(await screen.findByRole('button', { name: 'Replan week 1' })).toBeInTheDocument();
 });
 
 it('opens a past chat in Pip with its history and continues it', async () => {
@@ -73,7 +74,7 @@ it('opens a past chat in Pip with its history and continues it', async () => {
  vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Done.', destination: null, chat: summary('chat-1', 'Replan week 1') });
  show();
  fireEvent.click(toggle());
- fireEvent.click(await screen.findByTitle('Replan week 1'));
+ fireEvent.click(await screen.findByRole('button', { name: 'Replan week 1' }));
  expect(await within(pipChat()).findByText('Let’s replan it.')).toBeInTheDocument();
  expect(readPipChat).toHaveBeenCalledWith('chat-1', 'synthetic-session', expect.any(AbortSignal));
  expect(within(pipChat()).getByText('replan my week 1')).toBeInTheDocument();
@@ -90,7 +91,7 @@ it('retries a history that failed to load before allowing messages', async () =>
  vi.mocked(readPipChat).mockRejectedValueOnce(new CareerApiError('Down', 502)).mockResolvedValueOnce(history);
  show();
  fireEvent.click(toggle());
- fireEvent.click(await screen.findByTitle('Replan week 1'));
+ fireEvent.click(await screen.findByRole('button', { name: 'Replan week 1' }));
  expect(await within(pipChat()).findByRole('alert')).toHaveTextContent('We couldn’t load this chat.');
  fireEvent.change(screen.getByRole('textbox', { name: 'Tell Pip what you need' }), { target: { value: 'hello' } });
  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
@@ -114,11 +115,11 @@ it('keeps the list open or closed as last chosen across reloads', async () => {
  vi.mocked(listPipChats).mockResolvedValue([summary('chat-1', 'Replan week 1')]);
  const first = render(<PipChats onOpen={vi.fn()} />);
  fireEvent.click(screen.getByRole('button', { name: 'Pip chats' }));
- expect(await screen.findByTitle('Replan week 1')).toBeInTheDocument();
+ expect(await screen.findByRole('button', { name: 'Replan week 1' })).toBeInTheDocument();
  first.unmount();
  const second = render(<PipChats onOpen={vi.fn()} />);
  expect(screen.getByRole('button', { name: 'Pip chats' })).toHaveAttribute('aria-expanded', 'true');
- expect(await screen.findByTitle('Replan week 1')).toBeInTheDocument();
+ expect(await screen.findByRole('button', { name: 'Replan week 1' })).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button', { name: 'Pip chats' }));
  second.unmount();
  render(<PipChats onOpen={vi.fn()} />);

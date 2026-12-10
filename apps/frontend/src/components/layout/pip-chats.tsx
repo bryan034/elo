@@ -30,11 +30,20 @@ function subscribeOpen(listener: () => void) {
 const singaporeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' });
 const shortDate = new Intl.DateTimeFormat('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short' });
 
-function chatDate(value: string) {
+function chatDay(value: string) {
  const date = new Date(value), day = singaporeDay.format(date);
  if (day === singaporeDay.format(Date.now())) return 'Today';
  if (day === singaporeDay.format(Date.now() - 86_400_000)) return 'Yesterday';
  return shortDate.format(date);
+}
+
+function byDay(chats: PipChatSummary[]) {
+ const days = new Map<string, PipChatSummary[]>();
+ for (const chat of chats) {
+  const day = chatDay(chat.updated_at);
+  days.set(day, [...days.get(day) ?? [], chat]);
+ }
+ return [...days];
 }
 
 export function PipChats({ onOpen }: { onOpen: () => void }) {
@@ -80,13 +89,15 @@ export function PipChats({ onOpen }: { onOpen: () => void }) {
     <button type="button" className="btn ghost sm" onClick={() => setRefresh(count => count + 1)}>Try again</button>
    </> : !chats ? <p role="status">Loading chats…</p>
     : !chats.length ? <p>No chats with Pip yet</p>
-    : <ul className="pip-chats-window" aria-label="Past chats with Pip">{chats.map(chat => <li key={chat.id}>
-     <button type="button" title={chat.title} onClick={() => select(chat)}>
-      <span className="pip-chat-title">{chat.title}</span>
-      <time dateTime={chat.updated_at}>{chatDate(chat.updated_at)}</time>
-     </button>
+    : <ul className="pip-chats-list" aria-label="Past chats with Pip">{byDay(chats).map(([day, dayChats]) => <li key={day}>
+     <span className="pip-chats-day">{day}</span>
+     <ul aria-label={day}>{dayChats.map(chat => <li key={chat.id}>
+      <button type="button" onClick={() => select(chat)}>
+       <span className="pip-chat-title">{chat.title}</span>
+      </button>
+     </li>)}</ul>
     </li>)}</ul>}
-   <p className="pip-chats-kept">Chats are kept for 3 months after the last message.</p>
+   <p className="pip-chats-kept">Kept for 3 months after the last message.</p>
   </div>}
  </div>;
 }

@@ -16,7 +16,7 @@ it('orders the sidebar by the journey and puts supporting pages below a divider'
  expect(main).toEqual(['Home', 'Career Goal', 'Skills Profile', 'Roadmap']);
  const more = within(screen.getByRole('navigation', { name: 'More' })).getAllByRole('link').map(link => link.textContent);
  expect(more).toEqual(['Chats & Socials', 'Calendar']);
- expect(screen.getByRole('separator')).toBeInTheDocument();
+ expect(screen.queryByRole('separator')).toBeNull();
  expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('link', { name: 'Skills Profile' })).toHaveAttribute('aria-current', 'page');
 });
 
