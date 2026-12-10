@@ -460,7 +460,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
    <p className="small road-hint">Other tasks get lighter in that window.</p>
    {focusIssue && <p className="small road-note road-problem" role="alert">{focusIssue.message}</p>}
   </> },
-  { name: 'Daily study time', required: true, filled: !empty.has('weekly_minutes'), todo: 'Set how many hours you can study a day.', codes: ['no_budget'], flag: needsRoom ? `Pip suggests adding more study time on ${shortNames.length} ${shortNames.length === 1 ? 'day' : 'days'} so your blocks can hold this many hours.` : undefined, content: <>
+  { name: 'Daily study time', required: true, filled: !empty.has('weekly_minutes'), todo: 'Set how many hours you can study a day.', codes: ['no_budget'], flag: needsRoom ? `Add study time on ${shortList} to fit these hours.` : undefined, content: <>
    <p className="road-clause">I can study <DailyHours minutes={config.weekly_minutes} onChange={weekly_minutes => update({ weekly_minutes })} /> hours a day</p>
    {config.weekly_minutes == null && defaults.weekly_hours != null && <div className="settings-suggestions"><button type="button" className="chip sm" onClick={() => update({ weekly_minutes: Math.round(defaults.weekly_hours! * 60) })}>Use saved {shownHours(Math.round(defaults.weekly_hours * 60))} hours a day</button></div>}
   </> },
@@ -484,7 +484,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
    </>}
    {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
-  { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? `Pip suggests adding study times on ${shortList} so the extra hours fit.` : undefined, content: <>
+  { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? `Add study times on ${shortList} so the extra hours fit.` : undefined, content: <>
    <p className="road-clause">at these times each week:</p>
    <p className="small road-hint">Pip plans only in these times, up to {studyLimit(config.weekly_minutes)} a day, and doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} shortfalls={needsRoom ? shortfalls : []} startDate={start} targetDate={target} datesPending={settings.datesPending} frozen={frozen} sessionMinutes={config.preferred_session_minutes} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
@@ -547,7 +547,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
      <fieldset className="road-content" aria-label={stop.name} disabled={frozen}>
       <span className="visually-hidden">{stop.filled ? 'Done: ' : stop.required ? 'Required: ' : 'Optional: '}</span>
       {stop.content}
-      {stop.flag && <p className="road-flag"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.5l6.8 12H1.2L8 1.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M8 6.5v3.2M8 11.6v.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg><strong>Suggestion.</strong> {stop.flag}</p>}
+      {stop.flag && <p className="road-flag"><svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14"><path d="M8 1.5l6.8 12H1.2L8 1.5z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><path d="M8 6.5v3.2M8 11.6v.1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg><strong>Suggestion.</strong><span title={stop.flag}>{stop.flag}</span></p>}
      </fieldset>
     </li>;
    })}

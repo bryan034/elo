@@ -1,7 +1,7 @@
 """The roadmap overview is computed from saved data alone: synthetic plans, no provider or database."""
 from planner_fixtures import closing_plan, gap, milestone
 from app.planning.overview import level_at, level_curve, overview_view
-from app.schemas.roadmap import PlanOverview, PlannerConfig
+from app.schemas.roadmap import PlanOverview, PlannerConfig, StudyBlock
 
 def step(step_id,minutes,level_after=None):
     return {'id':step_id,'title':'Step '+step_id,'done_when':'It works.','diagnostic':False,'level_after':level_after,'proves_example':None,
@@ -11,14 +11,14 @@ def plan(ref,name,priority,steps,baseline=3.0,target=6.0):
 def source(plans,**changes):
     gaps=[gap(p['ref'].split(':')[1],name=p['name'],requirement_ref=p['ref'],priority=p['priority']) for p in plans]
     return {'gaps':gaps,'closing_plans':plans,'milestones':[],'exclusions':[],'beyond_deadline':[],'deadline_outcome':{'summary':'A working API.','achievable_by_target':['A working API'],'fits_in_runway':True},**changes}
-def runway(usable,today='2030-01-09',target='2030-02-06',blocked=0):
-    return {'study':{'usable_minutes':usable,'shortfall_minutes':blocked},'resolved':{'today':today,'target_date':target}}
+def runway(usable,today='2030-01-09',target='2030-01-22',blocked=0,start='2030-01-09'):
+    return {'study':{'usable_minutes':usable,'shortfall_minutes':blocked},'resolved':{'today':today,'start_date':start,'target_date':target}}
 def week(start,status='projected',planned_minutes=0,tasks_total=0,**changes):
     return {'week_start':start,'start_date':start,'end_date':start,'objective':'Advance the API','expected_outcome':'An endpoint runs.','estimated_minutes':120,
         'milestone_key':'m1','gap_ids':['python'],'items':[],'status':status,'tasks_total':tasks_total,'tasks_completed':0,'planned_minutes':planned_minutes,**changes}
-def overview(src,usable,budget=300,weeks=(),active=None,blocked=0,free=False):
-    config=PlannerConfig(weekly_minutes=budget)
-    return overview_view(active,src,config,runway(usable,blocked=blocked),list(weeks),free=free)
+def overview(src,usable,budget=300,weeks=(),active=None,blocked=0,free=False,days=5,**dates):
+    config=PlannerConfig(weekly_minutes=budget,blocks=[StudyBlock(day=day,start_time='18:00',duration_minutes=120) for day in range(days)])
+    return overview_view(active,src,config,runway(usable,blocked=blocked,**dates),list(weeks),free=free)
 
 PYTHON=[step('a',120,4.0),step('b',120),step('c',120)]
 SQL=[step('d',240)]
@@ -28,8 +28,8 @@ def test_shortfall_recommends_extra_weekly_time_for_the_skills_that_fall_short()
     time=value['time']
     assert (time['needed_minutes'],time['available_minutes'],time['shortfall_minutes'])==(600,480,120)
     assert time['short_gap_names']==['SQL']
-    assert time['extra_minutes_per_week']==75 and time['recommended_minutes_per_week']==375
-    assert time['recommendation']=='About 1 hour 15 minutes more a week, 6 hours 15 minutes in all, would let you reach the target in SQL.'
+    assert time['recommended_minutes_per_day']==60 and time['recommended_minutes_per_week']==300 and time['extra_minutes_per_week']==85
+    assert time['recommendation']=='About 1 hour 25 minutes more a week, 5 hours in all, would let you reach the target in SQL.'
     python,sql=value['expectations']
     assert python['closes'] and python['projected']==python['target']==6.0
     assert not sql['closes'] and sql['coverage']==0.5 and sql['projected']==3.5
@@ -123,10 +123,12 @@ def test_no_closing_plans_leaves_expectations_empty_and_the_summary_from_the_out
     value=overview(source([]),usable=300)
     assert value['expectations']==[] and value['summary']=='A working API.' and value['time']['recommendation'] is None
 
-def test_no_budget_or_no_time_cannot_recommend_a_figure():
+def test_no_study_days_no_target_or_no_daily_gain_cannot_recommend_a_figure():
     base=source([plan('job:python','Python',1,PYTHON)])
-    assert overview(base,usable=0)['time']['recommended_minutes_per_week'] is None
-    assert overview(base,usable=100,budget=0)['time']['recommended_minutes_per_week'] is None
+    assert overview(base,usable=0,days=0)['time']['recommended_minutes_per_day'] is None
+    assert overview(base,usable=0,target=None)['time']['recommended_minutes_per_day'] is None
+    assert overview(base,usable=100,budget=420*24)['time']['recommended_minutes_per_day'] is None
+    assert overview(base,usable=100,budget=0)['time']['recommended_minutes_per_day']==40
     assert overview(base,usable=0)['time']['shortfall_minutes']==360
 
 def test_missing_roadmap_has_no_overview():
@@ -182,12 +184,18 @@ def test_status_boundary_is_sixty_percent_coverage():
     assert overview(base,usable=60)['expectations'][0]['status']=='at_risk'
     assert overview(base,usable=59)['expectations'][0]['status']=='behind'
 
+def test_daily_recommendation_spreads_the_weekly_need_over_the_study_days_left():
+    base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL,baseline=2.0,target=5.0)])
+    assert overview(base,usable=480,days=2)['time']['recommended_minutes_per_day']==150
+    assert overview(base,usable=480,days=5,today='2030-01-16')['time']['recommended_minutes_per_day']==120
+    assert overview(base,usable=480,days=5,start='2030-01-16',today='2030-01-02')['time']['recommended_minutes_per_day']==120
+
 def test_daily_minutes_invert_the_hours_a_day_the_settings_save_as_a_weekly_budget():
     base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL,baseline=2.0,target=5.0)])
-    time=overview(base,usable=480,budget=420)['time']
+    time=overview(base,usable=480,budget=420,days=3)['time']
     assert time['budget_minutes_per_day']==60
-    assert time['recommended_minutes_per_week']==525 and time['recommended_minutes_per_day']==75
-    assert overview(base,usable=480)['time']['recommended_minutes_per_day']==55
+    assert time['recommended_minutes_per_week']==300 and time['recommended_minutes_per_day']==100 and time['extra_minutes_per_week']==120
+    assert overview(base,usable=480,budget=420)['time']['recommended_minutes_per_day'] is None
     assert overview(base,usable=480,budget=0)['time']['budget_minutes_per_day']==0
     none=overview(source([plan('job:python','Python',1,PYTHON)]),usable=1000)['time']
     assert none['recommended_minutes_per_week'] is None and none['recommended_minutes_per_day'] is None

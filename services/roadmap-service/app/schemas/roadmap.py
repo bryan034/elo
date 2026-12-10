@@ -817,12 +817,12 @@ class OverviewExpectation(Contract):
 class OverviewTime(Contract):
     budget_minutes_per_week:int
     budget_minutes_per_day:int=Field(description='The weekly budget as the hours a day the settings ask for: a seventh of the week, rounded to the minute.')
-    recommended_minutes_per_day:int|None=Field(description='recommended_minutes_per_week as a daily figure, rounded up to 5 minutes; null when there is no recommendation.')
+    recommended_minutes_per_day:int|None=Field(description='Daily study time that would reach the whole target: the weekly time the remaining plan needs, rounded up to 15 minutes, over the weekdays with study blocks, rounded up to 5 minutes. Null with no shortfall, no study blocks or target, or when it would not raise the current daily time.')
     needed_minutes:int
     available_minutes:int
     blocked_minutes:int=Field(default=0,description="The part of the user's daily hours up to the target date that blocked-out times, session length and breaks leave no room for.")
     shortfall_minutes:int
-    extra_minutes_per_week:int|None=Field(description='Extra weekly time that would cover the shortfall, rounded up to 15 minutes; null with no shortfall or no way to estimate it.')
+    extra_minutes_per_week:int|None=Field(description='recommended_minutes_per_week less the current daily time on the same study days; null when there is no recommendation.')
     recommended_minutes_per_week:int|None
     short_gap_names:list[str]
     recommendation:str|None
