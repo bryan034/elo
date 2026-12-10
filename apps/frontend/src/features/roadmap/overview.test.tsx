@@ -249,21 +249,21 @@ it('opens the worst skill to its sub-skills, lets others be opened, and gives sk
  expect(within(screen.getByRole('region', { name: 'Likely to fall behind' })).queryAllByRole('button')).toEqual([]);
 });
 
-it('shows the five lowest-coverage skills in a table and the rest behind a toggle', () => {
+it('shows the three highest-coverage skills in a table and the rest behind a toggle', () => {
  const extra = ['Go', 'Rust', 'Kotlin'].map((name, index) => expectation(name, { priority: 5 + index, coverage: 0.95 + index / 100 }));
  show$({ expectations: [...overview().expectations, ...extra] });
  const skills = screen.getByRole('region', { name: 'What you can reach by 6 Feb' });
  expect(within(skills).queryByRole('columnheader', { name: 'Hours left' })).not.toBeInTheDocument();
  const names = () => within(skills).getAllByRole('rowheader').map(cell => cell.textContent);
- expect(names()).toEqual(['JavaScript', 'SQL', 'Mock interviews', 'Go', 'Rust']);
+ expect(names()).toEqual(['Python', 'Kotlin', 'Rust']);
+ fireEvent.click(within(skills).getByRole('button', { name: 'Show all 7 skills' }));
+ expect(names()).toEqual(['Python', 'Kotlin', 'Rust', 'Go', 'Mock interviews', 'SQL', 'JavaScript']);
  const sql = within(skills).getByRole('row', { name: /SQL/ });
  expect(within(sql).getAllByRole('cell').map(cell => cell.textContent?.trim())).toEqual(['–', '2', '5', '3.5', 'At risk']);
  const prep = within(skills).getByRole('row', { name: /Mock interviews/ });
  expect(within(prep).getAllByRole('cell').map(cell => cell.textContent?.trim())).toEqual(['–', '–', '–', '90%', 'On track']);
- fireEvent.click(within(skills).getByRole('button', { name: 'Show all 7 skills' }));
- expect(names().length).toBe(7);
  fireEvent.click(within(skills).getByRole('button', { name: 'Show fewer skills' }));
- expect(names().length).toBe(5);
+ expect(names().length).toBe(3);
 });
 
 it('shows importance with the sub-skill weight, and a dash when there is none', () => {
@@ -271,6 +271,7 @@ it('shows importance with the sub-skill weight, and a dash when there is none', 
  show$({ expectations: overview().expectations.map(item => item.name === 'SQL' ? { ...item, importance: 'essential' as const, sub_skills: subs } : item.name === 'Python' ? { ...item, importance: 'supporting' as const } : item) });
  const skills = screen.getByRole('region', { name: 'What you can reach by 6 Feb' });
  expect(within(skills).getByRole('columnheader', { name: 'Importance to goal' })).toBeVisible();
+ fireEvent.click(within(skills).getByRole('button', { name: 'Show all 4 skills' }));
  const cell = (name: RegExp) => within(within(skills).getByRole('row', { name })).getAllByRole('cell')[0];
  expect(cell(/^JavaScript/)).toHaveTextContent('–');
  expect(cell(/SQL/)).toHaveTextContent('Essential');

@@ -9,7 +9,7 @@ type Expectation = PlanOverview['expectations'][number];
 type SyllabusRow = PlanOverview['syllabus'][number];
 type Week = PlanOverview['weeks'][number];
 
-const TABLE_ROWS = 5;
+const TABLE_ROWS = 3;
 const BEHIND_ROWS = 3;
 const WEEK_CARDS = 4;
 const IMPORTANCE_PIPS: Record<OverviewImportance, number> = { essential: 3, important: 2, supporting: 1 };
@@ -184,7 +184,7 @@ function SkillsTable({ expectations, target }: { expectations: Expectation[]; ta
  const [all, setAll] = useState(false);
  const [open, setOpen] = useState<Set<string>>(() => new Set());
  const toggle = (id: string) => setOpen(current => { const next = new Set(current); if (!next.delete(id)) next.add(id); return next; });
- const sorted = [...expectations].sort((a, b) => a.coverage - b.coverage || a.priority - b.priority);
+ const sorted = [...expectations].sort((a, b) => b.coverage - a.coverage || a.priority - b.priority);
  const shown = all ? sorted : sorted.slice(0, TABLE_ROWS);
  return <section className="rv-card" aria-labelledby="ov-skills-h">
   <h2 id="ov-skills-h">What you can reach{target ? ` by ${shortDate(target)}` : ''}</h2>

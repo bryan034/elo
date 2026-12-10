@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type RefObject } from 'react';
 import { openPremium } from '@/lib/api/premium';
 import { Backlog } from './backlog';
+import { DayCheckpoints, Flag, checkpointsOn } from './day-checkpoints';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
 import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, isDone, listOrder, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes } from './roadmap-day';
@@ -119,8 +120,9 @@ export function TodayView({ context, day, editor }: { context: ViewContext; day:
    <WeekStrip context={context} day={day} editor={editor} />
    {day < today && <p className="rv-note">This day has passed. You can still tick or untick tasks; anything left unticked goes to your backlog.</p>}
    {isToday && <Backlog context={context} />}
+   <DayCheckpoints context={context} day={day} />
    <TaskList items={items} context={context} editor={editor} nextId={next?.id} currentId={current?.id} />
-   {!items.length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
+   {!items.length && !checkpointsOn(context, day).length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
    {day >= today && <button type="button" className="rv-btn rv-add" disabled={frozen} aria-haspopup="dialog" onClick={() => editor.startNew(day)}><Plus />Add a task</button>}
   </section>
   <DayRail context={context} day={day} items={items} next={next} showNext={day > today || !!current} />
@@ -320,7 +322,6 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  </>;
 }
 
-const Flag = ({ size = 11 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h11l-2 4 2 4H5" fill="currentColor" /></svg>;
 const chipLabel = (session: Session) => `Details: ${isDone(session) ? 'Done · ' : session.missed ? 'Missed · ' : ''}${session.title}${session.start_time ? `, ${session.start_time}` : ''}`;
 
 export function MonthView({ context, day, editor, premium }: { context: ViewContext; day: string; editor: TaskEditor; premium: boolean }) {
@@ -364,7 +365,7 @@ export function MonthView({ context, day, editor, premium }: { context: ViewCont
        return <div key={date} className={cellClass}>
         <button type="button" className="rv-daylink" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => go('day', date)} />
         <div className="rv-cell-top"><span className="rv-cell-num">{dayOfMonth(date)}</span>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
-        {flag && <span className="rv-flag"><Flag />{flag.title}</span>}
+        {flag && <span className="rv-flag"><Flag /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{flag.title}</span></span>}
         {items.slice(0, 2).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.title} aria-haspopup="dialog" aria-label={chipLabel(item)} onClick={() => editor.open(item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
         {items.length > 2 && <span className="rv-more">+{items.length - 2} more</span>}
        </div>; })}</div>

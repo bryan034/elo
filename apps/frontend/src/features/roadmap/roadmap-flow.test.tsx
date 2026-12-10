@@ -1436,6 +1436,22 @@ it('records a generated checkpoint without recording the milestone outcome', asy
  expect(calls('/planner/milestones/outcome')).toHaveLength(0);
 });
 
+it('flags a checkpoint in Month and lists it as a planned item on its day', async () => {
+ const base = roadmap();
+ const plan = roadmap({ milestones: [{ ...base.milestones[0], checkpoints: [{ key: 'runs', title: 'The API runs locally', date: '2030-01-10', reached_at: null }] }] });
+ serve(withActive(plan), { '/planner/milestones/checkpoint': () => withActive(plan) }); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
+ const flag = screen.getByText('The API runs locally').closest('.rv-flag')!;
+ expect(flag.querySelector('svg')).toBeInTheDocument();
+ expect(flag).toHaveTextContent('Checkpoint: The API runs locally');
+ fireEvent.click(flag.closest('.rv-cell')!.querySelector('.rv-daylink')!);
+ const list = await screen.findByRole('list', { name: 'Checkpoints' });
+ expect(within(list).getByText('The API runs locally')).toBeVisible();
+ expect(within(list).getByText('Checkpoint')).toBeVisible();
+ fireEvent.click(within(list).getByRole('button', { name: 'Mark reached: The API runs locally' }));
+ await waitFor(() => expect(calls('/planner/milestones/checkpoint')[0][2]).toMatchObject({ milestone_id: 'm1', checkpoint_key: 'runs', reached: true }));
+});
+
 it('switches progress measures without making a model request', async () => {
  serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Progress' }));
