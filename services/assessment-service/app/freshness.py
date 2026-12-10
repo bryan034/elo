@@ -1,11 +1,27 @@
 """Read-time status of the saved evaluation."""
 import time
 from app.competence import RUBRIC_VERSION
-from app.inputs import legacy_input_hash
+from app.inputs import input_hash, legacy_input_hash, planning_hash
 
 GOAL_TARGET=('goal_id','goal_target_revision')
 LEGACY_GOAL=('goal_id','goal_version','goal_selection_version')
 REQUIREMENT_PINS=('goal_skill_versions','goal_condition_hashes')
+PERSONAL_INPUTS=('evidence_hash','declarations_version','profile_version')
+
+
+def personal_ref(ref):
+    return ref.startswith(('declaration:','profile:'))
+
+
+def compared_inputs(result, snapshot):
+    """The live inputs an evaluation is judged against. Evidence the person declares themselves (manual skills, education)
+    is folded in one skill at a time by a skill refresh, so when only that changed the saved evaluation's values stand."""
+    now=(snapshot or {}).get('inputs') or {}
+    saved=result.get('evidence');live=(snapshot or {}).get('evidence')
+    if not now or saved is None or live is None:return now
+    if any(not personal_ref(ref) and saved.get(ref)!=live.get(ref) for ref in saved.keys()|live.keys()):return now
+    before=result.get('inputs') or {}
+    return {**now,**{field:before.get(field) for field in PERSONAL_INPUTS}}
 
 
 def pins_goal_target(inputs):
@@ -38,7 +54,7 @@ def evaluation_status(row, snapshot=None, unavailable=False):
     elif not result:
         freshness='missing'
     else:
-        before=result.get('inputs') or {};now=(snapshot or {}).get('inputs') or {}
+        before=result.get('inputs') or {};now=compared_inputs(result,snapshot)
         targeted=pins_goal_target(before)
         if not (snapshot or {}).get('ready'):
             reasons.append('inputs_not_ready')
@@ -53,7 +69,8 @@ def evaluation_status(row, snapshot=None, unavailable=False):
         if not profile or profile.get('rubric_version')!=RUBRIC_VERSION or profile.get('status')=='failed':
             reasons.append('evaluation_update_required')
         saved_hash=result.get('planning_hash')
-        drifted=saved_hash!=(snapshot or {}).get('planning_hash') if saved_hash else result.get('input_hash') not in ((snapshot or {}).get('input_hash'),legacy_input_hash(now))
+        live=bool(now)
+        drifted=saved_hash!=(planning_hash(now) if live else None) if saved_hash else result.get('input_hash') not in ((input_hash(now) if live else None),legacy_input_hash(now))
         if drifted and not reasons:reasons.append('evaluation_update_required')
         freshness='outdated' if reasons else 'current'
         if freshness=='current' and targeted:changes=goal_changes(result,before,now,snapshot.get('requirements') or [])
@@ -63,10 +80,12 @@ def evaluation_status(row, snapshot=None, unavailable=False):
 
 
 def needs_evaluation(row, snapshot):
-    """No saved evaluation, one made for other inputs, or one whose skill profile must be evaluated again."""
+    """No saved evaluation, one made for other inputs than the person's own declared evidence, or one whose skill
+    profile must be evaluated again."""
     result=row.get('result')
     if not result:return True
-    if result.get('input_hash') not in (snapshot['input_hash'],legacy_input_hash(snapshot['inputs'])):return True
+    now=compared_inputs(result,snapshot)
+    if result.get('input_hash') not in (input_hash(now),legacy_input_hash(now)):return True
     return 'evaluation_update_required' in evaluation_status(row,snapshot)['reasons']
 
 

@@ -60,8 +60,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   <aside id="workspace-sidebar" hidden={locked} inert={locked} className={`side${menuOpen ? ' is-open' : ''}`} aria-label="Workspace" onKeyDown={event => { if (event.key === 'Escape') { setMenuOpen(false); menuButton.current?.focus(); } }} onClick={event => { if ((event.target as HTMLElement).closest('a')) setMenuOpen(false); }}>
    <Link href={home} className="brand" aria-label={`elo: back to ${pageTitle(home)}`} onClick={goHome}><BrandLogo/></Link>
    <nav className="nav" aria-label="Main navigation">{nav.map(n => <Link key={n.href} href={n.href} className={isActive(n.href) ? 'on' : ''} aria-current={isActive(n.href) ? 'page' : undefined}><Icon name={n.icon}/>{n.label}</Link>)}</nav>
-   <hr className="nav-divider"/>
-   <nav className="nav" aria-label="More">{more.map(n => <Link key={n.href} href={n.href} className={isActive(n.href) ? 'on' : ''} aria-current={isActive(n.href) ? 'page' : undefined}><Icon name={n.icon}/>{n.label}</Link>)}<PipChats onOpen={() => setMenuOpen(false)}/></nav>
+   <nav className="nav nav-more" aria-label="More">{more.map(n => <Link key={n.href} href={n.href} className={isActive(n.href) ? 'on' : ''} aria-current={isActive(n.href) ? 'page' : undefined}><Icon name={n.icon}/>{n.label}</Link>)}<PipChats onOpen={() => setMenuOpen(false)}/></nav>
    <div className="side-bottom">{featureFlags.settings && <Link href="/settings" className={`profile-link ${isActive('/settings') ? 'on' : ''}`} aria-current={isActive('/settings') ? 'page' : undefined}>Settings</Link>}    <Link href="/profile" className="me" aria-current={isActive('/profile') ? 'page' : undefined} aria-label={account?.name ? `Open profile for ${account.name}` : 'Open your profile'}>
      <div className="avatar" aria-hidden="true"><Icon name="user"/></div>
      <div><strong>{account?.name || 'Your workspace'}</strong><div className="small">{detail}</div></div>

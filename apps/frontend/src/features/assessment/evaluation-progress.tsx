@@ -52,5 +52,6 @@ export function EvaluationLeftOutNotice({ comparison }: { comparison: Pick<Compa
  const result = comparison.phase === 'current' ? comparison.result : null;
  const sections = result?.unretrieved ?? [];
  const { open, dismiss } = useUnretrievedNotice(result ? `evaluation:${result.id}` : null, sections);
- return open ? <UnretrievedDialog event="your skills evaluation" sections={sections} onClose={dismiss}/> : null;
+ return open ? <UnretrievedDialog event="your skills evaluation" sections={sections} onClose={dismiss} title="Pip was unable to score these skills!"
+  description="Not enough information was given in your CV for Pip to evaluate these skills! Review them yourself for Pip to assess and provide a score!"/> : null;
 }

@@ -234,7 +234,8 @@ describe('saved CV workspace',()=>{
   const cv=savedCv('cv-one');vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:cv.id,version:1}});
   window.history.replaceState(null,'','/cv?review=cv-one&upload=1');renderWorkspace();
   const input=await screen.findByRole('textbox',{name:'Message Pip'});await waitFor(()=>expect(input).toBeEnabled());
-  fireEvent.change(input,{target:{value:'My old unsent experience.'}});fireEvent.click(screen.getByRole('button',{name:'Save and review later'}));await answer('Leave');
+  fireEvent.change(input,{target:{value:'My old unsent experience.'}});
+  const later=screen.getByRole('button',{name:'Save and review later'});await waitFor(()=>expect(later).toBeEnabled());fireEvent.click(later);await answer('Leave');
   fireEvent.change(screen.getByLabelText('CV document'),{target:{files:[new File(['synthetic'],'resume.pdf')]}});
   fireEvent.click(await screen.findByRole('button',{name:'Analyse CV'}));await answer('Upload');
   await waitFor(()=>expect(cvApi.upload).toHaveBeenCalledTimes(1));

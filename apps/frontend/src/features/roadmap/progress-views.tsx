@@ -186,7 +186,7 @@ export function ProgressView({ context }: { context: ViewContext }) {
    <div className="rv-card rv-kpi"><dt>Logged since {shortDate(start)}</dt><dd>{shortLength(minutesOf(logged))}</dd><p>Across {count(logged.length, 'session')}</p></div>
    <div className="rv-card rv-kpi"><dt>Study streak</dt><dd>{count(streak, 'day')}</dd><p>Days with nothing planned don’t break it</p></div>
   </dl>
-  <div className="rv-cols">
+  <div className="rv-cols even">
    <section className="rv-card rv-main" style={{ padding: '24px 28px', flexBasis: 560 }} aria-labelledby="hrs-h">
     <div className="rv-row-between">
      <h2 id="hrs-h" style={{ fontSize: 18 }}>{measure === 'tasks' ? group === 'day' ? 'Tasks done against expected, this week' : 'Tasks done against planned, by week' : group === 'day' ? 'Hours this week, by day' : 'Hours by week'}</h2>
