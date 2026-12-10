@@ -48,6 +48,12 @@ def ask(ai, message):
         return http.post(ROUTE, json={'message': message}, headers=AUTH)
 
 
+def routed(response):
+    body = response.json()
+    assert body.pop('chat')['id']
+    return body
+
+
 def test_route_requires_a_signed_in_user():
     with client(FakeAI(PipRoute(target='jobs', reply='Let’s find openings.'))) as http:
         assert http.post(ROUTE, json={'message': 'Find me jobs'}).status_code == 401
@@ -67,7 +73,7 @@ def test_model_routes_to_each_kind_with_whitelisted_links(target, kind, href):
     ai = FakeAI(PipRoute(target=target, reply='Here is the right place for that.'))
     response = ask(ai, '  I need some help with my plans  ')
     assert response.status_code == 200
-    assert response.json() == {'reply': 'Here is the right place for that.',
+    assert routed(response) == {'reply': 'Here is the right place for that.',
         'destination': {'kind': kind, 'target': target, 'href': href, 'label': DESTINATIONS[PipTarget(target)].label}}
     request, operation = ai.calls[0]
     assert request.stage == operation.stage == 'pip_route' and operation.owner == OWNER
@@ -88,9 +94,9 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
             adapter = AIAdapter(AISettings(enabled=True, model='fixture-model', api_key='fixture-only-secret'), http)
             return await pip_route.route(NS(app=NS(state=NS(ai=adapter))), OWNER, 'Which jobs are open right now?')
     for content in ({'target': 'admin_panel', 'reply': 'Opening it.'}, {'target': 'jobs', 'reply': 'Opening it.', 'href': 'https://evil.test'}):
-        view = asyncio.run(check(content))
+        view, _ = asyncio.run(check(content))
         assert view.destination == DESTINATIONS[PipTarget.jobs] and view.reply == 'I’ll take you to Search Jobs.'
-    view = asyncio.run(check({'target': 'billing', 'reply': 'Let’s look at Premium.'}))
+    view, _ = asyncio.run(check({'target': 'billing', 'reply': 'Let’s look at Premium.'}))
     assert view.destination.href == '/profile/billing' and view.reply == 'Let’s look at Premium.'
 
 
@@ -98,7 +104,7 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
 def test_model_failure_uses_the_keyword_fallback(error):
     response = ask(FakeAI(error=error), 'I want to plan my study roadmap')
     assert response.status_code == 200
-    assert response.json() == {'reply': 'Let’s continue in your roadmap chat.', 'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
+    assert routed(response) == {'reply': 'Let’s continue in your roadmap chat.', 'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
 
 
 def test_unconfigured_model_still_routes():
@@ -114,13 +120,15 @@ def test_a_slow_model_is_awaited():
 
 def test_no_match_or_null_model_target_returns_no_destination():
     for ai in (FakeAI(error=AIError('unavailable', True)), FakeAI(PipRoute(target=None, reply='Not sure.'))):
-        body = ask(ai, 'What is the weather like?').json()
+        body = routed(ask(ai, 'What is the weather like?'))
         assert body == {'reply': pip_route.NO_MATCH, 'destination': None}
 
 
 @pytest.mark.parametrize('message,target', [('Book a coffee chat with an expert', 'chats_socials'), ('I am not sure what career suits me', 'career_discovery_chat'),
     ('Change my career goal', 'career_goal_chat'), ('Show my calendar', 'calendar'), ('Change my password', 'profile'), ('How is my progress?', 'dashboard'),
-    ('What skills am I missing?', 'skills_profile'), ('What is the salary?', 'about_the_role'), ('Open settings', 'settings')])
+    ('What skills am I missing?', 'skills_profile'), ('What is the salary?', 'about_the_role'), ('Open settings', 'settings'),
+    ('replan my week 1', 'roadmap_adviser_chat'), ('Re-plan this week', 'roadmap_adviser_chat'), ('Can I reschedule week 2?', 'roadmap_adviser_chat'),
+    ('Buy an extra week so I can replan', 'billing')])
 def test_keyword_fallback_targets(message, target):
     assert pip_route.keyword_route(message).destination.target == target
 
