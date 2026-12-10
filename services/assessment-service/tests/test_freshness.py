@@ -60,6 +60,8 @@ def test_declared_skills_and_profile_edits_never_make_the_saved_evaluation_outda
         assert not current['stale'] and not current['updating'] and current['blocked_by'] is None
         assert current['evaluation']['freshness']=='current' and current['evaluation']['reasons']==[]
         assert current['result']['id']==state['result']['id'] and (model.calls,model.skill_calls)==calls
+        context=client.get('/api/v1/assessments/context',headers=H).json()
+        assert (context['input_hash'],context['planning_hash'])==(state['result']['input_hash'],state['result']['planning_hash'])
         sources.source['cv_version']+=1
         assert 'cv_changed' in client.get('/api/v1/assessments/current',headers=H).json()['evaluation']['reasons']
 

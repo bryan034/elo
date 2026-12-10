@@ -21,7 +21,7 @@ from app.skills import current_goal_scores, evaluate_skills, left_out_sections, 
 from app.practice import earned, practice_store, practised_result, practised_skill, skill_key, skill_levels
 from app.competence import RUBRIC_VERSION
 from app.evaluation_progress import EvaluationProgress, evaluation_operation, evaluation_tasks, requirement_tasks
-from app.freshness import automatic_evaluation, evaluation_status, personal_ref, skill_refreshing
+from app.freshness import automatic_evaluation, compared_inputs, evaluation_status, personal_ref, skill_refreshing
 from app.dev_sample import respond as sample_answers
 from app.closing import assessment_hash, career_prep, close_gaps, plan_gaps
 from app.closing_store import closing_store
@@ -338,7 +338,8 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
         evaluation=evaluation_status(row,snapshot)
         view={k:snapshot.get(k) for k in ('ready','issues','goal','cv','input_hash','planning_hash','inputs','research_coverage','evidence','cv_reviewed','research_pending')} | {'model_available':app.state.model.configured,'evaluation':evaluation}
         if not snapshot['ready']:return view
-        view['legacy_input_hash']=legacy_input_hash(snapshot['inputs'])
+        compared=compared_inputs(row['result'],snapshot) if row.get('result') else snapshot['inputs']
+        view.update(input_hash=input_hash(compared),planning_hash=planning_hash(compared),legacy_input_hash=legacy_input_hash(compared))
         saved=await thread(saved_practice().read,owner)
         return {**view,'practice_digest':saved['digest'],
             'skill_levels':skill_levels(snapshot,row['result'] if evaluation['freshness']=='current' else None,saved)}

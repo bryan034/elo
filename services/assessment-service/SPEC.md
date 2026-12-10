@@ -196,6 +196,9 @@ the same operation as the `POST` command (`allow_partial: true`) when all of the
   is configured;
 - there is no saved result, its `input_hash` is neither the current nor the legacy input
   hash, or its skill profile must be evaluated again (old rubric or failed profile);
+  evidence the person declares themselves (Profile declarations and education, refs
+  `declaration:*` and `profile:*`) is left out of this comparison, so saving it never starts a
+  full evaluation;
 - no evaluation was already attempted for this input hash (`attempted_input_hash`, saved on
   the workspace by every run) unless that attempt ended on a provider quota wait, and no
   provider wait (`retry_after`) is in force.
@@ -215,7 +218,9 @@ report no `blocked_by`; `/current` reports `skill_refreshing: true`. The save of
 judgement clears the claim; any failure after claiming clears it best-effort. The saved result
 then carries the current input hash, so the Profile change that the refresh followed starts no
 full evaluation. An expired claim is ignored. Only `evidence_changed` and `date_changed` may
-separate the saved result from the current inputs (`409 full_evaluation_required` otherwise).
+separate the saved result from the current inputs, and only the person's own declared evidence
+may have changed (`409 full_evaluation_required` otherwise). A refresh folds every pending
+declared-evidence change into the saved result but judges only the requested skills.
 
 The task checklist is ordered by evidence capture, requirement comparison, skill
 scoring and skill linking. Requirement comparison has one subtask per requirement,
@@ -335,12 +340,16 @@ coexist with a running replacement. An unavailable source cannot establish fresh
 The input vector includes `evidence_hash` over the full admissible evidence, including
 reviewed status and CV skill-level overlays. A rating or review change therefore invalidates
 an earlier evaluation even if extracted text and effective evidence versions did not change.
+When the only evidence that changed is the person's own declarations or education, the
+saved result keeps its `evidence_hash`, `declarations_version` and `profile_version` for
+freshness, and `/context` reports `input_hash`, `planning_hash` and `legacy_input_hash` from
+those compared inputs; Pip's skill refresh judges such evidence one skill at a time.
 CV selection/versions, declarations, profile, goal selection/versions, research coverage/versions,
 skill registry and scoring rubric are also checked. Results lacking the
 current skill profile/rubric are evaluated again. No saved result is rewritten.
 
-Reason codes: `cv_changed` (CV selection or versions), `evidence_changed` (evidence hash,
-declarations or profile version), `date_changed` (only for results saved with a Singapore
+Reason codes: `cv_changed` (CV selection or versions), `evidence_changed` (CV evidence
+outside the person's own declarations and education), `date_changed` (only for results saved with a Singapore
 as-of date, which new captures no longer pin), `goal_changed`, `research_changed`,
 `registry_changed`, `inputs_not_ready` and `evaluation_update_required` (old rubric, failed
 profile or other input drift). Clients use them to tell goal-driven from CV-driven updates.

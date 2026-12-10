@@ -13,12 +13,11 @@ export type ComparisonPhase = 'loading' | 'updating' | 'current' | 'blocked' | '
 
 const running = (operation: EvaluationOperation | null | undefined) => !!operation && ['pending', 'running'].includes(operation.status);
 
-/** A saved result is current when it was computed from today's exact inputs or the server reports it current with no goal skills to refresh; otherwise the server runs a new one unless a setup step or failure blocks it. */
+/** A saved result is current only when it was computed from today's exact inputs; otherwise the server runs a new one unless a setup step or failure blocks it. */
 export function comparisonPhase(value: Current, source: Context): Exclude<ComparisonPhase, 'loading' | 'error'> {
  if (value.updating || running(value.operation)) return 'updating';
- const hash = value.result?.input_hash, status = source.evaluation ?? value.evaluation;
- const reported = status?.freshness === 'current' && !status.goal_changes?.length;
- if (value.result && !value.stale && !!hash && (hash === source.input_hash || hash === source.legacy_input_hash || reported)) return 'current';
+ const hash = value.result?.input_hash;
+ if (value.result && !value.stale && !!hash && (hash === source.input_hash || hash === source.legacy_input_hash)) return 'current';
  if (!source.ready) return value.result ? 'blocked' : 'empty';
  if (value.blocked_by === 'research_pending') return 'updating';
  if (value.blocked_by) return 'blocked';
