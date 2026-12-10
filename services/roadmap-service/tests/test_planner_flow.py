@@ -232,7 +232,7 @@ def test_only_the_learning_settings_given_are_added_and_none_add_nothing():
 
 def test_a_failed_first_week_can_be_planned_by_hand_and_is_then_marked_planned():
     failure=Problem('Provider unavailable.',503,'model_provider')
-    model=Scripted([long_draft()],weeks=[failure,failure,week_draft([assignment()])])
+    model=Scripted([long_draft()],weeks=[failure]*4+[week_draft([assignment()])])
     with client_for(model) as client:
         state=generate(client,configure(client));planner=state['planner']
         assert planner['first_week']['status']=='failed' and planner['active']['editable_tasks']==[]

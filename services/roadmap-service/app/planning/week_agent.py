@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.plans import account_type, singapore_month
 from elo_shared.runtime import Problem, digest, launch, stamp
+from elo_shared.salvage import left_out as left_out_failure
 from elo_shared.skills import normalize
 from app.planning.briefs import deliverable_errors, deliverable_of, gap_ids, item_errors, prioritize_plans, settle_quantity, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
 from app.planning.capacity import Capacity
@@ -291,12 +292,19 @@ async def plan_week(app,row,account,read_context,*,mode):
             fields={**record_fields(t,resolved[t.key]),'schedule':[],**({'plan_ref':item['plan_ref'],'step_id':item['step_id']} if item else {})}
             records.append(task_record(fields,ids[t.key],outline,week,catalog=catalog))
         return (carryover,*arrange(config,now,existing,start,end,routines,carryover,records,feedback))
+    draft=None;complete=False;dropped=[]
     for attempt in range(1,WEEK_MODEL_ATTEMPTS+1):
         request={**context,'validation_errors':errors}
         if errors:
             await set_stage(app,row,account['id'],'correcting');request['previous_output']=previous
-        draft=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS+learner_preferences(config),request)
-        previous=draft.model_dump(mode='json')
+        try:written=await app.state.model.generate(WeekDraft,WEEK_INSTRUCTIONS+learner_preferences(config),request)
+        except Problem as error:
+            if not left_out_failure(error):raise
+            logging.getLogger('uvicorn.error').warning('Week draft failed %s',json.dumps({'operation_id':operation_id,'attempt':attempt,'code':error.code}))
+            if draft is not None:break
+            continue
+        draft=written;previous=draft.model_dump(mode='json')
+        dropped=[str(item.get('title') or '').strip()[:160] for item in draft.left_out.get('tasks',[]) if isinstance(item,dict) and str(item.get('title') or '').strip()]
         for item in (item for change in draft.objective_changes for item in change.items):settle_quantity(item)
         link_items(draft,brief,outline)
         apply_carry_choices(draft,pending,feedback)
@@ -310,19 +318,24 @@ async def plan_week(app,row,account,read_context,*,mode):
         await set_stage(app,row,account['id'],'scheduling')
         carryover,placed,unplaced=place(draft,resolved,ids)
         errors=[f"Task '{t['generated_key']}' could not be scheduled: {t['estimated_minutes']} minutes do not fit one free study slot left this week, after the tasks it depends on. Shorten or remove it." for t in unplaced]+schedule_order_errors(placed)+focus_errors(placed,focus)
-        if not errors:break
+        if not errors:
+            complete=True;break
         log_rejection(operation_id,attempt,draft,target,errors)
-    else:
+    if draft is None:
+        raise Problem('Pip couldn’t plan this week. Your accepted work is unchanged; plan the week again when you’re ready.',502,'model_output')
+    left_out=list(dropped)
+    if not complete:
         await set_stage(app,row,account['id'],'scheduling')
-        drafted=len(draft.tasks)
+        drafted=[t.title for t in draft.tasks]
         salvage(draft,scope,tasks,routines,pending,end,config)
         ids={t.key:new_task_id(operation_id,t.key) for t in draft.tasks}
         carryover,placed,_=place(draft,link_errors(draft,tasks,end,ids)[1],ids)
         if not placed and not any(entry['schedule'] for entry in carryover):raise Problem('The proposed week did not fit your schedule. Your accepted work is unchanged. '+errors[0],502,'week_validation')
-        logging.getLogger('uvicorn.error').warning('Week draft published in part %s',json.dumps({'operation_id':operation_id,'drafted':drafted,'placed':len(placed)}))
-        left_out=drafted-len(placed)
+        logging.getLogger('uvicorn.error').warning('Week draft published in part %s',json.dumps({'operation_id':operation_id,'drafted':len(drafted),'placed':len(placed)}))
+        kept={t['title'] for t in placed}
+        left_out+=[title for title in drafted if title not in kept]
         target['reasons'].append({'code':'partial_plan','message':'This week could not be planned to meet every check, so it shows the work that fits your schedule'
-            +(f'; {left_out} drafted task{"s were" if left_out>1 else " was"} left out' if left_out else '')+'. Generate the week again to try for a fuller plan.'})
+            +(f'; {len(left_out)} drafted task{"s were" if len(left_out)>1 else " was"} left out' if left_out else '')+'.'})
     scheduled=sum(slot['duration_minutes'] for task in routines+placed for slot in task['schedule'])+sum(slot['duration_minutes'] for entry in carryover for slot in entry['schedule'])
     if time_change in TIME_PERCENT:
         target['target_minutes']=routine_minutes+carried_minutes(carryover,config)+room
@@ -342,7 +355,7 @@ async def plan_week(app,row,account,read_context,*,mode):
         'time_zone':config.time_zone,'basis':week_basis(outline,existing,start,end,pending),'schedule_hash':schedule_digest(config),
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
-        'tasks':routines+placed,'unplaced':[],'carryover':carryover,'objective_changes':changes,
+        'tasks':routines+placed,'unplaced':[],'left_out':list(dict.fromkeys(left_out))[:40],'carryover':carryover,'objective_changes':changes,
         'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v9'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()

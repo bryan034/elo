@@ -79,6 +79,13 @@ UNCAPPED_SCHEMAS=frozenset({'OutlineDraft'})
 MODEL_ROUNDS=2
 LEASE_SECONDS=120
 
+def salvaged(schema, content):
+    """What a schema's optional `salvage_json(content)` keeps from output that still fails validation on the last round."""
+    salvage=getattr(schema,'salvage_json',None)
+    if salvage is None:return None
+    try:return salvage(content)
+    except Exception:return None
+
 class Model:
     def __init__(self, client, prefix, max_context_bytes=MAX_CONTEXT_BYTES):
         self.client, self.prefix, self.max_context_bytes = client, prefix, max_context_bytes
@@ -138,6 +145,7 @@ class Model:
                     raise Problem('The adviser is waiting for provider capacity. Retry this saved operation.',429,'model_quota',min(max(delay,1),3600)) from None
                 raise Problem('The adviser provider could not complete this request. Your saved work is retained.',503,'model_provider') from None
             except ValidationError:
+                if round_number+1==MODEL_ROUNDS and (kept:=salvaged(schema,choice['message']['content'])) is not None:return kept
                 messages.append({'role':'user','content':'The output failed local schema validation. Return a complete valid object with the same supplied evidence and allowed references.'})
             except (ValueError, KeyError, TypeError, IndexError):
                 pass

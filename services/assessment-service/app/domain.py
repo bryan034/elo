@@ -1,6 +1,7 @@
 """Component evidence validation and deterministic AND/OR outcomes."""
 from elo_shared.competence_scale import GRADING_TEXT,SCALE_TEXT
 from elo_shared.runtime import Problem
+from elo_shared.salvage import left_out as shared_left_out
 from app.schemas import Component
 from app.competence import role_level,evidence_level,goal_score,level_change,level_kept,usable_records,RUBRIC_VERSION
 
@@ -10,11 +11,9 @@ class OutputProblem(Problem):
         super().__init__(detail,502,'assessment_output')
         self.feedback=feedback
 
-LEFT_OUT_CODES=frozenset({'model_output','model_provider','model_timeout','model_context','assessment_output'})
-
 def left_out(error):
     """Whether a model failure that survived its automatic retry should leave its piece out rather than fail the run."""
-    return isinstance(error,Problem) and error.code in LEFT_OUT_CODES
+    return isinstance(error,Problem) and (shared_left_out(error) or error.code=='assessment_output')
 
 MODEL_CONTEXT_BUDGET=124000
 _ONLY_LOCAL=('provenance','evidence')

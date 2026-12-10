@@ -2,6 +2,21 @@
 from datetime import date
 from app.planning.briefs import gap_ids, settle_quantity
 
+LEFT_OUT_KINDS={'milestones':('milestone','key','title'),'weeks':('week','week_start','objective'),'routine_rules':('routine','id','activity'),
+    'beyond_deadline':('beyond_deadline','title','title'),'exclusions':('exclusion','requirement_ref','requirement_ref')}
+
+def parse_omissions(left_out):
+    """Omission entries for outline items the model returned in a shape that failed validation."""
+    omitted=[]
+    for field,items in left_out.items():
+        kind,ident,label=LEFT_OUT_KINDS[field]
+        for index,item in enumerate(items):
+            item=item if isinstance(item,dict) else {}
+            title=str(item.get(label) or item.get('title') or f'Part {index+1} of the outline').strip()[:160] or f'Part {index+1} of the outline'
+            omitted.append({'kind':kind,'id':str(item.get(ident) or f'{kind}-{index+1}')[:80],'title':title,
+                'reason':'Pip could not write this part correctly, so it was left out.','requirement_ref':None})
+    return omitted
+
 def settle_quantities(draft):
     for week in draft.weeks:
         for item in week.items:settle_quantity(item)

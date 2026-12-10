@@ -137,7 +137,7 @@ def test_outdated_is_empty_without_a_roadmap_or_a_source():
 def test_week_planning_is_allowed_after_a_rating_and_uses_the_latest_levels():
     failure = Problem('Provider unavailable.', 503, 'model_provider')
     sources = Sources()
-    model = Scripted([long_draft()], weeks=[failure, failure, week_draft([assignment()])])
+    model = Scripted([long_draft()], weeks=[failure] * 4 + [week_draft([assignment()])])
     with client_for(model, sources) as client:
         state = generate(client, configure(client))
         rate(sources)
@@ -164,7 +164,7 @@ def test_a_rating_during_week_planning_does_not_fail_it_but_a_cv_change_does():
 
     for flip, expected in ((rate, 'succeeded'), (lambda sources: setattr(sources, 'cv_id', 'cv2'), 'failed')):
         sources = Changing()
-        model = Scripted([long_draft()], weeks=[failure, failure, week_draft([assignment()]), week_draft([assignment()])])
+        model = Scripted([long_draft()], weeks=[failure] * 4 + [week_draft([assignment()]), week_draft([assignment()])])
         with client_for(model, sources) as client:
             state = generate(client, configure(client))
             sources.flip = flip

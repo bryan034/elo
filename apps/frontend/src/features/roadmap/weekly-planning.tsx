@@ -18,7 +18,7 @@ export function LockedWeek({ weekStart, objective, action = 'Plan this week' }: 
  </div>;
 }
 const PLAN_STEPS = ["This week's performance", 'Reschedule unfinished work', 'Recalibrated workload & difficulty'];
-type PlanFailure = { message: string; retry: () => void; disabled?: boolean };
+type PlanFailure = { message: string };
 function Lock() {
  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>;
 }
@@ -39,7 +39,7 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
  const locked = !!next?.week_start && detailLocked(planner, premium, next.week_start);
  const open = !!next?.available && !locked;
  if (generating) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning" aria-busy="true"><div><h2>Planning {planThis ? 'this' : 'next'} week…</h2><p className="plan-next-sub">Reading your week, rescheduling and recalibrating</p></div><div className="plan-next-bar" aria-hidden="true"><i /></div></section>;
- const failed = failure && <div className="plan-next-error" role="alert"><p>{failure.message}</p><button type="button" className="btn" disabled={frozen || failure.disabled} onClick={failure.retry}>Try again</button></div>;
+ const failed = failure && <div className="plan-next-error" role="alert"><p>{failure.message}</p></div>;
  const weekStart = next?.week_start;
  if (open && weekStart && checkInWeek === weekStart) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
   <WeekCheckin planThis={planThis} unfinished={next.unfinished ?? []} focus={next.focus} disabled={frozen} close={() => { refocus.current = true; setCheckInWeek(null); }} submit={feedback => void change('/planner/weeks/generate', {week_start: weekStart, feedback}).then(accepted => { if (accepted) { setCheckInWeek(null); setPlannedWeek(weekStart); } })}/>

@@ -70,24 +70,17 @@ it('keeps polling with a back-off when a progress read fails', async () => {
  expect(reads).toBe(2);
 }, 20000);
 
-it('retries only the first-week task after the outline is saved', async () => {
+it('leaves the processing view after a failed first week without a retry', async () => {
  const failed = { ...active(unplanned(), firstWeek('failed')), tasks: [
   { id: 'outline', label: 'Plan each week at a high level', status: 'done' },
   { id: 'first_week', label: 'Build your first week’s tasks', status: 'failed' },
  ] } satisfies Workspace;
  api.mockResolvedValue(failed);
  render(<RoadmapPlanner />);
- const step = (await screen.findByText('Build your first week’s tasks', { selector: '.task-text', exact: false })).closest('li')!;
- expect(within(step).getByRole('button', { name: 'Retry 1 failed task: Build your first week’s tasks' })).toBeVisible();
- expect(screen.getAllByRole('button', { name: /^Retry 1 failed task/ })).toHaveLength(1);
- expect(screen.getByText('Your roadmap could not be created. Your saved work is unchanged.').closest('.processing-footer')).not.toBeNull();
- expect(screen.queryByRole('navigation', { name: 'Roadmap views' })).toBeNull();
- expect(screen.queryByRole('region', { name: 'Weekly planning' })).toBeNull();
- fireEvent.click(within(step).getByRole('button', { name: /^Retry 1 failed task/ }));
- await waitFor(() => expect(api.mock.calls.find(call => call[0] === '/planner/weeks/generate')?.[2]).toMatchObject({
-  week_start: '2030-01-07', retry_first_week: true,
- }));
- expect(api.mock.calls.some(call => call[0] === '/planner/outlines/generate')).toBe(false);
+ expect(await screen.findByRole('navigation', { name: 'Roadmap views' })).toBeVisible();
+ expect(screen.queryByRole('region', { name: 'Generating your roadmap' })).toBeNull();
+ expect(screen.queryByRole('button', { name: /^Retry/ })).toBeNull();
+ expect(api.mock.calls.some(call => call[0] === '/planner/weeks/generate' || call[0] === '/planner/outlines/generate')).toBe(false);
 });
 
 it('opens the roadmap with a dismissible notice and a Plan week 1 brief when the first week failed', async () => {
