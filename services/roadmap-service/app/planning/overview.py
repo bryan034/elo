@@ -194,8 +194,8 @@ def weeks_for(source,weeks,outline=None):
     return rows
 
 def lock_weeks(rows):
-    """Blank everything about the weeks beyond the free plan's detail window."""
-    return [{**row,'locked':True,'topic':'','objective':'','expected_outcome':'','covers':[],'gap_names':[],'milestone_name':None} if index>=FREE_ROADMAP_DETAIL_WEEKS else row for index,row in enumerate(rows)]
+    """Blank everything about the unplanned weeks beyond the free plan's detail window."""
+    return [{**row,'locked':True,'topic':'','objective':'','expected_outcome':'','covers':[],'gap_names':[],'milestone_name':None} if index>=FREE_ROADMAP_DETAIL_WEEKS and not row['planned'] else row for index,row in enumerate(rows)]
 
 def syllabus_for(source,weeks,rows):
     """Each gap the weeks work on, with the first and last week (indexes into `weeks`) that cover it, ordered by first week then priority."""

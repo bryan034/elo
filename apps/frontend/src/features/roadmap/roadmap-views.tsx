@@ -8,7 +8,7 @@ import { WeekOverview, markWeekOverviewShown, weekOverviewShown } from './week-o
 import { MilestonesView, ProgressView } from './progress-views';
 import { LockedWeek, detailLocked } from './weekly-planning';
 import { fullDate, weekStart } from './roadmap-calendar';
-import { currentMilestone, daysBetween, planSessions } from './roadmap-day';
+import { currentMilestone, daysBetween, planSessions, weekLock } from './roadmap-day';
 import type { SkillOption } from './task-form';
 import { FirstWeekFailed, weekBrief } from './week-brief';
 import { TaskModal } from './task-modal';
@@ -67,14 +67,14 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   if (next.view === 'day' || next.view === 'week' || next.view === 'month') params.set('date', next.date); else params.delete('date');
   window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}`);
  };
- const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, actions, go };
+ const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, lockedWeek: weekLock(planner.overview, premium), actions, go };
  const editor = useTaskEditor(context);
  const leave = (view: ViewName, date?: string) => editor.leave(() => { editor.cancelNew(); go(view, date); });
  useEffect(() => { const back = () => setPlace(readAddress(today)); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, [today]);
  const target = plan.config.target_date; const left = target ? daysBetween(today, target) : null;
  const { list, index } = currentMilestone(plan);
  const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
- const lockedObjective = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek) : undefined;
+ const unplannableWeek = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek)?.week_start : undefined;
  return <div className="rv">
   <header className="rv-head">
    <div><h1>Roadmap</h1>
@@ -88,8 +88,8 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {weeklyPlanning?.(weekStart => go('week', weekStart))}
   <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
-  {place.view === 'week' && <>{lockedObjective && <LockedWeek weekStart={lockedObjective.week_start} objective={lockedObjective}/>}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
-  {place.view === 'month' && <MonthView context={context} day={place.date} editor={editor} premium={premium} />}
+  {place.view === 'week' && <>{unplannableWeek && <LockedWeek weekStart={unplannableWeek}/>}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
+  {place.view === 'month' && <MonthView context={context} day={place.date} editor={editor} />}
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}

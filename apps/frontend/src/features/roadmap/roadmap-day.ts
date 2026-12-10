@@ -32,6 +32,23 @@ export const CATEGORY_LABELS: Record<TaskCategory, string> = { practice: 'Practi
 export const listOrder = (a: Session, b: Session) => Number(isDone(a)) - Number(isDone(b)) || (a.start_time ?? '99:99').localeCompare(b.start_time ?? '99:99') || a.title.localeCompare(b.title);
 export const onDay = (sessions: Session[], day: string) => sessions.filter(item => item.date === day);
 
+/** The 1-based number of the locked overview week holding a date, or null when the date is open. */
+export type WeekLock = (date: string) => number | null;
+export function weekLock(overview: Planner['overview'], premium: boolean): WeekLock {
+ const weeks = premium ? [] : overview?.weeks ?? [];
+ return date => { const index = weeks.findIndex(week => week.locked && week.start_date <= date && date <= week.end_date); return index < 0 ? null : index + 1; };
+}
+/** Groups neighbouring non-null week numbers into runs of column indexes. */
+export function weekRuns(weekNumbers: (number | null)[]) {
+ const runs: { from: number; to: number; firstWeek: number; lastWeek: number }[] = [];
+ weekNumbers.forEach((week, index) => {
+  if (week === null) return;
+  const run = runs[runs.length - 1];
+  if (run?.to === index - 1) { run.to = index; run.lastWeek = week; } else runs.push({ from: index, to: index, firstWeek: week, lastWeek: week });
+ });
+ return runs;
+}
+
 export function studyBlocks(config: PlannerConfig, day: string) {
  const spans = config.blocks.filter(block => block.day === weekdayIndex(day) && (block.kind === 'preferred' || config.use_backup)).map(block => [toMinutes(block.start_time), toMinutes(block.start_time) + block.duration_minutes]).sort((a, b) => a[0] - b[0]);
  const merged: number[][] = [];

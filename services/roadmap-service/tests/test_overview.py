@@ -320,3 +320,10 @@ def test_a_free_account_sees_only_the_first_two_weeks_in_detail():
     assert [w['locked'] for w in premium]==[False,False,False]
     assert premium[2]['objective']=='Advance the API' and premium[2]['covers']==['Syntax'] and premium[2]['topic']=='Python'
     PlanOverview.model_validate(overview(base,usable=1000,weeks=rows,free=True))
+
+def test_a_free_account_keeps_planned_weeks_beyond_the_first_two_unlocked():
+    base=source([plan('job:python','Python',1,TAGGED)],milestones=[milestone('m1')],weeks=[])
+    rows=[week('2030-01-07'),week('2030-01-14'),{**week('2030-01-21'),'status':'planned'},week('2030-01-28'),{**week('2030-02-04'),'tasks_total':1}]
+    free=overview(base,usable=1000,weeks=rows,free=True)['weeks']
+    assert [w['locked'] for w in free]==[False,False,False,True,False]
+    assert free[2]['objective']=='Advance the API' and free[4]['objective']=='Advance the API' and free[3]['objective']==''
