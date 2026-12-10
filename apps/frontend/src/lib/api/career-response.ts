@@ -111,7 +111,13 @@ export const careerPreview=shape({kind:oneOf('url','document'),text:value=>nonem
 
 const pipTarget=oneOf('dashboard','career_goal','interview_preparation','about_the_role','skills_profile','roadmap','jobs','chats_socials','calendar','profile','settings','billing','career_goal_chat','career_discovery_chat','roadmap_adviser_chat');
 const localHref:Check=value=>typeof value==='string'&&value.startsWith('/')&&!value.startsWith('//');
-const pipRoute=shape({reply:nonempty,destination:nullable(shape({kind:oneOf('chat','page'),target:pipTarget,href:localHref,label:nonempty}))});
+const pipDestination=nullable(shape({kind:oneOf('chat','page'),target:pipTarget,href:localHref,label:nonempty}));
+const timestamp:Check=value=>typeof value==='string'&&!Number.isNaN(Date.parse(value));
+const pipChatFields={id:nonempty,title:nonempty,created_at:timestamp,updated_at:timestamp};
+const pipChatSummary=shape(pipChatFields);
+const pipRoute=shape({reply:nonempty,destination:pipDestination,chat:pipChatSummary});
+const pipChats=shape({chats:array(pipChatSummary,50)});
+const pipChat=shape({...pipChatFields,messages:array(shape({id:nonempty,role:oneOf('user','pip'),content:text,destination:pipDestination,created_at:timestamp}))});
 export function validCareerResponse(path:string,value:unknown):boolean{
  const route=path.split('?')[0];
  if(route.startsWith('/workspace/operations/'))return operation(value);
@@ -128,5 +134,7 @@ export function validCareerResponse(path:string,value:unknown):boolean{
  if(/^\/goals\/[^/]+\/opportunity-research\/findings\/[^/]+\/evidence$/.test(route))return evidence(value);
  if(route==='/explorations/cv/document')return careerPreview(value);
  if(route==='/pip/route')return pipRoute(value);
+ if(route==='/pip/chats')return pipChats(value);
+ if(/^\/pip\/chats\/[^/]+$/.test(route))return pipChat(value);
  return true;
 }

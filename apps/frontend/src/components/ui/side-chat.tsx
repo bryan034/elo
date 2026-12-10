@@ -11,12 +11,12 @@ export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDo
  </div>;
 }
 
-export function SideChatHeader({ context, note, onClose, closeLabel = 'Close chat with Pip', closeRef, menu, menuLabel = 'Chat settings' }: {
- context: string; note?: string; onClose: () => void; closeLabel?: string; closeRef?: Ref<HTMLButtonElement>; menu?: ReactNode; menuLabel?: string;
+export function SideChatHeader({ context, contextIsTitle, note, onClose, closeLabel = 'Close chat with Pip', closeRef, menu, menuLabel = 'Chat settings' }: {
+ context: string; contextIsTitle?: boolean; note?: string; onClose: () => void; closeLabel?: string; closeRef?: Ref<HTMLButtonElement>; menu?: ReactNode; menuLabel?: string;
 }) {
  return <div className="adviser-intro">
   <PipAvatar />
-  <div className="adviser-intro-text"><h2>Pip</h2><p><span className="adviser-context">{context}</span>{note && <span className="adviser-intro-note">{note}</span>}</p></div>
+  <div className="adviser-intro-text"><h2>Pip</h2><p><span className={contextIsTitle ? 'adviser-context adviser-context-title' : 'adviser-context'}>{context}</span>{note && <span className="adviser-intro-note">{note}</span>}</p></div>
   <div className="adviser-intro-actions">
    {menu && <SideChatMenu label={menuLabel}>{menu}</SideChatMenu>}
    <button ref={closeRef} type="button" className="adviser-icon-button adviser-close" aria-label={closeLabel} onClick={onClose}>

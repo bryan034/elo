@@ -130,10 +130,17 @@ class SettingsPatch(Contract):
     learning_focus:list[str]|None=None
     learning_topics:list[str]|None=None
     learning_notes:str|None=None
+class WeekReplan(Contract):
+    """One week of the roadmap the user asked, in chat, to plan again."""
+    week_start:date=Field(description='The week_start from roadmap_weeks of the week to replan.')
+    dates:list[date]=Field(default_factory=list,max_length=14,description='Dates the user named for the change, if any.')
+    instruction:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=500)]
+
 class ChatTurn(Contract):
     reply:Text
     settings:SettingsPatch=Field(default_factory=SettingsPatch)
     revision_instruction:str|None=Field(default=None,max_length=2000)
+    week_replan:WeekReplan|None=None
 
 class DraftGap(Contract):
     id:Key

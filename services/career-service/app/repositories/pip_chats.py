@@ -1,0 +1,94 @@
+"""Saved Pip chats, each expiring a fixed time after its last message; the in-memory store serves apps without a database."""
+from copy import deepcopy
+from datetime import timedelta
+from bson import ObjectId
+from bson.codec_options import CodecOptions
+from pymongo import ReturnDocument
+from app.core.user_messages import NOT_FOUND
+from app.repositories.goals import GoalError, now
+
+RETENTION = timedelta(days=90)
+MAX_CHATS = 50
+MAX_MESSAGES = 200
+
+
+class PipChatNotFound(GoalError):
+    code = 'not_found'
+
+    def __init__(self):
+        super().__init__(NOT_FOUND, 404)
+
+
+def chat_message(role, content, at, target=None):
+    return {'id': str(ObjectId()), 'role': role, 'content': content, 'target': target, 'created_at': at}
+
+
+def new_chat(owner, title, messages):
+    at = messages[-1]['created_at']
+    return {'_id': str(ObjectId()), 'user_id': owner, 'title': title, 'messages': messages[-MAX_MESSAGES:],
+        'created_at': at, 'updated_at': at, 'expires_at': at + RETENTION}
+
+
+class MongoPipChatStore:
+    def __init__(self, database):
+        self.rows = database.career_pip_chats.with_options(codec_options=CodecOptions(tz_aware=True))
+
+    def ensure_indexes(self):
+        self.rows.create_index([('user_id', 1), ('updated_at', -1)])
+        self.rows.create_index([('expires_at', 1)], expireAfterSeconds=0)
+
+    def get(self, owner, chat_id):
+        row = self.rows.find_one({'_id': chat_id, 'user_id': owner, 'expires_at': {'$gt': now()}})
+        if row is None:
+            raise PipChatNotFound()
+        return row
+
+    def recent(self, owner):
+        rows = self.rows.find({'user_id': owner, 'expires_at': {'$gt': now()}}, {'messages': 0})
+        return list(rows.sort([('updated_at', -1), ('_id', -1)]).limit(MAX_CHATS))
+
+    def create(self, owner, title, messages):
+        row = new_chat(owner, title, messages)
+        self.rows.insert_one(row)
+        return row
+
+    def append(self, owner, chat_id, messages):
+        at = messages[-1]['created_at']
+        row = self.rows.find_one_and_update({'_id': chat_id, 'user_id': owner, 'expires_at': {'$gt': now()}},
+            {'$push': {'messages': {'$each': messages, '$slice': -MAX_MESSAGES}},
+             '$max': {'updated_at': at, 'expires_at': at + RETENTION}},
+            projection={'messages': 0}, return_document=ReturnDocument.AFTER)
+        if row is None:
+            raise PipChatNotFound()
+        return row
+
+
+class MemoryPipChatStore:
+    def __init__(self):
+        self.rows = {}
+
+    def live(self, owner, chat_id):
+        row = self.rows.get(chat_id)
+        if row is None or row['user_id'] != owner or row['expires_at'] <= now():
+            raise PipChatNotFound()
+        return row
+
+    def get(self, owner, chat_id):
+        return deepcopy(self.live(owner, chat_id))
+
+    def recent(self, owner):
+        rows = (row for row in self.rows.values() if row['user_id'] == owner and row['expires_at'] > now())
+        return deepcopy(sorted(rows, key=lambda row: (row['updated_at'], row['_id']), reverse=True)[:MAX_CHATS])
+
+    def create(self, owner, title, messages):
+        row = new_chat(owner, title, messages)
+        self.rows[row['_id']] = deepcopy(row)
+        return row
+
+    def append(self, owner, chat_id, messages):
+        row = self.live(owner, chat_id)
+        at = messages[-1]['created_at']
+        row['messages'] = [*row['messages'], *deepcopy(messages)][-MAX_MESSAGES:]
+        row['updated_at'] = max(row['updated_at'], at)
+        row['expires_at'] = max(row['expires_at'], at + RETENTION)
+        return deepcopy(row)
