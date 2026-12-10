@@ -104,7 +104,7 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   })
   .map((item): Entry => ({ ...live(item), skill: placeholder(`practice:${item.canonical_skill_id ?? item.name}`, item.name, 'Practised in Roadmap', item.canonical_skill_id),
    status: { relevance: null, state: 'not_recorded' }, target: item.target ?? null }));
- const all = [...recorded, ...practised];
+ const all = recorded.concat(practised);
  const importance = (entry: Entry): 'important' | 'nice' | null => {
   if (entry.subSkill) return entry.subSkill.importance === 'supporting' ? 'nice' : 'important';
   if (!entry.parent || entry.parent.priority === 'conflicting') return null;
