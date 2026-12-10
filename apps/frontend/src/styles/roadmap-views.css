@@ -22,6 +22,10 @@
 .rv-main{flex:999 1 520px;min-width:0}
 .rv-rail{flex:1 1 320px;max-width:380px;min-width:0;display:flex;flex-direction:column;gap:16px}
 .rv-card{background:var(--white);border:1px solid var(--line);border-radius:20px;padding:24px;min-width:0}
+.rv-cols.even{align-items:stretch}
+.even>.rv-main{display:flex;flex-direction:column}
+.even .rv-chart{flex:1 0 240px}
+.even>.rv-rail>:last-child{flex:1 0 auto}
 .rv-card.wide{padding:28px 32px 28px}
 .rv-card h2{margin:0;font-size:16px;font-weight:600}
 .rv-card h2.rv-title{font-size:24px;letter-spacing:-.01em}
