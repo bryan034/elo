@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { useToast } from '@/components/ui/toast';
-import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
+import { announceInputsChanged, useComparison, withSavedEvaluation } from '@/features/assessment/comparison';
 import { AccountPanel } from '@/features/profile/account-panel';
 import { goalSkillLevel } from '@/features/career/career-overview';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -257,7 +257,7 @@ function SkillsCard({ goal, skills, comparison, retry }: { goal: Section<Current
 
 export function HomeDashboard() {
  const { profile, loading, account, token, configError, loadError } = useProfile();
- const comparison = useComparison(token);
+ const comparison = withSavedEvaluation(useComparison(token));
  const goal = useSection(loadGoal, token), skills = useSection(loadSkills, token), roadmap = useSection(loadRoadmap, token);
  const [toast, show] = useToast();
  const flags: Flag[] = [

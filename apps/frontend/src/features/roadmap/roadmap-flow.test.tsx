@@ -560,9 +560,11 @@ it('the chat helper starts on the first missing detail and lists what is still r
  expect(within(helper).getByRole('heading', { name: 'When would you like to be ready?' })).toBeVisible();
  expect(within(helper).getByText('target date or duration, daily study time, recurring study blocks, learning focus')).toBeVisible();
  expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveFocus();
+ fireEvent.change(screen.getByRole('textbox', { name: 'Answer here' }), { target: { value: 'My own draft.' } });
  fireEvent.click(within(helper).getByRole('button', { name: 'I want to be ready in 8 weeks.' }));
- expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveValue('I want to be ready in 8 weeks.');
- expect(calls('/messages')).toHaveLength(0);
+ await waitFor(() => expect(calls('/messages')).toHaveLength(1));
+ expect(calls('/messages')[0][2].message).toBe('I want to be ready in 8 weeks.');
+ expect(screen.getByRole('textbox', { name: 'Answer here' })).toHaveValue('My own draft.');
 });
 
 it('the helper moves to the next question and says when the required details are done', async () => {
@@ -1274,7 +1276,7 @@ it('opens the chat helper through Plan settings to request edits', async () => {
  expect(screen.queryByRole('tab', { name: 'Chat' })).not.toBeInTheDocument();
  expect(screen.getByRole('heading', { name: 'Roadmap' })).toBeVisible();
  const box = screen.getByRole('textbox', { name: 'Ask for a change' });
- expect(box).toBeVisible(); expect(box).toHaveAttribute('placeholder', 'Ask Pip!'); expect(screen.queryByText('Changes appear as a preview first.')).not.toBeInTheDocument();
+ expect(box).toBeVisible(); expect(box).toHaveAttribute('placeholder', 'Ask Pip anything'); expect(screen.queryByText('Changes appear as a preview first.')).not.toBeInTheDocument();
  fireEvent.change(box, { target: { value: 'Move Wednesday to Thursday.' } });
  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
  await waitFor(() => expect(calls('/messages')[0][2]).toMatchObject({ message: 'Move Wednesday to Thursday.' }));

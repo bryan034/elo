@@ -221,13 +221,14 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (saved) settings.clear();
   return saved;
  }
- async function send(request?: MessageRequest) {
+ async function send(request?: MessageRequest, typed = text) {
   if (busy || running) return;
-  if (!request && !text.trim()) return;
+  const message = typed.trim();
+  if (!request && !message) return;
   const shown = draftRef.current || settings.config; const empty_fields = shown ? emptyPlanFields(shown, settings.runway) : [];
   if (!request && !await saveSettings()) return;
-  const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message: text.trim(), allow_partial_assessment: partial, empty_fields };
-  setBusy(true); setError(''); setPending(value); pendingRef.current = value; if (!request) setText(''); sequence.current++;
+  const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message, allow_partial_assessment: partial, empty_fields };
+  setBusy(true); setError(''); setPending(value); pendingRef.current = value; if (!request && typed === text) setText(''); sequence.current++;
   try { await roadmapApi('/messages', token, value); if (mounted.current) { setPending(null); pendingRef.current = null; await load(); } }
   catch (failure) { if (mounted.current) { setError(explanation(failure)); if (!request && failure instanceof RoadmapError && failure.status < 500) { setText(current => current || value.message); setPending(null); pendingRef.current = null; } } }
   finally { if (mounted.current) setBusy(false); }
@@ -282,7 +283,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const planningError = failedOutline || failedWeek || (failedFirstWeek && workspace.operation?.kind === 'week_generate')
   ? workspace.operation?.error : failedFirstWeek?.error;
  const formConfig = settings.draft || settings.config;
- const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={() => void send()}
+ const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={message => void send(undefined, message)}
 
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;
