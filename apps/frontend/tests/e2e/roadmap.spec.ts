@@ -318,6 +318,7 @@ test('moves Pip beside the open side chat and grows the message box up to five l
  await page.getByRole('region', { name: 'Ask Pip for help' }).getByRole('button', { name: 'Plan my roadmap' }).click();
  const box = chat.getByRole('textbox');
  await expect(box).toHaveAttribute('placeholder', 'Ask Pip anything');
+ await chat.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
  const edge = await chat.boundingBox();
  if (!edge) throw new Error('Side chat is missing');
  const content = await page.locator('.roadmap-main').boundingBox();
