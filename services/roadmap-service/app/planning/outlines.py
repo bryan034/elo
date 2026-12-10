@@ -14,16 +14,16 @@ from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from elo_shared.salvage import left_out
 from app.planning.capacity import Capacity, interview_focus
-from app.planning.briefs import check_briefs, derived_gaps, planning_ranks, prioritize_steps, rank_plans, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
+from app.planning.briefs import (WEEK_MINUTES, check_briefs, derived_gaps, milestone_minutes, outside_briefs, planning_ranks, prioritize_steps, rank_plans, routine_dates,
+    routine_minutes, saved_minutes, saved_work, sub_skill_focus, sub_skills_by_ref, unrated_as_zero)
 from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
-from app.planning.outline_repair import drop_routines, parse_omissions, repair_outline, settle_quantities
+from app.planning.outline_repair import drop_idle_milestones, drop_routines, parse_omissions, repair_outline, settle_quantities
 from app.planning.placement import reservations
 from app.planning.preferences import learner_preferences
 from app.planning.goal_alignment import assessment_matches, goal_alignment, skill_ids
 from app.planning.state import (progress_for_target, roadmap_operation_view, ASSESSMENT_FIELDS, completed_sessions, config_digest, evaluation_current, outline_generated, planner_state, saved_config,
     shape_digest, schedule_digest, with_periods, planning_source_changed)
-from app.planning.tasks import ensure_tasks
 from app.planning.validator import check_gaps, check_milestones, issue
 from app.planning.weeks import publish_outline, queue_first_week, routine_occurrences
 from app.schemas.base import Mutation
@@ -32,7 +32,7 @@ from app.schemas.roadmap import ClosingPlan, GeneratePlan, OperationAccepted, Ou
 from app.schemas.planner import Workspace
 
 OUTLINE_MODEL_ATTEMPTS=2
-OUTLINE_PROMPT_VERSION='roadmap-outline-v9'
+OUTLINE_PROMPT_VERSION='roadmap-outline-v10'
 PRE_CADENCE_PROMPT_VERSIONS={None,*(f'roadmap-outline-v{version}' for version in range(1,8))}
 ROADMAP_ASSESSMENT='/internal/v1/assessments/roadmap'
 ASSESSMENT_POLL_SECONDS=2
@@ -44,9 +44,9 @@ Planning order. closing_plans and gaps are listed in planning order, and each ca
 
 Sub-skills. A layered plan lists its open sub_skills with their baseline_level, target_level, weight and gap_priority (weight × missing levels), in descending gap_priority. Within a plan, prefer higher gap_priority work earlier while respecting prerequisites, diagnostics and the interview date. For any step with a sub_skill, name that sub-skill in the brief item and make its deliverable demonstrate that sub-skill. Use the parent gap id for the item's week and milestone.
 
-Milestones. Return milestones with prerequisite order, demonstrable outcomes, dates, effort and gap_ids. Plan one milestone every 2–4 weeks, with at most 28 days per window including both dates and at least three milestones for a runway of six weeks or more (one per full two weeks on shorter runways, with a minimum of one when work fits). Split large gaps across milestones with distinct demonstrable outcomes. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Size milestone estimated_minutes so the weeks inside each milestone can be filled.
+Milestones. Return milestones with prerequisite order, demonstrable outcomes and gap_ids. Plan one milestone every 2–4 weeks: never more than one per two weeks of runway, at most 28 days per window including both dates, and at least three milestones for a runway of six weeks or more (one per full two weeks on shorter runways, with a minimum of one when work fits). Milestones never overlap: give each milestone one run of consecutive weeks, in prerequisite order, so one milestone ends before the next begins. elo sets each milestone's projected_start and projected_end from its weeks, from the first one's week_start (no earlier than planning_start) to the last one's final day (no later than the target date), and its estimated_minutes from those weeks' items plus its saved work and routines; fill projected_start, projected_end and estimated_minutes with the window and effort your weeks give it. Split large gaps across milestones with distinct demonstrable outcomes. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Keep checkpoints and routines inside their milestone's weeks.
 
-Weekly briefs. Return weeks: one brief for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week; never add rest or contingency weeks, because the user chooses rest through their study times. Each brief has objective (the week's focus), an expected_outcome (one short sentence the user could observe), estimated_minutes (the total of its items, within that week's usable_minutes), the milestone_key it advances (weeks with positive effort fall inside that milestone's dates), gap_ids (every gap its items work on, all within that milestone's gap_ids), planner_notes and items. A week's briefs for one milestone must not total more than the milestone's estimated_minutes.
+Weekly briefs. Return weeks: one brief for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week; never add rest or contingency weeks, because the user chooses rest through their study times. Each brief has objective (the week's focus), an expected_outcome (one short sentence the user could observe), estimated_minutes (elo replaces it with the total of the week's item minutes), the milestone_key it advances, gap_ids (every gap its items work on, all within that milestone's gap_ids), planner_notes and items.
 - items: the work of the week, each part of one closing-plan step: id (unique within the week), title, plan_ref (the plan's ref), step_id (a step of that plan), task_ids (tasks of that step done this week; a task may continue over several weeks), minutes, done_when (what finishing this item shows), and a deliverable with its quantity. The items of a week total at most its usable_minutes and at least 90% of it. A week without usable_minutes has no items.
 - deliverable: what the user produces with the item's minutes, a short imperative with a concrete, countable target tied to the career goal and the item's step, such as 'Solve 12 LeetCode easy array and hash-map problems', 'Build a command-line calculator in Python with tests' or 'Read chapters 3-4 of Designing Data-Intensive Applications and write a one-page summary'. Set quantity (for example 12) whenever the work is countable, and write that same number in digits in the deliverable text. Leave quantity empty for a diagnostic or any single piece of work that has nothing to count. Never write a topic to study such as 'Study arrays' or 'Review SQL'. Size every deliverable to the hours the user can study: derive the amount from the item's minutes at a realistic pace, so a week with 4 usable hours holds roughly four hours of deliverables, never a week of work squeezed into fewer hours, and give a lighter week fewer or smaller deliverables.
 - Cover every task of every closing plan in at least one item, unless the plan's gap is in beyond_deadline or excluded.
@@ -56,10 +56,11 @@ Weekly briefs. Return weeks: one brief for every entry in weekly_capacity throug
 - planner_notes tell the planner who writes the week's tasks what it must know: dependencies, what should already be done, and what to stress.
 The interview. interview_date is when the user's interview is, or the target date when they are unsure or have not chosen one. Build interview-preparation gaps (closing plans of kind interview_preparation) up to the interview and let them peak in the weeks just before it. Cover the core job skills the interview tests before it. When interview_date is earlier than the target date, work after it is lower priority: place it only once the pre-interview work is covered.
 interview_focus, when present, is the window the user keeps mainly for interview preparation, from start_date to interview_date, both inclusive. In weeks with dates inside it, give most item minutes for those dates to interview preparation and practice of what the interview tests, and keep other new work light. Plan heavier learning and project work before start_date. This changes what those weeks hold, never their usable_minutes.
+Revision. current_outline, when present, is the roadmap the user has now, and this request revises it. Treat it as the baseline: keep what still fits, improve it for the changed settings, instruction, user_message and closing plans, and return one complete replacement outline for the whole runway. Never return a current milestone beside the milestone that replaces it, and never add a new plan to the current one. Reuse a current milestone's key only for a milestone that continues in the new plan; give every new milestone a new key. A milestone named in completed_work keeps its key and appears once: continue it in the new weeks when its work goes on, or give it no new weeks when it is finished, and elo closes it before planning_start.
 Repair. When validation_errors and previous_output are present, your previous outline failed elo's checks. Repair it: return previous_output with only the changes each listed error needs, and keep everything the errors do not name as it was.
 Do not write tasks, dates or times inside a week; the week's tasks are written when the week is planned. Later weeks are projections that are refined as the user progresses.
 
-Other rules. Include routine rules only where the user requested recurring practice; show weekdays, duration, topic progression and difficulty. Keep each combined activity, difficulty and topic title under 12 whitespace-separated words (at most 11), summarising the action. Routine effort is included in its milestone estimate, not additional effort. Keep work within the runway and capacity. Preserve completed work and milestone keys. An exclusion's requirement_ref must be one of permitted_requirement_refs, and an exclusion requires an exact quote from the user's instruction. Correct all validation errors when supplied.'''
+Other rules. Include routine rules only where the user requested recurring practice; show weekdays, duration, topic progression and difficulty. Keep each combined activity, difficulty and topic title under 12 whitespace-separated words (at most 11), summarising the action. elo adds routine effort to its milestone's estimate. Keep work within the runway and capacity. An exclusion's requirement_ref must be one of permitted_requirement_refs, and an exclusion requires an exact quote from the user's instruction. Correct all validation errors when supplied.'''
 
 def outline_generation_locked(account,state,operation_id):
     """A free account generates one outline; only the operation that generated it may run again."""
@@ -83,29 +84,65 @@ def clamp_to_start(draft,capacity,completed=()):
         if rule.milestone_key in moved and rule.start_date<start<=rule.end_date:rule.start_date=start
     return draft,sorted(moved)
 
+def settle_outline(draft,capacity,existing=None,completed=(),*,briefed=True,outside=None):
+    """Set what elo derives from the weekly briefs instead of taking it from the model.
+
+    A week's minutes are its items' total when the outline has briefs. A milestone runs from its first week with work to the end of its last,
+    within the planning start and target date; with saved work it keeps an earlier saved start, and with saved work but no week of work it closes
+    the day before the planning start. Checkpoints and routines move inside their milestone. A milestone's effort is its weeks' minutes, its routine
+    occurrences still to come, and `outside`, its other effort by key: by default its saved work, which suits briefs sized to the time left after it.
+    An outline without weeks keeps the model's values.
+    """
+    if not draft.weeks:return draft
+    if briefed:
+        for week in draft.weeks:week.estimated_minutes=min(WEEK_MINUTES,sum(item.minutes for item in week.items))
+    allocated,_,known=saved_work(existing);saved={s['milestone_key'] for s in completed}|set(allocated)
+    starts={m['key']:date.fromisoformat(str(m['projected_start'])) for m in (existing or {}).get('milestones',[])}
+    runs={}
+    for week in draft.weeks:
+        if week.estimated_minutes:
+            first,last=runs.get(week.milestone_key,(week.week_start,week.week_start))
+            runs[week.milestone_key]=(min(first,week.week_start),max(last,week.week_start))
+    closing=capacity.start-timedelta(days=1)
+    for milestone in draft.milestones:
+        earlier=starts.get(milestone.key,milestone.projected_start)
+        if milestone.key in runs:
+            first,last=runs[milestone.key];end=last+timedelta(days=6)
+            start=max(first,capacity.start)
+            milestone.projected_start=min(start,earlier) if milestone.key in saved else start
+            milestone.projected_end=min(end,capacity.target) if capacity.target else end
+        elif milestone.key in saved:
+            milestone.projected_start=min(earlier,closing);milestone.projected_end=closing
+        else:continue
+        for checkpoint in milestone.checkpoints:checkpoint.date=min(max(checkpoint.date,milestone.projected_start),milestone.projected_end)
+    windows={m.key:m for m in draft.milestones}
+    for rule in draft.routine_rules:
+        milestone=windows.get(rule.milestone_key)
+        if not milestone:continue
+        start=max(rule.start_date,milestone.projected_start);end=min(rule.end_date,milestone.projected_end)
+        if start<=end:rule.start_date,rule.end_date=start,end
+    other=dict(saved_minutes(existing) if outside is None else outside)
+    for key,minutes in routine_minutes(draft.routine_rules,capacity.start,known).items():other[key]=other.get(key,0)+minutes
+    totals=milestone_minutes(draft.milestones,draft.weeks,other)
+    for milestone in draft.milestones:milestone.estimated_minutes=totals[milestone.key]
+    return draft
+
 def check_objectives(draft,capacity,omitted_weeks=()):
-    """Weekly objectives: one for each week that can hold study, inside its milestone and that week's hours."""
+    """Weekly objectives: one for each week through the target date, naming a known milestone and within that week's hours."""
     errors=[];lookup={m.key:m for m in draft.milestones};gaps={g.id for g in draft.gaps}
-    rows={date.fromisoformat(w['week_start']):w for w in capacity.weeks()};seen={};effort={}
+    rows={date.fromisoformat(w['week_start']):w for w in capacity.weeks()};seen={}
     for item in draft.weeks:
         label=f'Week {item.week_start}'
         if item.week_start in seen:errors.append(issue('week_repeated',f'{label} has more than one objective.'));continue
         seen[item.week_start]=item
         if item.week_start not in rows:
             errors.append(issue('week_unknown',f'{label} is not a week of this roadmap. Use the week_start values from weekly_capacity.'));continue
-        milestone=lookup.get(item.milestone_key)
-        if not milestone:errors.append(issue('unknown_milestone',f"{label} names unknown milestone '{item.milestone_key}'."))
-        elif item.estimated_minutes and (milestone.projected_start>item.week_start+timedelta(days=6) or milestone.projected_end<item.week_start):
-            errors.append(issue('week_outside_milestone',f"{label} falls outside the dates of milestone '{item.milestone_key}'."))
-        else:effort[item.milestone_key]=effort.get(item.milestone_key,0)+item.estimated_minutes
+        if item.milestone_key not in lookup:errors.append(issue('unknown_milestone',f"{label} names unknown milestone '{item.milestone_key}'."))
         if item.estimated_minutes>rows[item.week_start]['usable_minutes']:
             errors.append(issue('week_effort_exceeds_hours',f"{label} estimates {item.estimated_minutes} minutes, above that week's {rows[item.week_start]['usable_minutes']} usable minutes."))
         for gap in sorted(set(item.gap_ids)-gaps):errors.append(issue('unknown_gap',f"{label} names unknown gap '{gap}'."))
     missing=[week.isoformat() for week in rows if week not in seen and week.isoformat() not in omitted_weeks]
     if missing:errors.append(issue('week_missing','Give every week through the target date an objective, including weeks without additional study work. Missing: '+', '.join(missing[:8])+'.'))
-    for key,minutes in effort.items():
-        if minutes>lookup[key].estimated_minutes:
-            errors.append(issue('week_effort_exceeds_milestone',f"Weekly objectives for '{key}' total {minutes} minutes, above its {lookup[key].estimated_minutes}-minute estimate."))
     return errors
 
 def permitted_refs(outline,plans):
@@ -114,20 +151,17 @@ def permitted_refs(outline,plans):
     return {r['ref'] for section in ('job_skill_gaps','interview_prep_gaps') for r in (outline.get('assessment') or {}).get(section,[])}
 
 def validate_outline(draft, capacity, plans, permitted, completed=(), instruction=None, existing=None, authorized_exclusions=(), require_weeks=False, partial_review=None, brief_minutes=False, check_cadence=True):
-    """Every problem with an outline. Brief minutes are checked against capacity only when the outline is written, since usable time shrinks as the week passes."""
+    """Every problem with an outline.
+
+    Brief minutes, and the milestone effort derived from them, are checked against capacity only when the outline is written, since usable time shrinks as weeks pass and are planned.
+    """
     plan=draft.model_copy(deep=True)
-    tasks=ensure_tasks(copy.deepcopy(existing)) if existing else []
-    allocated={};saved_effort={}
-    for task in tasks:
-        if not task.get('removed') and task.get('milestone_key'):
-            key=task['milestone_key']
-            saved_effort[key]=saved_effort.get(key,0)+task.get('estimated_minutes',0)
-            allocated[key]=allocated.get(key,0)+(task['estimated_minutes'] if not task.get('schedule') and task.get('anytime_date') else sum(slot['duration_minutes'] for slot in task.get('schedule',[])))
+    allocated,saved_effort,known_ids=saved_work(existing)
     for milestone in plan.milestones:
         milestone.estimated_minutes=max(0,milestone.estimated_minutes-allocated.get(milestone.key,0))
-    known_ids={task['id'] for task in tasks}
     retained={s['milestone_key'] for s in completed}
-    errors=check_milestones(plan,capacity,completed,retained,allocated=allocated,check_cadence=check_cadence)
+    busy={w.milestone_key for w in draft.weeks if w.estimated_minutes} if draft.weeks and check_cadence else None
+    errors=check_milestones(plan,capacity,completed,retained,allocated=allocated,busy=busy,check_cadence=check_cadence,check_capacity=brief_minutes or not draft.weeks)
     for milestone in draft.milestones:
         if saved_effort.get(milestone.key,0)>milestone.estimated_minutes:
             errors.append(issue('milestone_effort_below_saved_work',f"Milestone '{milestone.key}' estimates less effort than its saved tasks."))
@@ -166,15 +200,11 @@ def validate_outline(draft, capacity, plans, permitted, completed=(), instructio
             errors.append(issue('routine_outside_milestone',f"Routine '{rule.id}' must fit within its milestone dates."))
         if (rule.end_date-rule.start_date).days>366:
             errors.append(issue('routine_too_long',f"Routine '{rule.id}' exceeds one year."));continue
-        day=rule.start_date
-        while day<=rule.end_date:
-            ident=str(uuid5(NAMESPACE_URL,'roadmap:routine:'+rule.id+':'+day.isoformat()))
-            if day.weekday() in rule.weekdays and day>=capacity.start and ident not in known_ids:
-                month=(day.year,day.month);month_counts[month]=month_counts.get(month,0)+1
-                effort[rule.milestone_key]=effort.get(rule.milestone_key,0)+rule.duration_minutes
-                daily[day]=daily.get(day,0)+rule.duration_minutes
-                week=capacity.week(day);weekly[week]=weekly.get(week,0)+rule.duration_minutes
-            day+=timedelta(days=1)
+        for day in routine_dates(rule,capacity.start,known_ids):
+            month=(day.year,day.month);month_counts[month]=month_counts.get(month,0)+1
+            effort[rule.milestone_key]=effort.get(rule.milestone_key,0)+rule.duration_minutes
+            daily[day]=daily.get(day,0)+rule.duration_minutes
+            week=capacity.week(day);weekly[week]=weekly.get(week,0)+rule.duration_minutes
     if draft.routine_rules and capacity.target:
         preview={**draft.model_dump(mode='json'),'assessment_id':'validation','assessment_hash':'validation'}
         try:routine_occurrences(preview,capacity.config,capacity.start,capacity.target+timedelta(days=1),capacity.now,existing)
@@ -278,21 +308,25 @@ def log_rejection(operation_id,attempt,draft,errors):
     logging.getLogger('uvicorn.error').warning('Outline draft rejected %s',json.dumps({'operation_id':operation_id,'attempt':attempt,
         'codes':sorted({e['code'] for e in errors}),'items':items[:20]}))
 
-def salvage_outline(draft,capacity,plans,permitted,check,instruction=None,authorized=()):
+def salvage_outline(draft,capacity,plans,permitted,check,settle,retained=(),instruction=None,authorized=()):
     """Repair an outline after its last attempt failed, so generation still returns a roadmap.
 
-    Broken references are dropped and listed as omissions; the checks still failing are recorded as unresolved and not enforced again.
+    Broken references are dropped and listed as omissions, each milestone gets one run of weeks and milestones without work are left out,
+    so the repaired milestones never overlap. The checks still failing are recorded as unresolved and not enforced again.
     """
     draft,omitted=repair_outline(draft,capacity,plans,permitted,instruction,authorized)
+    settle(draft);omitted.extend(drop_idle_milestones(draft,retained))
+    def checked(review):
+        settle(draft);return check(draft,review)
     review=lambda:{'omitted_items':omitted,'uncovered_requirements':[],'unresolved':[]}
-    errors=check(draft,review())
+    errors=checked(review())
     if draft.routine_rules and any(e['code'].startswith('routine_') for e in errors):
-        drop_routines(draft,omitted);errors=check(draft,review())
+        drop_routines(draft,omitted);errors=checked(review())
     placed={g for holder in [*draft.milestones,*draft.beyond_deadline] for g in holder.gap_ids}
     excluded={e.requirement_ref for e in draft.exclusions}
     uncovered=sorted({gap.requirement_ref for gap in draft.gaps if gap.id not in placed and gap.requirement_ref not in excluded})
     final={'omitted_items':omitted,'uncovered_requirements':uncovered,'unresolved':[]}
-    final['unresolved']=[{'code':e['code'],'message':e['message']} for e in check(draft,final)]
+    final['unresolved']=[{'code':e['code'],'message':e['message']} for e in checked(final)]
     return draft,final
 
 def enforced(errors,partial_review):
@@ -339,6 +373,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
         'instruction':instruction,'user_message':user_message,'permitted_requirement_refs':permitted}
     errors=[];previous=None;clamped=[];partial_review=None;best=None;valid=None
     check=lambda draft,review=None:validate_outline(draft,capacity,plans,set(permitted),completed,user_message,active,exclusions,require_weeks=True,brief_minutes=True,partial_review=review)
+    settle=lambda draft:settle_outline(draft,capacity,active,completed,briefed=bool(plans))
     log=logging.getLogger('uvicorn.error')
     for attempt in range(1,OUTLINE_MODEL_ATTEMPTS+1):
         request={**context,'attempt':attempt}
@@ -352,7 +387,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
             continue
         dropped=parse_omissions(written.left_out)
         draft,clamped=clamp_to_start(Outline.model_validate({**written.model_dump(mode='json'),'gaps':gaps}),capacity,completed)
-        settle_quantities(draft)
+        settle_quantities(draft);settle(draft)
         errors=check(draft)
         if not errors:
             valid=(draft,clamped,dropped);break
@@ -364,7 +399,7 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
         if dropped:partial_review={'omitted_items':dropped,'uncovered_requirements':[],'unresolved':[]}
     elif best:
         draft,clamped,_,dropped=best
-        draft,partial_review=salvage_outline(draft,capacity,plans,set(permitted),check,user_message,exclusions)
+        draft,partial_review=salvage_outline(draft,capacity,plans,set(permitted),check,settle,{s['milestone_key'] for s in completed},user_message,exclusions)
         partial_review['omitted_items']=dropped+partial_review['omitted_items']
     else:
         raise Problem('Pip couldn’t write your roadmap outline. Your saved work is unchanged; generate it again from your plan settings.',502,'model_output')
@@ -486,6 +521,9 @@ def register_outline_routes(app,context,mutate,worker,evaluate):
             plans=original.get('closing_plans') or []
             outline=Outline.model_validate({**body.outline.model_dump(mode='json'),'gaps':derived_gaps(plans) if plans else original['gaps']})
             capacity=Capacity(PlannerConfig.model_validate(original['config']),app.state.clock(),outline_reservations(state['active']))
+            known=saved_work(state['active'])[2];outside=outside_briefs(original['milestones'],original.get('weeks',[]))
+            for key,minutes in routine_minutes(original.get('routine_rules',[]),capacity.start,known).items():outside[key]=max(0,outside.get(key,0)-minutes)
+            settle_outline(outline,capacity,state['active'],completed_sessions(state['active']),briefed=bool(plans),outside=outside)
             partial_review=copy.deepcopy(original.get('partial_review'))
             if partial_review:
                 placed={key for m in [*outline.milestones,*outline.beyond_deadline] for key in m.gap_ids}
