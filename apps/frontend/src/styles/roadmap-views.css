@@ -139,7 +139,7 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-week-sum div{display:flex;flex-direction:row-reverse;gap:5px}
 .rv-week-sum dt{text-transform:lowercase}
 .rv-week-sum dd{margin:0;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
-.rv-week-scroll{min-width:0;max-height:max(420px,calc(100vh - 230px));overflow-y:auto;border-radius:20px;overscroll-behavior:contain}
+.rv-week-scroll{min-width:0;max-height:max(420px,calc(100vh - 230px));overflow-y:auto;border-radius:20px;overscroll-behavior-x:contain}
 .rv-cal{display:grid;background:var(--white);border:1px solid var(--line);border-radius:20px;overflow:clip}
 .rv-cal-gutter,.rv-cal-day{display:flex;flex-direction:column;min-width:0}
 .rv-cal-day{position:relative;border-left:1px solid var(--rv-hair)}
