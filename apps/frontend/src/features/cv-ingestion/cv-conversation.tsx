@@ -1,6 +1,7 @@
 "use client";
 import {useCvDraft} from './draft-state';
 import { PipAvatar, PipThinkingLabel } from '@/components/ui/pip-chat';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { BrandLogo } from '@/components/ui/brand-logo';
 
 import Link from 'next/link';
@@ -210,6 +211,8 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
   if (command === 'review' && window.matchMedia?.('(max-width: 700px)').matches) chatPanel.current?.scrollIntoView?.({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   try {
    const value = await cvApi.sendMessage(attempt.conversationId, attempt.body, token, lifetime.current.signal);
+   const reviewed = detail?.display_name ?? detail?.file_name;
+   void recordPipChat(token, {kind: 'cv_review', subject: cvId, title: cvId ? `CV review${reviewed ? `: ${reviewed}` : ''}` : 'Experience chat'});
    if (lifetime.current.signal.aborted || displayedId.current !== active.id) return;
    const currentSegment = attempt.conversationId === active.id;
    if (currentSegment) accept(value);
@@ -241,7 +244,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
     }
    }
   } finally {if (!lifetime.current.signal.aborted) {setReopening(false); setBusy(''); composer.current?.focus();}}
- }, [accept, busy, refresh, resumeBlocked, setDraft, syncLoadedActions, token, unavailable, unconfirmedMessage, uploadedReview]);
+ }, [accept, busy, refresh, resumeBlocked, setDraft, syncLoadedActions, token, unavailable, unconfirmedMessage, uploadedReview, cvId, detail?.display_name, detail?.file_name]);
  async function decide(actionId: string, decision: Omit<ConversationDecision, 'mutation_id' | 'expected_revision'>) {
   const active = current.current;
   if (!active || busy || active.id !== newestId.current) return;

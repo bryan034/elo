@@ -1,6 +1,7 @@
 """Saved Pip chats, each expiring a fixed time after its last message; the in-memory store serves apps without a database."""
 from copy import deepcopy
 from datetime import timedelta
+from hashlib import sha256
 from bson import ObjectId
 from bson.codec_options import CodecOptions
 from pymongo import ReturnDocument
@@ -21,6 +22,10 @@ class PipChatNotFound(GoalError):
 
 def chat_message(role, content, at, target=None):
     return {'id': str(ObjectId()), 'role': role, 'content': content, 'target': target, 'created_at': at}
+
+
+def record_id(owner, kind, subject):
+    return sha256(f'{owner}\n{kind}\n{subject or ""}'.encode()).hexdigest()[:32]
 
 
 def new_chat(owner, title, messages):
@@ -51,6 +56,16 @@ class MongoPipChatStore:
         row = new_chat(owner, title, messages)
         self.rows.insert_one(row)
         return row
+
+    def record(self, owner, kind, subject, title, messages):
+        at = now()
+        changes = {'kind': kind, 'subject': subject, 'title': title, 'updated_at': at, 'expires_at': at + RETENTION}
+        if messages:
+            changes['messages'] = messages
+        created = {'created_at': at} if messages else {'created_at': at, 'messages': []}
+        return self.rows.find_one_and_update({'_id': record_id(owner, kind, subject), 'user_id': owner},
+            {'$set': changes, '$setOnInsert': created}, upsert=True,
+            projection={'messages': 0}, return_document=ReturnDocument.AFTER)
 
     def append(self, owner, chat_id, messages):
         at = messages[-1]['created_at']
@@ -84,6 +99,14 @@ class MemoryPipChatStore:
         row = new_chat(owner, title, messages)
         self.rows[row['_id']] = deepcopy(row)
         return row
+
+    def record(self, owner, kind, subject, title, messages):
+        at, chat_id = now(), record_id(owner, kind, subject)
+        row = self.rows.setdefault(chat_id, {'_id': chat_id, 'user_id': owner, 'created_at': at, 'messages': []})
+        row.update(kind=kind, subject=subject, title=title, updated_at=at, expires_at=at + RETENTION)
+        if messages:
+            row['messages'] = deepcopy(messages)
+        return deepcopy(row)
 
     def append(self, owner, chat_id, messages):
         row = self.live(owner, chat_id)

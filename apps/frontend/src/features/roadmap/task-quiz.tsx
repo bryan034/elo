@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatThinking } from '@/components/ui/side-chat';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
+import { useProfile } from '@/features/profile/profile-provider';
 import { openPremium } from '@/lib/api/premium';
 import { RoadmapError, type TaskCheckQuestions, type TaskCheckGrade, type TaskCheckVerdict } from '@/lib/api/roadmap';
 import { friendlyError } from '@/lib/errors';
@@ -28,6 +30,14 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
  const asked = useRef<string[]>([]);
  const input = useRef<HTMLTextAreaElement>(null);
  const request = useRef(0);
+ const { token } = useProfile();
+ function remember(given: string[], review?: TaskCheckGrade) {
+  if (!token) return;
+  const turns = given.flatMap((answer, index) => [{ role: 'pip' as const, content: questions[index] }, { role: 'user' as const, content: answer }]);
+  if (review) turns.push({ role: 'pip', content: [`${review.score}/10 · ${UNDERSTANDING[review.understanding]}`, review.summary,
+   ...review.reviews.map((item, index) => `${index + 1}. ${VERDICTS[item.verdict][0]}: ${item.explanation}`)].join('\n') });
+  void recordPipChat(token, { kind: 'quiz', subject: session.id, title: `Check yourself: ${session.title}`, messages: turns });
+ }
 
  async function ask() {
   const id = ++request.current;
@@ -54,6 +64,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
    const result = await actions.gradeCheck(session, questions.map((question, index) => ({ question, answer: all[index] })));
    if (id !== request.current) return;
    setGrade(result); setStep('graded');
+   remember(all, result);
   } catch (cause) {
    const message = friendlyError(cause, 'Pip couldn’t review your answers. Try again.');
    if (id === request.current && message) setProblem({ kind: 'retry', message });
@@ -64,6 +75,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
   if (!value || step !== 'answering') return;
   const next = [...answers, value];
   setAnswers(next); setText('');
+  remember(next);
   if (next.length === QUIZ_LENGTH) void review(next);
  }
 

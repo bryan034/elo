@@ -104,7 +104,7 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   })
   .map((item): Entry => ({ ...live(item), skill: placeholder(`practice:${item.canonical_skill_id ?? item.name}`, item.name, 'Practised in Roadmap', item.canonical_skill_id),
    status: { relevance: null, state: 'not_recorded' }, target: item.target ?? null }));
- const all = [...recorded, ...practised];
+ const all = recorded.concat(practised);
  const importance = (entry: Entry): 'important' | 'nice' | null => {
   if (entry.subSkill) return entry.subSkill.importance === 'supporting' ? 'nice' : 'important';
   if (!entry.parent || entry.parent.priority === 'conflicting') return null;
@@ -137,21 +137,26 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   if (!requested) return;
   let key = requested;
   let anchor = requested;
+  const named = (name: string) => name.toLowerCase() === requested.toLowerCase();
   if (!rows.some(row => row.key === requested) && !layerChips.some(entry => entry.skill.key === requested)) {
    const match = goalSkills.find(skill => goalRatingKey(skill) === requested)
-    ?? goalSkills.find(skill => requested.startsWith(subSkillRatingKey(skill, '')));
-   if (!match) return;
-   const entry = listed.find(item => namesSkill([match], item.skill));
-   const related = listed.find(item => item.parent === match);
-   key = entry?.skill.key ?? goalRatingKey(match);
-   anchor = entry?.skill.key ?? related?.skill.key ?? key;
+    ?? goalSkills.find(skill => requested.startsWith(subSkillRatingKey(skill, '')))
+    ?? goalSkills.find(skill => named(skill.name));
+   const other = match ? undefined : [...layerChips, ...all].find(entry => named(entry.skill.name));
+   if (!match && !other) return;
+   if (match) {
+    const entry = listed.find(item => namesSkill([match], item.skill));
+    const related = listed.find(item => item.parent === match);
+    key = entry?.skill.key ?? goalRatingKey(match);
+    anchor = entry?.skill.key ?? related?.skill.key ?? key;
+   } else key = anchor = other!.skill.key;
   }
   setTalking(key);
   const row = document.getElementById(ratingAnchor(anchor)) ?? document.getElementById('your-skills');
   row?.scrollIntoView?.({ block: 'center' });
   url.searchParams.delete('rate');
   window.history.replaceState(window.history.state, '', url);
- }, [goal, goalSkills, rows, layerChips, listed]);
+ }, [goal, goalSkills, rows, layerChips, listed, all]);
 
  const talkSkill = useMemo((): TalkSkill | null => {
   if (!picked && pickedGoal) {

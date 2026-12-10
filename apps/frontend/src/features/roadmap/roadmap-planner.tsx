@@ -10,6 +10,7 @@ import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/feat
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { useSearchParams } from 'next/navigation';
 import { RoadmapViews } from './roadmap-views';
 
@@ -228,7 +229,9 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (!request && !await saveSettings()) return;
   const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message, allow_partial_assessment: partial, empty_fields };
   setBusy(true); setError(''); setPending(value); pendingRef.current = value; if (!request && typed === text) setText(''); sequence.current++;
-  try { await roadmapApi('/messages', token, value); if (mounted.current) { setPending(null); pendingRef.current = null; await load(); } }
+  try { await roadmapApi('/messages', token, value); const changing = !!(latest.current?.planner.active || latest.current?.planner.outline_active);
+   void recordPipChat(token, { kind: 'roadmap', subject: changing ? 'changes' : 'planning', title: changing ? 'Roadmap changes' : 'Roadmap planning' });
+   if (mounted.current) { setPending(null); pendingRef.current = null; await load(); } }
   catch (failure) { if (mounted.current) { setError(explanation(failure)); if (!request && failure instanceof RoadmapError && failure.status < 500) { setText(current => current || value.message); setPending(null); pendingRef.current = null; } } }
   finally { if (mounted.current) setBusy(false); }
  }

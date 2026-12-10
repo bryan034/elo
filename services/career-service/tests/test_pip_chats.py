@@ -205,9 +205,41 @@ def test_contract_matches_the_pip_routes():
     saved = json.loads((Path(__file__).resolve().parents[3] / 'contracts/api/career.yaml').read_text())
     current = create_app().openapi()
     paths = [path for path in current['paths'] if path.startswith(BASE)]
-    assert len(paths) == 3
+    assert len(paths) == 4
     for path in paths:
         assert saved['paths'][path] == current['paths'][path]
     for name in current['components']['schemas']:
         if name.startswith('Pip'):
             assert saved['components']['schemas'][name] == current['components']['schemas'][name]
+
+
+def record(pip, headers=AUTH, **body):
+    return pip.http.put(BASE + '/records', json=body, headers=headers)
+
+
+def test_chats_on_other_screens_are_listed_once_each_with_their_page(pip):
+    first = record(pip, kind='skill', subject='C++ design', title='C++ design · Skill rating').json()
+    again = record(pip, kind='skill', subject='C++ design', title='C++ design · Practice').json()
+    record(pip, kind='goal_refine', title='Refine goal: Analyst')
+    record(pip, kind='cv_review', subject='cv-1', title='CV review: synthetic.pdf')
+    assert again['id'] == first['id']
+    assert {(chat['title'], chat['href']) for chat in chats(pip)} == {
+        ('C++ design · Practice', '/cv?rate=C%2B%2B+design'),
+        ('Refine goal: Analyst', '/career-goal/chat?refine=1'),
+        ('CV review: synthetic.pdf', '/cv?review=cv-1')}
+    assert chats(pip, OTHER_AUTH) == []
+
+
+def test_a_recorded_quiz_keeps_its_transcript_and_takes_no_helper_messages(pip):
+    turns = [{'role': 'pip', 'content': 'What is a baseline?'}, {'role': 'user', 'content': 'A reference model.'}]
+    chat = record(pip, kind='quiz', subject='task-1', title='Check yourself: Baselines', messages=turns).json()
+    record(pip, kind='quiz', subject='task-1', title='Check yourself: Baselines')
+    assert chat['href'] is None
+    assert [(item['role'], item['content']) for item in read(pip, chat['id']).json()['messages']] == [
+        ('pip', 'What is a baseline?'), ('user', 'A reference model.')]
+    assert read(pip, chat['id'], OTHER_AUTH).status_code == 404
+    assert send(pip, 'hello', chat['id']).status_code == 404
+
+
+def test_a_record_cannot_pose_as_a_helper_chat(pip):
+    assert record(pip, kind='helper', title='Synthetic').status_code == 422

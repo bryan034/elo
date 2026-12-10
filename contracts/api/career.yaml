@@ -2194,6 +2194,52 @@
         ]
       }
     },
+    "/api/v1/career/pip/records": {
+      "put": {
+        "tags": [
+          "Pip helper"
+        ],
+        "summary": "Record",
+        "operationId": "record_api_v1_career_pip_records_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PipChatRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PipChatSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/career/pip/chats/{chat_id}": {
       "get": {
         "tags": [
@@ -6384,6 +6430,20 @@
             "type": "string",
             "title": "Id"
           },
+          "kind": {
+            "$ref": "#/components/schemas/PipChatKind"
+          },
+          "href": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Href"
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -6410,6 +6470,8 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
+          "href",
           "title",
           "created_at",
           "updated_at",
@@ -6485,6 +6547,20 @@
             "type": "string",
             "title": "Id"
           },
+          "kind": {
+            "$ref": "#/components/schemas/PipChatKind"
+          },
+          "href": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Href"
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -6504,6 +6580,8 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
+          "href",
           "title",
           "created_at",
           "updated_at"
@@ -9574,6 +9652,97 @@
           "exploration_id"
         ],
         "title": "WorkspaceView"
+      },
+      "PipChatKind": {
+        "type": "string",
+        "enum": [
+          "helper",
+          "skill",
+          "roadmap",
+          "goal",
+          "goal_refine",
+          "discovery",
+          "cv_review",
+          "quiz"
+        ],
+        "title": "PipChatKind"
+      },
+      "PipChatRecord": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "skill",
+              "roadmap",
+              "goal",
+              "goal_refine",
+              "discovery",
+              "cv_review",
+              "quiz"
+            ],
+            "title": "Kind"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/PipChatTurn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Messages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "title": "PipChatRecord",
+        "description": "A chat held on another screen; `subject` tells apart the chats of one kind."
+      },
+      "PipChatTurn": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "pip"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "PipChatTurn"
       }
     },
     "securitySchemes": {

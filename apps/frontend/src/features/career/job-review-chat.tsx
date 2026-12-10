@@ -13,6 +13,7 @@ import {retryCareerRead} from '@/lib/api/career-polling';
 import {CareerApiError,careerApi,refreshWorkspace,type OpportunityView,type CareerWorkspace} from '@/lib/api/career';
 import { errorText } from '@/lib/errors';
 import { takePipHandoff } from '@/lib/pip-handoff';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
 import { CareerSetupFooter } from './career-setup-footer';
@@ -168,7 +169,8 @@ export function JobReviewChat(){
   setPendingTurn(job.id);setPendingMessage(job.input);setBusy(true);setError('');setCode('');setFailedMessage('');
   job.body??=JSON.stringify({session_id:workspace.session_id,expected_version:goal.version,message:job.input,mode:refining.current?'refine':'question',conversation:turnsRef.current.filter(turn=>turn.reply!==null).slice(-1).flatMap(turn=>[{role:'user',content:turn.message},{role:'assistant',content:turn.reply}])});
   void careerOperation<{reply:string;workspace?:CareerWorkspace;edit_status?:string}>('/workspace/messages',token,{method:'POST',signal:abort.signal,headers:{'Idempotency-Key':job.key},body:job.body},operationProgress)
-   .then(result=>{if(!abort.signal.aborted){if(refining.current&&result.edit_status==='saved')setRefinementDone(true);if(result.workspace)receive(result.workspace,true);setResearchRetry(value=>value+1);setTurns(current=>current.map(turn=>turn.id===job.id?{...turn,reply:result.reply,failed:false}:turn));setRetryAt(null);failedJobs.current.delete(job.id);failedTurn.current=null;}})
+   .then(result=>{void recordPipChat(token,refining.current?{kind:'goal_refine',title:`Refine goal: ${goal.role}`}:{kind:'goal',title:`Career goal: ${goal.role}`});
+    if(!abort.signal.aborted){if(refining.current&&result.edit_status==='saved')setRefinementDone(true);if(result.workspace)receive(result.workspace,true);setResearchRetry(value=>value+1);setTurns(current=>current.map(turn=>turn.id===job.id?{...turn,reply:result.reply,failed:false}:turn));setRetryAt(null);failedJobs.current.delete(job.id);failedTurn.current=null;}})
    .catch(cause=>{if(!abort.signal.aborted){failedJobs.current.set(job.id,job);failedTurn.current=job.id;setFailedMessage(job.input);setTurns(current=>current.map(turn=>turn.id===job.id?{...turn,failed:true}:turn));setMessage(current=>current||job.input);reportError(cause,'Could not answer. Your message is retained.');}})
    .finally(()=>{sending.current=false;if(!abort.signal.aborted){setBusy(false);setPendingMessage(null);setPendingTurn(null);setOperation(null);setQueueRevision(value=>value+1);}});
  },[token,workspace,busy,queueRevision,chatCooldown]);

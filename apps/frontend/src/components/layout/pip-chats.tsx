@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/icon';
+import { PipAvatar } from '@/components/ui/pip-chat';
 import { useProfile } from '@/features/profile/profile-provider';
 import { listPipChats, type PipChatSummary } from '@/lib/api/career';
 import { errorText } from '@/lib/errors';
@@ -20,6 +22,7 @@ function chatDate(value: string) {
 export function PipChats({ onOpen }: { onOpen: () => void }) {
  const { token } = useProfile();
  const panelId = useId();
+ const router = useRouter();
  const [open, setOpen] = useState(false);
  const [loaded, setLoaded] = useState<{ token: string; chats: PipChatSummary[] } | null>(null);
  const [error, setError] = useState('');
@@ -38,9 +41,17 @@ export function PipChats({ onOpen }: { onOpen: () => void }) {
   return () => abort.abort();
  }, [open, token, refresh]);
 
+ function select(chat: PipChatSummary) {
+  onOpen();
+  if (!chat.href) return openPipChat(chat);
+  const { pathname } = new URL(chat.href, window.location.origin);
+  if (pathname === window.location.pathname) window.location.assign(chat.href);
+  else router.push(chat.href);
+ }
+
  return <div className="pip-chats">
   <button type="button" className="pip-chats-toggle" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(value => !value)}>
-   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z" /></svg>
+   <PipAvatar />
    Pip chats
    <Icon name="chevron" />
   </button>
@@ -51,7 +62,7 @@ export function PipChats({ onOpen }: { onOpen: () => void }) {
    </> : !chats ? <p role="status">Loading chats…</p>
     : !chats.length ? <p>No chats with Pip yet</p>
     : <ul className="pip-chats-window" aria-label="Past chats with Pip">{chats.map(chat => <li key={chat.id}>
-     <button type="button" title={chat.title} onClick={() => { openPipChat(chat); onOpen(); }}>
+     <button type="button" title={chat.title} onClick={() => select(chat)}>
       <span className="pip-chat-title">{chat.title}</span>
       <time dateTime={chat.updated_at}>{chatDate(chat.updated_at)}</time>
      </button>

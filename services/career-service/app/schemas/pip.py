@@ -65,8 +65,34 @@ class PipRouteView(Model):
     destination: PipDestination | None
 
 
+class PipChatKind(StrEnum):
+    helper = 'helper'
+    skill = 'skill'
+    roadmap = 'roadmap'
+    goal = 'goal'
+    goal_refine = 'goal_refine'
+    discovery = 'discovery'
+    cv_review = 'cv_review'
+    quiz = 'quiz'
+
+
+class PipChatTurn(Model):
+    role: Literal['user', 'pip']
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
+class PipChatRecord(Model):
+    """A chat held on another screen; `subject` tells apart the chats of one kind."""
+    kind: Literal['skill', 'roadmap', 'goal', 'goal_refine', 'discovery', 'cv_review', 'quiz']
+    subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)] | None = None
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    messages: list[PipChatTurn] = Field(default_factory=list, max_length=20)
+
+
 class PipChatSummary(Model):
     id: str
+    kind: PipChatKind
+    href: str | None
     title: str
     created_at: datetime
     updated_at: datetime
