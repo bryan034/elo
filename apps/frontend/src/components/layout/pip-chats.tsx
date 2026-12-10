@@ -1,0 +1,62 @@
+'use client';
+
+import { useEffect, useId, useState } from 'react';
+import { Icon } from '@/components/ui/icon';
+import { useProfile } from '@/features/profile/profile-provider';
+import { listPipChats, type PipChatSummary } from '@/lib/api/career';
+import { errorText } from '@/lib/errors';
+import { onPipChatsChanged, openPipChat } from './pip-chat-events';
+
+const singaporeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' });
+const shortDate = new Intl.DateTimeFormat('en-SG', { timeZone: 'Asia/Singapore', day: 'numeric', month: 'short' });
+
+function chatDate(value: string) {
+ const date = new Date(value), day = singaporeDay.format(date);
+ if (day === singaporeDay.format(Date.now())) return 'Today';
+ if (day === singaporeDay.format(Date.now() - 86_400_000)) return 'Yesterday';
+ return shortDate.format(date);
+}
+
+export function PipChats({ onOpen }: { onOpen: () => void }) {
+ const { token } = useProfile();
+ const panelId = useId();
+ const [open, setOpen] = useState(false);
+ const [loaded, setLoaded] = useState<{ token: string; chats: PipChatSummary[] } | null>(null);
+ const [error, setError] = useState('');
+ const [refresh, setRefresh] = useState(0);
+ const chats = loaded && loaded.token === token ? loaded.chats : null;
+
+ useEffect(() => onPipChatsChanged(() => setRefresh(count => count + 1)), []);
+ useEffect(() => {
+  if (!open || !token) return;
+  const abort = new AbortController();
+  setError('');
+  listPipChats(token, abort.signal).then(
+   result => { if (!abort.signal.aborted) setLoaded({ token, chats: result }); },
+   cause => { if (!abort.signal.aborted) setError(errorText(cause, 'We couldn’t load your chats.')); },
+  );
+  return () => abort.abort();
+ }, [open, token, refresh]);
+
+ return <div className="pip-chats">
+  <button type="button" className="pip-chats-toggle" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen(value => !value)}>
+   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z" /></svg>
+   Pip chats
+   <Icon name="chevron" />
+  </button>
+  {open && <div id={panelId} className="pip-chats-panel">
+   {error ? <>
+    <p role="alert">{error}</p>
+    <button type="button" className="btn ghost sm" onClick={() => setRefresh(count => count + 1)}>Try again</button>
+   </> : !chats ? <p role="status">Loading chats…</p>
+    : !chats.length ? <p>No chats with Pip yet</p>
+    : <ul className="pip-chats-window" aria-label="Past chats with Pip">{chats.map(chat => <li key={chat.id}>
+     <button type="button" title={chat.title} onClick={() => { openPipChat(chat); onOpen(); }}>
+      <span className="pip-chat-title">{chat.title}</span>
+      <time dateTime={chat.updated_at}>{chatDate(chat.updated_at)}</time>
+     </button>
+    </li>)}</ul>}
+   <p className="pip-chats-kept">Chats are kept for 3 months after the last message.</p>
+  </div>}
+ </div>;
+}

@@ -1,0 +1,98 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { WorkspacePip } from './workspace-pip';
+import { WorkspaceShell } from './workspace-shell';
+import { CareerApiError, listPipChats, readPipChat, routePipMessage, type PipChat, type PipChatSummary } from '@/lib/api/career';
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/dashboard' }));
+vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ profile: null, account: null, mode: 'local', token: 'synthetic-session', signOut: vi.fn() }) }));
+vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), listPipChats: vi.fn(), readPipChat: vi.fn(), routePipMessage: vi.fn() }));
+
+const originals = { ResizeObserver: window.ResizeObserver, matchMedia: window.matchMedia };
+beforeAll(() => {
+ Object.assign(window, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+  matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
+});
+afterAll(() => { Object.assign(window, originals); });
+beforeEach(() => { vi.mocked(listPipChats).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(routePipMessage).mockReset(); });
+
+const summary = (id: string, title: string): PipChatSummary => ({ id, title, created_at: '2026-01-05T02:00:00Z', updated_at: '2026-01-05T02:00:00Z' });
+const history: PipChat = { ...summary('chat-1', 'Replan week 1'), messages: [
+ { id: 'm1', role: 'user', content: 'replan my week 1', destination: null, created_at: '2026-01-05T02:00:00Z' },
+ { id: 'm2', role: 'pip', content: 'Let’s replan it.', destination: null, created_at: '2026-01-05T02:00:01Z' },
+] };
+const more = () => screen.getByRole('navigation', { name: 'More' });
+const toggle = () => within(more()).getByRole('button', { name: 'Pip chats' });
+const pipChat = () => screen.getByRole('region', { name: 'Ask Pip for help' });
+const show = () => render(<WorkspaceShell><WorkspacePip /></WorkspaceShell>);
+
+it('sits below Calendar and lists past chats in a five-row scroll window', async () => {
+ vi.mocked(listPipChats).mockResolvedValue([1, 2, 3, 4, 5, 6].map(n => summary(`chat-${n}`, `Chat ${n}`)));
+ show();
+ expect([...more().querySelectorAll('a, button')].map(item => item.textContent)).toEqual(['Chats & Socials', 'Calendar', 'Pip chats']);
+ expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+ expect(listPipChats).not.toHaveBeenCalled();
+ fireEvent.click(toggle());
+ expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+ expect(screen.getByRole('status')).toHaveTextContent('Loading chats…');
+ const list = await screen.findByRole('list', { name: 'Past chats with Pip' });
+ expect(list).toHaveClass('pip-chats-window');
+ expect(within(list).getAllByRole('button').map(row => row.textContent)).toEqual([1, 2, 3, 4, 5, 6].map(n => `Chat ${n}5 Jan`));
+ expect(screen.getByText('Chats are kept for 3 months after the last message.')).toBeInTheDocument();
+ expect(readFileSync(join(process.cwd(), 'src/styles/elo-theme.css'), 'utf8'))
+  .toMatch(/\.pip-chats-window\{ max-height: calc\(5 \* var\(--pip-chat-row\)\); overflow-y: auto;/);
+});
+
+it('shows an empty state and refreshes each time it is opened', async () => {
+ vi.mocked(listPipChats).mockResolvedValue([]);
+ show();
+ fireEvent.click(toggle());
+ expect(await screen.findByText('No chats with Pip yet')).toBeInTheDocument();
+ fireEvent.click(toggle());
+ expect(screen.queryByText('No chats with Pip yet')).toBeNull();
+ fireEvent.click(toggle());
+ await waitFor(() => expect(listPipChats).toHaveBeenCalledTimes(2));
+});
+
+it('offers a retry when the list fails', async () => {
+ vi.mocked(listPipChats).mockRejectedValueOnce(new CareerApiError('Down', 502)).mockResolvedValueOnce([summary('chat-1', 'Replan week 1')]);
+ show();
+ fireEvent.click(toggle());
+ expect(await screen.findByRole('alert')).toHaveTextContent('We couldn’t load your chats.');
+ fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+ expect(await screen.findByTitle('Replan week 1')).toBeInTheDocument();
+});
+
+it('opens a past chat in Pip with its history and continues it', async () => {
+ vi.mocked(listPipChats).mockResolvedValue([summary('chat-1', 'Replan week 1')]);
+ vi.mocked(readPipChat).mockResolvedValue(history);
+ vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Done.', destination: null, chat: summary('chat-1', 'Replan week 1') });
+ show();
+ fireEvent.click(toggle());
+ fireEvent.click(await screen.findByTitle('Replan week 1'));
+ expect(await within(pipChat()).findByText('Let’s replan it.')).toBeInTheDocument();
+ expect(readPipChat).toHaveBeenCalledWith('chat-1', 'synthetic-session', expect.any(AbortSignal));
+ expect(within(pipChat()).getByText('replan my week 1')).toBeInTheDocument();
+ expect(pipChat().querySelector('.adviser-context')).toHaveTextContent('Replan week 1');
+ fireEvent.change(screen.getByRole('textbox', { name: 'Tell Pip what you need' }), { target: { value: 'make it lighter' } });
+ fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+ await within(pipChat()).findByText('Done.');
+ expect(routePipMessage).toHaveBeenCalledWith('make it lighter', 'synthetic-session', expect.any(AbortSignal), 'chat-1');
+ await waitFor(() => expect(listPipChats).toHaveBeenCalledTimes(2));
+});
+
+it('retries a history that failed to load before allowing messages', async () => {
+ vi.mocked(listPipChats).mockResolvedValue([summary('chat-1', 'Replan week 1')]);
+ vi.mocked(readPipChat).mockRejectedValueOnce(new CareerApiError('Down', 502)).mockResolvedValueOnce(history);
+ show();
+ fireEvent.click(toggle());
+ fireEvent.click(await screen.findByTitle('Replan week 1'));
+ expect(await within(pipChat()).findByRole('alert')).toHaveTextContent('We couldn’t load this chat.');
+ fireEvent.change(screen.getByRole('textbox', { name: 'Tell Pip what you need' }), { target: { value: 'hello' } });
+ expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+ fireEvent.click(within(pipChat()).getByRole('button', { name: 'Try again' }));
+ expect(await within(pipChat()).findByText('Let’s replan it.')).toBeInTheDocument();
+ expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+});

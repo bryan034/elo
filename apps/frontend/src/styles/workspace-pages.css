@@ -10,7 +10,7 @@
 .ws-page p{margin:0}
 .ws-page ul,.ws-page ol{list-style:none;margin:0;padding:0}
 
-.side .nav a{padding:10px 12px;border-radius:12px;font-size:15px;font-weight:400;color:#64748b}
+.side .nav a,.side .nav .pip-chats-toggle{padding:10px 12px;border-radius:12px;font-size:15px;font-weight:400;color:#64748b}
 .side .nav a.on{background:var(--mint-mist);color:#047857;font-weight:600;box-shadow:none}
 .side .nav a.on svg{color:inherit}
 .side-bottom .me{align-items:center;padding:10px;border:0;border-radius:16px;background:var(--cloud)}
