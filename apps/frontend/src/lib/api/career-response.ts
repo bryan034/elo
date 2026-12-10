@@ -113,7 +113,7 @@ const pipTarget=oneOf('dashboard','career_goal','interview_preparation','about_t
 const localHref:Check=value=>typeof value==='string'&&value.startsWith('/')&&!value.startsWith('//');
 const pipDestination=nullable(shape({kind:oneOf('chat','page'),target:pipTarget,href:localHref,label:nonempty}));
 const timestamp:Check=value=>typeof value==='string'&&!Number.isNaN(Date.parse(value));
-const pipChatFields={id:nonempty,kind:oneOf('helper','skill','roadmap','goal','goal_refine','discovery','cv_review','quiz'),href:nullable(localHref),title:nonempty,created_at:timestamp,updated_at:timestamp};
+const pipChatFields={id:nonempty,kind:oneOf('helper','skill','roadmap','goal','goal_refine','discovery','cv_review','quiz','task'),href:nullable(localHref),title:nonempty,created_at:timestamp,updated_at:timestamp};
 const pipChatSummary=shape(pipChatFields);
 const pipRoute=shape({reply:nonempty,destination:pipDestination,chat:pipChatSummary});
 const pipChats=shape({chats:array(pipChatSummary,50)});

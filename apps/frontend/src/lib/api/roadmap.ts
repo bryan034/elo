@@ -3,6 +3,8 @@ import { promptUpgrade, type MonthlyAllowance } from './premium';
 const base = '/api/v1';
 const TASK_CHECK_PATH = '/planner/tasks/check/';
 export type TaskCheckQuestions = { task_id: string; questions: string[]; allowance: MonthlyAllowance | null };
+export type TaskAskTurn = { role: 'user' | 'pip'; content: string };
+export type TaskAnswer = { task_id: string; reply: string };
 export type TaskCheckVerdict = 'correct' | 'partial' | 'incorrect';
 export type TaskCheckReview = { question: string; answer: string; verdict: TaskCheckVerdict; score: number; right: string | null; missing: string | null; explanation: string };
 export type TaskCheckGrade = { task_id: string; score: number; understanding: 'strong' | 'partial' | 'needs_review'; summary: string; reviews: TaskCheckReview[] };

@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
-import { roadmapApi, RoadmapError, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
+import { roadmapApi, RoadmapError, type TaskAnswer, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
 import { takePipHandoff } from '@/lib/pip-handoff';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
@@ -275,6 +275,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
    if (quiz.allowance && mounted.current) await load();
    return quiz;
   },
+  askTask: (session, messages) => roadmapApi<TaskAnswer>('/planner/tasks/ask', token, { task_id: session.task_id, messages }),
   gradeCheck: (session, answers) => roadmapApi<TaskCheckGrade>('/planner/tasks/check/grade', token, { task_id: session.task_id, answers }),
  };
 

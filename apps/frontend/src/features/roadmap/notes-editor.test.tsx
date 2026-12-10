@@ -37,9 +37,10 @@ it('preserves edited legacy notes and their saved selections without interactive
  render(<NotesEditor label="Notes for Unit tests" value={doc} onSave={save}/>);
  const page = screen.getByRole('textbox', { name: 'Notes for Unit tests' });
  const toolbar = screen.getByRole('toolbar', { name: 'Format Notes for Unit tests' });
- for (const name of ['Bold', 'Italic', 'Underline', 'Heading', 'Bulleted list', 'Numbered list']) {
+ for (const name of ['Bold', 'Italic', 'Underline', 'Heading', 'Bulleted list']) {
   expect(screen.getByRole('button', { name })).toBeInTheDocument();
  }
+ expect(screen.queryByRole('button', { name: 'Numbered list' })).not.toBeInTheDocument();
  expect(toolbar.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
  expect(screen.queryAllByRole('button', { name: /insert checkbox|insert choice/i })).toHaveLength(0);
  expect(page.querySelector('input')).toBeNull();

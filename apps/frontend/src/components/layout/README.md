@@ -6,7 +6,7 @@ Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jo
 Calendar sit below a divider in a second **More** navigation, followed by **Pip chats** (marked with Pip’s avatar): a disclosure that
 lists past chats (`GET /api/v1/career/pip/chats`, newest first) in a window five rows tall, with loading, empty
 and retry states. Besides the mascot’s chats it lists the skill rating and practice, roadmap, career goal, goal
-refinement, discovery, CV review and Check yourself chats, which each screen reports with `recordPipChat`. The list
+refinement, discovery, CV review, Check yourself and Ask Pip task chats, which each screen reports with `recordPipChat`. The list
 reloads when opened and after a chat is saved; choosing a chat closes the mobile menu and opens its screen, or
 opens Pip on it for the mascot’s chats and quizzes. Chats are kept for 3 months after the last message. On mobile a title bar shows the logo and the current
 page's name next to Menu. The workspace layout renders the shell outside

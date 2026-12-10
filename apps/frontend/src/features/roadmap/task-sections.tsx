@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { categoryLabels, taskMarkdown } from './task-copy';
 import { MaterialText, parseSteps, type TaskDraft } from './task-form';
+import { TaskAsk } from './task-ask';
 import { TaskQuiz } from './task-quiz';
 import type { RoadmapActions } from './day-list';
 import type { Session } from './types';
@@ -71,12 +72,15 @@ export function DoneWhen({ session }: { session: Session }) {
  </section>;
 }
 
-export function CheckYourself({ session, actions }: { session: Session; actions: RoadmapActions }) {
- const [open, setOpen] = useState(false);
+export type TaskPanel = 'ask' | 'quiz' | null;
+type PanelProps = { session: Session; actions: RoadmapActions; panel: TaskPanel; setPanel: (panel: TaskPanel) => void };
+
+export function CheckYourself({ session, actions, panel, setPanel }: PanelProps) {
+ const open = panel === 'quiz';
  const button = useRef<HTMLButtonElement>(null);
- const close = () => { setOpen(false); button.current?.focus(); };
+ const close = () => { setPanel(null); button.current?.focus(); };
  return <div className="tm-side-block">
-  <button ref={button} type="button" className="rv-btn sm tm-check" aria-expanded={open} onClick={() => setOpen(true)}>Check yourself</button>
+  <button ref={button} type="button" className="rv-btn sm tm-check" aria-expanded={open} onClick={() => setPanel('quiz')}>Check yourself</button>
   <p className="tm-hint">Pip asks three questions on this task and reviews your answers.</p>
   {open && <TaskQuiz session={session} actions={actions} onClose={close} />}
  </div>;
@@ -117,7 +121,9 @@ export function FeelScale({ value, disabled, onChange }: { value: Session['feel'
  </div>;
 }
 
-export function CopyTask({ session, draft }: { session: Session; draft: TaskDraft }) {
+export function CopyTask({ session, draft, actions, panel, setPanel }: PanelProps & { draft: TaskDraft }) {
+ const askButton = useRef<HTMLButtonElement>(null);
+ const closeAsk = () => { setPanel(null); askButton.current?.focus(); };
  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
@@ -132,8 +138,10 @@ export function CopyTask({ session, draft }: { session: Session; draft: TaskDraf
  return <div className="tm-copy">
   <div className="tm-copy-row">
    <button type="button" className="rv-ico tm-clip" aria-label="Copy task" title="Copy task" onClick={() => void copy()}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{state === 'copied' ? <path d="m5 12 5 5 9-10" /> : <><rect x="8" y="3" width="8" height="4" rx="1" /><path d="M16 5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2" /></>}</svg></button>
+   <button ref={askButton} type="button" className="rv-btn sm" aria-expanded={panel === 'ask'} onClick={() => setPanel('ask')}>Ask Pip</button>
    <span role="status" className={`tm-copy-state${state === 'failed' ? ' bad' : ''}`}>{state === 'copied' ? 'Copied' : state === 'failed' ? 'Couldn’t copy. Try again.' : ''}</span>
   </div>
   <p className="tm-hint">Paste this into your own AI assistant so it can guide you through the task step by step.</p>
+  {panel === 'ask' && <TaskAsk session={session} actions={actions} onClose={closeAsk} />}
  </div>;
 }

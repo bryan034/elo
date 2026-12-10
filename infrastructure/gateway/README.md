@@ -19,7 +19,7 @@ Model-backed Career, CV, skill and quiz routes allow 3600 seconds of upstream in
 so slow model calls are not cut off. Other routes keep their own limits. Restart or reload
 the gateway after changing its mounted `nginx.conf`.
 
-Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`) make one synchronous model call each and allow a 32 KiB body.
+Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`) make one synchronous model call each and allow a 32 KiB body. `/api/v1/roadmaps/planner/tasks/ask` (Ask Pip about one task) also makes one synchronous model call and allows a 128 KiB body.
 
 Jobs requests have a 60-second upstream timeout for bounded live employer-board aggregation. No scheduled catalogue worker is required.
 
