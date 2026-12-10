@@ -228,6 +228,11 @@ test('the CV panel sits beside the upload panel and stacks on mobile once the re
  expect(stackedUpload!.y).toBeGreaterThan(stackedPanel!.y+stackedPanel!.height-1);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:testInfo.outputPath('cv-panel-mobile.png'),fullPage:true});
+ await page.setViewportSize({width:320,height:844});
+ const info = page.getByRole('button',{name:'About Skills Profile'});
+ await info.focus();
+ await expect(page.getByRole('tooltip')).toBeInViewport({ratio:1});
+
 });
 
 test('CV selector switches between saved CVs, persists renamed titles and opens full-page review',async({page},testInfo)=>{
