@@ -87,7 +87,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {notices}
   {weeklyPlanning?.(weekStart => go('week', weekStart))}
   <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
-  {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
+  {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} premium={premium} />}
   {place.view === 'week' && <>{lockedObjective && <LockedWeek weekStart={lockedObjective.week_start} objective={lockedObjective}/>}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
   {place.view === 'month' && <MonthView context={context} day={place.date} editor={editor} premium={premium} />}
   {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
