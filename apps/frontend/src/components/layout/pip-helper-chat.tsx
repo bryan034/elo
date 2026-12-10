@@ -102,7 +102,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   const abort = new AbortController();
   request.current = abort;
   try {
-   const answer = await routePipMessage(message, token, abort.signal, chat?.id);
+   const answer = await routePipMessage(message, token, abort.signal, chat?.kind === 'helper' ? chat.id : undefined);
    if (abort.signal.aborted) return;
    setChat(answer.chat);
    notifyPipChatsChanged();

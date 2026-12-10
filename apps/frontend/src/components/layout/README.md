@@ -3,10 +3,12 @@
 `WorkspaceShell` provides a persistent left sidebar on desktop and a Menu button
 that expands the same navigation above content on mobile. Links follow the journey:
 Home, Career Goal, Skills Profile, Roadmap and Search Jobs (hidden while the `jobs` feature flag is off). Chats & Socials and
-Calendar sit below a divider in a second **More** navigation, followed by **Pip chats**: a disclosure that
+Calendar sit below a divider in a second **More** navigation, followed by **Pip chats** (marked with Pip’s avatar): a disclosure that
 lists past chats (`GET /api/v1/career/pip/chats`, newest first) in a window five rows tall, with loading, empty
-and retry states. The list reloads when opened and after Pip answers; choosing a chat opens Pip on it and
-closes the mobile menu. Chats are kept for 3 months after the last message. On mobile a title bar shows the logo and the current
+and retry states. Besides the mascot’s chats it lists the skill rating and practice, roadmap, career goal, goal
+refinement, discovery, CV review and Check yourself chats, which each screen reports with `recordPipChat`. The list
+reloads when opened and after a chat is saved; choosing a chat closes the mobile menu and opens its screen, or
+opens Pip on it for the mascot’s chats and quizzes. Chats are kept for 3 months after the last message. On mobile a title bar shows the logo and the current
 page's name next to Menu. The workspace layout renders the shell outside
 `WorkspaceGuard`, so the sidebar stays on screen while the session is checked. Selecting a link closes
 the mobile menu; Escape closes it and returns focus to Menu. Nested routes keep

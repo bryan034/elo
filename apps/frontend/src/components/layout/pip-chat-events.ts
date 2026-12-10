@@ -1,4 +1,4 @@
-import type { PipChatSummary } from '@/lib/api/career';
+import { savePipChatRecord, type PipChatRecord, type PipChatSummary } from '@/lib/api/career';
 
 const openEvent = 'elo:pip-open';
 const changedEvent = 'elo:pip-chats-changed';
@@ -20,4 +20,13 @@ export function notifyPipChatsChanged() {
 export function onPipChatsChanged(listener: () => void) {
  window.addEventListener(changedEvent, listener);
  return () => window.removeEventListener(changedEvent, listener);
+}
+
+// Lists a chat held on another screen under Pip chats; a failure never interrupts that chat.
+export async function recordPipChat(token: string, record: PipChatRecord) {
+ try {
+  await savePipChatRecord({ ...record, title: record.title.slice(0, 120), subject: record.subject?.slice(0, 160),
+   messages: record.messages?.slice(-20).map(message => ({ ...message, content: message.content.slice(0, 4000) })) }, token);
+  notifyPipChatsChanged();
+ } catch {}
 }

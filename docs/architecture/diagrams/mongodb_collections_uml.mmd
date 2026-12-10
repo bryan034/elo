@@ -213,6 +213,8 @@ class career_pip_chats {
     <<private>>
     +String _id
     +String user_id
+    +String kind [absent_for_helper]
+    +String subject [recorded_chats]
     +String title
     +Object[] messages [latest_200]
     +Date created_at

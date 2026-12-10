@@ -14,6 +14,7 @@ import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {JobReviewChat} from './job-review-chat';
 import { errorText } from '@/lib/errors';
 import { takePipHandoff } from '@/lib/pip-handoff';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -83,6 +84,7 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    }
    const next=await post<GoalDraft>(`/explorations/${active._id}/messages`,{expected_version:active.version,answer:skip?null:message.trim(),skip,
     attachment_text:active.cv.mode==='temporary'?cvText||null:null},abort.signal);
+   void recordPipChat(token,{kind:'goal',subject:'exploration',title:'Career exploration'});
    if(n!==seq.current||abort.signal.aborted)return;
    setDraft(next);draftId.current=next._id;setMessage('');mutation.current=null;
    if(!requested)window.history.replaceState(null,'','/career-goal/chat');

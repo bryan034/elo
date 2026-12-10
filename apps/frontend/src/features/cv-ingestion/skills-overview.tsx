@@ -137,14 +137,19 @@ export function SkillsOverview({ token, skills, categories, assessment, comparis
   if (!requested) return;
   let key = requested;
   let anchor = requested;
+  const named = (name: string) => name.toLowerCase() === requested.toLowerCase();
   if (!rows.some(row => row.key === requested) && !layerChips.some(entry => entry.skill.key === requested)) {
    const match = goalSkills.find(skill => goalRatingKey(skill) === requested)
-    ?? goalSkills.find(skill => requested.startsWith(subSkillRatingKey(skill, '')));
-   if (!match) return;
-   const entry = listed.find(item => namesSkill([match], item.skill));
-   const related = listed.find(item => item.parent === match);
-   key = entry?.skill.key ?? goalRatingKey(match);
-   anchor = entry?.skill.key ?? related?.skill.key ?? key;
+    ?? goalSkills.find(skill => requested.startsWith(subSkillRatingKey(skill, '')))
+    ?? goalSkills.find(skill => named(skill.name));
+   const other = match ? undefined : [...layerChips, ...all].find(entry => named(entry.skill.name));
+   if (!match && !other) return;
+   if (match) {
+    const entry = listed.find(item => namesSkill([match], item.skill));
+    const related = listed.find(item => item.parent === match);
+    key = entry?.skill.key ?? goalRatingKey(match);
+    anchor = entry?.skill.key ?? related?.skill.key ?? key;
+   } else key = anchor = other!.skill.key;
   }
   setTalking(key);
   const row = document.getElementById(ratingAnchor(anchor)) ?? document.getElementById('your-skills');

@@ -546,9 +546,9 @@ html{ scroll-padding-top: var(--top-offset); }
 .pip-chats{ --pip-chat-row: 36px; min-width: 0; }
 .nav .pip-chats-toggle{ display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border: 0; border-radius: 8px; background: none; color: var(--slate); font-size: 13px; font-weight: 500; text-align: left; }
 .nav .pip-chats-toggle:hover{ background: var(--cloud); }
-.nav .pip-chats-toggle svg{ width: 18px; height: 18px; flex-shrink: 0; }
-.nav .pip-chats-toggle svg:last-child{ width: 14px; height: 14px; margin-left: auto; }
-.nav .pip-chats-toggle[aria-expanded="true"] svg:last-child{ transform: rotate(180deg); }
+.nav .pip-chats-toggle .pip-avatar{ width: 22px; height: 22px; margin: 0 -2px; flex-shrink: 0; }
+.nav .pip-chats-toggle svg{ width: 14px; height: 14px; flex-shrink: 0; margin-left: auto; }
+.nav .pip-chats-toggle[aria-expanded="true"] svg{ transform: rotate(180deg); }
 .pip-chats-panel{ margin: 2px 0 0 20px; padding-left: 9px; border-left: 1px solid var(--line); font-size: 12px; line-height: 1.5; }
 .pip-chats-window{ max-height: calc(5 * var(--pip-chat-row)); overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .pip-chats-window li{ height: var(--pip-chat-row); }

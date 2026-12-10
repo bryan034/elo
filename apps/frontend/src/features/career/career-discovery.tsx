@@ -6,6 +6,7 @@ import {useProfile} from '@/features/profile/profile-provider';
 import {careerApi,isGoalLimit,type CurrentGoal,type DiscoveryDirection,type DiscoverySession,type DiscoveryTopic,type DiscoveryUnderstanding,type DiscoveryView} from '@/lib/api/career';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { takePipHandoff } from '@/lib/pip-handoff';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
 import {AgentActivity,AgentMarkdown,AgentReply} from './agent-message';
@@ -93,6 +94,7 @@ function DiscoveryConversation({token}:{token:string|undefined}){
   try{let current=currentView.current?.session;
    if(!current){const started=await post<DiscoveryView>('/discoveries',{consent:true});current=started.session;receive(started);}
    const result=await post<DiscoveryView>(`/discoveries/${current!.id}/messages`,{expected_version:current!.version,message:input});
+   void recordPipChat(token,{kind:'discovery',title:'Career discovery'});
    if(active.current){receive(result);receipt.current=null;}
   }catch(c){if(active.current){if(isPremiumRequired(c)){if(!retry)setMessage(input);}else if(removed(c)){setMessage(input);forgetRemoved();}else{setFailedMessage(input);setError(c instanceof Error?c.message:'Your message could not be completed. Retry.');}}}
   finally{sending.current=false;if(active.current){setBusy(false);setPending('');}}

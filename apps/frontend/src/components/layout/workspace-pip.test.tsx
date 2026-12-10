@@ -13,7 +13,7 @@ const route = vi.hoisted(() => ({ path: '/dashboard' }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => route.path }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ token: 'synthetic-session' }) }));
 vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn() }));
-const saved = { id: 'chat-1', title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
+const saved = { id: 'chat-1', kind: 'helper' as const, href: null, title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
 const answered = (reply: string, destination: PipRoute['destination'] = null): PipRoute => ({ reply, destination, chat: saved });
 
 class TestPointerEvent extends MouseEvent {

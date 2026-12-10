@@ -5,7 +5,7 @@ import { WorkspaceShell, pageTitle, sectionHome } from './workspace-shell';
 
 const path = vi.hoisted(() => ({ current: '/cv' }));
 const session = vi.hoisted(() => ({ checking: false }));
-vi.mock('next/navigation', () => ({ usePathname: () => path.current }));
+vi.mock('next/navigation', () => ({ usePathname: () => path.current, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ profile: null, account: { name: 'Synthetic Student' }, mode: 'local', token: 't', signOut: vi.fn(), loading: false, configError: '', loadError: '', sessionChecking: session.checking, sessionError: '' }) }));
 
 beforeEach(() => { path.current = '/cv'; session.checking = false; });

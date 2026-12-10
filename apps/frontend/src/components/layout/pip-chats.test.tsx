@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PipChats } from './pip-chats';
 import { WorkspacePip } from './workspace-pip';
 import { WorkspaceShell } from './workspace-shell';
 import { CareerApiError, listPipChats, readPipChat, routePipMessage, type PipChat, type PipChatSummary } from '@/lib/api/career';
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/dashboard' }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => '/dashboard' }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ profile: null, account: null, mode: 'local', token: 'synthetic-session', signOut: vi.fn() }) }));
 vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), listPipChats: vi.fn(), readPipChat: vi.fn(), routePipMessage: vi.fn() }));
 
@@ -18,7 +20,7 @@ beforeAll(() => {
 afterAll(() => { Object.assign(window, originals); });
 beforeEach(() => { vi.mocked(listPipChats).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(routePipMessage).mockReset(); });
 
-const summary = (id: string, title: string): PipChatSummary => ({ id, title, created_at: '2026-01-05T02:00:00Z', updated_at: '2026-01-05T02:00:00Z' });
+const summary = (id: string, title: string): PipChatSummary => ({ id, kind: 'helper', href: null, title, created_at: '2026-01-05T02:00:00Z', updated_at: '2026-01-05T02:00:00Z' });
 const history: PipChat = { ...summary('chat-1', 'Replan week 1'), messages: [
  { id: 'm1', role: 'user', content: 'replan my week 1', destination: null, created_at: '2026-01-05T02:00:00Z' },
  { id: 'm2', role: 'pip', content: 'Let’s replan it.', destination: null, created_at: '2026-01-05T02:00:01Z' },
@@ -95,4 +97,15 @@ it('retries a history that failed to load before allowing messages', async () =>
  fireEvent.click(within(pipChat()).getByRole('button', { name: 'Try again' }));
  expect(await within(pipChat()).findByText('Let’s replan it.')).toBeInTheDocument();
  expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+});
+
+it('shows Pip beside the list and opens a chat from another screen on its page', async () => {
+ vi.mocked(listPipChats).mockResolvedValue([{ ...summary('skill-1', 'Python · Skill rating'), kind: 'skill', href: '/cv?rate=Python' }]);
+ render(<PipChats onOpen={vi.fn()} />);
+ const button = screen.getByRole('button', { name: 'Pip chats' });
+ expect(button.querySelector('img.pip-avatar')).not.toBeNull();
+ fireEvent.click(button);
+ fireEvent.click(await screen.findByRole('button', { name: /Python · Skill rating/ }));
+ expect(push).toHaveBeenCalledWith('/cv?rate=Python');
+ expect(readPipChat).not.toHaveBeenCalled();
 });

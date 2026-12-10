@@ -8,6 +8,7 @@ import { roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
 import { announceInputsChanged, type Comparison } from './comparison';
 import { formatLevel, levelText, ratingExplanation } from './levels';
@@ -106,6 +107,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
  useEffect(() => { const node = list.current; if (node) node.scrollTop = node.scrollHeight; }, [past, messages, replies]);
  useEffect(() => { if (mode !== 'build') input.current?.focus(); }, [mode]);
  useEffect(() => { if (mode === 'build') build('Help me build it');  }, []);
+ const remember = () => { if (token) void recordPipChat(token, { kind: 'skill', subject: skill.name, title: `${skill.name} · ${mode === 'build' ? 'Practice' : 'Skill rating'}` }); };
  const done = (): Reply[] => [{ label: 'Close', solid: true, run: onClose }];
 
  async function share(what: string, again = false) {
@@ -117,6 +119,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
   try {
    answer = await skillChat(token, { name: skill.name, canonical_skill_id: skill.canonicalId ?? null, message: what }, signal);
    if (signal.aborted) return;
+   remember();
   } catch (cause) {
    if (!signal.aborted) {
     push('alert', errorText(cause, 'Pip couldn’t reply just now. Try again.'));
@@ -172,7 +175,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
  }
 
  function build(label: string) {
-  push('me', label); setReplies([]);
+  push('me', label); setReplies([]); remember();
   if (!skill.tasks.length) {
    push('elo', 'I don’t have a specific task saved for this skill yet. Your roadmap plans practice for every skill below its target.');
    setReplies([{ label: 'Open roadmap', solid: true, href: '/roadmap' }, { label: 'Close', run: onClose }]);

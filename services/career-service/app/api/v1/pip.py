@@ -1,7 +1,7 @@
 """Pip's workspace helper: suggest where to continue from one message without touching any allowance, and keep the chat."""
 from fastapi import APIRouter, Depends, Request
 from app.api.v1.dependencies import owner
-from app.schemas.pip import PipChat, PipChatList, PipRouteCommand, PipRoutedView
+from app.schemas.pip import PipChat, PipChatList, PipChatRecord, PipChatSummary, PipRouteCommand, PipRoutedView
 from app.schemas.preview import ImportErrorView
 from app.workflows import pip_chat
 
@@ -17,6 +17,11 @@ async def route(body: PipRouteCommand, request: Request, account=Depends(owner))
 @router.get('/chats', response_model=PipChatList)
 async def chats(request: Request, account=Depends(owner)):
     return await pip_chat.recent(request, account)
+
+
+@router.put('/records', response_model=PipChatSummary)
+async def record(body: PipChatRecord, request: Request, account=Depends(owner)):
+    return await pip_chat.record(request, account, body)
 
 
 @router.get('/chats/{chat_id}', response_model=PipChat, responses=MISSING_CHAT)
