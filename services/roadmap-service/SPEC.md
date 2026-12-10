@@ -50,8 +50,12 @@ deliverables of the brief items they name. If the repair also fails, the service
 draft with fewer errors itself (`app/planning/outline_repair.py`) instead of failing: it drops
 weeks, brief items, routines and exclusions whose references do not resolve, adds each item's
 gap to its week and milestone, and saves the outline with a `partial_review` listing the
-omissions, the requirements left uncovered and the checks still failing (`unresolved`). The
-workspace response derives `uncovered_requirement_names` from the saved outline gaps. The service
+omissions, the requirements left uncovered and the checks still failing (`unresolved`). A repair
+call whose model request still fails after its automatic retry is treated the same way. When the
+model output itself still fails schema validation on its last round, `OutlineDraft.salvage_json`
+keeps the valid milestones, weeks, routines, beyond-deadline items and exclusions, and the dropped
+ones are listed in `partial_review.omitted_items`. Generation fails only when no usable draft was
+written. The workspace response derives `uncovered_requirement_names` from the saved outline gaps. The service
 waives the unresolved checks when the outline is accepted or edited.
 
 The service derives the outline's gaps from the closing plans, one per plan (`app/planning/briefs.py`):
@@ -99,7 +103,10 @@ each day and week within the user's hours when it can and goes up to 15 minutes 
 for work that does not otherwise fit. Two model attempts are made. When the second still fails a
 check, the service keeps the usable part of that draft (dropping tasks that redo saved work,
 duplicate a key or title, lose a prerequisite or do not fit, and its later-week changes), places
-it, and adds a `partial_plan` reason to the preview's `target`; the week fails only when nothing
+it, adds a `partial_plan` reason to the preview's `target`, and lists the titles of drafted tasks it
+left out in the saved week's `left_out`. A correction call whose model request still fails after its
+automatic retry is treated the same way, and `WeekDraft.salvage_json` keeps the valid tasks of output
+that still fails schema validation. The week fails only when nothing
 can be placed.
 
 The week agent sees each referenced step's sub-skill and its evaluated baseline and target.

@@ -122,8 +122,14 @@ cannot establish a capability match. `required_score` is absent when relevance i
 `none`. A rejected batch gets one correction with
 fixed feedback. If it still fails, that batch is left out and `status` becomes
 `partial`, or `failed` when no batch passed. The requirement comparison is
-still published either way. A profile with no skills is `empty` and makes no
-model call. Provider and quota failures end the operation, and a retry resumes
+still published either way. A model call that still fails after its automatic retry
+leaves its batch out the same way. A profile with no skills is `empty` and makes no
+model call. A requirement batch whose output still fails validation after its repair
+keeps its valid outcomes and drops the requirements it left out; a requirement batch
+whose model call still fails is dropped. The run only fails when no requirement could
+be compared. The result's `unretrieved` lists what was left out (goal skills not
+compared, Skills Profile skills not scored) so the page can explain it once the run
+finishes. Quota waits and other non-model failures end the operation, and a retry resumes
 from the checkpointed requirement, skill and link batches. Results saved before this
 step have no `skill_profile`. These are planning estimates, not tested mastery.
 
@@ -191,10 +197,11 @@ the same operation as the `POST` command (`allow_partial: true`) when all of the
 - there is no saved result, its `input_hash` is neither the current nor the legacy input
   hash, or its skill profile must be evaluated again (old rubric or failed profile);
 - no evaluation was already attempted for this input hash (`attempted_input_hash`, saved on
-  the workspace by every run), and no provider wait (`retry_after`) is in force.
+  the workspace by every run) unless that attempt ended on a provider quota wait, and no
+  provider wait (`retry_after`) is in force.
 
-So a failed run is not retried automatically for the same inputs; the explicit `POST` is the
-retry. `GET /current` runs the same check without the delay, so a lost notification still
+So a run that ended on a quota wait resumes on its own once the wait passes. Any other failed
+run is not retried automatically for the same inputs; it runs again when the inputs change or when the person retries it, which the page offers only when no requirement could be compared. `GET /current` runs the same check without the delay, so a lost notification still
 converges. `GET /dashboard-source` and `/context` stay passive. `/current` reports
 `updating` (an evaluation is pending, running or starting) and `blocked_by`, the reason a
 needed evaluation waits: `sources_unavailable`, `inputs_missing`, `cv_review_required`,
@@ -373,6 +380,6 @@ Code checks every plan:
 - An unknown baseline starts with a diagnostic step.
 - A step's `sub_skill` is null or the exact name of one listed sub-skill. When sub-skills are listed, the one with the largest `gap_priority` has a step, and steps that cover sub-skills follow `gap_priority` order. Interview steps have none.
 
-A plan that fails gets one repair call with the validation feedback. A plan that still fails is left out, and the assessment is saved as `partial`.
+A plan that fails gets one repair call with the validation feedback. A plan that still fails, or whose model call still fails after its automatic retry, is left out, and the assessment is saved as `partial`.
 
 Each plan carries the hash of its own inputs. The assessment hash covers the Evaluation id and input hash, and every plan's inputs and priority. On a rerun, a plan whose inputs are unchanged is copied from the latest saved assessment without a model call. Assessments are immutable documents in `roadmap_assessments`; reads return the owner's latest.

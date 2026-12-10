@@ -92,7 +92,8 @@ def summary(document):
         'profile_version': document['profile_version'],
         'profile_reviewed_effective_version': document.get('profile_reviewed_effective_version'),
         'created_at': iso(document['created_at']), 'updated_at': iso(document['updated_at']),
-        'error': operation.get('error'), 'source_available': document['original_available']}
+        'error': operation.get('error'), 'source_available': document['original_available'],
+        'unretrieved': document.get('unretrieved', [])}
 
 
 def detail(document):

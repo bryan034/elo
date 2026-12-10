@@ -12,11 +12,12 @@ from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
+from elo_shared.salvage import left_out
 from app.planning.capacity import Capacity, interview_focus
 from app.planning.briefs import check_briefs, derived_gaps, prioritize_plans, prioritize_steps, sub_skill_focus, sub_skills_by_ref, unrated_as_zero
 from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
-from app.planning.outline_repair import drop_routines, repair_outline, settle_quantities
+from app.planning.outline_repair import drop_routines, parse_omissions, repair_outline, settle_quantities
 from app.planning.placement import reservations
 from app.planning.preferences import learner_preferences
 from app.planning.goal_alignment import assessment_matches, goal_alignment, skill_ids
@@ -330,24 +331,39 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
         'interview_focus':{'start_date':focus[0].isoformat(),'interview_date':focus[1].isoformat()} if focus else None,'runway':{k:report[k] for k in ('calendar','study')},'weekly_capacity':report['weeks'],
         'completed_work':completed,'current_outline':model_outline(state['outline_candidate'] or accepted),
         'instruction':instruction,'user_message':user_message,'permitted_requirement_refs':permitted}
-    errors=[];previous=None;clamped=[];partial_review=None;best=None
+    errors=[];previous=None;clamped=[];partial_review=None;best=None;valid=None
     check=lambda draft,review=None:validate_outline(draft,capacity,plans,set(permitted),completed,user_message,active,exclusions,require_weeks=True,brief_minutes=True,partial_review=review)
+    log=logging.getLogger('uvicorn.error')
     for attempt in range(1,OUTLINE_MODEL_ATTEMPTS+1):
         request={**context,'attempt':attempt}
         if errors:
             await set_stage(app,row,owner,'correcting');request.update(validation_errors=errors,previous_output=previous)
-        written=await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS+learner_preferences(config),request)
+        try:written=await app.state.model.generate(OutlineDraft,OUTLINE_INSTRUCTIONS+learner_preferences(config),request)
+        except Problem as error:
+            if not left_out(error):raise
+            log.warning('Outline draft failed %s',json.dumps({'operation_id':operation_id,'attempt':attempt,'code':error.code}))
+            if best:break
+            continue
+        dropped=parse_omissions(written.left_out)
         draft,clamped=clamp_to_start(Outline.model_validate({**written.model_dump(mode='json'),'gaps':gaps}),capacity,completed)
         settle_quantities(draft)
         errors=check(draft)
-        if not errors:break
+        if not errors:
+            valid=(draft,clamped,dropped);break
         log_rejection(operation_id,attempt,draft,errors)
-        if not best or len(errors)<=len(best[2]):best=(draft,clamped,errors)
+        if not best or len(errors)<=len(best[2]):best=(draft,clamped,errors,dropped)
         previous=written.model_dump(mode='json')
-    else:
-        draft,clamped,_=best
+    if valid:
+        draft,clamped,dropped=valid
+        if dropped:partial_review={'omitted_items':dropped,'uncovered_requirements':[],'unresolved':[]}
+    elif best:
+        draft,clamped,_,dropped=best
         draft,partial_review=salvage_outline(draft,capacity,plans,set(permitted),check,user_message,exclusions)
-        logging.getLogger('uvicorn.error').warning('Outline repaired after rejected drafts %s',json.dumps({'operation_id':operation_id,
+        partial_review['omitted_items']=dropped+partial_review['omitted_items']
+    else:
+        raise Problem('Pip couldn’t write your roadmap outline. Your saved work is unchanged; generate it again from your plan settings.',502,'model_output')
+    if partial_review:
+        log.warning('Outline saved with parts left out %s',json.dumps({'operation_id':operation_id,
             'omitted':[f"{item['kind']}:{item['id']}" for item in partial_review['omitted_items']],'unresolved':sorted({e['code'] for e in partial_review['unresolved']})}))
     latest=await app.state.upstream.account(account['token']);fresh=await read_context(latest)
     if latest['id']!=owner:raise Problem('Your account changed while preparing this outline.',401,'session')

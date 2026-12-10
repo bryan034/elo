@@ -285,10 +285,12 @@ def test_retry_reuses_the_saved_goal_and_four_successful_categories(opportunity_
     ingest(flow)
     workspace,first,_=research(flow)
     job=job_row(flow)
-    assert workspace['phase']=='research_failed'
+    assert workspace['phase']=='ready' and workspace['error'] is None
+    from app.workflows.unretrieved import FIELD_LABELS
+    assert {s['title']:s['items'] for s in workspace['unretrieved']}=={'Company culture':[FIELD_LABELS[field] for field in FIELDS['company_intelligence']]}
     tasks=workspace['tasks']
-    assert [task['status'] for task in tasks]==['done','done','failed','pending']
-    assert [task['status'] for task in tasks[2]['subtasks']]==['done','done','done','done','failed']
+    assert [task['status'] for task in tasks]==['done','done','done','done']
+    assert [(task['status'],task.get('detail')) for task in tasks[2]['subtasks']][-1]==('done','Left out')
     before=flow[0].get(BASE+'/progress',headers=headers()).json()
     assert before['tasks']==tasks
     flow[3].reply=every_field
@@ -473,7 +475,7 @@ def test_an_attempt_cut_off_before_its_answer_is_not_sent_again(opportunity_flow
     restart(flow,job_row(flow)['_id'])
     flow[3].hold=False
     workspace,result,_=research(flow)
-    assert result['status']=='partial' and workspace['phase']=='research_failed' and len(flow[3].requests)==5
+    assert result['status']=='partial' and workspace['phase']=='ready' and len(flow[3].requests)==5
     assert result['categories']['interview_intelligence']['error_code']=='source_unavailable'
     assert all(result['categories'][key]['status']=='completed' for key in CATEGORIES[1:])
 

@@ -1,8 +1,8 @@
 """Request and model-output contracts for a separately reviewed week."""
 from datetime import date
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 from pydantic import Field, StringConstraints
-from .base import Contract, Mutation, Text
+from .base import Contract, Mutation, Salvageable, Text
 from .roadmap import BriefItem, ClosingStep, Key, PlanLevel, SavedWeekObjective, WeekFeedback
 from .tasks import CheckQuestion, Material, ReplanRequest, TaskCategory, TaskTitle, Title
 
@@ -71,7 +71,8 @@ class ObjectiveChange(Contract):
     planner_notes:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None
     reason:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]
 
-class WeekDraft(Contract):
+class WeekDraft(Salvageable):
+    salvageable:ClassVar[tuple[str,...]]=('tasks','carryover','objective_changes')
     summary:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=1000)]
     tasks:list[WeekTask]=Field(default_factory=list,max_length=40)
     carryover:list[CarryDecision]=Field(default_factory=list,max_length=60)

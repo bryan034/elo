@@ -916,6 +916,31 @@
       ],
       "title": "SubSkillOutcome",
       "type": "object"
+    },
+    "UnretrievedSection": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "maxLength": 120,
+          "title": "Title",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Items",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "items"
+      ],
+      "title": "UnretrievedSection",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -1046,6 +1071,15 @@
         }
       ],
       "default": null
+    },
+    "unretrieved": {
+      "description": "What this evaluation left out because it still failed after automatic retries: goal skills not compared and Skills Profile skills not scored.",
+      "items": {
+        "$ref": "#/$defs/UnretrievedSection"
+      },
+      "maxItems": 12,
+      "title": "Unretrieved",
+      "type": "array"
     }
   },
   "required": [

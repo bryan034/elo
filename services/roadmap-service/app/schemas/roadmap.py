@@ -1,10 +1,10 @@
 """Contracts for the timed roadmap: confirmed settings, model output and saved plans."""
 from datetime import date
 import json
-from typing import Annotated, Literal
+from typing import Annotated, ClassVar, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_serializer, model_validator
-from .base import Contract, Mutation, Text
+from .base import Contract, Mutation, Salvageable, Text
 from .notes import NotesDocument
 from .tasks import EditableTask, GoalAlignment, Material, ReplanRequest, RevisionReview, SavedTaskSlot, TaskCategory, TaskFeel, TaskReadiness, TaskSkill, TaskSkillGain, TaskStep, TaskTitle, TaskWarning
 
@@ -273,8 +273,9 @@ class WeekObjective(Contract):
     items:list[BriefItem]=Field(default_factory=list,max_length=10)
     planner_notes:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]|None=None
 
-class OutlineDraft(Contract):
+class OutlineDraft(Salvageable):
     """What the outline model writes. Gaps come from the closing plans, so the service adds them."""
+    salvageable:ClassVar[tuple[str,...]]=('milestones','weeks','routine_rules','beyond_deadline','exclusions')
     summary:Text
     milestones:list[DraftMilestone]=Field(default_factory=list,max_length=16)
     weeks:list[WeekObjective]=Field(default_factory=list,max_length=54)
@@ -717,6 +718,7 @@ class SavedWeek(SavedRecord):
     target:WeekTarget|None=None
     tasks:list[EditableTask]|None=None
     unplaced:list[EditableTask]=Field(default_factory=list,description='New tasks left out because a carry-over choice used their time.')
+    left_out:list[str]=Field(default_factory=list,max_length=40,description='Titles of drafted tasks left out because they still failed after automatic retries.')
     task_ids:list[str]|None=None
     carryover:list[CarryoverEntry]=Field(default_factory=list)
     objective_changes:list[ObjectiveRevision]=Field(default_factory=list)

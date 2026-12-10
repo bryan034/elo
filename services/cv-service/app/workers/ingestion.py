@@ -260,6 +260,7 @@ class IngestionWorker:
                 document['extraction_version'] += 1
                 document['extraction'] = metadata
                 document['notices'] = parsed.get('notices', [])
+                document['unretrieved'] = result.get('unretrieved', [])
                 document['reconciliation'] = []
                 if before != effective_fingerprint(document): document['effective_version'] += 1
                 operation.update(status='ready', error=None)

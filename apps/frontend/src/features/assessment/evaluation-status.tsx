@@ -2,7 +2,6 @@
 import Link from 'next/link';
 import type { Comparison } from './comparison';
 import { formatDateTime } from '@/lib/format';
-import { evaluationRetryLabel } from './evaluation-progress';
 import { friendlyOperationError } from '@/lib/errors';
 
 const labels = { missing: 'Not evaluated', current: 'Up to date', outdated: 'Outdated', unavailable: 'Unable to verify' };
@@ -19,7 +18,6 @@ export function EvaluationStatusPanel({ comparison: c, actions = false, disabled
  const running = status.processing === 'evaluating';
  const needsUpdate = status.freshness === 'missing' || status.freshness === 'outdated';
  const changes = status.goal_changes ?? [];
- const retryLabel = evaluationRetryLabel(c.current?.operation);
  const fullRefresh = changes.filter(change => change.change !== 'removed').length > 8;
  const canEvaluate = c.context?.ready && c.context.cv_reviewed !== false && c.context.model_available;
  return <section className="evaluate-banner" aria-label="Skill evaluation status" aria-busy={running || c.busy}>
@@ -33,7 +31,7 @@ export function EvaluationStatusPanel({ comparison: c, actions = false, disabled
    {c.error && <p role="alert">{c.error}</p>}
   </div>
   {actions && !running && <div className="evaluate-banner-actions">
-   {needsUpdate && c.context?.cv_reviewed === false ? <Link className="btn pri" href="/cv">Finish CV review</Link> : (needsUpdate || retryLabel) && <button className="btn pri" disabled={disabled || c.busy || !canEvaluate || !!c.current?.operation?.retry_after} onClick={() => void c.compare()}>{c.busy ? 'Starting evaluation…' : retryLabel ?? (status.freshness === 'missing' ? 'Evaluate skills' : 'Update evaluation')}</button>}
+   {needsUpdate && c.context?.cv_reviewed === false ? <Link className="btn pri" href="/cv">Finish CV review</Link> : needsUpdate && <button className="btn pri" disabled={disabled || c.busy || !canEvaluate || !!c.current?.operation?.retry_after} onClick={() => void c.compare()}>{c.busy ? 'Starting evaluation…' : status.freshness === 'missing' ? 'Evaluate skills' : 'Update evaluation'}</button>}
    {changes.length > 0 && <button className="btn pri" disabled={disabled || c.busy || !canEvaluate} onClick={() => fullRefresh ? void c.compare() : void c.refreshRequirements()}>{c.busy ? 'Updating evaluation…' : fullRefresh ? 'Update evaluation' : 'Update changed skills'}</button>}
    {(status.freshness === 'unavailable' || c.error) && <button className="btn" onClick={c.retry}>Check evaluation</button>}
   </div>}

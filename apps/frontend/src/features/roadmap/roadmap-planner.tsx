@@ -8,6 +8,7 @@ import { openPremium } from '@/lib/api/premium';
 import { takePipHandoff } from '@/lib/pip-handoff';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
+import { EvaluationLeftOutNotice } from '@/features/assessment/evaluation-progress';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
 import { useSearchParams } from 'next/navigation';
@@ -17,12 +18,12 @@ import type { RoadmapActions } from './day-list';
 import { WeeklyPlanning } from './weekly-planning';
 
 import { SettingsPanel, useSettingsDraft, weeklyMinutesFromDailyHours, type AutosaveState, type StudyChange } from './settings-panel';
-import type { BacklogPlan, Context, FreeTimes, Outline, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
+import type { BacklogPlan, Context, FreeTimes, Outline, Planner, Workspace, MessageRequest, PlannerConfig, StudyTimeChange } from './types';
 import '@/styles/roadmap.css';
 import '@/styles/evaluate.css';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
-import { failedTaskCount, ProcessingCard, type ProcessingRetry } from '@/components/ui/processing-card';
+import { failedTaskCount, ProcessingCard } from '@/components/ui/processing-card';
 import { UnretrievedDialog, useUnretrievedNotice } from '@/components/ui/unretrieved-dialog';
 import { emptyPlanFields } from './plan-fields';
 
@@ -239,10 +240,6 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   try { if (await saveSettings()) await change('/planner/outlines/generate', { allow_partial_assessment: partial, auto_accept: true }); } finally { if (mounted.current) setStarting(false); }
 
  }
- function retryPlanning(path: string, body: Record<string, unknown>, renew: boolean) {
-  if (renew) { const { expected_version: _version, mutation_id: _id, ...data } = body; void change(path, data); return; }
-  unknownMutation.current = { path, body }; void change('', {}, true);
- }
  if (!workspace) return <section className="roadmap-adviser"><h1>Roadmap</h1>{error ? <><p role="alert">{error}</p><button className="btn" onClick={() => void load()}>Retry loading</button></> : <PageSkeleton label="Loading your planner…" cards={3}/>}</section>;
  const { context, active: earlier, draft: earlierDraft, planner } = workspace;
 
@@ -282,31 +279,22 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const failedOutline = workspace.operation?.status === 'failed' ? planner.retry_outline : null;
  const failedWeek = workspace.operation?.status === 'failed' ? planner.retry_week : null;
  const failedFirstWeek = !running && !failedWeek && firstWeekTask?.status === 'failed' ? planner.first_week : null;
- const failedTasks = failedTaskCount(workspace.tasks ?? []);
  const generationFailed = !!failedOutline || !!failedFirstWeek;
- const retryRequest = failedOutline || failedWeek;
- const planningError = retryRequest || (failedFirstWeek && workspace.operation?.kind === 'week_generate')
+ const planningError = failedOutline || failedWeek || (failedFirstWeek && workspace.operation?.kind === 'week_generate')
   ? workspace.operation?.error : failedFirstWeek?.error;
- const retryLabel = generationFailed && failedTasks ? `Retry ${failedTasks} failed ${failedTasks === 1 ? 'task' : 'tasks'}` : 'Try again';
  const formConfig = settings.draft || settings.config;
  const helper = helperOpen && !blocked && !misaligned && <AdviserChat workspace={workspace} emptyFields={formConfig ? emptyPlanFields(formConfig, settings.runway) : []} text={text} setText={setText} partial={partial} setPartial={setPartial} showPartial={showRoadmap} busy={busy} running={running} frozen={frozen} editing={!!(plan || planner.outline_active)} takeFocus={helperTakesFocus.current} close={closeHelper} send={message => void send(undefined, message)}
 
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;
- const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.'), disabled: busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after, retry: () => retryPlanning('/planner/weeks/generate', failedWeek, planningError?.code === 'inputs_changed') } : null;
+ const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.') } : null;
  const weeklyPlanning = (viewWeek?: (weekStart: string) => void) => <WeeklyPlanning planner={planner} premium={premium} generating={running && workspace.operation?.kind === 'week_generate'} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
  const recovery = <>
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}
   {unknown && !error && <div className="roadmap-notice"><p>The previous change is awaiting confirmation.</p><button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button></div>}
  </>;
- const retryGeneration = () => {
-  if (retryRequest) retryPlanning(failedOutline ? '/planner/outlines/generate' : '/planner/weeks/generate', retryRequest, planningError?.code === 'inputs_changed');
-  else if (failedFirstWeek && planningError?.code === 'inputs_changed') void generate();
-  else if (failedFirstWeek) void change('/planner/weeks/generate', { week_start: failedFirstWeek.week_start, retry_first_week: true });
- };
- const retryDisabled = busy || !context.ready || !context.model_available || !!workspace.operation?.retry_after;
- const processingOnly = generatingOutline || buildingWeek || generationFailed;
+ const processingOnly = generatingOutline || buildingWeek;
  const notices = <>
   {outdated && !configuring && <section className="evaluate-banner change-banner" aria-label="Roadmap out of date">
    <span className="evaluate-banner-mark" aria-hidden="true">↻</span>
@@ -326,18 +314,15 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   </section>}
   {activeView && (misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
   {starting && <p role="status">Pip is saving your settings before starting the plan.</p>}
-  {!!failedWeek && !weekFailure && !generationFailed && <div className="roadmap-notice" role="status">
-   <p>{friendlyOperationError(planningError, 'Your roadmap could not be created. Your saved work is unchanged.')}</p>
-   <button className="btn" disabled={retryDisabled} onClick={retryGeneration}>{retryLabel}</button>
+  {(generationFailed || (!!failedWeek && !weekFailure)) && <div className="roadmap-notice" role="status">
+   <p>{friendlyOperationError(planningError, failedOutline ? 'Your roadmap could not be created. Your saved work is unchanged.' : 'Your week could not be planned. Your saved work is unchanged.')}</p>
   </div>}
  </>;
  if (processingOnly) return <section className="roadmap-adviser side-chat">
   <div className="roadmap-workspace"><div className="roadmap-main">
    <header className="roadmap-heading"><div><h1>Roadmap</h1></div></header>
    {recovery}
-   <GenerationProgress tasks={workspace.tasks ?? []} reconnecting={poll.failures > 1} context={context}
-    failure={generationFailed ? friendlyOperationError(planningError, 'Your roadmap could not be created. Your saved work is unchanged.') : null}
-    retry={generationFailed ? { onRetry: retryGeneration, disabled: retryDisabled, label: retryLabel } : undefined} />
+   <GenerationProgress tasks={workspace.tasks ?? []} reconnecting={poll.failures > 1} context={context} />
   </div></div>
  </section>;
  return <section className="roadmap-adviser side-chat">
@@ -358,6 +343,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}
   </div>{helper}</div>
   {showOutline && planner.outline_active && <OutlineNotice outline={planner.outline_active} />}
+  {!processingOnly && <WeekNotice blocks={planner.week_blocks ?? []} />}
+  <EvaluationLeftOutNotice comparison={evaluation} />
  </section>;
 }
 
@@ -371,15 +358,22 @@ function OutlineNotice({ outline }: { outline: Outline }) {
  return open ? <UnretrievedDialog sections={sections} onClose={dismiss} /> : null;
 }
 
-function GenerationProgress({ tasks, reconnecting, context, failure, retry }: { tasks: NonNullable<Workspace['tasks']>; reconnecting: boolean; context: Context; failure?: string | null; retry?: ProcessingRetry }) {
+function WeekNotice({ blocks }: { blocks: NonNullable<Planner['week_blocks']> }) {
+ const latest = [...blocks].reverse().find(block => block.left_out?.length);
+ const sections = [{ title: 'Left out of this week', items: latest?.left_out ?? [] }];
+ const { open, dismiss } = useUnretrievedNotice(latest ? `week:${latest.id}:${latest.revision ?? 1}` : null, sections);
+ return open ? <UnretrievedDialog sections={sections} onClose={dismiss} /> : null;
+}
+
+function GenerationProgress({ tasks, reconnecting, context }: { tasks: NonNullable<Workspace['tasks']>; reconnecting: boolean; context: Context }) {
  const box = useRef<HTMLDivElement>(null);
  useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, []);
  if (!tasks.length) return null;
  return <div ref={box}>{(context.goal || context.cv) && <section className="processing-using" aria-labelledby="using-h"><h2 id="using-h">What Pip is using</h2>
   {context.goal && <div className="processing-using-row"><h3>Career goal</h3><span className="processing-chip goal">{context.goal.role}</span>{context.goal.company && <span className="processing-chip">{context.goal.company}</span>}</div>}
   {context.cv?.name && <div className="processing-using-row"><h3>CV</h3><span className="processing-chip">{context.cv.name}</span></div>}
-  {!failedTaskCount(tasks) && <p className="small">Your plan is locked during generation.</p>}</section>}<ProcessingCard dark title="Generating your roadmap" tasks={tasks} estimateMinutes={7} retry={retry}
-  footer={(failure || reconnecting) && <>{failure && <p role="status">{failure}</p>}{reconnecting && <p>Reconnecting to check progress…</p>}</>} /></div>;
+  {!failedTaskCount(tasks) && <p className="small">Your plan is locked during generation.</p>}</section>}<ProcessingCard dark title="Generating your roadmap" tasks={tasks} estimateMinutes={7}
+  footer={reconnecting && <p>Reconnecting to check progress…</p>} /></div>;
 }
 
 const requirements = [

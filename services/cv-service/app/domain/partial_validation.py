@@ -1,72 +1,52 @@
 """Keep the verified part of an extraction when only some items fail validation.
 
-Runs only after the repair attempt and automatic retries failed. An item that cannot be
-verified is kept as unconfirmed context, flagged for the review chat, and never counts as
-demonstrated capability. Failures not specific to one item still fail the whole extraction.
+Runs only after the repair attempt and automatic retries failed. An item that still fails
+validation is left out and named, so the user can be told what could not be extracted.
+Failures not specific to one item still fail the whole extraction.
 """
 from dataclasses import dataclass, field
 from pydantic import ValidationError
-from app.domain.capabilities import (digest, evidence_requiring_semantic_check, skill_id,
-                                     validate_extraction, validate_other_information)
+from app.domain.capabilities import (evidence_requiring_semantic_check, validate_extraction,
+                                     validate_other_information)
 from app.domain.extraction_errors import EvidenceValidationError
 from app.schemas.cv import Extraction, SourceExcerpt
 
-KINDS = ('education', 'experience', 'project', 'skill')
 MAX_SEMANTIC_REFERENCES = 1120
 MAX_ENTRIES = 160
-ISSUE_MESSAGE = ('This section could not be verified against your CV, so it is kept as unconfirmed. '
-                 'Explain it in the review chat to confirm it.')
+MAX_LEFT_OUT = 50
+KIND_LABELS = {'education': 'An education entry', 'experience': 'An experience entry', 'project': 'A project', 'skill': 'A skill'}
+LEFT_OUT_TITLE = 'Not extracted from your CV'
 
 
 @dataclass
 class Salvage:
     items: list
     other_information: list
-    flagged: list = field(default_factory=list)
-    dropped: int = 0
+    left_out: list = field(default_factory=list)
     other_dropped: int = 0
 
     @property
     def notices(self):
-        notices = []
-        if self.flagged:
-            notices.append(f'{len(self.flagged)} extracted section{"" if len(self.flagged) == 1 else "s"} could not be verified '
-                           'against your CV after retrying. Each is kept as unconfirmed and marked in the review; '
-                           'explain it in the review chat to confirm it.')
-        if self.dropped or self.other_dropped:
-            notices.append(f'{self.dropped + self.other_dropped} extracted entr{"y" if self.dropped + self.other_dropped == 1 else "ies"} '
-                           'could not be read or verified and were left out.')
-        return notices
+        count = len(self.left_out) + self.other_dropped
+        if not count: return []
+        return [f'{count} part{"" if count == 1 else "s"} of your CV could not be extracted after retrying and '
+                f'{"was" if count == 1 else "were"} left out.']
+
+    @property
+    def unretrieved(self):
+        items = list(dict.fromkeys(self.left_out))
+        if self.other_dropped:
+            items.append(f'{self.other_dropped} other detail{"" if self.other_dropped == 1 else "s"}')
+        return [{'title': LEFT_OUT_TITLE, 'items': items[:MAX_LEFT_OUT]}] if items else []
 
 
-def _text(value, limit):
-    return ' '.join(value.split())[:limit] if isinstance(value, str) else ''
-
-
-def _unverified_item(raw, code, source, cv_id):
-    """Retain what the model extracted, without any claim the backend could not check."""
-    kind, title = raw.get('kind'), _text(raw.get('title'), 200)
-    description = ' '.join(raw['description'].split())[:4000] if isinstance(raw.get('description'), str) else ''
-    if kind not in KINDS or not title or not description: return None
-    evidence = []
-    for ref in raw.get('evidence') if isinstance(raw.get('evidence'), list) else []:
-        if not isinstance(ref, dict) or ref.get('block_id') not in source: continue
-        excerpt = ref.get('excerpt')
-        if isinstance(excerpt, str) and excerpt.strip():
-            evidence.append({'id': ref['block_id'], 'location': source[ref['block_id']]['location'], 'excerpt': excerpt})
-    names = {}
-    for name in raw.get('skill_names') if isinstance(raw.get('skill_names'), list) else []:
-        name = _text(name, 200)
-        if name: names.setdefault(skill_id(name), name)
-    if kind == 'skill': names.setdefault(skill_id(title), title)
-    identity = digest({'cv': cv_id, 'kind': kind, 'evidence': sorted(evidence, key=lambda e: (e['id'], e['excerpt'])),
-                       'unverified': [title, description]})[:32]
-    return {'review_evidence': [], 'id': identity, 'kind': kind, 'title': title, 'description': description,
-            'provenance': 'inferred', 'evidence': evidence, 'skill_ids': list(names), 'skill_names': list(names.values()),
-            'category': 'unspecified', 'proficiency': None, 'experience_months': None, 'context': None,
-            'start_date': None, 'end_date': None, 'ongoing': False, 'removed': False, 'supporting_item_ids': [],
-            'support_uncertain': True, 'uncertainties': ['claim'],
-            'validation_issue': {'status': 'unverified', 'code': code, 'message': ISSUE_MESSAGE}}
+def _label(raw):
+    """A user-facing name for an item that was left out."""
+    if isinstance(raw, dict):
+        title = ' '.join(raw['title'].split())[:200] if isinstance(raw.get('title'), str) else ''
+        if title: return title
+        return KIND_LABELS.get(raw.get('kind'), 'An unreadable entry')
+    return 'An unreadable entry'
 
 
 def _acyclic(items):
@@ -86,22 +66,17 @@ def salvage(candidate, blocks, cv_id, verify_evidence=None, support=None):
     raw_items = candidate.get('items') if isinstance(candidate, dict) else None
     if not isinstance(raw_items, list) or not raw_items: return None
     if len(raw_items) > MAX_ENTRIES or len(candidate.get('other_information') or []) > MAX_ENTRIES: return None
-    source = {block['id']: block for block in blocks}
-    outcome, pending = {}, {}
+    dropped, pending = set(), {}
     for index, raw in enumerate(raw_items):
         if not isinstance(raw, dict):
-            outcome[index] = ('drop', None)
+            dropped.add(index)
             continue
         single = {'items': [{**raw, 'supporting_items': []}]}
         try:
             pending[index] = evidence_requiring_semantic_check(single, blocks)
             Extraction.model_validate(single)
-        except EvidenceValidationError as error:
-            outcome[index] = ('flag', error.rule)
-        except ValidationError:
-            outcome[index] = ('flag', 'schema_validation')
-        except ValueError:
-            outcome[index] = ('flag', 'evidence_validation')
+        except (EvidenceValidationError, ValidationError, ValueError):
+            dropped.add(index)
     other_refs, other_pending = [], []
     for ref in candidate.get('other_information') if isinstance(candidate.get('other_information'), list) else []:
         try:
@@ -112,29 +87,20 @@ def salvage(candidate, blocks, cv_id, verify_evidence=None, support=None):
             other_refs.append(None)
     if support is None:
         references = []
-        for value in [*(v for index, v in pending.items() if index not in outcome), other_pending]:
+        for value in [*(v for index, v in pending.items() if index not in dropped), other_pending]:
             references.extend(ref for ref in value if ref not in references)
         if len(references) > MAX_SEMANTIC_REFERENCES: return None
         support = verify_evidence(blocks, references) if references and verify_evidence else frozenset()
     kept = {}
     for index, raw in enumerate(raw_items):
-        if index in outcome: continue
+        if index in dropped: continue
         try:
             kept[index] = validate_extraction({'items': [{**raw, 'supporting_items': []}]}, blocks, cv_id, support)[0]
-        except EvidenceValidationError as error:
-            outcome[index] = ('flag', error.rule)
-        except ValidationError:
-            outcome[index] = ('flag', 'schema_validation')
+        except (EvidenceValidationError, ValidationError):
+            dropped.add(index)
     if not kept: return None
-    flagged = []
-    for index, (action, code) in sorted(outcome.items()):
-        if action != 'flag': continue
-        item = _unverified_item(raw_items[index], code, source, cv_id)
-        if item: kept[index] = item; flagged.append(item['id'])
-        else: outcome[index] = ('drop', None)
     ids = {index: item['id'] for index, item in kept.items()}
     for index, item in kept.items():
-        if item['id'] in flagged: continue
         refs = raw_items[index].get('supporting_items')
         item['supporting_item_ids'] = list(dict.fromkeys(
             ids[ref] for ref in (refs if isinstance(refs, list) else [])
@@ -151,4 +117,4 @@ def salvage(candidate, blocks, cv_id, verify_evidence=None, support=None):
     unique_other = []
     for entry in other:
         if entry not in unique_other: unique_other.append(entry)
-    return Salvage(items, unique_other, flagged, sum(action == 'drop' for action, _ in outcome.values()), other_dropped)
+    return Salvage(items, unique_other, [_label(raw_items[index]) for index in sorted(dropped)], other_dropped)

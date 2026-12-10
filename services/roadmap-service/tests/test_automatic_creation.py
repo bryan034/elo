@@ -32,24 +32,25 @@ def test_create_publishes_first_week_and_history_without_accept_request_and_repl
         assert reloaded['version']==state['version'] and reloaded['planner']['active']==active
         assert model.schemas==['OutlineDraft','WeekDraft']
 
-def test_a_failed_first_week_is_retried_once_by_the_next_read():
+def test_a_failed_first_week_model_call_is_retried_within_the_same_run():
     model=Scripted([draft()],weeks=[Problem('Synthetic unavailable provider.',503,'model_provider'),week_draft([task('new','Write endpoint tests')])])
     with client_for(model) as client:
         state,_=create(client,configure(client))
         assert state['operation']['status']=='succeeded',state['operation']
-        assert state['planner']['first_week']['status']=='planned' and state['planner']['first_week']['attempts']==2
+        assert state['planner']['first_week']['status']=='planned' and state['planner']['first_week']['attempts']==1
         assert state['planner']['active_sessions'][0]['title']=='Write endpoint tests'
+        assert model.schemas.count('WeekDraft')==2
 
-def test_two_failed_first_weeks_leave_the_roadmap_active_and_the_week_failed():
-    model=Scripted([draft()],weeks=[Problem('Synthetic unavailable provider.',503,'model_provider')]*2)
+def test_a_first_week_with_no_usable_draft_leaves_the_roadmap_active_and_the_week_failed():
+    model=Scripted([draft()],weeks=[Problem('Synthetic unavailable provider.',503,'model_provider')]*4)
     with client_for(model) as client:
         state,_=create(client,configure(client))
-        assert state['operation']['status']=='failed' and state['operation']['error']['code']=='model_provider'
+        assert state['operation']['status']=='failed' and state['operation']['error']['code']=='model_output'
         planner=state['planner']
         assert planner['outline_active']['status']=='accepted' and planner['active']['editable_tasks']==[]
         assert planner['first_week']['status']=='failed' and planner['first_week']['attempts']==2
-        assert planner['first_week']['error']=={'detail':'Synthetic unavailable provider.','code':'model_provider'}
-        assert read(client)['planner']['first_week']['status']=='failed' and model.schemas.count('WeekDraft')==2
+        assert planner['first_week']['error']['code']=='model_output'
+        assert read(client)['planner']['first_week']['status']=='failed' and model.schemas.count('WeekDraft')==4
         assert planner['retry_week'] is None
         assert (planner['week_planning']['action'],planner['week_planning']['week_start'])==('plan_this','2030-01-07')
 

@@ -117,27 +117,15 @@ it('shows only the heading and the processing view while the roadmap is generati
  expect(screen.queryByRole('button', { name: /Plan settings/ })).toBeNull();
 });
 
-it('shows a failed generation as the processing view with a retry on the failed step and no separate notice', async () => {
+it('leaves the processing view after a failed generation and explains it without a retry', async () => {
  const tasks = [{ id: 'check', label: 'Check your evaluation', status: 'done' }, { id: 'outline', label: 'Plan each week at a high level', status: 'failed' }] as const;
  const state = withActive(roadmap(), { outdated: 'goal', retry_outline: retryOutline });
  serve({ ...state, operation: failedOutline, tasks: [...tasks] }, { '/planner/outlines/generate': () => ({ version: 1, operation: null }) });
  render(<RoadmapPlanner />);
- const step = (await screen.findByText('Plan each week at a high level', { selector: '.task-text', exact: false })).closest('li')!;
- expect(screen.getByText('Pip is unavailable right now. Try again in a moment.').closest('.processing-footer')).not.toBeNull();
- expect(screen.getAllByRole('button', { name: /^Retry 1 failed task/ })).toHaveLength(1);
- expect(screen.queryByRole('navigation', { name: 'Roadmap views' })).toBeNull();
- expect(screen.queryByRole('region', { name: 'Roadmap out of date' })).toBeNull();
- expect(screen.queryByRole('region', { name: 'Weekly planning' })).toBeNull();
- expect(document.querySelector('.roadmap-notice')).toBeNull();
- fireEvent.click(within(step).getByRole('button', { name: 'Retry 1 failed task: Plan each week at a high level' }));
- await waitFor(() => expect(calls('/planner/outlines/generate')).toHaveLength(1));
- expect(calls('/planner/outlines/generate')[0][2]).toEqual(retryOutline);
-});
-
-it('disables the failed step retry while the request cannot be retried', async () => {
- const state = withActive(roadmap(), { retry_outline: retryOutline });
- serve({ ...state, operation: { ...failedOutline, retry_after: 30 }, tasks: [{ id: 'outline', label: 'Plan each week at a high level', status: 'failed' }] }); render(<RoadmapPlanner />);
- expect(await screen.findByRole('button', { name: /^Retry 1 failed task/ })).toBeDisabled();
+ expect((await screen.findByText('Pip is unavailable right now. Try again in a moment.')).closest('.roadmap-notice')).not.toBeNull();
+ expect(screen.queryByRole('region', { name: 'Generating your roadmap' })).toBeNull();
+ expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
+ expect(calls('/planner/outlines/generate')).toHaveLength(0);
 });
 
 it('keeps the page heading to its title when there is no plan yet', async () => {

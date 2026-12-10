@@ -72,9 +72,16 @@ def test_downgrade_keeps_valid_components_and_corrects_an_unbacked_canonical_map
     assert outcome['mapping_method'] == 'semantic' and outcome['match_status'] == 'partial' and len(downgraded) == 2
 
 
-def test_downgrade_never_hides_a_missing_requirement():
+def test_strict_validation_rejects_a_missing_requirement():
     with pytest.raises(OutputProblem, match='finish this'):
-        validate_batch(batch([]), [REQUIREMENT, {**REQUIREMENT, 'ref': 'job:req2'}], EVIDENCE, [])
+        validate_batch(batch([]), [REQUIREMENT, {**REQUIREMENT, 'ref': 'job:req2'}], EVIDENCE)
+
+
+def test_downgrade_leaves_out_a_missing_requirement_and_records_why():
+    downgraded = []
+    results = validate_batch(batch([]), [REQUIREMENT, {**REQUIREMENT, 'ref': 'job:req2'}], EVIDENCE, downgraded)
+    assert [outcome['ref'] for outcome in results] == ['job:req1']
+    assert len(downgraded) == 1 and 'job:req2' in downgraded[0]
 
 
 def test_only_a_required_level_leaves_the_score_unknown():

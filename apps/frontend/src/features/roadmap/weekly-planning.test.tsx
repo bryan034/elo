@@ -102,9 +102,12 @@ it('opens next-week planning on the configured day and submits the check-in answ
 it('explains when the next week opens without generating automatically',async()=>{
  const p=roadmap();serve(workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_planning:{action:'plan_next',week_start:'2030-01-14',available:false,plan_day:'2030-01-13',week_done:false,unfinished_count:0}})}));render(<RoadmapPlanner/>);await screen.findByText(/Opens .*, or when this week is done/);expect(screen.getByRole('button',{name:'Plan next week'})).toBeDisabled();expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
-it('retries a failed weekly generation using the exact saved mutation',async()=>{
+it('explains a failed weekly generation without a retry button',async()=>{
  const retry={expected_version:0,mutation_id:'saved-week-request',week_start:'2030-01-14',feedback:{workload:'too_much',note:'More time'}};
- serve(workspace({operation:{id:'saved-week-request',status:'failed',stage:'writing',error:{code:'model_provider',detail:'Provider unavailable.'}},planner:planner({outline_active:outline(),retry_week:retry})}));render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Try again'}));await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toEqual(retry));
+ serve(workspace({operation:{id:'saved-week-request',status:'failed',stage:'writing',error:{code:'model_provider',detail:'Provider unavailable.'}},planner:planner({outline_active:outline(),retry_week:retry})}));render(<RoadmapPlanner/>);
+ expect(await screen.findByText(/could not be planned|unavailable/i)).toBeVisible();
+ expect(screen.queryByRole('button',{name:/try again|retry/i})).toBeNull();
+ expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
 function thirdWeek(): Workspace {const p=roadmap();const o=outline();return workspace({planner:planner({active:p,active_review:review(p),outline_active:{...o,weeks:[...o.weeks!,{week_start:'2030-01-21',start_date:'2030-01-21',end_date:'2030-01-27',objective:'Ship the service',expected_outcome:'It runs',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]},week_planning:{action:'plan_next',week_start:'2030-01-21',available:true,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});}
 it('locks the plan button for a later week and opens Premium instead of generating it',async()=>{
@@ -132,13 +135,13 @@ it('shows Done once the next week is accepted and opens that week from View week
  await waitFor(()=>expect(screen.queryByRole('heading',{name:/Done/})).toBeNull());
  expect(window.location.search).toContain('view=week');expect(window.location.search).toContain('date=2030-01-21');
 });
-it('shows a failed week inline in the plan box with a retry and no top banner',async()=>{
+it('shows a failed week inline in the plan box without a retry',async()=>{
  const p=roadmap();const retry={expected_version:0,mutation_id:'saved-week-request',week_start:'2030-01-14'};
  serve(workspace({operation:{id:'saved-week-request',status:'failed',stage:'writing',error:{code:'model_provider',detail:'Provider unavailable.'}},planner:planner({active:p,active_review:review(p),outline_active:outline(),retry_week:retry,week_planning:{action:'plan_next',week_start:'2030-01-14',available:true,plan_day:'2030-01-13',week_done:false,unfinished_count:1}})}));render(<RoadmapPlanner/>);
  const card=within(await screen.findByRole('region',{name:'Weekly planning'}));
- fireEvent.click(card.getByRole('button',{name:'Try again'}));
- await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toEqual(retry));
- expect(screen.getAllByRole('button',{name:'Try again'})).toHaveLength(1);
+ expect(card.getByRole('alert')).toBeVisible();
+ expect(screen.queryByRole('button',{name:/try again|retry/i})).toBeNull();
+ expect(document.querySelector('.roadmap-notice')).toBeNull();
 });
 it('lets Free accounts request a later week with a monthly allowance',async()=>{
  const state=thirdWeek();
@@ -187,4 +190,17 @@ it('lets a premium account generate another roadmap',async()=>{
  profile.account={id:'owner',account_type:'premium'};serve(workspace({planner:planner({outline_generated:true})}));render(<RoadmapPlanner/>);
  fireEvent.click(await screen.findByRole('button',{name:'Create roadmap'}));
  await waitFor(()=>expect(api.mock.calls.some(c=>c[0]==='/planner/outlines/generate')).toBe(true));
+});
+it('lists the tasks a planned week left out in a popup once',async()=>{
+ localStorage.clear();
+ const p=roadmap();
+ const state=workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_blocks:[{id:'block',week_start:'2030-01-07',task_ids:[],revision:1,left_out:['Stray work']}],week_planning:{action:null,week_start:null,available:false,plan_day:'2030-01-13',week_done:false,unfinished_count:0}})});
+ serve(state);const view=render(<RoadmapPlanner/>);
+ const dialog=await screen.findByRole('dialog');
+ expect(dialog).toHaveTextContent('Left out of this week');expect(dialog).toHaveTextContent('Stray work');
+ fireEvent.click(within(dialog).getByRole('button',{name:'Got it'}));
+ expect(screen.queryByRole('dialog')).toBeNull();
+ view.unmount();serve(state);render(<RoadmapPlanner/>);
+ await screen.findByRole('navigation',{name:'Roadmap views'});
+ expect(screen.queryByRole('dialog')).toBeNull();
 });

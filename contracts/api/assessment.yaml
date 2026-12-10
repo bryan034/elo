@@ -4247,6 +4247,15 @@
                 "type": "null"
               }
             ]
+          },
+          "unretrieved": {
+            "items": {
+              "$ref": "#/components/schemas/UnretrievedSection"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Unretrieved",
+            "description": "What this evaluation left out because it still failed after automatic retries: goal skills not compared and Skills Profile skills not scored."
           }
         },
         "additionalProperties": false,
@@ -5178,6 +5187,31 @@
         ],
         "title": "SubSkillOutcome",
         "description": "One leaf sub-skill of a goal skill: its share of the skill, its target and the level its matched Skills Profile skills show."
+      },
+      "UnretrievedSection": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Title"
+          },
+          "items": {
+            "items": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Items"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "items"
+        ],
+        "title": "UnretrievedSection"
       }
     },
     "securitySchemes": {

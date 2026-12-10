@@ -412,6 +412,11 @@ class ReviewProgress(BaseModel):
     total_topics: int = Field(ge=0)
 
 
+class UnretrievedSection(BaseModel):
+    title: str = Field(max_length=120)
+    items: list[Annotated[str, StringConstraints(max_length=200)]] = Field(max_length=50)
+
+
 class CvSummary(BaseModel):
     # Topics covered so far in the guided review; null until a review has started.
     review_progress: ReviewProgress | None = None
@@ -431,6 +436,8 @@ class CvSummary(BaseModel):
     updated_at: str
     error: ErrorInfo | None
     source_available: bool
+    unretrieved: list[UnretrievedSection] = Field(default_factory=list, max_length=12,
+        description='Parts of the CV the latest extraction left out because they still failed validation after retrying.')
 
 
 class ReviewSummary(BaseModel):

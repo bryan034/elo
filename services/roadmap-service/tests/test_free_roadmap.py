@@ -61,7 +61,7 @@ def test_a_premium_account_generates_again():
         assert state['planner']['outline_candidate'] is None and state['planner']['outline_active']['revision']==2 and model.schemas.count('OutlineDraft')==2
 
 def test_a_free_account_retries_a_failed_first_roadmap():
-    model=Scripted([Problem('Synthetic unavailable provider.',503,'model_provider'),draft()])
+    model=Scripted([Problem('Synthetic unavailable provider.',503,'model_provider'),Problem('Synthetic unavailable provider.',503,'model_provider'),draft()])
     client,_=harness(model)
     with client:
         state,_=generated(client,configure(client),auto_accept=True)

@@ -20,7 +20,7 @@ import '@/styles/workspace-pages.css';
 import { announceInputsChanged, goalEvaluationPending, useComparison, withSavedEvaluation } from '@/features/assessment/comparison';
 import {RoadmapReadyBanner} from '@/features/assessment/roadmap-ready-banner';
 import {NotRatedHint} from '@/features/assessment/not-rated-hint';
-import { EvaluationHandoff, evaluationHandoffFailed } from '@/features/assessment/evaluation-progress';
+import { EvaluationHandoff, EvaluationLeftOutNotice, evaluationHandoffFailed } from '@/features/assessment/evaluation-progress';
 import { LEVEL_COLORS, LEVEL_LABELS, formatLevel, levelStatus, rolledLevel, namesSkill, ratingExplanation, skillLevelOf, type LevelStatus } from '@/features/assessment/levels';
 import { NextStepNote } from '@/features/assessment/next-step';
 import { TalkItThrough, type TalkSkill } from '@/features/assessment/talk-it-through';
@@ -374,6 +374,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
    </CareerSetupFooter>}>
    {retryError&&<p role="alert">{retryError}</p>}
   </ProcessingCard>}
+  {view==='skills'&&<EvaluationLeftOutNotice comparison={evaluation}/>}
   {view==='skills'&&!showSetup&&evaluating&&<EvaluationHandoff dark comparison={comparison} title="Updating your skills evaluation" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
   {showSkills&&<>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} awaitingProfile={evaluation.phase==='empty'||(evaluation.phase==='blocked'&&evaluation.current?.blocked_by==='cv_review_required')} talk={(row,mode)=>setTalking({key:row.key,mode})}/>

@@ -12404,6 +12404,15 @@
             "title": "Unplaced",
             "description": "New tasks left out because a carry-over choice used their time."
           },
+          "left_out": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 40,
+            "title": "Left Out",
+            "description": "Titles of drafted tasks left out because they still failed after automatic retries."
+          },
           "task_ids": {
             "anyOf": [
               {
