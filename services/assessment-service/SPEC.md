@@ -201,7 +201,7 @@ the same operation as the `POST` command (`allow_partial: true`) when all of the
   provider wait (`retry_after`) is in force.
 
 So a run that ended on a quota wait resumes on its own once the wait passes. Any other failed
-run is not retried automatically for the same inputs; it runs again when the inputs change. `GET /current` runs the same check without the delay, so a lost notification still
+run is not retried automatically for the same inputs; it runs again when the inputs change or when the person retries it, which the page offers only when no requirement could be compared. `GET /current` runs the same check without the delay, so a lost notification still
 converges. `GET /dashboard-source` and `/context` stay passive. `/current` reports
 `updating` (an evaluation is pending, running or starting) and `blocked_by`, the reason a
 needed evaluation waits: `sources_unavailable`, `inputs_missing`, `cv_review_required`,

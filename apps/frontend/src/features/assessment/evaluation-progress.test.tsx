@@ -26,11 +26,15 @@ it('shows a failed evaluation task without a retry button', () => {
  expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
 });
 
-it('explains a blocked evaluation without offering a retry', () => {
+it('keeps a failsafe retry only when no skill could be compared at all', () => {
+ const compare = vi.fn();
  const current = { version: 1, operation: { id: 'op', status: 'failed', error: { code: 'model_output', detail: 'x' }, tasks: [] }, result: null, stale: false, ready: true, issues: [], blocked_by: 'retry_required', tasks: [] } as unknown as CurrentEvaluation;
- const comparison = { phase: 'blocked', current, error: '', retry: vi.fn() } as unknown as Comparison;
- render(<EvaluationHandoff comparison={comparison} title="Evaluating skills" footer={null}/>);
+ const comparison = { phase: 'blocked', current, error: '', busy: false, compare, retry: vi.fn() } as unknown as Comparison;
+ const view = render(<EvaluationHandoff comparison={comparison} title="Evaluating skills" footer={null}/>);
  expect(screen.getByRole('alert')).toBeVisible();
+ fireEvent.click(screen.getByRole('button', { name: 'Retry evaluation: Compare your skills with your goal' }));
+ expect(compare).toHaveBeenCalledOnce();
+ view.rerender(<EvaluationHandoff comparison={{ ...comparison, current: { ...current, blocked_by: 'model_quota' } } as Comparison} title="Evaluating skills" footer={null}/>);
  expect(screen.queryByRole('button')).toBeNull();
 });
 

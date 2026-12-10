@@ -29,7 +29,7 @@ function handoffMessage({ phase, current, error }: Pick<Comparison, 'phase' | 'c
  if (phase === 'error') return error;
  if (current?.blocked_by === 'model_quota') return 'Pip is waiting for model capacity and will carry on automatically.';
  if (current?.blocked_by === 'retry_required') return friendlyOperationError(current.operation?.error,
-  'Pip couldn’t compare any of your skills with your goal. It will try again when your CV or goal changes.');
+  'Pip couldn’t compare any of your skills with your goal.');
  return 'Your skills check isn’t available right now. It will carry on when the service is back.';
 }
 
@@ -37,7 +37,9 @@ export function EvaluationHandoff({ comparison, title, footer, dark }: { compari
  const { phase } = comparison;
  if (phase === 'error' || phase === 'blocked') {
   const waiting = comparison.current?.blocked_by === 'model_quota';
-  return <ProcessingCard dark={dark} title={title} tasks={[{ id: 'evaluation', label: 'Compare your skills with your goal', status: waiting ? 'running' : 'failed' }]}>
+  const nothingCompared = phase === 'blocked' && comparison.current?.blocked_by === 'retry_required';
+  return <ProcessingCard dark={dark} title={title} tasks={[{ id: 'evaluation', label: 'Compare your skills with your goal', status: waiting ? 'running' : 'failed' }]}
+   retry={nothingCompared ? { onRetry: () => void comparison.compare(), disabled: comparison.busy, label: 'Retry evaluation' } : undefined}>
    <p role={waiting ? 'status' : 'alert'}>{handoffMessage(comparison)}</p>
    {phase === 'error' && <button type="button" className="btn ghost sm" onClick={comparison.retry}>Reload evaluation</button>}
   </ProcessingCard>;

@@ -190,7 +190,7 @@ def create_app(store=None,upstream=None,model=None,chats=None,practice=None):
                 lambda: report_comparison('Refining the response…')))
             compared=checkpoint['compared']=start+len(batch)
         if requirements and not outcomes:
-            raise Problem('Pip couldn’t compare any of your skills with your goal. It will try again when your CV or goal changes.',502,'model_output')
+            raise Problem('Pip couldn’t compare any of your skills with your goal. Your saved work is unchanged.',502,'model_output')
         await progress.update('compare','done',subtasks=requirement_tasks(requirements,len(requirements)))
         if 'skill_plan' not in checkpoint:
             checkpoint['skill_plan']=reuse_plan(snapshot,None if checkpoint.get('skill_batches') else row.get('result'))

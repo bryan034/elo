@@ -78,7 +78,7 @@ def skill_refreshing(row):
 def automatic_evaluation(row, snapshot, model_available):
     """'start' when the server should evaluate these inputs now, None when nothing is needed, an evaluation is
     already pending or a single-skill refresh is running, otherwise why it waits. A provider quota wait resumes once
-    its retry time passes; inputs whose evaluation otherwise failed wait for an input change."""
+    its retry time passes; inputs whose evaluation otherwise failed wait for an input change or an explicit retry."""
     if row.get('pending') or skill_refreshing(row):return None
     if not snapshot.get('ready'):return 'inputs_missing'
     if not needs_evaluation(row,snapshot):return None
