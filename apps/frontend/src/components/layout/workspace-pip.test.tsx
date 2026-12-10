@@ -9,7 +9,8 @@ const flags = vi.hoisted(() => ({ jobs: true }));
 vi.mock('@/lib/feature-flags', () => ({ featureFlags: flags }));
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }) }));
+const route = vi.hoisted(() => ({ path: '/dashboard' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => route.path }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ token: 'synthetic-session' }) }));
 vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn() }));
 
@@ -27,7 +28,7 @@ beforeAll(() => {
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { flags.jobs = true; push.mockReset(); vi.mocked(routePipMessage).mockReset(); });
+beforeEach(() => { flags.jobs = true; route.path = '/dashboard'; push.mockReset(); vi.mocked(routePipMessage).mockReset(); });
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
 const chat = () => screen.getByRole('region', { name: 'Ask Pip for help' });
@@ -49,6 +50,14 @@ it('opens a side chat that asks what the user needs, focused on the composer', a
  for (const name of ['Discuss my career goal', 'Plan my roadmap', 'Improve my skills', 'Find jobs']) expect(within(region).getByRole('button', { name })).toBeInTheDocument();
  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Tell Pip what you need' })).toHaveFocus());
  expect(region.closest('.side-chat.helper-open')).not.toBeNull();
+});
+
+it.each([
+ ['/dashboard', 'Help'], ['/career-goal', 'Career'], ['/career-goal/interview', 'Career'],
+ ['/roadmap', 'Roadmap'], ['/cv', 'Skills'], ['/jobs', 'Jobs'],
+])('names the agent for %s in the header', (path, label) => {
+ route.path = path;
+ expect(open().querySelector('.adviser-context')).toHaveTextContent(label);
 });
 
 it('hides the Find jobs shortcut when jobs are disabled', () => {
