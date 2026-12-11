@@ -97,6 +97,33 @@ def test_downgrade_redacts_workspace_history_dashboard_and_task_reads_without_ch
         assert get(client, '/workspace') == premium
 
 
+def test_free_reads_show_a_milestone_with_any_visible_day_and_lock_one_with_none():
+    with client_for(Scripted([long_draft()]), sources=Sources('free')) as client:
+        store, _ = with_locked_content(client)
+        state = store.data[OWNER]['planner']
+        shown = copy.deepcopy(state['active']['milestones'][0])
+        for saved in (state['outline_active'], state['active']):
+            later = copy.deepcopy(saved['milestones'][0])
+            later.update(key='m-later', id='m-later', title=LOCKED_TEXT, demonstrable_outcome=LOCKED_TEXT,
+                projected_start=LOCKED_WEEK, checkpoints=[])
+            saved['milestones'].append(later)
+
+        workspace = get(client, '/workspace')
+        dashboard = get(client, '/dashboard-source')
+        assert LOCKED_TEXT not in str(workspace) and LOCKED_TEXT not in str(dashboard)
+
+        partly, locked = workspace['planner']['overview']['milestones']
+        assert partly['locked'] is False and partly['name'] == shown['title']
+        assert partly['outcome'] == shown['demonstrable_outcome'] and partly['gap_names']
+        assert (locked['locked'], locked['name'], locked['outcome'], locked['gap_names']) == (True, '', '', [])
+        for plan in workspace['planner']['active'], workspace['planner']['outline_active'], dashboard['active']:
+            first, second = plan['milestones']
+            assert (first['title'], first['demonstrable_outcome'], first['gap_ids']) == (
+                shown['title'], shown['demonstrable_outcome'], shown['gap_ids'])
+            assert (second['title'], second['demonstrable_outcome'], second['gap_ids']) == ('', '', [])
+        assert dashboard['active']['milestones'][0]['checkpoints'][0]['title'] == ''
+
+
 def test_a_manual_task_in_a_locked_week_is_visible_and_editable_without_unlocking_the_week():
     sources = Sources('free')
     with client_for(Scripted([long_draft()]), sources=sources) as client:

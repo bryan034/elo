@@ -8809,7 +8809,7 @@
           "locked": {
             "type": "boolean",
             "title": "Locked",
-            "description": "True when the milestone starts in a locked part of the roadmap.",
+            "description": "True when no day of the milestone is in a visible part of the roadmap.",
             "default": false
           },
           "tasks_total": {

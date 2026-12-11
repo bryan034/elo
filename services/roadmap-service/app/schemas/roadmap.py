@@ -807,7 +807,7 @@ class OverviewMilestone(Contract):
     gap_names:list[str]=Field(description='Blank when the milestone is locked.')
     estimated_minutes:int
     status:Literal['completed','in_progress','upcoming','overdue']
-    locked:bool=Field(default=False,description='True when the milestone starts in a locked part of the roadmap.')
+    locked:bool=Field(default=False,description='True when no day of the milestone is in a visible part of the roadmap.')
     tasks_total:int
     tasks_completed:int
 class OverviewSubSkill(Contract):
