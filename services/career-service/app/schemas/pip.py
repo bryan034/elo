@@ -85,9 +85,10 @@ class PipOffer(Model):
     action: PipAction
 
 
-PipActionKind = Literal['add_task', 'move_task', 'remove_task', 'complete_task', 'skip_task', 'application_status']
+PipActionKind = Literal['add_task', 'plan_task', 'move_task', 'remove_task', 'complete_task', 'skip_task', 'application_status']
 PipApplicationStatus = Literal['saved', 'applied', 'interviewing', 'offer', 'rejected', 'withdrawn']
 MAX_ACTIONS = 5
+MAX_PLAN_DATES = 14
 MAX_SUMMARY_CHARS = 300
 MAX_REPLY_CHARS = 1500
 

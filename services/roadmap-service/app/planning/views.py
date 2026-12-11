@@ -13,7 +13,7 @@ from app.planning.tasks import ensure_tasks, project_assignments, schedule_warni
 from app.planning.visibility import RoadmapVisibility
 from app.planning.week_agent import first_week_view
 from app.planning.week_summary import week_summary
-from app.planning.weeks import free_week_available, day_of, planning, publish_outline, week_is_planned
+from app.planning.weeks import day_of, planning, publish_outline, week_allowance, week_is_planned, week_tokens
 
 def week_overview(state,config,now,outline,tasks,access):
     """Every week of the outline with its objective and whether its tasks exist yet."""
@@ -62,12 +62,12 @@ def outline_view(saved):
                 item['title']=f'Exclusion for {name}' if name else 'Unconfirmed roadmap exclusion'
     return outline
 
-def planner_view(row,source,now,active_visibility,default_zone=None,*,week_tokens=0):
+def planner_view(row,source,now,active_visibility,account,default_zone=None):
     state=planner_state(row)
     free=active_visibility.free
     active=active_visibility.plan_view(copy.deepcopy(state['active']))
     shown_outline=state['outline_candidate'] or state['outline_active']
-    shown_visibility=RoadmapVisibility(state,shown_outline,state['active'],now,free=free) if state['outline_candidate'] else active_visibility
+    shown_visibility=RoadmapVisibility(state,shown_outline,state['active'],now,free=free,access_end=active_visibility.access_end) if state['outline_candidate'] else active_visibility
     safe_outline=active_visibility.outline_view(outline_view(state['outline_active']))
     safe_candidate=shown_visibility.outline_view(outline_view(state['outline_candidate']))
     config=saved_config(state,default_zone,(source.get('planning_defaults') or {}).get('availability_periods'))
@@ -77,14 +77,14 @@ def planner_view(row,source,now,active_visibility,default_zone=None,*,week_token
     visible_ids={task['id'] for task in (active or {}).get('editable_tasks',[])}
     weeks=week_overview(state,config,now,shown_outline,tasks,shown_visibility)
     active_weeks=week_overview(state,config,now,state['outline_active'],tasks,active_visibility) if state['outline_candidate'] else weeks
-    week_planning=planning(state,now,config,free=free)
+    week_planning=planning(state,now,config,account=account)
     if free and week_planning:
         if week_planning['week_start'] and not active_visibility.week_visible(week_planning['week_start']):
             week_planning['focus']=None
         week_planning['unfinished']=[item for item in week_planning['unfinished'] if item['task_id'] in visible_ids]
         week_planning['unfinished_count']=len(week_planning['unfinished'])
     preview=state['week_candidate']
-    can_preview=preview and active_visibility.week_visible(preview['week_start'])
+    can_preview=preview and active_visibility.preview_visible(preview)
     first_week=first_week_view(state)
     if first_week:
         first_week['error']=public_generation_error(first_week['error'],free)
@@ -97,7 +97,8 @@ def planner_view(row,source,now,active_visibility,default_zone=None,*,week_token
         'active':active,'goal_alignment':goal_alignment(state['active'],source),'outdated':roadmap_outdated(state,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
         'outline_candidate':safe_candidate,'outline_active':safe_outline,
         'week_candidate':active_visibility.week_record(preview,visible_ids),'week_blocks':[active_visibility.week_record(block,visible_ids) for block in state['week_blocks']],'month_blocks':state['month_blocks'],
-        'weeks':[shown_visibility.week(week) for week in weeks],'week_planning':week_planning,'first_week':first_week,'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now,visible_ids) if can_preview else [],
+        'weeks':[shown_visibility.week(week) for week in weeks],'week_planning':week_planning,'first_week':first_week,
+        'week_allowance':week_allowance(account,state,now,config),'week_tokens':week_tokens(account),'preview_sessions':preview_sessions(state,now,visible_ids) if can_preview else [],
         'task_warnings':schedule_warnings(active,now) if active else [],
         'active_sessions':session_views(active,now) if active else [],'confirmations':state['confirmations'],
         'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview,

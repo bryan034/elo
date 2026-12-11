@@ -119,7 +119,9 @@ def test_an_own_task_takes_done_when_skills_and_its_plan_milestone():
         assert (own['completion_criterion'], own['start_time'], own['milestone_key'], own['date']) == ('Three notes written.', None, 'm1', '2030-01-10')
         task = next(t for t in state['planner']['active']['editable_tasks'] if t['origin'] == 'user')
         assert task['requirement_refs'] == ['job:python'] and task['anytime_date'] == '2030-01-10'
-        assert call(client, '/sessions/add', state, session={'title': 'Too late', 'date': '2030-01-08', 'duration_minutes': 30}).status_code == 422
+        state = save(client, '/sessions/add', state, session={'title': 'Record earlier study', 'date': '2030-01-08', 'duration_minutes': 30})
+        earlier = next(r for r in sessions(state) if r['title'] == 'Record earlier study')
+        assert (earlier['date'], earlier['origin']) == ('2030-01-08', 'user')
         assert call(client, '/sessions/add', state, session={'title': ' ', 'date': '2030-01-10', 'duration_minutes': 30}).status_code == 422
 
 

@@ -1,5 +1,7 @@
 import { browserRequest } from './browser-request';
 import { promptUpgrade, type MonthlyAllowance } from './premium';
+import type { Session, WeekAllowance, Workspace } from '@/features/roadmap/types';
+import { isAccessEnd, isWeekTokenBalance } from './week-access';
 const base = '/api/v1';
 const TASK_CHECK_PATH = '/planner/tasks/check/';
 export type TaskCheckQuestions = { task_id: string; questions: string[]; allowance: MonthlyAllowance | null };
@@ -8,6 +10,25 @@ export type TaskAnswer = { task_id: string; reply: string };
 export type TaskCheckVerdict = 'correct' | 'partial' | 'incorrect';
 export type TaskCheckReview = { question: string; answer: string; verdict: TaskCheckVerdict; score: number; right: string | null; missing: string | null; explanation: string };
 export type TaskCheckGrade = { task_id: string; score: number; understanding: 'strong' | 'partial' | 'needs_review'; summary: string; reviews: TaskCheckReview[] };
+export type CurateTasksRequest = { expected_version: number; mutation_id: string; request: string; dates: string[] };
+export type CurateTasksResponse = Workspace & {
+ message: string;
+ curated: Pick<Session, 'task_id' | 'title' | 'date' | 'start_time' | 'duration_minutes'>[];
+};
+
+export function curateTasks(token: string, body: CurateTasksRequest, signal?: AbortSignal) {
+ return roadmapApi<CurateTasksResponse>('/planner/tasks/curate', token, body, signal);
+}
+
+function isWeekAllowance(value: unknown): value is WeekAllowance | null {
+ return value === null || (!!value && typeof value === 'object'
+  && 'week_tokens' in value && isWeekTokenBalance(value.week_tokens)
+  && 'premium_acc_access' in value && isAccessEnd(value.premium_acc_access)
+  && 'next_token_at' in value && typeof value.next_token_at === 'string'
+  && /T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value.next_token_at) && Number.isFinite(Date.parse(value.next_token_at))
+  && 'needs_token' in value && typeof value.needs_token === 'boolean');
+}
+
 export class RoadmapError extends Error { constructor(message: string, public status: number, public code: string) { super(message); } }
 export async function roadmapApi<T>(path: string, token: string, body?: unknown, signal?: AbortSignal, init?: RequestInit): Promise<T> {
  const workspaceRead=body===undefined && path.split('?')[0]==='/workspace';
@@ -28,6 +49,8 @@ export async function roadmapApi<T>(path: string, token: string, body?: unknown,
   throw error;
  }
  if (path !== '/planner/runway' && path !== '/learning' && path !== '/planner/evidence-proposals' && !path.startsWith(TASK_CHECK_PATH) && (!Number.isInteger(value.version) || (!['/messages','/progress','/planner/generate','/planner/outlines/generate','/planner/weeks/generate','/planner/months/generate','/planner/roll-forward','/dashboard-source','/planner/sessions/free-times','/planner/sessions/backlog-plan'].includes(path) && (!Array.isArray(value.messages) || typeof value.context?.ready !== 'boolean')))) throw new RoadmapError('The saved workspace could not be confirmed. Reload to recover it.', 502, 'invalid_response');
+ const allowance = path === '/learning' ? value?.week_allowance : value?.planner?.week_allowance;
+ if (allowance !== undefined && !isWeekAllowance(allowance)) throw new RoadmapError('Roadmap week access could not be read. Try again.', 502, 'invalid_response');
  return value as T;
  } catch(error) {
   if(timedOut) throw new RoadmapError('We couldn’t load your roadmap. Try again — your saved work is safe.',504,'workspace_timeout');

@@ -118,7 +118,7 @@ const timestamp:Check=value=>typeof value==='string'&&!Number.isNaN(Date.parse(v
 const pipChatFields={id:nonempty,kind:oneOf('helper','skill','roadmap','goal','goal_refine','discovery','cv_review','quiz','task'),href:nullable(localHref),title:nonempty,created_at:timestamp,updated_at:timestamp};
 const pipChatSummary=shape(pipChatFields);
 const pipActionResultFields={
- kind:oneOf('add_task','move_task','remove_task','complete_task','skip_task','application_status'),
+ kind:oneOf('add_task','plan_task','move_task','remove_task','complete_task','skip_task','application_status'),
  status:oneOf('done','failed'),summary:text,service:oneOf('roadmap','jobs'),
 };
 const pipActionResultShape=shape(pipActionResultFields);

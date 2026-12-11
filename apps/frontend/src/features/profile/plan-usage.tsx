@@ -6,6 +6,8 @@ import { cvApi } from '@/lib/api/cv';
 import type { MonthlyAllowance } from '@/lib/api/premium';
 import { roadmapApi } from '@/lib/api/roadmap';
 import type { LearningPlan, WeekAllowance } from '@/features/roadmap/types';
+import { addDays, fullDate, singaporeDayMonth } from '@/features/roadmap/roadmap-calendar';
+import type { Account } from './profile-provider';
 
 type Usage<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; allowance: T | null };
 type Usages = { goal: Usage<MonthlyAllowance>; cv: Usage<MonthlyAllowance>; weeks: Usage<WeekAllowance> };
@@ -16,38 +18,28 @@ function settled<T>(result: PromiseSettledResult<T | null | undefined>): Usage<T
  return result.status === 'fulfilled' ? { state: 'ready', allowance: result.value ?? null } : { state: 'error' };
 }
 
-function resetsOn(iso: string) {
- return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
-}
-
 function Meter({ used, limit }: { used: number; limit: number }) {
  const share = Math.min(used, limit) / limit;
  return <div className="profile-usage-meter" role="meter" aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)} aria-label={`${Math.min(used, limit)} of ${limit} used`}><i style={{ width: `${share * 100}%` }} /></div>;
 }
 
-function Cell({ label, usage, empty, starterReset, extra, children }: { label: string; usage: Usage<MonthlyAllowance>; empty: string; starterReset?: string; extra?: string; children?: React.ReactNode }) {
+function Cell({ label, usage }: { label: string; usage: Usage<MonthlyAllowance> }) {
  return <div className="profile-usage-cell">
   <p className="k">{label}</p>
   {usage.state === 'loading' && <strong className="profile-usage-quiet">Checking…</strong>}
   {usage.state === 'error' && <strong className="profile-usage-quiet">Not available right now</strong>}
-  {usage.state === 'ready' && !usage.allowance && <strong className="profile-usage-quiet">{empty}</strong>}
-  {starterReset && <>
-   <strong>Starter weeks</strong>
-   <p className="profile-usage-note">Your monthly week opens {starterReset}.</p>
-  </>}
-  {!starterReset && usage.state === 'ready' && usage.allowance && <>
+  {usage.state === 'ready' && !usage.allowance && <strong className="profile-usage-quiet">No limit</strong>}
+  {usage.state === 'ready' && usage.allowance && <>
    <strong>{Math.min(usage.allowance.used, usage.allowance.monthly_limit)} of {usage.allowance.monthly_limit} used</strong>
    <Meter used={usage.allowance.used} limit={usage.allowance.monthly_limit} />
   </>}
-  {extra && <p className="profile-usage-note">{extra}</p>}
   <div className="profile-usage-foot">
-   <small>{!starterReset && usage.state === 'ready' && usage.allowance ? `Resets ${resetsOn(usage.allowance.resets_at)}` : ' '}</small>
-   {children}
+   <small>{usage.state === 'ready' && usage.allowance ? `Resets ${singaporeDayMonth(usage.allowance.resets_at)}` : ' '}</small>
   </div>
  </div>;
 }
 
-export function PlanUsage({ token, openBuyWeek }: { token: string; openBuyWeek: boolean }) {
+export function PlanUsage({ token, openBuyWeek, account }: { token: string; openBuyWeek: boolean; account: Account | null }) {
  const [usage, setUsage] = useState<Usages>(loading);
  useEffect(() => {
   const controller = new AbortController();
@@ -63,14 +55,23 @@ export function PlanUsage({ token, openBuyWeek }: { token: string; openBuyWeek: 
  }, [token]);
 
  const weeks = usage.weeks;
- const starterReset = weeks.state === 'ready' && weeks.allowance?.starter_month ? resetsOn(weeks.allowance.resets_at) : undefined;
- const tokens = weeks.state === 'ready' ? weeks.allowance?.week_tokens ?? 0 : 0;
- const extraWeeks = tokens > 0 ? `${tokens} extra ${tokens === 1 ? 'week' : 'weeks'} ready` : undefined;
+ const allowance = weeks.state === 'ready' ? weeks.allowance : null;
+ const tokens = allowance?.week_tokens ?? account?.week_tokens;
+ const accessEnd = allowance ? allowance.premium_acc_access : account?.premium_acc_access;
  return <section className="profile-usage" aria-label="This month">
-  <Cell label="Career goal" usage={usage.goal} empty="No limit" />
-  <Cell label="CV uploads" usage={usage.cv} empty="No limit" />
-  <Cell label="Roadmap weeks" usage={weeks} empty="No roadmap yet" starterReset={starterReset} extra={extraWeeks}>
-   <BuyWeekDialog initiallyOpen={openBuyWeek} token={token} />
-  </Cell>
+  <Cell label="Career goal" usage={usage.goal} />
+  <Cell label="CV uploads" usage={usage.cv} />
+  <div className="profile-usage-cell">
+   <p className="k">Roadmap weeks</p>
+   {tokens !== undefined && <strong>{tokens} week {tokens === 1 ? 'token' : 'tokens'}</strong>}
+   {tokens === undefined && <strong className="profile-usage-quiet">
+    {weeks.state === 'loading' ? 'Checking…' : weeks.state === 'error' ? 'Not available right now' : 'No roadmap yet'}
+   </strong>}
+   {accessEnd && <p className="profile-usage-note">Full task details through {fullDate(addDays(accessEnd, -1))}</p>}
+   <div className="profile-usage-foot">
+    <small>{allowance ? `Next free week token on ${singaporeDayMonth(allowance.next_token_at)}` : ' '}</small>
+    <BuyWeekDialog initiallyOpen={openBuyWeek} token={token} />
+   </div>
+  </div>
  </section>;
 }

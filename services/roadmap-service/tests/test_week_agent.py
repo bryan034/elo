@@ -224,8 +224,7 @@ def test_a_first_week_replanned_for_a_new_outline_never_spends_a_free_week(monke
     with TestClient(create_app(store,sources,model,clock=lambda:NOW)) as client:
         accepted(client)
         row=store.load(OWNER);row['planner']['first_week'].update(status='queued',attempts=0,revision=True);store.cas(OWNER,row['version'],row)
-        monkeypatch.setattr('app.planning.week_agent.limited_week',lambda *_:True)
-        monkeypatch.setattr('app.planning.week_agent.free_week_available',lambda *_:False)
+        monkeypatch.setattr('app.planning.weeks.limited_week',lambda *_:True)
         state=finish(client)
         assert state['operation']['status']=='succeeded',state['operation']
         assert state['planner']['first_week']['status']=='planned' and published_week(state,'2030-01-07')['revision']==2

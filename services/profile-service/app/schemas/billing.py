@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -19,6 +20,7 @@ class BillingView(BaseModel):
     subscription_state: SubscriptionState
     can_manage: bool
     week_tokens: int
+    premium_acc_access: date | None
     week_price: WeekPrice | None
 
 
@@ -39,3 +41,4 @@ class WeekTokenSpend(BaseModel):
 class WeekTokenReceipt(BaseModel):
     spent: Literal[True]
     week_tokens: int
+    premium_acc_access: date

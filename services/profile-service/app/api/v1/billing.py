@@ -5,7 +5,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.clients.stripe_billing import InvalidWebhook
 from app.core.auth import current_account, current_owner
-from app.domain.billing import week_token_balance
+from app.domain.billing import premium_acc_access, week_token_balance
 from app.domain.subscriptions import BillingService
 from app.schemas.accounts import Done
 from app.schemas.billing import BillingRedirect, BillingView, WeekPurchase
@@ -31,7 +31,8 @@ def billing_status(request: Request, account: Annotated[dict, Depends(current_ac
     billing = request.app.state.billing
     if billing is None:
         return BillingView(enabled=False, account_type=account['account_type'], subscription_state='none', can_manage=False,
-                           week_tokens=week_token_balance(account), week_price=None)
+                           week_tokens=week_token_balance(account), premium_acc_access=premium_acc_access(account),
+                           week_price=None)
     return billing.status(account['owner'])
 
 

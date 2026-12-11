@@ -1,8 +1,10 @@
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from elo_shared.dev_reset import dev_reset_enabled
-from elo_shared.plans import AccountType, account_type
+from elo_shared.plans import AccountType, account_type, singapore_month
 
 SubscriptionState = Literal['none', 'active', 'incomplete', 'payment_required']
 
@@ -53,3 +55,25 @@ class WeekCheckout:
 def week_token_balance(account: dict) -> int:
     tokens = account.get('week_tokens')
     return tokens.get('balance', 0) if isinstance(tokens, dict) else 0
+
+
+def monthly_grant_due(account: dict, livemode: bool | None, at: datetime) -> bool:
+    month = singapore_month(at)
+    created = account.get('created_at')
+    tokens = account.get('week_tokens')
+    granted = tokens.get('monthly_grant', '') if isinstance(tokens, dict) else ''
+    return (granted < month and created is not None and singapore_month(created.replace(tzinfo=timezone.utc)) < month
+            and effective_account_type(account, livemode) == 'free')
+
+
+def singapore_date(at: datetime) -> date:
+    return at.astimezone(ZoneInfo('Asia/Singapore')).date()
+
+
+def premium_acc_access(account: dict) -> date | None:
+    value = account.get('premium_acc_access')
+    return date.fromisoformat(value) if value else None
+
+
+def extended_access(current: date | None, today: date) -> date:
+    return max(current or today, today) + timedelta(days=7)

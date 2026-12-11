@@ -5,7 +5,7 @@ import pytest
 from pydantic import ValidationError
 from planner_fixtures import assignment
 from app.schemas.weeks import WeekTask
-from test_planner_flow import (published_week, H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, finish, free_extra_week, long_draft, next_window, plan_third_week,
+from test_planner_flow import (published_week, H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, finish, free_extra_week, long_draft, next_window,
     plan_week, post, read, request, task, week_draft)
 
 STEPS=[{'text':'Open the exercise and read what it asks.','minutes':10},{'text':'Write the solution and run its tests.','minutes':35},{'text':'Compare your result with the expected output.','minutes':15}]
@@ -227,9 +227,13 @@ def test_a_replan_is_refused_for_a_finished_task_a_busy_workspace_and_a_stale_ve
         assert replan(client,{**done,'version':done['version']-1},task_id=replanned['id'],reasons=['other']).status_code in (404,409)
 
 def test_a_replan_follows_the_free_week_allowance_and_records_nothing_when_refused():
-    client,clock=free_extra_week(Sources('free'))
+    sources=Sources('premium')
+    client,clock=free_extra_week(sources)
     with client:
-        state=accept_week(client,plan_third_week(client,clock))
+        accepted(client);next_window(client,clock)
+        next_window(client,clock,RESET_DAY+timedelta(days=7),'2030-01-21')
+        sources.account_type='free'
+        state=read(client)
         third=next(t for t in state['planner']['active']['editable_tasks'] if t.get('generated_key')=='r1')
         response=replan(client,state,task_id=third['id'],reasons=['no_time'])
         assert response.status_code==429 and response.json()['code']=='roadmap_monthly_allowance'

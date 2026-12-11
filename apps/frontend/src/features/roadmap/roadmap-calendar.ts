@@ -34,6 +34,7 @@ export const dayOfMonth = (value: string) => Number(value.slice(8));
 export const weekdayName = (value: string) => format(value, { weekday: 'short' });
 export const longWeekday = (value: string) => format(value, { weekday: 'long' });
 export const shortDate = (value: string) => format(value, { day: 'numeric', month: 'short' });
+export const singaporeDayMonth = (value: string) => new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' });
 export const fullDate = (value: string) => formatDate(value);
 export const monthName = (value: string) => format(value, { month: 'short' });
 export const monthTitle = (value: string) => format(value, { month: 'long', year: 'numeric' });

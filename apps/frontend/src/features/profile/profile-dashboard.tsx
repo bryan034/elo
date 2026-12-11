@@ -37,7 +37,7 @@ export function ProfileDashboard({ openBuyWeek = false, weeksPurchased = false }
   </>;
   return <section className="page on profile-dashboard">
     {saved && <p className="success" role="status">Profile updated.</p>}
-    {weeksPurchased && <p className="notice" role="status">Payment received. Your extra weeks appear here once Stripe confirms it.</p>}
+    {weeksPurchased && <p className="notice" role="status">Payment received. Your week tokens appear here once Stripe confirms it.</p>}
     <div className="profile-hero">
       <div className="profile-hero-identity">
         <div className="profile-hero-top"><h1 className="k">My profile</h1><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div>
@@ -53,7 +53,7 @@ export function ProfileDashboard({ openBuyWeek = false, weeksPurchased = false }
           : <button type="button" className="profile-plan-action" onClick={() => openPremium('plan')}>Upgrade to Premium<span aria-hidden="true">→</span></button>}
       </aside>
     </div>
-    {!premium && token && <PlanUsage token={token} openBuyWeek={openBuyWeek} />}
+    {!premium && token && <PlanUsage token={token} openBuyWeek={openBuyWeek} account={account} />}
     <div className="profile-details">
       <section className="profile-detail" aria-labelledby="profile-background-title">
         <p className="k">Background</p><h2 id="profile-background-title">Your education</h2>

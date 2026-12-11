@@ -72,7 +72,7 @@ def test_first_week_can_be_later_than_the_next_two_weeks():
 
 def test_an_unplanned_reset_day_opens_a_fresh_window_from_today():
     state={'outline_active':{'id':'outline'},'active':{'editable_tasks':[]},'week_blocks':[],'config':CONFIG.model_dump(mode='json')}
-    result=planning(state,RESET_DAY)
+    result=planning(state,RESET_DAY,account={'account_type':'premium'})
     assert (result['action'],result['week_start'],result['start_date'],result['end_date'])==('plan_this','2030-01-15','2030-01-15','2030-01-22')
 
 def test_anytime_work_participates_in_week_completion_and_unfinished_analytics():
@@ -80,9 +80,10 @@ def test_anytime_work_participates_in_week_completion_and_unfinished_analytics()
     plan={'editable_tasks':[item]}
     assert [t['id'] for t in unfinished(plan,Capacity(CONFIG,RESET_DAY))]==['old']
     state={'outline_active':{'id':'outline'},'active':plan,'week_blocks':[{'week_start':'2030-01-07','start_date':'2030-01-09','end_exclusive':'2030-01-16','status':'accepted'}], 'config':CONFIG.model_dump(mode='json')}
-    assert not planning(state,NOW)['week_done']
+    account={'account_type':'premium'}
+    assert not planning(state,NOW,account=account)['week_done']
     item['status']='completed'
-    assert planning(state,NOW)['week_done']
+    assert planning(state,NOW,account=account)['week_done']
     assert last_week_summary(plan,date(2030,1,14))['tasks_completed']==1
 
 def test_fixed_day_routines_cannot_bypass_lead_time_or_date_bounds():

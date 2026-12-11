@@ -124,7 +124,7 @@ def link_errors(draft,existing,end,ids):
         for ref in item.prerequisites:
             if ref in keys:found.append(ids[ref])
             elif ref in saved:
-                later=[slot for slot in saved[ref].get('schedule') or [] if date.fromisoformat(str(slot['date']))>=end]
+                later=end is not None and any(date.fromisoformat(str(slot['date']))>=end for slot in saved[ref].get('schedule') or [])
                 if later:errors.append(f"{label} needs '{ref}' first, but that task is planned for a later week.")
                 else:found.append(ref)
             else:errors.append(f"{label} lists prerequisite '{ref}', which is neither a key of this week's tasks nor the task_id of a saved task.")

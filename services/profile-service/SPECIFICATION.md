@@ -67,12 +67,28 @@ update removes the pending ID and adds the quantity to
 Expired sessions, and completed sessions that are unpaid with no processing
 payment, are removed without credit. Stripe errors leave the ID pending.
 
-Roadmap spends one week through the internal
+### Monthly week token and extended access
+
+A Free account (effective account type) receives one week token per Singapore
+calendar month, starting the month after `created_at`. The grant happens on the
+first session or billing read in that month. One atomic update adds to
+`week_tokens.balance` and records `week_tokens.monthly_grant` (`YYYY-MM`), so
+concurrent reads grant once. Missed months are not back-filled, and granted
+tokens accumulate with bought ones.
+
+`accounts.premium_acc_access` is a Singapore calendar date (`YYYY-MM-DD`). A Free
+account has Premium-level access to every date strictly before it; without it,
+there is no access beyond the starter weeks.
+
+Roadmap spends one token through the internal
 `POST /internal/v1/profile/week-tokens/spend` with the owner's bearer and a
-`key` (1–120 of letters, digits, `:`, `_`, `-`). A key already in
-`week_tokens.receipts` (latest 200) returns the current balance again. Otherwise
-one atomic update decrements a positive balance and records the key; with no
-balance the route returns 409 "There are no more weeks to add to this roadmap."
+`key` (1–120 of letters, digits, `:`, `_`, `-`). One atomic update decrements a
+positive balance, records the key and sets `premium_acc_access` to seven days
+after the later of its current value and today in Singapore. It compares the
+previous date, so concurrent spends keep every extension. A key already in
+`week_tokens.receipts` (latest 200) returns the current balance and date without
+spending (today, if the account has no date). With no balance the route returns
+409 "There are no more weeks to add to this roadmap."
 
 ## Manual capabilities — C07
 

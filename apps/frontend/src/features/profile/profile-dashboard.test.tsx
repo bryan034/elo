@@ -11,7 +11,7 @@ vi.mock('./profile-provider', () => ({ useProfile: () => ({ profile, development
 const usageReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/profile'));
 beforeEach(() => {
   developmentToolsEnabled = false; fail = false; accountType = 'free'; cvFails = false;
-  weekAllowance = { monthly_limit: 1, used: 1, resets_at: resetsAt, starter_month: false, week_tokens: 0 };
+  weekAllowance = { week_tokens: 0, premium_acc_access: null, next_token_at: resetsAt, needs_token: true };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = String(url);
     if (path.endsWith('/career/goals/current')) return Response.json({ goal: null, selection_version: 0, dependent_results_need_review: false, goal_allowance: { monthly_limit: 1, used: 1, resets_at: resetsAt } });
@@ -110,34 +110,36 @@ test('a Free account opens the upgrade dialog from its plan and sees this monthâ
   expect(heard).toEqual([{ feature: 'plan' }, { feature: 'plan' }]);
   window.removeEventListener('elo:premium-required', listen);
   const usage = within(screen.getByRole('region', { name: 'This month' }));
-  expect(await usage.findAllByText('1 of 1 used')).toHaveLength(2);
+  expect(await usage.findByText('1 of 1 used')).toBeInTheDocument();
   expect(usage.getByText('0 of 1 used')).toBeInTheDocument();
-  expect(usage.getAllByText('Resets 1 Feb')).toHaveLength(3);
-  expect(usage.queryByText(/extra weeks? ready/)).not.toBeInTheDocument();
+  expect(usage.getAllByText('Resets 1 Feb')).toHaveLength(2);
+  expect(usage.getByText('0 week tokens')).toBeInTheDocument();
   expect(usage.getByRole('button', { name: '+ Buy a week' })).toBeEnabled();
   expect(screen.getByRole('link', { name: /Change password/ })).toHaveAttribute('href', '/forgot-password');
   expect(screen.queryByText('Planning preferences')).not.toBeInTheDocument();
 });
 
-test('usage shows starter weeks in the first roadmap month and keeps other counts when one service fails', async () => {
-  weekAllowance = { monthly_limit: 1, used: 0, resets_at: resetsAt, starter_month: true, week_tokens: 0 }; cvFails = true;
+test('usage shows the next free week token date and keeps other counts when one service fails', async () => {
+  weekAllowance = { week_tokens: 1, premium_acc_access: null, next_token_at: resetsAt, needs_token: false }; cvFails = true;
   render(<ProfileDashboard />);
   const usage = within(screen.getByRole('region', { name: 'This month' }));
-  expect(await usage.findByText('Starter weeks')).toBeInTheDocument();
-  expect(usage.getByText('Your monthly week opens 1 Feb.')).toBeInTheDocument();
+  expect(await usage.findByText('1 week token')).toBeInTheDocument();
+  expect(usage.getByText('Next free week token on 1 Feb')).toBeInTheDocument();
   expect(usage.getByText('Not available right now')).toBeInTheDocument();
   expect(usage.getByText('1 of 1 used')).toBeInTheDocument();
 });
 
-test('usage shows bought weeks that are ready to plan', async () => {
-  weekAllowance = { monthly_limit: 1, used: 1, resets_at: resetsAt, starter_month: false, week_tokens: 2 };
+test('usage shows the token balance and the last day of full task details', async () => {
+  weekAllowance = { week_tokens: 2, premium_acc_access: '2030-02-01', next_token_at: resetsAt, needs_token: false };
   render(<ProfileDashboard />);
-  expect(await within(screen.getByRole('region', { name: 'This month' })).findByText('2 extra weeks ready')).toBeInTheDocument();
+  const usage = within(screen.getByRole('region', { name: 'This month' }));
+  expect(await usage.findByText('2 week tokens')).toBeInTheDocument();
+  expect(usage.getByText('Full task details through Thu, 31 Jan 2030')).toBeInTheDocument();
 });
 
 test('a returning week purchase shows that Stripe is confirming it', () => {
   render(<ProfileDashboard weeksPurchased />);
-  expect(screen.getByRole('status')).toHaveTextContent('Payment received. Your extra weeks appear here once Stripe confirms it.');
+  expect(screen.getByRole('status')).toHaveTextContent('Payment received. Your week tokens appear here once Stripe confirms it.');
 });
 
 test('usage says when there is no roadmap yet', async () => {

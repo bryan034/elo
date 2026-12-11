@@ -863,6 +863,139 @@
         ]
       }
     },
+    "/api/v1/roadmaps/planner/tasks/curate": {
+      "post": {
+        "summary": "Curate",
+        "operationId": "curate_api_v1_roadmaps_planner_tasks_curate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CurateTasks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CuratedWorkspace"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The workspace or planning inputs changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A requested date is in the past or the request is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The requested dates require roadmap access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorView"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/roadmaps/planner/tasks/edit": {
       "post": {
         "summary": "Edit",
@@ -1443,7 +1576,7 @@
             }
           },
           "429": {
-            "description": "The free calendar-month week allowance is unavailable.",
+            "description": "The Free account has insufficient week access for this planning window.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3337,7 +3470,7 @@
             }
           },
           "429": {
-            "description": "The free calendar-month week allowance is unavailable.",
+            "description": "The Free account has insufficient week access for this planning window.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6165,6 +6298,204 @@
         ],
         "title": "ConfirmationRecord"
       },
+      "CurateTasks": {
+        "properties": {
+          "request": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Request"
+          },
+          "dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "maxItems": 14,
+            "title": "Dates"
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version"
+          },
+          "mutation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Mutation Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "request",
+          "expected_version",
+          "mutation_id"
+        ],
+        "title": "CurateTasks"
+      },
+      "CuratedTask": {
+        "properties": {
+          "task_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Task Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title",
+            "description": "One to 11 whitespace-separated words, up to 160 characters."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "start_time": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Time"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "title": "Duration Minutes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "task_id",
+          "title",
+          "date",
+          "start_time",
+          "duration_minutes"
+        ],
+        "title": "CuratedTask"
+      },
+      "CuratedWorkspace": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Plan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "active": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Plan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assessment": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessment"
+          },
+          "operation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OperationView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "context": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Context"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "retry_request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Message"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "planner": {
+            "$ref": "#/components/schemas/PlannerView"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressTask"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "curated": {
+            "items": {
+              "$ref": "#/components/schemas/CuratedTask"
+            },
+            "type": "array",
+            "title": "Curated"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "messages",
+          "draft",
+          "active",
+          "assessment",
+          "operation",
+          "context",
+          "stale",
+          "planner",
+          "message",
+          "curated"
+        ],
+        "title": "CuratedWorkspace"
+      },
       "DashboardSource": {
         "properties": {
           "version": {
@@ -7708,7 +8039,7 @@
                 "type": "null"
               }
             ],
-            "description": "A Free account's extra planned week this Singapore month; null for Premium or before any weekly outline."
+            "description": "A Free account's roadmap week access. Null for Premium or before any weekly outline."
           }
         },
         "additionalProperties": false,
@@ -10989,15 +11320,21 @@
             "type": "array",
             "title": "Signals"
           },
-          "free_week_available": {
-            "type": "boolean",
-            "title": "Free Week Available",
-            "default": false
+          "week_allowance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekAllowance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A Free account's roadmap week access. Null for Premium or before any weekly outline."
           },
           "week_tokens": {
             "type": "integer",
             "title": "Week Tokens",
-            "description": "Extra weeks bought and not yet used.",
+            "description": "Available week tokens.",
             "default": 0
           },
           "outline_generated": {
@@ -15432,37 +15769,43 @@
       },
       "WeekAllowance": {
         "properties": {
-          "monthly_limit": {
-            "type": "integer",
-            "title": "Monthly Limit"
-          },
-          "used": {
-            "type": "integer",
-            "title": "Used"
-          },
-          "resets_at": {
-            "type": "string",
-            "title": "Resets At"
-          },
-          "starter_month": {
-            "type": "boolean",
-            "title": "Starter Month",
-            "description": "True in the Singapore month the first weekly outline was made, when only the starter weeks are open."
-          },
           "week_tokens": {
             "type": "integer",
             "title": "Week Tokens",
-            "description": "Extra weeks bought and not yet used."
+            "description": "Available week tokens."
+          },
+          "premium_acc_access": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Acc Access",
+            "description": "Exclusive end date of extended Free access."
+          },
+          "next_token_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next Token At",
+            "description": "Start of the next Singapore calendar month, in UTC."
+          },
+          "needs_token": {
+            "type": "boolean",
+            "title": "Needs Token",
+            "description": "Whether the window open for planning needs a token."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "monthly_limit",
-          "used",
-          "resets_at",
-          "starter_month",
-          "week_tokens"
+          "week_tokens",
+          "premium_acc_access",
+          "next_token_at",
+          "needs_token"
         ],
         "title": "WeekAllowance"
       },

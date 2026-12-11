@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RoadmapPlanner } from './roadmap-planner';
 import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
-import type { Outline, WeekPreview, Workspace } from './types';
+import type { Outline, WeekAllowance, WeekPreview, Workspace } from './types';
 import { planner, review, roadmap, workspace } from '../../../tests/fixtures/roadmap-workspace';
 const api = vi.hoisted(() => vi.fn());
 const profile = vi.hoisted(() => ({account:{id:'owner'} as {id:string;account_type?:'free'|'premium'}, token:'synthetic'}));
@@ -124,12 +124,15 @@ it('explains a failed weekly generation without a retry button',async()=>{
  expect(screen.queryByRole('button',{name:/try again|retry/i})).toBeNull();
  expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
-function thirdWeek(): Workspace {const p=roadmap();const o=outline();return workspace({planner:planner({active:p,active_review:review(p),outline_active:{...o,weeks:[...o.weeks!,{week_start:'2030-01-21',start_date:'2030-01-21',end_date:'2030-01-27',objective:'Ship the service',expected_outcome:'It runs',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]},week_planning:{action:'plan_next',week_start:'2030-01-21',available:true,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});}
+const thirdWeekAllowance: WeekAllowance = { week_tokens: 0, premium_acc_access: null, next_token_at: '2030-01-31T16:00:00Z', needs_token: true };
+const coveredThirdWeek = { ...thirdWeekAllowance, premium_acc_access: '2030-01-22', needs_token: false };
+function thirdWeek(): Workspace {const p=roadmap();const o=outline();return workspace({planner:planner({active:p,active_review:review(p),outline_active:{...o,weeks:[...o.weeks!,{week_start:'2030-01-21',start_date:'2030-01-21',end_date:'2030-01-27',objective:'Ship the service',expected_outcome:'It runs',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}]},week_allowance:thirdWeekAllowance,week_planning:{action:'plan_next',week_start:'2030-01-21',available:true,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});}
 it('locks the plan button for a later week and opens Premium instead of generating it',async()=>{
  const shown=vi.fn();window.addEventListener(PREMIUM_REQUIRED_EVENT,shown);
  serve(thirdWeek());render(<RoadmapPlanner/>);
  const card=within(await screen.findByRole('region',{name:'Weekly planning'}));
  expect(card.getByText("Let Pip personalise your next week's plan!")).toBeVisible();
+ expect(card.getByRole('button',{name:'Plan next week'})).toHaveAccessibleDescription('Next free week token on 1 Feb.');
  expect(card.getAllByRole('listitem').map(item=>item.textContent)).toEqual(["1This week's performance",'2Reschedule unfinished work','3Recalibrated workload & difficulty']);
  fireEvent.click(card.getByRole('button',{name:'Plan next week'}));
  window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
@@ -140,7 +143,7 @@ it('shows Done once the next week is accepted and opens that week from View week
  const before=thirdWeek();const p=roadmap();
  const after=workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_blocks:[{id:'block',week_start:'2030-01-21',task_ids:[]}],week_planning:{action:null,week_start:null,available:false,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});
  let planned=false;
- api.mockImplementation(async(path:string)=>{if(path==='/planner/weeks/generate'){planned=true;return after;}return path.startsWith('/workspace')?(planned?after:{...before,planner:{...before.planner,free_week_available:true}}):before;});
+ api.mockImplementation(async(path:string)=>{if(path==='/planner/weeks/generate'){planned=true;return after;}return path.startsWith('/workspace')?(planned?after:{...before,planner:{...before.planner,week_allowance:coveredThirdWeek}}):before;});
  render(<RoadmapPlanner/>);
  await checkInAndPlan();
  const card=within(await screen.findByRole('region',{name:'Weekly planning'}));
@@ -158,15 +161,16 @@ it('shows a failed week inline in the plan box without a retry',async()=>{
  expect(screen.queryByRole('button',{name:/try again|retry/i})).toBeNull();
  expect(document.querySelector('.roadmap-notice')).toBeNull();
 });
-it('lets Free accounts request a later week with a monthly allowance',async()=>{
+it('lets Free accounts plan a later week covered by existing access without spending a token',async()=>{
  const state=thirdWeek();
- serve({...state,planner:{...state.planner,free_week_available:true}});render(<RoadmapPlanner/>);
+ serve({...state,planner:{...state.planner,week_allowance:coveredThirdWeek}});render(<RoadmapPlanner/>);
  await checkInAndPlan();
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
 });
-it('lets Free accounts request a later week with a bought extra week',async()=>{
+it('lets Free accounts plan a week starting on the access end date by spending a token',async()=>{
  const state=thirdWeek();
- serve({...state,planner:{...state.planner,week_tokens:1}});render(<RoadmapPlanner/>);
+ serve({...state,planner:{...state.planner,week_allowance:{...thirdWeekAllowance,week_tokens:1,premium_acc_access:'2030-01-21'}}});render(<RoadmapPlanner/>);
+ expect(await screen.findByRole('button',{name:'Plan next week'})).toHaveAccessibleDescription('Planning uses 1 week token.');
  await checkInAndPlan();
  await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
 });

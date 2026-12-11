@@ -47,42 +47,58 @@ def starter_weeks(outline):
     return sorted(item['week_start'] for item in outline.get('weeks', []))[:FREE_ROADMAP_DETAIL_WEEKS]
 
 
-def first_outline_month(state, month):
-    outline = state.get('outline_active') or state.get('outline_candidate') or {}
-    created = outline.get('created_at')
-    return state.get('first_outline_month') or (singapore_month(datetime.fromisoformat(created)) if created else month)
+def access_end(account) -> date | None:
+    value = account.get('premium_acc_access')
+    return day_of(value) if value else None
 
 
-def free_week_available(state, now):
-    month = singapore_month(now)
-    return first_outline_month(state, month) < month and state.get('extra_week_month', '') < month
+def singapore_day(now):
+    return now.astimezone(ZoneInfo('Asia/Singapore')).date()
 
 
-def week_allowance(account, state, now):
-    """A Free account's one extra planned week this Singapore month; null for Premium or before any weekly outline."""
-    if account_type(account) == 'premium' or not (state.get('outline_active') or state.get('outline_candidate')):
+def week_allowance(account, state, now, config=None):
+    outline = state.get('outline_active')
+    if account_type(account) == 'premium' or not (outline or state.get('outline_candidate')):
         return None
     month = singapore_month(now)
     year, number = map(int, month.split('-'))
     following = f'{year + number // 12}-{number % 12 + 1:02d}'
-    return {'monthly_limit': 1, 'used': int(state.get('extra_week_month', '') >= month),
-            'resets_at': singapore_month_start(following).isoformat(), 'starter_month': first_outline_month(state, month) >= month,
-            'week_tokens': week_tokens(account)}
+    needs_token = False
+    if outline and state.get('active') and not state.get('week_candidate'):
+        chain = windows(state, config or saved_config(state), now, premium=False)
+        current = next(chain, None)
+        opened = next(chain, None) if current and current['block'] else current
+        if opened and not opened['block']:
+            needs_token = window_access(opened, outline, account, now)['needs_token']
+    return {'week_tokens': week_tokens(account), 'premium_acc_access': access_end(account),
+            'next_token_at': singapore_month_start(following), 'needs_token': needs_token}
 
 
-WEEK_ALLOWANCE_USED = 'Your next Free week of task details is available next Singapore calendar month, or buy an extra week.'
+WEEK_ALLOWANCE_USED = 'Your Free week access has ended. You get a week token each Singapore month, or buy an extra week.'
+WEEK_ALLOWANCE_DESCRIPTION = 'The Free account has insufficient week access for this planning window.'
 
 
 def week_tokens(account):
     return max(0, int(account.get('week_tokens') or 0))
 
 
-def limited_week(account, outline, week):
-    return account_type(account) != 'premium' and week.isoformat() not in starter_weeks(outline)
+def limited_week(account, outline, key):
+    return account_type(account) == 'free' and key not in starter_weeks(outline)
 
 
-def check_week_allowance(account, state, outline, week, now):
-    if limited_week(account, outline, week) and not free_week_available(state, now) and not week_tokens(account):
+def window_access(window, outline, account, now, *, exempt=False):
+    if exempt or not limited_week(account, outline, window['key']):
+        return {**window, 'needs_token': False}
+    end = access_end(account)
+    needs_token = end is None or window['start'] >= end
+    if needs_token:
+        today = singapore_day(now)
+        end = max(end or today, today) + timedelta(days=7)
+    return {**window, 'end': min(window['end'], end), 'needs_token': needs_token}
+
+
+def check_week_allowance(account, window):
+    if window['needs_token'] and (not week_tokens(account) or window['start'] >= window['end']):
         raise Problem(WEEK_ALLOWANCE_USED, 429, 'roadmap_monthly_allowance')
 
 
@@ -173,12 +189,13 @@ def unfinished(plan,capacity):
     if len(result)>MAX_UNFINISHED:raise Problem('More than 40 unfinished tasks need review. Review the backlog before planning another week; no work was omitted.',413,'week_capacity')
     return result
 
-def planning(state,now,config=None,ignore_candidate=False,*,free=False):
+def planning(state,now,config=None,ignore_candidate=False,*,account):
     """Which window can be planned now, and why. Next week opens on its planning day: the reset day on Premium, the window's last day on Free."""
     outline=state.get('outline_active');active=state.get('active')
     if not outline or not active:return None
     config=config or saved_config(state);capacity=Capacity(config,now)
     if not capacity.target or capacity.target<capacity.today:return None
+    free=account_type(account)=='free'
     chain=windows(state,config,now,premium=not free)
     current=next(chain,None);following=next(chain,None)
     if not current:return None
@@ -195,7 +212,10 @@ def planning(state,now,config=None,ignore_candidate=False,*,free=False):
     result={'current_week_start':base.isoformat(),'plan_day':plan_date.isoformat(),'week_done':done,'action':None,'week_start':None,'start_date':None,'end_date':None,
         'available':False,'reason':None,'unfinished_count':len(pending),'notice':state.get('week_notice'),'focus':None,
         'unfinished':[{'task_id':task['id'],'title':task['title'],'minutes':task['estimated_minutes']} for task in pending]}
-    dates=lambda window:{'week_start':window['key'],'start_date':max(window['start'],capacity.start).isoformat(),'end_date':(window['end']-timedelta(days=1)).isoformat()}
+    def dates(window):
+        allowed=window_access(window,outline,account,now)
+        end=allowed['end'] if allowed['end']>allowed['start'] else window['end']
+        return {'week_start':window['key'],'start_date':window['start'].isoformat(),'end_date':(end-timedelta(days=1)).isoformat()}
     candidate=state.get('week_candidate')
     if candidate and not ignore_candidate:
         result.update(action='review',week_start=candidate['week_start'],start_date=candidate['start_date'],end_date=(day_of(candidate['end_exclusive'])-timedelta(days=1)).isoformat(),available=True,reason='preview_ready')
@@ -218,7 +238,7 @@ def check_basis(state,source,outline,accepted=True):
     if shape_digest(saved_config(state))!=shape_digest(PlannerConfig.model_validate(outline['config'])):
         raise Problem('Your timeline or weekly hours changed. Review the outline first.',409,'settings_changed')
 
-def revision_basis(active,block,now,config):
+def revision_basis(active,block,now,config,*,end=None):
     """Release only untouched future generated work belonging to this week.
 
     Tombstones, notes and history stay intact, and so does any task another kept task needs first.
@@ -231,6 +251,7 @@ def revision_basis(active,block,now,config):
         if task['id'] not in belong or task.get('origin')!='generated' or task.get('removed'):continue
         if task.get('status')!='not_started' or task.get('overrides') or any(event.get('event')!='replan_requested' for event in task.get('history') or []) or task.get('evidence_note') or task.get('notes') or task.get('self_rating'):continue
         if not task.get('schedule') or any(slot_passed(slot,capacity) for slot in task['schedule']):continue
+        if end and end<day_of(block['end_exclusive']) and any(day_of(slot['date'])>=end for slot in task['schedule']):continue
         replaced.append(task['id'])
     while True:
         released=set(replaced)
@@ -567,8 +588,8 @@ def review_carryover(state,identifier,decisions,now,source=None):
     config=saved_config(state,periods=((source or {}).get('planning_defaults') or {}).get('availability_periods'));week=day_of(candidate['week_start'])
     if schedule_digest(config)!=candidate['schedule_hash']:raise Problem('Your settings changed. Generate a fresh preview.',409,'week_stale')
     block=week_block(state,week)
-    existing,_=revision_basis(state['active'],block,now,config) if block else (state['active'],[])
     start,end=planned_dates(candidate,config,now)
+    existing,_=revision_basis(state['active'],block,now,config,end=end) if block else (state['active'],[])
     if candidate['basis']!=week_basis(state['outline_candidate'] or state['outline_active'],existing,day_of(candidate['start_date']),day_of(candidate['end_exclusive']),unfinished(existing,Capacity(config,now))):raise Problem('Your saved work changed. Generate a fresh preview.',409,'week_stale')
     routines=[t for t in candidate['tasks'] if t['id'] in candidate.get('routine_task_ids',[])]
     drafts=[{**t,'schedule':[]} for t in [*candidate['tasks'],*candidate.get('unplaced',[])] if t['id'] not in candidate.get('routine_task_ids',[])]
@@ -634,13 +655,13 @@ def accept_week(state,source,identifier,now):
     block=week_block(state,week)
     if block and block['id']!=candidate.get('replaces_block_id'):raise Problem('This week is already accepted.',409,'week_already_accepted')
     if candidate.get('replaces_block_id') and not block:raise stale('The accepted week changed.')
-    base,replaced=revision_basis(state['active'],block,now,config) if block else (state['active'],[])
+    start,end=planned_dates(candidate,config,now)
+    base,replaced=revision_basis(state['active'],block,now,config,end=end) if block else (state['active'],[])
     if replaced!=candidate.get('replaced_task_ids',[]):raise stale('A session in this week has passed or changed.')
     capacity=Capacity(config,now)
     pending=unfinished(base,capacity);moved={entry['task_id'] for entry in candidate['carryover']}
     if candidate['basis']!=week_basis(outline,base,day_of(candidate['start_date']),day_of(candidate['end_exclusive']),pending) or moved!={t['id'] for t in pending}:raise stale('Your progress on this week or on its unfinished work changed.')
     if candidate.get('unplaced'):raise Problem('Some tasks no longer fit this week. Change a carry-over choice or generate a fresh preview.',409,'week_unplaced')
-    start,end=planned_dates(candidate,config,now)
     saved_rules=Placer(config,now,reservations(base),start,end)
     week_rules=Placer(config,now,reservations(base),start,end,candidate.get('feedback'),overrun=OVERRUN_MINUTES)
     routine_ids=set(candidate.get('routine_task_ids',[]))
@@ -703,6 +724,7 @@ def accept_week(state,source,identifier,now):
     if block:
         if len(state.get('week_history',[]))>=100:raise Problem('You’ve reached the limit of changes for this roadmap. Your saved work remains available.',413,'workspace_capacity')
         state.setdefault('week_history',[]).append(copy.deepcopy(block))
+        record.update(start_date=block['start_date'],end_exclusive=block['end_exclusive'])
         state['week_blocks'][state['week_blocks'].index(block)]=record
     else:state.setdefault('week_blocks',[]).append(record)
     state['week_candidate']=None;state['week_notice']=None
@@ -721,7 +743,7 @@ def queue_first_week(state,config,now,*,premium,replan=False):
 def register_week_routes(app,context,mutate,worker):
     prefix='/api/v1/roadmaps/planner/weeks'
     @app.post(prefix+'/generate',status_code=202,response_model=OperationAccepted,
-        responses={429:{'model':ErrorView,'description':'The free calendar-month week allowance is unavailable.'}})
+        responses={429:{'model':ErrorView,'description':WEEK_ALLOWANCE_DESCRIPTION}})
     async def generate(body:GenerateWeek,request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
         key=str(body.mutation_id)
@@ -737,18 +759,19 @@ def register_week_routes(app,context,mutate,worker):
                 raise Problem('There is no failed first week to retry for this outline.',409,'week_not_found')
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'));block=week_block(state,body.week_start)
             window=find_window(state,config,now,body.week_start.isoformat(),premium=account_type(account)=='premium',accepted=bool(block))
-            if not (body.retry_first_week and body.revision):check_week_allowance(account,state,outline,body.week_start,now)
+            window=window_access(window,outline,account,now,exempt=body.retry_first_week and body.revision)
+            check_week_allowance(account,window)
             if body.replan_request and not body.revision:raise Problem('A task can only be re-planned by revising its accepted week.',422,'validation')
             if body.revision:
                 if not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
             else:
                 if block:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
-                open_week=planning(state,now,config,ignore_candidate=True,free=account_type(account)=='free')
+                open_week=planning(state,now,config,ignore_candidate=True,account=account)
                 if not open_week or open_week['week_start']!=body.week_start.isoformat():
                     raise Problem('This week cannot be planned yet. Plan the current week first.',409,'week_not_open')
                 if not open_week['available']:
                     raise Problem(f"Next week opens for planning on {open_week['plan_day']}, or as soon as every task this week is done.",409,'week_not_open')
-            candidate_base,_=revision_basis(state['active'],block,now,config) if body.revision else (state['active'],[])
+            candidate_base,_=revision_basis(state['active'],block,now,config,end=window['end']) if body.revision else (state['active'],[])
             candidate=state.get('week_candidate') or {}
             if candidate.get('week_start')==body.week_start.isoformat() and bool(candidate.get('replaces_block_id'))==body.revision and candidate.get('outline_id')==outline['id'] \
                     and candidate.get('basis')==week_basis(outline,candidate_base,window['start'],window['end'],unfinished(candidate_base,Capacity(config,now))) and candidate.get('schedule_hash')==schedule_digest(config) and candidate.get('feedback')==(body.feedback.model_dump(mode='json') if body.feedback else None):

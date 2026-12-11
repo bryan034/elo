@@ -4,7 +4,8 @@ import { ApiError, profileApi } from '@/lib/api/profile';
 import type { Category, Profile } from './types';
 import { errorText } from '@/lib/errors';
 import { PREMIUM_REQUIRED_EVENT } from '@/lib/api/premium';
-export type Account = { id: string; name: string; email?: string; email_verified?: boolean; provider: 'google' | 'local_test' | 'email'; expires_at?: string; account_type?: 'free' | 'premium' };
+import { isAccessEnd, isWeekTokenBalance } from '@/lib/api/week-access';
+export type Account = { id: string; name: string; email?: string; email_verified?: boolean; provider: 'google' | 'local_test' | 'email'; expires_at?: string; account_type?: 'free' | 'premium'; week_tokens?: number; premium_acc_access?: string | null };
 type Access = { flow_id: string; attempt_id: string; marker: string; nonce: string; epoch: string };
 type Mode = 'google' | 'email' | 'local_test';
 export type Verification = { verification_required: true; challenge_id: string; masked_email: string; expires_at: string; resend_at: string };
@@ -28,6 +29,8 @@ function validAccount(value: unknown): value is Account {
  const account = value as Partial<Account>;
  return typeof account.id === 'string' && !!account.id.trim() && typeof account.name === 'string'
   && ['google', 'email', 'local_test'].includes(account.provider || '')
+  && (account.week_tokens === undefined || isWeekTokenBalance(account.week_tokens))
+  && (account.premium_acc_access === undefined || isAccessEnd(account.premium_acc_access))
   && (account.expires_at === undefined || (typeof account.expires_at === 'string' && Number.isFinite(Date.parse(account.expires_at))));
 }
 function secret() { return crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', ''); }

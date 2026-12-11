@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from uuid import NAMESPACE_URL, uuid5
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_sample import SAMPLE
-from elo_shared.plans import account_type, singapore_month
+from elo_shared.plans import account_type
 from elo_shared.runtime import Problem, digest, launch, stamp
 from elo_shared.salvage import left_out as left_out_failure
 from elo_shared.skills import normalize
@@ -24,12 +24,13 @@ from app.planning.placement import reservations, slot_limit, week_target
 from app.planning.practice import known_levels, known_skills
 from app.planning.preferences import learner_preferences
 from app.planning.state import planner_state, planning_source_changed, saved_config, schedule_digest
+from app.planning.task_instructions import TASK_INSTRUCTIONS
 from app.planning.tasks import ensure_tasks
 from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, normal_title, other_weeks, poorly_done, record_fields, repeat_errors, replan_view, schedule_order_errors, step_errors, unplaced_errors, unplaced_log
 from app.planning.week_summary import planning_stats
 from app.planning.weeks import (MAX_WEEK_BYTES, TIME_PERCENT, accept_week, apply_carry_choices, arrange, bounded_size, build_carryover, carried_minutes, carry_limit, check_basis, check_week,
-    WEEK_ALLOWANCE_USED, day_of, find_window, focus_errors, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
-    settle_objective_minutes, task_record, unfinished, week_basis, week_block)
+    WEEK_ALLOWANCE_USED, access_end, check_week_allowance, day_of, find_window, focus_errors, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
+    settle_objective_minutes, singapore_day, task_record, unfinished, week_basis, week_block, window_access)
 from app.schemas.weeks import WeekDraft, WeekHandoff
 
 WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
@@ -46,28 +47,9 @@ Sub-skills. When a brief item's closing-plan step names sub_skill, write tasks t
 
 Filling the week. New tasks must total new_task_minutes so the user's weekly hours are used in full. Aim for it exactly; go over only when the tasks cannot be sized to fit, and never by more than 15 minutes. availability lists every date that can take study, with free_minutes (the most that date can hold) and its slots (free windows). daily_limit_minutes is the most the user commits to one day, and no date takes more than its free_minutes. Size tasks so they fit those slots and spread across days within those limits, putting prerequisites on earlier dates. The service spreads sessions across every day that has study time, so never hold time back as rest; the user chooses rest through their study times and rest-day setting. When the brief runs short, add work that deepens the same items, such as more practice problems at the next difficulty, the next step or an extension of a project, a mock interview, or targeted review of weak areas from progress. Never add busywork unrelated to the goal. Never write the same task twice in a week. Do not repeat routines, saved work or removed work. Use a diagnostic task of at most 30 minutes for each gap in diagnostics_needed, and for a brief item whose step is a diagnostic.
 
-Tasks. Each task has:
-- title: short and actionable, at most 11 whitespace-separated words, starting with a verb. It summarises the action and does not hold the instructions.
-- label: what the task is for, such as 'Portfolio project: expense tracker API', 'LeetCode: arrays and hashing' or 'System design reading'. Every task that is a step of one project, problem set or course uses exactly the same label.
-- instructions: a one or two sentence summary.
-- description: a short paragraph on what the task is about and why it matters this week. Put the steps in steps, not here.
-- category: the kind of work, one of practice, learn, review, project or interview_prep. It is different from label, which names the project or topic.
-- outcome: one sentence on what the user will have produced by the end, such as 'By the end you have a notebook reporting churn by month.' It names something the user can see or open.
-- steps: the ordered steps of the task, a guideline for finishing it within its time. Each has text and minutes. text says exactly what to do: the files, commands, functions, concepts, problem numbers, chapters or sections involved, how to carry out the step and how to check it. Assume the user has zero understanding of the task, however easy or hard it is: every step gives enough context for them to understand it and do it, saying what each term, tool or concept in it means, why the step is done and how to go about it, so someone starting something new has clear, detailed direction. This sets how steps are explained, not which tasks you choose or how hard they are. Keep each step to one concrete action, in at most 600 characters. There is no fixed number of steps: use as many as it takes to make the task clear and digestible. The minutes of all steps add up to duration_minutes, never more, so share the task's time across however many steps it has. The last step checks the result against completion_outcome. Never number the text; the service numbers steps.
-- check_questions: zero to three short questions the user answers from memory when the task is done, to check they understood it. Use none for a task that only produces something.
-- prerequisites: tasks that must be done first. Each entry is the key of an earlier task in this week's list or the task_id of a saved task from other_weeks. Leave it empty when nothing is needed first.
-- repeat_of and repeat_reason: null, except for a repeated task as described under Repeating.
-- materials: the specific resources to use, each named precisely. For coding practice, give every problem by platform, number and title, such as 'LeetCode 1. Two Sum' or 'LeetCode 49. Group Anagrams'. For reading, give the book or official documentation with its chapter or section. For projects, give the libraries, tools, official tutorials or datasets. Name only well-known resources you are sure exist, and never give URLs.
-- completion_outcome: one observable result the user can check for themselves.
-- skill_gains: one to four entries, each a skill the task really builds, named exactly as in skills, and points: how much completing the task would raise the person's level in that skill on the 1-10 scale. Judge points from the depth of understanding its steps build, the person's current level in skill_levels (0 means the skill is unrated, which counts as no understanding yet) and the time. As a guide, about 0.05 to 0.2 per focused hour: more for a task that teaches new concepts at a low level, less near the top, and up to 1.0 for a substantial project. Give each skill its own points. For example, building an expense tracker in Python with FastAPI improves Python, FastAPI and API design by different amounts. A diagnostic measures a skill, so its skill_gains is empty.
-- duration_minutes: the whole task, which the service places in one study slot. It is never longer than session_minutes, the longest study slot this week, and never shorter than min_task_minutes. The service never splits a task across sessions.
-- milestone_key: the milestone the task advances, normally the brief's milestone_key. elo sets each task's gap from its brief item.
+'''+TASK_INSTRUCTIONS+'''
 
-Bite-sized tasks. Every task must be achievable in one study slot. Size each task to fit session_minutes, and when work is too large for one slot, such as a project or a long reading, split it into separate tasks titled with their part, for example 'Build comparison report (Part 1 of 3)', 'Build comparison report (Part 2 of 3)' and 'Build comparison report (Part 3 of 3)'. Each part is a distinct piece of the work that fits one slot, has the same label, and lists the previous part in prerequisites. Splitting into parts is the only way to handle size; never write the same task twice.
-
-Projects. When the brief, settings.learning_notes, settings.learning_topics or the goal names a project, guide the user through it: break it into ordered tasks, one per concrete step (for example scope the features, set up the repository, build the data model, implement each feature, add tests, deploy and write the README), list them in the order they should be done, and give them all the project's label. Set each step's prerequisites to the steps it builds on. Later weeks continue from the last completed step in progress.
-
-Be specific. Never write vague tasks such as 'practise LeetCode problems', 'revise SQL' or 'work on your project'. Name the exact problems, sections, features or exercises, so the user knows what to open and what to do without searching.
+Set milestone_key to the milestone the task advances, normally the brief's milestone_key. elo sets each task's gap from its brief item. Set repeat_of and repeat_reason to null except for a repeated task as described under Repeating.
 
 Adapting. progress, last_week and week_stats show what the user actually did: completed, in-progress and unfinished tasks, their own difficulty and confidence ratings, and their feedback about workload. feel says how a task felt: too_easy, right or too_hard. Use them to set this week's difficulty, pace and focus: make tasks easier or shorter after too_hard or low confidence, and harder after too_easy. Finishing a task adds its planned skill_gains to the person's levels. Use the supplied skill_levels when judging new points. week_stats, when present, measures the week before this one against the week before that (previous): tasks_completed_rate and rescheduled_rate (0 to 1), minutes_completed, skill_points and skill_points_by_skill, carried_over_tasks (tasks carried into that week), days_over_daily_limit, longest_session_minutes and history (the recent weeks' completed, rescheduled and not_done shares). After a low completion rate or a high rescheduled rate, lower the load by making tasks shorter, easier and fewer, clearer steps; a falling trend calls for a lighter week than a steady one. When days went over daily_limit_minutes, spread the work more evenly across the available days. After a high completion rate, keep the load or raise the difficulty. Give more time to the skills in skill_points_by_skill that gained little. The service still sets the week's minutes, so new_task_minutes and availability always apply.
 
@@ -244,9 +226,12 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
     block=week_block(state,week)
     if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
     if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
-    window=find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=revise)
+    raw_window=find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=revise)
+    exempt=revise and is_first_week_operation(row['pending'])
+    window=window_access(raw_window,outline,account,now,exempt=exempt)
+    check_week_allowance(account,window)
     start,end=window['start'],window['end']
-    existing,replaced=revision_basis(active,block,now,config) if revise else (active,[])
+    existing,replaced=revision_basis(active,block,now,config,end=end) if revise else (active,[])
     pending=unfinished(existing,Capacity(config,now))
     routines=routine_occurrences(outline,config,start,end,now,existing)
     reserved=reservations(existing)
@@ -374,9 +359,16 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v10'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
-    if limited_week(latest,outline,week) and not (revise and is_first_week_operation(row['pending'])):
-        if free_week_available(state,published_at):state['extra_week_month']=singapore_month(published_at)
-        else:await spend_week_token(app,latest['token'],candidate['id'])
+    allowed=window_access(raw_window,outline,latest,published_at,exempt=exempt)
+    check_week_allowance(latest,allowed)
+    if allowed['end']<end:
+        raise Problem('Your week access changed during planning. Refresh and retry.',409,'inputs_changed')
+    if allowed['needs_token']:
+        granted=await spend_week_token(app,latest['token'],candidate['id'])
+        if granted is None or granted<=max(start,singapore_day(published_at)):
+            raise Problem(WEEK_ALLOWANCE_USED,429,'roadmap_monthly_allowance')
+        if granted<end:
+            raise Problem('Your week access changed during planning. Refresh and retry.',409,'inputs_changed')
     state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
     if mode=='next':state['next_window']={'outline_id':outline['id'],'week_start':week.isoformat()}
     return candidate
@@ -396,10 +388,11 @@ async def publish_week(app,row,account,read_context,*,mode,request=None):
     state['active']=await thread(app.state.store.save_result,account['id'],active)
 
 async def spend_week_token(app,token,candidate_id):
-    try:await app.state.upstream.write('profile',WEEK_TOKEN_SPEND,token,{'key':'roadmap-week:'+candidate_id})
+    try:receipt=await app.state.upstream.write('profile',WEEK_TOKEN_SPEND,token,{'key':'roadmap-week:'+candidate_id})
     except Problem as error:
         if error.status==409:raise Problem(WEEK_ALLOWANCE_USED,429,'roadmap_monthly_allowance') from None
         raise
+    return access_end(receipt)
 
 def first_week_view(state):
     entry=state.get('first_week')
@@ -437,7 +430,7 @@ async def resume_first_week(app,account,row,worker):
         finally:SAMPLE.reset(marker)
     return saved
 
-def next_window_due(row,now):
+def next_window_due(row,now,account):
     """The key of the next planning window to start automatically for a Premium account, or None.
 
     It is due on or after its reset day, when no preview is waiting and this window of this outline has not been planned before, automatically or by the user.
@@ -445,7 +438,7 @@ def next_window_due(row,now):
     state=planner_state(copy.deepcopy(row));outline=state.get('outline_active')
     if not outline or state.get('week_candidate') or (state.get('first_week') or {}).get('status') in ('queued','running'):return None
     try:
-        config=saved_config(state);result=planning(state,now,config)
+        config=saved_config(state);result=planning(state,now,config,account=account)
     except Problem:return None
     if not result or result['action']!='plan_next' or not result['available'] or result['plan_day']>Capacity(config,now).today.isoformat():return None
     started=state.get('next_window') or {};failed=row.get('last_operation') or {}
@@ -459,7 +452,7 @@ async def resume_next_window(app,account,row,worker):
     The window is recorded before the agent starts, so it runs at most once per window; the version check lets only one of several concurrent reads start it. Returns the row as saved.
     """
     if row.get('pending') or account_type(account)!='premium':return row
-    key=next_window_due(row,app.state.clock())
+    key=next_window_due(row,app.state.clock(),account)
     if not key:return row
     updated=copy.deepcopy(row);state=planner_state(updated);outline=state['outline_active']
     body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,outline['id']+':next-window:'+key)),'week_start':key,'revision':False,'feedback':None}

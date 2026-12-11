@@ -205,3 +205,72 @@ def test_a_failed_model_call_runs_nothing():
     with client(FakeAI(error=AIError('unavailable', True)), services) as http:
         body = http.post(ROUTE, json={'message': 'Remove my SQL task'}, headers=AUTH).json()
     assert body['actions'] == [] and services.writes == []
+
+
+def curated(version=8, message='Planned two SQL sessions.', tasks=None):
+    tasks = [{'task_id': 't9', 'title': 'Practise window functions', 'date': day().isoformat(), 'start_time': '19:00',
+        'duration_minutes': 45}] if tasks is None else tasks
+    return {'version': version, 'message': message, 'curated': tasks}
+
+
+PLAN = {'kind': 'plan_task', 'request': 'Help me practise SQL'}
+
+
+def test_plan_task_sends_the_request_and_dates_and_reports_the_planners_message():
+    services = Writes({'tasks/curate': [curated(8), curated(9, 'Planned one more.')]})
+    body, saved, _ = act(services, {**PLAN, 'dates': [day(2).isoformat(), day().isoformat(), day().isoformat()]}, PLAN)
+    assert body['actions'][0] == {'kind': 'plan_task', 'status': 'done', 'service': 'roadmap',
+        'summary': 'Planned two SQL sessions.'}
+    assert saved[-1]['content'] == 'I will try that.\n\nPlanned two SQL sessions.\nPlanned one more.'
+    assert [(method, path) for method, path, _ in services.writes] == [('POST', 'tasks/curate')] * 2
+    sent = [dict(payload) for _, _, payload in services.writes]
+    assert len({payload.pop('mutation_id') for payload in sent}) == 2
+    assert sent == [{'expected_version': 7, 'request': 'Help me practise SQL',
+        'dates': [day().isoformat(), day(2).isoformat()]},
+        {'expected_version': 8, 'request': 'Help me practise SQL', 'dates': []}]
+
+
+def test_plan_task_without_a_message_lists_what_was_curated():
+    body, _, _ = act(Writes({'tasks/curate': [curated(message='')]}), PLAN)
+    assert body['actions'][0]['summary'] == f'Planned “Practise window functions” on {spoken(day())} at 19:00.'
+
+
+def test_plan_task_that_curates_nothing_is_not_reported_as_done():
+    services = Writes({'tasks/curate': [curated(message='Those days are already full.', tasks=[])]})
+    body, _, _ = act(services, PLAN)
+    assert body['actions'][0] == {'kind': 'plan_task', 'status': 'failed', 'service': 'roadmap',
+        'summary': 'Couldn’t plan that: Those days are already full.'}
+
+
+@pytest.mark.parametrize('status,code,detail', [
+    (402, 'premium_required', 'Your Free plan can plan tasks for 12 Dec only.'),
+    (422, 'past_date', 'Choose today or a later date.'),
+    (409, 'version_conflict', 'This was updated somewhere else.')])
+def test_a_rejected_plan_explains_why(status, code, detail):
+    body, _, _ = act(Writes({'tasks/curate': [(status, {'detail': detail, 'code': code})]}), PLAN)
+    assert body['actions'][0]['status'] == 'failed'
+    assert body['actions'][0]['summary'] == f'Couldn’t plan that: {detail}'
+
+
+@pytest.mark.parametrize('action,reason', [
+    ({'kind': 'plan_task'}, 'I need to know what to plan.'),
+    ({**PLAN, 'dates': ['2027-02-30']}, 'that isn’t a valid date.')])
+def test_an_unusable_plan_request_is_not_sent(action, reason):
+    services = Writes()
+    body, _, _ = act(services, action)
+    assert body['actions'][0]['summary'] == f'Couldn’t plan that: {reason}'
+    assert services.writes == []
+
+
+def test_only_curation_gets_the_longer_write_timeout():
+    services = Writes({'tasks/curate': [curated()], 'tasks/remove': [{'version': 9}]})
+    timeouts, handle = [], services.handle
+
+    def record(request):
+        if request.method == 'POST':
+            timeouts.append(request.extensions['timeout']['read'])
+        return handle(request)
+
+    services.handle = record
+    act(services, PLAN, {'kind': 'remove_task', 'session_id': 'session-secret-id'})
+    assert timeouts == [180, 15]

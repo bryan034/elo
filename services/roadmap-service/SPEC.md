@@ -125,7 +125,7 @@ edits activate the same way. Activation records a history snapshot and pace base
 `planner.first_week` for the first open week. When the outline replaces an active one, the first
 window from today that can hold study is queued even when it is an accepted week: the week agent
 then revises it against the new outline, keeping finished and touched work as any revision does,
-and this revision never uses a Free week allowance or a bought week. It writes to an in-memory working copy, so checkpoints
+and this revision is exempt from the Free week token requirement. It writes to an in-memory working copy, so checkpoints
 never save an unactivated outline and a failure leaves the active roadmap unchanged. The
 `/accept` and `/discard` routes remain only to resolve an outline preview saved before automatic
 activation; a stored preview never decides `planner.outdated`.
@@ -305,7 +305,11 @@ Roadmap checks the allowance before calling the model. After validating the ques
 
 ## Generated content visibility
 
-Premium accounts can read the full roadmap. Free accounts get the first two outline weeks and briefs covered by an accepted window. An accepted window covers its own brief and any brief whose midpoint falls within the window. This includes historical month blocks and accepted windows from a previous subscription. A generated task stays visible if it belongs to an accepted window, including when the user moves it to another date. A personal task is visible and editable on any date, regardless of the date's lock.
+Premium accounts can read the full roadmap. Free accounts can read the first two outline weeks, accepted windows, and dates strictly before the account's `premium_acc_access`. Free accounts can also read briefs whose midpoint falls before that date. An accepted window covers its own brief and any brief whose midpoint falls within the window. This includes legacy month blocks and accepted windows from a previous subscription. A generated task stays visible if it belongs to an accepted window, including when the user moves it to another date. Personal tasks are visible and editable on any date.
+
+For a non-starter window that starts before the access end, Roadmap plans through the earlier of the window end and the access end, both exclusive. Any remaining dates in a new window become available for the next plan. A window that starts on or after the access end, or has no access end, needs a week token. Roadmap drafts the dates that one token would cover and checks Profile's returned access date before publishing. If no token is available, the request returns `429 roadmap_monthly_allowance`. Profile grants eligible Free accounts one token each Singapore calendar month and extends access by seven days from the later of the current end or today's Singapore date. A capped revision preserves the existing accepted window and tasks outside the revised dates.
+
+`GET /workspace` and `GET /learning` report `week_allowance` for Free accounts with an outline. It contains the available `week_tokens`, the nullable Singapore date `premium_acc_access`, the UTC timestamp `next_token_at` for the start of the next Singapore month, and `needs_token` for the window open for planning. Premium accounts and accounts without an outline receive null.
 
 The workspace, dashboard source, history, learning and task endpoints apply the same visibility rules. Locked weeks retain dates and stable keys in `planner.overview.weeks`. Checkpoints retain their dates and keys with empty titles on locked dates. A milestone with at least one visible day keeps its name, outcome and skills; only a milestone with no visible day is locked. Detail that combines visible and locked work, such as the generated outline summary, is omitted or returned empty. The service applies this to response copies and keeps the original saved plans and snapshots.
 

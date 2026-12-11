@@ -1,7 +1,8 @@
 """Replanning one week of the roadmap from the adviser chat."""
+from datetime import timedelta
 from elo_shared.runtime import Problem
 from planner_fixtures import assignment
-from test_planner_flow import Clock, Scripted, Sources, accepted, chat, client_for, long_draft, next_window, published_week, task, week_draft
+from test_planner_flow import RESET_DAY, Clock, Scripted, Sources, accepted, chat, client_for, later_weeks, long_draft, next_window, published_week, read, task, week_draft
 
 def replan(week_start,instruction='Make this week lighter.',**changes):
     return {'reply':'Let me rework that week.','settings':{},'week_replan':{'week_start':week_start,'instruction':instruction,**changes}}
@@ -32,7 +33,7 @@ def test_a_free_account_asking_for_a_week_outside_its_access_gets_the_dates_it_c
         state=chat(client,before,'Move my Wednesday tasks in week 3, I am busy.')
         assert state['operation']['status']=='succeeded',state['operation']
         assert state['messages'][-1]['content']==('On the Free plan you can replan Wed 9 Jan to Tue 15 Jan (week 1) or Wed 16 Jan to Tue 22 Jan (week 2). '
-            'Upgrade to Premium to replan other weeks.')
+            'A week token adds seven days of Free access. Premium includes access to every week.')
         assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
 
 def test_dates_outside_the_week_asked_for_change_nothing():
@@ -42,6 +43,19 @@ def test_dates_outside_the_week_asked_for_change_nothing():
         state=chat(client,before,'Replan week 1 and move Thursday the 17th.')
         assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1). Other weeks can’t be replanned yet, so nothing changed.'
         assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
+
+def test_chat_offers_only_the_accessible_dates_in_a_capped_window():
+    clock=Clock()
+    sources=Sources('free');sources.premium_acc_access='2030-01-26'
+    model=Scripted([long_draft()],chats=[replan('2030-01-21',dates=['2030-01-26'])],weeks=later_weeks())
+    with client_for(model,sources=sources,clock=clock) as client:
+        accepted(client);next_window(client,clock)
+        clock.now=RESET_DAY+timedelta(days=7)
+        before=read(client)
+        state=chat(client,before,'Move my work on Saturday the 26th.')
+        reply=state['messages'][-1]['content']
+        assert 'Wed 23 Jan to Fri 25 Jan (week 3)' in reply and 'Sat 26 Jan' not in reply
+        assert len(model.sent('WeekDraft'))==2 and unchanged(before,state)
 
 def test_a_premium_account_replans_week_two():
     clock=Clock()

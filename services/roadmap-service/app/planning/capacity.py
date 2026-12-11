@@ -171,7 +171,7 @@ class Capacity:
         return self.day_cap
     def reduced_for(self,week):
         """Non-zero reduced periods that touch this week."""
-        return [p for p in self.reduced if p.weekly_minutes and p.start_date<=week+timedelta(days=6) and p.end_date>=week]
+        return [p for p in self.reduced if p.weekly_minutes and (p.start_date-week).days<=6 and p.end_date>=week]
     def cap_for(self,week):
         """The weekly target, lowered by any reduced-availability period that touches the week."""
         return min([self.cap,*[p.weekly_minutes for p in self.reduced_for(week)]])
@@ -344,8 +344,9 @@ class Placer:
             used=sum(1 for offset in range(7) if self.day_used.get(week+timedelta(days=offset)))
             if used>=7-self.config.rest_days_per_week:return False
         return True
-    def slot(self,day,minutes):
-        if not self.start<=day<self.end or day not in self.capacity.days or day<self.earliest[0]:return None
+    def slot(self,day,minutes,*,within_runway=True):
+        if not self.start<=day<self.end or day<self.earliest[0]:return None
+        if within_runway and day not in self.capacity.days:return None
         if self.after and day<self.after[0]:return None
         if self.only_days is not None and day not in self.only_days:return None
         if not self.allowed(day,minutes):return None
