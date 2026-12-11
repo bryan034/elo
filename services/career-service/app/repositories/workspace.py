@@ -9,7 +9,6 @@ from elo_shared.plans import singapore_month
 from app.schemas.goals import SaveGoal
 from app.core.user_messages import JOB_NOT_IDENTIFIED, NEWER_CONVERSATION, SAVE_FAILED, STILL_WORKING, UPDATED_ELSEWHERE
 
-EXPLORATION_LIFETIME = timedelta(hours=24)
 
 def research_thread_id(owner,session,run):
     return f'career-v2:{owner}:{session}:{run}'
@@ -96,7 +95,7 @@ class WorkspaceStore:
         research={k:workspace[k] for k in ('research_id','coverage','phase','error','retry_after','run_id') if k in workspace} if keep_research else {}
         workspace={**({} if input_key else workspace),'session_id':session,'kind':'jd' if review.target_type=='specific_job' else 'exploration',
             'review_id':goal.id,'revision':goal.version,'research_id':None,'coverage':[],'phase':'research_pending','error':None,'retry_after':None,
-            'expires_at':stamp+timedelta(hours=24),'updated_at':stamp,'run_id':workspace.get('run_id') if keep_run else str(ObjectId()),**research}
+            'updated_at':stamp,'run_id':workspace.get('run_id') if keep_run else str(ObjectId()),**research}
         workspace.pop('edit_draft',None)
         if task_times:workspace.update(task_times=task_times,task_times_key=f"{session}:{workspace['run_id']}")
         if direction_receipt:workspace['direction_receipt']=direction_receipt
@@ -147,8 +146,6 @@ class WorkspaceStore:
         thread_id=research_thread_id(owner,session,w['run_id'])
         for collection in ('career_checkpoints','career_checkpoint_writes'):
             self.goals.db[collection].update_many({'thread_id':thread_id},{'$set':{'created_at':now()}})
-        self.rows.update_one({'_id':owner,'workspace.session_id':session},{'$set':{'workspace.expires_at':now()+timedelta(hours=24)}})
-
 
     def edit_draft(self,owner,session,version,draft):
         query={'_id':owner,'workspace.session_id':session,'workspace.revision':version}
@@ -176,14 +173,13 @@ class WorkspaceStore:
         query={'_id':owner}
         if plan=='free':query['goal_id']=None
         changed=self.rows.update_one(query,{'$set':{'workspace':{'session_id':draft.id,'kind':'exploration',
-            'exploration_id':draft.id,'revision':draft.version,'phase':'exploring','run_id':draft.id,
-            'expires_at':now()+EXPLORATION_LIFETIME}}})
+            'exploration_id':draft.id,'revision':draft.version,'phase':'exploring','run_id':draft.id}}})
         if not changed.matched_count:self.goals.check_replacement(owner,plan)
 
     def adopt_goal(self,owner,goal_id,review):
         self.rows.update_one({'_id':owner,'workspace':{'$exists':False}},{'$set':{'workspace':{
             'session_id':str(goal_id),'kind':'jd' if review.target_type=='specific_job' else 'exploration','review_id':review.id,
-            'revision':review.version,'run_id':str(ObjectId()),'phase':'research_pending','expires_at':now()}}})
+            'revision':review.version,'run_id':str(ObjectId()),'phase':'research_pending'}}})
 
     def research_version(self,research_id):
         row=self.goals.db.interview_research.find_one({'_id':ObjectId(research_id)},{'version':1})

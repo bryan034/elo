@@ -46,7 +46,7 @@ const goal=shape({_id:nonempty,version:positive,role:nonempty,field:nonempty,tar
 const skillGroups:Check=value=>record(value)&&Object.values(value).every(text);
 const allowance=shape({monthly_limit:positive,used:integer,resets_at:text});
 const current=shape({goal:nullable(goal),selection_version:integer,dependent_results_need_review:boolean,skill_groups:optional(skillGroups),goal_allowance:optional(nullable(allowance))});
-const phase=oneOf('empty','exploring','research_pending','researching','waiting_quota','research_failed','ready','expired');
+const phase=oneOf('empty','exploring','research_pending','researching','waiting_quota','research_failed','ready');
 const retryAfter=optional(nullable(integer));
 const errorFields={error:nullable(text),error_code:optional(nullable(text)),retry_after:retryAfter,
  limit_scope:optional(nullable(oneOf('user','provider'))),provider:optional(nullable(text))};
@@ -64,7 +64,7 @@ const tasks=optional(progressTasks);
 const unretrieved=optional(array(shape({title:value=>typeof value==='string'&&value.length<=120,items:array(text,200)}),12));
 const workspace=shape({tasks,unretrieved,session_id:nullable(text),revision:integer,kind:nullable(oneOf('jd','exploration')),phase,current,
  research_id:nullable(text),research_version:nullable(positive),coverage:array(coverage,6),activities:optional(strings),
- expires_at:nullable(text),exploration_id:nullable(text),edit_question:optional(nullable(text)),...errorFields});
+ exploration_id:nullable(text),edit_question:optional(nullable(text)),...errorFields});
 const progress=shape({tasks,unretrieved,session_id:nullable(text),revision:integer,goal_id:nullable(text),selection_version:integer,phase,
  research_id:nullable(text),activities:strings,result_version:nullable(text),edit_question:optional(nullable(text)),...errorFields});
 const operation=shape({tasks,operation_id:value=>typeof value==='string'&&/^[0-9a-f]{32}$/.test(value),

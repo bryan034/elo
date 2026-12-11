@@ -238,13 +238,13 @@ def test_quota_pause_resumes_failed_node_without_repeating_search(flow):
     ready=wait(flow);assert saved_research(flow,ready) and len(sources.calls)==2
 
 
-def test_empty_research_is_explicit_and_checkpoint_expiry_keeps_saved_goal(flow):
+def test_empty_research_is_explicit_and_a_finished_goal_stays_ready(flow):
     client,db,ai,sources=flow;sources.empty=True;ingest(flow);value=wait(flow)
     assert saved_research(flow,value)['research_status']=='no_findings'
     assert len(sources.calls)==2
     assert not any(r.stage=='interview_synthesis' for r in ai.calls)
     db.career_state.update_one({'_id':OWNER},{'$set':{'workspace.expires_at':now()-timedelta(seconds=1)}})
-    expired=client.get(BASE,headers=headers()).json();assert expired['phase']=='expired' and expired['current']['goal']
+    later=client.get(BASE,headers=headers()).json();assert later['phase']=='ready' and 'expires_at' not in later
     assert client.post(BASE+'/retry',headers=headers()).status_code==202
     assert wait(flow)['current']['goal']['_id']==value['current']['goal']['_id']
 

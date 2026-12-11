@@ -45,7 +45,7 @@ class WorkspaceView(Contract):
     session_id:DomainId|None
     revision:int=Field(ge=0)
     kind:Literal['jd','exploration']|None
-    phase:Literal['empty','exploring','research_pending','researching','waiting_quota','research_failed','ready','expired']
+    phase:Literal['empty','exploring','research_pending','researching','waiting_quota','research_failed','ready']
     current:CurrentCareerGoal
     research_id:DomainId|None=None
     research_version:int|None=None
@@ -57,7 +57,6 @@ class WorkspaceView(Contract):
     limit_scope:Literal['provider','user']|None=None
     provider:ResearchProvider=None
     retry_after:int|None=Field(default=None,ge=0)
-    expires_at:datetime|None
     exploration_id:DomainId|None
 
 

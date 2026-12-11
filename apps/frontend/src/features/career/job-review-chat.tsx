@@ -156,7 +156,7 @@ export function JobReviewChat(){
  const isQueued=(turn:{id:string;reply:string|null;failed?:boolean})=>turn.reply===null&&!turn.failed&&turn.id!==pendingTurn;
  const queuedTurns=turns.filter(isQueued);
  useEffect(()=>{
-  if(!token||busy||sending.current||chatCooldown||!workspace?.session_id||!goal||source.current||workspace.phase==='expired'||!queue.current.length)return;
+  if(!token||busy||sending.current||chatCooldown||!workspace?.session_id||!goal||source.current||!queue.current.length)return;
   const job=queue.current.shift()!;
   if(job.session&&job.session!==workspace.session_id){setQueueRevision(value=>value+1);return;}
   job.session=workspace.session_id;
@@ -216,7 +216,7 @@ export function JobReviewChat(){
        label={activeOperation?.status==='waiting_quota'||workspace?.phase==='waiting_quota'?waitLabel:activeOperation?.status==='repairing'?'Refining the response…':activeOperation?observedActivity(activeOperation.activities)||(source.current?'Extracting your career goal…':'Preparing your career-goal summary…'):researchReady&&!ready?'Preparing your career-goal summary…':workspace&&researchPending(workspace)?observedActivity(workspace?.activities)||'Researching interview expectations…':loadingResearch?'Loading your saved research…':source.current?'Extracting your career goal…':'Opening your career goal…'}
        detail={activeOperation?.status==='waiting_quota'||workspace?.phase==='waiting_quota'?(secondsLeft>0?`Resuming in ${secondsLeft} seconds.`:'Retrying research…'):researchReady?'Your goal and research are saved. I’m preparing your summary.':workspace?.current.goal?'Your goal is saved. You can ask questions while research continues.':undefined}/>}
       {!researchReady&&workspace?.error&&(workspace.phase==='waiting_quota'||isTokenLimit(workspace.error_code))&&<p role="alert" className="small">{workspace.phase==='waiting_quota'?'Research is waiting for the service quota to reset. Your career goal remains saved.':workspace.error}</p>}
-      {workspace&&!loadingResearch&&(matchingResearch&&research?.status==='failed'||!researchReady&&(['research_failed','expired'].includes(workspace.phase)||workspace.phase==='ready'&&!workspace.research_id))&&<button className="btn pri" disabled={busy} onClick={()=>void retry()}>Resume research</button>}
+      {workspace&&!loadingResearch&&(matchingResearch&&research?.status==='failed'||!researchReady&&(workspace.phase==='research_failed'||workspace.phase==='ready'&&!workspace.research_id))&&<button className="btn pri" disabled={busy} onClick={()=>void retry()}>Resume research</button>}
      </>}
     </ChatBubble>
     {showFindings&&<ChatBubble role="assistant" key="findings-closing"><FindingsClosing/></ChatBubble>}

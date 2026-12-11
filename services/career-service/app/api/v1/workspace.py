@@ -27,7 +27,7 @@ from app.workflows.chat import focused_chat, edit_goal
 from app.domain.goal_edits import apply_changes
 from app.domain.competence import calibrated_goal
 from elo_shared.skills import MAPPING_VERSION
-from app.core.user_messages import SAVE_FAILED, STORAGE_UNAVAILABLE, TIMED_OUT, UPDATED_ELSEWHERE
+from app.core.user_messages import SAVE_FAILED, STORAGE_UNAVAILABLE, UPDATED_ELSEWHERE
 
 router=APIRouter(prefix='/api/v1/career/workspace',tags=['Single career workspace / LangGraph'])
 
@@ -60,14 +60,13 @@ async def state(request,account):
         if job:
             activities=job.get('activities',[])[-12:]
             if not job['finished'] and job.get('next_attempt_at',now())>now() and job.get('error_code')=='source_rate_limited':waiting_job=job
-    expired=bool(w and w.get('expires_at',now())<=now())
-    phase='expired' if expired else 'waiting_quota' if waiting_job else w.get('phase','empty')
+    phase='waiting_quota' if waiting_job else w.get('phase','empty')
     return jsonable_encoder({'session_id':w.get('session_id'),'revision':w.get('revision',0),'kind':w.get('kind'),
         'activities':activities,'phase':phase,'tasks':timed_workspace_tasks(repo,account,w,current['goal'],job,phase),'unretrieved':await read_unretrieved(request,current['goal'],job),
         'current':current,'research_id':w['research_id'] if research_version is not None else None,'research_version':research_version,'coverage':w.get('coverage',[]),
         'error':SEARCH_ALLOWANCE_WAIT if waiting_job and waiting_job.get('limit_scope')=='user' else w.get('error'),
         'error_code':waiting_job['error_code'] if waiting_job else w.get('error_code'),
-        'edit_question':(w.get('edit_draft') or {}).get('question'),'limit_scope':waiting_job.get('limit_scope') if waiting_job else w.get('limit_scope'),'provider':waiting_job.get('provider') if waiting_job else w.get('provider'),'retry_after':max(1,int((waiting_job['next_attempt_at']-now()).total_seconds())) if waiting_job else w.get('retry_after'),'expires_at':w.get('expires_at'),'exploration_id':w.get('exploration_id')},by_alias=True)
+        'edit_question':(w.get('edit_draft') or {}).get('question'),'limit_scope':waiting_job.get('limit_scope') if waiting_job else w.get('limit_scope'),'provider':waiting_job.get('provider') if waiting_job else w.get('provider'),'retry_after':max(1,int((waiting_job['next_attempt_at']-now()).total_seconds())) if waiting_job else w.get('retry_after'),'exploration_id':w.get('exploration_id')},by_alias=True)
 
 @router.get('/progress',response_model=WorkspaceProgress)
 async def progress(request:Request,account=Depends(owner)):
@@ -77,7 +76,7 @@ async def progress(request:Request,account=Depends(owner)):
     workflow=getattr(request.app.state,'workflow',None)
     if workflow and w.get('phase') in ('research_pending','researching','waiting_quota'):workflow.launch(account)
     cooling=bool(job and not job['finished'] and job.get('error_code') in ('source_rate_limited','rate_limited') and job['next_attempt_at']>now())
-    phase='expired' if w and w.get('expires_at',now())<=now() else 'waiting_quota' if cooling else w.get('phase','empty')
+    phase='waiting_quota' if cooling else w.get('phase','empty')
     current=await thread(repo.goals.current,account)
     goal=current['goal']
     return jsonable_encoder({'session_id':w.get('session_id'),'phase':phase,'tasks':timed_workspace_tasks(repo,account,w,goal,job,phase),'unretrieved':await read_unretrieved(request,goal,job),
@@ -210,7 +209,6 @@ async def answer_message(body,request,account,key,account_type=None):
     if await thread(repo.chat_replay,account,key,digest,body.session_id):
         return {'reply':'Your requested career goal changes have already been saved.','proposed_skills':None,'edit_status':'saved','workspace':await state(request,account)}
     row=await thread(repo.check,account,body.session_id,body.expected_version);w=row['workspace']
-    if w.get('expires_at',now())<=now():raise GoalError(TIMED_OUT)
     with research_budget(repo.goals.db,account,'chat',f'{body.session_id}:{key}'):
         answer=await focused_chat(request,account,row,body)
     if answer is not None:
@@ -253,7 +251,7 @@ async def retry(request:Request,account=Depends(owner)):
     if job and job['finished'] and w.get('phase') in ('research_failed','ready'):
         await thread(opportunity.store.retry,job)
         await thread(repo.retry_phase,account,w)
-    elif not job and (w.get('phase') not in ('research_pending','researching','waiting_quota') or w.get('expires_at',now())<=now()):
+    elif not job and w.get('phase') not in ('research_pending','researching','waiting_quota'):
         restarted=True
         await thread(repo.retry_phase,account,w,rotate=True)
     await thread(repo.touch,account,w['session_id'])
