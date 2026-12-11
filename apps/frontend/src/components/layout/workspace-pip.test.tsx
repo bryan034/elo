@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PipHelperChat } from './pip-helper-chat';
@@ -43,7 +43,8 @@ beforeAll(() => {
  HTMLElement.prototype.setPointerCapture = () => {};
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); });
+beforeEach(() => { flags.jobs = true; device.zone = 'Asia/Singapore'; visit('/dashboard'); localStorage.clear(); sessionStorage.clear(); push.mockReset(); vi.mocked(routePipMessage).mockReset(); vi.mocked(readPipChat).mockReset(); });
+afterEach(() => vi.restoreAllMocks());
 
 const pip = () => screen.getByRole('button', { name: 'Open Pip' });
 const chat = () => screen.getByRole('region', { name: 'Ask Pip for help' });
@@ -384,6 +385,104 @@ it('offers a retry and the quick replies when the route request fails', async ()
 });
 
 const area = { width: 1000, height: 800 }, mascot = { width: 100, height: 100 };
+const preferencesKey = 'elo.pip.preferences';
+const pipArea = () => pip().closest<HTMLElement>('.workspace-pip')!;
+
+function dockLayout(chatLeft = 604) {
+ vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(mascot.width);
+ vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(mascot.height);
+ vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(area.width);
+ vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(area.height);
+ const bounds = HTMLElement.prototype.getBoundingClientRect;
+ vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+  if (this.matches('.workspace-pip')) return new DOMRect(12, 12, area.width, area.height);
+  if (this.matches('.adviser-conversation')) return new DOMRect(chatLeft, 0, 440, area.height);
+  return bounds.call(this);
+ });
+}
+
+function savedPlacement() {
+ localStorage.setItem(preferencesKey, JSON.stringify({ size: 'medium', position: { x: 0.5, y: 0.25 } }));
+}
+
+it('keeps the saved height and scales horizontal travel when the side chat opens and closes', async () => {
+ dockLayout();
+ savedPlacement();
+ const saved = localStorage.getItem(preferencesKey);
+ render(<WorkspacePip />);
+ const box = pipArea();
+ const expectPlacement = (maxX: string) => {
+  expect(box.style.getPropertyValue('--pip-max-x')).toBe(maxX);
+  expect(box.style.getPropertyValue('--pip-x')).toBe('0.5');
+  expect(box.style.getPropertyValue('--pip-y')).toBe('0.25');
+ };
+
+ expectPlacement('');
+ fireEvent.click(pip(), { detail: 1 });
+ await waitFor(() => expect(box).toHaveAttribute('data-docked', 'beside'));
+ expectPlacement('480px');
+ fireEvent.click(button('Close chat with Pip'));
+ await waitFor(() => expect(box).not.toHaveAttribute('data-docked'));
+ expectPlacement('');
+ expect(localStorage.getItem(preferencesKey)).toBe(saved);
+});
+
+it('saves a docked drag and restores the placement with the chat closed', async () => {
+ dockLayout();
+ savedPlacement();
+ const { unmount } = render(<WorkspacePip />);
+ fireEvent.click(pip(), { detail: 1 });
+ await waitFor(() => expect(pipArea()).toHaveAttribute('data-docked', 'beside'));
+ fireEvent.pointerDown(pip(), { button: 0, clientX: 250, clientY: 200 });
+ fireEvent.pointerMove(pip(), { clientX: 370, clientY: 375 });
+ expect(JSON.parse(localStorage.getItem(preferencesKey) ?? '{}')).toMatchObject({ position: { x: 0.5, y: 0.25 } });
+ fireEvent.pointerUp(pip(), { clientX: 370, clientY: 375 });
+ expect(JSON.parse(localStorage.getItem(preferencesKey) ?? '{}')).toMatchObject({ position: { x: 0.75, y: 0.5 } });
+
+ fireEvent.click(button('Close chat with Pip'));
+ await waitFor(() => expect(pipArea()).not.toHaveAttribute('data-docked'));
+ expect(pipArea().style.getPropertyValue('--pip-x')).toBe('0.75');
+ expect(pipArea().style.getPropertyValue('--pip-y')).toBe('0.5');
+ unmount();
+ render(<WorkspacePip />);
+ expect(pipArea().style.getPropertyValue('--pip-x')).toBe('0.75');
+ expect(pipArea().style.getPropertyValue('--pip-y')).toBe('0.5');
+});
+
+it('saves docked keyboard movement and restores it when a later drag is cancelled', async () => {
+ dockLayout();
+ savedPlacement();
+ open();
+ await waitFor(() => expect(pipArea()).toHaveAttribute('data-docked', 'beside'));
+ fireEvent.keyDown(pip(), { key: 'ArrowRight' });
+ expect(JSON.parse(localStorage.getItem(preferencesKey) ?? '{}')).toMatchObject({ position: { x: 0.55, y: 0.25 } });
+ const saved = localStorage.getItem(preferencesKey);
+
+ fireEvent.pointerDown(pip(), { button: 0, clientX: 250, clientY: 200 });
+ fireEvent.pointerMove(pip(), { clientX: 250, clientY: 375 });
+ expect(pipArea().style.getPropertyValue('--pip-y')).toBe('0.5');
+ fireEvent.pointerCancel(pip());
+ expect(pipArea().style.getPropertyValue('--pip-x')).toBe('0.55');
+ expect(pipArea().style.getPropertyValue('--pip-y')).toBe('0.25');
+ expect(localStorage.getItem(preferencesKey)).toBe(saved);
+});
+
+it('docks an unplaced Pip beside the chat without saving a position', async () => {
+ dockLayout();
+ open();
+ const box = pipArea();
+ await waitFor(() => expect(box).toHaveAttribute('data-docked', 'beside'));
+ expect(box).not.toHaveAttribute('data-placed');
+ expect(box.style.getPropertyValue('--pip-max-x')).toBe('480px');
+ expect(box.style.getPropertyValue('--pip-x')).toBe('1');
+ expect(localStorage.getItem(preferencesKey)).toBeNull();
+});
+
+it('hides Pip when the dock leaves no room beside the chat', async () => {
+ dockLayout(100);
+ open();
+ await waitFor(() => expect(pipArea()).toHaveAttribute('data-docked', 'no-room'));
+});
 
 it('lets the position reach every corner of the area', () => {
  expect(movePosition({ x: 0.5, y: 0.5 }, 5000, 5000, area, mascot)).toEqual({ x: 1, y: 1 });
