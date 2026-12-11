@@ -53,14 +53,14 @@ def test_pip_sets_the_date_and_a_not_sure_answer_clears_it():
     assert unchanged==chosen and 'interview date' in note
     assert 'interview_date_unsure' in CHAT_INSTRUCTIONS
 
-def test_pip_asks_about_the_interview_date_only_when_the_form_shows_it_empty():
+def test_pip_uses_the_saved_interview_date_and_reasks_if_it_falls_outside_the_runway():
     ready=config(interview_date=None)
-    assert 'interview_date' not in open_fields([],ready,set())
-    assert open_fields(['interview_date'],ready,set())==['interview_date']
-    assert open_fields(['interview_date'],config(interview_date_unsure=True),set())==[]
-    assert open_fields(['interview_date'],config(interview_date='2030-01-20'),set())==[]
-    assert open_fields(['interview_date'],config(interview_date='2030-01-20'),{'interview_outside_runway'})==['interview_date']
-    assert 'not sure' in question('interview_date',None,{},date(2030,1,9))
+    assert open_fields(ready,set())==['interview_date']
+    assert open_fields(ready,set(),{'interview_date'})==[]
+    assert open_fields(config(interview_date_unsure=True),set())==[]
+    assert open_fields(config(interview_date='2030-01-20'),set())==[]
+    assert open_fields(config(interview_date='2030-02-20'),{'interview_outside_runway'},{'interview_date'})==['interview_date']
+    assert 'not confirmed' in question('interview_date',None,{},date(2030,1,9),ready)
 
 def test_a_week_topic_is_optional_trimmed_and_short():
     base={'week_start':'2030-01-07','objective':'Advance','expected_outcome':'Done','estimated_minutes':0,'milestone_key':'m1'}
