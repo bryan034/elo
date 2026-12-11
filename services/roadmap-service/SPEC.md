@@ -19,15 +19,21 @@ Jira references: G01/SCRUM-34, R01/SCRUM-41, R02–R09/SCRUM-42–49, E01–E07/
 ## Configure and create
 
 The fixed planner and optional settings chat collect the confirmed schedule. Chat
-patches are validated and an invalid patch leaves settings unchanged. Rest days
-and rest hours mentioned in chat are saved as blackouts; a number of rest days a
-week with no day named sets `rest_days_per_week`. Each chat
-message runs a LangGraph turn (`app/planning/chat.py`): the model answers and
-proposes settings, the patch is applied, then the graph checks the empty fields
-the form reported against the saved settings and appends one question about the
-next one (`app/planning/planner_questions.py`). Required fields (start, target,
-daily study time, study blocks, learning focus) are asked until filled; an empty
-optional field (blackouts) is offered once. With a plan present, it asks nothing.
+validates patches before saving them. Named rest days and rest hours are saved as
+blackouts. A number of rest days a week with no day named sets `rest_days_per_week`.
+An ongoing whole-day weekly blackout that covers every upcoming occurrence of a
+weekday also removes that weekday’s recurring study blocks. Temporary and timed
+blackouts apply only to affected dates and times.
+
+Each chat message runs a LangGraph turn (`app/planning/chat.py`). The model reads
+the saved settings as JSON, answers the message and proposes a patch. The graph
+applies the patch and picks the next question from the resulting settings in form
+order (`app/planning/planner_questions.py`). After the finish date, Pip asks for
+the interview date or whether it is unconfirmed, then offers the interview prep
+window, including the seven-day default and the option to turn it off. It then
+collects daily study time, study blocks and learning focus, and offers blackouts.
+Pip offers each optional setting once and will ask again when the interview date
+or prep window is invalid. It asks no setup questions while editing a plan.
 With a roadmap active, a message asking to add, remove, move, finish or skip specific tasks or
 sessions (for example "add a task today to revise ML" or "move my Thursday tasks, I'm busy") sets
 `task_actions` (at most 10) in the model output, with no week agent run. The model is sent

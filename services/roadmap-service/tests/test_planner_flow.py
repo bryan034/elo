@@ -688,7 +688,8 @@ def test_changed_cv_prompts_a_revision():
         assert 'evidence' in {s['kind'] for s in read(client)['planner']['signals']}
 
 def test_chat_collects_settings_without_generating_a_plan():
-    patch={'target_date':'2030-01-27','weekly_minutes':300,'blocks':settings()['blocks'],'blackouts':[{'frequency':'once','start_date':'2030-01-12'}],'learning_focus':['portfolio_work']}
+    patch={'target_date':'2030-01-27','interview_date_unsure':True,'interview_focus_days':7,'weekly_minutes':300,'blocks':settings()['blocks'],
+        'blackouts':[{'frequency':'once','start_date':'2030-01-12'}],'learning_focus':['portfolio_work']}
     model=Scripted(chats=[{'reply':'Saved those.','settings':patch}])
     with client_for(model) as client:
         state=chat(client,read(client),'Study until 27 Jan, five hours a week.')
@@ -698,7 +699,7 @@ def test_chat_collects_settings_without_generating_a_plan():
         assert planner['runway']['can_generate'] and planner['outline_candidate'] is None
         assert state['messages'][-1]['content']=='Saved those.\n\nThat’s everything the planner needs. Review it, then press Generate.'
         assert len(model.contexts)==1 and model.contexts[0]['settings']['weekly_minutes'] is None
-        assert model.contexts[0]['planner_gaps']==['target_date','weekly_minutes','blocks','learning_focus']
+        assert model.contexts[0]['planner_gaps']==['target_date','interview_date','interview_focus_days','weekly_minutes','blocks','learning_focus','blackouts']
 
 def test_chat_saves_rest_days_and_rest_hours():
     patch={'blackouts':[{'frequency':'weekly','start_date':'2030-01-09','weekdays':[6]},{'frequency':'daily','start_date':'2030-01-09','start_time':'12:00','end_time':'14:00'}],'rest_days_per_week':2}
@@ -716,31 +717,71 @@ def test_chat_context_carries_the_saved_daily_study_hours():
         saved=model.contexts[0]['settings']['weekly_minutes']
         assert saved and model.contexts[0]['study_hours_per_day']==round(saved/7/60,2)
 
-def test_pip_asks_about_the_first_empty_form_field_the_saved_settings_still_lack():
-    model=Scripted(chats=[{'reply':'Saved your target.','settings':{'target_date':'2030-01-27'}},{'reply':'Noted.','settings':{}}])
+def test_pip_asks_in_form_order_from_saved_settings_even_without_form_hints():
+    model=Scripted(chats=[{'reply':'Saved your target.','settings':{'target_date':'2030-01-27'}},
+        {'reply':'Noted.','settings':{'interview_date_unsure':True}},
+        {'reply':'Saved your prep window.','settings':{'interview_focus_days':4}},
+        {'reply':'Noted.','settings':{}}])
     with client_for(model) as client:
-        state=chat(client,read(client),'I want to be ready by 27 Jan.',empty_fields=['target_date','weekly_minutes','blocks','learning_focus'])
+        state=chat(client,read(client),'I want to be ready by 27 Jan.')
         assert state['operation']['status']=='succeeded',state['operation']
-        assert state['messages'][-1]['content']=='Saved your target.\n\nHow many hours a day can you study? A rough number is fine. You previously saved 6 hours a week, which we can start from.'
+        assert state['messages'][-1]['asks']==['interview_date']
+        assert 'When is your interview?' in state['messages'][-1]['content'] and 'Generate' not in state['messages'][-1]['content']
+        state=chat(client,state,'Not confirmed.',empty_fields=['weekly_minutes','blocks','learning_focus'])
+        assert state['planner']['config']['interview_date_unsure']
+        assert state['messages'][-1]['asks']==['interview_focus_days'] and 'You can keep 7' in state['messages'][-1]['content']
+        assert model.contexts[1]['planner_question']=='interview_date'
+        state=chat(client,state,'Four days.',empty_fields=['interview_date','learning_focus'])
+        assert state['planner']['config']['interview_focus_days']==4
+        assert model.contexts[2]['settings']['interview_date_unsure'] and model.contexts[2]['planner_question']=='interview_focus_days'
         assert state['messages'][-1]['asks']==['weekly_minutes']
-        state=chat(client,state,'Not sure yet.',empty_fields=['weekly_minutes','blocks','learning_focus'])
+        assert state['messages'][-1]['content']=='Saved your prep window.\n\nHow many hours a day can you study? A rough number is fine. You previously saved 6 hours a week, which we can start from.'
+        state=chat(client,state,'Can you suggest a pace?')
         assert state['messages'][-1]['asks']==['weekly_minutes'],'a required field is asked again until it is filled'
+
+def test_pip_keeps_an_explicit_seven_day_window_across_turns():
+    model=Scripted(chats=[{'reply':'Saved.', 'settings':{'interview_focus_days':7}},
+        {'reply':'Saved.', 'settings':{'target_date':'2030-01-27'}},
+        {'reply':'Saved.', 'settings':{'interview_date':'2030-01-23'}}])
+    with client_for(model) as client:
+        state=chat(client,read(client),'Keep the seven-day interview prep window.')
+        assert state['messages'][-1]['asks']==['target_date']
+        state=chat(client,state,'Finish by January 27.')
+        assert state['messages'][-1]['asks']==['interview_date']
+        state=chat(client,state,'The interview is on January 23.')
+        assert state['planner']['config']['interview_focus_days']==7
+        assert state['messages'][-1]['asks']==['weekly_minutes']
+
+def test_pip_asks_to_shorten_the_interview_window_on_a_short_roadmap():
+    model=Scripted(chats=[{'reply':'Saved.', 'settings':{'target_date':'2030-01-11','interview_date_unsure':True}},
+        {'reply':'Noted.', 'settings':{'interview_focus_days':7}},
+        {'reply':'Turned it off.', 'settings':{'interview_focus_days':0}}])
+    with client_for(model) as client:
+        state=chat(client,read(client),'Finish by January 11. My interview is not confirmed.')
+        assert state['messages'][-1]['asks']==['interview_focus_days']
+        assert 'Choose 3 days or fewer' in state['messages'][-1]['content']
+        state=chat(client,state,'Keep seven days.')
+        assert state['messages'][-1]['asks']==['interview_focus_days']
+        state=chat(client,state,'Turn it off.')
+        assert state['planner']['config']['interview_focus_days']==0
+        assert state['messages'][-1]['asks']==['weekly_minutes']
 
 def test_pip_offers_an_empty_optional_field_once_and_ignores_fields_the_settings_already_fill():
     model=Scripted(chats=[{'reply':'Saved.','settings':{}},{'reply':'No problem.','settings':{}}])
     with client_for(model) as client:
-        state=configure(client,blackouts=[],extra_time=True)
+        state=configure(client,blackouts=[],extra_time=True,interview_date_unsure=True)
         state=chat(client,state,'Anything else?',empty_fields=['weekly_minutes','blackouts'])
         assert state['messages'][-1]['asks']==['blackouts'] and 'can’t study' in state['messages'][-1]['content']
         assert model.contexts[0]['planner_gaps']==['blackouts']
         state=chat(client,state,'None.',empty_fields=['blackouts'])
-        assert state['messages'][-1]['asks']==[] and state['messages'][-1]['content']=='No problem.'
+        assert state['messages'][-1]['asks']==[]
+        assert state['messages'][-1]['content']=='No problem.\n\nThat’s everything the planner needs. Review it, then press Generate.'
 
 def test_pip_suggests_goal_skills_when_asking_for_learning_focus_and_saves_chosen_topics():
     model=Scripted(chats=[{'reply':'Saved.','settings':{}},{'reply':'Python it is.','settings':{'learning_topics':['Python']}}])
     sources=Sources()
     with client_for(model,sources) as client:
-        state=configure(client,learning_focus=[])
+        state=configure(client,learning_focus=[],interview_date_unsure=True)
         state=chat(client,state,'What next?',empty_fields=['learning_focus'])
         assert state['messages'][-1]['asks']==['learning_focus'] and state['messages'][-1]['content'].startswith('Saved.\n\nWhat would you like to focus on?')
         state=chat(client,state,'Python please.',empty_fields=['learning_focus'])
@@ -769,6 +810,40 @@ def test_chat_saves_a_recurring_blackout_and_the_runway_reflects_it():
         saved=state['planner']['config']['blackouts']
         assert [(r['frequency'],r['weekdays'],r['interval']) for r in saved]==[('weekly',[2],1)]
         assert state['planner']['runway']['study']['usable_minutes']<before and wednesdays(state)==[]
+
+@pytest.mark.parametrize('start_date',['2030-01-09','2030-01-12'])
+def test_chat_removes_saved_study_blocks_on_an_ongoing_rest_day(start_date):
+    existing={'frequency':'once','start_date':'2030-01-14'}
+    saturday={'frequency':'weekly','start_date':start_date,'weekdays':[5]}
+    model=Scripted(chats=[{'reply':'Saturday is a rest day.','settings':{'blackouts':[existing,saturday]}},
+        {'reply':'Noted.','settings':{}}])
+    with client_for(model) as client:
+        state=configure(client,extra_time=True,blackouts=[existing])
+        before=state['planner']['config']['blocks']
+        assert [block['day'] for block in before].count(5)==2
+        state=chat(client,state,'Except Saturdays.')
+        assert state['operation']['status']=='succeeded',state['operation']
+        saved=read(client)['planner']['config']
+        assert saved['blocks']==[block for block in before if block['day']!=5]
+        assert [(rule['frequency'],rule['weekdays']) for rule in saved['blackouts']]==[('once',[]),('weekly',[5])]
+        chat(client,state,'What is my schedule?')
+        assert model.contexts[1]['settings']['blocks']==saved['blocks']
+
+@pytest.mark.parametrize('blackout',[
+    {'frequency':'once','start_date':'2030-01-12'},
+    {'frequency':'weekly','start_date':'2030-01-09','weekdays':[5],'start_time':'10:00','end_time':'12:00'},
+    {'frequency':'weekly','start_date':'2030-01-09','weekdays':[5],'interval':2},
+    {'frequency':'weekly','start_date':'2030-01-09','weekdays':[5],'end_date':'2030-01-19'},
+    {'frequency':'weekly','start_date':'2030-01-19','weekdays':[5]},
+])
+def test_chat_preserves_recurring_study_blocks_for_blackouts_that_leave_some_saturdays_open(blackout):
+    model=Scripted(chats=[{'reply':'Saved your blackout.','settings':{'blackouts':[blackout]}}])
+    with client_for(model) as client:
+        state=configure(client,extra_time=True)
+        before=state['planner']['config']['blocks']
+        state=chat(client,state,'Block out the time I mentioned on Saturday.')
+        assert state['operation']['status']=='succeeded',state['operation']
+        assert state['planner']['config']['blocks']==before
 
 def test_chat_blackout_that_cannot_apply_changes_nothing_and_is_explained():
     rule={'frequency':'weekly','start_date':'2030-01-09','weekdays':[]}

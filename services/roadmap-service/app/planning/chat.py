@@ -11,7 +11,7 @@ from app.planning.curate import confirm_dates, curate_tasks
 from app.planning.visibility import active_visibility
 from app.planning.capacity import SESSION_EXCEEDS_DAY, Capacity, blackout_problem, daily_minutes, normalized, session_exceeds_day
 from app.planning.outlines import activate_outline, model_outline
-from app.planning.planner_questions import READY, REQUIRED, next_field, open_fields, question
+from app.planning.planner_questions import INTERVIEW_ISSUES, READY, open_fields, question
 from app.planning.state import completed_sessions, planner_state, saved_config
 from app.planning.visibility import RoadmapVisibility
 from app.planning.weeks import access_end
@@ -20,13 +20,17 @@ from app.schemas.roadmap import ChatTurn, PlannerConfig
 
 CHAT_INSTRUCTIONS=PIP_VOICE+'''You are the chat helper beside the user's fixed roadmap planner form. The form is the confirmed record; you fill it in from the conversation. Be warm and practical and stay career-focused.
 
-planner_gaps lists the planner fields the form still shows empty, in the order the form asks for them. A separate step adds the next planner question after your reply, so never ask the user for planner details yourself: acknowledge what you saved, answer anything they asked, and stop. The start date is today unless they say otherwise. If they decline an optional detail, move on. Saved planning_defaults are suggestions to offer, not facts to apply. Goal job_dates are evidence of application, interview or start dates: you may suggest a target from them but must never invent one.
+planner_gaps lists the fields that still need a question, in form order. planner_question identifies the most recent planner question so you can interpret a short answer. The service chooses the next setup question after applying your settings patch and tells the user when to generate. In reply, acknowledge the changes and answer the user's request without asking any setup or preference follow-up questions or prompting them to generate. Ask for clarification only if you cannot interpret the current request. The start date is today unless they say otherwise. Saved planning_defaults are suggestions to offer, not facts to apply. Goal job_dates are evidence of application, interview or start dates: you may suggest a target from them but must never invent one.
 
 Return only settings the user stated or clearly agreed to, in settings; every other field is null. Days and weekdays run Monday=0 to Sunday=6. Dates are YYYY-MM-DD, resolved from current_date in time_zone. Times are 24-hour HH:MM. Budgets and durations are whole minutes. interview_date is the date of their interview. If they say they are not sure or do not know yet, set interview_date_unsure to true and leave interview_date null; setting interview_date means they are sure, so set interview_date_unsure to false then. An interview date is optional and never blocks planning: without one, planning assumes the interview is on the target date. weekly_minutes is the weekly budget: the form asks for hours a day, so hours a day × 7 × 60 gives weekly_minutes. blocks and blackouts replace the whole saved list, so include existing entries you want kept. learning_focus uses interview_practice, portfolio_work, hands_on_projects, courses_and_reading, certification, networking. learning_topics are skill names copied exactly from goal skills. learning_notes keeps anything else they say about how they like to learn. These three fields replace their saved values, so include existing entries you want kept. plan_day is the weekday on which next week is planned from this week's results; leave it null for the last day of their week.
 
+interview_focus_days is the number of days before the actual or assumed interview to focus on interview prep. Save it as a whole number, 0 if they want to turn it off, or the current value if they explicitly want to keep it. If they only give a number after the interview focus question, use it for interview_focus_days.
+
 A blackout is time the user cannot or does not want to study, including any rest day, day off or rest hours they mention, however they word it. Add it to blackouts in the same reply; noting it in learning_notes or only acknowledging it does not block it. A named weekday is a weekly whole-day blackout, a named date is a once blackout, and rest hours with no day named repeat daily. When they give only a number of rest days a week without saying which, set rest_days_per_week to that number and add no blackout. frequency is once, daily, weekly or monthly. start_date is the first date it applies, or current_date when they give none; end_date is an optional last date. interval means every N days, weeks or months and defaults to 1. weekdays is required for weekly and empty otherwise. Monthly repeats on start_date's day of the month. Use start_time and end_time for a time slot and leave both null for a whole day. A slot must end after it starts on the same day, so an overnight blackout needs two entries.
 
-settings is read fresh from the planner form on every message and is the user's latest answer. When settings.weekly_minutes is set, study_hours_per_day is the hours a day they already gave: never say it is unspecified or ask for it again, and use it as the duration of any study block they describe by start time or days alone. Only ask about what is still null or empty.
+If the user says 'except Saturday' after saving regular study times, save an ongoing weekly whole-day Saturday blackout. When the request is only a blackout, leave blocks null. The service removes conflicting recurring blocks for ongoing weekly rest days; timed and temporary blackouts leave the recurring times in place.
+
+settings is the JSON saved by the planner, read fresh on every message. When settings.weekly_minutes is set, study_hours_per_day is the hours a day they already gave. Use that value as the duration of any study block they describe by start time or days alone.
 
 Never compute available hours or claim the schedule fits: the planner form shows the calculated runway. You cannot start generation or apply a plan.
 
@@ -57,32 +61,46 @@ def apply_settings(config,patch,today):
         if 'preferred_session_minutes' in values or daily_minutes(updated)<15:
             return config,SESSION_EXCEEDS_DAY+' Your settings are unchanged.'
         updated=updated.model_copy(update={'preferred_session_minutes':daily_minutes(updated)})
-    return normalized(updated,today),None
+    updated=normalized(updated,today)
+    if {'blocks','blackouts'}&values.keys():
+        start=max(updated.start_date,today)
+        days_until_study={block.day:(block.day-start.weekday())%7 for block in updated.blocks}
+        rest_days={day for rule in updated.blackouts
+            if rule.frequency=='weekly' and rule.interval==1 and rule.end_date is None and rule.start_time is None
+            for day in rule.weekdays if day in days_until_study and (rule.start_date-start).days<=days_until_study[day]}
+        updated=updated.model_copy(update={'blocks':[block for block in updated.blocks if block.day not in rest_days]})
+    return updated,None
 
-Turn=TypedDict('Turn',{'model':Any,'request':dict,'reported':list[str],'asked':list[str],'editing':bool,'before':PlannerConfig,'gaps_before':list[str],'clock':Any,'today':Any,'completed':list,'allow_past_start':bool,'goal':dict|None,'defaults':dict,'output':ChatTurn,'config':PlannerConfig,'note':str|None,'gaps':list[str],'ask':str|None,'reply':str},total=False)
+Turn=TypedDict('Turn',{'model':Any,'request':dict,'asked':set[str],'editing':bool,'before':PlannerConfig,'gaps_before':list[str],'clock':Any,'today':Any,'completed':list,'allow_past_start':bool,'goal':dict|None,'defaults':dict,'output':ChatTurn,'config':PlannerConfig,'note':str|None,'interview_focus_selected':bool,'issues':dict[str,str],'gaps':list[str],'ask':str|None,'reply':str},total=False)
 
-def runway_codes(config,turn):
-    report=Capacity(config,turn['clock'],turn['completed']).report(allow_past_start=turn['allow_past_start'])
-    return {issue['code'] for issue in report['issues']}
+def issue_messages(report):
+    return {issue['code']:issue['message'] for issue in report['issues']}
 
 async def respond(turn):
     return {'output':await turn['model'].generate(ChatTurn,CHAT_INSTRUCTIONS,{**turn['request'],'planner_gaps':turn['gaps_before']})}
 
 def save(turn):
     updated,note=apply_settings(turn['before'],turn['output'].settings,turn['today'])
-    return {'config':updated,'note':note}
+    selected=turn['interview_focus_selected'] or (note is None and turn['output'].settings.interview_focus_days is not None)
+    return {'config':updated,'note':note,'interview_focus_selected':selected}
 
 def find_gaps(turn):
-    return {'gaps':open_fields(turn['reported'],turn['config'],runway_codes(turn['config'],turn))}
+    config=turn['config']
+    report=Capacity(config,turn['clock'],turn['completed']).report(allow_past_start=turn['allow_past_start'])
+    issues=issue_messages(report)
+    return {'issues':issues,'gaps':open_fields(config,issues,turn['asked'],interview_focus_selected=turn['interview_focus_selected'])}
 
 def choose(turn):
-    return {'ask':None if turn['editing'] else next_field(turn['gaps'],turn['asked'])}
+    return {'ask':next(iter(turn['gaps']),None) if not turn['editing'] else None}
 
 def compose(turn):
     parts=[turn['output'].reply]
     if turn['note']:parts.append(turn['note'])
-    if not turn['editing'] and any(f in REQUIRED for f in turn['gaps_before']) and not any(f in REQUIRED for f in turn['gaps']):parts.append(READY)
-    if turn['ask']:parts.append(question(turn['ask'],turn['goal'],turn['defaults'],turn['today']))
+    if turn['ask']:
+        issue=turn['issues'].get(INTERVIEW_ISSUES.get(turn['ask']))
+        parts.append(question(turn['ask'],turn['goal'],turn['defaults'],turn['today'],turn['config'],issue))
+    elif not turn['editing'] and not turn['issues'] and not turn['note'] and (turn['gaps_before'] or turn['request']['planner_question']):
+        parts.append(READY)
     return {'reply':'\n\n'.join(parts)}
 
 def build_graph():
@@ -107,17 +125,19 @@ async def chat_turn(app,row,account,evaluate,read_context):
     outline=state['outline_candidate'] or state['outline_active']
     free=account_type(account)=='free'
     visible_outline=RoadmapVisibility(state,outline,state['active'],now,free=free,access_end=access_end(account)).outline_view(outline)
-    reported=body.get('empty_fields') or []
+    assistant_messages=[message for message in row['messages'] if message.get('role')=='assistant']
+    last_question=next(iter(assistant_messages[-1].get('asks') or []),None) if assistant_messages else None
+    asked={field for message in assistant_messages for field in message.get('asks') or []}
+    interview_focus_selected=state.get('interview_focus_selected',False)
     visible=active_visibility(state,account,now).task_visible if state['active'] else None
     sessions=chat_sessions(state['active'],now,visible) if state['active'] else []
     request={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'planning_defaults':source['planning_defaults'],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods'}),'study_hours_per_day':round(config.weekly_minutes/7/60,2) if config.weekly_minutes else None,'runway':{k:report[k] for k in ('issues','notices','calendar','study')},
         'current_plan':model_outline(visible_outline),'roadmap_weeks':roadmap_weeks(state['outline_active']) if state['outline_active'] and state['active'] else None,'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
-        'history_window':'Latest 12 messages; saved settings preserve earlier choices.','user_message':body['message']}
+        'history_window':'Latest 12 messages; saved settings preserve earlier choices.','planner_question':last_question,'user_message':body['message']}
     if state['active']:request['sessions']=sessions
-    turn=await PLANNER_TURN.ainvoke({'model':app.state.model,'request':request,'reported':reported,
-        'asked':[field for m in row['messages'] if m.get('role')=='assistant' for field in m.get('asks') or []],
-        'editing':bool(outline or state['active']),'before':config,'gaps_before':open_fields(reported,config,{i['code'] for i in report['issues']}),
+    turn=await PLANNER_TURN.ainvoke({'model':app.state.model,'request':request,'asked':asked,'interview_focus_selected':interview_focus_selected,
+        'editing':bool(outline or state['active']),'before':config,'gaps_before':open_fields(config,issue_messages(report),asked,interview_focus_selected=interview_focus_selected),
         'clock':now,'today':capacity.today,'completed':completed,'allow_past_start':allow_past_start,'goal':source['goal'],'defaults':source['planning_defaults']})
     output,updated,note=turn['output'],turn['config'],turn['note'];reply=turn['reply']
     if output.task_curation:
@@ -146,4 +166,5 @@ async def chat_turn(app,row,account,evaluate,read_context):
     else:
         state['config']=updated.model_dump(mode='json')
         if output.week_replan and note:reply+=' I haven’t replanned the week.'
+    if not turn['editing'] and turn['interview_focus_selected']:state['interview_focus_selected']=True
     row['messages'].append({'id':row['pending']['id']+':reply','role':'assistant','content':reply,'created_at':stamp(),'asks':[turn['ask']] if turn['ask'] else []})

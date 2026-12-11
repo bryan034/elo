@@ -13,6 +13,7 @@ Clock=Annotated[str,StringConstraints(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
 Key=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=80)]
 Title=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]
 Focus=Literal['interview_practice','portfolio_work','hands_on_projects','courses_and_reading','certification','networking']
+DEFAULT_INTERVIEW_FOCUS_DAYS=7
 
 class StudyBlock(Contract):
     day:int=Field(strict=True,ge=0,le=6)
@@ -60,7 +61,7 @@ class PlannerConfig(Contract):
     duration:Duration|None=None
     interview_date:date|None=Field(default=None,description='When the interview is. Not required: when it is empty or interview_date_unsure is true, planning assumes the interview falls on the target date.')
     interview_date_unsure:bool=False
-    interview_focus_days:int=Field(default=7,strict=True,ge=0,le=3650,description='Days before the interview to spend mainly on interview preparation, with other work kept light. 0 turns it off. More than the roadmap holds is a runway issue.')
+    interview_focus_days:int=Field(default=DEFAULT_INTERVIEW_FOCUS_DAYS,strict=True,ge=0,le=3650,description='Days before the interview to spend mainly on interview preparation, with other work kept light. 0 turns it off. More than the roadmap holds is a runway issue.')
     time_zone:str='Asia/Singapore'
     weekly_minutes:int|None=Field(default=None,strict=True,ge=0,le=10080)
     blocks:list[StudyBlock]=Field(default_factory=list,max_length=28)
@@ -120,6 +121,7 @@ class SettingsPatch(Contract):
     duration:PatchDuration|None=None
     interview_date:str|None=None
     interview_date_unsure:bool|None=None
+    interview_focus_days:int|None=Field(default=None,strict=True,ge=0,le=3650)
     weekly_minutes:int|None=None
     blocks:list[PatchBlock]|None=None
     blackouts:list[PatchBlackout]|None=None
