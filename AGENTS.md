@@ -100,7 +100,8 @@ dc up -d --build                               # gateway at http://127.0.0.1:808
 npm ci
 npm run typecheck --workspace apps/frontend
 npm run test --workspace apps/frontend         # Vitest
-npx playwright install chromium && npm run test:e2e --workspace apps/frontend
+# For a change that needs browser coverage, pass the affected specs or cases.
+npm run test:e2e --workspace apps/frontend -- tests/e2e/career-goal.spec.ts
 
 # Backend (per service, from services/<name>-service)
 python -m pip install -e ../../packages/elo-shared -e '.[test]'
@@ -113,7 +114,8 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 ```
 
 - Profile, CV and Career integration tests need a disposable MongoDB (`MONGODB_TEST_URI`); ordinary unit tests do not. Career needs its tiktoken tokenizer cache (see CI). Full-stack browser journeys and fixtures: [testing](docs/testing.md), `compose.test.yaml`, `infrastructure/testing/`.
-- CI (`.github/workflows/ci.yml`) runs Career and Roadmap static analysis, vulture for every service, frontend typecheck/unit, Playwright, a backend test matrix, shared-package tests (via the assessment job), and Mongo integration jobs. Run the equivalent for what you touched. Changes to `elo-shared` affect every service: run more than one service's tests.
+- Run local checks for the code and behavior you touched. Use targeted Vitest or pytest checks for isolated logic. When a user journey or browser behavior needs verification, run the affected cases with the checked-in Playwright runner and its one-worker default. Skip browser runs for changes with no browser impact. Install Chromium only if the selected check needs it and it is missing.
+- CI (`.github/workflows/ci.yml`) runs Career and Roadmap static analysis, vulture for every service, frontend typecheck/unit, the full fixture and integration Playwright suites, a backend test matrix, shared-package tests (via the assessment job), and Mongo integration jobs. Leave full browser runs to CI unless the change spans many journeys or the user requests one. Changes to `elo-shared` affect every service: run more than one service's tests.
 - For logic changes, add meaningful coverage and keep fixing/rerunning relevant tests until they pass. Never remove, skip or weaken valid tests to get a pass; report blockers honestly. Report exact current results, not historical totals.
 - Review the final diff for unintended changes and secrets. Report changes, checks actually run and remaining limitations.
 
