@@ -3,8 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
-import { blockedOn } from '@/features/roadmap/blackout-rules';
-import { HOUR, TileText, placeTimed } from '@/features/roadmap/calendar-views';
+import { AddTaskButton, HOUR, TileText, placeTimed, useSlotDrag } from '@/features/roadmap/calendar-views';
 import { Flag } from '@/features/roadmap/day-checkpoints';
 import { NextStudyDay } from '@/features/roadmap/next-study-day';
 import { useNowMinute } from '@/features/roadmap/day-list';
@@ -16,6 +15,7 @@ import { loadGoal, loadRoadmap, loadApplications, useSection } from '@/lib/api/w
 import { featureFlags } from '@/lib/feature-flags';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
+import { useCalendarTaskEditor } from './calendar-task-editor';
 import '@/styles/roadmap-views.css';
 import '@/styles/calendar.css';
 
@@ -29,8 +29,7 @@ const localToday = () => { const now = new Date(); return `${now.getFullYear()}-
 const longDay = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-SG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = (value: string) => `${weekdayName(value)} ${shortDate(value)}`;
 const year = (value: string) => value.slice(0, 4);
-const weekdayIndex = (value: string) => (new Date(`${value}T12:00:00Z`).getUTCDay() + 6) % 7;
-const blockedDay = (rules: BlackoutRule[], day: string) => rules.some(rule => !rule.start_time && !rule.end_time && day >= rule.start_date && (!rule.end_date || day <= rule.end_date) && (rule.frequency === 'once' ? day === rule.start_date : blockedOn(rule, weekdayIndex(day))));
+const blockedDay = (rules: BlackoutRule[], day: string) => rules.some(rule => !rule.start_time && !rule.end_time && blackoutOn(rule, day));
 const relative = (today: string, day: string) => { const count = daysBetween(today, day); return count === 0 ? 'Today' : count === 1 ? 'Tomorrow' : count === -1 ? 'Yesterday' : null; };
 const sessionState = (item: Session) => isDone(item) ? 'done' : item.missed ? 'missed' : '';
 const roadmapDay = (date: string, task?: string) => `/roadmap?view=day&date=${date}${task ? `&task=${encodeURIComponent(task)}` : ''}`;
@@ -70,10 +69,12 @@ function Mark({ mark }: { mark: DatedMark }) {
  return <span className={`cal-mark is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.kind === 'checkpoint' && <Flag size={11} />}{mark.label}</span>;
 }
 
-type GridProps = { days: string[]; today: string; sessions: Session[]; marks: DatedMark[]; blackouts: BlackoutRule[]; nowMinute: number | null; selected: string; openId: string | null; lockedWeek: WeekLock; onPick: (day: string, id?: string) => void };
+type StartTask = ReturnType<typeof useCalendarTaskEditor>['startNew'];
+type GridProps = { days: string[]; today: string; sessions: Session[]; marks: DatedMark[]; blackouts: BlackoutRule[]; nowMinute: number | null; selected: string; openId: string | null; lockedWeek: WeekLock; onPick: (day: string, id?: string) => void; onAdd: StartTask | null };
 
-function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected, openId, lockedWeek, onPick }: GridProps) {
+function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected, openId, lockedWeek, onPick, onAdd }: GridProps) {
  const scroller = useRef<HTMLDivElement>(null);
+ const { drag, handlers } = useSlotDrag({ start: 0, end: 1440 }, (date, slot) => onAdd?.(date, slot));
  const locks = weekRuns(days.map(lockedWeek));
  const visible = sessions.filter(item => days.includes(item.date));
  const timed = visible.filter((item): item is Timed => !!item.start_time);
@@ -100,8 +101,9 @@ function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected
    <div ref={scroller} className="cal-week-scroll"><div className="cal-week-body" style={{ ...columns, height: top(1440) }}>
     <div className="cal-hours">{hours.map(value => <span key={value} style={{ top: top(value) }}>{clockText(toClock(value))}</span>)}</div>
     {days.map(day => { const blocked = blockedDay(blackouts, day); const isToday = day === today;
+     const open = onAdd !== null && day >= today && !blocked;
      const spans = blocked ? [] : blackouts.flatMap(rule => rule.start_time && rule.end_time && blackoutOn(rule, day) ? [[toMinutes(rule.start_time), toMinutes(rule.end_time)]] : []);
-     return <div key={day} className={`cal-column${isToday ? ' is-today' : ''}${blocked ? ' is-blocked' : ''}`}>
+     return <div key={day} className={`cal-column${isToday ? ' is-today' : ''}${blocked ? ' is-blocked' : ''}${open ? ' is-addable' : ''}`} data-date={day} {...handlers(day, open)}>
       {blocked && <em className="cal-blocked-label">Blocked out</em>}
       {spans.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {placeTimed(timed.filter(item => item.date === day)).map(({ session: item, start, end, lane, lanes }) => { const height = Math.max((end - start) / 60 * HOUR - 3, 18);
@@ -110,6 +112,7 @@ function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected
         <TileText session={item} height={height} />
        </button>; })}
       {hasToday && nowMinute !== null && <i className={`rv-cal-now${isToday ? ' today' : ''}`} style={{ top: top(nowMinute) }} aria-hidden="true">{isToday && <b>{clockText(toClock(nowMinute))}</b>}</i>}
+      {open && drag?.date === day && <div className="rv-cal-ghost" aria-hidden="true" style={{ top: top(drag.start) + 1, height: top(drag.end - drag.start) - 3 }}>New task<span>{spanText(drag.start, drag.end)}</span></div>}
      </div>; })}
    </div></div>
   </div>
@@ -134,9 +137,9 @@ function DayList({ day, today, sessions, marks, blocked, locked }: { day: string
  </div>;
 }
 
-type MonthProps = { focus: string; today: string; sessions: Session[]; marks: DatedMark[]; startDay: number; lockedWeek: WeekLock; selected: string; onPick: (day: string, id?: string) => void };
+type MonthProps = { focus: string; today: string; sessions: Session[]; marks: DatedMark[]; startDay: number; lockedWeek: WeekLock; selected: string; onPick: (day: string, id?: string) => void; onAdd: StartTask | null };
 
-function MonthGrid({ focus, today, sessions, marks, startDay, lockedWeek, selected, onPick }: MonthProps) {
+function MonthGrid({ focus, today, sessions, marks, startDay, lockedWeek, selected, onPick, onAdd }: MonthProps) {
  const viewed = monthKey(focus);
  const rows = monthWeeks(focus, startDay).map(monday => ({ monday, dates: weekDates(monday, startDay) }));
  return <div className="rv cal-month-wrap"><div className="rv-month-scroll"><div className="rv-month">
@@ -151,7 +154,8 @@ function MonthGrid({ focus, today, sessions, marks, startDay, lockedWeek, select
      const room = Math.max(MONTH_CHIPS - dayMarks.length, 1);
      const hidden = items.length - room;
      return <div key={date} className={`${cellClass}${locked ? ' locked' : ''}`} aria-current={date === today ? 'date' : undefined}>
-      <button type="button" className="rv-daylink" aria-label={`Show ${fullDate(date)}`} aria-pressed={date === selected} onClick={() => onPick(date)} />
+      <button type="button" className="rv-daylink" aria-label={`Show ${fullDate(date)}`} aria-pressed={date === selected} onClick={() => onPick(date)}
+       onDoubleClick={onAdd && date >= today ? () => onAdd(date) : undefined} />
       <div className="rv-cell-top"><time className="rv-cell-num" dateTime={date}>{dayOfMonth(date)}</time>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
       {dayMarks.map(mark => mark.kind === 'checkpoint' ? <span key={`${mark.kind}:${mark.label}`} className="rv-flag"><Flag /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{mark.label}</span></span> : <span key={`${mark.kind}:${mark.label}`} className={`rv-chip cal-chip is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.label}</span>)}
       {items.slice(0, room).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.start_time ? `${item.start_time} ${item.title}` : item.title} onClick={() => onPick(date, item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
@@ -188,20 +192,24 @@ export function CalendarPreview() {
  const router = useRouter();
  const applications = useSection(loadApplications, featureFlags.jobs ? token : undefined);
  const [view, setView] = useState<View>('Week');
- const [today, setToday] = useState<string | null>(null);
+ const [deviceToday, setDeviceToday] = useState<string | null>(null);
  const [focus, setFocus] = useState<string | null>(null);
+ const [monthSelection, setMonthSelection] = useState<string | null>(null);
  const [openId, setOpenId] = useState<string | null>(null);
- useEffect(() => { const now = localToday(); setToday(now); setFocus(now); if (window.innerWidth < 640) setView('Day'); }, []);
+ useEffect(() => { const now = localToday(); setDeviceToday(now); setFocus(now); if (window.innerWidth < 640) setView('Day'); }, []);
  const roadmap = useSection(loadRoadmap, token), goal = useSection(loadGoal, token);
  const retryRoadmap = roadmap.retry, retryApplications = applications.retry;
  useEffect(() => onWorkspaceChanged('roadmap', retryRoadmap), [retryRoadmap]);
  useEffect(() => onWorkspaceChanged('jobs', retryApplications), [retryApplications]);
- const planner = roadmap.state.status === 'ready' ? roadmap.state.data.planner : null;
+ const workspace = roadmap.state.status === 'ready' ? roadmap.state.data : null;
+ const planner = workspace?.planner;
  const plan = planner?.active ?? null;
+ const today = planner?.runway.resolved.today ?? deviceToday;
  const nowMinute = useNowMinute(plan?.config.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
  const premium = account?.account_type === 'premium';
  const lockedWeek = useMemo(() => weekLock(planner?.overview, premium), [planner?.overview, premium]);
  const sessions = useMemo(() => planner && plan && today ? planSessions(planner, plan, false, today, lockedWeek) : [], [planner, plan, today, lockedWeek]);
+ const taskEditor = useCalendarTaskEditor({ token, workspace, sessions, today, nowMinute });
  const target = planner?.runway.resolved.target_date ?? null;
  const marks = useMemo<DatedMark[]>(() => {
   const jobDates = goal.state.status === 'ready' ? (goal.state.data.goal?.job_dates ?? []).filter(item => item.date) : [];
@@ -215,10 +223,27 @@ export function CalendarPreview() {
  if (!today || !focus) return <section className="page on calendar-page"><h1>Calendar</h1><PageSkeleton label="Loading calendar…" /></section>;
  const startDay = plan?.config.week_start_day ?? 0;
  const blackouts = planner?.config.blackouts ?? [];
- const pick = (day: string, id?: string) => { setFocus(day); setOpenId(id ?? null); };
+ const selected = view === 'Month' ? monthSelection ?? focus : focus;
+ const pick = (day: string, id?: string) => { setFocus(day); setMonthSelection(null); setOpenId(id ?? null); };
+ const pickMonth = (day: string, id?: string) => { setMonthSelection(day); setOpenId(id ?? null); };
+ const changeView = (next: View) => {
+  if (next !== 'Month' && monthSelection) { setFocus(monthSelection); setMonthSelection(null); }
+  setView(next);
+ };
  const step = (direction: number) => pick(view === 'Day' ? addDays(focus, direction) : view === 'Week' ? addDays(focus, direction * 7) : addMonths(focus, direction));
  const week = weekDates(focus, startDay);
  const weekItems = sessions.filter(item => week.includes(item.date));
+ const weekDate = [selected, ...week].find(date => date >= today && !blockedDay(blackouts, date));
+ const monthDate = [selected, today, focus].find(date => date >= today && monthKey(date) === monthKey(focus));
+ const addDate = view === 'Month' ? monthDate : weekDate;
+ const startTask: StartTask = (day, slot) => {
+  if (view === 'Month') pickMonth(day);
+  else pick(day);
+  taskEditor.startNew(day, slot);
+ };
+ const onAdd = taskEditor.canAdd ? startTask : null;
+ const addButton = view !== 'Day' && <AddTaskButton disabled={!onAdd || !addDate} onClick={() => { if (addDate) onAdd?.(addDate); }} />;
+ const range = <h2 className="cal-range" aria-live="polite">{rangeTitle(view, focus, startDay)}</h2>;
  const failure = [roadmap, goal].find(section => section.state.status === 'error');
  const exportable = sessions.some(item => !isDone(item) && item.start_time && item.date >= today);
  const download = () => {
@@ -226,30 +251,38 @@ export function CalendarPreview() {
   const link = document.createElement('a'); link.href = url; link.download = 'elo-study-sessions.ics'; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
  };
- const blocked = blockedDay(blackouts, focus);
+ const blocked = blockedDay(blackouts, selected);
  return <section className="page on calendar-page">
   <header className="cal-title">
    <h1>Calendar</h1>
-   <div className="cal-nav"><button type="button" aria-label={`Previous ${view.toLowerCase()}`} onClick={() => step(-1)}>‹</button><button type="button" className="cal-today" onClick={() => pick(today)}>Today</button><button type="button" aria-label={`Next ${view.toLowerCase()}`} onClick={() => step(1)}>›</button></div>
-   <h2 className="cal-range" aria-live="polite">{rangeTitle(view, focus, startDay)}</h2>
+   <div className={`cal-period${view === 'Month' ? ' is-month' : ''}`}>
+    <div className="cal-nav">
+     <button type="button" aria-label={`Previous ${view.toLowerCase()}`} onClick={() => step(-1)}>‹</button>
+     {view === 'Month' ? range : <button type="button" className="cal-today" onClick={() => pick(today)}>Today</button>}
+     <button type="button" aria-label={`Next ${view.toLowerCase()}`} onClick={() => step(1)}>›</button>
+    </div>
+    {view !== 'Month' && range}
+    {addButton}
+   </div>
    {view !== 'Month' && weekItems.length > 0 && <p className="cal-progress"><span className="cal-bar" aria-hidden="true"><b style={{ width: `${Math.round(minutesOf(weekItems.filter(isDone)) / minutesOf(weekItems) * 100)}%` }} /></span>{shortLength(minutesOf(weekItems.filter(isDone)))} of {shortLength(minutesOf(weekItems))} this week</p>}
-   <div className="cal-views" role="group" aria-label="Calendar view">{views.map(name => <button key={name} type="button" className={view === name ? 'on' : ''} aria-pressed={view === name} onClick={() => setView(name)}>{name}</button>)}</div>
+   <div className="cal-views" role="group" aria-label="Calendar view">{views.map(name => <button key={name} type="button" className={view === name ? 'on' : ''} aria-pressed={view === name} onClick={() => changeView(name)}>{name}</button>)}</div>
   </header>
   {failure && <div className="cal-failure" role="alert"><p>{failure === roadmap ? 'Your roadmap sessions could not be loaded, so some dates may be missing.' : 'Your job dates could not be loaded, so some dates may be missing.'}</p><button type="button" className="btn ghost sm" onClick={failure.retry}>Retry loading</button></div>}
   <div className="cal-layout">
    <div className="cal-main">
     <section className={`cal-card cal-board is-${view.toLowerCase()}`} aria-label={`${view} calendar`}>
-     {view === 'Month' ? <MonthGrid focus={focus} today={today} sessions={sessions} marks={marks} startDay={startDay} lockedWeek={lockedWeek} selected={focus} onPick={pick} />
-      : view === 'Week' ? <WeekGrid days={week} today={today} sessions={sessions} marks={marks} blackouts={blackouts} nowMinute={nowMinute} selected={focus} openId={openId} lockedWeek={lockedWeek} onPick={pick} />
+     {view === 'Month' ? <MonthGrid focus={focus} today={today} sessions={sessions} marks={marks} startDay={startDay} lockedWeek={lockedWeek} selected={selected} onPick={pickMonth} onAdd={onAdd} />
+      : view === 'Week' ? <WeekGrid days={week} today={today} sessions={sessions} marks={marks} blackouts={blackouts} nowMinute={nowMinute} selected={focus} openId={openId} lockedWeek={lockedWeek} onPick={pick} onAdd={onAdd} />
       : <DayList day={focus} today={today} sessions={sessions} marks={marks} blocked={blocked} locked={lockedWeek(focus)} />}
     </section>
     {planner && !sessions.length && <p className="cal-hint">{plan ? 'Your study sessions appear here once your first week is planned.' : 'Your study sessions appear here once you have a roadmap.'} <Link href="/roadmap">{plan ? 'Open your roadmap' : 'Plan your roadmap'}</Link></p>}
    </div>
    <aside className="cal-rail" aria-label="Selected and upcoming days">
-    {view !== 'Day' && <DayPanel day={focus} today={today} sessions={sessions} marks={marks} blocked={blocked} locked={lockedWeek(focus)} openId={openId} onOpen={setOpenId} />}
+    {view !== 'Day' && <DayPanel day={selected} today={today} sessions={sessions} marks={marks} blocked={blocked} locked={lockedWeek(selected)} openId={openId} onOpen={setOpenId} />}
     {view === 'Day' && sessions.length > 0 && <NextStudyDay sessions={sessions} day={focus} today={today} onDay={pick} onTask={item => router.push(roadmapDay(item.date, item.id))} />}
     {exportable && <button type="button" className="cal-export" onClick={download}>Add sessions to my calendar (.ics)</button>}
    </aside>
   </div>
+  {taskEditor.dialog}
  </section>;
 }

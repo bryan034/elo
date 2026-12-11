@@ -104,7 +104,7 @@ function CalendarTaskDialog({ opening, snapshot, close }: { opening: Opening; sn
    if (controller.signal.aborted) return;
    if (error instanceof RoadmapError && error.status < 500) {
     retry.current = null;
-    if (error.status === 409 && ['conflict', 'version_conflict', 'inputs_changed', 'overlap'].includes(error.code)) {
+    if (error.status === 409 && ['conflict', 'version_conflict', 'inputs_changed'].includes(error.code)) {
      refreshNeeded.current = true;
      await refresh();
      return;

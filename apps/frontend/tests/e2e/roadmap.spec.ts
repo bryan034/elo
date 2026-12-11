@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
-import type { WeekPreview, Outline, PlanOverview, PlannedRoadmap, Session, Workspace } from '../../src/features/roadmap/types';
-import { addDays } from '../../src/features/roadmap/roadmap-calendar';
+import type { NewSession, WeekPreview, Outline, PlanOverview, PlannedRoadmap, Session, Workspace } from '../../src/features/roadmap/types';
+import { addDays, fullDate } from '../../src/features/roadmap/roadmap-calendar';
 import { blankPlanner, config, review, roadmap, runway, workspace } from '../fixtures/roadmap-workspace';
 
 function initial(): Workspace { return workspace({ planner: { ...blankPlanner(), inputs: { goal: { role: 'Backend developer', target_type: 'specific_job', skills: [{ name: 'Python' }] }, cv: { id: 'synthetic-cv', name: 'synthetic-cv.docx' }, skills: [{ ref: 'cv:skill', name: 'Git', kind: 'skill', text: 'Used Git on a synthetic project.' }], experience: [{ ref: 'cv:project', name: 'Synthetic API project', kind: 'project', text: 'Built an API.' }], skill_groups: { Git: 'Tools' } } } }); }
@@ -11,6 +11,78 @@ async function signIn(page: Page, accountType: 'free' | 'premium' = 'free') {
   return route.fulfill({ json: path.endsWith('/auth-config') ? { mode: 'email', google_enabled: false } : path.endsWith('/auth/session') ? { id: 'synthetic-owner', name: 'Synthetic User', email_verified: true, provider: 'email', account_type: accountType } : { version: 1, onboarding_complete: true, occupational_status: 'employed', education: {} } }); });
 }
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+for (const surface of ['Roadmap', 'Calendar']) {
+ test(`${surface} adds tasks from the week grid and opens the form from the month grid`, async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2030-01-09T01:00:00Z'));
+  await signIn(page);
+  const plan = roadmap({ assignments: [] });
+  let state = workspace({ planner: { ...initial().planner, config: plan.config, active: plan, active_review: review(plan), active_sessions: [] } });
+  await page.route('**/api/v1/career/goals/current', route => route.fulfill({ json: { goal: null } }));
+  await page.route('**/api/v1/roadmaps/**', route => {
+   if (new URL(route.request().url()).pathname.endsWith('/planner/sessions/add')) {
+    const body: { session: NewSession; expected_version: number; mutation_id: string } = route.request().postDataJSON();
+    expect(body.expected_version).toBe(state.version);
+    expect(body.mutation_id).toBeTruthy();
+    expect(body.session).toMatchObject({
+     date: '2030-01-10', start_time: '10:00', duration_minutes: 60, title: 'Review API tests',
+     skills: ['Python'], steps: ['List missing cases'], materials: [{ name: 'API test guide', url: 'https://example.com/tests' }],
+     completion_criterion: 'Every endpoint has a test',
+    });
+    const { title, date, start_time, duration_minutes, completion_criterion } = body.session;
+    const saved: Session = { id: 'manual', task_id: 'manual', date, start_time, duration_minutes, title, instructions: title, completion_criterion, status: 'scheduled', missed: false, origin: 'user', milestone_key: null, skills: [] };
+    state = { ...state, version: state.version + 1, planner: { ...state.planner, active_sessions: [saved] } };
+   }
+   return route.fulfill({ json: state });
+  });
+  const roadmapPage = surface === 'Roadmap';
+  await page.goto(roadmapPage ? '/roadmap?view=week&date=2030-01-09' : '/calendar');
+  const add = page.getByRole('button', { name: 'Add task', exact: true });
+  await expect(add).toBeEnabled();
+  await add.click();
+  const dialog = page.getByRole('dialog', { name: 'New task' });
+  await expect(dialog.getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  const grid = page.locator(roadmapPage ? '.rv-week-scroll' : '.cal-week-scroll');
+  const day = grid.locator('[data-date="2030-01-10"]');
+  await grid.evaluate(element => { element.scrollTop = 8 * 52; });
+  const bounds = await day.boundingBox();
+  if (!bounds) throw new Error('The time column is missing');
+  const x = bounds.x + bounds.width / 2;
+  const y = (hour: number) => bounds.y + bounds.height * hour / 24 + 2;
+  await page.mouse.move(x, y(10));
+  await page.mouse.down();
+  await page.mouse.move(x, y(11), { steps: 6 });
+  await expect(day.getByText('New task')).toBeVisible();
+  await page.mouse.up();
+  await expect(dialog.getByRole('button', { name: /^Date: Thu, 10 Jan/ })).toBeVisible();
+  await dialog.getByRole('textbox', { name: 'Task name' }).fill('Review API tests');
+  const skill = dialog.getByRole('combobox', { name: 'Skills it works on' });
+  await skill.fill('Python');
+  await skill.press('Enter');
+  await dialog.getByRole('textbox', { name: 'Step 1' }).fill('List missing cases');
+  await dialog.getByRole('button', { name: '+ Add resource' }).click();
+  await dialog.getByRole('textbox', { name: 'Resource name 1' }).fill('API test guide');
+  await dialog.getByRole('textbox', { name: 'Resource link 1' }).fill('https://example.com/tests');
+  await dialog.getByRole('textbox', { name: /Done when/ }).fill('Every endpoint has a test');
+  await dialog.getByRole('button', { name: 'Add task', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(day.getByRole('button', { name: /Review API tests/ })).toBeVisible();
+
+  await page.getByRole(roadmapPage ? 'navigation' : 'group', { name: roadmapPage ? 'Roadmap views' : 'Calendar view' }).getByRole('button', { name: 'Month', exact: true }).click();
+  await add.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const date = roadmapPage ? '2030-01-12' : '2030-02-02';
+  const blank = page.locator('.rv-month-days .rv-cell').filter({ has: page.getByRole('button', { name: new RegExp(fullDate(date)) }) });
+  await blank.dblclick({ position: { x: 25, y: 65 } });
+  await expect(dialog.getByRole('button', { name: roadmapPage ? /^Date: Sat, 12 Jan/ : /^Date: Sat, 2 Feb/ })).toBeVisible();
+  if (roadmapPage) await expect(dialog.getByRole('button', { name: /^Time: Anytime/ })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: '+ Add resource' })).toBeVisible();
+ });
+}
+
 const curatedPlan = 'View Pip’s curated plan for you';
 const overviewWeeks = (weeks: { start: string; locked: boolean }[]): PlanOverview => ({
  target_date: '2030-03-12', interview_date: null, readiness: 1, summary: '', achievable_by_target: [], beyond_deadline: [],
