@@ -120,8 +120,8 @@ function TaskRow({ task, time, retry }: { task: ProgressTask; time?: string | nu
  </li>;
 }
 
-export function TaskChecklist({ tasks, label = 'Progress', time, retry }: { tasks: ProgressTask[]; label?: string; time?: (id: string) => string | null; retry?: ProcessingRetry }) {
- return <ol className="task-checklist" aria-label={label}>{tasks.map(task => <TaskRow key={task.id} task={task} time={time?.(task.id)} retry={retry} />)}</ol>;
+function TaskChecklist({ tasks, label, time, retry }: { tasks: ProgressTask[]; label: string; time: (id: string) => string | null; retry?: ProcessingRetry }) {
+ return <ol className="task-checklist" aria-label={label}>{tasks.map(task => <TaskRow key={task.id} task={task} time={time(task.id)} retry={retry} />)}</ol>;
 }
 
 export function ProcessingCard({ title, tasks, dark = false, footer, children, estimateMinutes, retry }: {
@@ -132,7 +132,7 @@ export function ProcessingCard({ title, tasks, dark = false, footer, children, e
  const times = useTaskTimes(title, tasks);
  return <section className={`processing-card${dark ? ' dark' : ''}`} aria-label={title} aria-busy={!failed}>
   <h2>{title}{times.total && <span className="processing-time">{times.total}</span>}</h2>
-  {estimateMinutes && !failed && running && <p className="processing-estimate">This may take up to {estimateMinutes} minutes to generate.</p>}
+  {estimateMinutes && !failed && running && <p className="processing-estimate">Estimated time about {estimateMinutes} min</p>}
   <TaskChecklist tasks={tasks} label={`${title} tasks`} time={times.task} retry={retry} />
   <p className="visually-hidden" role="status">{failed ? 'A task failed.' : running ? `Step ${running.step} of ${running.total}: ${running.task.label}` : tasks.length ? 'All tasks done.' : 'Waiting for task updates.'}</p>
   {children}

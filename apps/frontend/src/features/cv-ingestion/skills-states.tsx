@@ -6,11 +6,10 @@ import type {InterviewProgress, InterviewTopic} from './types';
 
 type InterviewStatus = InterviewProgress['status'];
 import { Icon } from '@/components/ui/icon';
-import { PipWorking } from '@/components/ui/pip-chat';
 import { Skeleton, SkeletonLine } from '@/components/ui/workspace-ui';
 import { formatDate } from '@/lib/format';
 import { useComparison } from '@/features/assessment/comparison';
-import { TaskChecklist } from '@/components/ui/processing-card';
+import { ProcessingCard } from '@/components/ui/processing-card';
 import { CvProcessingProgress } from './cv-processing-progress';
 import type { CvDetail, CvSummary } from './types';
 
@@ -85,20 +84,13 @@ export function ReviewFinishing({cv, review, refresh}: {cv: CvDetail; review?: (
   const timer = setInterval(refresh, 3000);
   return () => clearInterval(timer);
  }, [refresh]);
- return <section className="card skills-run-card" aria-labelledby="skills-finishing-title" aria-busy="true">
-  <div className="skills-run-file">
-   <Icon name="doc"/>
-   <div><h2 id="skills-finishing-title">{cv.display_name ?? cv.file_name}</h2><p>Every topic is reviewed or skipped</p></div>
-  </div>
-  <div className="skills-run-body">
-   <TaskChecklist label="Review progress" tasks={[{id: 'apply', label: 'Finishing your review', detail: 'Applying your answers', status: 'running'}]}/>
-   <div className="skills-run-pip">
-    <PipWorking/>
-    <p role="status" className="skills-run-note">{slow ? 'This is taking longer than usual. An answer may need attention. You can leave this page and return to check your review.' : 'You can leave this page. Pip keeps applying your answers, and your skills will be here when it’s done.'}</p>
-    {slow && review && <button type="button" className="btn ghost sm" onClick={review}>Open review</button>}
-   </div>
-  </div>
- </section>;
+ return <ProcessingCard dark title="Finishing your review" estimateMinutes={1}
+  tasks={[{id: `apply-${cv.id}`, label: 'Apply your answers', status: 'running'}]}
+  footer={<>
+   <p><strong>{cv.display_name ?? cv.file_name}</strong> · Every topic is reviewed or skipped</p>
+   <p role="status">{slow ? 'An answer may need attention. You can leave this page and return to check your review.' : 'You can leave this page. Pip keeps applying your answers, and your skills will be here when it’s done.'}</p>
+   {slow && review && <button type="button" className="btn processing-action" onClick={review}>Open review</button>}
+  </>}/>;
 }
 
 export function ReviewNotFinished({reviewTopics, goalRole, review, saveCv, savingCv, pending}: {
