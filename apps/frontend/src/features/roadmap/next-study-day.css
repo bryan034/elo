@@ -1,0 +1,11 @@
+.next-day{min-width:0;padding:22px;border:1px solid var(--line);border-radius:20px;background:var(--white)}
+.next-day h2{margin:0 0 10px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--slate)}
+.next-day button{display:block;width:100%;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.next-day .next-day-date{padding:0 0 10px;font-size:18px;font-weight:700}
+.next-day ul{margin:0;padding:0;list-style:none}
+.next-day li button{padding:9px 0;border-top:1px solid var(--line)}
+.next-day li strong{display:block;font-size:13.5px;font-weight:600;line-height:1.35}
+.next-day li span{font-size:12.5px;color:var(--slate)}
+.next-day button:hover :is(strong),.next-day .next-day-date:hover{text-decoration:underline}
+.next-day button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.next-day p{margin:0;font-size:13px;color:var(--slate)}
