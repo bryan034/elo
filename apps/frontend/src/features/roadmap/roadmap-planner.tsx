@@ -318,7 +318,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   retry={() => void send(workspace.operation?.error?.code === 'inputs_changed' ? { ...workspace.retry_request!, expected_version: workspace.version, mutation_id: crypto.randomUUID() } : workspace.retry_request!)} />;
  const legacy = earlier || earlierDraft;
  const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.') } : null;
- const weeklyPlanning = (viewWeek?: (weekStart: string) => void) => <WeeklyPlanning planner={planner} premium={premium} generating={running && workspace.operation?.kind === 'week_generate'} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
+ const weekGenerationId = running && workspace.operation?.kind === 'week_generate' ? workspace.operation.id : undefined;
+ const weeklyPlanning = (viewWeek?: (weekStart: string) => void) => <WeeklyPlanning planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
  const recovery = <>
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}

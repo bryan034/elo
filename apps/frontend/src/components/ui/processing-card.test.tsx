@@ -75,7 +75,7 @@ describe('ProcessingCard timers', () => {
 
  it('counts up beside the title and the running task, then freezes each finished task', () => {
   const { rerender } = render(<ProcessingCard title="Timers" tasks={step('running')} estimateMinutes={7} />);
-  expect(screen.getByText('This may take up to 7 minutes to generate.')).toBeInTheDocument();
+  expect(screen.getByText('Estimated time about 7 min')).toBeInTheDocument();
   act(() => { vi.advanceTimersByTime(65_000); });
   const first = screen.getByText('First step').closest('li')!;
   expect(within(first).getByText('1m 5s')).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe('ProcessingCard timers', () => {
   rerender(<ProcessingCard title="Timers" tasks={step('done', 'done')} estimateMinutes={7} />);
   act(() => { vi.advanceTimersByTime(30_000); });
   expect(screen.getByRole('heading', { name: /Timers/ })).toHaveTextContent('1m 15s');
-  expect(screen.queryByText(/This may take up to/)).toBeNull();
+  expect(screen.queryByText(/Estimated time/)).toBeNull();
  });
 
  it('shows the backend times from the first paint, including time spent away from the screen', () => {

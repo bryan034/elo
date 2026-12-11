@@ -131,15 +131,16 @@ it('shows a finishing state once every topic is reviewed or skipped, then the pr
  vi.mocked(cvApi.conversations).mockResolvedValue({conversations:[{id:'now',cv_id:'done',updated_at:'2026-11-12T00:00:00Z',read_only:false,message_count:4}]});
  vi.mocked(cvApi.conversation).mockResolvedValue({...chat,id:'now',cv_id:'done',purpose:'skills_profile',interview:{status:'reviewing',reviewed_items:2,total_items:2,estimates:[],topics:[{id:'a',title:'First job',status:'reviewed'},{id:'b',title:'Side project',status:'deferred'}]}});
  render(<ResumePreview/>);
- expect(await screen.findByText('Finishing your review')).toBeVisible();
- const finishing=screen.getByRole('list',{name:'Review progress'}).closest('section')!;
+ const finishing=await screen.findByRole('region',{name:'Finishing your review'});
+ expect(within(finishing).getByText('Estimated time about 1 min')).toBeVisible();
+ expect(within(finishing).getByText('Apply your answers').closest('li')).toHaveAttribute('aria-current','step');
  expect(finishing.querySelector('.pip-working')).toBeInTheDocument();
- expect(within(finishing).getByRole('status')).toHaveTextContent('You can leave this page. Pip keeps applying your answers');
+ expect(within(finishing).getByText(/You can leave this page\. Pip keeps applying your answers/)).toHaveAttribute('role','status');
  expect(screen.queryByText('Review not finished')).not.toBeInTheDocument();
  expect(screen.queryByRole('heading',{name:'Finish your CV review to build your profile'})).not.toBeInTheDocument();
  marked=true;
  expect(await screen.findByRole('navigation',{name:'How the pages connect'},{timeout:5000})).toBeVisible();
- expect(screen.queryByText('Finishing your review')).not.toBeInTheDocument();
+ expect(screen.queryByRole('region',{name:'Finishing your review'})).not.toBeInTheDocument();
 },10000);
 
 it('shows where an unfinished review stands, read from the saved conversation, and holds back skills',async()=>{
