@@ -184,6 +184,16 @@ it('groups locked milestones into one upgrade button without rendering their det
  expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
 });
 
+it('shows one lock for later milestones and none inside a visible one', () => {
+ show$({ weeks: [week('2030-01-07', { locked: true })], milestones: [
+  milestone('a Python API', '2030-01-07', { outcome: '' }),
+  milestone('a SQL report', '2030-01-14', { locked: true, name: '', outcome: '' }),
+ ] });
+ const card = screen.getByRole('region', { name: 'Milestones' });
+ expect(within(card).getAllByRole('group')).toHaveLength(1);
+ expect(within(card).getByRole('group', { name: 'One more milestone requires Premium' })).toBeVisible();
+});
+
 it('draws the task breakdown with a text alternative for every bar and marks this week and the interview', () => {
  const longName = 'Design and document production-ready JavaScript APIs';
  const syllabusRows = overview().syllabus.map(row => row.gap_id === 'javascript' ? { ...row, name: longName } : row);
@@ -314,6 +324,32 @@ it('shows locked weeks as an upgrade button without their text and opens Premium
  expect(preview).not.toHaveTextContent('Topic 01-21');
  fireEvent.click(within(preview).getByRole('button', { name: 'View Pip’s curated plan for you' }));
  expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
+});
+
+const lockedAt = (total: number, locked: number[]) => Array.from({ length: total }, (_, index) => {
+ const start = addDays('2030-01-07', index * 7);
+ return week(start, locked.includes(index) ? { locked: true, topic: '', objective: '', covers: [] } : { topic: `Open ${index + 1}` });
+});
+const panelSpan = (panel: HTMLElement) => panel.closest('li')!.style.getPropertyValue('--ov-span');
+
+it('draws each run of locked weeks as one panel filling its row, with no button when nothing else is hidden', () => {
+ show$({ weeks: lockedAt(13, Array.from({ length: 11 }, (_, index) => index + 2)) });
+ const section = screen.getByRole('region', { name: 'Week by week' });
+ expect(within(section).getAllByRole('article')).toHaveLength(2);
+ expect(within(section).getAllByRole('group')).toHaveLength(1);
+ expect(panelSpan(within(section).getByRole('group', { name: 'Weeks 3–13 require Premium' }))).toBe('2');
+ expect(within(section).queryByRole('button', { name: /more week|fewer weeks/ })).toBeNull();
+});
+
+it('counts only the weeks that showing more would reveal', () => {
+ show$({ weeks: lockedAt(10, [2, 3, 4, 5, 8, 9]) });
+ const section = screen.getByRole('region', { name: 'Week by week' });
+ expect(panelSpan(within(section).getByRole('group', { name: 'Weeks 3–6 require Premium' }))).toBe('2');
+ expect(within(section).getAllByRole('group')).toHaveLength(1);
+ fireEvent.click(within(section).getByRole('button', { name: 'Show 4 more weeks' }));
+ expect(within(section).getAllByRole('article')).toHaveLength(4);
+ expect(panelSpan(within(section).getByRole('group', { name: 'Weeks 9–10 require Premium' }))).toBe('2');
+ expect(within(section).getAllByRole('group')).toHaveLength(2);
 });
 
 it('explains each empty part instead of leaving it blank', () => {

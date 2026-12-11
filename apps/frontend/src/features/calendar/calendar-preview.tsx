@@ -9,7 +9,7 @@ import { Flag } from '@/features/roadmap/day-checkpoints';
 import { NextStudyDay } from '@/features/roadmap/next-study-day';
 import { useNowMinute } from '@/features/roadmap/day-list';
 import { addDays, addMonths, clockRange, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekDates, weekStart, weekdayName } from '@/features/roadmap/roadmap-calendar';
-import { blackoutOn, clockText, daysBetween, isDone, listOrder, lockLabel, minutesOf, onDay, planSessions, shortLength, spanText, toClock, toMinutes, weekLock, weekRuns, type WeekLock } from '@/features/roadmap/roadmap-day';
+import { blackoutOn, clockText, daysBetween, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, planSessions, shortLength, spanText, toClock, toMinutes, weekLock, weekRuns, type WeekLock } from '@/features/roadmap/roadmap-day';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import type { BlackoutRule, Session } from '@/features/roadmap/types';
 import { loadGoal, loadRoadmap, loadApplications, useSection } from '@/lib/api/workspace-summary';
@@ -139,16 +139,9 @@ type MonthProps = { focus: string; today: string; sessions: Session[]; marks: Da
 function MonthGrid({ focus, today, sessions, marks, startDay, lockedWeek, selected, onPick }: MonthProps) {
  const viewed = monthKey(focus);
  const rows = monthWeeks(focus, startDay).map(monday => ({ monday, dates: weekDates(monday, startDay) }));
- const groups: { key: string; rows: ((typeof rows)[number] & { locks: ReturnType<typeof weekRuns> })[] }[] = [];
- for (const row of rows) {
-  const locks = weekRuns(row.dates.map(lockedWeek));
-  const key = locks.map(run => `${run.from}-${run.to}`).join();
-  const group = groups[groups.length - 1];
-  if (group?.key === key) group.rows.push({ ...row, locks }); else groups.push({ key, rows: [{ ...row, locks }] });
- }
  return <div className="rv cal-month-wrap"><div className="rv-month-scroll"><div className="rv-month">
   <div className="rv-month-head" aria-hidden="true">{rows[0].dates.map(date => <span key={date}>{weekdayName(date)}</span>)}</div>
-  {groups.map(group => { const weekRows = group.rows.map(({ monday, dates }) => {
+  {monthLockGroups(rows, lockedWeek).map(group => { const weekRows = group.rows.map(({ monday, dates }) => {
    return <div className="rv-month-week" key={monday}>
     <div className="rv-month-days">{dates.map(date => {
      const cellClass = `rv-cell${monthKey(date) !== viewed ? ' outside' : ''}${date === today ? ' today' : ''}${date === selected ? ' cal-selected' : ''}`;
@@ -165,8 +158,7 @@ function MonthGrid({ focus, today, sessions, marks, startDay, lockedWeek, select
       {hidden > 0 && <span className="rv-more">+{hidden} more</span>}
      </div>; })}</div>
    </div>; });
-   const [head] = group.rows; const tail = group.rows[group.rows.length - 1];
-   return head.locks.length === 0 ? weekRows : <div key={head.monday} className="rv-month-lockgroup">{weekRows}<div className="rv-month-locks">{head.locks.map((run, index) => <PipPlanLock key={run.from} label={lockLabel(run.firstWeek, tail.locks[index].lastWeek)} style={{ gridColumn: `${run.from + 1} / ${run.to + 2}` }} />)}</div></div>; })}
+   return !group.lock ? weekRows : <div key={group.rows[0].monday} className="rv-month-lockgroup">{weekRows}<div className="rv-month-locks"><PipPlanLock label={group.lock.label} style={{ gridColumn: group.lock.gridColumn }} /></div></div>; })}
  </div></div></div>;
 }
 
