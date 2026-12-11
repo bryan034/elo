@@ -1,8 +1,9 @@
 """Read the owner's roadmap workspace and change its sessions through the Roadmap API."""
-from app.clients.owner_api import read_json, send_json
+from app.clients.owner_api import WRITE_TIMEOUT_SECONDS, read_json, send_json
 
 MAX_WORKSPACE_BYTES = 8 * 1024 * 1024
 PLANNER = '/api/v1/roadmaps/planner/'
+CURATE_TIMEOUT_SECONDS = 180
 
 
 class RoadmapClient:
@@ -18,4 +19,6 @@ class RoadmapClient:
             {'duration_minutes': duration_minutes, 'session_id': session_id})
 
     async def change(self, token, operation, body):
-        return await send_json(self.client, 'POST', PLANNER + operation, token, body, limit=MAX_WORKSPACE_BYTES)
+        timeout = CURATE_TIMEOUT_SECONDS if operation == 'tasks/curate' else WRITE_TIMEOUT_SECONDS
+        return await send_json(self.client, 'POST', PLANNER + operation, token, body, limit=MAX_WORKSPACE_BYTES,
+            timeout=timeout)

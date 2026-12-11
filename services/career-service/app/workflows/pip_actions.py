@@ -50,6 +50,7 @@ class ActionRun:
         self.applications = {item['id']: dict(item) for item in facts.applications}
         self.kinds = {
             'add_task': (self.add_task, 'add', 'roadmap'),
+            'plan_task': (self.plan_task, 'plan', 'roadmap'),
             'move_task': (self.move_task, 'move', 'roadmap'),
             'remove_task': (self.remove_task, 'remove', 'roadmap'),
             'complete_task': (self.complete_task, 'finish', 'roadmap'),
@@ -80,6 +81,8 @@ class ActionRun:
             return f'your application for “{found["title"]}” at {found["company"]}' if found else 'that application'
         if action.kind == 'add_task':
             return f'“{clip(action.title)}”' if action.title else 'a task'
+        if action.kind == 'plan_task':
+            return 'that'
         found = self.sessions.get(action.session_id)
         return f'“{found["title"]}”' if found else 'that task'
 
@@ -107,6 +110,7 @@ class ActionRun:
         workspace = await self.roadmap.change(self.token, operation,
             {'expected_version': self.version, 'mutation_id': mutation_id, **body})
         self.version = workspace['version']
+        return workspace
 
     async def add_task(self, action, mutation_id):
         self.require_roadmap()
@@ -119,6 +123,20 @@ class ActionRun:
             'completion_criterion': action.completion_criterion or '', 'skills': action.skills,
             'date': day.isoformat(), 'start_time': start, 'duration_minutes': minutes}})
         return f'Added “{clip(action.title)}” on {when(day, start)}.'
+
+    async def plan_task(self, action, mutation_id):
+        self.require_roadmap()
+        if not action.request:
+            raise ActionFailed('I need to know what to plan.')
+        days = sorted({parsed_day(text) for text in action.dates})
+        planned = await self.change('tasks/curate', mutation_id,
+            {'request': action.request, 'dates': [day.isoformat() for day in days]})
+        message = ' '.join(str(planned.get('message') or '').split())
+        if not planned['curated']:
+            raise ActionFailed(message or 'no task was planned.')
+        return message or 'Planned ' + ', '.join(
+            f'“{clip(task["title"])}” on {when(parsed_day(task["date"]), task["start_time"])}'
+            for task in planned['curated']) + '.'
 
     async def move_task(self, action, mutation_id):
         session = self.session(action)

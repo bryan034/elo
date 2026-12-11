@@ -6463,6 +6463,7 @@
             "type": "string",
             "enum": [
               "add_task",
+              "plan_task",
               "move_task",
               "remove_task",
               "complete_task",
