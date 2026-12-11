@@ -53,21 +53,37 @@ const layeredGoal = {...careerWorkspace.current,goal:{...careerWorkspace.current
  }],
 }]}};
 
-it.each([
- {phase:'researching',tasks:[{id:'research',label:'Research the role',status:'running'}],message:/still preparing your Career Goal/},
- {phase:'ready',tasks:[{id:'research',label:'Research the role',status:'done',subtasks:[{id:'category',label:'Role expectations',status:'failed'}]}],message:/Career Goal needs attention/},
-])('gates the goal comparison for $phase with tasks $tasks',async({phase,tasks,message})=>{
- vi.mocked(careerApi).mockResolvedValue({...careerWorkspace,phase,tasks,current:layeredGoal});
+it('shows the processing screen while the goal is prepared, then the skills once it is ready',async()=>{
+ const tasks=[{id:'research',label:'Research the role',status:'running'}];
+ vi.mocked(careerApi).mockResolvedValueOnce({...careerWorkspace,phase:'researching',tasks,current:layeredGoal})
+  .mockResolvedValue({...careerWorkspace,phase:'ready',tasks:[],current:layeredGoal});
+ page(comparison('idle'));
+ const card=await screen.findByRole('region',{name:'Pip is preparing your Career Goal'});
+ expect(within(card).getByText('Research the role')).toBeVisible();
+ expect(screen.queryByRole('region',{name:'Your skills'})).not.toBeInTheDocument();
+ expect(await screen.findByRole('button',{name:'Rate SQL'},{timeout:4000})).toBeVisible();
+ expect(screen.queryByRole('region',{name:'Pip is preparing your Career Goal'})).not.toBeInTheDocument();
+},10000);
+
+it('gates the goal comparison when goal setup failed',async()=>{
+ const tasks=[{id:'research',label:'Research the role',status:'done',subtasks:[{id:'category',label:'Role expectations',status:'failed'}]}];
+ vi.mocked(careerApi).mockResolvedValue({...careerWorkspace,phase:'ready',tasks,current:layeredGoal});
  window.history.replaceState(null,'','/cv?rate=sub%3Asql%3Aquery-plans#your-skills');
  page(comparison('evaluating'));
  const skills=await screen.findByRole('region',{name:'Your skills'});
- expect(within(skills).getByText(message)).toBeVisible();
+ expect(within(skills).getByText(/Career Goal needs attention/)).toBeVisible();
  expect(within(skills).getByRole('link',{name:'Open Career Goal'})).toHaveAttribute('href','/career-goal');
  expect(within(skills).queryByRole('button',{name:/Rate SQL/})).not.toBeInTheDocument();
  expect(screen.queryByRole('region',{name:/Chat with Pip about/})).not.toBeInTheDocument();
  expect(screen.getByRole('region',{name:'Your CV'})).toBeVisible();
  expect(screen.getByRole('region',{name:'Experience behind your skills'})).toBeVisible();
  expect(careerApi).toHaveBeenCalledExactlyOnceWith('/workspace','synthetic-token',{signal:expect.any(AbortSignal)});
+});
+
+it('keeps the current goal comparison while a new direction is being explored',async()=>{
+ vi.mocked(careerApi).mockResolvedValue({...careerWorkspace,phase:'exploring',tasks:[],current:layeredGoal});
+ page(comparison('idle'));
+ expect(await screen.findByRole('button',{name:'Rate SQL'})).toBeVisible();
 });
 
 it.each([

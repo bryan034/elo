@@ -110,8 +110,9 @@ the submitted message only when no newer draft exists, with retry available sepa
 Recent JD turns are temporary. Reload restores the latest structured goal/research,
 not the original JD or a full chat transcript. Exploration uses its own LangGraph
 path; choosing a suggested direction makes it current, then generates advisory skills
-and research for the same workspace. Temporary workflow checkpoints expire after
-24 hours of inactivity; saved goals remain available for structured resume.
+and research for the same workspace. Setup phases only move forward and a finished
+goal stays ready until a new goal or exploration starts; workflow checkpoints still
+expire after 24 hours of inactivity.
 FastAPI owns validation, resource ownership and database writes. See
 [application setup](../../docs/setup.md) for environment and Docker setup.
 
@@ -243,7 +244,7 @@ and opportunity `/progress` endpoints; changed versions trigger content loading.
 and verified quotes load only when a finding's evidence disclosure opens. Goal edits retain the
 current goal ID and use its version. There is no original-content restore action.
 
-Saved goal details in chat remain readable when research fails or the workflow expires,
+Saved goal details in chat remain readable when research fails,
 including when AI is disabled. The combined response and composer still require completed
 research; the details panel does not present unfinished findings as complete.
 

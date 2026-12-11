@@ -355,7 +355,7 @@ class GoalStore:
         discovery_workspace={}
         if goal.discovery:
             discovery_workspace={'workspace':{'session_id':str(payload['_id']),'kind':'exploration','review_id':str(payload['_id']),'revision':payload['version'],
-                'run_id':str(ObjectId()),'phase':'ready','research_id':None,'coverage':[],'error':None,'error_code':None,'retry_after':None,'expires_at':now()+timedelta(hours=24)}}
+                'run_id':str(ObjectId()),'phase':'ready','research_id':None,'coverage':[],'error':None,'error_code':None,'retry_after':None}}
         allowance = {'last_goal_month': month} if plan is not None and new_target else {}
         cleanup = {'discovery_cleanup': discovery_cleanup(goal, discovery_id)} if new_target else {}
         changed = self.state.update_one(selection_query,
