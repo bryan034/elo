@@ -37,7 +37,7 @@ def add(plan,capacity,source,identifier,action,visible):
     if not any(task['id']==identifier for task in ensure_tasks(plan)):
         minutes=action.duration_minutes or DEFAULT_MINUTES
         known=known_skills(plan,source)
-        add_session(plan,capacity,source,identifier,{'title':action.title,'completion_criterion':action.completion_criterion or '',
+        add_session(plan,capacity,source,identifier,{'title':action.title,'description':action.description,'completion_criterion':action.completion_criterion or '',
             'skills':[name for name in action.skills if normalize(name) in known],'date':action.date.isoformat(),
             'start_time':action.start_time or free_start(plan,capacity,action.date,minutes),'duration_minutes':minutes},visible=visible)
     task=next(task for task in ensure_tasks(plan) if task['id']==identifier)
@@ -76,6 +76,11 @@ def failure(plan,action,error):
         except Problem:name='that task'
     return f'I couldn’t {action.kind} {name}: {error.detail}'
 
+async def save_chat_plan(app,plan,account,pending):
+    plan['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+pending['id']+':'+pending['token']))
+    plan.update(updated_at=stamp(),request_hash=pending['hash'])
+    return await thread(app.state.store.save_result,account['id'],plan)
+
 async def act_from_chat(app,row,account,source,actions,listed,visible=None):
     """Apply each task action in order and save the roadmap once. A failed action changes nothing. Returns the reply to append."""
     state=planner_state(row)
@@ -90,7 +95,5 @@ async def act_from_chat(app,row,account,source,actions,listed,visible=None):
         except Problem as error:outcomes.append(failure(plan,action,error))
         else:plan=working
     if plan!=before:
-        plan['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+pending['id']+':'+pending['token']))
-        plan.update(updated_at=stamp(),request_hash=pending['hash'])
-        state['active']=await thread(app.state.store.save_result,account['id'],plan)
+        state['active']=await save_chat_plan(app,plan,account,pending)
     return '\n'.join(outcomes)

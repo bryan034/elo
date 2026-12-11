@@ -30,10 +30,8 @@ class WeekStep(Contract):
     text:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=600)]=Field(description='One concrete action, with enough context for someone new to the task to understand and do it.')
     minutes:int=Field(strict=True,ge=1,le=1200,description='How long this step takes; the steps add up to about duration_minutes.')
 
-class WeekTask(Contract):
-    """What to do and for how long. The service chooses the dates and times."""
+class TaskDraft(Contract):
     key:Key
-    milestone_key:Key
     title:TaskTitle
     label:Title=Field(description='What the task is for, such as the project, problem set or topic. Every step of one project uses the same label.')
     description:Text=Field(description='What the task is about and why it matters now, in a short paragraph that ends with how to check the result. Without steps, write numbered, concrete steps instead.')
@@ -42,16 +40,20 @@ class WeekTask(Contract):
     steps:list[WeekStep]=Field(default_factory=list,max_length=20,description='The ordered steps of the task, each with its minutes: as many as it takes to make the task clear and digestible.')
     check_questions:list[CheckQuestion]=Field(default_factory=list,max_length=3,description='Zero to three short questions the user answers from memory afterwards.')
     prerequisites:list[Key]=Field(default_factory=list,max_length=8,description="The key of an earlier task of this week's list, or the task_id of an earlier week's task, that must be done first.")
-    repeat_of:Key|None=Field(default=None,description='The task_id of an earlier task this task repeats because it was not done properly.')
-    repeat_reason:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='Why the earlier task is repeated, from the progress shown.')
     materials:list[Material]=Field(default_factory=list,max_length=8,description='Specific named resources for this task: exact problem numbers and titles, book chapters, documentation sections or datasets.')
     instructions:Text
     completion_outcome:Text
     duration_minutes:int=Field(strict=True,ge=5,le=1200)
     kind:Literal['study','diagnostic']='study'
+    skill_gains:list[SkillGain]=Field(default_factory=list,max_length=4,description='The skills a study task improves and by how much. Empty for a diagnostic.')
+
+class WeekTask(TaskDraft):
+    """A task tied to a weekly brief. The service chooses the dates and times."""
+    milestone_key:Key
+    repeat_of:Key|None=Field(default=None,description='The task_id of an earlier task this task repeats because it was not done properly.')
+    repeat_reason:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='Why the earlier task is repeated, from the progress shown.')
     gap_id:Key|None=None
     brief_item_id:Key|None=Field(default=None,description='The id of the brief item this task carries out, copied exactly.')
-    skill_gains:list[SkillGain]=Field(default_factory=list,max_length=4,description='The skills a study task improves and by how much. Empty for a diagnostic.')
 
 class CarryDecision(Contract):
     task_id:Key

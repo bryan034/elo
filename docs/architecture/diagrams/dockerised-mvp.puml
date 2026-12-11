@@ -72,7 +72,7 @@ Roadmap --> Profile : Session, planning inputs, practice evidence and paid week 
 Profile --> Assessment : Internal evaluation-inputs-changed notice
 CV --> Assessment : Internal evaluation-inputs-changed notice
 Career --> Assessment : Internal evaluation-inputs-changed notice
-Career --> Roadmap : Pip helper roadmap read and task actions
+Career --> Roadmap : Pip reads the roadmap, curates tasks and applies task changes
 Career --> Jobs : Pip helper applications read and status actions
 Jobs --> JobsDB
 Socials --> SocialsDB

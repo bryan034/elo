@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import account_type
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, launch, stamp
+from app.planning.curate import confirm_dates, curate_tasks
 from app.planning.sessions import locate, remove_task
 from app.planning.state import planner_state, roadmap_operation_view, saved_config
 from app.planning.goal_alignment import assessment_matches, goal_alignment
@@ -13,6 +14,7 @@ from app.planning.milestone_membership import mark_membership_review
 from app.planning.tasks import ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, set_task_status, task_readiness, validate_links
 from app.planning.visibility import active_visibility
 from app.planning.weeks import block_on, check_basis, check_week_allowance, find_window, week_block
+from app.schemas.curate import CurateTasks, CuratedWorkspace
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted
 from app.schemas.tasks import AddTask, EditTask, RemoveTask, ChangeTaskStatus, ReplanRequest, ReplanTask, SaveTaskNotes, TaskList
@@ -70,6 +72,20 @@ def register_task_routes(app,context,mutate,worker):
             mark_membership_review(plan,[task.get('milestone_key')]);project_assignments(plan)
             return row
         return await mutate(body,account,apply,operation='tasks.add')
+
+    @app.post(prefix+'/curate',response_model=CuratedWorkspace,responses={
+        402:{'model':ErrorView,'description':'The requested dates require roadmap access.'},
+        409:{'model':ErrorView,'description':'The workspace or planning inputs changed.'},
+        422:{'model':ErrorView,'description':'A requested date is in the past or the request is invalid.'}})
+    async def curate(body:CurateTasks,request:Request,account=Depends(authenticated)):
+        async def prepare(row,source):
+            curation=await curate_tasks(app,planner_state(row),account,source,body,body.mutation_id)
+            def apply(updated,fresh_account,fresh):
+                state=planner_state(updated)
+                confirm_dates(state,fresh_account,fresh,app.state.clock(),body.dates,curation)
+                return curation.apply(state)
+            return apply
+        return await mutate(body,account,operation='tasks.curate',prepare=prepare)
 
     @app.post(prefix+'/edit',response_model=Workspace)
     async def edit(body:EditTask,request:Request,account=Depends(authenticated)):
