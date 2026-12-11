@@ -1,16 +1,19 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
+import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { useProfile } from '@/features/profile/profile-provider';
-import { CareerApiError, readPipChat, routePipMessage, type PipChatSummary, type PipDestination } from '@/lib/api/career';
+import { CareerApiError, readPipChat, routePipMessage, type PipAction, type PipChatSummary, type PipDestination, type PipPage } from '@/lib/api/career';
 import { featureFlags } from '@/lib/feature-flags';
 import { errorText } from '@/lib/errors';
 import { isPipHandoffTarget, storePipHandoff } from '@/lib/pip-handoff';
 import { notifyPipChatsChanged } from './pip-chat-events';
 
 export const pipGreeting = 'What do you need help with?';
+
+const pageQuestion = 'What can I do on this page?';
 
 type QuickReply = { label: string; reply: string; destination: PipDestination };
 const quickReplies: QuickReply[] = [
@@ -20,20 +23,28 @@ const quickReplies: QuickReply[] = [
  { label: 'Find jobs', reply: 'Let’s look for openings that fit your goal.', destination: { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' } },
 ];
 
-type Entry = { id: number; from: 'pip' | 'you' | 'alert'; text: string };
+type Entry = { id: number; from: 'pip' | 'you' | 'alert'; text: string; destination?: PipDestination; handoff?: string };
 
 const gone = (cause: unknown) => cause instanceof CareerApiError && cause.status === 404;
 const jobsUnavailable = (destination: PipDestination | null) => !featureFlags.jobs && destination?.target === 'jobs';
 const jobsUnavailableReply = 'Jobs aren’t available yet.';
+const onPage = (destination: PipDestination, pathname: string) => destination.href.split(/[?#]/)[0] === pathname;
+
+function currentPage(): PipPage {
+ const path = `${window.location.pathname}${window.location.search}`.slice(0, 300);
+ try { return { path, time_zone: deviceTimeZone() }; } catch { return { path }; }
+}
 
 export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; savedChat?: PipChatSummary | null; onClose: (returnFocus: boolean) => void; menu?: ReactNode }) {
  const router = useRouter();
+ const pathname = usePathname();
  const { token } = useProfile();
  const composerId = useId();
  const [entries, setEntries] = useState<Entry[]>([]);
  const [draft, setDraft] = useState('');
  const [busy, setBusy] = useState(false);
  const [failedMessage, setFailedMessage] = useState<string | null>(null);
+ const [offer, setOffer] = useState<PipAction | null>(null);
  const [showReplies, setShowReplies] = useState(!savedChat);
  const [chat, setChat] = useState(savedChat ?? null);
  const [history, setHistory] = useState<'loading' | 'failed' | 'ready'>(savedChat ? 'loading' : 'ready');
@@ -59,11 +70,17 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   readPipChat(savedChat.id, token, abort.signal).then(saved => {
    if (abort.signal.aborted) return;
    setChat(saved);
-   setEntries(saved.messages.map(message => ({
-    id: nextId.current++,
-    from: message.role === 'pip' ? 'pip' : 'you',
-    text: jobsUnavailable(message.destination) ? jobsUnavailableReply : message.content,
-   })));
+   setEntries(saved.messages.map((message, index) => {
+    const previous = saved.messages[index - 1];
+    const unavailable = jobsUnavailable(message.destination);
+    return {
+     id: nextId.current++,
+     from: message.role === 'pip' ? 'pip' : 'you',
+     text: unavailable ? jobsUnavailableReply : message.content,
+     destination: unavailable ? undefined : message.destination ?? undefined,
+     handoff: previous?.role === 'user' ? previous.content : undefined,
+    };
+   }));
    setHistory('ready');
   }, cause => {
    if (abort.signal.aborted) return;
@@ -79,8 +96,8 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
 
  const push = (...items: Omit<Entry, 'id'>[]) => setEntries(all => [...all, ...items.map(item => ({ ...item, id: nextId.current++ }))]);
 
- function go(destination: PipDestination, message?: string) {
-  if (destination.kind === 'chat' && message && isPipHandoffTarget(destination.target)) storePipHandoff(destination.target, message);
+ function go(destination: PipDestination, handoff?: string) {
+  if (destination.kind === 'chat' && handoff && isPipHandoffTarget(destination.target)) storePipHandoff(destination.target, handoff);
   router.push(destination.href);
   if (destination.kind === 'chat') closing.current(false);
  }
@@ -88,28 +105,51 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  function choose(option: QuickReply) {
   push({ from: 'you', text: option.label }, { from: 'pip', text: option.reply });
   setFailedMessage(null);
+  setOffer(null);
   setShowReplies(false);
   go(option.destination);
+ }
+
+ function follow(destination: PipDestination, handoff?: string) {
+  input.current?.focus();
+  go(destination, handoff);
+ }
+
+ function accept(action: PipAction) {
+  push({ from: 'you', text: 'Yes' });
+  setOffer(null);
+  setShowReplies(false);
+  follow(action.destination, action.handoff ?? undefined);
+ }
+
+ function decline() {
+  push({ from: 'you', text: 'No thanks' });
+  setOffer(null);
+  setShowReplies(true);
+  input.current?.focus();
  }
 
  async function ask(message: string, retry = false) {
   if (!token || busy || !message || history !== 'ready') return;
   if (!retry) push({ from: 'you', text: message });
-  setDraft('');
+  if (draft.trim() === message) setDraft('');
   setFailedMessage(null);
+  setOffer(null);
   setShowReplies(false);
   setBusy(true);
   const abort = new AbortController();
   request.current = abort;
   try {
-   const answer = await routePipMessage(message, token, abort.signal, chat?.kind === 'helper' ? chat.id : undefined);
+   const answer = await routePipMessage(message, token, abort.signal, chat?.kind === 'helper' ? chat.id : undefined, currentPage());
    if (abort.signal.aborted) return;
    setChat(answer.chat);
    notifyPipChatsChanged();
    const unavailable = jobsUnavailable(answer.destination);
-   push({ from: 'pip', text: unavailable ? jobsUnavailableReply : answer.reply });
-   if (answer.destination && !unavailable) go(answer.destination, message);
-   else setShowReplies(true);
+   const next = answer.offer && !jobsUnavailable(answer.offer.action.destination) ? answer.offer : null;
+   push({ from: 'pip', text: unavailable ? jobsUnavailableReply : answer.reply, destination: unavailable ? undefined : answer.destination ?? undefined, handoff: message });
+   if (next) push({ from: 'pip', text: next.text });
+   setOffer(next?.action ?? null);
+   setShowReplies(!next);
   } catch (cause) {
    if (abort.signal.aborted) return;
    const expired = !!chat && gone(cause);
@@ -125,21 +165,34 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   }
  }
 
+ const latest = entries.at(-1);
+ const awaitingGo = !!latest?.destination && !onPage(latest.destination, pathname);
+
  return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat">
   <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Tell me what you need and I’ll take you to the right place." onClose={() => onClose(true)} menu={menu} />
   <div className="adviser-messages" ref={log} role="log" aria-label="Messages with Pip">
    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
    {entries.map(entry => entry.from === 'alert'
     ? <p key={entry.id} className="side-chat-note alert" role="alert">{entry.text}</p>
-    : <SideChatMessage key={entry.id} from={entry.from}>{entry.text}</SideChatMessage>)}
+    : <Fragment key={entry.id}>
+     <SideChatMessage from={entry.from}>{entry.text}</SideChatMessage>
+     {entry.destination && !onPage(entry.destination, pathname) && <SideChatReplies>
+      <button type="button" onClick={() => follow(entry.destination!, entry.handoff)}>{`${entry.destination.kind === 'chat' ? 'Open' : 'Go to'} ${entry.destination.label}`}</button>
+     </SideChatReplies>}
+    </Fragment>)}
+   {offer && <SideChatReplies>
+    <button type="button" className="solid" onClick={() => accept(offer)}>Yes</button>
+    <button type="button" onClick={decline}>No thanks</button>
+   </SideChatReplies>}
    {history === 'loading' && <p className="side-chat-note" role="status">Loading this chat…</p>}
    {history === 'failed' && <>
     <p className="side-chat-note alert" role="alert">We couldn’t load this chat.</p>
     <SideChatReplies><button type="button" className="solid" onClick={() => setHistoryAttempt(attempt => attempt + 1)}>Try again</button></SideChatReplies>
    </>}
    {busy && <SideChatThinking />}
-   {(showReplies || failedMessage) && <SideChatReplies>
+   {((showReplies && !awaitingGo) || failedMessage) && <SideChatReplies>
     {failedMessage && <button type="button" className="solid" disabled={busy} onClick={() => void ask(failedMessage, true)}>Try again</button>}
+    <button type="button" disabled={busy} onClick={() => void ask(pageQuestion)}>What can I do here?</button>
     {quickReplies.filter(option => featureFlags.jobs || option.destination.target !== 'jobs').map(option => <button key={option.label} type="button" disabled={busy} onClick={() => choose(option)}>{option.label}</button>)}
    </SideChatReplies>}
   </div>

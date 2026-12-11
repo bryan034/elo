@@ -10,12 +10,27 @@ const respond = (body: unknown) => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 it('sends the chat id with a routed message and returns the chat', async () => {
- const fetch = respond({ reply: 'Sure.', destination: null, chat });
+ const fetch = respond({ reply: 'Sure.', destination: null, offer: null, chat });
  await expect(routePipMessage('hello', 'synthetic-session')).resolves.toMatchObject({ chat });
  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ message: 'hello', chat_id: null });
- respond({ reply: 'Sure.', destination: null, chat });
+ respond({ reply: 'Sure.', destination: null, offer: null, chat });
  await routePipMessage('again', 'synthetic-session', undefined, 'chat 1');
  expect(JSON.parse(vi.mocked(globalThis.fetch).mock.calls[0][1]!.body as string)).toEqual({ message: 'again', chat_id: 'chat 1' });
+});
+
+it('sends the current page and time zone, and returns an offer to a newer page', async () => {
+ const destination = { kind: 'page', target: 'roadmap_settings', href: '/settings/roadmap', label: 'Roadmap settings' };
+ const offer = { text: 'Would you like me to open it?', action: { label: 'Roadmap settings', destination, handoff: null } };
+ const fetch = respond({ reply: 'Sure.', destination, offer, chat });
+ await expect(routePipMessage('hello', 'synthetic-session', undefined, undefined, { path: '/roadmap?view=day', time_zone: 'Asia/Singapore' }))
+  .resolves.toMatchObject({ destination, offer });
+ expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ message: 'hello', chat_id: null, path: '/roadmap?view=day', time_zone: 'Asia/Singapore' });
+});
+
+it('rejects an offer that leads outside the app', async () => {
+ const destination = { kind: 'page', target: 'roadmap', href: '//example.com', label: 'Roadmap' };
+ respond({ reply: 'Sure.', destination: null, offer: { text: 'Open it?', action: { label: 'Roadmap', destination, handoff: null } }, chat });
+ await expect(routePipMessage('hello', 'synthetic-session')).rejects.toMatchObject({ status: 502 });
 });
 
 it('lists and reads chats', async () => {
