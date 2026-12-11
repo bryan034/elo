@@ -9,7 +9,7 @@ from app.main import create_app
 from app.schemas import Batch
 from app.skills import link_profile
 from app.practice import practised_result
-from tests.test_assessment import H, Interpreter, Sources, until, workspace_version
+from tests.test_assessment import H, Interpreter, Sources, workspace_version
 
 REQUIREMENT = {'ref': 'job:req1', 'kind': 'job_skill', 'name': 'Python', 'priority': 'required'}
 EVIDENCE = {'cv:item1:claim:0': {'text': 'I wrote the API myself.', 'attribution': 'personal'},
@@ -173,15 +173,14 @@ def evaluate(client):
     return settle(client)
 
 
-def test_reading_a_set_goal_and_reviewed_profile_starts_one_evaluation():
+def test_reading_a_set_goal_and_reviewed_profile_reports_readiness_without_evaluating():
     model = Interpreter()
     with TestClient(create_app(MemoryStore(), Reviewed(), model)) as client:
         first = client.get('/api/v1/assessments/current', headers=H).json()
-        assert first['result'] is None and first['updating'] is True and first['blocked_by'] is None
-        state = until(client, lambda s: (s['operation'] or {}).get('status') == 'succeeded')
-        assert state['updating'] is False and state['stale'] is False
-        settle(client)
-    assert model.calls == 1 and model.skill_calls == 1
+        assert first['ready'] and first['blocked_by'] is None
+        assert first['result'] is None and first['operation'] is None and not first['updating']
+        assert first['version'] == 0
+    assert model.calls == 0 and model.skill_calls == 0
 
 
 def test_the_explicit_command_evaluates_once_and_links_profile_skills():
@@ -221,9 +220,9 @@ def test_changed_inputs_mark_the_result_stale_until_evaluated_again():
         first = evaluate(client)['result']['id']
         sources.goal = {**sources.goal, 'version': 2, 'target_revision': 2}
         changed = client.get('/api/v1/assessments/current', headers=H).json()
-        assert changed['stale'] is True and changed['updating'] is True and changed['result']['id'] == first
-        second = until(client, lambda s: (s['result'] or {}).get('id') != first and not s['updating'])
-    assert second['stale'] is False and model.calls == 2
+        assert changed['stale'] is True and changed['updating'] is False and changed['result']['id'] == first
+        second = evaluate(client)
+    assert second['stale'] is False and second['result']['id'] != first and model.calls == 2
 
 
 def test_dashboard_reads_never_start_a_comparison():

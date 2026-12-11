@@ -182,45 +182,37 @@ and `after`. `GET /skills/chat` (`name`, optional `canonical_skill_id`) returns 
 turns oldest first, each with `role`, `text`, `evidence`, `level` and `created_at`.
 Development reset deletes them with the rest of the account's data.
 
-## Automatic evaluation and goal-skill competence
+## Manual evaluation and goal-skill competence
 
-Assessment starts an evaluation itself when the owner's inputs need one. Career, CV and
-Profile call `POST /internal/v1/assessments/inputs-changed` with the owner's bearer after
-saving something an evaluation reads. The route returns `202` without reading any input and
-schedules one background check per owner. Notifications within 3 seconds are coalesced into
-that check, and only the newest bearer is kept, in memory. The check waits (up to 5 minutes)
-for a pending evaluation to finish, captures the inputs and starts an evaluation through
-the same operation as the `POST` command (`allow_partial: true`) when all of these hold:
+The owner requests a new evaluation or retries a failed request with
+`POST /api/v1/assessments`. An accepted pending evaluation can resume via
+`GET /current` or `GET /operation`, including operations saved with the older
+`automatic_assessment` kind. `GET /snapshot`, `GET /context` and `GET /dashboard-source`
+read without starting or resuming work. The internal input-change route still
+acknowledges legacy Career, CV and Profile notifications with its existing response
+and performs no work.
 
-- the inputs are ready, the selected CV is reviewed, research is not pending and the model
-  is configured;
-- there is no saved result, its `input_hash` is neither the current nor the legacy input
-  hash, or its skill profile must be evaluated again (old rubric or failed profile);
-  evidence the person declares themselves (Profile declarations and education, refs
-  `declaration:*` and `profile:*`) is left out of this comparison, so saving it never starts a
-  full evaluation;
-- no evaluation was already attempted for this input hash (`attempted_input_hash`, saved on
-  the workspace by every run) unless that attempt ended on a provider quota wait, and no
-  provider wait (`retry_after`) is in force.
+`GET /current` reports `updating` while an accepted operation is pending or running.
+`blocked_by` reports setup conditions or retry status for a needed evaluation.
+Possible values include `sources_unavailable`, `inputs_missing`, `cv_review_required`,
+`research_pending`, `model_unavailable`, `model_quota` and `retry_required`.
+It is null when a needed evaluation is ready to request. Quota expiry allows the next explicit request.
+A new request may opt into comparing the job requirements while interview research
+is incomplete with `allow_partial: true`.
 
-So a run that ended on a quota wait resumes on its own once the wait passes. Any other failed
-run is not retried automatically for the same inputs; it runs again when the inputs change or when the person retries it, which the page offers only when no requirement could be compared. `GET /current` runs the same check without the delay, so a lost notification still
-converges. `GET /dashboard-source` and `/context` stay passive. `/current` reports
-`updating` (an evaluation is pending, running or starting) and `blocked_by`, the reason a
-needed evaluation waits: `sources_unavailable`, `inputs_missing`, `cv_review_required`,
-`research_pending`, `model_unavailable`, `model_quota` or `retry_required`.
+The status check considers the current and legacy input hashes and whether the saved
+skill profile uses the current rubric. It ignores edits limited to declared skills
+and education when deciding whether a full evaluation is needed.
 
-`POST /skills/reevaluate` holds off automatic evaluations while it runs. After its checks it
-writes a `skill_refresh` claim (`name`, `token`, `until` 180 seconds ahead, renewed while the request runs) to the workspace
-with a version check, and answers `409 skill_refresh_pending` while another unexpired claim
-exists. While the claim is unexpired, the background check and `/current` start nothing and
-report no `blocked_by`; `/current` reports `skill_refreshing: true`. The save of the refreshed
-judgement clears the claim; any failure after claiming clears it best-effort. The saved result
-then carries the current input hash, so the Profile change that the refresh followed starts no
-full evaluation. An expired claim is ignored. Only `evidence_changed` and `date_changed` may
-separate the saved result from the current inputs, and only the person's own declared evidence
-may have changed (`409 full_evaluation_required` otherwise). A refresh folds every pending
-declared-evidence change into the saved result but judges only the requested skills.
+`POST /skills/reevaluate` writes a `skill_refresh` claim (`name`, `token`, `until`
+180 seconds ahead, renewed while the request runs) with a version check. A concurrent
+skill refresh receives `409 skill_refresh_pending` while the claim is unexpired.
+`GET /current` reports `skill_refreshing: true` and no `blocked_by` during the claim.
+Saving the refreshed judgement clears the claim. A failure clears it best-effort,
+and an expired claim is ignored. Only `evidence_changed` and `date_changed` may
+separate the saved result from the current inputs, and only the person's own declared
+evidence may have changed (`409 full_evaluation_required` otherwise). A refresh folds
+every pending declared-evidence change into the saved result and judges the requested skills.
 
 The task checklist is ordered by evidence capture, requirement comparison, skill
 scoring and skill linking. Requirement comparison has one subtask per requirement,
