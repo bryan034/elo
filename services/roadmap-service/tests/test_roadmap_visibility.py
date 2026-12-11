@@ -2,6 +2,7 @@ import copy
 from datetime import timedelta
 
 from planner_fixtures import OWNER
+from app.planning.visibility import active_visibility
 from test_planner_flow import H, PREFIX, RESET_DAY, Clock, Scripted, Sources, accepted, client_for, later_weeks, long_draft, next_window, post, read, request
 
 ROADMAP = '/api/v1/roadmaps'
@@ -9,6 +10,23 @@ LOCKED_WEEK = '2030-01-21'
 LOCKED_TASK_ID = 'locked-task'
 LOCKED_TEXT = 'Practice the hidden integration'
 LOCKED_CHECKPOINT = 'Deploy the hidden integration'
+
+
+def test_free_date_access_ends_even_when_the_week_brief_is_visible():
+    sources = Sources('free')
+    sources.premium_acc_access = '2030-01-25'
+    with client_for(Scripted([long_draft()]), sources=sources) as client:
+        store, active_id = with_locked_content(client)
+        state = store.data[OWNER]['planner']
+        clock = client.app.state.clock()
+        access = active_visibility(state, {'account_type': 'free', 'premium_acc_access': '2030-01-25'}, clock)
+
+        assert access.week_visible(LOCKED_WEEK)
+        assert access.date_visible('2030-01-24')
+        assert not access.date_visible('2030-01-25')
+        assert not access.date_visible('2030-01-26')
+        assert LOCKED_TEXT in str(get(client, '/workspace'))
+        assert LOCKED_TEXT in str(get(client, '/history/' + active_id))
 
 
 def get(client, path):

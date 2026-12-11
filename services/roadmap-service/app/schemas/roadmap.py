@@ -1,5 +1,5 @@
 """Contracts for the timed roadmap: confirmed settings, model output and saved plans."""
-from datetime import date
+from datetime import date, datetime
 import json
 from typing import Annotated, ClassVar, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -480,11 +480,10 @@ class LearningStep(Contract):
     remaining_minutes:int
     next_session:LearningSession|None
 class WeekAllowance(Contract):
-    monthly_limit:int
-    used:int
-    resets_at:str
-    starter_month:bool=Field(description='True in the Singapore month the first weekly outline was made, when only the starter weeks are open.')
-    week_tokens:int=Field(description='Extra weeks bought and not yet used.')
+    week_tokens:int=Field(description='Available week tokens.')
+    premium_acc_access:date|None=Field(description='Exclusive end date of extended Free access.')
+    next_token_at:datetime=Field(description='Start of the next Singapore calendar month, in UTC.')
+    needs_token:bool=Field(description='Whether the window open for planning needs a token.')
 class LearningPlan(Contract):
     has_roadmap:bool
     roadmap_id:str|None
@@ -492,7 +491,7 @@ class LearningPlan(Contract):
     skills_started:int
     skills_done:int
     steps:list[LearningStep]
-    week_allowance:WeekAllowance|None=Field(default=None,description="A Free account's extra planned week this Singapore month; null for Premium or before any weekly outline.")
+    week_allowance:WeekAllowance|None=Field(default=None,description="A Free account's roadmap week access. Null for Premium or before any weekly outline.")
 class PlanGap(DraftGap):
     pass
 class PlanCheckpoint(DraftCheckpoint):
@@ -1006,8 +1005,8 @@ class PlannerView(Contract):
     retry_week:RetryWeek|None=None
     confirmations:dict[str,ConfirmationRecord]
     signals:list[Signal]
-    free_week_available:bool=False
-    week_tokens:int=Field(default=0,description='Extra weeks bought and not yet used.')
+    week_allowance:WeekAllowance|None=Field(default=None,description="A Free account's roadmap week access. Null for Premium or before any weekly outline.")
+    week_tokens:int=Field(default=0,description='Available week tokens.')
     outline_generated:bool=Field(default=False,description='Whether this workspace has ever generated a roadmap outline, including discarded or replaced ones.')
     overview:PlanOverview|None=Field(default=None,description='Milestones, realistic skill outcomes, time needed and the week-by-week outline of the active roadmap; null before one exists.')
     week_summary:WeekSummary|None=Field(default=None,description='The latest accepted week; null before one is accepted.')

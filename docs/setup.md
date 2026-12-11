@@ -237,8 +237,10 @@ Use your configured gateway port in the last command.
    Select **Buy a week** and check the price and quantity in Stripe Checkout.
    Complete payment with test card `4242 4242 4242 4242`, any future expiration
    date, and any three-digit CVC. Confirm that **Plan usage** shows the bought
-   weeks. Generate an eligible roadmap week after using the Free allowance and
-   check that the balance drops by one.
+   tokens. Plan an eligible non-starter window that starts on or after the
+   Free access end. Check that the balance drops by one and that the access
+   end moves seven days forward from today's Singapore date or the previous
+   access end, whichever is later.
 7. Use the same test card to subscribe to **Premium** and confirm that the plan
    changes. Open **Manage billing**, cancel the subscription, and verify that
    Free access returns when cancellation takes effect. [Stripe test payment methods](https://docs.stripe.com/testing)

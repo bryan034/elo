@@ -6,15 +6,16 @@ from elo_shared.runtime import Problem
 
 from app.planning.capacity import Capacity
 from app.planning.tasks import ensure_tasks, project_assignments
-from app.planning.weeks import accepted_spans, brief_day, day_of, starter_weeks
+from app.planning.weeks import accepted_spans, access_end, brief_day, day_of, starter_weeks
 from app.schemas.roadmap import PlannerConfig
 
 WEEK = timedelta(days=7)
 
 
 class RoadmapVisibility:
-    def __init__(self, state, outline, plan, now, *, free, history=False):
+    def __init__(self, state, outline, plan, now, *, free, access_end=None, history=False):
         self.free = free
+        self.access_end = access_end
         self.weeks = (outline or {}).get('weeks') or []
         self.starters = set(starter_weeks(outline or {}))
         basis = outline or plan or {}
@@ -53,7 +54,8 @@ class RoadmapVisibility:
         if key in self.starters:
             return True
         day = day_of(key)
-        return (not self.weeks and self.date_visible(day)) or self.week_accepted(day)
+        middle = brief_day(day, self.capacity) if key in self.week_keys else day
+        return (self.access_end is not None and middle < self.access_end) or (not self.weeks and self.date_visible(day)) or self.week_accepted(day)
 
     def week_accepted(self, day):
         middle = brief_day(day, self.capacity)
@@ -63,10 +65,9 @@ class RoadmapVisibility:
         if not self.free:
             return True
         day = day_of(value)
-        key = self.capacity.week(day).isoformat()
-        if key in self.week_keys and self.capacity.start_date <= day <= (self.capacity.target or day):
-            return key not in self.locked_weeks
-        return any(low <= day < high for low, high in self.starter_dates) or any(low <= day < high for low, high, _ in self.blocks)
+        return (self.access_end is not None and day < self.access_end
+            or any(low <= day < high for low, high in self.starter_dates)
+            or any(low <= day < high for low, high, _ in self.blocks))
 
     def days_visible(self, start, end):
         first, last = day_of(start), day_of(end)
@@ -81,13 +82,15 @@ class RoadmapVisibility:
     def task_visible(self, task):
         if not self.free or task.get('origin') == 'user' or task['id'] in self.accepted_tasks:
             return True
-        if task.get('week_start'):
-            return self.week_visible(task['week_start'])
+        if (key := task.get('week_start')) and (key in self.starters or self.week_accepted(day_of(key))):
+            return True
         original = (task.get('source_assignment') or {}).get('date')
         dates = [original] if original else [slot['date'] for slot in task.get('schedule') or []]
         if not dates and task.get('anytime_date'):
             dates = [task['anytime_date']]
-        return bool(dates) and all(self.date_visible(day) for day in dates)
+        if dates:
+            return all(self.date_visible(day) for day in dates)
+        return bool(key and self.week_visible(key))
 
     def require_task(self, task):
         if not self.task_visible(task):
@@ -173,11 +176,15 @@ class RoadmapVisibility:
     def week_record(self, record, visible_ids):
         if not self.free or not record:
             return record
-        if record['status'] != 'accepted' and not self.week_visible(record['week_start']):
+        if record['status'] != 'accepted' and not self.preview_visible(record):
             return {**record, 'summary': '', 'target': None, 'tasks': [], 'unplaced': [], 'left_out': [],
                 'carryover': [], 'objective_changes': []}
         return {**record, 'objective_changes': [self.week(change) for change in record.get('objective_changes') or []],
             'carryover': [entry for entry in record.get('carryover') or [] if entry['task_id'] in visible_ids or entry['task_id'] in self.accepted_tasks]}
+
+    def preview_visible(self, record):
+        return (not self.free or record['week_start'] in self.starters
+            or self.range_visible(record['start_date'], day_of(record['end_exclusive']) - timedelta(days=1)))
 
     def legacy_plan(self, plan):
         if not self.free or not plan:
@@ -191,7 +198,8 @@ class RoadmapVisibility:
         visible = set()
         hidden = set()
         for row in allocations:
-            destination = visible if end and row.get('date') and day_of(row['date']) < end else hidden
+            day = day_of(row['date']) if row.get('date') else None
+            destination = visible if day and ((end and day < end) or self.date_visible(day)) else hidden
             destination.add(row['task_id'])
         ids = visible - hidden
         tasks = [task for task in plan['tasks'] if task['id'] in ids or task.get('origin') == 'user']
@@ -203,13 +211,14 @@ class RoadmapVisibility:
 
 
 def active_visibility(state, account, now):
-    return RoadmapVisibility(state, state.get('outline_active'), state.get('active'), now, free=account_type(account) == 'free')
+    return RoadmapVisibility(state, state.get('outline_active'), state.get('active'), now,
+        free=account_type(account) == 'free', access_end=access_end(account))
 
 
-def history_visibility(state, plan, now):
+def history_visibility(state, plan, now, account):
     outlines = [*state.get('outline_history', []), state.get('outline_active')]
     outline = next((item for item in reversed(outlines) if item and
         all(item.get(key) == plan.get(key) for key in ('assessment_id', 'first_planning_week', 'summary')) and
         (item.get('accepted_at') or item.get('created_at') or '') <= (plan.get('updated_at') or plan.get('created_at') or '')), None)
     saved = {**state, 'week_blocks': [*state['week_blocks'], *state.get('week_history', [])]}
-    return RoadmapVisibility(saved, outline, plan, now, free=True, history=True)
+    return RoadmapVisibility(saved, outline, plan, now, free=True, access_end=access_end(account), history=True)

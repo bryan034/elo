@@ -2,7 +2,8 @@
 import copy
 import time
 from datetime import date, datetime, timedelta, timezone
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
+from zoneinfo import ZoneInfo
 import pytest
 from fastapi.testclient import TestClient
 from elo_shared.runtime import MemoryStore, Problem
@@ -21,6 +22,7 @@ class Sources:
     def __init__(self,account_type='premium'):
         self.owner=OWNER;self.hash='hash1';self.ready=True;self.skill_evidence={};self.result=self.evaluated();self.writes=[];self.reads=[];self.periods=[];self.account_type=account_type
         self.cv_id='cv1';self.goal_id='goal1';self.goal_revision=1;self.planning_hash='plan1';self.skill_levels=[];self.plans=[closing_plan()];self.plan_replies=[];self.plan_requests=[];self.week_tokens=None;self.spends=[];self.spend_conflict=False;self.lose_spend_response=False
+        self.premium_acc_access=None;self.clock=lambda:NOW
     def evaluated(self,*hash):
         result=assessment(*hash);result['evidence']={**result['evidence'],**self.skill_evidence}
         return result
@@ -31,6 +33,7 @@ class Sources:
         account={'id':self.owner,'token':token,'profile':{'version':1,'weekly_hours':6,'application_date':None,'availability_periods':self.periods}}
         if self.account_type is not None:account['account_type']=self.account_type
         if self.week_tokens is not None:account['week_tokens']=self.week_tokens
+        if self.premium_acc_access is not None:account['premium_acc_access']=self.premium_acc_access
         return account
     async def read(self,service,path,token,params=None):
         self.reads.append(path)
@@ -43,13 +46,16 @@ class Sources:
         self.writes.append(path)
         if path==WEEK_TOKEN_SPEND:
             key=body['key']
+            today=self.clock().astimezone(ZoneInfo('Asia/Singapore')).date()
             if key not in self.spends:
                 if self.spend_conflict or not self.week_tokens:raise Problem('There are no more weeks to add to this roadmap.',409)
                 self.spends.append(key);self.week_tokens-=1
+                prior=date.fromisoformat(self.premium_acc_access) if self.premium_acc_access else today
+                self.premium_acc_access=(max(prior,today)+timedelta(days=7)).isoformat()
                 if self.lose_spend_response:
                     self.lose_spend_response=False
                     raise Problem('Profile is unavailable.',503)
-            return {'spent':True,'week_tokens':self.week_tokens}
+            return {'spent':True,'week_tokens':self.week_tokens,'premium_acc_access':self.premium_acc_access or today.isoformat()}
         if path==ROADMAP_ASSESSMENT:
             self.plan_requests.append(body);return self.closing()
         self.result=self.evaluated(self.hash);return {'version':1}
@@ -117,7 +123,9 @@ class Clock:
     def __init__(self,now=NOW):self.now=now
     def __call__(self):return self.now
 def client_for(model,sources=None,clock=None):
-    return TestClient(create_app(MemoryStore(),sources or Sources(),model,clock=clock or (lambda:NOW)))
+    sources=sources or Sources()
+    if clock:sources.clock=clock
+    return TestClient(create_app(MemoryStore(),sources,model,clock=sources.clock))
 def read(client):
     response=client.get('/api/v1/roadmaps/workspace',headers=H);assert response.status_code==200,response.text
     return response.json()
@@ -939,31 +947,30 @@ def test_premium_learning_plan_has_no_week_allowance():
         assert allowance(client) is None
 
 
-def test_free_first_extra_week_opens_in_the_next_month_and_discard_keeps_it_used(legacy_previews):
+def test_free_allowance_tracks_the_open_window_and_next_singapore_month():
     clock=Clock(datetime(2029,12,31,15,59,59,tzinfo=timezone.utc))
     model=Scripted([long_draft()],weeks=later_weeks())
     with client_for(model,sources=Sources('free'),clock=clock) as client:
-        assert client.get('/api/v1/roadmaps/learning',headers=H).json()['week_allowance'] is None
+        assert allowance(client) is None and read(client)['planner']['week_allowance'] is None
         state=accepted(client)
         assert len(model.sent('WeekDraft'))==1
-        assert not state['planner']['free_week_available']
-        assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2029-12-31T16:00:00+00:00','starter_month':True,'week_tokens':0}
+        assert 'free_week_available' not in state['planner']
+        expected={'week_tokens':0,'premium_acc_access':None,'next_token_at':'2029-12-31T16:00:00Z','needs_token':False}
+        assert state['planner']['week_allowance']==allowance(client)==expected
         clock.now=NOW
         state=read(client)
-        assert state['planner']['free_week_available']
-        assert allowance(client)=={'monthly_limit':1,'used':0,'resets_at':'2030-01-31T16:00:00+00:00','starter_month':False,'week_tokens':0}
+        expected['next_token_at']='2030-01-31T16:00:00Z'
+        assert state['planner']['week_allowance']==allowance(client)==expected
         assert state['planner']['week_planning']['reason']=='starter_week'
         second=next_window(client,clock)
         assert second['operation']['status']=='succeeded',second['operation']
-        accept_week(client,second)
         clock.now=RESET_DAY+timedelta(days=7)
-        extra=plan_week(client,read(client),'2030-01-21')
-        assert extra['operation']['status']=='succeeded', extra['operation']
-        assert not extra['planner']['free_week_available']
-        assert allowance(client)['used']==1
-        discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
-        denied=request(client,'/weeks/generate',discarded,week_start='2030-01-21')
+        expected['needs_token']=True
+        state=read(client)
+        assert state['planner']['week_allowance']==allowance(client)==expected
+        denied=request(client,'/weeks/generate',state,week_start='2030-01-21')
         assert denied.status_code==429 and denied.json()['code']=='roadmap_monthly_allowance'
+        assert len(model.sent('WeekDraft'))==2
 
 
 def free_extra_week(sources,later_drafts=1):
@@ -973,58 +980,86 @@ def free_extra_week(sources,later_drafts=1):
     client=client_for(model,sources=sources,clock=clock)
     return client,clock
 
-def plan_third_week(client,clock):
-    accepted(client);accept_week(client,next_window(client,clock));clock.now=RESET_DAY+timedelta(days=7)
-    return plan_week(client,read(client),'2030-01-21')
+def before_third_week(client,clock,**config):
+    accepted(client,**config);accept_week(client,next_window(client,clock));clock.now=RESET_DAY+timedelta(days=7)
+    return read(client)
 
-def test_free_week_uses_the_monthly_week_before_a_bought_week():
-    sources=Sources('free');sources.week_tokens=2
+@pytest.mark.parametrize('balance',[0,2])
+def test_free_week_inside_access_is_capped_and_the_remaining_dates_form_the_next_window(balance):
+    sources=Sources('free');sources.week_tokens=balance;sources.premium_acc_access='2030-01-26'
     client,clock=free_extra_week(sources)
     with client:
-        extra=plan_third_week(client,clock)
+        state=before_third_week(client,clock)
+        saved=client.app.state.store.data[OWNER]['planner']
+        saved.update(first_outline_month='2030-01',extra_week_month='2030-01')
+        assert state['planner']['week_planning']['end_date']=='2030-01-25'
+        assert allowance(client)=={'week_tokens':balance,'premium_acc_access':'2030-01-26','next_token_at':'2030-01-31T16:00:00Z','needs_token':False}
+        extra=plan_week(client,state,'2030-01-21')
         assert extra['operation']['status']=='succeeded',extra['operation']
         assert sources.spends==[] and WEEK_TOKEN_SPEND not in sources.writes
-        assert allowance(client)['used']==1 and allowance(client)['week_tokens']==2
+        block=published_week(extra,'2030-01-21')
+        assert (block['start_date'],block['end_exclusive'])==('2030-01-23','2030-01-26')
+        assert block['tasks'] and all('2030-01-23'<=slot['date']<'2030-01-26' for t in block['tasks'] for slot in t['schedule'])
+        clock.now=RESET_DAY+timedelta(days=10)
+        remaining=read(client)['planner']
+        assert (remaining['week_planning']['week_start'],remaining['week_planning']['start_date'])==('2030-01-26','2030-01-26')
+        assert remaining['week_allowance']['needs_token'] and remaining['week_allowance']['week_tokens']==balance
 
-def test_a_bought_week_lets_a_free_account_plan_after_the_monthly_week_is_used(legacy_previews):
+def test_a_spent_week_token_extends_access_and_discard_preserves_it(legacy_previews):
     sources=Sources('free')
-    client,clock=free_extra_week(sources)
+    client,clock=free_extra_week(sources,later_drafts=4)
     with client:
-        extra=plan_third_week(client,clock)
-        discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
-        denied=request(client,'/weeks/generate',discarded,week_start='2030-01-21')
-        assert denied.status_code==429 and denied.json()['code']=='roadmap_monthly_allowance'
+        before_third_week(client,clock,target_date='2030-02-03')
         sources.week_tokens=1
-        assert allowance(client)['week_tokens']==1 and read(client)['planner']['week_tokens']==1
+        assert allowance(client)['needs_token'] and allowance(client)['week_tokens']==1 and read(client)['planner']['week_tokens']==1
         bought=plan_week(client,read(client),'2030-01-21')
         assert bought['operation']['status']=='succeeded',bought['operation']
         assert sources.spends==['roadmap-week:'+bought['planner']['week_candidate']['id']] and sources.week_tokens==0
-        left=allowance(client);assert left['used']==1 and left['week_tokens']==0
-        published=accept_week(client,bought)
-        assert published['planner']['overview']['weeks'][-1]['locked'] is False
-        assert published['planner']['outline_active']['weeks'][-1]['objective']
+        left=allowance(client);assert left['premium_acc_access']=='2030-01-29' and left['week_tokens']==0
+        assert bought['planner']['week_candidate']['end_exclusive']=='2030-01-29'
+        discarded=post(client,f"/weeks/{bought['planner']['week_candidate']['id']}/discard",bought)
+        assert discarded['planner']['week_allowance']==left
+        regenerated=plan_week(client,discarded,'2030-01-21')
+        assert regenerated['operation']['status']=='succeeded',regenerated['operation']
+        assert sources.writes.count(WEEK_TOKEN_SPEND)==1
+        published=accept_week(client,regenerated)
+        assert next(w for w in published['planner']['overview']['weeks'] if w['week_start']=='2030-01-21')['locked'] is False
+        assert next(w for w in published['planner']['outline_active']['weeks'] if w['week_start']=='2030-01-21')['objective']
         assert any(task.get('week_start')=='2030-01-21' for task in published['planner']['active']['editable_tasks'])
 
-def test_a_bought_week_already_spent_elsewhere_fails_with_the_monthly_allowance(legacy_previews):
+def test_a_week_token_already_spent_elsewhere_fails_with_the_monthly_allowance(legacy_previews):
     sources=Sources('free')
     client,clock=free_extra_week(sources)
     with client:
-        extra=plan_third_week(client,clock)
-        discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
+        state=before_third_week(client,clock)
         sources.week_tokens=1;sources.spend_conflict=True
-        assert request(client,'/weeks/generate',discarded,week_start='2030-01-21').status_code==202
+        assert request(client,'/weeks/generate',state,week_start='2030-01-21').status_code==202
         failed=finish(client)
         assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
         assert failed['planner']['week_candidate'] is None and sources.spends==[] and WEEK_TOKEN_SPEND in sources.writes
+
+def test_a_legacy_spend_receipt_cannot_unlock_a_week(legacy_previews):
+    sources=Sources('free');sources.week_tokens=1
+    client,clock=free_extra_week(sources)
+    with client:
+        state=before_third_week(client,clock)
+        mutation_id=str(uuid4())
+        candidate_id=uuid5(NAMESPACE_URL,mutation_id+':week')
+        sources.spends.append('roadmap-week:'+str(candidate_id))
+        body={'expected_version':state['version'],'mutation_id':mutation_id,'week_start':'2030-01-21'}
+        assert client.post(PREFIX+'/weeks/generate',headers=H,json=body).status_code==202
+        failed=finish(client)
+        assert failed['operation']['status']=='failed' and failed['operation']['error']['code']=='roadmap_monthly_allowance'
+        assert failed['planner']['week_candidate'] is None and failed['planner']['week_blocks']==state['planner']['week_blocks']
+        assert sources.week_tokens==1 and sources.writes.count(WEEK_TOKEN_SPEND)==1
 
 def test_retry_after_losing_the_spend_response_can_publish_with_zero_tokens(legacy_previews):
     sources=Sources('free')
     client,clock=free_extra_week(sources,later_drafts=2)
     with client:
-        extra=plan_third_week(client,clock)
-        discarded=post(client,f"/weeks/{extra['planner']['week_candidate']['id']}/discard",extra)
+        state=before_third_week(client,clock)
         sources.week_tokens=1;sources.lose_spend_response=True
-        body={'expected_version':discarded['version'],'mutation_id':str(uuid4()),'week_start':'2030-01-21'}
+        body={'expected_version':state['version'],'mutation_id':str(uuid4()),'week_start':'2030-01-21'}
         assert client.post(PREFIX+'/weeks/generate',headers=H,json=body).status_code==202
         failed=finish(client)
         assert failed['operation']['status']=='failed' and failed['planner']['week_candidate'] is None
@@ -1033,6 +1068,7 @@ def test_retry_after_losing_the_spend_response_can_publish_with_zero_tokens(lega
         retried=finish(client)
         assert retried['operation']['status']=='succeeded',retried['operation']
         assert sources.spends==['roadmap-week:'+retried['planner']['week_candidate']['id']]
+        assert sources.writes.count(WEEK_TOKEN_SPEND)==1 and allowance(client)['premium_acc_access']=='2030-01-29'
 
 @pytest.mark.parametrize('plan',['free','premium'])
 def test_starter_and_premium_weeks_never_spend_a_bought_week(plan):
