@@ -41,11 +41,11 @@ async def read_json(client, path, token, *, limit, params=None):
     return json.loads(body)
 
 
-async def send_json(client, method, path, token, payload, *, limit):
+async def send_json(client, method, path, token, payload, *, limit, timeout=WRITE_TIMEOUT_SECONDS):
     """Raise UpstreamRejected for a non-2xx status and ValueError for a body over the limit."""
-    async with asyncio.timeout(WRITE_TIMEOUT_SECONDS):
+    async with asyncio.timeout(timeout):
         async with client.stream(method, path, json=payload, headers={'Authorization': token}, follow_redirects=False,
-                timeout=WRITE_TIMEOUT_SECONDS) as response:
+                timeout=timeout) as response:
             if not response.is_success:
                 raise UpstreamRejected(response.status_code, await error_detail(response))
             body = await bounded_body(response, limit)
