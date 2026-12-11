@@ -113,10 +113,14 @@ it('shows the failed first week notice once even when the page reloads before it
  expect(screen.queryByRole('alertdialog')).toBeNull();
 });
 
-it('does not show the roadmap generation steps while a later week is being planned', async () => {
+it('shows weekly progress while keeping the existing roadmap visible', async () => {
  const planningLaterWeek = active(roadmap(), firstWeek('planned'), { id: 'week-3', status: 'running', stage: 'writing', kind: 'week_generate' }, 4);
+ planningLaterWeek.planner.week_planning = { action: 'plan_next', week_start: '2030-01-21', available: true, plan_day: '2030-01-20', week_done: false, unfinished_count: 0 };
  api.mockImplementation(async (path: string) => path === '/progress' ? { version: 4, operation: planningLaterWeek.operation } : planningLaterWeek);
  render(<RoadmapPlanner />);
  expect(await screen.findByRole('navigation', { name: 'Roadmap views' })).toBeVisible();
+ const card = within(screen.getByRole('region', { name: 'Planning next week' }));
+ expect(card.getByText('Estimated time about 3 min')).toBeVisible();
+ expect(card.getByText('Prepare your weekly plan').closest('li')).toHaveAttribute('aria-current', 'step');
  expect(screen.queryByRole('region', { name: 'Generating your roadmap' })).toBeNull();
 });

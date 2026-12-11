@@ -150,7 +150,6 @@
 .skills-run .skills-hero{margin-bottom:0}
 .skills-run .cv-processing-progress{width:100%;margin:16px 0 0}
 .skills-run .processing-card{margin-bottom:0}
-.skills-run-card{padding:0;border-radius:20px}
 .skills-run-file{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px 20px;background:var(--snow,#f8fafc);border-bottom:1px solid rgb(71 85 105 / .14);border-radius:20px 20px 0 0}
 .skills-run-file>svg{width:18px;height:18px;color:var(--slate)}
 .skills-run-file.card{padding:14px 20px;border-radius:20px;border-color:var(--line)}
@@ -158,11 +157,6 @@
 .cv-workspace .skills-run-file h2{margin:0;font-size:15px;font-weight:600}
 .skills-run-file p{margin:0;font-size:12px;color:var(--slate)}
 .skills-run-actions{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
-.skills-run-body{padding:22px 24px 24px}
-.skills-run-pip{display:grid;justify-items:center;gap:10px;margin-top:20px;text-align:center}
-.skills-run-pip p{margin:0;max-width:52ch}
-.skills-run-note{color:var(--slate)}
-@media (max-width:700px){.skills-run-body{padding:18px}}
 
 .cv-workspace .skills-hero-copy.is-stacked{grid-template-columns:minmax(0,1fr)}
 .cv-workspace .skills-hero-copy.is-stacked .skills-hero-line{grid-column:1;max-width:70ch;margin:0;color:var(--slate)}

@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
+import { ProcessingCard } from '@/components/ui/processing-card';
 import { WeekCheckin } from './week-checkin';
 import type { Planner } from './types';
 import { longDate } from './settings-panel';
@@ -31,7 +32,7 @@ type PlanFailure = { message: string };
 function Lock() {
  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></svg>;
 }
-export function WeeklyPlanning({ planner, frozen, change, premium = false, generating = false, failure = null, viewWeek }: {planner: Planner; frozen: boolean; change: Change; premium?: boolean; generating?: boolean; failure?: PlanFailure | null; viewWeek?: (weekStart: string) => void}) {
+export function WeeklyPlanning({ planner, frozen, change, premium = false, generationId, failure = null, viewWeek }: {planner: Planner; frozen: boolean; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; viewWeek?: (weekStart: string) => void}) {
  const [plannedWeek, setPlannedWeek] = useState<string | null>(null);
  const [checkInWeek, setCheckInWeek] = useState<string | null>(null);
  const trigger = useRef<HTMLButtonElement>(null); const refocus = useRef(false);
@@ -52,7 +53,10 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
   : detailLocked(planner, premium, next.week_start));
  const tokenNote = needsToken ? locked ? nextTokenLabel(allowance?.next_token_at) : 'Planning uses 1 week token.' : null;
  const open = !!next?.available && !locked;
- if (generating) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning" aria-busy="true"><div><h2>Planning {planThis ? 'this' : 'next'} week…</h2><p className="plan-next-sub">Reading your week, rescheduling and recalibrating</p></div><div className="plan-next-bar" aria-hidden="true"><i /></div></section>;
+ if (generationId) return <div className="weekly-continuation">
+  <ProcessingCard dark title={`Planning ${planThis ? 'this' : 'next'} week`} estimateMinutes={3}
+   tasks={[{ id: generationId, label: 'Prepare your weekly plan', detail: 'Reading your week, rescheduling and recalibrating', status: 'running' }]} />
+ </div>;
  const failed = failure && <div className="plan-next-error" role="alert"><p>{failure.message}</p></div>;
  const weekStart = next?.week_start;
  if (open && weekStart && checkInWeek === weekStart) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
