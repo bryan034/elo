@@ -297,3 +297,17 @@ it('toggles the task box between normal and full screen', async () => {
  fireEvent.click(within(dialog).getByRole('button', { name: 'Exit full screen' }));
  expect(dialog).not.toHaveClass('tm-full');
 });
+
+it('opens a linked task once, stays on that day after closing and lists the next day with tasks', async () => {
+ window.history.replaceState({}, '', '/roadmap?view=day&date=2030-01-09&task=s4');
+ showDay([...day, sessionOf({ id: 's5', task_id: 't5', title: 'Plan the next endpoint.', date: '2030-01-12' })]);
+ const dialog = await screen.findByRole('dialog', { name: 'Refactor the router.' });
+ expect(window.location.search).toBe('?view=day&date=2030-01-09');
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+ await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+ expect(tab('Today')).toHaveAttribute('aria-current', 'page');
+ const next = within(screen.getByRole('region', { name: 'Next study day' }));
+ expect(next.getByRole('button', { name: 'Sat, 12 Jan' })).toBeVisible();
+ fireEvent.click(next.getByRole('button', { name: /Plan the next endpoint/ }));
+ expect(screen.getByRole('dialog', { name: 'Plan the next endpoint.' })).toBeVisible();
+});

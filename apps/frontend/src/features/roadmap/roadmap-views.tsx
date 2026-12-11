@@ -69,6 +69,15 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  };
  const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, lockedWeek: weekLock(planner.overview, premium), actions, go };
  const editor = useTaskEditor(context);
+ useEffect(() => {
+  const url = new URL(window.location.href); const id = url.searchParams.get('task');
+  if (!id) return;
+  url.searchParams.delete('task'); window.history.replaceState(window.history.state, '', url);
+  const linked = sessions.find(item => item.id === id);
+  if (!linked || context.lockedWeek(linked.date) !== null) return;
+  document.querySelector('.rv-tabs')?.scrollIntoView?.();
+  editor.open(id);
+ }, []);
  const leave = (view: ViewName, date?: string) => editor.leave(() => { editor.cancelNew(); go(view, date); });
  useEffect(() => { const back = () => setPlace(readAddress(today)); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, [today]);
  const target = plan.config.target_date; const left = target ? daysBetween(today, target) : null;
