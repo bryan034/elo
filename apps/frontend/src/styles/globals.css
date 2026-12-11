@@ -536,3 +536,5 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 .buy-week-alternative button{border:0;background:none;padding:0;font:inherit;font-weight:600}
 .buy-week-dialog .premium-dialog-upgrade:disabled{cursor:not-allowed}
 @media(max-width:640px){.buy-week-dialog{padding:64px 20px 22px}.buy-week-dialog h2{font-size:32px}.buy-week-quantity{padding:14px}.buy-week-dialog .premium-dialog-upgrade{order:0;width:auto}}
+@container workspace (max-width:720px){.profile-hero{grid-template-columns:1fr}.profile-hero-identity{padding:22px}.profile-plan{padding:22px}.profile-usage{grid-template-columns:1fr}.profile-usage-cell+.profile-usage-cell{border-left:0;border-top:1px solid var(--line)}.profile-detail{padding:22px}.profile-tiles{grid-template-columns:1fr}.profile-tile{min-height:120px}}
+@container workspace (max-width:600px){.profile-detail+.profile-detail{border-left:0;border-top:1px solid var(--line)}}

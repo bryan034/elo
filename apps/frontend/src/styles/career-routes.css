@@ -129,3 +129,7 @@
 }
 .career-discovery-page .discovery-resume-meta{padding-left:0}
 .career-discovery-page :is(.discovery-direction-list, .discovery-resume-meta) li{margin:0}
+@container workspace (max-width:640px){
+ .route-cards{grid-template-columns:minmax(0,1fr)}
+ .route-card-stage{height:220px;min-height:220px;padding:20px 14px 0}
+}

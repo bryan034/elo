@@ -46,6 +46,9 @@ this layout.
 - **Dates and durations:** `src/lib/format.ts` writes "Tue, 4 May 2027" and "10 hours"
   everywhere, including ISO dates and minute counts inside chat replies.
 - **Arrows:** ↗ marks only links that leave elo, such as applying on an employer's site.
+- **Docked side chat:** from 1101px an open chat narrows `main`, which becomes the
+  `workspace` query container. Pair a page's multi-column `@media` rule with a
+  `@container workspace` rule in the same stylesheet so it also collapses beside the chat.
 
 `apps/frontend/public/brand/elo-logo.svg` contains the supplied artwork with its
 non-rendering provenance metadata removed and whitespace cropped via its viewBox.

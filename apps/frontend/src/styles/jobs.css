@@ -129,3 +129,21 @@
 .job-board .job-card details{margin-top:8px;font-size:12.5px}
 .job-board .job-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px}
 .job-board .job-status-control{width:auto;flex:1 1 100%;font-size:12px}
+@container workspace (max-width:760px){
+ .job-find-layout{grid-template-columns:minmax(0,1fr)}
+ .job-search-panel{position:static;max-height:none}
+ .job-search-page .job-filters{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+}
+@container workspace (max-width:720px){
+ .job-search-page .job-result,.job-search-page .job-result:has(.job-match){grid-template-columns:minmax(0,1fr)}
+ .job-link-form{grid-template-columns:minmax(0,1fr)}
+ .job-board-columns{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@container workspace (max-width:600px){
+ .job-hero{padding:32px 18px 28px;border-radius:22px}
+ .job-search-form{flex-wrap:wrap;padding:10px;border-radius:22px}
+ .job-field{flex:1 1 100%;padding:0 6px}
+ .job-place{flex:1 1 100%;margin:0;border-left:0;border-top:1px solid var(--line)}
+ .job-search-form .btn.job-find{flex:1 1 100%;margin-top:6px}
+ .job-results-summary{flex-wrap:wrap}
+}

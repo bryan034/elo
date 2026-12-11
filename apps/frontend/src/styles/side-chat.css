@@ -89,6 +89,12 @@
  .app>main:has(.side-chat.side-chat-dock.helper-open:not(.side-chat-overlay)){padding-right:calc(var(--side-chat-width) + 2 * var(--side-chat-gap) + 4px)}
  .side-chat-dock .adviser-intro-note{display:none}
 }
+/* Some engines without anchor positioning still make a query container the containing block for fixed descendants, which would pull the docked panel into the page. */
+@supports (anchor-name:--workspace){
+ @media(min-width:1101px){
+  .app>main:has(.side-chat.side-chat-dock.helper-open:not(.side-chat-overlay)){container:workspace / inline-size}
+ }
+}
 @media(prefers-reduced-motion:no-preference){
  .side-chat-dock.helper-open .adviser-conversation{animation:side-chat-enter .32s cubic-bezier(.2,.8,.2,1)}
 }
