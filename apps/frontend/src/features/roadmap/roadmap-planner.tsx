@@ -72,8 +72,9 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (!mounted.current) return;
   const before = latest.current?.planner;
   const activeId = value.planner.active?.id;
-  if (before && activeId && activeId !== before.active?.id && (!before.active || value.planner.outline_active?.id !== before.outline_active?.id)) {
-   setConfiguring(false); setStudyChange(null); setHelperOpen(false);
+  if (before && activeId && activeId !== before.active?.id) {
+   setConfiguring(false); setStudyChange(null);
+   if (!before.active || value.planner.outline_active?.id !== before.outline_active?.id) setHelperOpen(false);
   }
   latest.current = value; setWorkspace(value);
  }
