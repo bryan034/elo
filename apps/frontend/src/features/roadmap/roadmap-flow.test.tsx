@@ -103,7 +103,8 @@ it('shows only the heading and the processing view while the roadmap is generati
  const state = withActive(roadmap(), { outdated: 'goal', week_planning: { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 0 }, signals: [{ kind: 'settings', message: 'Your study settings changed.' }] });
  serve({ ...state, operation: running, tasks: [...generationTasks] }); render(<RoadmapPlanner />);
  expect(await screen.findByRole('heading', { name: 'What Pip is using' })).toBeVisible();
- expect(screen.getByRole('region', { name: 'Generating your roadmap' })).toBeVisible();
+ const processing = screen.getByRole('region', { name: 'Generating your roadmap' });
+ expect(within(processing).getByText('Estimated time about 11 min')).toBeVisible();
  expect(screen.getByRole('heading', { name: 'Roadmap', level: 1 })).toBeVisible();
  expect(screen.queryByRole('region', { name: 'Roadmap inputs' })).toBeNull();
  expect(screen.queryByRole('heading', { name: 'Your plan' })).toBeNull();
