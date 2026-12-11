@@ -16,7 +16,7 @@ def is_first_week_operation(operation):
     return bool(operation.get('first_week') or (operation.get('body') or {}).get('retry_first_week'))
 
 
-def generation_tasks(row):
+def generation_tasks(row,*,free=False):
     state=row.get('planner') or {}
     first=state.get('first_week') or {}
     operation=row.get('pending') or row.get('last_operation') or {}
@@ -36,7 +36,7 @@ def generation_tasks(row):
             task['status']='done'
         tasks[current]['status']=task_status
         if current==2:
-            assess['subtasks']=operation.get('closing_plan_tasks',[])
+            assess['subtasks']=[] if free else operation.get('closing_plan_tasks',[])
             if stage=='correcting' and task_status=='running':
                 outline['detail']='Refining the response…'
         elif current==1 and task_status=='running':
@@ -71,8 +71,18 @@ def stamp_generation_times(row):
     row['task_times']={'id':operation.get('id'),'times':stamp_task_times(generation_tasks(row),saved.get('times',{}))}
 
 
-def timed_generation_tasks(row):
-    tasks=generation_tasks(row)
+def timed_generation_tasks(row,*,free=False):
+    tasks=generation_tasks(row,free=free)
     saved=row.get('task_times') or {}
     apply_task_times(tasks,saved.get('times',{}))
     return tasks
+
+
+def public_generation_error(error,free):
+    if not free or not error:
+        return error
+    details={
+        'week_validation':'The proposed week did not fit your schedule. Your accepted work is unchanged.',
+        'routine_conflict':'A routine does not fit your study times. Adjust those times and try again.',
+    }
+    return {**error,'detail':details[error['code']]} if error.get('code') in details else error

@@ -152,9 +152,9 @@ def test_accepting_a_stored_outline_preview_queues_the_first_open_week(legacy_pr
 def test_the_operation_view_names_the_kind_of_pending_work():
     from app.planning.state import roadmap_operation_view
     running={'pending':{'id':'a','status':'running','stage':'writing','kind':'week_generate','body':{}},'last_operation':None}
-    assert roadmap_operation_view(running)=={'id':'a','status':'running','stage':'writing','kind':'week_generate'}
+    assert roadmap_operation_view(running,{'account_type':'premium'})=={'id':'a','status':'running','stage':'writing','kind':'week_generate'}
     finished={'pending':None,'last_operation':{'id':'b','status':'succeeded','stage':'complete'}}
-    assert roadmap_operation_view(finished)=={'id':'b','status':'succeeded','stage':'complete'}
+    assert roadmap_operation_view(finished,{'account_type':'free'})=={'id':'b','status':'succeeded','stage':'complete'}
 
 
 def test_explicit_first_week_retry_publishes_using_the_saved_outline():

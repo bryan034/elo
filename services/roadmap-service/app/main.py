@@ -24,8 +24,9 @@ from app.planning.routes import register_planner
 from app.planning.state import planner_state,retry_body,roadmap_operation_view,with_periods
 from app.planning.weeks import week_tokens
 from app.planning.state import plan_review, planning_basis_changed, planning_source_changed
-from app.planning.tasks import ensure_tasks,project_assignments,task_readiness
+from app.planning.tasks import task_readiness
 from app.planning.views import planner_view
+from app.planning.visibility import active_visibility, history_visibility
 from app.planning.week_agent import plan_week, publish_week, resume_first_week, resume_next_window
 from app.schemas.roadmap import DashboardSource
 
@@ -97,11 +98,14 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         return assessment_before_workspace if refreshed.get('availability')=='unavailable' else refreshed
 
     def visible(row,source,account,time_zone=None):
-        return {'version':row['version'],'messages':row['messages'],'draft':row.get('draft'),'active':row.get('active'),
-            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
+        now=app.state.clock()
+        access=active_visibility(planner_state(row),account,now)
+        planner=planner_view(row,source,now,access,time_zone,week_tokens=week_tokens(account))
+        return {'version':row['version'],'messages':row['messages'],'draft':access.legacy_plan(row.get('draft')),'active':access.legacy_plan(row.get('active')),
+            'assessment':row.get('assessment'),'operation':roadmap_operation_view(row,account),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
             'stale':bool(row.get('active') and source.get('input_hash') and not assessment_matches(row['active'],source)),
-            'tasks':timed_generation_tasks(row),
-            'retry_request':retry_body(row,'message'),'planner':planner_view(row,source,app.state.clock(),time_zone,free=account.get('account_type')!='premium',week_tokens=week_tokens(account))}
+            'tasks':timed_generation_tasks({**row,'planner':planner},free=access.free),
+            'retry_request':retry_body(row,'message'),'planner':planner}
 
     @app.get('/api/v1/roadmaps/workspace',response_model=Workspace)
     async def workspace(request:Request,time_zone:str|None=None,account=Depends(authenticated)):
@@ -115,15 +119,15 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         row=await thread(app.state.store.progress,account['id'])
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         else:row=await resume_next_window(app,account,await resume_first_week(app,account,await thread(app.state.store.load,account['id']),worker),worker)
-        return {'version':row['version'],'operation':roadmap_operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row,account)}
 
     @app.get('/api/v1/roadmaps/dashboard-source',response_model=DashboardSource)
     async def dashboard_source(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id'])
-        active=copy.deepcopy(planner_state(row)['active'])
+        state=planner_state(row)
+        active=active_visibility(state,account,app.state.clock()).plan_view(copy.deepcopy(state['active']))
         if not active:return {'version':row['version'],'active':None,'active_review':None,'task_readiness':{}}
-        tasks=ensure_tasks(active)
-        project_assignments(active)
+        tasks=active['editable_tasks']
         readiness={task['id']:task_readiness(task,tasks,active) for task in tasks if not task.get('removed')}
         return {'version':row['version'],'active':active,'active_review':plan_review(active,app.state.clock()),'task_readiness':readiness}
 
@@ -136,7 +140,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         if not source['ready']:raise Problem('Complete your selected CV and extracted Career goal first.',409,'inputs_missing')
         row=await thread(begin,app.state.store,account['id'],body,'message')
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':roadmap_operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row,account)}
 
     async def mutate(body,account,action,operation=None,mark_baseline=False,allow_goal_replacement=False):
         row=await thread(app.state.store.load,account['id']);payload=body.model_dump(mode='json');key=payload['mutation_id']
@@ -184,10 +188,15 @@ def create_app(store=None,upstream=None,model=None,clock=None):
                 return current
             configured=await mutate(body,account,apply)
             started=await run_sample(app,account,GeneratePlan(**sample_mutation(configured,auto_accept=True)),'outline_generate',worker,sample_answers,True)
-            return {'version':started['version'],'operation':roadmap_operation_view(started)}
+            return {'version':started['version'],'operation':roadmap_operation_view(started,account)}
 
     @app.get('/api/v1/roadmaps/history/{identifier}',response_model=PlannedRoadmap|Plan)
     async def history(identifier:str,request:Request,account=Depends(authenticated)):
-        return await thread(app.state.store.result,account['id'],identifier)
+        plan=await thread(app.state.store.result,account['id'],identifier)
+        if account_type(account)=='premium':
+            return plan
+        row=await thread(app.state.store.load,account['id'])
+        access=history_visibility(planner_state(row),plan,app.state.clock())
+        return access.plan_view(plan) if plan.get('schema_version')=='roadmap-v2' else access.legacy_plan(plan)
     return app
 app=create_app()

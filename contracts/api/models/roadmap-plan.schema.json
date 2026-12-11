@@ -407,38 +407,6 @@
       "title": "ClosingStep",
       "type": "object"
     },
-    "DeadlineOutcome": {
-      "additionalProperties": false,
-      "properties": {
-        "summary": {
-          "maxLength": 4000,
-          "minLength": 1,
-          "title": "Summary",
-          "type": "string"
-        },
-        "achievable_by_target": {
-          "items": {
-            "maxLength": 4000,
-            "minLength": 1,
-            "type": "string"
-          },
-          "maxItems": 20,
-          "title": "Achievable By Target",
-          "type": "array"
-        },
-        "fits_in_runway": {
-          "default": true,
-          "description": "Set by elo: false exactly when beyond_deadline lists work. A value sent in a draft is replaced.",
-          "title": "Fits In Runway",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "summary"
-      ],
-      "title": "DeadlineOutcome",
-      "type": "object"
-    },
     "DraftBeyond": {
       "additionalProperties": false,
       "properties": {
@@ -1381,7 +1349,6 @@
         },
         "title": {
           "maxLength": 160,
-          "minLength": 1,
           "title": "Title",
           "type": "string"
         },
@@ -1617,7 +1584,6 @@
         },
         "title": {
           "maxLength": 160,
-          "minLength": 1,
           "title": "Title",
           "type": "string"
         },
@@ -1659,7 +1625,6 @@
         },
         "demonstrable_outcome": {
           "maxLength": 4000,
-          "minLength": 1,
           "title": "Demonstrable Outcome",
           "type": "string"
         },
@@ -2077,6 +2042,37 @@
         "text"
       ],
       "title": "Run",
+      "type": "object"
+    },
+    "SavedDeadlineOutcome": {
+      "additionalProperties": false,
+      "properties": {
+        "summary": {
+          "maxLength": 4000,
+          "title": "Summary",
+          "type": "string"
+        },
+        "achievable_by_target": {
+          "items": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Achievable By Target",
+          "type": "array"
+        },
+        "fits_in_runway": {
+          "default": true,
+          "description": "Set by elo: false exactly when beyond_deadline lists work. A value sent in a draft is replaced.",
+          "title": "Fits In Runway",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "summary"
+      ],
+      "title": "SavedDeadlineOutcome",
       "type": "object"
     },
     "SavedTaskSlot": {
@@ -3075,7 +3071,7 @@
       "type": "array"
     },
     "deadline_outcome": {
-      "$ref": "#/$defs/DeadlineOutcome"
+      "$ref": "#/$defs/SavedDeadlineOutcome"
     },
     "beyond_deadline": {
       "items": {

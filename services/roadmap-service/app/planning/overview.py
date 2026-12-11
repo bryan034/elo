@@ -1,7 +1,7 @@
 """Deterministic roadmap overview: milestones, what each skill gap can realistically close by the target date, the time that would close the rest, and a week-by-week outline. Reads saved data only."""
 from datetime import date
 from math import ceil
-from elo_shared.plans import FREE_ROADMAP_DETAIL_WEEKS
+from app.planning.weeks import day_of
 from app.planning.briefs import IMPORTANCE_BY_POINTS, outline_ranks, sub_skills_by_ref
 
 ROUNDING=15
@@ -164,9 +164,6 @@ def milestones_for(source,tasks,today):
             'estimated_minutes':milestone['estimated_minutes'],'status':status,'locked':False,'tasks_total':total,'tasks_completed':completed})
     return rows
 
-def lock_milestones(rows):
-    return [{**row,'locked':True,'name':'','outcome':'','gap_names':[]} if index else row for index,row in enumerate(rows)]
-
 def covers_for(plans,items):
     """The distinct names a week's brief items work on, in item order: the step's sub-skill, else its closing plan's name."""
     names=[]
@@ -177,25 +174,25 @@ def covers_for(plans,items):
         if name and name not in names:names.append(name)
     return names[:MAX_COVERS]
 
-def weeks_for(source,weeks,outline=None):
+def weeks_for(source,weeks,outline=None,*,visibility=None):
     names={g['id']:g['name'] for g in source.get('gaps') or []}
     titles={m['key']:m['title'] for m in source.get('milestones') or []}
     plans={p['ref']:p for p in source.get('closing_plans') or []}
     briefs={str(w['week_start']):w for w in (outline or source).get('weeks') or []}
     rows=[]
     for week in weeks:
-        planned=week['status']=='planned' or week['tasks_total']>0
+        locked=bool(visibility and not visibility.week_visible(week['week_start']))
+        planned=(visibility.week_accepted(day_of(week['week_start'])) if visibility and visibility.free
+            else week['status']=='planned' or week['tasks_total']>0)
+        if locked:
+            week=visibility.week(week)
         topic=week.get('topic') or next((names[i] for i in week.get('gap_ids') or [] if i in names),None) or week['objective'][:TOPIC_LENGTH].strip()
         rows.append({'week_start':week['week_start'],'topic':topic,'start_date':week['start_date'],'end_date':week['end_date'],'objective':week['objective'],
             'expected_outcome':week['expected_outcome'],'minutes':week['planned_minutes'] if planned and week['planned_minutes'] else week['estimated_minutes'],
-            'planned':planned,'status':week['status'],'milestone_key':week['milestone_key'],'milestone_name':titles.get(week['milestone_key']),
-            'gap_names':[names[i] for i in week.get('gap_ids') or [] if i in names],'covers':covers_for(plans,(briefs.get(str(week['week_start'])) or week).get('items') or []),
-            'locked':False,'tasks_total':week['tasks_total'],'tasks_completed':week['tasks_completed']})
+            'planned':planned,'status':week['status'],'milestone_key':week['milestone_key'],'milestone_name':None if locked else titles.get(week['milestone_key']),
+            'gap_names':[names[i] for i in week.get('gap_ids') or [] if i in names],'covers':[] if locked else covers_for(plans,(briefs.get(str(week['week_start'])) or week).get('items') or []),
+            'locked':locked,'tasks_total':week['tasks_total'],'tasks_completed':week['tasks_completed']})
     return rows
-
-def lock_weeks(rows):
-    """Blank everything about the unplanned weeks beyond the free plan's detail window."""
-    return [{**row,'locked':True,'topic':'','objective':'','expected_outcome':'','covers':[],'gap_names':[],'milestone_name':None} if index>=FREE_ROADMAP_DETAIL_WEEKS and not row['planned'] else row for index,row in enumerate(rows)]
 
 def syllabus_for(source,weeks,rows):
     """Each gap the weeks work on, with the first and last week (indexes into `weeks`) that cover it, ordered by first week then priority."""
@@ -224,22 +221,40 @@ def summary_for(rows,time,target,deadline):
     lead=f"Likely to reach the target level in {names_text(closing)}" if closing else 'Not likely to reach the target level in any skill'
     return f"{lead}{by}{budget}. {names_text(short)} {'is' if len(short)==1 else 'are'} likely to fall short."
 
-def overview_view(plan,outline,config,runway,weeks,*,free=False):
+def overview_view(plan,outline,config,runway,weeks,*,visibility=None,full_source=None):
     """The overview of the active roadmap, or None before one exists. `weeks` are the outline's week rows with their status."""
     source=plan or outline
     if not source:return None
     tasks=[t for t in (plan or {}).get('editable_tasks') or [] if not t.get('removed')]
     study=runway.get('study') or {};available=study.get('usable_minutes',0)
-    rows=expectations_for(source,tasks,available,config.learning_topics)
+    rows=expectations_for(full_source or source,tasks,available,config.learning_topics)
     resolved=runway.get('resolved') or {}
     time=time_for(rows,config.weekly_minutes,available,study.get('shortfall_minutes',0),len({b.day for b in config.blocks}),remaining_weeks(resolved))
     target=resolved.get('target_date');today=resolved.get('today') or ''
     names={g['id']:g['name'] for g in source.get('gaps') or []}
     deadline=source.get('deadline_outcome') or {}
     milestone_rows=milestones_for(source,tasks,today)
-    week_rows=weeks_for(source,weeks,outline)
-    return {'target_date':target,'interview_date':resolved.get('interview_date'),'readiness':readiness_for(rows),'summary':summary_for(rows,time,target,deadline),'achievable_by_target':list(deadline.get('achievable_by_target') or []),
+    if visibility and visibility.free:
+        for milestone in milestone_rows:
+            if not visibility.date_visible(milestone['start_date']):
+                milestone.update(locked=True,name='',outcome='',gap_names=[])
+            elif not visibility.range_visible(milestone['start_date'],milestone['target_date']):
+                milestone['outcome']=''
+    week_rows=weeks_for(full_source or source,weeks,outline,visibility=visibility)
+    restricted=bool(visibility and visibility.has_locked_detail(full_source or source))
+    summary=summary_for(rows,time,target,deadline)
+    readiness=readiness_for(rows)
+    if restricted:
+        visible_plans={item['ref']:item for item in source.get('closing_plans') or []}
+        visible_gaps={item['id']:visible_plans.get(item.get('requirement_ref')) for item in source['gaps']}
+        rows=[{**row,'sub_skills':[sub for sub in row['sub_skills'] if sub['name'] in {
+            step.get('sub_skill') for step in visible_gaps[row['gap_id']]['steps']
+        }]} for row in rows if visible_gaps.get(row['gap_id'])]
+        time.update(short_gap_names=[],recommendation=None)
+        summary=''
+    syllabus_weeks=[{**week,'gap_ids':[]} if row['locked'] else week for week,row in zip(weeks,week_rows)]
+    return {'target_date':target,'interview_date':resolved.get('interview_date'),'readiness':readiness,'summary':summary,'achievable_by_target':list(deadline.get('achievable_by_target') or []),
         'beyond_deadline':[{'title':e['title'],'reason':e['reason'],'gap_names':[names[i] for i in e.get('gap_ids') or [] if i in names],'estimated_minutes':e['estimated_minutes']}
             for e in source.get('beyond_deadline') or []],
-        'milestones':lock_milestones(milestone_rows) if free else milestone_rows,'expectations':rows,'time':time,
-        'weeks':lock_weeks(week_rows) if free else week_rows,'syllabus':syllabus_for(source,weeks,rows)}
+        'milestones':milestone_rows,'expectations':rows,'time':time,
+        'weeks':week_rows,'syllabus':syllabus_for(source,syllabus_weeks,rows)}

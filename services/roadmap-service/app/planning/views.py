@@ -1,6 +1,7 @@
 """Read projections of the planner workspace for the roadmap page. Reads never save an upgrade."""
 import copy
 from datetime import timedelta
+from app.planning.generator import public_generation_error
 from app.planning.goal_alignment import goal_alignment
 from app.planning.overview import overview_view
 from app.planning.capacity import Capacity
@@ -9,28 +10,28 @@ from app.planning.session_refresh import count_session_changes
 from app.planning.sessions import session_views
 from app.planning.state import completed_sessions, outline_generated, plan_inputs, plan_review, planner_state, retry_body, revision_signals, roadmap_outdated, saved_config
 from app.planning.tasks import ensure_tasks, project_assignments, schedule_warnings
+from app.planning.visibility import RoadmapVisibility
 from app.planning.week_agent import first_week_view
 from app.planning.week_summary import week_summary
 from app.planning.weeks import free_week_available, day_of, planning, publish_outline, week_is_planned
 
-def week_overview(state,config,now):
+def week_overview(state,config,now,outline,tasks,access):
     """Every week of the outline with its objective and whether its tasks exist yet."""
-    outline=state['outline_candidate'] or state['outline_active']
     if not outline or not outline.get('weeks'):return []
     capacity=Capacity(config,now);current=capacity.week(capacity.today)
-    tasks=[t for t in ensure_tasks(copy.deepcopy(state['active'])) if not t.get('removed')] if state['active'] else []
     result=[]
     for item in sorted(outline['weeks'],key=lambda w:w['week_start']):
         week=day_of(item['week_start']);last=week+timedelta(days=6)
         members=[t for t in tasks if any(week<=day_of(s['date'])<=last for s in t.get('schedule',[]))]
-        planned=bool(members) or (bool(state['active']) and week_is_planned(state,week,config,now) and week>=current)
+        accepted=access.week_accepted(week) if access.free else bool(members)
+        planned=accepted or (bool(state['active']) and week_is_planned(state,week,config,now) and week>=current)
         status='past' if last<capacity.today else 'planned' if planned else 'open' if week<=current else 'projected'
         result.append({**item,'start_date':max(week,capacity.start_date).isoformat(),'end_date':min(last,capacity.target or last).isoformat(),'status':status,
             'tasks_total':len(members),'tasks_completed':sum(t['status']=='completed' for t in members),
             'planned_minutes':sum(s['duration_minutes'] for t in members for s in t.get('schedule',[]) if week<=day_of(s['date'])<=last)})
     return result
 
-def preview_sessions(state,now):
+def preview_sessions(state,now,visible_ids):
     """The week preview as to-do rows, built on a copy: new tasks and carried work at their proposed times."""
     candidate=state['week_candidate'];outline=state['outline_candidate'] or state['outline_active']
     if not candidate or not outline:return []
@@ -43,7 +44,9 @@ def preview_sessions(state,now):
             if entry['action']=='split':
                 if task.get('skill_gains'):task['skill_gains'],_=split_gains(task,entry['minutes'])
                 task['estimated_minutes']=entry['minutes']
-    plan['editable_tasks'].extend(copy.deepcopy(candidate['tasks']));shown.update(t['id'] for t in candidate['tasks'])
+    new_tasks=copy.deepcopy(candidate['tasks'])
+    shown.update(task['id'] for task in new_tasks)
+    plan['editable_tasks']=[*(task for task in tasks.values() if task['id'] in visible_ids), *new_tasks]
     project_assignments(plan)
     return [row for row in session_views(plan,now) if row['task_id'] in shown and candidate['start_date']<=row['date']<candidate['end_exclusive']]
 
@@ -59,25 +62,44 @@ def outline_view(saved):
                 item['title']=f'Exclusion for {name}' if name else 'Unconfirmed roadmap exclusion'
     return outline
 
-def planner_view(row,source,now,default_zone=None,*,free=False,week_tokens=0):
+def planner_view(row,source,now,active_visibility,default_zone=None,*,week_tokens=0):
     state=planner_state(row)
-    active=copy.deepcopy(state['active'])
-    if active is not None:
-        ensure_tasks(active)
-        project_assignments(active)
+    free=active_visibility.free
+    active=active_visibility.plan_view(copy.deepcopy(state['active']))
+    shown_outline=state['outline_candidate'] or state['outline_active']
+    shown_visibility=RoadmapVisibility(state,shown_outline,state['active'],now,free=free) if state['outline_candidate'] else active_visibility
+    safe_outline=active_visibility.outline_view(outline_view(state['outline_active']))
+    safe_candidate=shown_visibility.outline_view(outline_view(state['outline_candidate']))
     config=saved_config(state,default_zone,(source.get('planning_defaults') or {}).get('availability_periods'))
     capacity=Capacity(config,now,completed_sessions(active))
     runway=capacity.report(allow_past_start=bool(active or state['outline_active']))
-    weeks=week_overview(state,config,now)
-    active_weeks=week_overview({**state,'outline_candidate':None},config,now) if state['outline_candidate'] else weeks
+    tasks=[task for task in (active or {}).get('editable_tasks',[]) if not task.get('removed')]
+    visible_ids={task['id'] for task in (active or {}).get('editable_tasks',[])}
+    weeks=week_overview(state,config,now,shown_outline,tasks,shown_visibility)
+    active_weeks=week_overview(state,config,now,state['outline_active'],tasks,active_visibility) if state['outline_candidate'] else weeks
+    week_planning=planning(state,now,config,free=free)
+    if free and week_planning:
+        if week_planning['week_start'] and not active_visibility.week_visible(week_planning['week_start']):
+            week_planning['focus']=None
+        week_planning['unfinished']=[item for item in week_planning['unfinished'] if item['task_id'] in visible_ids]
+        week_planning['unfinished_count']=len(week_planning['unfinished'])
+    preview=state['week_candidate']
+    can_preview=preview and active_visibility.week_visible(preview['week_start'])
+    first_week=first_week_view(state)
+    if first_week:
+        first_week['error']=public_generation_error(first_week['error'],free)
+    safe_state={**state,'outline_active':safe_outline}
+    overview=overview_view(active,safe_outline,config,runway,active_weeks,visibility=active_visibility,full_source=state['active'] or state['outline_active'])
+    if free and not active and state['outline_candidate']:
+        overview=overview_view(None,safe_candidate,config,runway,weeks,visibility=shown_visibility,full_source=shown_outline)
     return {'config':config.model_dump(mode='json'),'config_saved':state['config'] is not None,
         'runway':runway,'inputs':plan_inputs(source),
-        'active':active,'goal_alignment':goal_alignment(active,source),'outdated':roadmap_outdated(state,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
-        'outline_candidate':outline_view(state['outline_candidate']),'outline_active':outline_view(state['outline_active']),
-        'week_candidate':copy.deepcopy(state['week_candidate']),'week_blocks':copy.deepcopy(state['week_blocks']),'month_blocks':copy.deepcopy(state['month_blocks']),
-        'weeks':weeks,'week_planning':planning(state,now,config,free=free),'first_week':first_week_view(state),'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now),
+        'active':active,'goal_alignment':goal_alignment(state['active'],source),'outdated':roadmap_outdated(state,source),'refreshable_sessions':count_session_changes(active,source,now),'active_review':plan_review(active,now),
+        'outline_candidate':safe_candidate,'outline_active':safe_outline,
+        'week_candidate':active_visibility.week_record(preview,visible_ids),'week_blocks':[active_visibility.week_record(block,visible_ids) for block in state['week_blocks']],'month_blocks':state['month_blocks'],
+        'weeks':[shown_visibility.week(week) for week in weeks],'week_planning':week_planning,'first_week':first_week,'free_week_available':free_week_available(state,now),'week_tokens':week_tokens,'preview_sessions':preview_sessions(state,now,visible_ids) if can_preview else [],
         'task_warnings':schedule_warnings(active,now) if active else [],
         'active_sessions':session_views(active,now) if active else [],'confirmations':state['confirmations'],
-        'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview_view(active,state['outline_active'],config,runway,active_weeks,free=free),
+        'signals':revision_signals(state,source),'outline_generated':outline_generated(state),'overview':overview,
         'retry_outline':retry_body(row,'outline_generate'),'retry_week':retry_body(row,'week_generate'),
-        'week_summary':week_summary(state,config,active,source,now)}
+        'week_summary':week_summary(safe_state,config,active,source,now)}

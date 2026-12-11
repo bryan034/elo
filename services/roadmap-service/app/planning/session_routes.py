@@ -7,6 +7,7 @@ from elo_shared.runtime import Problem, authenticated, stamp
 from app.planning.sessions import locate, check_time, place, record_edit, task_day, backlog_plan, calendar, free_times, new_task, save_session, skip_session
 from app.planning.state import planner_state
 from app.planning.tasks import ensure_tasks, project_assignments
+from app.planning.visibility import active_visibility
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import AddSession, BacklogPlan, BacklogPlanRequest, FreeTimes, FreeTimesRequest, MoveSessions, SaveSession, SkipSession
 
@@ -21,24 +22,27 @@ def register_session_routes(app,mutate):
         """A projected copy for read-only calculations; nothing is saved."""
         row=await thread(app.state.store.load,account['id']);plan=copy.deepcopy(active(row))
         ensure_tasks(plan);project_assignments(plan)
-        return row,plan
+        return row,plan,active_visibility(planner_state(row),account,app.state.clock())
 
     @app.post(prefix+'/free-times',response_model=FreeTimes)
     async def times(body:FreeTimesRequest,request:Request,account=Depends(authenticated)):
         """Free start times for one task from today to the end of next week."""
-        row,plan=await snapshot(account)
+        row,plan,access=await snapshot(account)
+        if body.session_id:
+            access.require_task(locate(plan,body.session_id)[0])
         return {'version':row['version'],**free_times(plan,app.state.clock(),body.duration_minutes,body.session_id)}
 
     @app.post(prefix+'/backlog-plan',response_model=BacklogPlan)
     async def propose(body:BacklogPlanRequest,request:Request,account=Depends(authenticated)):
         """Suggested times for missed sessions. Nothing moves until they are sent to /move."""
-        row,plan=await snapshot(account)
-        return {'version':row['version'],'moves':backlog_plan(plan,app.state.clock(),body.session_ids)}
+        row,plan,access=await snapshot(account)
+        return {'version':row['version'],'moves':backlog_plan(plan,app.state.clock(),body.session_ids,visible=access.task_visible)}
 
     @app.post(prefix+'/move',response_model=Workspace)
     async def move(body:MoveSessions,request:Request,account=Depends(authenticated)):
         def apply(row,_source):
             plan=active(row);capacity=calendar(plan,app.state.clock())
+            access=active_visibility(planner_state(row),account,app.state.clock())
             if len({item.session_id for item in body.moves})!=len(body.moves):raise Problem('Move each task only once.',422,'validation')
             prepared=[]
             for item in body.moves:
@@ -53,8 +57,8 @@ def register_session_routes(app,mutate):
                 if (task['id'],None) in moving:task['anytime_date']=None
             placed=[]
             for item,task,index,minutes,old_day,previous in prepared:
-                check_time(final,capacity,None,item.date,item.start_time,minutes,strict=True,extra=placed)
-                placed.append((task['title'],{'date':item.date.isoformat(),'start_time':item.start_time,'duration_minutes':minutes}))
+                check_time(final,capacity,None,item.date,item.start_time,minutes,strict=True,extra=placed,visible=access.task_visible)
+                placed.append((task['title'] if access.task_visible(task) else '',{'date':item.date.isoformat(),'start_time':item.start_time,'duration_minutes':minutes}))
             for item,task,index,minutes,old_day,previous in prepared:
                 place(task,index,item.date,item.start_time,minutes,update_estimate=False)
                 if old_day<capacity.today.isoformat():
@@ -69,7 +73,8 @@ def register_session_routes(app,mutate):
         def apply(row,source):
             plan=active(row);ensure_tasks(plan);project_assignments(plan)
             save_session(plan,calendar(plan,app.state.clock()),source,body.session_id,
-                body.changes.model_dump(mode='json',exclude_unset=True),body.allow_overlap)
+                body.changes.model_dump(mode='json',exclude_unset=True),body.allow_overlap,
+                visible=active_visibility(planner_state(row),account,app.state.clock()).task_visible)
             project_assignments(plan);return row
         return await mutate(body,account,apply,operation='sessions.save')
 
@@ -79,7 +84,8 @@ def register_session_routes(app,mutate):
             plan=active(row)
             if len(ensure_tasks(plan))>=1000:raise Problem('This roadmap reached its task capacity.',413,'workspace_capacity')
             identifier=str(uuid5(NAMESPACE_URL,account['id']+':task:'+str(body.mutation_id)))
-            new_task(plan,calendar(plan,app.state.clock()),source,identifier,body.session.model_dump(mode='json'),body.allow_overlap)
+            new_task(plan,calendar(plan,app.state.clock()),source,identifier,body.session.model_dump(mode='json'),body.allow_overlap,
+                visible=active_visibility(planner_state(row),account,app.state.clock()).task_visible)
             project_assignments(plan);return row
         return await mutate(body,account,apply,operation='sessions.add')
 
