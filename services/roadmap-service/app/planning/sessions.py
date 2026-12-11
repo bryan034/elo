@@ -312,7 +312,6 @@ def add_session(plan,capacity,source,identifier,session,allow_overlap=False,*,vi
     """Add a task of the user's own, on one day, timed or anytime."""
     if len(ensure_tasks(plan))>=1000:raise Problem('This roadmap reached its task capacity.',413,'workspace_capacity')
     day=date.fromisoformat(str(session['date']))
-    if day<capacity.today:raise Problem('Add tasks to today or a later day.',422,'validation')
     title=session['title'];minutes=session['duration_minutes']
     task={'id':identifier,'title':title,'instructions':title,'completion_outcome':session['completion_criterion'].strip() or f'You finished “{title}”.',
         'estimated_minutes':minutes,'requirement_refs':[],'requirement_source_hash':plan.get('assessment_hash'),'requirement_source_id':plan.get('assessment_id'),
@@ -321,6 +320,7 @@ def add_session(plan,capacity,source,identifier,session,allow_overlap=False,*,vi
         'origin':'user','generated_key':None,'overrides':[],'source_assignment':None}
     if session.get('notes'):task['notes']=session['notes'];task['notes_updated_at']=stamp()
     if session.get('steps'):task['description']='\n'.join(f'{number}. {step}' for number,step in enumerate(session['steps'],1))
+    elif session.get('description'):task['description']=session['description']
     if session.get('materials'):
         task['materials']=[f"{item['name']} — {item['url']}" if item['url'] else item['name'] for item in session['materials']]
     if session['start_time'] is None:task['anytime_date']=day.isoformat()

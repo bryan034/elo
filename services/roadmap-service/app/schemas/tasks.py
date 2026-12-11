@@ -8,6 +8,11 @@ Clock=Annotated[str,StringConstraints(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
 Key=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=80)]
 Title=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=160)]
 Material=Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=200)]
+
+class TaskCuration(Contract):
+    request:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=1000)]
+    dates:list[date]=Field(default_factory=list,max_length=14)
+
 def validate_task_title(value: str) -> str:
     """Enforce the word limit on new or changed titles, not historical reads."""
     if len(value.split()) > 11:

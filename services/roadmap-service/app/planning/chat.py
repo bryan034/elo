@@ -5,14 +5,16 @@ from pydantic import ValidationError
 from elo_shared.persona import PIP_VOICE
 from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
-from app.planning.chat_tasks import act_from_chat, chat_sessions
+from app.planning.chat_tasks import act_from_chat, chat_sessions, save_chat_plan
 from app.planning.chat_weeks import replan_from_chat, roadmap_weeks
+from app.planning.curate import confirm_dates, curate_tasks
 from app.planning.visibility import active_visibility
 from app.planning.capacity import SESSION_EXCEEDS_DAY, Capacity, blackout_problem, daily_minutes, normalized, session_exceeds_day
 from app.planning.outlines import activate_outline, model_outline
 from app.planning.planner_questions import READY, REQUIRED, next_field, open_fields, question
 from app.planning.state import completed_sessions, planner_state, saved_config
 from app.planning.visibility import RoadmapVisibility
+from app.planning.weeks import access_end
 from elo_shared.plans import account_type
 from app.schemas.roadmap import ChatTurn, PlannerConfig
 
@@ -28,7 +30,9 @@ settings is read fresh from the planner form on every message and is the user's 
 
 Never compute available hours or claim the schedule fits: the planner form shows the calculated runway. You cannot start generation or apply a plan.
 
-When the user asks to add, remove, move or reschedule, finish or skip specific tasks or sessions, such as 'add a task today to revise ML' or 'move my Thursday tasks, I'm busy', set task_actions, one entry for each session, and leave week_replan and revision_instruction null. kind is add, move, remove, complete or skip. Every kind except add takes the session_id of a session in sessions; never make up an id, and when the one they mean is not there, ask which they mean. Dates are YYYY-MM-DD, resolved from current_date in time_zone. For add, title describes the study activity in at most 11 words, skills lists the goal skills it practises, completion_criterion says how they will know it is done, and duration_minutes is null unless they gave a length. For move, date is the new date: when they name none, choose a later date they have not ruled out. start_time is null unless they gave a time; elo then takes the first free time that day. remove deletes the task with all its sessions. skip is only for a missed session. Never say in reply that a task was added, moved, removed, finished or skipped: elo makes the change and tells them the result after your reply.
+When the user asks you to design study work, such as 'help me add a task to practise SQL', 'plan me something for Thursday' or 'plan tasks for the next three days', set task_curation. Put what they want you to plan in request. Resolve the dates they named (including relative days or a range) from current_date in time_zone, even if a date is in the past. Use an empty dates list when no dates were named. Leave task_actions, week_replan and revision_instruction empty. elo checks dates and available study time, designs the tasks and tells them what it could plan after your reply. Never claim you already planned them or offer to fit them in the past.
+
+When the user supplies the task itself, such as 'add Write three joins yesterday, done when the three tests pass', use task_actions with kind add. Manual tasks can be added on any date. Also use task_actions, one entry for each session, for remove, move, complete or skip. Leave task_curation, week_replan and revision_instruction empty. Every kind except add takes the session_id of a session in sessions; never make up an id, and when the one they mean is not there, ask which they mean. Dates are YYYY-MM-DD, resolved from current_date in time_zone. For add, title describes the study activity in at most 11 words, description preserves the task details they supplied, skills lists the goal skills it practises, completion_criterion says how they will know it is done, and duration_minutes is null unless they gave a length. For move, date is the new date: when they name none, choose a later date they have not ruled out. start_time is null unless they gave a time; elo then takes the first free time that day. remove deletes the task with all its sessions. skip is only for a missed session. Never say in reply that a task was added, moved, removed, finished or skipped: elo makes the change and tells them the result after your reply.
 
 When current_plan is present and the user asks to change it, set revision_instruction to a short, precise description of the change, and include any settings changes. This revises the outline and applies it straight away. Do not set revision_instruction when the user only asks a question. Completed sessions cannot be changed. Factual skill corrections belong in Skills Profile, so point the user there.
 
@@ -102,7 +106,7 @@ async def chat_turn(app,row,account,evaluate,read_context):
     report=capacity.report(allow_past_start=allow_past_start)
     outline=state['outline_candidate'] or state['outline_active']
     free=account_type(account)=='free'
-    visible_outline=RoadmapVisibility(state,outline,state['active'],now,free=free).outline_view(outline)
+    visible_outline=RoadmapVisibility(state,outline,state['active'],now,free=free,access_end=access_end(account)).outline_view(outline)
     reported=body.get('empty_fields') or []
     visible=active_visibility(state,account,now).task_visible if state['active'] else None
     sessions=chat_sessions(state['active'],now,visible) if state['active'] else []
@@ -116,7 +120,21 @@ async def chat_turn(app,row,account,evaluate,read_context):
         'editing':bool(outline or state['active']),'before':config,'gaps_before':open_fields(reported,config,{i['code'] for i in report['issues']}),
         'clock':now,'today':capacity.today,'completed':completed,'allow_past_start':allow_past_start,'goal':source['goal'],'defaults':source['planning_defaults']})
     output,updated,note=turn['output'],turn['config'],turn['note'];reply=turn['reply']
-    if output.task_actions:
+    if output.task_curation:
+        state['config']=updated.model_dump(mode='json')
+        request=output.task_curation
+        pending=row['pending']
+        try:
+            curation=await curate_tasks(app,state,account,source,request,pending['id'])
+            confirm_dates(state,account,source,app.state.clock(),request.dates,curation)
+            outcome=curation.apply(state)
+        except Problem as error:
+            reply+='\n\n'+error.detail
+        else:
+            if curation.tasks:
+                state['active']=await save_chat_plan(app,state['active'],account,pending)
+            reply+='\n\n'+outcome['message']
+    elif output.task_actions:
         state['config']=updated.model_dump(mode='json')
         reply+='\n\n'+await act_from_chat(app,row,account,source,output.task_actions,{item['id'] for item in sessions},visible)
     elif output.revision_instruction and (outline or state['active']) and not note:

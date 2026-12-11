@@ -3,7 +3,7 @@ import copy
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime,timezone
-from uuid import uuid5,NAMESPACE_URL
+from uuid import uuid4,uuid5,NAMESPACE_URL
 from fastapi import Depends,Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_reset import dev_reset_enabled
@@ -141,37 +141,49 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
         return {'version':row['version'],'operation':roadmap_operation_view(row,account)}
 
-    async def mutate(body,account,action,operation=None,mark_baseline=False,allow_goal_replacement=False):
+    async def mutate(body,account,action=None,operation=None,mark_baseline=False,allow_goal_replacement=False,*,prepare=None):
         row=await thread(app.state.store.load,account['id']);payload=body.model_dump(mode='json');key=payload['mutation_id']
         fingerprint=digest({'operation':operation,'payload':payload}) if operation else digest(payload)
-        prior=next((r for r in row['receipts'] if r['id']==key),None)
-        if prior:
+        def receipt(saved):
+            return next((r for r in saved['receipts'] if r['id']==key),None)
+        async def replay(saved,prior):
             if prior['hash']!=fingerprint:raise Problem('Something went wrong saving this. Refresh the page and try again.')
-            row=await thread(app.state.store.load,account['id'])
-            source=await context(account,tolerate_unavailable=True,plan=planner_state(row)['active'])
-            return visible(row,await sync_saved_practice(account,row,source),account)
+            source=await context(account,tolerate_unavailable=True,plan=planner_state(saved)['active'])
+            return {**visible(saved,await sync_saved_practice(account,saved,source),account),**prior.get('result',{})}
+        if prior:=receipt(row):
+            return await replay(row,prior)
+        conflict_code='version_conflict' if prepare else 'conflict'
+        if row['version']!=body.expected_version and (prepare or not row.get('pending')):
+            raise Problem('This was updated somewhere else. Refresh to see the latest, then try again.',409,conflict_code)
         if row.get('pending'):raise Problem('Wait for the current adviser response before applying a change.')
-        if row['version']!=body.expected_version:raise Problem('This was updated somewhere else. Refresh to see the latest, then try again.')
         if len(row['receipts'])>=1000:raise Problem('You’ve reached the limit of changes for this roadmap.',413,'workspace_capacity')
         plan=planner_state(row)['active']
         source=await context(account,tolerate_unavailable=True,plan=plan)
         if not allow_goal_replacement:require_goal_alignment(plan,source)
-        updated=action(copy.deepcopy(row),source)
+        updated=copy.deepcopy(row);result={}
+        prepared=await prepare(updated,source) if prepare else None
+        if action:updated=action(updated,source)
         fresh_account=await app.state.upstream.account(account['token'])
         if fresh_account['id']!=account['id']:raise Problem('Your account changed during saving.',401,'session')
         fresh=await context(fresh_account,tolerate_unavailable=True,plan=planner_state(updated)['active'])
         if not allow_goal_replacement:require_goal_alignment(plan,fresh)
-        if planning_basis_changed(source,fresh) or mark_baseline and planning_source_changed(source,fresh):raise Problem('Your goal, CV or availability changed during saving. Refresh and retry.',409,'inputs_changed')
-        updated['receipts'].append({'id':key,'hash':fingerprint})
+        if planning_basis_changed(source,fresh) or (mark_baseline or prepare) and planning_source_changed(source,fresh):raise Problem('Your goal, CV or availability changed during saving. Refresh and retry.',409,'inputs_changed')
+        if prepared:result=prepared(updated,fresh_account,fresh)
+        updated['receipts'].append({'id':key,'hash':fingerprint,**({'result':result} if prepared else {})})
         accepted=planner_state(updated)['active']
         if accepted and accepted!=planner_state(row)['active']:
-            accepted['id']=str(uuid5(NAMESPACE_URL,account['id']+':roadmap:'+key))
+            accepted['id']=str(uuid4() if prepared else uuid5(NAMESPACE_URL,account['id']+':roadmap:'+key))
             if mark_baseline:accepted['pace_baseline_id']=accepted['id']
             accepted['updated_at']=stamp()
             accepted['request_hash']=fingerprint
             updated['planner']['active']=await thread(app.state.store.save_result,account['id'],accepted)
-        saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
-        return visible(saved,await sync_saved_practice(fresh_account,saved,fresh),fresh_account)
+        try:saved=await thread(app.state.store.cas,account['id'],row['version'],updated)
+        except Problem as error:
+            if not prepare or error.status!=409:raise
+            latest=await thread(app.state.store.load,account['id'])
+            if prior:=receipt(latest):return await replay(latest,prior)
+            raise Problem(error.detail,409,conflict_code) from None
+        return {**visible(saved,await sync_saved_practice(fresh_account,saved,fresh),fresh_account),**result}
 
     register_planner(app,context,mutate,worker,evaluation)
 

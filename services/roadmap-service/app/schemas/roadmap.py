@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AnyUrl, ConfigDict, Field, StringConstraints, UrlConstraints, model_serializer, model_validator
 from .base import Contract, Mutation, Salvageable, Text
 from .notes import NotesDocument
-from .tasks import EditableTask, GoalAlignment, Material, ReplanRequest, RevisionReview, SavedTaskSlot, TaskCategory, TaskFeel, TaskReadiness, TaskSkill, TaskSkillGain, TaskStep, TaskTitle, TaskWarning
+from .tasks import EditableTask, GoalAlignment, Material, ReplanRequest, RevisionReview, SavedTaskSlot, TaskCategory, TaskCuration, TaskFeel, TaskReadiness, TaskSkill, TaskSkillGain, TaskStep, TaskTitle, TaskWarning
 
 Day=date
 Clock=Annotated[str,StringConstraints(pattern=r'^([01]\d|2[0-3]):[0-5]\d$')]
@@ -141,6 +141,7 @@ class TaskAction(Contract):
     kind:Literal['add','move','remove','complete','skip']
     session_id:str|None=Field(default=None,min_length=1,max_length=80,description='The id from sessions; required except for add.')
     title:TaskTitle|None=Field(default=None,description='Required for add.')
+    description:Text|None=Field(default=None,description='The task details supplied by the user, for add only.')
     completion_criterion:str|None=Field(default=None,max_length=4000,description='For add only.')
     skills:list[Title]=Field(default_factory=list,max_length=8,description='For add only: names copied exactly from goal skills.')
     date:Day|None=Field(default=None,description='Required for add and move.')
@@ -153,6 +154,7 @@ class ChatTurn(Contract):
     revision_instruction:str|None=Field(default=None,max_length=2000)
     week_replan:WeekReplan|None=None
     task_actions:list[TaskAction]=Field(default_factory=list,max_length=10)
+    task_curation:TaskCuration|None=None
 
 class DraftGap(Contract):
     id:Key
