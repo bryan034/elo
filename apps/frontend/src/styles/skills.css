@@ -205,17 +205,19 @@
 .cv-workspace .cv-chat .cv-chat-transcript{gap:18px}
 .cv-workspace .cv-chat .cv-chat-day{display:flex;align-items:center;gap:12px;margin:0 0 4px;font-size:12px;font-weight:600;color:var(--slate)}
 .cv-workspace .cv-chat .cv-chat-day::before, .cv-workspace .cv-chat .cv-chat-day::after{content:"";flex:1;height:1px;background:rgb(71 85 105 / .2)}
-.cv-workspace .cv-chat .cv-chat-message-assistant{display:grid;grid-template-columns:var(--pip-portrait-size) minmax(0,auto);column-gap:10px;justify-content:start;align-items:start;max-width:700px}
+.cv-workspace .cv-chat .cv-chat-message-assistant{display:grid;grid-template-columns:var(--pip-portrait-size) minmax(0,auto);column-gap:8px;justify-content:start;align-items:end;max-width:700px}
 .cv-workspace .cv-chat .cv-chat-message-assistant>.cv-chat-day{grid-column:1 / -1}
-.cv-workspace .cv-chat .cv-chat-message-assistant>.cv-chat-speaker, .cv-workspace .cv-chat .cv-chat-message-assistant>.cv-chat-bubble{grid-column:2}
-.cv-chat-avatar{grid-column:1;grid-row:2 / span 2;display:grid;place-items:center;width:var(--pip-portrait-size);height:var(--pip-portrait-size)}
+.cv-workspace .cv-chat .cv-chat-message-assistant>.cv-chat-bubble{grid-column:2;grid-row:2}
+.cv-workspace .cv-chat .cv-chat-speaker{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cv-chat-avatar{grid-column:1;grid-row:2;display:grid;place-items:center;width:var(--pip-portrait-size);height:var(--pip-portrait-size)}
 .cv-workspace .cv-chat .cv-chat-speaker{gap:0;margin-bottom:4px;font-size:11px;color:var(--slate)}
 .cv-workspace .cv-chat .cv-chat-speaker time{margin-left:6px;font-size:11px;font-weight:500;color:var(--slate)}
 .cv-workspace .cv-chat .cv-chat-message .cv-chat-bubble>p{font-size:14px;line-height:1.5}
-.cv-workspace .cv-chat .cv-chat-message-assistant .cv-chat-bubble{padding:12px 16px;border:1px solid rgb(71 85 105 / .18);border-radius:4px 16px 16px 16px;background:var(--white)}
+.cv-workspace .cv-chat .cv-chat-message-assistant .cv-chat-bubble{padding:10px 14px;border-radius:18px 18px 18px 6px;background:var(--cloud)}
 .cv-workspace .cv-chat .cv-chat-message-assistant.is-question .cv-chat-bubble{border-color:var(--forest);box-shadow:inset 0 0 0 1px var(--forest)}
 .cv-workspace .cv-chat .cv-chat-message-user{max-width:540px}
-.cv-workspace .cv-chat .cv-chat-message-user .cv-chat-bubble{padding:12px 16px;border:1px solid var(--mint-line);border-radius:16px 4px 16px 16px;background:var(--mint-mist)}
+.cv-workspace .cv-chat .cv-chat-message-user .cv-chat-bubble{padding:10px 14px;border-radius:18px 18px 6px 18px;background:var(--fill);color:var(--on-fill)}
+.cv-workspace .cv-chat .cv-chat-message-user .cv-chat-bubble>p{color:inherit}
 .cv-workspace .cv-chat .cv-chat-receipt{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:center;margin:0;color:var(--ink);font-size:14px}
 .cv-chat-receipt-mark{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--forest);color:var(--white)}
 .cv-workspace .cv-chat .cv-chat-receipt .cv-chat-action-status{font-size:14px;font-weight:600;color:var(--ink)}
@@ -433,3 +435,15 @@
  .cv-workspace .skills-summary-heading .text-link{margin-left:0}
  .skills-unfinished .skills-unfinished-hero,.skills-locked ul{grid-template-columns:minmax(0,1fr)}
 }
+
+.app .page.cv-review-screen .cv-chat-header{border-bottom:0}
+.app .page.cv-review-screen .cv-chat, .app .page.cv-review-screen .cv-chat .cv-chat-messages{background:var(--white)}
+.app .page.cv-review-screen .cv-chat .cv-chat-messages{padding-inline:max(24px, calc((100% - 880px) / 2))}
+.app .page.cv-review-screen .cv-chat .cv-chat-composer-wrap{border-top:0;padding-inline:max(24px, calc((100% - 880px) / 2))}
+.app .page.cv-review-screen .cv-chat .cv-chat-composer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;column-gap:8px;max-width:none;margin:0;padding:5px 5px 5px 16px;border:0;border-radius:24px;background:var(--cloud);box-shadow:inset 0 0 0 1px transparent}
+.app .page.cv-review-screen .cv-chat .cv-chat-composer:focus-within{background:var(--white);box-shadow:inset 0 0 0 1.5px var(--mint),0 0 0 4px var(--mint-mist)}
+.app .page.cv-review-screen .cv-chat .cv-chat-composer textarea{grid-column:1;grid-row:1;min-height:38px;max-height:calc(5lh + 16px);padding:8px 0;font-size:15px;line-height:1.45}
+.app .page.cv-review-screen .cv-chat .cv-chat-composer-footer{display:contents}
+.app .page.cv-review-screen .cv-chat .cv-chat-composer-footer>p:not(.cv-visually-hidden){grid-column:1 / -1;grid-row:2;margin:0 0 4px}
+.app .page.cv-review-screen .cv-chat .cv-chat-composer-footer>button.btn[type=submit]{grid-column:2;grid-row:1;width:38px;height:38px;min-height:0;margin:0;border:0}
+@media (max-width:700px){.app .page.cv-review-screen .cv-chat :is(.cv-chat-messages,.cv-chat-composer-wrap){padding-inline:12px}}

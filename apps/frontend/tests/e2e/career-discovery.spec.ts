@@ -161,7 +161,7 @@ test('the chooser opens each route from a card when there is no goal',async({pag
  expect(Math.round(intake!.y)).toBe(Math.round(aside!.y));expect(Math.round(intake!.y+intake!.height)).toBe(Math.round(aside!.y+aside!.height));
  await page.setViewportSize({width:390,height:844});
  await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await page.getByRole('link',{name:'← Change route'}).click();
+ await page.getByRole('link',{name:'Back to Career Goal'}).click();
  await expect(page).toHaveURL(/\/career-goal$/);
  await expect(explore).toBeVisible();
  await page.screenshot({path:testInfo.outputPath('chooser-mobile.png'),fullPage:true});

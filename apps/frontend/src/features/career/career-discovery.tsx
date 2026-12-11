@@ -1,5 +1,6 @@
 "use client";
 import { BrandLogo } from '@/components/ui/brand-logo';
+import { useAutosize } from '@/components/ui/use-autosize';
 import {Fragment,useEffect,useId,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useProfile} from '@/features/profile/profile-provider';
@@ -55,6 +56,8 @@ export function CareerDiscovery(){
 function DiscoveryConversation({token}:{token:string|undefined}){
  const [introduction,setIntroduction]=useState('');
  const [view,setView]=useState<DiscoveryView>(),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reload,setReload]=useState(0);
+ const composer=useRef<HTMLTextAreaElement>(null);
+ useAutosize(composer);
  const [pending,setPending]=useState(''),[failedMessage,setFailedMessage]=useState('');
  const [resuming,setResuming]=useState(false),[confirmRestart,setConfirmRestart]=useState(false),[restartError,setRestartError]=useState('');
  const {transcript,followReply,resumeFollow,showJump,jumpToLatest,scrollProps}=useChatScroll();
@@ -131,7 +134,7 @@ function DiscoveryConversation({token}:{token:string|undefined}){
  const showResume=resuming&&!!session?.messages?.length;
  return <section className="page on career-agent-page career-discovery-page goal-chat-screen">
   <header className="goal-chat-header">
-   <div className="goal-chat-title"><span className="goal-chat-logo"><BrandLogo decorative/></span><span className="goal-chat-divider" aria-hidden="true"/><div><p className="route-crumb"><Link href="/career-goal">← Change route</Link><span aria-hidden="true">·</span><span>Exploring</span></p><h1>Find your direction</h1></div></div>
+   <div className="goal-chat-title"><Link className="goal-chat-logo" href="/career-goal" aria-label="Back to Career Goal"><BrandLogo decorative/></Link><span className="goal-chat-divider" aria-hidden="true"/><h1>Find your direction</h1></div>
    <div className="goal-chat-actions">{!showResume&&<button type="button" className="btn ghost sm" disabled={busy||!session} onClick={askRestart}>Start over</button>}<Link className="btn ghost sm" href={JD_ROUTE}>I have a job opening<span aria-hidden="true"> →</span></Link></div>
   </header>
   {showResume?<ResumeCard session={session!} covered={covered} busy={busy} onContinue={()=>setResuming(false)} onRestart={askRestart}/>:<div className="discovery-layout">
@@ -155,8 +158,8 @@ function DiscoveryConversation({token}:{token:string|undefined}){
     </div>
     <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>
     <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>
-     <div className="agent-compose-row"><textarea id="discovery-message" aria-label="Message Pip" maxLength={600} placeholder="Tell Pip more, or ask about a direction…" value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={busy||!message.trim()||!view?.available}>↑</button></div>
-     <p className="small">Enter to send · Shift+Enter for a new line</p>
+     <div className="agent-compose-row"><textarea ref={composer} rows={1} id="discovery-message" aria-label="Message Pip" maxLength={600} placeholder="Tell Pip more, or ask about a direction…" value={message} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={busy||!message.trim()||!view?.available}>↑</button></div>
+     <p className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</p>
     </form>
    </div>
    <KnowledgeRail topics={topics} covered={covered} session={session??null}/>

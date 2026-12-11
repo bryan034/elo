@@ -312,7 +312,7 @@ it('starts over from the chat header and sends nulls when there is no saved goal
  });
  render(<CareerDiscovery/>);await resume();
  expect(screen.getByRole('link',{name:/I have a job opening/})).toHaveAttribute('href','/career-goal/job-description');
- expect(screen.getByRole('link',{name:'← Change route'})).toHaveAttribute('href','/career-goal');
+ expect(screen.getByRole('link',{name:'Back to Career Goal'})).toHaveAttribute('href','/career-goal');
  fireEvent.click(screen.getByRole('button',{name:'Start over'}));
  fireEvent.click(screen.getByRole('button',{name:'Delete and start over'}));
  await screen.findByText(introduction);

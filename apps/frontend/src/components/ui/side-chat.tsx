@@ -1,5 +1,6 @@
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { PipAvatar, PipThinkingLabel } from './pip-chat';
+import { useAutosize } from './use-autosize';
 import '@/styles/side-chat.css';
 
 export function SideChatPanel({ id, label, panelRef, overlay, className, onKeyDown, children }: {
@@ -83,12 +84,7 @@ export function SideChatComposer({ id, label, value, onChange, onSend, canSend, 
 }) {
  const input = useRef<HTMLTextAreaElement>(null);
  useImperativeHandle(inputRef, () => input.current!, []);
- useLayoutEffect(() => {
-  const box = input.current;
-  if (!box) return;
-  box.style.height = 'auto';
-  box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
- }, [value]);
+ useAutosize(input);
  return <form className="adviser-composer" onSubmit={(event: FormEvent) => { event.preventDefault(); if (canSend) onSend(); }}>
   <label htmlFor={id} className="cv-visually-hidden">{label}</label><div className="adviser-compose-box"><div className="adviser-compose-row"><textarea ref={input} id={id} rows={1} maxLength={maxLength} value={value} disabled={disabled} onChange={event => onChange(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder="Ask Pip anything" /><button type="submit" className="adviser-send" aria-label="Send message" disabled={!canSend}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg></button></div>
    <span className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</span></div>

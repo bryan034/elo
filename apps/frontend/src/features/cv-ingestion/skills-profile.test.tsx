@@ -176,10 +176,14 @@ it('shows where an unfinished review stands, read from the saved conversation, a
 
 it('can use the CV as written before any review topics are available',async()=>{
  const cv={...savedCv('as-written'),profile_reviewed_effective_version:null};
- vi.mocked(cvApi.list).mockResolvedValue({cvs:[cv],selection:{cv_id:cv.id,version:1}});
- vi.mocked(cvApi.get).mockResolvedValue(cv);
+ let saved: ReturnType<typeof savedCv> = cv;
+ vi.mocked(cvApi.list).mockImplementation(async()=>({cvs:[saved],selection:{cv_id:cv.id,version:1}}));
+ vi.mocked(cvApi.get).mockImplementation(async()=>saved);
  vi.mocked(cvApi.conversations).mockResolvedValue({conversations:[]});
- vi.mocked(cvApi.saveCvProfile).mockResolvedValue({...cv,profile_reviewed_effective_version:cv.effective_version});
+ vi.mocked(cvApi.saveCvProfile).mockImplementation(async()=>{
+  saved={...cv,profile_reviewed_effective_version:cv.effective_version};
+  return saved;
+ });
  render(<ResumePreview/>);
  const review = await screen.findByRole('region',{name:'Finish your CV review to build your profile'});
  expect(await within(review).findByText('Your topics appear here once you start the review.')).toBeVisible();
