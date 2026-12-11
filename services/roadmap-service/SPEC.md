@@ -303,6 +303,12 @@ Free accounts can generate three quizzes per Singapore calendar month across all
 
 Roadmap checks the allowance before calling the model. After validating the questions, Roadmap records the Singapore month and used count in `planner.quiz_usage`. The workspace write compares versions and retries against fresh state on a conflict. If the allowance is exhausted, the request returns `429 quiz_monthly_allowance`. Grading remains available on both plans. Roadmap stores the usage count and discards quiz content after returning it.
 
+## Generated content visibility
+
+Premium accounts can read the full roadmap. Free accounts get the first two outline weeks and briefs covered by an accepted window. An accepted window covers its own brief and any brief whose midpoint falls within the window. This includes historical month blocks and accepted windows from a previous subscription. A generated task stays visible if it belongs to an accepted window, including when the user moves it to another date. A personal task is visible and editable on any date, regardless of the date's lock.
+
+The workspace, dashboard source, history, learning and task endpoints apply the same visibility rules. Locked weeks retain dates and stable keys in `planner.overview.weeks`. Checkpoints retain their dates and keys with empty titles on locked dates. Mixed milestones keep the visible name and omit the overall outcome until the whole span is visible. Detail that combines visible and locked work, such as the generated outline summary, is omitted or returned empty. The service applies this to response copies and keeps the original saved plans and snapshots.
+
 ## Reading a legacy generated roadmap
 
 `POST /planner/outlines/generate` and `/planner/weeks/generate` return `{version, operation}`. Poll `GET /progress`, then read `GET /workspace` for `planner.outline_active`, `planner.week_blocks` and `planner.first_week`; `planner.outline_candidate` and `planner.week_candidate` are null unless an earlier preview is stored. The workspace also returns `tasks`, a checklist covering the Evaluation check, closing plans, outline and first week. Closing-plan subtasks become visible when Assessment returns its saved plans. Assessment resumes saved batches for matching inputs. All weekly briefs are written and saved together. The API contracts publish saved roadmap shapes.

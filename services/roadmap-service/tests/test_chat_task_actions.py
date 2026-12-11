@@ -157,6 +157,16 @@ def test_the_session_list_is_capped_and_keeps_the_coming_days_over_old_missed_wo
     assert '2030-01-23' not in {row['date'] for row in found}
 
 
+def test_the_session_list_leaves_out_tasks_the_account_cannot_see():
+    with client_for(scripted()) as client:
+        plan = active_plan(client)
+    original = plan['editable_tasks'][0]
+    plan['editable_tasks'] = [{**original, 'id': name, 'schedule': [{'date': '2030-01-10', 'start_time': '19:00', 'duration_minutes': 30}]}
+                              for name in ('open', 'locked')]
+    found = chat_sessions({**plan, 'config': settings()}, NOW, lambda task: task['id'] != 'locked')
+    assert {row['task_id'] for row in found} == {'open'}
+
+
 @pytest.mark.parametrize('action', [{'kind': 'add', 'date': '2030-01-09'}, {'kind': 'add', 'title': 'Revise ML'},
                                     {'kind': 'move', 'session_id': 'one'}, {'kind': 'skip'}])
 def test_an_action_missing_what_its_kind_needs_fails_alone(action):

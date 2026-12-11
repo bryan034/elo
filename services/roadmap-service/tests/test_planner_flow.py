@@ -507,7 +507,7 @@ def test_free_accounts_get_task_detail_for_the_first_two_outline_weeks_in_month_
         assert second['operation']['status']=='succeeded',second['operation']
         state=accept_week(client,second)
         assert [w['week_start'] for w in state['planner']['outline_active']['weeks']]==['2030-01-07','2030-01-14','2030-01-21']
-        assert all(w['objective'] for w in state['planner']['outline_active']['weeks'])
+        assert [bool(w['objective']) for w in state['planner']['outline_active']['weeks']]==[True,True,plan=='premium']
         if plan=='premium':
             third=next_window(client,clock,RESET_DAY+timedelta(days=7),'2030-01-21')
             assert third['operation']['status']=='succeeded' and published_week(third)['week_start']=='2030-01-21',third['operation']
@@ -1000,6 +1000,10 @@ def test_a_bought_week_lets_a_free_account_plan_after_the_monthly_week_is_used(l
         assert bought['operation']['status']=='succeeded',bought['operation']
         assert sources.spends==['roadmap-week:'+bought['planner']['week_candidate']['id']] and sources.week_tokens==0
         left=allowance(client);assert left['used']==1 and left['week_tokens']==0
+        published=accept_week(client,bought)
+        assert published['planner']['overview']['weeks'][-1]['locked'] is False
+        assert published['planner']['outline_active']['weeks'][-1]['objective']
+        assert any(task.get('week_start')=='2030-01-21' for task in published['planner']['active']['editable_tasks'])
 
 def test_a_bought_week_already_spent_elsewhere_fails_with_the_monthly_allowance(legacy_previews):
     sources=Sources('free')

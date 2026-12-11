@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import type { WeekPreview, Outline, PlanOverview, PlannedRoadmap, Workspace } from '../../src/features/roadmap/types';
+import type { WeekPreview, Outline, PlanOverview, PlannedRoadmap, Session, Workspace } from '../../src/features/roadmap/types';
 import { addDays } from '../../src/features/roadmap/roadmap-calendar';
 import { blankPlanner, config, review, roadmap, runway, workspace } from '../fixtures/roadmap-workspace';
 
@@ -11,6 +11,14 @@ async function signIn(page: Page, accountType: 'free' | 'premium' = 'free') {
   return route.fulfill({ json: path.endsWith('/auth-config') ? { mode: 'email', google_enabled: false } : path.endsWith('/auth/session') ? { id: 'synthetic-owner', name: 'Synthetic User', email_verified: true, provider: 'email', account_type: accountType } : { version: 1, onboarding_complete: true, occupational_status: 'employed', education: {} } }); });
 }
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+const curatedPlan = 'View Pip’s curated plan for you';
+const overviewWeeks = (weeks: { start: string; locked: boolean }[]): PlanOverview => ({
+ target_date: '2030-03-12', interview_date: null, readiness: 1, summary: '', achievable_by_target: [], beyond_deadline: [],
+ milestones: [], expectations: [], syllabus: [],
+ time: { budget_minutes_per_week: 300, budget_minutes_per_day: 45, recommended_minutes_per_day: null, needed_minutes: 0, available_minutes: 0, blocked_minutes: 0, shortfall_minutes: 0, extra_minutes_per_week: null, recommended_minutes_per_week: null, short_gap_names: [], recommendation: null },
+ weeks: weeks.map(({ start, locked }) => ({ week_start: start, start_date: start, end_date: addDays(start, 6), locked, objective: '', expected_outcome: '', topic: '', minutes: 0, planned: false, status: 'projected', milestone_key: 'm1', milestone_name: null, gap_names: [], covers: [], tasks_total: 0, tasks_completed: 0 })),
+});
+
 
 for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'>) {
  test(`Home opens the checkpoint day in Today for ${accountType} accounts`, async ({ page }) => {
@@ -23,7 +31,8 @@ for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'
     { key: 'review', title: 'Review the API demo', date: '2030-02-01', reached_at: null },
    ] }],
   });
-  const state = workspace({ planner: { ...initial().planner, config: plan.config, runway: runway(), active: plan, active_review: review(plan) } });
+  const overview = overviewWeeks([{ start: '2030-01-25', locked: false }, { start: '2030-02-01', locked: accountType === 'free' }]);
+  const state = workspace({ planner: { ...initial().planner, config: plan.config, runway: runway(), active: plan, active_review: review(plan), overview } });
   await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
   await page.route('**/api/v1/career/goals/current', route => route.fulfill({ json: { selection_version: 1, dependent_results_need_review: false, goal: {
    _id: 'synthetic-goal', version: 1, target_type: 'specific_job', role: 'Backend developer', field: 'Software', company: null, location: null,
@@ -43,8 +52,8 @@ for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'
   await page.goto('/dashboard');
   const hero = page.getByRole('region', { name: 'Welcome back, Synthetic.' });
   if (accountType === 'free') {
-   const locked = hero.getByRole('img', { name: /Checkpoint on 1 Feb requires Premium/ });
-   await expect(locked).toHaveCSS('filter', 'blur(3px)');
+   const locked = hero.getByRole('group', { name: 'Roadmap checkpoint details require Premium' });
+   await expect(locked.getByRole('button', { name: curatedPlan })).toBeVisible();
    await expect(hero.getByRole('link', { name: /Review the API demo/ })).toHaveCount(0);
   } else {
    await hero.getByRole('link', { name: /Review the API demo/ }).click();
@@ -63,12 +72,26 @@ for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'
    config: config({ start_date: '2029-12-20', target_date: '2030-03-12' }),
    assignments: [...base.assignments, { ...base.assignments[0], id: 'future', key: 'future', date: '2030-02-01', task: 'Build the February demo.' }],
   });
-  const weeks = ['2030-01-07', '2030-01-14', '2030-01-21', '2030-01-28', '2030-02-04', '2030-02-11', '2030-02-18', '2030-02-25', '2030-03-04'].map((start, index) => ({ week_start: start, start_date: start, end_date: addDays(start, 6), locked: index > 1 }));
-  const state = workspace({ planner: { ...initial().planner, config: plan.config, active: plan, active_review: review(plan), overview: { weeks } as PlanOverview } });
-  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
+  const weeks = ['2030-01-07', '2030-01-14', '2030-01-21', '2030-01-28', '2030-02-04', '2030-02-11', '2030-02-18', '2030-02-25', '2030-03-04'].map((start, index) => ({ start, locked: accountType === 'free' && index > 1 }));
+  const activeSessions: Session[] = plan.assignments.filter(item => accountType === 'premium' || item.id !== 'future').map(item => ({
+   id: item.id, task_id: item.id, title: item.task, instructions: item.task, completion_criterion: item.completion_criterion,
+   date: item.date, start_time: item.start_time, duration_minutes: item.duration_minutes, status: item.status,
+   missed: false, origin: 'generated', milestone_key: item.milestone_key, skills: [],
+  }));
+  const manual: Session = { ...activeSessions[0], id: 'manual', task_id: 'manual', title: 'Review my own notes.', date: '2030-02-01', start_time: '21:00', origin: 'user', milestone_key: null };
+  let state = workspace({ planner: { ...initial().planner, config: plan.config, active: plan, active_review: review(plan), active_sessions: [...activeSessions, manual], overview: overviewWeeks(weeks) } });
+  await page.route('**/api/v1/roadmaps/**', route => {
+   if (new URL(route.request().url()).pathname.endsWith('/planner/sessions/save')) {
+    const { session_id, changes } = route.request().postDataJSON();
+    expect(session_id).toBe(manual.id);
+    expect(changes).toMatchObject({ date: '2030-02-02' });
+    state = { ...state, version: state.version + 1, planner: { ...state.planner, active_sessions: [...activeSessions, { ...manual, date: changes.date }] } };
+   }
+   return route.fulfill({ json: state });
+  });
   await page.goto('/roadmap?view=month&date=2030-01-09');
 
-  const banner = page.getByRole('region', { name: 'This month requires Premium' });
+  const banner = page.getByRole('group', { name: 'This month’s curated plan requires Premium' });
   const previous = page.getByRole('button', { name: 'Previous month' });
   const next = page.getByRole('button', { name: 'Next month' });
   const currentTask = page.getByRole('button', { name: /Details: Write one tested Python endpoint/ });
@@ -96,10 +119,23 @@ for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'
    return;
   }
 
-  await expect(grid).toHaveCSS('filter', 'blur(6px)');
-  await expect(grid).toHaveAttribute('inert', '');
+  await expect(grid).toHaveCSS('filter', 'none');
+  await expect(grid).not.toHaveAttribute('inert');
+  const manualTask = page.getByRole('button', { name: /Details: Review my own notes/ });
+  await manualTask.click();
+  const taskDialog = page.getByRole('dialog', { name: 'Review my own notes.' });
+  await taskDialog.getByRole('button', { name: 'Start timer' }).click();
+  await expect(taskDialog.getByRole('button', { name: 'Pause timer' })).toBeVisible();
+  await taskDialog.getByRole('button', { name: /^Date:.*Change date/ }).click();
+  await taskDialog.getByRole('button', { name: 'Sat, 2 Feb 2030' }).click();
+  await Promise.all([
+   page.waitForResponse(response => response.url().endsWith('/planner/sessions/save')),
+   taskDialog.getByRole('button', { name: 'Close' }).click(),
+  ]);
+  await expect(taskDialog).toHaveCount(0);
+  await expect(manualTask.locator('..').getByRole('button', { name: 'Open Sat, 2 Feb 2030 in Today' })).toBeVisible();
   await expect(page.getByText('Build the February demo.', { exact: true })).toHaveCount(0);
-  const upgrade = banner.getByRole('button', { name: 'Upgrade to Premium' });
+  const upgrade = banner.getByRole('button', { name: curatedPlan });
   await expect(upgrade).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
   await upgrade.click();
@@ -110,16 +146,48 @@ for (const accountType of ['free', 'premium'] satisfies Array<'free' | 'premium'
   await next.click();
   await expect(page.getByRole('heading', { name: 'March 2030' })).toBeVisible();
   await expect(banner).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Weeks 8–9 are a Premium feature. Upgrade to Premium' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Weeks 8–9 require Premium' }).getByRole('button', { name: curatedPlan })).toBeVisible();
   await previous.click();
   await page.reload();
   await expect(banner).toBeVisible();
   await previous.click();
   await expect(banner).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Weeks 3–4 are a Premium feature. Upgrade to Premium' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Weeks 3–4 require Premium' }).getByRole('button', { name: curatedPlan })).toBeVisible();
   await expect(currentTask).toBeVisible();
  });
 }
+
+test('frosts only the locked Gantt columns and keeps their skill labels and upgrade button clear', async ({ page }) => {
+ await signIn(page);
+ await page.setViewportSize({ width: 420, height: 900 });
+ await page.emulateMedia({ reducedMotion: 'reduce' });
+ const plan = roadmap();
+ const overview = overviewWeeks([
+  { start: '2030-01-07', locked: false },
+  { start: '2030-01-14', locked: false },
+  { start: '2030-01-21', locked: true },
+ ]);
+ overview.syllabus = [
+  { gap_id: 'python', name: 'Python', kind: 'job_skill', first_week: 0, last_week: 1, status: 'on_track' },
+  { gap_id: 'docker', name: 'Docker', kind: 'job_skill', first_week: -1, last_week: -1, status: 'on_track' },
+ ];
+ const state = workspace({ planner: { ...initial().planner, active: plan, active_review: review(plan), overview } });
+ await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
+ await page.goto('/roadmap?view=overview');
+
+ const chart = page.getByRole('region', { name: 'Task breakdown by week' });
+ const frost = chart.getByRole('group', { name: 'Week 3 requires Premium' });
+ const button = frost.getByRole('button', { name: curatedPlan });
+ await expect(chart.getByText('Docker', { exact: true })).toBeVisible();
+ await expect(chart.getByRole('img', { name: /Python: weeks 1–2/ })).toBeVisible();
+ await expect(chart.getByRole('img', { name: /Docker/ })).toHaveCount(0);
+ await expect(frost).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+ await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+ await expect.poll(() => frost.locator('img').evaluate(img => img instanceof HTMLImageElement && img.naturalWidth > 0)).toBe(true);
+ await button.click();
+ await expect(page.getByRole('dialog', { name: /Plan your career/ })).toBeVisible();
+ expect(await noOverflow(page)).toBe(true);
+});
 
 test('edits and removes planner blocks on a narrow screen', async ({ page }) => {
  await page.setViewportSize({ width: 390, height: 844 });

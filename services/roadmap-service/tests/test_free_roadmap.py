@@ -22,7 +22,7 @@ def harness(model,plan='free',store=None):
 
 def test_a_free_account_generates_one_roadmap_and_keeps_editing_it():
     model=Scripted([draft(),draft()])
-    client,_=harness(model)
+    client,store=harness(model)
     with client:
         state,payload=generated(client,configure(client))
         assert state['operation']['status']=='succeeded',state['operation']
@@ -31,11 +31,13 @@ def test_a_free_account_generates_one_roadmap_and_keeps_editing_it():
         assert replay.status_code==202 and read(client)['version']==state['version']
         outline=state['planner']['outline_active']
         assert state['planner']['outline_candidate'] is None and state['planner']['active'] is not None
-        edited=draft_from_outline(outline).model_dump(mode='json');edited['summary']='Edited outline.'
+        saved_outline=store.data[OWNER]['planner']['outline_active']
+        edited=draft_from_outline(saved_outline).model_dump(mode='json');edited['summary']='Edited outline.'
         response=client.patch(PREFIX+'/outlines/'+outline['id'],headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4()),'outline':edited})
         assert response.status_code==200,response.text
         state=response.json()
-        assert state['planner']['outline_candidate'] is None and state['planner']['outline_active']['summary']=='Edited outline.' and state['planner']['outline_generated'] is True
+        assert state['planner']['outline_candidate'] is None and state['planner']['outline_generated'] is True
+        assert store.data[OWNER]['planner']['outline_active']['summary']=='Edited outline.'
         blocked,_=start(client,state)
         assert blocked.status_code==402 and blocked.json()['code']=='premium_required'
         assert model.schemas==['OutlineDraft','WeekDraft']

@@ -46,7 +46,7 @@ def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
         state=finish();assert state['operation']['status']=='succeeded',state['operation']
         assert client.post('/api/v1/roadmaps/planner/outlines/generate',headers=H,json={'expected_version':state['version'],'mutation_id':str(uuid4())}).status_code==202
         time.sleep(.01);state=finish();assert state['operation']['status']=='succeeded',state['operation']
-        assert state['planner']['outline_active']['summary']=='Build Python depth first.'
+        assert client.app.state.store.data['owner']['planner']['outline_active']['summary']=='Build Python depth first.'
         assert state['planner']['active']['editable_tasks'][0]['schedule']==[{'date':'2030-01-09','start_time':'19:00','duration_minutes':60}]
     return requests
 

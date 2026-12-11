@@ -755,7 +755,7 @@ def register_week_routes(app,context,mutate,worker):
                 raise Problem('A preview for this week is already available to review.',409,'week_preview_exists')
         row=await thread(begin,app.state.store,account['id'],body,'week_generate',True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':roadmap_operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row,account)}
 
     @app.post(prefix+'/{identifier}/carryover',response_model=Workspace)
     async def carryover(identifier:str,body:ReviewCarryover,request:Request,account=Depends(authenticated)):

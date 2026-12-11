@@ -2,6 +2,8 @@
   <title>Pip the Sprout</title>
   <desc>A glossy green sprout with two curved leaves, rosy cheeks, and a raised hand.</desc>
   <style>
+    #point:target ~ g [data-pip-part="arm"] { display: none; }
+    #point:target ~ g [data-pip-part="pointing-leaf"] { display: inline; }
     @media (prefers-reduced-motion: no-preference) {
       :is(#idle, #wave):target ~ g [data-pip-part] { transform-box: view-box; transform-origin: 0 0; }
       :is(#idle, #wave):target ~ g [data-pip-part="head"] { animation: pip-breathe 3.4s ease-in-out infinite; }
@@ -9,6 +11,16 @@
       :is(#idle, #wave):target ~ g [data-pip-part^="leaf-"] { animation: pip-sway 3.4s ease-in-out infinite; }
       #wave:target ~ g [data-pip-part="arm"] { animation: pip-lift 1.4s ease-in-out infinite; }
       #wave:target ~ g [data-pip-part="hand"] { animation: pip-wave 1.4s ease-in-out infinite; }
+      #point:target ~ g [data-pip-part^="eye-"] {
+        transform-box: view-box;
+        transform-origin: 0 0;
+        animation: pip-blink 5.8s ease-in-out infinite;
+      }
+      #point:target ~ g [data-pip-part="pointing-leaf"] {
+        transform-box: fill-box;
+        transform-origin: 0% 90%;
+        animation: pip-point 4.8s ease-in-out infinite;
+      }
       #gentle-wave:target ~ g [data-pip-part="hand"] {
         transform-box: view-box;
         transform-origin: 0 0;
@@ -26,6 +38,7 @@
     @keyframes pip-breathe { 50% { transform: translateY(-3px) scale(1.014, .986); } }
     @keyframes pip-blink { 46%, 52% { transform: scaleY(1); } 48%, 50% { transform: scaleY(.09); } }
     @keyframes pip-sway { 50% { transform: rotate(2.5deg); } }
+    @keyframes pip-point { 0%, 100% { transform: rotate(3deg); } 50% { transform: rotate(-5deg); } }
     @keyframes pip-lift { 12%, 62% { transform: rotate(-6deg); } 78%, 100% { transform: none; } }
     @keyframes pip-wave {
       10%, 36% { transform: rotate(-15deg); }
@@ -184,6 +197,7 @@
     </radialGradient>
   </defs>
   <g id="idle"/>
+  <g id="point"/>
   <g id="wave"/>
   <g id="gentle-wave"/>
   <g id="cheer"/>
@@ -220,6 +234,14 @@
         <ellipse cx="503" cy="299" rx="11" ry="4" fill="url(#elo-pip-gloss)" opacity=".36"/>
         <ellipse cx="502" cy="319" rx="10" ry="4" fill="url(#elo-pip-gloss)" opacity=".26"/>
         <path d="M514 292Q507 288 499 289M515 311Q509 307 501 308M510 329Q505 326 498 327" fill="none" stroke="#287c57" stroke-opacity=".62" stroke-width="3.5" stroke-linecap="round"/>
+      </g>
+    </g>
+    <g data-pip-part="pointing-leaf" display="none">
+      <path d="M383 390C411 383 426 369 441 348" fill="none" stroke="url(#elo-pip-arm)" stroke-width="17" stroke-linecap="round"/>
+      <g transform="translate(430 358) scale(1.12) translate(-430 -358)">
+        <path d="M427 362C435 322 484 300 542 323C508 329 488 363 455 371C442 374 432 370 427 362Z" fill="url(#elo-pip-leaf-edge)"/>
+        <path d="M428 360C446 320 489 302 542 323C504 328 486 355 454 367C442 371 432 366 428 360Z" fill="url(#elo-pip-leaf-near)"/>
+        <path d="M436 360C468 336 503 324 534 323M475 338Q474 332 479 326M489 333Q499 335 505 336" fill="none" stroke="url(#elo-pip-vein)" stroke-width="5" stroke-linecap="round"/>
       </g>
     </g>
     <g transform="translate(388 388)">

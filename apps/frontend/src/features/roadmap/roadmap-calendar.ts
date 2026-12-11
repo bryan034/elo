@@ -7,7 +7,6 @@ export const addDays = (value: string, count: number) => { const date = parse(va
 export const weekStart = (value: string, startDay = 0) => addDays(value, -((parse(value).getUTCDay() + 6 - startDay + 7) % 7));
 export const weekDates = (value: string, startDay = 0) => { const monday = weekStart(value, startDay); return Array.from({ length: 7 }, (_, index) => addDays(monday, index)); };
 export const monthKey = (value: string) => value.slice(0, 7);
-export const roadmapDateLocked = (date: string, today: string, premium: boolean) => !premium && monthKey(date) > monthKey(today);
 export const addMonths = (value: string, count: number) => { const date = new Date(Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1 + count, 1, 12)); return iso(date); };
 
 export function monthWeeks(value: string, startDay = 0) {

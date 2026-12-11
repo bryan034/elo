@@ -510,7 +510,7 @@ def register_outline_routes(app,context,mutate,worker,evaluate):
             await evaluate(account)
         row=await thread(begin,app.state.store,account['id'],body,'outline_generate',True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':roadmap_operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row,account)}
     @app.patch(prefix+'/{identifier}',response_model=Workspace)
     async def edit(identifier:str,body:EditOutline,request:Request,account=Depends(authenticated)):
         def apply(row,source):

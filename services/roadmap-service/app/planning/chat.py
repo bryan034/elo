@@ -7,10 +7,13 @@ from elo_shared.runtime import Problem, stamp
 from app.planning.goal_alignment import require_goal_alignment
 from app.planning.chat_tasks import act_from_chat, chat_sessions
 from app.planning.chat_weeks import replan_from_chat, roadmap_weeks
+from app.planning.visibility import active_visibility
 from app.planning.capacity import SESSION_EXCEEDS_DAY, Capacity, blackout_problem, daily_minutes, normalized, session_exceeds_day
 from app.planning.outlines import activate_outline, model_outline
 from app.planning.planner_questions import READY, REQUIRED, next_field, open_fields, question
 from app.planning.state import completed_sessions, planner_state, saved_config
+from app.planning.visibility import RoadmapVisibility
+from elo_shared.plans import account_type
 from app.schemas.roadmap import ChatTurn, PlannerConfig
 
 CHAT_INSTRUCTIONS=PIP_VOICE+'''You are the chat helper beside the user's fixed roadmap planner form. The form is the confirmed record; you fill it in from the conversation. Be warm and practical and stay career-focused.
@@ -98,11 +101,14 @@ async def chat_turn(app,row,account,evaluate,read_context):
     capacity=Capacity(config,now,completed)
     report=capacity.report(allow_past_start=allow_past_start)
     outline=state['outline_candidate'] or state['outline_active']
+    free=account_type(account)=='free'
+    visible_outline=RoadmapVisibility(state,outline,state['active'],now,free=free).outline_view(outline)
     reported=body.get('empty_fields') or []
-    sessions=chat_sessions(state['active'],now) if state['active'] else []
+    visible=active_visibility(state,account,now).task_visible if state['active'] else None
+    sessions=chat_sessions(state['active'],now,visible) if state['active'] else []
     request={'current_date':capacity.today.isoformat(),'time_zone':config.time_zone,'goal':source['goal'],'planning_defaults':source['planning_defaults'],
         'settings':config.model_dump(mode='json',exclude={'reduced_periods'}),'study_hours_per_day':round(config.weekly_minutes/7/60,2) if config.weekly_minutes else None,'runway':{k:report[k] for k in ('issues','notices','calendar','study')},
-        'current_plan':model_outline(outline),'roadmap_weeks':roadmap_weeks(state['outline_active']) if state['outline_active'] and state['active'] else None,'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
+        'current_plan':model_outline(visible_outline),'roadmap_weeks':roadmap_weeks(state['outline_active']) if state['outline_active'] and state['active'] else None,'messages':[{k:m[k] for k in ('id','role','content','created_at') if k in m} for m in row['messages'][-12:]],
         'history_window':'Latest 12 messages; saved settings preserve earlier choices.','user_message':body['message']}
     if state['active']:request['sessions']=sessions
     turn=await PLANNER_TURN.ainvoke({'model':app.state.model,'request':request,'reported':reported,
@@ -112,7 +118,7 @@ async def chat_turn(app,row,account,evaluate,read_context):
     output,updated,note=turn['output'],turn['config'],turn['note'];reply=turn['reply']
     if output.task_actions:
         state['config']=updated.model_dump(mode='json')
-        reply+='\n\n'+await act_from_chat(app,row,account,source,output.task_actions,{item['id'] for item in sessions})
+        reply+='\n\n'+await act_from_chat(app,row,account,source,output.task_actions,{item['id'] for item in sessions},visible)
     elif output.revision_instruction and (outline or state['active']) and not note:
         await activate_outline(app,row,account,evaluate,read_context,config=updated,instruction=output.revision_instruction,user_message=body['message'])
         state=planner_state(row)

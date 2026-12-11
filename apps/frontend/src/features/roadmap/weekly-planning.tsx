@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { WeekCheckin } from './week-checkin';
 import type { Planner } from './types';
 import { longDate } from './settings-panel';
@@ -10,10 +11,10 @@ const FREE_DETAIL_WEEKS = 2;
 export function detailLocked(planner: Planner, premium: boolean, weekStart: string) {
  return !premium && !planner.free_week_available && !(planner.week_tokens ?? 0) && !(planner.outline_active?.weeks || []).map(week => week.week_start).sort().slice(0, FREE_DETAIL_WEEKS).includes(weekStart);
 }
-export function LockedWeek({ weekStart }: { weekStart: string }) {
+export function LockedWeek({ weekStart, showPreview }: { weekStart: string; showPreview: boolean }) {
  return <div className="locked-week" role="group" aria-label={`Task breakdown for the week of ${longDate(weekStart)}`}>
   <p className="small">You can generate another week of task details next Singapore calendar month. <Link className="text-link" href="/profile/buy-week">Buy an extra week</Link></p>
-  <button type="button" className="btn primary" onClick={() => openPremium('roadmap')}>Plan this week</button>
+  {showPreview && <PipPlanLock label="Task details require Premium" feature="roadmap" />}
  </div>;
 }
 const PLAN_STEPS = ["This week's performance", 'Reschedule unfinished work', 'Recalibrated workload & difficulty'];

@@ -171,6 +171,18 @@ def test_unavailable_and_changed_sources_are_never_zero():
         assert data['state']=='unavailable' and data['progress'] is None
 
 
+def test_account_plan_change_discards_roadmap_results():
+    class ChangedPlan(Fake):
+        async def account(self,token):
+            account=await super().account(token)
+            return {**account,'account_type':'free' if self.calls else 'premium'}
+
+    with client(ChangedPlan()) as c:
+        data=c.get('/api/v1/dashboard',headers=H).json()
+        assert data['state']=='conflict'
+        assert data['progress'] is None and data['milestones']==[] and data['pace']['items']==[]
+
+
 def test_pace_requires_identified_baseline_and_estimate_snapshot():
     fake=Fake();fake.roadmap['active']['pace_baseline_id']=None
     with client(fake) as c:assert c.get('/api/v1/dashboard',headers=H).json()['pace']['state']=='unavailable'

@@ -496,8 +496,11 @@ class LearningPlan(Contract):
 class PlanGap(DraftGap):
     pass
 class PlanCheckpoint(DraftCheckpoint):
+    title:Annotated[str,StringConstraints(strip_whitespace=True,max_length=160)]
     reached_at:str|None=None
 class PlanMilestone(DraftMilestone):
+    title:Annotated[str,StringConstraints(strip_whitespace=True,max_length=160)]
+    demonstrable_outcome:Annotated[str,StringConstraints(strip_whitespace=True,max_length=4000)]
     model_config=ConfigDict(extra='forbid')
     id:str
     outcome:MilestoneOutcomeRecord
@@ -512,6 +515,10 @@ class PlanAssignment(DraftAssignment):
     evidence_note:str|None=None
     history:list[AssignmentChange]=Field(default_factory=list)
     task_id:str|None=Field(default=None,description='The editable task this session is a slot of; null on sessions saved before tasks existed.')
+class SavedDeadlineOutcome(DeadlineOutcome):
+    summary:Annotated[str,StringConstraints(strip_whitespace=True,max_length=4000)]
+
+
 class PlannedRoadmap(Contract):
     model_config=ConfigDict(extra='allow')
     schema_version:Literal['roadmap-v2']
@@ -537,7 +544,7 @@ class PlannedRoadmap(Contract):
     assignments:list[PlanAssignment]
     editable_tasks:list[EditableTask]|None=None
     revision_review:list[RevisionReview]=Field(default_factory=list)
-    deadline_outcome:DeadlineOutcome
+    deadline_outcome:SavedDeadlineOutcome
     beyond_deadline:list[DraftBeyond]
     exclusions:list[DraftExclusion]
     changes:PlanChanges|None=None
@@ -626,6 +633,8 @@ class PlanInputs(Contract):
     experience:list[InputExperience]
     skill_groups:dict[str,str]
 class SavedWeekObjective(WeekObjective):
+    objective:Annotated[str,StringConstraints(strip_whitespace=True,max_length=400)]
+    expected_outcome:Annotated[str,StringConstraints(strip_whitespace=True,max_length=400)]
     model_config=ConfigDict(extra='allow')
     revised_reason:str|None=None
 class OmittedOutlineItem(Contract):
@@ -666,7 +675,7 @@ class SavedOutline(SavedRecord):
     milestones:list[PlanMilestone]
     weeks:list[SavedWeekObjective]=Field(default_factory=list)
     routine_rules:list[RoutineRule]
-    deadline_outcome:DeadlineOutcome
+    deadline_outcome:SavedDeadlineOutcome
     beyond_deadline:list[DraftBeyond]
     exclusions:list[DraftExclusion]
     generation:PlanGeneration
@@ -798,7 +807,7 @@ class OverviewMilestone(Contract):
     gap_names:list[str]=Field(description='Blank when the milestone is locked.')
     estimated_minutes:int
     status:Literal['completed','in_progress','upcoming','overdue']
-    locked:bool=Field(default=False,description='True for milestones after the first on the free plan.')
+    locked:bool=Field(default=False,description='True when the milestone starts in a locked part of the roadmap.')
     tasks_total:int
     tasks_completed:int
 class OverviewSubSkill(Contract):
@@ -871,8 +880,8 @@ class OverviewSyllabusRow(Contract):
     gap_id:str
     name:str
     kind:Literal['job_skill','interview_preparation']|None
-    first_week:int=Field(description='Index into weeks of the first week that works on this gap.')
-    last_week:int=Field(description='Index into weeks of the last week that works on this gap.')
+    first_week:int=Field(description='Index of the first visible week that works on this gap, or -1 when all its weeks are locked.')
+    last_week:int=Field(description='Index of the last visible week that works on this gap, or -1 when all its weeks are locked.')
     status:Literal['on_track','at_risk','behind']
 class PlanOverview(Contract):
     """A deterministic summary of the active roadmap, computed from saved data with no model call."""

@@ -1,6 +1,7 @@
 """The roadmap overview is computed from saved data alone: synthetic plans, no provider or database."""
-from planner_fixtures import closing_plan, gap, milestone
+from planner_fixtures import NOW, closing_plan, gap, milestone
 from app.planning.overview import level_at, level_curve, overview_view
+from app.planning.visibility import RoadmapVisibility
 from app.schemas.roadmap import PlanOverview, PlannerConfig, StudyBlock
 
 def step(step_id,minutes,level_after=None):
@@ -16,9 +17,14 @@ def runway(usable,today='2030-01-09',target='2030-01-22',blocked=0,start='2030-0
 def week(start,status='projected',planned_minutes=0,tasks_total=0,**changes):
     return {'week_start':start,'start_date':start,'end_date':start,'objective':'Advance the API','expected_outcome':'An endpoint runs.','estimated_minutes':120,
         'milestone_key':'m1','gap_ids':['python'],'items':[],'status':status,'tasks_total':tasks_total,'tasks_completed':0,'planned_minutes':planned_minutes,**changes}
-def overview(src,usable,budget=300,weeks=(),active=None,blocked=0,free=False,days=5,**dates):
+def overview(src,usable,budget=300,weeks=(),active=None,blocked=0,free=False,days=5,accepted=(),**dates):
     config=PlannerConfig(weekly_minutes=budget,blocks=[StudyBlock(day=day,start_time='18:00',duration_minutes=120) for day in range(days)])
-    return overview_view(active,src,config,runway(usable,blocked=blocked,**dates),list(weeks),free=free)
+    access=None
+    if free:
+        outline={**src,'weeks':list(weeks),'config':{'start_date':'2030-01-07','target_date':'2030-02-10'},
+            'first_planning_week':'2030-01-07'}
+        access=RoadmapVisibility({'week_blocks':accepted},outline,active,NOW,free=True)
+    return overview_view(active,src,config,runway(usable,blocked=blocked,**dates),list(weeks),visibility=access)
 
 PYTHON=[step('a',120,4.0),step('b',120),step('c',120)]
 SQL=[step('d',240)]
@@ -102,10 +108,10 @@ def test_milestones_are_dated_and_carry_their_status():
     late=overview_view(None,base,PlannerConfig(weekly_minutes=300),runway(1000,today='2030-02-04'),[])
     assert [m['status'] for m in late['milestones']]==['overdue','overdue','upcoming']
 
-def test_a_free_account_sees_only_the_first_sorted_milestone_in_detail():
+def test_a_free_account_gets_milestone_placeholders_after_the_starter_dates():
     first=milestone('m1')
-    second=milestone('m2',title='Query data',projected_start='2030-01-14')
-    third=milestone('m3',title='Ship it',projected_end='2030-02-06')
+    second=milestone('m2',title='Query data',projected_start='2030-01-21',projected_end='2030-02-01')
+    third=milestone('m3',title='Ship it',projected_start='2030-02-02',projected_end='2030-02-06')
     base=source([plan('job:python','Python',1,PYTHON)],milestones=[third,second,first])
     task={'id':'t1','status':'completed','milestone_key':'m2','estimated_minutes':60,'removed':False,'origin':'generated'}
     active={**base,'editable_tasks':[task]}
@@ -219,6 +225,13 @@ def test_the_syllabus_spans_the_weeks_each_gap_is_worked_on_in_first_week_then_p
         {'gap_id':'system','name':'System design','kind':'interview_preparation','first_week':2,'last_week':2,'status':'behind'}]
     assert overview(base,usable=480)['syllabus']==[]
 
+def test_a_free_account_keeps_gantt_labels_without_locked_bar_ranges():
+    base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL)])
+    weeks=[week('2030-01-07'),week('2030-01-14'),week('2030-01-21',gap_ids=['python','sql'])]
+    value=overview(base,usable=480,weeks=weeks,free=True)
+    assert [(row['name'],row['first_week'],row['last_week']) for row in value['syllabus']]==[
+        ('Python',0,1),('SQL',-1,-1)]
+
 def test_the_overview_reports_the_effective_interview_date():
     base=source([plan('job:python','Python',1,PYTHON)])
     config=PlannerConfig(weekly_minutes=300)
@@ -324,6 +337,8 @@ def test_a_free_account_sees_only_the_first_two_weeks_in_detail():
 def test_a_free_account_keeps_planned_weeks_beyond_the_first_two_unlocked():
     base=source([plan('job:python','Python',1,TAGGED)],milestones=[milestone('m1')],weeks=[])
     rows=[week('2030-01-07'),week('2030-01-14'),{**week('2030-01-21'),'status':'planned'},week('2030-01-28'),{**week('2030-02-04'),'tasks_total':1}]
-    free=overview(base,usable=1000,weeks=rows,free=True)['weeks']
-    assert [w['locked'] for w in free]==[False,False,False,True,False]
-    assert free[2]['objective']=='Advance the API' and free[4]['objective']=='Advance the API' and free[3]['objective']==''
+    accepted=[{'status':'accepted','start_date':'2030-01-22','end_exclusive':'2030-01-28','week_start':'2030-01-21'}]
+    free=overview(base,usable=1000,weeks=rows,free=True,accepted=accepted)['weeks']
+    assert [w['locked'] for w in free]==[False,False,False,True,True]
+    assert free[2]['objective']=='Advance the API' and not free[3]['objective'] and not free[4]['objective']
+    assert free[2]['planned'] is True and free[4]['planned'] is False

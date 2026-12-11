@@ -101,14 +101,14 @@ def link_own_task(plan,task):
     validate_links(plan,task)
     if before!=task['milestone_key']:mark_membership_review(plan,[before,task['milestone_key']])
 
-def busy_on(plan,day,skip=None,extra=()):
+def busy_on(plan,day,skip=None,extra=(),visible=None):
     """Scheduled time of every current task on a day, except the one session being placed, plus extra (title, slot) reservations."""
     spans=[]
     for task in ensure_tasks(plan):
         if task.get('removed'):continue
         for index,slot in enumerate(task.get('schedule') or []):
             if str(slot['date'])!=day.isoformat() or skip==(task['id'],index):continue
-            begin=to_minute(slot['start_time']);spans.append((begin,begin+slot['duration_minutes'],task['title']))
+            begin=to_minute(slot['start_time']);spans.append((begin,begin+slot['duration_minutes'],task['title'] if visible is None or visible(task) else ''))
     for title,slot in extra:
         if str(slot['date'])==day.isoformat():
             begin=to_minute(slot['start_time']);spans.append((begin,begin+slot['duration_minutes'],title))
@@ -120,7 +120,7 @@ def slot_placer(plan,capacity,day,skip=None,extra=()):
     reserved.extend(dict(slot) for _,slot in extra)
     return Placer(capacity.config,capacity.now,reserved,capacity.start_date,(capacity.target or day)+timedelta(days=1))
 
-def check_time(plan,capacity,skip,day,start,minutes,*,strict,allow_overlap=False,extra=()):
+def check_time(plan,capacity,skip,day,start,minutes,*,strict,allow_overlap=False,extra=(),visible=None):
     """Reject a time the day cannot hold. Moves are strict; a detail edit may keep a past time or a confirmed overlap.
 
     skip is the (task id, slot index) being placed, or None; extra holds (title, slot) reservations not yet saved on the plan.
@@ -132,9 +132,11 @@ def check_time(plan,capacity,skip,day,start,minutes,*,strict,allow_overlap=False
     if strict and capacity.target and day>capacity.target:raise Problem('That day is after your target date.',409,'outside_plan')
     if day>=capacity.today and any(begin<high and low<end for low,high in capacity.blackout_windows(day)):
         raise Problem('That time is blocked out in your plan settings. Choose another time.',409,'blackout')
-    clash=next((title for low,high,title in busy_on(plan,day,skip,extra) if begin<high and low<end),None)
-    if clash and (strict or not allow_overlap):
-        raise Problem(f'That time overlaps “{clash}”. Choose another time.' if strict else f'That time overlaps “{clash}”.',409,'slot_taken' if strict else 'overlap')
+    clash=next((title for low,high,title in busy_on(plan,day,skip,extra,visible) if begin<high and low<end),None)
+    if clash is not None and (strict or not allow_overlap):
+        conflict=f'“{clash}”' if clash else 'a scheduled task'
+        message=f'That time overlaps {conflict}.'
+        raise Problem(message+' Choose another time.' if strict else message,409,'slot_taken' if strict else 'overlap')
     if strict and not slot_placer(plan,capacity,day,skip,extra).accepts(day,begin,minutes):
         raise Problem('That time does not fit your study windows, session limit, breaks or available hours. Choose an available time.',409,'schedule_constraint')
 
@@ -148,7 +150,7 @@ def place(task,index,day,start,minutes,*,update_estimate=True):
     task['anytime_date']=None
     if update_estimate and len(task['schedule'])==1:task['estimated_minutes']=minutes
 
-def move_sessions(plan,capacity,moves):
+def move_sessions(plan,capacity,moves,*,visible=None):
     """Move sessions together, so they may swap times; any move that does not fit rejects them all."""
     if len({item.session_id for item in moves})!=len(moves):raise Problem('Move each task only once.',422,'validation')
     prepared=[]
@@ -164,8 +166,8 @@ def move_sessions(plan,capacity,moves):
         if (task['id'],None) in moving:task['anytime_date']=None
     placed=[]
     for item,task,index,minutes,old_day,previous in prepared:
-        check_time(final,capacity,None,item.date,item.start_time,minutes,strict=True,extra=placed)
-        placed.append((task['title'],{'date':item.date.isoformat(),'start_time':item.start_time,'duration_minutes':minutes}))
+        check_time(final,capacity,None,item.date,item.start_time,minutes,strict=True,extra=placed,visible=visible)
+        placed.append((task['title'] if visible is None or visible(task) else '',{'date':item.date.isoformat(),'start_time':item.start_time,'duration_minutes':minutes}))
     for item,task,index,minutes,old_day,previous in prepared:
         place(task,index,item.date,item.start_time,minutes,update_estimate=False)
         if old_day<capacity.today.isoformat():
@@ -209,12 +211,13 @@ def free_times(plan,now,minutes,session_id=None):
         days.append({'date':day.isoformat(),'rest_day':options['rest_day'],'kind':options['kind'],'starts':[to_clock(m) for m in options['starts']]})
     return {'today':capacity.today.isoformat(),'days':days}
 
-def backlog_plan(plan,now,session_ids=None):
+def backlog_plan(plan,now,session_ids=None,*,visible=None):
     """Earliest free study time for each backlog item, with at most one moved task a day while there is room."""
     plan=copy.deepcopy(plan)
     capacity=calendar(plan,now)
     wanted=None if session_ids is None else set(session_ids)
-    items=[row for row in session_views(plan,now) if row['missed'] and (wanted is None or row['id'] in wanted)]
+    task_ids={task['id'] for task in ensure_tasks(plan) if visible is None or visible(task)}
+    items=[row for row in session_views(plan,now) if row['missed'] and row['task_id'] in task_ids and (wanted is None or row['id'] in wanted)]
     days=list(horizon(capacity));used=set();moves=[]
     for row in items:
         task,index=locate(plan,row['id']);choice=None
@@ -256,7 +259,7 @@ def skip_session(plan,capacity,session_id):
     task.setdefault('history',[]).append({'at':now,'event':'removed','reason':SKIP_REASON})
     mark_membership_review(plan,[task.get('milestone_key')])
 
-def save_session(plan,capacity,source,session_id,changes,allow_overlap=False):
+def save_session(plan,capacity,source,session_id,changes,allow_overlap=False,*,visible=None):
     """Apply one saved draft of a task's details: wording, skills, time, notes and self-ratings."""
     task,index=locate(plan,session_id)
     if any(changes.get(name,'') is None for name in ('title','completion_criterion','skills','date','duration_minutes')):
@@ -292,7 +295,7 @@ def save_session(plan,capacity,source,session_id,changes,allow_overlap=False):
             if index is not None:previous['anytime_date']=None
             task['schedule']=[];task['anytime_date']=day.isoformat();task['estimated_minutes']=new_minutes
         else:
-            check_time(plan,capacity,(task['id'],index),day,new_start,new_minutes,strict=False,allow_overlap=allow_overlap)
+            check_time(plan,capacity,(task['id'],index),day,new_start,new_minutes,strict=False,allow_overlap=allow_overlap,visible=visible)
             place(task,index,day,new_start,new_minutes,update_estimate='duration_minutes' in changes and new_minutes!=minutes)
     record_edit(task,previous)
     if had_original and not task.get('original'):
@@ -305,7 +308,7 @@ def save_session(plan,capacity,source,session_id,changes,allow_overlap=False):
         if rating!={name:old.get(name) for name in rating}:
             task['self_rating']={**rating,'recorded_at':stamp()} if any(rating.values()) else None
 
-def add_session(plan,capacity,source,identifier,session,allow_overlap=False):
+def add_session(plan,capacity,source,identifier,session,allow_overlap=False,*,visible=None):
     """Add a task of the user's own, on one day, timed or anytime."""
     if len(ensure_tasks(plan))>=1000:raise Problem('This roadmap reached its task capacity.',413,'workspace_capacity')
     day=date.fromisoformat(str(session['date']))
@@ -322,7 +325,7 @@ def add_session(plan,capacity,source,identifier,session,allow_overlap=False):
         task['materials']=[f"{item['name']} — {item['url']}" if item['url'] else item['name'] for item in session['materials']]
     if session['start_time'] is None:task['anytime_date']=day.isoformat()
     else:
-        check_time(plan,capacity,None,day,session['start_time'],minutes,strict=False,allow_overlap=allow_overlap)
+        check_time(plan,capacity,None,day,session['start_time'],minutes,strict=False,allow_overlap=allow_overlap,visible=visible)
         place(task,None,day,session['start_time'],minutes)
     ensure_tasks(plan).append(task)
     link_own_task(plan,task)

@@ -28,7 +28,7 @@ node "Docker Compose — elo-profile" {
     node "CV\n/api/v1/cv\nEvidence, extraction, review and conversations" as CV
     node "Career\n/api/v1/career\nCanonical goal, discovery and public research" as Career
     node "Assessment\n/api/v1/assessments\nEvaluations and roadmap closing plans" as Assessment
-    node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress" as Roadmap
+    node "Roadmap\n/api/v1/roadmaps\nAdviser, plans, sessions and progress\nOwner-scoped plan visibility" as Roadmap
     node "Jobs\n/api/v1/jobs\nLive search and self-reported applications" as Jobs
     node "Socials\n/api/v1/socials\nExpert chats and pilot credits" as Socials
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard

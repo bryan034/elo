@@ -58,6 +58,25 @@ banners. `JourneyVisual` and `PathMark` remain unused visual primitives.
 No external fonts, images or additional dependencies are needed at runtime.
 The final shared overrides live in `apps/frontend/src/styles/elo-theme.css`.
 
+### Locked sections of Pip’s plan
+
+[`PipPlanLock`](../../apps/frontend/src/components/ui/pip-plan-lock.tsx) supplies the
+shared preview in Calendar, Roadmap and Home. The surrounding view keeps its own
+dates, cards and controls. Place the preview in the space for locked plan details,
+with enough room for the button text to wrap at narrow widths.
+
+- The default preview uses soft, blurred placeholder shapes and the workspace
+  surface tokens in light and dark themes.
+- Roadmap Overview’s **Task breakdown** uses the stronger frost. Its opaque
+  surface has diffuse color and covers the locked columns. Skill labels stay
+  visible at the left. Only open spans have bars.
+- Pip stays at 48 pixels beside the transparent **View Pip’s curated plan for you**
+  button. The leaf at the end of his arm is 12% larger and tilts gently toward the button while Pip
+  blinks occasionally. Reduced motion uses the stationary pose. The button opens
+  the existing Premium dialog and shows a visible keyboard focus ring.
+- Dates, manual tasks and calendar events sit outside the frost, where their
+  existing controls remain available. Placeholders use fixed, decorative shapes.
+
 ## Original reference
 
 `elo-web-v1.html` is the user-supplied original design reference, preserved
