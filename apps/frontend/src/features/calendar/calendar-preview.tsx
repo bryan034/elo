@@ -133,7 +133,6 @@ function DayList({ day, today, sessions, marks, blocked, locked }: { day: string
    </Link>
   </li>)}</ol> : locked === null && <p className="cal-empty">{blocked ? 'You blocked this day out for study.' : day < today ? 'No sessions were planned for this day.' : 'No study sessions on this day.'}</p>}
   {locked !== null && <div className="rv-day-locked"><PipPlanLock label={lockLabel(locked)} /></div>}
-  <Link className="btn pri sm" href={roadmapDay(day)}>Open in Roadmap</Link>
  </div>;
 }
 
@@ -273,9 +272,9 @@ export function CalendarPreview() {
     <section className={`cal-card cal-board is-${view.toLowerCase()}`} aria-label={`${view} calendar`}>
      {view === 'Month' ? <MonthGrid focus={focus} today={today} sessions={sessions} marks={marks} startDay={startDay} lockedWeek={lockedWeek} selected={selected} onPick={pickMonth} onAdd={onAdd} />
       : view === 'Week' ? <WeekGrid days={week} today={today} sessions={sessions} marks={marks} blackouts={blackouts} nowMinute={nowMinute} selected={focus} openId={openId} lockedWeek={lockedWeek} onPick={pick} onAdd={onAdd} />
-      : <DayList day={focus} today={today} sessions={sessions} marks={marks} blocked={blocked} locked={lockedWeek(focus)} />}
+      : <DayList day={focus} today={today} sessions={sessions} marks={marks} blocked={!!plan && blocked} locked={plan ? lockedWeek(focus) : null} />}
     </section>
-    {planner && !sessions.length && <p className="cal-hint">{plan ? 'Your study sessions appear here once your first week is planned.' : 'Your study sessions appear here once you have a roadmap.'} <Link href="/roadmap">{plan ? 'Open your roadmap' : 'Plan your roadmap'}</Link></p>}
+    {planner && !sessions.length && (view !== 'Day' || plan) && <p className="cal-hint">{plan ? 'Your study sessions appear here once your first week is planned.' : 'Your study sessions appear here once you have a roadmap.'} <Link href="/roadmap">{plan ? 'Open your roadmap' : 'Plan your roadmap'}</Link></p>}
    </div>
    <aside className="cal-rail" aria-label="Selected and upcoming days">
     {view !== 'Day' && <DayPanel day={selected} today={today} sessions={sessions} marks={marks} blocked={blocked} locked={lockedWeek(selected)} openId={openId} onOpen={setOpenId} />}
