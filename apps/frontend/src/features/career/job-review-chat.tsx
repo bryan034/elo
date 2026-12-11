@@ -4,7 +4,7 @@ import { BrandLogo } from '@/components/ui/brand-logo';
 import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
 import {useEffect,useRef,useState} from 'react';
-import {useRouter} from 'next/navigation';
+import {useRouter,useSearchParams} from 'next/navigation';
 import {useProfile} from '@/features/profile/profile-provider';
 import {useCareerSession} from './career-session';
 import {AgentActivity,AgentProgress,AgentReply,AgentRecovery,errorCode,isTokenLimit,observedActivity} from './agent-message';
@@ -37,7 +37,8 @@ function responseReady(workspace:CareerWorkspace,research?:OpportunityView){
 }
 export function JobReviewChat(){
  const {confirm,dialog}=useConfirm();
- const {token}=useProfile(),session=useCareerSession(),router=useRouter();
+ const {token}=useProfile(),session=useCareerSession(),router=useRouter(),params=useSearchParams();
+ const [setupRun,setSetupRun]=useState(()=>!!session.jd||params.get('source')==='jd');
  const [research,setResearch]=useState<OpportunityView>();
  const [researchRetry,setResearchRetry]=useState(0);
  const [refinementDone,setRefinementDone]=useState(false);
@@ -48,7 +49,7 @@ export function JobReviewChat(){
  const [workspace,setWorkspace]=useState<CareerWorkspace>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[code,setCode]=useState('');
  const workspaceRef=useRef<CareerWorkspace|undefined>(undefined);workspaceRef.current=workspace;
  const [reload,setReload]=useState(0),[pendingMessage,setPendingMessage]=useState<string|null>(null);
- const {transcript,followReply,resumeFollow,showJump,jumpToLatest,scrollProps}=useChatScroll();
+ const {transcript,followReply,resumeFollow,showJump,jumpToLatest,scrollProps}=useChatScroll({startFollowing:setupRun});
  const [operation,setOperation]=useState<CareerOperation|null>(null);
  const [extractionSteps,setExtractionSteps]=useState<string[]>([]);
  const [failedTasks,setFailedTasks]=useState<ProgressTask[]>([]);
@@ -83,11 +84,13 @@ export function JobReviewChat(){
  const matchingResearch=!!research&&research.career_target_id===goal?._id&&research.research_id===workspace?.research_id;
  const loadingResearch=!!goal&&!!workspace?.research_id&&(!matchingResearch||!!research&&reportPending(research));
  const summaryKey=JSON.stringify([workspace?.session_id,goal?.version,workspace?.research_id]);
- const ready=researchReady&&summary?.key===summaryKey;
- const evaluation=useComparison(ready&&!refining.current?token:undefined,summaryKey,{liveOnly:true});
- const awaitingEvaluation=ready&&!refining.current&&evaluationHandoffPending(evaluation);
+ const hasFindings=researchReady&&!refining.current&&!!research&&hasResearchFindings(research);
+ const ready=researchReady&&(summary?.key===summaryKey||!setupRun&&hasFindings);
+ const handoff=setupRun&&ready&&!refining.current;
+ const evaluation=useComparison(handoff?token:undefined,summaryKey,{liveOnly:true});
+ const awaitingEvaluation=handoff&&evaluationHandoffPending(evaluation);
  const activeOperation=pendingTurn?operation:summaryOperation||operation;
- const showFindings=ready&&!refining.current&&!!goal&&!!research&&hasResearchFindings(research);
+ const showFindings=ready&&hasFindings;
  useEffect(()=>{
   if(!token||!researchReady||!workspace?.session_id||!goal||!workspace.research_id)return;
   const abort=new AbortController();setError('');setCode('');
@@ -95,7 +98,7 @@ export function JobReviewChat(){
   if(summaryReceipt.current?.body!==body)summaryReceipt.current={body,key:crypto.randomUUID()};
   void careerOperation<{reply:string}>('/workspace/summary',token,{method:'POST',signal:abort.signal,headers:{'Idempotency-Key':summaryReceipt.current.key},body},setSummaryOperation)
    .then(value=>{if(!abort.signal.aborted){setSummary({key:summaryKey,reply:value.reply});}})
-   .catch(cause=>{if(!abort.signal.aborted&&!sending.current){setFailedTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);reportError(cause,'Could not prepare your goal summary.');}})
+   .catch(cause=>{if(!abort.signal.aborted&&!sending.current&&(setupRun||!hasFindings)){setFailedTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);reportError(cause,'Could not prepare your goal summary.');}})
    .finally(()=>{if(!abort.signal.aborted)setSummaryOperation(null);});
   return()=>abort.abort();
  },[token,researchReady,summaryKey,summaryRetry]);
@@ -124,7 +127,9 @@ export function JobReviewChat(){
   void (async()=>{try{
    const jd=source.current;
    const value=jd?await careerOperation<CareerWorkspace>('/workspace/jd',token,{signal:abort.signal,method:'POST',headers:{'Idempotency-Key':key.current},body:JSON.stringify({text:jd.text,source_url:jd.url||null,source_kind:jd.kind})},operationProgress):await careerApi<CareerWorkspace>('/workspace',token,{signal:abort.signal});
-   if(abort.signal.aborted)return;receive(value);
+   if(abort.signal.aborted)return;
+   if(!workspaceRef.current&&researchPending(value)){setSetupRun(true);resumeFollow();}
+   receive(value);
    if(jd){setExtractionSteps(previous=>[...new Set([...previous,'saving_goal'])]);source.current=null;latest.current.chooseJD(null);}
   }catch(cause){if(abort.signal.aborted)return;if((isPremiumRequired(cause)||isGoalLimit(cause))&&source.current){source.current=null;latest.current.chooseJD(null);if(!isGoalLimit(cause)){setReload(v=>v+1);return;}}setFailedTasks(cause instanceof CareerApiError?cause.tasks||[]:[]);reportError(cause,'Could not open your career goal.');}
    finally{if(!abort.signal.aborted){setBusy(false);setOperation(null);}}})();return()=>abort.abort();
@@ -164,17 +169,18 @@ export function JobReviewChat(){
   setPendingTurn(job.id);setPendingMessage(job.input);setBusy(true);setError('');setCode('');setFailedMessage('');
   job.body??=JSON.stringify({session_id:workspace.session_id,expected_version:goal.version,message:job.input,mode:refining.current?'refine':'question',conversation:turnsRef.current.filter(turn=>turn.reply!==null).slice(-1).flatMap(turn=>[{role:'user',content:turn.message},{role:'assistant',content:turn.reply}])});
   void careerOperation<{reply:string;workspace?:CareerWorkspace;edit_status?:string}>('/workspace/messages',token,{method:'POST',signal:abort.signal,headers:{'Idempotency-Key':job.key},body:job.body},operationProgress)
-   .then(result=>{void recordPipChat(token,refining.current?{kind:'goal_refine',title:`Refine goal: ${goal.role}`}:{kind:'goal',title:`Career goal: ${goal.role}`});
+   .then(result=>{const messages=turnsRef.current.flatMap(turn=>{const reply=turn.id===job.id?result.reply:turn.reply;return reply===null?[]:[{role:'user' as const,content:turn.message},{role:'pip' as const,content:reply}];}).filter(item=>item.content.trim()).slice(-20);
+    void recordPipChat(token,refining.current?{kind:'goal_refine',title:`Refine goal: ${goal.role}`,messages}:{kind:'goal',title:`Career goal: ${goal.role}`,messages});
     if(!abort.signal.aborted){if(refining.current&&result.edit_status==='saved')setRefinementDone(true);if(result.workspace)receive(result.workspace,true);setResearchRetry(value=>value+1);setTurns(current=>current.map(turn=>turn.id===job.id?{...turn,reply:result.reply,failed:false}:turn));setRetryAt(null);failedJobs.current.delete(job.id);failedTurn.current=null;}})
    .catch(cause=>{if(!abort.signal.aborted){failedJobs.current.set(job.id,job);failedTurn.current=job.id;setFailedMessage(job.input);setTurns(current=>current.map(turn=>turn.id===job.id?{...turn,failed:true}:turn));setMessage(current=>current||job.input);reportError(cause,'Could not answer. Your message is retained.');}})
    .finally(()=>{sending.current=false;if(!abort.signal.aborted){setBusy(false);setPendingMessage(null);setPendingTurn(null);setOperation(null);setQueueRevision(value=>value+1);}});
  },[token,workspace,busy,queueRevision,chatCooldown]);
  const tasks=failedTasks.length?failedTasks:summaryOperation?.tasks||operation?.tasks||workspace?.tasks||[];
  const setupFailed=hasFailedTask(tasks)&&(failedTasks.length>0||workspace?.phase==='research_failed');
- const processing=!refining.current&&(setupFailed||!ready&&!error&&workspace?.phase!=='empty'&&
+ const processing=!refining.current&&(setupFailed||setupRun&&!ready&&!error&&workspace?.phase!=='empty'&&
   (!workspace||researchPending(workspace)||loadingResearch||researchReady));
  function retrySetup(){
-  setFailedTasks([]);setError('');setCode('');
+  setSetupRun(true);setFailedTasks([]);setError('');setCode('');
   if(source.current)setReload(value=>value+1);
   else if(researchReady)setSummaryRetry(value=>value+1);
   else void retry();
