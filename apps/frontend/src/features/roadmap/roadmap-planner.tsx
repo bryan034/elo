@@ -70,9 +70,10 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  usePipHandoff('roadmap_adviser_chat', setText);
  function receive(value: Workspace) {
   if (!mounted.current) return;
-  if (latest.current && value.planner.active?.id && value.planner.active.id !== latest.current.planner.active?.id) {
+  const before = latest.current?.planner;
+  const activeId = value.planner.active?.id;
+  if (before && activeId && activeId !== before.active?.id && (!before.active || value.planner.outline_active?.id !== before.outline_active?.id)) {
    setConfiguring(false); setStudyChange(null); setHelperOpen(false);
-
   }
   latest.current = value; setWorkspace(value);
  }

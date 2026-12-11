@@ -44,6 +44,17 @@ it('reloads the saved roadmap after a Pip action', async () => {
  expect(await screen.findByRole('button', { name: 'Write a SQL query for the endpoint.' })).toBeVisible();
  expect(api.mock.calls.filter(call => call[0] === '/workspace?time_zone=Asia%2FSingapore')).toHaveLength(2);
 });
+it('keeps the adviser chat open when a task change saves a new roadmap id', async () => {
+ const before = roadmap();
+ const after = { ...roadmap({ assignments: before.assignments.map(item => ({ ...item, task: 'Write a SQL query for the endpoint.' })) }), id: `${before.id}-edited` };
+ api.mockResolvedValueOnce(state({ planner: planner({ active: before, active_review: review(before) }) }))
+  .mockResolvedValue(state({ version: 1, planner: planner({ active: after, active_review: review(after) }) }));
+ render(<RoadmapPlanner />); await openHelper();
+ expect(await screen.findByRole('textbox', { name: 'Ask for a change' })).toBeVisible();
+ act(() => emitWorkspaceChanged('roadmap'));
+ await waitFor(() => expect(api.mock.calls.filter(call => call[0] === '/workspace?time_zone=Asia%2FSingapore')).toHaveLength(2));
+ expect(screen.getByRole('textbox', { name: 'Ask for a change' })).toBeVisible();
+});
 it('gates missing CV and goal without making model requests', async () => {
  const value = state(); value.context.ready = false; value.context.issues = [{ source: 'cv', message: 'Select an extracted CV.', href: '/cv' }]; api.mockResolvedValue(value);
  render(<RoadmapPlanner />); await screen.findByText('Select an extracted CV.');

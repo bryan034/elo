@@ -146,12 +146,6 @@ class TaskAction(Contract):
     date:Day|None=Field(default=None,description='Required for add and move.')
     start_time:Clock|None=Field(default=None,description='For add and move; null takes the first free time on that date.')
     duration_minutes:int|None=Field(default=None,strict=True,ge=5,le=480,description='For add only.')
-    @model_validator(mode='after')
-    def has_what_its_kind_needs(self):
-        needed={'add':('title','date'),'move':('session_id','date')}.get(self.kind,('session_id',))
-        missing=[name for name in needed if getattr(self,name) is None]
-        if missing:raise ValueError(f"A task action to {self.kind} needs {' and '.join(missing)}.")
-        return self
 
 class ChatTurn(Contract):
     reply:Text

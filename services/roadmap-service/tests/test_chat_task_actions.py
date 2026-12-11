@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 import pytest
-from pydantic import ValidationError
+from elo_shared.runtime import Problem
 
 from app.planning.chat_tasks import SESSION_LIMIT, apply_action, chat_sessions
 from app.planning.sessions import calendar
@@ -159,6 +159,7 @@ def test_the_session_list_is_capped_and_keeps_the_coming_days_over_old_missed_wo
 
 @pytest.mark.parametrize('action', [{'kind': 'add', 'date': '2030-01-09'}, {'kind': 'add', 'title': 'Revise ML'},
                                     {'kind': 'move', 'session_id': 'one'}, {'kind': 'skip'}])
-def test_an_action_missing_what_its_kind_needs_is_rejected(action):
-    with pytest.raises(ValidationError):
-        TaskAction(**action)
+def test_an_action_missing_what_its_kind_needs_fails_alone(action):
+    with pytest.raises(Problem) as error:
+        apply_action({}, None, None, 'task-id', TaskAction(**action), set())
+    assert error.value.status == 422

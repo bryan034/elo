@@ -16,6 +16,7 @@ from app.schemas.roadmap import SessionMove
 SESSION_FIELDS=('id','task_id','title','date','start_time','duration_minutes','status','missed')
 SESSION_LIMIT=60
 DEFAULT_MINUTES=45
+NEEDED={'add':('title','date'),'move':('session_id','date')}
 NEEDS_ROADMAP='You need a roadmap first, so I haven’t changed any tasks.'
 
 def chat_sessions(plan,now):
@@ -52,6 +53,8 @@ def move(plan,capacity,action):
 
 def apply_action(plan,capacity,source,identifier,action,listed):
     """Make one change on the plan and return the sentence that reports it; raises Problem when it cannot be made."""
+    missing=[name.replace('_',' ') for name in NEEDED.get(action.kind,('session_id',)) if getattr(action,name) is None]
+    if missing:raise Problem(f"I need the {' and '.join(missing)} for that.",422,'validation')
     if action.kind=='add':return add(plan,capacity,source,identifier,action)
     if action.session_id not in listed:raise Problem('This task was not found in your active roadmap.',404,'not_found')
     if action.kind=='move':return move(plan,capacity,action)
@@ -66,7 +69,7 @@ def apply_action(plan,capacity,source,identifier,action,listed):
     return f'I’ve skipped “{title}”.'
 
 def failure(plan,action,error):
-    if action.kind=='add':name=f'“{action.title}”'
+    if action.kind=='add':name=f'“{action.title}”' if action.title else 'a task'
     else:
         try:name=f"“{locate(plan,action.session_id)[0]['title']}”"
         except Problem:name='that task'
