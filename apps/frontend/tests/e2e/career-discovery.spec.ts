@@ -139,7 +139,7 @@ test('the chooser opens each route from a card when there is no goal',async({pag
  });
  await page.goto('/career-goal');
  await expect(page.getByRole('heading',{level:1,name:'Where are you headed?'})).toBeVisible();
- const opening=page.getByRole('link',{name:'I have a job opening in mind'}),explore=page.getByRole('link',{name:'I want to explore career options'});
+ const opening=page.getByRole('link',{name:'I have a specific job to apply for'}),explore=page.getByRole('link',{name:'I’m still exploring'});
  const [a,b]=[await opening.boundingBox(),await explore.boundingBox()];
  expect(Math.round(a!.height)).toBe(Math.round(b!.height));expect(Math.round(a!.y)).toBe(Math.round(b!.y));
  await opening.hover();
@@ -169,7 +169,7 @@ test.describe('reduced motion',()=>{
   await signIn(page);
   await page.route('**/api/v1/career/**',route=>route.fulfill({json:careerFixture(route.request().url(),{phase:'empty',review:null,current:{goal:null},exploration_id:null})}));
   await page.goto('/career-goal');
-  const opening=page.getByRole('link',{name:'I have a job opening in mind'});
+  const opening=page.getByRole('link',{name:'I have a specific job to apply for'});
   await opening.hover();
   await expect(opening).toHaveCSS('border-color',await opening.evaluate(el=>getComputedStyle(el).color));
   expect(await opening.evaluate(el=>getComputedStyle(el).transform)).toBe('none');

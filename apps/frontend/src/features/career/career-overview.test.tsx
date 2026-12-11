@@ -343,15 +343,15 @@ it('new-goal mode keeps the saved goal untouched and opens the route chooser',()
  params.set('new','1');render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);
  expect(screen.getByRole('heading',{level:1,name:'Where are you headed?'})).toBeVisible();expect(careerApi).not.toHaveBeenCalled();
  expect(screen.getByRole('link',{name:'← Back to saved goal'})).toHaveAttribute('href','/career-goal');
- expect(screen.getByRole('link',{name:'I have a job opening in mind'})).toHaveAttribute('href','/career-goal/job-description?new=1');
- expect(screen.getByRole('link',{name:'I want to explore career options'})).toHaveAttribute('href','/career-goal/discovery');
+ expect(screen.getByRole('link',{name:'I have a specific job to apply for'})).toHaveAttribute('href','/career-goal/job-description?new=1');
+ expect(screen.getByRole('link',{name:'I’m still exploring'})).toHaveAttribute('href','/career-goal/discovery');
  expect(screen.queryByRole('textbox',{name:'Job description'})).not.toBeInTheDocument();
 });
 it('shows the route chooser when the account has no goal',async()=>{
  vi.mocked(careerApi).mockImplementation(async()=>({...workspace,phase:'empty',current:{...workspace.current,goal:null}}) as never);
  render(<CareerSessionProvider><CareerGoalHome/></CareerSessionProvider>);
  expect(await screen.findByRole('heading',{level:1,name:'Where are you headed?'})).toBeVisible();
- const opening=screen.getByRole('link',{name:'I have a job opening in mind'}),explore=screen.getByRole('link',{name:'I want to explore career options'});
+ const opening=screen.getByRole('link',{name:'I have a specific job to apply for'}),explore=screen.getByRole('link',{name:'I’m still exploring'});
  expect(opening).toHaveAttribute('href','/career-goal/job-description');
  expect(opening).toHaveAccessibleDescription(/Bring one job description/);
  expect(explore).toHaveAttribute('href','/career-goal/discovery');

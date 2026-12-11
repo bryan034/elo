@@ -11,7 +11,7 @@ test('Career previews validate real sessions, read a document and discard source
  await page.getByRole('link', {name:'Go to Home', exact:true}).click();
  await expect(page).toHaveURL(/\/dashboard$/);
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
- await page.getByRole('link',{name:'I have a job opening in mind'}).click();
+ await page.getByRole('link',{name:'I have a specific job to apply for'}).click();
  await expect(page).toHaveURL(/\/career-goal\/job-description$/);
  await page.getByRole('tab',{name:'Upload document'}).click();
  const source='Synthetic analyst\nResponsibilities\n• Research & communicate findings.\nSQL or Python.';
@@ -53,7 +53,7 @@ test('Career goal persists through the real gateway and owner database',async({p
  await page.getByRole('button',{name:'No applicable previous education'}).click();
  await page.getByRole('button',{name:'Enter elo',exact:true}).click();
  await page.getByRole('navigation').getByRole('link',{name:'Career Goal',exact:true}).click();
- await page.getByRole('link',{name:'I want to explore career options'}).click();
+ await page.getByRole('link',{name:'I’m still exploring'}).click();
  await expect(page).toHaveURL(/\/career-goal\/discovery$/);
  await expect(page.getByRole('heading',{name:'Find your direction'})).toBeVisible();
  await seedCanonicalGoal(account,{role:'Synthetic analyst',field:'Research',skills:[]});
