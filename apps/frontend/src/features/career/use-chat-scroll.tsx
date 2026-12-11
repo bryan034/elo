@@ -1,8 +1,8 @@
 "use client";
 import {useCallback,useLayoutEffect,useRef,useState} from 'react';
 
-export function useChatScroll(){
- const transcript=useRef<HTMLDivElement|null>(null),following=useRef(true);
+export function useChatScroll({startFollowing=true}={}){
+ const transcript=useRef<HTMLDivElement|null>(null),following=useRef(startFollowing);
  const [showJump,setShowJump]=useState(false);
  const followReply=useCallback(()=>{
   const log=transcript.current;if(!log)return;

@@ -18,6 +18,7 @@ import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+const SKIPPED='I’m not sure; skip this for now.';
 export function CareerChat(){
  const params=useSearchParams(),session=useCareerSession(),{token}=useProfile();
  const [startedWithJD]=useState(()=>!!session.jd||params.get('source')==='jd');
@@ -84,7 +85,8 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    }
    const next=await post<GoalDraft>(`/explorations/${active._id}/messages`,{expected_version:active.version,answer:skip?null:message.trim(),skip,
     attachment_text:active.cv.mode==='temporary'?cvText||null:null},abort.signal);
-   void recordPipChat(token,{kind:'goal',subject:'exploration',title:'Career exploration'});
+   const messages=next.turns.flatMap(turn=>[{role:'user' as const,content:turn.answer.value||SKIPPED},{role:'pip' as const,content:turn.reply}]).filter(item=>item.content.trim()).slice(-20);
+   void recordPipChat(token,{kind:'goal',subject:'exploration',title:'Career exploration',messages});
    if(n!==seq.current||abort.signal.aborted)return;
    setDraft(next);draftId.current=next._id;setMessage('');mutation.current=null;
    if(!requested)window.history.replaceState(null,'','/career-goal/chat');
@@ -129,7 +131,7 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    <div className="agent-message assistant"><span className="agent-message-label">Pip</span><p>{initial}</p></div>
    {!draft&&<p className="agent-cv-reminder small">No CV is required to start. {warning} <Link href="/cv">CV upload</Link></p>}
    {loading&&<ChatSkeleton label="Opening your conversation…"/>}
-   {draft?.turns.map((turn,index)=><div className="agent-exchange" key={`${draft._id}-${index}`}><div className="agent-message user"><span className="agent-message-label">You</span><p>{turn.answer.value||'I’m not sure; skip this for now.'}</p></div><div className="agent-message assistant"><span className="agent-message-label">Pip</span><AgentReply animate={index===draft.turns.length-1} onProgress={followReply}>{turn.reply}</AgentReply></div></div>)}
+   {draft?.turns.map((turn,index)=><div className="agent-exchange" key={`${draft._id}-${index}`}><div className="agent-message user"><span className="agent-message-label">You</span><p>{turn.answer.value||SKIPPED}</p></div><div className="agent-message assistant"><span className="agent-message-label">Pip</span><AgentReply animate={index===draft.turns.length-1} onProgress={followReply}>{turn.reply}</AgentReply></div></div>)}
    {draft&&(draft.total_turns||0)>draft.turns.length&&<p className="small">Earlier messages are summarised in the saved conversation details.</p>}
    {pending&&<div className="agent-message user"><span className="agent-message-label">You</span><p>{pending}</p></div>}
    {busy&&(pending?<ThinkingReply/>:<ChatBubble role="assistant"><AgentActivity label={activity}/></ChatBubble>)}

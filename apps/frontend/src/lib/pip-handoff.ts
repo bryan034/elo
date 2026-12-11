@@ -1,13 +1,13 @@
 import { useEffect, useRef } from 'react';
 
-export type PipHandoffTarget = 'career_goal_chat' | 'career_discovery_chat' | 'roadmap_adviser_chat';
+export type PipHandoffTarget = 'career_goal_chat' | 'career_discovery_chat';
 
 const storageKey = 'elo.pip.handoff';
 const lifetimeMs = 2 * 60 * 1000;
 const handoffEvent = 'elo:pip-handoff';
 
 export function isPipHandoffTarget(target: string): target is PipHandoffTarget {
- return target === 'career_goal_chat' || target === 'career_discovery_chat' || target === 'roadmap_adviser_chat';
+ return target === 'career_goal_chat' || target === 'career_discovery_chat';
 }
 
 export function storePipHandoff(target: PipHandoffTarget, message: string) {

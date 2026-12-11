@@ -196,9 +196,13 @@ processing screen and reconnects to the same operation with that key, then opens
 conversation once it finishes. A new tab or another browser does not reconnect; the goal still
 saves server-side. Once saved, the goal conversation
 (`job-review-chat.tsx`) shows the same screen while the role is researched and the summary is
-prepared. On the skills overview, the workspace checklist or evaluation progress card replaces the
+prepared, then the evaluation progress screen. These full-screen states belong to setup runs only: a JD
+import in this session (or `?source=jd`), research still running when the page opens, and failed setup
+tasks that need a retry. Opening any other saved goal goes straight to the conversation, which loads in
+place, shows saved findings without waiting for the summary, and starts at the top with **Jump to latest**;
+sending a message follows the latest reply again. On the skills overview, the workspace checklist or evaluation progress card replaces the
 skill chart, filters, and list until the work finishes. Research expands into five category tasks.
 A retry preserves completed categories and runs the remaining work.
-The chat and composer open once the summary is ready. Refinement (`?refine=1`) opens the chat directly. An empty workspace shows the route to add a goal.
+In a setup run, the chat and composer open once the summary is ready. Refinement (`?refine=1`) opens the chat directly. An empty workspace shows the route to add a goal.
 
 Skill rows show a current-position marker and a labelled 10/10 goal endpoint before expansion. Details separate the evidence level from the stricter role target, show estimate confidence and target-source links, and explain that 10/10 satisfies this specific role’s goal. Only 10 receives the target-met band. Old rubric comparisons are stale until explicitly evaluated again.

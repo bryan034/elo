@@ -6,7 +6,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 it('hands a message to its chat once', () => {
  storePipHandoff('career_goal_chat', 'Help me change my goal');
- expect(takePipHandoff('roadmap_adviser_chat')).toBeNull();
+ expect(takePipHandoff('career_discovery_chat')).toBeNull();
  expect(takePipHandoff('career_goal_chat')).toBe('Help me change my goal');
  expect(takePipHandoff('career_goal_chat')).toBeNull();
  expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
@@ -14,13 +14,13 @@ it('hands a message to its chat once', () => {
 
 it('drops a handoff older than two minutes', () => {
  vi.useFakeTimers({ now: new Date('2026-12-01T00:00:00Z') });
- storePipHandoff('roadmap_adviser_chat', 'Plan my weekends');
+ storePipHandoff('career_discovery_chat', 'Plan my weekends');
  vi.setSystemTime(new Date('2026-12-01T00:02:01Z'));
  expect(takePipHandoff('career_goal_chat')).toBeNull();
  expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
- storePipHandoff('roadmap_adviser_chat', 'Plan my weekends');
+ storePipHandoff('career_discovery_chat', 'Plan my weekends');
  vi.setSystemTime(new Date('2026-12-01T00:05:00Z'));
- expect(takePipHandoff('roadmap_adviser_chat')).toBeNull();
+ expect(takePipHandoff('career_discovery_chat')).toBeNull();
 });
 
 it('ignores malformed stored values', () => {
@@ -31,11 +31,11 @@ it('ignores malformed stored values', () => {
 });
 
 it('delivers a handoff stored while its chat is already open, and only to that chat', () => {
- const roadmap = vi.fn(), goal = vi.fn();
- renderHook(() => { usePipHandoff('roadmap_adviser_chat', roadmap); usePipHandoff('career_goal_chat', goal); });
- expect(roadmap).not.toHaveBeenCalled();
- act(() => storePipHandoff('roadmap_adviser_chat', 'Help me replan the sessions I missed.'));
- expect(roadmap).toHaveBeenCalledWith('Help me replan the sessions I missed.');
+ const discovery = vi.fn(), goal = vi.fn();
+ renderHook(() => { usePipHandoff('career_discovery_chat', discovery); usePipHandoff('career_goal_chat', goal); });
+ expect(discovery).not.toHaveBeenCalled();
+ act(() => storePipHandoff('career_discovery_chat', 'Help me replan the sessions I missed.'));
+ expect(discovery).toHaveBeenCalledWith('Help me replan the sessions I missed.');
  expect(goal).not.toHaveBeenCalled();
  expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
 });

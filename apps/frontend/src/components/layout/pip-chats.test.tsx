@@ -10,7 +10,8 @@ import { CareerApiError, listPipChats, readPipChat, routePipMessage, type PipCha
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 
 const push = vi.hoisted(() => vi.fn());
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => '/dashboard' }));
+const route = vi.hoisted(() => ({ path: '/dashboard' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => route.path }));
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => ({ profile: null, account: null, mode: 'local', token: 'synthetic-session', signOut: vi.fn() }) }));
 vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), listPipChats: vi.fn(), readPipChat: vi.fn(), routePipMessage: vi.fn() }));
 
@@ -20,7 +21,7 @@ beforeAll(() => {
   matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
 });
 afterAll(() => { Object.assign(window, originals); });
-beforeEach(() => { localStorage.clear(); push.mockReset(); window.history.replaceState(null, '', '/'); vi.mocked(listPipChats).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(routePipMessage).mockReset(); });
+beforeEach(() => { route.path = '/dashboard'; localStorage.clear(); push.mockReset(); window.history.replaceState(null, '', '/'); vi.mocked(listPipChats).mockReset(); vi.mocked(readPipChat).mockReset(); vi.mocked(routePipMessage).mockReset(); });
 
 const summary = (id: string, title: string): PipChatSummary => ({ id, kind: 'helper', href: null, title, created_at: '2026-01-05T02:00:00Z', updated_at: '2026-01-05T02:00:00Z' });
 const history: PipChat = { ...summary('chat-1', 'Replan week 1'), messages: [
@@ -141,15 +142,65 @@ it('retries a history that failed to load before allowing messages', async () =>
  expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
 });
 
-it('shows Pip beside the list and opens a chat from another screen on its page', async () => {
- vi.mocked(listPipChats).mockResolvedValue([{ ...summary('skill-1', 'Python · Skill rating'), kind: 'skill', href: '/cv?rate=Python' }]);
+const elsewhere = (kind: PipChatSummary['kind'], href: string | null): PipChatSummary => ({ ...summary(`${kind}-1`, `Saved ${kind}`), kind, href });
+const turns: PipChat['messages'] = history.messages;
+async function openSaved(chat: PipChatSummary, messages = turns) {
+ vi.mocked(listPipChats).mockResolvedValue([chat]);
+ vi.mocked(readPipChat).mockResolvedValue({ ...chat, messages });
+ show();
+ fireEvent.click(toggle());
+ fireEvent.click(await screen.findByRole('button', { name: chat.title }));
+ await waitFor(() => expect(within(pipChat()).queryByText('Loading this chat…')).toBeNull());
+}
+
+it.each([
+ ['roadmap', '/roadmap?chat=1', 'Open Roadmap', '/roadmap', true],
+ ['skill', '/cv?rate=Python', 'Open Skills Profile', '/cv', true],
+ ['cv_review', '/cv?review=cv-1', 'Open Skills Profile', '/cv?review=cv-1', true],
+ ['goal', '/career-goal/chat', 'Open Career goal chat', '/career-goal/chat', false],
+ ['goal_refine', '/career-goal/chat?refine=1', 'Open Career goal chat', '/career-goal/chat?refine=1', false],
+ ['discovery', '/career-goal/discovery', 'Open Career discovery', '/career-goal/discovery', false],
+] as const)('opens a saved %s chat in the side chat and goes to its page only on request', async (kind, href, label, target, staysOpen) => {
+ await openSaved(elsewhere(kind, href));
+ expect(within(pipChat()).getByText('Let’s replan it.')).toBeInTheDocument();
+ expect(push).not.toHaveBeenCalled();
+ fireEvent.click(within(pipChat()).getByRole('button', { name: label }));
+ expect(push).toHaveBeenCalledWith(target);
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' }) !== null).toBe(staysOpen);
+});
+
+it.each(['quiz', 'task'] as const)('continues a saved %s chat, which has no page to go to', async kind => {
+ vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Sure.', destination: null, offer: null, chat: elsewhere(kind, null), actions: [] });
+ await openSaved(elsewhere(kind, null));
+ expect(within(pipChat()).queryByRole('button', { name: /^Open / })).toBeNull();
+ fireEvent.change(screen.getByRole('textbox', { name: 'Tell Pip what you need' }), { target: { value: 'one more' } });
+ fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+ await within(pipChat()).findByText('Sure.');
+ expect(routePipMessage).toHaveBeenCalledWith('one more', 'synthetic-session', expect.any(AbortSignal), `${kind}-1`, expect.any(Object));
+});
+
+it('says plainly that a saved chat has no messages', async () => {
+ await openSaved(elsewhere('skill', '/cv?rate=Python'), []);
+ expect(within(pipChat()).getByText('No messages were saved for this chat.')).toBeInTheDocument();
+ expect(within(pipChat()).getByRole('button', { name: 'Open Skills Profile' })).toBeEnabled();
+});
+
+it('goes to a CV review on the current page without reloading it', async () => {
+ route.path = '/cv';
+ window.history.replaceState(null, '', '/cv');
+ const popstate = vi.fn();
+ window.addEventListener('popstate', popstate);
+ await openSaved(elsewhere('cv_review', '/cv?review=cv-1'));
+ fireEvent.click(within(pipChat()).getByRole('button', { name: 'Open Skills Profile' }));
+ window.removeEventListener('popstate', popstate);
+ expect(`${window.location.pathname}${window.location.search}`).toBe('/cv?review=cv-1');
+ expect(popstate).toHaveBeenCalledTimes(1);
+ expect(push).not.toHaveBeenCalled();
+});
+
+it('shows Pip beside the list', () => {
  render(<PipChats onOpen={vi.fn()} />);
- const button = screen.getByRole('button', { name: 'Pip chats' });
- expect(button.querySelector('img.pip-avatar')).not.toBeNull();
- fireEvent.click(button);
- fireEvent.click(await screen.findByRole('button', { name: /Python · Skill rating/ }));
- expect(push).toHaveBeenCalledWith('/cv?rate=Python');
- expect(readPipChat).not.toHaveBeenCalled();
+ expect(screen.getByRole('button', { name: 'Pip chats' }).querySelector('img.pip-avatar')).not.toBeNull();
 });
 
 it('keeps the list open or closed as last chosen across reloads', async () => {
@@ -165,19 +216,4 @@ it('keeps the list open or closed as last chosen across reloads', async () => {
  second.unmount();
  render(<PipChats onOpen={vi.fn()} />);
  expect(screen.getByRole('button', { name: 'Pip chats' })).toHaveAttribute('aria-expanded', 'false');
-});
-
-it('opens a chat on the current page without reloading it', async () => {
- window.history.replaceState(null, '', '/cv');
- vi.mocked(listPipChats).mockResolvedValue([{ ...summary('skill-1', 'Python · Skill rating'), kind: 'skill', href: '/cv?rate=Python' }]);
- const popstate = vi.fn();
- window.addEventListener('popstate', popstate);
- render(<PipChats onOpen={vi.fn()} />);
- fireEvent.click(screen.getByRole('button', { name: 'Pip chats' }));
- fireEvent.click(await screen.findByRole('button', { name: /Python · Skill rating/ }));
- window.removeEventListener('popstate', popstate);
- expect(`${window.location.pathname}${window.location.search}`).toBe('/cv?rate=Python');
- expect(popstate).toHaveBeenCalledTimes(1);
- expect(push).not.toHaveBeenCalled();
- expect(screen.getByRole('button', { name: 'Pip chats' })).toHaveAttribute('aria-expanded', 'true');
 });

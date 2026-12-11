@@ -1,4 +1,5 @@
 """Saved Pip chats, each expiring a fixed time after its last message; the in-memory store serves apps without a database."""
+from collections import Counter
 from copy import deepcopy
 from datetime import timedelta
 from hashlib import sha256
@@ -26,6 +27,19 @@ def chat_message(role, content, at, target=None):
 
 def record_id(owner, kind, subject):
     return sha256(f'{owner}\n{kind}\n{subject or ""}'.encode()).hexdigest()[:32]
+
+
+def merged(saved, recorded):
+    """Keep every saved turn and add the recorded ones not saved yet, so a screen re-recording keeps Pip's follow-ups."""
+    unmatched = Counter((item['role'], item['content']) for item in saved)
+    added = []
+    for item in recorded:
+        key = item['role'], item['content']
+        if unmatched[key]:
+            unmatched[key] -= 1
+        else:
+            added.append(item)
+    return [*saved, *added][-MAX_MESSAGES:]
 
 
 def new_chat(owner, title, messages):
@@ -60,10 +74,12 @@ class MongoPipChatStore:
     def record(self, owner, kind, subject, title, messages):
         at = now()
         changes = {'kind': kind, 'subject': subject, 'title': title, 'updated_at': at, 'expires_at': at + RETENTION}
+        key = {'_id': record_id(owner, kind, subject), 'user_id': owner}
         if messages:
-            changes['messages'] = messages
+            saved = self.rows.find_one(key, {'messages': 1})
+            changes['messages'] = merged(saved['messages'] if saved else [], messages)
         created = {'created_at': at} if messages else {'created_at': at, 'messages': []}
-        return self.rows.find_one_and_update({'_id': record_id(owner, kind, subject), 'user_id': owner},
+        return self.rows.find_one_and_update(key,
             {'$set': changes, '$setOnInsert': created}, upsert=True,
             projection={'messages': 0}, return_document=ReturnDocument.AFTER)
 
@@ -105,7 +121,7 @@ class MemoryPipChatStore:
         row = self.rows.setdefault(chat_id, {'_id': chat_id, 'user_id': owner, 'created_at': at, 'messages': []})
         row.update(kind=kind, subject=subject, title=title, updated_at=at, expires_at=at + RETENTION)
         if messages:
-            row['messages'] = deepcopy(messages)
+            row['messages'] = merged(row['messages'], deepcopy(messages))
         return deepcopy(row)
 
     def append(self, owner, chat_id, messages):

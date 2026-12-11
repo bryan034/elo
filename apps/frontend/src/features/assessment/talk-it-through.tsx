@@ -8,7 +8,7 @@ import { roadmapApi } from '@/lib/api/roadmap';
 import { loadRoadmap } from '@/lib/api/workspace-summary';
 import { errorText } from '@/lib/errors';
 import { formatDate } from '@/lib/format';
-import { recordPipChat } from '@/components/layout/pip-chat-events';
+import { notifyPageSideChatOpened, onPipChatShown, recordPipChat } from '@/components/layout/pip-chat-events';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatStatus, SideChatThinking } from '@/components/ui/side-chat';
 import { announceInputsChanged, type Comparison } from './comparison';
 import { formatLevel, levelText, ratingExplanation } from './levels';
@@ -29,7 +29,7 @@ type Props = {
 
  mode?: 'talk' | 'build'; onRoadmapChanged?: () => void;
 };
-type Message = { id: number; kind: 'elo' | 'me' | 'task' | 'alert' | 'result' | 'wait'; body: ReactNode };
+type Message = { id: number; kind: 'elo' | 'me' | 'task' | 'alert' | 'result' | 'wait'; body: ReactNode; text?: string };
 type Reply = { label: string; solid?: boolean; href?: string; run?: () => void; retry?: boolean };
 
 const THINKING = 'Thinking…';
@@ -55,6 +55,10 @@ export function understanding(explanation: string, level: number | null, target:
  if (level != null && target != null && level >= target) return `${text} ${GOAL_REACHED}`;
  return step ? `${text} To reach ${formatLevel(step.level)}: ${step.message}` : text;
 }
+function recordedTurns(messages: Message[]) {
+ return messages.flatMap(message => message.kind === 'alert' || message.kind === 'wait' ? []
+  : [{ role: message.kind === 'me' ? 'user' as const : 'pip' as const, content: message.text ?? String(message.body) }]);
+}
 function savedMessages(name: string, target: number | null, turns: SkillChatEntry[]): Message[] {
  return turns.flatMap((turn, index): Message[] => {
   const id = -(turns.length - index) * 3;
@@ -76,10 +80,12 @@ export function TalkItThrough(props: Props) {
  useLayoutEffect(() => {
   if (!open) return;
   opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  notifyPageSideChatOpened();
+  const stopWatchingPip = onPipChatShown(() => closing.current());
   const timer = setTimeout(() => { if (!drawer.current?.contains(document.activeElement)) close.current?.focus(); }, 60);
   const key = (event: KeyboardEvent) => { if (event.key === 'Escape') closing.current(); };
   document.addEventListener('keydown', key);
-  return () => { clearTimeout(timer); document.removeEventListener('keydown', key); opener.current?.focus(); };
+  return () => { clearTimeout(timer); stopWatchingPip(); document.removeEventListener('keydown', key); opener.current?.focus(); };
  }, [open]);
  if (!skill) return null;
  return <SideChatPanel label={`Chat with Pip about ${skill.name}`} panelRef={drawer}>
@@ -103,11 +109,21 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
    .then(saved => { if (!signal.aborted) setPast(savedMessages(skill.name, skill.target, saved.turns)); })
    .catch(() => { if (!signal.aborted) setPast([{ id: -1, kind: 'alert', body: 'Your earlier messages couldn’t be loaded. You can keep talking.' }]); });
  }, []);
- const push = (kind: Message['kind'], body: ReactNode) => setMessages(all => [...all.filter(item => item.kind !== 'wait'), { id: next.current++, kind, body }]);
+ const push = (kind: Message['kind'], body: ReactNode, text?: string) => setMessages(all => [...all.filter(item => item.kind !== 'wait'), { id: next.current++, kind, body, text }]);
  useEffect(() => { const node = list.current; if (node) node.scrollTop = node.scrollHeight; }, [past, messages, replies]);
  useEffect(() => { if (mode !== 'build') input.current?.focus(); }, [mode]);
  useEffect(() => { if (mode === 'build') build('Help me build it');  }, []);
- const remember = () => { if (token) void recordPipChat(token, { kind: 'skill', subject: skill.name, title: `${skill.name} · ${mode === 'build' ? 'Practice' : 'Skill rating'}` }); };
+ const talked = useRef(false), recorded = useRef(''), turns = useRef<ReturnType<typeof recordedTurns>>([]);
+ turns.current = recordedTurns([...(past ?? []), ...messages]);
+ function record() {
+  const content = JSON.stringify(turns.current);
+  if (!token || !talked.current || content === recorded.current) return;
+  recorded.current = content;
+  void recordPipChat(token, { kind: 'skill', subject: skill.name, title: `${skill.name} · ${mode === 'build' ? 'Practice' : 'Skill rating'}`, messages: turns.current });
+ }
+ const remember = () => { talked.current = true; };
+ useEffect(() => { if (!busy && past !== null) record(); }, [past, messages, busy]);
+ useEffect(() => () => record(), []);
  const done = (): Reply[] => [{ label: 'Close', solid: true, run: onClose }];
 
  async function share(what: string, again = false) {
@@ -186,7 +202,7 @@ function Conversation({ skill, onClose, token, goalLabel, mode, onRoadmapChanged
  function offer(index: number) {
   const task = skill.tasks[index % skill.tasks.length];
   push('elo', index === 0 ? 'Here’s one task that would show it:' : 'Here’s another one:');
-  push('task', <><b>{task.name}</b>{task.reason}<br/><span className="plus">Builds {skill.name}</span></>);
+  push('task', <><b>{task.name}</b>{task.reason}<br/><span className="plus">Builds {skill.name}</span></>, `${task.name}: ${task.reason}`);
   setReplies([
    { label: 'Add to my roadmap', solid: true, run: () => { push('me', 'Add to my roadmap'); void add(index); } },
    ...(skill.tasks.length > 1 ? [{ label: 'Suggest something else', run: () => { push('me', 'Suggest something else'); offer(index + 1); } }] : []),

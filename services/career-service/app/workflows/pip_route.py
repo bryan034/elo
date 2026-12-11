@@ -35,7 +35,7 @@ KEYWORDS = tuple((target, re.compile(r'\b(?:' + '|'.join(words) + r')\b')) for t
 
 def elsewhere(target, page):
     """The destination for a target, unless there is none or the user is already on it."""
-    if target is None or (page is not None and target == page.id):
+    if target is None or (page is not None and DESTINATIONS[target].href in page.paths):
         return None
     return DESTINATIONS[target]
 
@@ -89,11 +89,11 @@ async def model_route(request, account, message, page, live, facts, history):
 
 def guide(page, facts):
     view = PipRouteView(reply=help_reply(page), destination=None, offer=offer_for(page, facts))
-    return view, f'What I can do on {DESTINATIONS[page.id].label}', []
+    return view, f'What I can do on {DESTINATIONS[page.id].label}', [], False
 
 
 async def route(request, account, message, *, page=None, page_help=None, facts=PipFacts(), live='', history=()):
-    """Return the view, a suggested chat title and the actions to run.
+    """Return the view, a suggested chat title, the actions to run and whether the Roadmap adviser should answer.
 
     `page_help` is the Decisions answer, None when it gave none. Requested actions win over the page guide.
     """
@@ -106,5 +106,7 @@ async def route(request, account, message, *, page=None, page_help=None, facts=P
     title = getattr(chosen, 'title', None)
     target = getattr(chosen, 'target', None)
     if chosen is None or (target is not None and target not in DESTINATIONS):
-        return keyword_route(message, page), title, []
-    return PipRouteView(reply=chosen.reply, destination=elsewhere(target, page)), title, requested
+        return keyword_route(message, page), title, [], False
+    if page is not None and page.id == PipTarget.roadmap and target == PipTarget.roadmap_adviser_chat and not requested:
+        return PipRouteView(reply=chosen.reply, destination=DESTINATIONS[target]), title, [], True
+    return PipRouteView(reply=chosen.reply, destination=elsewhere(target, page)), title, requested, False

@@ -2,10 +2,12 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {CvConversationPanel} from './cv-conversation';
 import {cvApi, CvApiError} from '@/lib/api/cv';
+import {savePipChatRecord} from '@/lib/api/career';
 import {savedCv, confirmedTarget} from '../../../tests/fixtures/cv';
 import type {ConversationAction, ConversationMessage, CvConversation} from './types';
 
 vi.mock('@/lib/api/cv', async importOriginal => {const actual = await importOriginal<typeof import('@/lib/api/cv')>(); return {...actual, cvApi: Object.fromEntries(Object.keys(actual.cvApi).map(key => [key, vi.fn()]))};});
+vi.mock('@/lib/api/career', async importOriginal => ({...await importOriginal<typeof import('@/lib/api/career')>(), savePipChatRecord: vi.fn()}));
 const message = (id: string, text: string, actions: ConversationAction[] = [], role: 'user' | 'assistant' = 'assistant'): ConversationMessage => ({id, text, actions, role, sequence: Number(id.replace(/\D/g, '')) || 1, created_at: '2026-10-28T09:00:00Z'});
 const conversation = (overrides: Partial<CvConversation> = {}): CvConversation => ({id:'chat-one', cv_id:'cv-one', revision:1, read_only:false, previous_conversation_id:null, active_question:null, context:confirmedTarget, next_before:null, limits:{max_message_chars:4000,max_messages:500}, ...overrides,
  messages: (overrides.messages ?? []).map(message => message.role === 'assistant' && overrides.active_question && message.text.includes(overrides.active_question.question)
@@ -15,6 +17,19 @@ const props = () => ({cvId:'cv-one', detail:savedCv('cv-one'), token:'synthetic-
 beforeEach(() => {vi.clearAllMocks(); vi.mocked(cvApi.openConversation).mockResolvedValue(conversation()); vi.mocked(cvApi.conversation).mockResolvedValue(conversation());});
 
 describe('saved CV conversation', () => {
+ it('records the chat under Pip chats with its messages after a send', async () => {
+  vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({messages:[message('m1','What did you build?')]}));
+  vi.mocked(cvApi.sendMessage).mockResolvedValue(conversation({revision:2,messages:[message('m1','What did you build?'),message('m2','The dashboard.',[],'user'),message('m3','Saved.')]}));
+  render(<CvConversationPanel {...props()}/>);
+  await screen.findByText('What did you build?');
+  expect(savePipChatRecord).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'The dashboard.'}});
+  fireEvent.click(screen.getByRole('button',{name:'Send message'}));
+  await screen.findByText('Saved.');
+  await waitFor(() => expect(savePipChatRecord).toHaveBeenCalledTimes(1));
+  expect(savePipChatRecord).toHaveBeenCalledWith(expect.objectContaining({kind:'cv_review',subject:'cv-one',
+   messages:[{role:'pip',content:'What did you build?'},{role:'user',content:'The dashboard.'},{role:'pip',content:'Saved.'}]}),'synthetic-session');
+ });
  it('restores the transcript without inventing messages or starting review automatically', async () => {
   vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({messages:[message('m1','I built the React screens.',[],'user'),message('m2','Your explanation is saved.')]}));
   render(<CvConversationPanel {...props()}/>);
