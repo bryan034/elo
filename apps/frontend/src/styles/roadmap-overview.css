@@ -94,6 +94,7 @@
 
 .ov-weeks{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .ov-weeks>li{display:flex;min-width:0}
+.ov-weeks>li.ov-wk-run{grid-column:span var(--ov-span)}
 .ov-wk{flex:1;display:flex;flex-direction:column;gap:6px;min-height:132px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--snow);color:var(--ink);text-align:left;font:inherit;box-sizing:border-box;min-width:0}
 .ov-wk.now{background:var(--mint-mist);border-color:var(--mint-line-strong);box-shadow:inset 0 0 0 1px var(--forest)}
 .ov-wk-when{margin:0;font-size:12px;font-weight:600;color:var(--slate);font-variant-numeric:tabular-nums}
@@ -139,6 +140,7 @@
  .ov-fall-toggle{grid-template-columns:18px minmax(70px,1fr) minmax(0,1.2fr) 40px}
  .ov-fall-row .ov-chip{display:none}
  .ov-weeks{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ov-weeks>li.ov-wk-run{grid-column:1/-1}
 }
 @media (max-width:400px){
  .ov-weeks{grid-template-columns:minmax(0,1fr)}
@@ -148,6 +150,7 @@
  .ov-time{padding:18px}
  .ov-time.ok{flex-direction:column;align-items:flex-start}
  .ov-weeks{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ov-weeks>li.ov-wk-run{grid-column:1/-1}
 }
 @container workspace (max-width:560px){
  .ov-gantt{--ov-name:112px}

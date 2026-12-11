@@ -5,7 +5,7 @@ import { Backlog } from './backlog';
 import { DayCheckpoints, Flag, checkpointsOn } from './day-checkpoints';
 import { TaskList, Tick, type TaskEditor, type ViewContext } from './day-list';
 import { addDays, addMonths, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekColumns, weekDates, weekStart, weekdayName } from './roadmap-calendar';
-import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, isDone, listOrder, lockLabel, minutesOf, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes, weekRuns } from './roadmap-day';
+import { blackoutOn, blockedOutDay, clashWith, clockText, currentSession, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, orderedMilestones, shortLength, spacedSpanText, spanText, studyBlocks, taskBlocks, timeRange, toClock, toMinutes, weekRuns } from './roadmap-day';
 import { categoryLabels } from './task-copy';
 import { WeekBrief } from './week-brief';
 import { NextStudyDay } from './next-study-day';
@@ -356,13 +356,7 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
  const rows = monthWeeks(day, plan.config.week_start_day).map(monday => ({ monday, dates: weekDates(monday, plan.config.week_start_day) }));
  const monthDates = rows.flatMap(row => row.dates).filter(date => monthKey(date) === viewedMonth);
  const locked = monthDates.every(date => lockedWeek(date) !== null);
- const groups: { key: string; rows: ((typeof rows)[number] & { locks: ReturnType<typeof weekRuns> })[] }[] = [];
- for (const row of rows) {
-  const locks = locked ? [] : weekRuns(row.dates.map(lockedWeek));
-  const key = locks.map(run => `${run.from}-${run.to}`).join();
-  const group = groups[groups.length - 1];
-  if (group?.key === key) group.rows.push({ ...row, locks }); else groups.push({ key, rows: [{ ...row, locks }] });
- }
+ const groups = monthLockGroups(rows, locked ? () => null : lockedWeek);
  const nextMonth = addMonths(day, 1);
  const milestones = orderedMilestones(plan).filter(milestone => milestone.title.trim());
  const checkpoints = milestones.flatMap(milestone => (milestone.checkpoints || []).map(checkpoint => ({ ...checkpoint, milestone })));
@@ -404,10 +398,9 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
         {items.length > 2 && <span className="rv-more">+{items.length - 2} more</span>}
        </div>; })}</div>
      </div>; });
-     const [head] = group.rows; const tail = group.rows[group.rows.length - 1];
-     return head.locks.length === 0 ? weekRows : <div key={head.monday} className="rv-month-lockgroup">
+     return !group.lock ? weekRows : <div key={group.rows[0].monday} className="rv-month-lockgroup">
       {weekRows}
-      <div className="rv-month-locks">{head.locks.map((run, index) => <PipPlanLock key={run.from} label={lockLabel(run.firstWeek, tail.locks[index].lastWeek)} style={{ gridColumn: `${run.from + 1} / ${run.to + 2}` }} />)}</div>
+      <div className="rv-month-locks"><PipPlanLock label={group.lock.label} style={{ gridColumn: group.lock.gridColumn }} /></div>
      </div>; })}
    </div></div>
   </div>
