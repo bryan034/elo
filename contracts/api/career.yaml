@@ -4375,6 +4375,18 @@
             "maxItems": 3,
             "title": "Directions"
           },
+          "directions_message_index": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Directions Message Index"
+          },
           "selected_direction": {
             "anyOf": [
               {

@@ -47,11 +47,12 @@ test('discovery suggests three directions, resumes the one saved chat, researche
    const {expected_version,message}=request.postDataJSON();expect(expected_version).toBe(session!.version);
    const messages=[...session!.messages,{role:'user',content:message}];
    if(message==='Software engineering')return route.fulfill({json:update({messages:[...messages,{role:'assistant',content:bundle}],decision:{action:'ASK_CLARIFICATION',scope:null,question:null,reply:bundle,recommendations:[],understanding:partial}})});
-   return route.fulfill({json:update({stage:'awaiting_direction',directions:first,messages:[...messages,{role:'assistant',content:'Thanks, that covers everything. These three fit what you told me. Pick one and I will research it properly.'}],decision:{action:'SUGGEST_ROLES',scope:null,question:null,reply:'',recommendations:first,understanding:complete}})});
+   if(message==="I'm not sure which role fits")return route.fulfill({json:update({messages:[...messages,{role:'assistant',content:'We can compare the roles before you decide.'}]})});
+   return route.fulfill({json:update({stage:'awaiting_direction',directions:first,directions_message_index:messages.length,messages:[...messages,{role:'assistant',content:'Thanks, that covers everything. These three fit what you told me. Pick one and I will research it properly.'}],decision:{action:'SUGGEST_ROLES',scope:null,question:null,reply:'',recommendations:first,understanding:complete}})});
   }
   if(path.endsWith('/directions/more')){
    expect(request.postDataJSON()).toEqual({expected_version:session!.version});
-   return route.fulfill({json:update({directions:second,messages:[...session!.messages,{role:'assistant',content:'Here are three different directions.'}]})});
+   return route.fulfill({json:update({directions:second,directions_message_index:session!.messages.length,messages:[...session!.messages,{role:'assistant',content:'Here are three different directions.'}]})});
   }
   if(path.endsWith('/directions/confirm')){
    confirms.push(request.postDataJSON());
@@ -90,9 +91,16 @@ test('discovery suggests three directions, resumes the one saved chat, researche
  await expect(directions.getByRole('heading',{name:'QA Engineer'})).toBeVisible();
  await expect(directions.getByRole('heading',{name:'Backend Engineer'})).toHaveCount(0);
 
+ await page.getByRole('textbox',{name:'Message Pip'}).fill("I'm not sure which role fits");
+ await page.getByRole('button',{name:'Send message'}).click();
+ const followUp=page.getByRole('log').locator('.agent-message').filter({hasText:"I'm not sure which role fits"});
+ await expect(followUp).toBeVisible();
+ await expect(page.getByRole('log').locator('.agent-message').last()).toContainText('We can compare the roles before you decide.');
+ expect(await directions.evaluate((cards)=>cards.nextElementSibling?.textContent)).toContain("I'm not sure which role fits");
+
  await page.reload();
  const resume=page.getByRole('region',{name:'Pick up where you left off?'});
- await expect(resume).toContainText('Here are three different directions.');
+ await expect(resume).toContainText('We can compare the roles before you decide.');
  await expect(resume).toContainText('6 of 6 topics');
  await expect(resume).toContainText('Directions suggested');
  await page.screenshot({path:testInfo.outputPath('discovery-resume-desktop.png'),fullPage:true});
@@ -106,7 +114,7 @@ test('discovery suggests three directions, resumes the one saved chat, researche
  await expect(progress).toContainText('14 listings analysed');
  await expect(directions.locator('.discovery-direction').filter({hasText:'Solutions Engineer'})).toContainText('Selected');
  await expect(directions.locator('.discovery-direction').filter({hasText:'QA Engineer'})).toHaveClass(/is-dimmed/);
- expect(confirms).toEqual([{expected_version:4,area:'Solutions Engineer'}]);
+ expect(confirms).toEqual([{expected_version:5,area:'Solutions Engineer'}]);
  await expect(rail).toContainText('Saved as your goal',{timeout:10_000});
  await expect(rail.getByRole('link',{name:'Open Career Goal'})).toHaveAttribute('href','/career-goal');
 
