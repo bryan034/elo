@@ -51,6 +51,8 @@ services:
       PROFILE_SERVICE_URL: http://profile-service:8000
       CV_SERVICE_URL: http://cv-service:8000
       ASSESSMENT_SERVICE_URL: http://assessment-service:8000
+      ROADMAP_SERVICE_URL: http://roadmap-service:8000
+      JOBS_SERVICE_URL: http://jobs-service:8000
       MONGODB_URI: mongodb://elo_career:${CAREER_DB_PASSWORD:?Set CAREER_DB_PASSWORD}@mongodb:27017/elo_career
       MONGODB_DATABASE: elo_career
       AI_ENABLED: ${AI_ENABLED:-false}
@@ -73,6 +75,10 @@ services:
       CAREER_RESEARCH_REASONING_EFFORT: ${CAREER_RESEARCH_REASONING_EFFORT:-none}
       CAREER_RESEARCH_MODEL: ${CAREER_RESEARCH_MODEL:-}
       CAREER_RESEARCH_MAX_URLS_PER_SEARCH: ${CAREER_RESEARCH_MAX_URLS_PER_SEARCH:-}
+      CAREER_DECISIONS_MODEL: ${CAREER_DECISIONS_MODEL:-gpt-6-luna}
+      CAREER_DECISIONS_BASE_URL: ${CAREER_DECISIONS_BASE_URL:-https://api.openai.com/v1}
+      CAREER_DECISIONS_API_KEY: ${CAREER_DECISIONS_API_KEY:-}
+      CAREER_DECISIONS_TIMEOUT_SECONDS: ${CAREER_DECISIONS_TIMEOUT_SECONDS:-5}
       TMPDIR: /tmp
     depends_on:
       profile-service:
