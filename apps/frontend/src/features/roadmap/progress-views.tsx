@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { Tick, type ViewContext } from './day-list';
 import { addDays, dayOfMonth, fullDate, shortDate, weekDates, weekStart, weekdayName } from './roadmap-calendar';
-import { currentMilestone, daysBetween, inDays, isDone, milestoneProgress, minutesOf, onDay, progressBars, recentPace, shortLength, skillCounts, studyStreak, weekSummary } from './roadmap-day';
+import { currentMilestone, daysBetween, inDays, isDone, milestoneLockLabel, milestoneProgress, minutesOf, onDay, progressBars, recentPace, shortLength, skillCounts, studyStreak, weekRuns, weekSummary } from './roadmap-day';
 import { weekRange } from './calendar-views';
 import { ClosingPlans } from './closing-plans';
 import type { SkillLevel } from '@/lib/api/assessment';
@@ -22,19 +22,17 @@ function OutcomeForm({ milestone, frozen, record }: { milestone: PlanMilestone; 
  </form>;
 }
 
-function Checkpoints({ milestone, context, readOnly }: { milestone: PlanMilestone; context: ViewContext; readOnly: boolean }) {
+function Checkpoints({ milestone, context, readOnly, spacing }: { milestone: PlanMilestone; context: ViewContext; readOnly: boolean; spacing: number }) {
  const items = milestone.checkpoints || []; const { today, actions, frozen } = context;
- if (!items.length) return <p className="rv-note" style={{ marginTop: 6 }}>This plan was made before checkpoints. They’ll appear when Pip next updates your roadmap.</p>;
- const locked = items.some(item => context.lockedWeek(item.date) !== null);
+ const heading = <p className="rv-lab" style={{ marginTop: spacing }}>Checkpoints</p>;
+ if (!items.length) return <>{heading}<p className="rv-note" style={{ marginTop: 6 }}>This plan was made before checkpoints. They’ll appear when Pip next updates your roadmap.</p></>;
  const visible = items.filter(item => context.lockedWeek(item.date) === null && item.title.trim());
  const next = visible.find(item => !item.reached_at);
- return <>{visible.length > 0 && <ol className="rv-cps">{visible.map(item => <li key={item.key} className={`rv-cp${item === next ? ' next' : ''}`}>
+ return visible.length > 0 && <>{heading}<ol className="rv-cps">{visible.map(item => <li key={item.key} className={`rv-cp${item === next ? ' next' : ''}`}>
   <button type="button" className="rv-cp-tick" aria-pressed={!!item.reached_at} aria-label={`${item.reached_at ? 'Mark not reached' : 'Mark reached'}: ${item.title}`} disabled={frozen || readOnly} onClick={() => actions.reachCheckpoint(milestone, item.key, !item.reached_at)}><i>{item.reached_at && <Tick size={11} />}</i></button>
   <div>{item.title}<small>{item.reached_at ? `Reached ${fullDate(item.reached_at.slice(0, 10))}` : `${weekdayName(item.date)}, ${shortDate(item.date)}${item === items.at(-1) ? ' · completes the milestone' : ''}`}</small></div>
   {item === next && <span className="rv-tag am">{inDays(today, item.date)}</span>}
- </li>)}</ol>}
- {locked && <PipPlanLock label="More checkpoints require Premium" />}
- </>;
+ </li>)}</ol></>;
 }
 
 export function MilestonesView({ context, planner, levels, premium }: { context: ViewContext; planner: Planner; levels?: SkillLevel[] | null; premium: boolean }) {
@@ -45,6 +43,8 @@ export function MilestonesView({ context, planner, levels, premium }: { context:
  const lockedWeeks = premium ? [] : planner.overview?.weeks?.filter(week => week.locked) ?? [];
  const lockedKeys = new Set(premium ? [] : planner.overview?.milestones?.filter(milestone => milestone.locked).map(milestone => milestone.key));
  const isLocked = (item: PlanMilestone) => lockedKeys.has(item.key) || (!item.title.trim() && context.lockedWeek(item.projected_start) !== null);
+ const lockRuns = weekRuns(list.map(item => isLocked(item) ? 1 : null));
+ const checkpointsOnlyLocked = !lockRuns.length && list.some(item => item.checkpoints?.some(checkpoint => context.lockedWeek(checkpoint.date) !== null));
  const marks = list.filter(item => !isLocked(item)).flatMap(item => item.checkpoints || []).filter(item => context.lockedWeek(item.date) === null && item.title.trim());
  const span = Math.max(daysBetween(plan.config.start_date || plan.first_planning_week, target || today), 1);
  const walked = Math.min(Math.max(daysBetween(plan.config.start_date || plan.first_planning_week, today) / span, 0), 1);
@@ -65,16 +65,13 @@ export function MilestonesView({ context, planner, levels, premium }: { context:
    <div className="rv-ms-list">
     {!list.length && <p className="rv-empty">No milestones are needed for this plan.</p>}
     {list.map((milestone, index) => {
-     if (isLocked(milestone)) return <section className="rv-card rv-ms" key={milestone.id} aria-label={`Milestone ${index + 1}`}>
-      <PipPlanLock label={`Milestone ${index + 1} requires Premium`} />
+     const run = lockRuns.find(item => item.from <= index && index <= item.to);
+     if (run) return index === run.from && <section className="rv-card rv-ms" key={milestone.id} aria-label={run.from === run.to ? `Milestone ${run.from + 1}` : `Milestones ${run.from + 1}–${run.to + 1}`}>
+      <PipPlanLock label={milestoneLockLabel(run.from + 1, run.to + 1)} />
      </section>;
      const progress = milestoneProgress(milestone, sessions, today); const marksHere = marks.filter(item => milestone.checkpoints?.includes(item));
      const gaps = plan.gaps.filter(gap => milestone.gap_ids.includes(gap.id)); const names = gaps.map(gap => gap.name);
-     const outcomeLocked = !milestone.demonstrable_outcome.trim() && lockedWeeks.some(week => week.start_date <= milestone.projected_end && week.end_date >= milestone.projected_start);
-     const outcome = <>
-      {outcomeLocked && <PipPlanLock label="Milestone outcome requires Premium" />}
-      {(!outcomeLocked || milestone.outcome.demonstrated) && <OutcomeForm milestone={milestone} frozen={context.frozen} record={(demonstrated, note) => context.actions.recordOutcome(milestone, demonstrated, note)} />}
-     </>;
+     const outcome = <OutcomeForm milestone={milestone} frozen={context.frozen} record={(demonstrated, note) => context.actions.recordOutcome(milestone, demonstrated, note)} />;
      if (milestone !== current || allReached) return <details className="rv-card rv-ms" key={milestone.id}>
       <summary><span className={`rv-stop sm ${milestone.outcome.demonstrated ? 'reached' : 'plain'}`}>{milestone.outcome.demonstrated ? <Tick size={12} /> : index + 1}</span><strong>{milestone.title}</strong>
        {milestone.outcome.demonstrated && <span className="rv-tag sk">Reached</span>}
@@ -82,7 +79,7 @@ export function MilestonesView({ context, planner, levels, premium }: { context:
       <div className="rv-ms-body" style={{ marginTop: 12 }}>
        {milestone.demonstrable_outcome && <p className="rv-note" style={{ fontSize: 14 }}>Show this: {milestone.demonstrable_outcome}</p>}
        <ClosingPlans roadmap={plan} gaps={gaps} levels={levels} />
-       <p className="rv-lab" style={{ marginTop: 14 }}>Checkpoints</p><Checkpoints milestone={milestone} context={context} readOnly={false} />
+       <Checkpoints milestone={milestone} context={context} readOnly={false} spacing={14} />
        <div className="rv-show">{outcome}</div>
       </div>
      </details>;
@@ -96,13 +93,14 @@ export function MilestonesView({ context, planner, levels, premium }: { context:
         <div><p>Time</p><p className="fig">{shortLength(progress.doneMinutes)} <span>of {shortLength(progress.totalMinutes)}</span></p></div>
        </div>
        <ClosingPlans roadmap={plan} gaps={gaps} levels={levels} />
-       <p className="rv-lab" style={{ marginTop: 20 }}>Checkpoints</p><Checkpoints milestone={milestone} context={context} readOnly={false} />
+       <Checkpoints milestone={milestone} context={context} readOnly={false} spacing={20} />
        <div className="rv-show"><p className="rv-lab">Show this to reach the milestone</p>
         {milestone.demonstrable_outcome && <p>{milestone.demonstrable_outcome}</p>}{outcome}
        </div>
       </div>
      </section>;
     })}
+    {checkpointsOnlyLocked && <PipPlanLock label="More checkpoints require Premium" />}
     <p className="rv-note" style={{ margin: '2px 4px 0' }}>Dates after this week are projections. Finishing a task adds its points to your skill levels.</p>
    </div>
    <aside className="rv-rail" aria-label="Outcome and skills">

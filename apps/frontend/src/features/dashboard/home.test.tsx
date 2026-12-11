@@ -104,6 +104,46 @@ test('a Free account sees the shared preview for locked dates and can open a che
  expect(within(roadmap).getByRole('link', { name: /Open December checkpoint/ })).toHaveAttribute('href', '/roadmap?view=day&date=2026-12-01');
 });
 
+const lockedHero = async (plan: object) => {
+ const workspace = withRoadmap([])['/roadmaps/workspace'];
+ const overview = { weeks: [
+  { locked: false, start_date: '2026-11-02', end_date: '2026-11-08' },
+  { locked: true, start_date: '2026-11-09', end_date: '2027-05-04' },
+ ] };
+ stub({ ...skillsReady, '/roadmaps/workspace': { ...workspace, planner: { ...workspace.planner, active: { ...active, ...plan }, overview } } });
+ render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
+ return (await screen.findByRole('heading', { level: 1, name: 'Welcome back, Synthetic.' })).closest<HTMLElement>('.ws-hero')!;
+};
+const milestone = (number: number, title: string, projected_start: string, projected_end: string, checkpoints: object[] = []) => ({ id: `id-m${number}`, key: `m${number}`, title, estimated_minutes: 600, projected_start, projected_end, checkpoints });
+const lockedCheckpoint = (key: string, date: string) => ({ key, title: '', date, reached_at: null });
+
+test('consecutive locked milestones share one lock across their timeline columns, with none inside the visible card', async () => {
+ const hero = await lockedHero({ milestones: [
+  milestone(1, 'Foundations', '2026-11-06', '2026-11-29', [lockedCheckpoint('c1', '2026-11-26')]),
+  milestone(2, '', '2026-11-30', '2026-12-31', [lockedCheckpoint('c2', '2026-12-20')]),
+  milestone(3, '', '2027-01-01', '2027-02-28'),
+  milestone(4, '', '2027-03-01', '2027-04-30'),
+ ] });
+ const lock = await within(hero).findByRole('group', { name: 'Milestones 2–4 require Premium' });
+ expect(lock.parentElement).toHaveClass('ws-tl-cards');
+ expect(lock.style.getPropertyValue('--ws-tl-span')).toBe('3');
+ expect(within(hero).getAllByRole('button', { name: 'View Pip’s curated plan for you' })).toHaveLength(1);
+ expect(hero.querySelectorAll('.ws-tl-card')).toHaveLength(1);
+ expect(hero.querySelector('.ws-tl-card')).toHaveTextContent('Foundations');
+});
+
+test('hidden checkpoints with every milestone visible leave exactly one lock for the whole timeline', async () => {
+ const hero = await lockedHero({ milestones: [
+  milestone(1, 'Foundations', '2026-11-06', '2026-11-29', [lockedCheckpoint('c1', '2026-11-26')]),
+  milestone(2, 'Workflow', '2026-11-30', '2027-04-30', [lockedCheckpoint('c2', '2026-12-20')]),
+ ] });
+ const lock = await within(hero).findByRole('group', { name: 'Roadmap checkpoint details require Premium' });
+ expect(lock).toHaveClass('is-row');
+ expect(within(hero).getAllByRole('button', { name: 'View Pip’s curated plan for you' })).toHaveLength(1);
+ expect(hero.querySelectorAll('.ws-tl-card')).toHaveLength(2);
+ expect(hero.querySelector('.ws-cp')).toBeNull();
+});
+
 test('ticking a task completes it, and unticking reopens it, through the Roadmap command', async () => {
  const calls: { url: string; init?: RequestInit }[] = [];
  stub({ ...skillsReady, '/planner/tasks/status': withRoadmap([])['/roadmaps/workspace'], ...withRoadmap([session('b', '2026-11-06', 'scheduled'), session('c', '2026-11-06', 'completed')]) }, calls);

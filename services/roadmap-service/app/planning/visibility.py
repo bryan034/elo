@@ -68,9 +68,15 @@ class RoadmapVisibility:
             return key not in self.locked_weeks
         return any(low <= day < high for low, high in self.starter_dates) or any(low <= day < high for low, high, _ in self.blocks)
 
-    def range_visible(self, start, end):
+    def days_visible(self, start, end):
         first, last = day_of(start), day_of(end)
-        return all(self.date_visible(first + timedelta(days=offset)) for offset in range((last - first).days + 1))
+        return (self.date_visible(first + timedelta(days=offset)) for offset in range((last - first).days + 1))
+
+    def range_visible(self, start, end):
+        return all(self.days_visible(start, end))
+
+    def range_overlaps(self, start, end):
+        return any(self.days_visible(start, end))
 
     def task_visible(self, task):
         if not self.free or task.get('origin') == 'user' or task['id'] in self.accepted_tasks:
@@ -99,17 +105,15 @@ class RoadmapVisibility:
             redacted.update(reason='', previous=None)
         return redacted
 
-    def milestone(self, milestone, visible_gaps):
-        visible = self.date_visible(milestone['projected_start'])
-        complete = self.range_visible(milestone['projected_start'], milestone['projected_end'])
+    def milestone(self, milestone):
+        visible = self.range_overlaps(milestone['projected_start'], milestone['projected_end'])
         outcome = milestone['outcome']
-        if not complete:
+        if not visible:
             outcome = {key: outcome[key] for key in ('demonstrated', 'note', 'recorded_at', 'source',
                 'definition_review_required', 'membership_review_required') if key in outcome}
-        gaps = [gap for gap in milestone['gap_ids'] if complete or gap in visible_gaps] if visible else []
         return {**milestone, 'title': milestone['title'] if visible else '',
-            'demonstrable_outcome': milestone['demonstrable_outcome'] if complete else '',
-            'gap_ids': gaps, 'outcome': outcome,
+            'demonstrable_outcome': milestone['demonstrable_outcome'] if visible else '',
+            'gap_ids': milestone['gap_ids'] if visible else [], 'outcome': outcome,
             'checkpoints': [checkpoint if self.date_visible(checkpoint['date']) else {
                 key: value for key, value in {**checkpoint, 'title': ''}.items() if key in ('key', 'date', 'title', 'reached_at')}
                 for checkpoint in milestone.get('checkpoints') or []]}
@@ -119,7 +123,7 @@ class RoadmapVisibility:
         gaps = {gap for week in self.visible_weeks for gap in week.get('gap_ids') or []}
         refs = {ref for task in tasks if task.get('origin') != 'user' for ref in task.get('requirement_refs') or []}
         gaps.update(gap['id'] for gap in saved['gaps'] if gap.get('requirement_ref') in refs)
-        milestones = [self.milestone(item, gaps) for item in saved['milestones']]
+        milestones = [self.milestone(item) for item in saved['milestones']]
         gaps.update(gap for milestone in milestones for gap in milestone['gap_ids'])
         task_ids = {}
         for item in visible_items:

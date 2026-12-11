@@ -88,9 +88,7 @@ function Milestones({ overview, today }: { overview: PlanOverview; today: string
     <span className="ov-ms-dot" aria-hidden="true">{index + 1}</span>
     <div className="ov-ms-detail">
      <p className="ov-small">{shortDate(item.start_date)} – {shortDate(item.target_date)}{here && <span className="ov-ms-here"> · You are here</span>}</p>
-     <div><h3>{item.name}</h3>{item.outcome ? <p className="ov-small">{item.outcome}</p> :
-      overview.weeks.some(week => week.locked && week.start_date <= item.target_date && week.end_date >= item.start_date) &&
-       <PipPlanLock label="Milestone outcome requires Premium" />}</div>
+     <div><h3>{item.name}</h3>{item.outcome && <p className="ov-small">{item.outcome}</p>}</div>
     </div>
    </li>;
   })}</ol>}
@@ -232,12 +230,21 @@ function SkillsTable({ expectations, target }: { expectations: Expectation[]; ta
 
 function WeekCards({ weeks, today }: { weeks: Week[]; today: string }) {
  const [more, setMore] = useState(false);
- const shown = more ? weeks : weeks.slice(0, WEEK_CARDS);
+ const runs = weekRuns(weeks.map((week, index) => week.locked ? index + 1 : null));
+ const cells: { week: Week; from: number; to: number; span: number; locked: boolean }[] = [];
+ for (let from = 0, column = 0; from < weeks.length;) {
+  const run = runs.find(item => item.from === from);
+  const to = run?.to ?? from, span = run ? WEEK_CARDS - column : 1;
+  cells.push({ week: weeks[from], from, to, span, locked: !!run });
+  column = (column + span) % WEEK_CARDS; from = to + 1;
+ }
+ const collapsed = cells.filter(cell => cell.from < WEEK_CARDS);
+ const hidden = weeks.length - 1 - collapsed[collapsed.length - 1].to;
  return <>
-  <ol className="ov-weeks">{shown.map((week, index) => {
-   const number = index + 1;
-   if (week.locked) return <li key={week.week_start}>
-    <PipPlanLock className="ov-wk-locked" label={lockLabel(number)} />
+  <ol className="ov-weeks">{(more ? cells : collapsed).map(({ week, from, to, span, locked }) => {
+   const number = from + 1;
+   if (locked) return <li key={week.week_start} className="ov-wk-run" style={{ '--ov-span': span } as CSSProperties}>
+    <PipPlanLock className="ov-wk-locked" label={lockLabel(number, to + 1)} />
    </li>;
    const now = week.start_date <= today && today <= week.end_date;
    return <li key={week.week_start}>
@@ -249,7 +256,7 @@ function WeekCards({ weeks, today }: { weeks: Week[]; today: string }) {
     </article>
    </li>;
   })}</ol>
-  {weeks.length > WEEK_CARDS && <div className="ov-more"><button type="button" className="rv-btn sm" aria-expanded={more} onClick={() => setMore(value => !value)}>{more ? 'Show fewer weeks' : `Show ${weeks.length - WEEK_CARDS} more weeks`}</button></div>}
+  {hidden > 0 && <div className="ov-more"><button type="button" className="rv-btn sm" aria-expanded={more} onClick={() => setMore(value => !value)}>{more ? 'Show fewer weeks' : `Show ${hidden} more ${hidden === 1 ? 'week' : 'weeks'}`}</button></div>}
  </>;
 }
 

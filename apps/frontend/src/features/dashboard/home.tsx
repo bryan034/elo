@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { useToast } from '@/components/ui/toast';
@@ -8,7 +8,7 @@ import { announceInputsChanged, useComparison, withSavedEvaluation } from '@/fea
 import { AccountPanel } from '@/features/profile/account-panel';
 import { goalSkillLevel, skillImportance } from '@/features/career/career-overview';
 import { useProfile } from '@/features/profile/profile-provider';
-import { weekLock, type WeekLock } from '@/features/roadmap/roadmap-day';
+import { milestoneLockLabel, weekLock, weekRuns, type WeekLock } from '@/features/roadmap/roadmap-day';
 import type { Workspace } from '@/features/roadmap/types';
 import { roadmapApi } from '@/lib/api/roadmap';
 import type { CurrentGoal } from '@/lib/api/career';
@@ -71,6 +71,8 @@ function RoadmapTimeline({ planner, today, sessions, lockedWeek }: { planner: No
  const passed = line.rows.filter(row => row.end < today).length;
  const upcoming = line.rows.map((row, index) => ({ row, index })).filter(({ row }) => row.end >= today).slice(0, 4);
  const cls = (index: number) => index <= passed ? 's1' : index === passed + 1 ? 's2' : 's3';
+ const lockRuns = weekRuns(upcoming.map(({ row }) => !row.title.trim() && lockedWeek(row.start) !== null ? 1 : null));
+ const checkpointsOnlyLocked = !lockRuns.length && upcoming.some(({ row }) => row.checkpoints.some(item => lockedWeek(item.date) !== null));
  return <div className="ws-hero-path">
   <div className="ws-tl-top"><span><b>Today</b> {longDay(today)}</span>{week && weeks ? <span>Week {week} of {weeks}</span> : <span/>}<span><b>Target</b> {formatDayMonthYear(end)}</span></div>
   {line.rows.length > 0 ? <>
@@ -79,26 +81,27 @@ function RoadmapTimeline({ planner, today, sessions, lockedWeek }: { planner: No
     {line.buffer > 0 && <i className="sb" style={{ flex: line.buffer }}/>}
    </div>
    <div className="ws-tl-months" aria-hidden="true">{monthTicks(today, end).map((name, index) => <span key={index}>{name}</span>)}</div>
-   <div className="ws-tl-cards">{upcoming.map(({ row, index }) => {
+   <div className="ws-tl-cards">{upcoming.map(({ row, index }, position) => {
+    const run = lockRuns.find(item => item.from <= position && position <= item.to);
+    if (run) return position === run.from && <PipPlanLock key={row.id} className="ws-tl-lock" label={milestoneLockLabel(index + 1, upcoming[run.to].index + 1)} style={{ '--ws-tl-span': run.to - run.from + 1 } as CSSProperties}/>;
     const primary = row.checkpoints.find(item => !item.reached_at && item.date >= today) ?? row.checkpoints.at(-1);
     const visibleCheckpoints = row.checkpoints.filter(item => lockedWeek(item.date) === null && item.title.trim());
-    const milestoneLocked = !row.title.trim() && lockedWeek(row.start) !== null;
     const primaryOpen = primary && visibleCheckpoints.includes(primary);
-    const hasLocked = milestoneLocked || row.checkpoints.some(item => lockedWeek(item.date) !== null);
     const summary = <>
      <div className="ws-tl-head"><span className={`num${cls(index) === 's2' ? ' n2' : cls(index) === 's3' ? ' n3' : ''}`}>{index + 1}</span><span className="meta">{row.started && row.total ? `${row.done} of ${plural(row.total, 'session')}` : row.started ? hours(row.minutes) : row.startsIn > 0 ? `Starts in ${plural(row.startsIn, 'day')}` : hours(row.minutes)}</span></div>
      <b>{row.title}</b><span className="dates">{shortDate(row.start)} – {shortDate(row.end)}</span>
     </>;
     return <div key={row.id} className={`ws-tl-card${row.id === line.current ? ' now' : ''}`}>
-     {!milestoneLocked && (primaryOpen ?
+     {primaryOpen ?
       <Link className="ws-tl-summary" href={checkpointHref(primary.date)} aria-label={`${row.title}: open checkpoint on ${shortDate(primary.date)} in Today`}>{summary}</Link> :
-      <div className="ws-tl-summary">{summary}</div>)}
+      <div className="ws-tl-summary">{summary}</div>}
      {visibleCheckpoints.length > 0 && <div className="ws-cps" role="group" aria-label={`${visibleCheckpoints.filter(item => item.reached_at).length} of ${visibleCheckpoints.length} checkpoints reached`}>
       {visibleCheckpoints.map(item => <Link key={item.key} className={`ws-cp${item.reached_at ? ' on' : ''}`} href={checkpointHref(item.date)} aria-label={`${item.title}, ${shortDate(item.date)}${item.reached_at ? ', reached' : ''}`} title={item.title}/>)}
      </div>}
-     {hasLocked && <PipPlanLock label="Roadmap checkpoint details require Premium" />}
     </div>;
-   })}</div>
+   })}
+    {checkpointsOnlyLocked && <PipPlanLock className="ws-tl-lock is-row" label="Roadmap checkpoint details require Premium"/>}
+   </div>
   </> : <p className="ws-sub" style={{ color: '#94a3b8' }}>Your roadmap has no milestones yet.</p>}
  </div>;
 }

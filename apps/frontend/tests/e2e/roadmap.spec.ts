@@ -181,7 +181,7 @@ test('frosts only the locked Gantt columns and keeps their skill labels and upgr
  await expect(chart.getByText('Docker', { exact: true })).toBeVisible();
  await expect(chart.getByRole('img', { name: /Python: weeks 1–2/ })).toBeVisible();
  await expect(chart.getByRole('img', { name: /Docker/ })).toHaveCount(0);
- await expect(frost).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+ await expect(frost).toHaveCSS('backdrop-filter', 'blur(18px) saturate(1.4)');
  await expect(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
  await expect.poll(() => frost.locator('img').evaluate(img => img instanceof HTMLImageElement && img.naturalWidth > 0)).toBe(true);
  await button.click();
