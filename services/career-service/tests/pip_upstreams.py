@@ -27,7 +27,7 @@ def workspace(sessions=None, active=True):
 
 
 CVS = {'cvs': [{'id': CV_ID, 'status': 'ready', 'effective_version': 2, 'profile_reviewed_effective_version': 1}],
-    'selection': {'selected_cv_id': CV_ID}}
+    'selection': {'cv_id': CV_ID}}
 APPLICATIONS = {'items': [
     {'id': 'application-secret-id', 'status': 'applied', 'follow_up_at': '2027-01-05',
         'snapshot': {'title': 'Data Analyst', 'company': 'Synthetic Pte Ltd'}},

@@ -155,3 +155,22 @@ def test_oversize_cv_response_reports_actionable_intake_limit_before_decoding(sa
                 await CvClient(http).get(saved_cv['id'], 'Bearer synthetic', documents['cv']['user_id'])
             assert caught.value.status == 413
     asyncio.run(check())
+
+
+@pytest.mark.parametrize(('reviewed_version', 'selected', 'expected'), [
+    (None, False, (False, None)),
+    (None, True, (True, True)),
+    (3, True, (True, False)),
+])
+def test_overview_reads_cv_service_selection(saved_cv, reviewed_version, selected, expected):
+    row = {**saved_cv, 'profile_reviewed_effective_version': reviewed_version}
+    body = {'cvs': [row] if selected else [],
+        'selection': {'cv_id': row['id'] if selected else None, 'version': 1}, 'next_cursor': None}
+    def handler(request):
+        assert request.url.path == '/api/v1/cv'
+        assert request.headers['Authorization'] == 'Bearer synthetic'
+        return httpx.Response(200, json=body)
+    async def check():
+        async with httpx.AsyncClient(base_url='http://cv.test', transport=httpx.MockTransport(handler)) as http:
+            assert await CvClient(http).overview('Bearer synthetic') == expected
+    asyncio.run(check())
