@@ -8,13 +8,13 @@ import {cvGoalCoverage, CvReadPanel, ExperienceEvidence, experienceItems} from '
 import {cvApi} from '@/lib/api/cv';
 import {careerApi, type CareerWorkspace} from '@/lib/api/career';
 import {useSection} from '@/lib/api/workspace-summary';
-import {hasFailedTask} from '@/components/ui/processing-card';
+import {hasFailedTask, ProcessingCard} from '@/components/ui/processing-card';
 import {PageFlow} from '@/components/ui/page-flow';
 import '@/styles/skills.css';
 import '@/styles/workspace-pages.css';
 import type { CvDetail, CvSummary, Declarations, SkillsProfile } from './types';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { RoadmapReadyBanner } from '@/features/assessment/roadmap-ready-banner';
 import { ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
@@ -23,6 +23,30 @@ import { friendlyOperationError } from '@/lib/errors';
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
 const readable = (value: string) => value.replaceAll('_', ' ');
 const loadCareerWorkspace = (token: string, signal: AbortSignal) => careerApi<CareerWorkspace>('/workspace', token, { signal });
+const PREPARING = ['research_pending', 'researching', 'waiting_quota'];
+
+/** Loads the Career workspace and re-reads it until Pip has finished preparing the goal. */
+function useCareerSetup(token: string | undefined) {
+ const {state: career} = useSection(loadCareerWorkspace, token);
+ const [polled, setPolled] = useState<CareerWorkspace | null>(null);
+ const [attempt, setAttempt] = useState(0);
+ const workspace = polled ?? (career.status === 'ready' ? career.data : null);
+ const failedSetup = Boolean(workspace && (workspace.phase === 'research_failed' || hasFailedTask(workspace.tasks ?? [])));
+ const preparing = Boolean(workspace?.current.goal && PREPARING.includes(workspace.phase) && !failedSetup);
+ useEffect(() => {
+  if (!token || !preparing) return;
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+   loadCareerWorkspace(token, controller.signal).then(next => {
+    if (controller.signal.aborted) return;
+    setPolled(next);
+    if (!PREPARING.includes(next.phase)) announceInputsChanged();
+   }).catch(() => {}).finally(() => { if (!controller.signal.aborted) setAttempt(value => value + 1); });
+  }, 2000);
+  return () => { controller.abort(); clearTimeout(timer); };
+ }, [token, preparing, attempt]);
+ return {career, workspace, failedSetup, preparing};
+}
 
 export function SkillsProfileSummary({token, title, profile, cv, recentReview, declarations, comparison: evaluation, error, review, retry, save, saving, saveCv, savingCv, pending, firstUpload=false, activeCvId=null, cvPicker, shownCv, uploadPanel, activeCv, onJumpToUpload, onSkillsChanged}: {
  activeCv?: CvDetail | null; onJumpToUpload?: () => void;
@@ -36,11 +60,9 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
 }) {
  const evaluating = skillsEvaluationPending(evaluation);
  const comparison = evaluating ? evaluation : withSavedEvaluation(evaluation);
- const {state: career} = useSection(loadCareerWorkspace, token);
- const workspace = career.status === 'ready' ? career.data : null;
+ const {career, workspace, failedSetup, preparing} = useCareerSetup(token);
  const goal = workspace?.current.goal;
- const failedSetup = workspace && (workspace.phase === 'research_failed' || hasFailedTask(workspace.tasks ?? []));
- const comparisonUnavailable = career.status === 'error' || Boolean(goal && (workspace?.phase !== 'ready' || failedSetup));
+ const comparisonUnavailable = career.status === 'error' || preparing || Boolean(goal && failedSetup);
  const cvId = cv?.id;
  const cvVersion = cv?.status === 'ready' ? cv.version : undefined;
  const profileVersion = profile?.version;
@@ -92,6 +114,8 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  if (firstUpload) return <div className="skills-home"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}
   <p className="skills-hero-line">Upload your CV and Pip lists your skills and the experience behind each one, then compares them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}.</p>
  </div></header></div>;
+ if (preparing && workspace) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}</div></header>
+  <ProcessingCard dark title="Pip is preparing your Career Goal" tasks={workspace.tasks ?? []} estimateMinutes={5} footer={<p>Your skills will appear here when Pip finishes preparing <Link href="/career-goal">your Career Goal</Link>. You can leave this page and come back.</p>}/></div>;
  if (evaluating && !comparisonUnavailable) return <div className="skills-home skills-run"><header className="skills-hero skills-hero-compact"><div className="skills-hero-copy is-stacked">{title}</div></header>
   <EvaluationHandoff dark comparison={comparison} title="Pip is evaluating your skills" footer={<p>Your skill levels will be ready when Pip finishes comparing them with {goalRole ? <Link href="/career-goal">{goalRole}</Link> : 'your Career Goal'}. You can leave this page and come back.</p>}/></div>;
  if (token && !error && (!profile || (!comparisonUnavailable && evaluation.phase === 'loading') || skillSection.state.status === 'loading' || career.status === 'loading')) return <div className="ws-page">
@@ -143,7 +167,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   {comparisonUnavailable ? <section className="ws-panel" id="your-skills" aria-labelledby="skills-title">
    <p className="ws-section-eyebrow">01 · Skills you need</p>
    <h2 id="skills-title">Your skills</h2>
-   <p className="ws-lead">{career.status === 'error' ? 'Pip couldn’t check whether your Career Goal is ready.' : failedSetup ? 'Your Career Goal needs attention before Pip can compare your skills.' : 'Pip is still preparing your Career Goal. You’ll see how your skills compare once it’s ready.'}</p>
+   <p className="ws-lead">{career.status === 'error' ? 'Pip couldn’t check whether your Career Goal is ready.' : 'Your Career Goal needs attention before Pip can compare your skills.'}</p>
    <Link className="ws-mini" href="/career-goal">Open Career Goal</Link>
   </section> : workspace && hasOverview && <SkillsOverview token={token} skills={skills} categories={categories} assessment={assessment} comparison={comparison} skillLevels={skillLevels} goal={workspace.current} goalRole={goalRole} onChanged={onSkillsChanged}/>}
   {skillList && !skillList.unavailable?.length && !hasOverview && cv && !comparisonUnavailable && <p className="ws-empty">No skills have been saved from this CV yet. They will appear here once they are available.</p>}

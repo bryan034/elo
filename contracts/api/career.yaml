@@ -9490,8 +9490,7 @@
               "researching",
               "waiting_quota",
               "research_failed",
-              "ready",
-              "expired"
+              "ready"
             ],
             "title": "Phase"
           },
@@ -9615,18 +9614,6 @@
             ],
             "title": "Retry After"
           },
-          "expires_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expires At"
-          },
           "exploration_id": {
             "anyOf": [
               {
@@ -9648,7 +9635,6 @@
           "kind",
           "phase",
           "current",
-          "expires_at",
           "exploration_id"
         ],
         "title": "WorkspaceView"

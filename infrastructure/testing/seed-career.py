@@ -3,7 +3,6 @@ import json
 import os
 import re
 import sys
-from datetime import timedelta
 from uuid import UUID
 
 from bson import ObjectId
@@ -58,7 +57,7 @@ def main():
             'dependent_results_need_review': True,
             'workspace': {'session_id': goal.id, 'kind': 'exploration' if goal.target_type == 'career_exploration' else 'jd',
                 'review_id': goal.id, 'revision': goal.version, 'run_id': str(ObjectId()), 'phase': 'ready',
-                'coverage': [], 'expires_at': stamp + timedelta(hours=24), 'updated_at': stamp}},
+                'coverage': [], 'updated_at': stamp}},
             '$inc': {'version': 1}, '$unset': {'cv_confirmation': ''}}, upsert=True)
         current = store.current(owner)
         print(json.dumps({'id': goal.id, 'version': goal.version, 'selection_version': current['selection_version']}))

@@ -92,7 +92,7 @@ export type ResearchSource={source_id:string;platform:string;url:string;title:st
 export type InterviewTopic={canonical_skill_id?:string|null;skill_registry_version?:string;evidence_origin?:'source_excerpt'|'attributed_summary';summary_id?:string|null;skill_id:string|null;name:string;category:string;interview_stage:string|null;assessment_type:string|null;difficulty:string;question_patterns:string[];independent_report_count:number;source_ids:string[]};
 export type ResearchCoverage={platform:string;status:string;round?:number;useful_sources?:number|null;target_sources?:number|null;limit_reached?:boolean};
 
-export type CareerWorkspace={unretrieved?:UnretrievedSection[];tasks?:ProgressTask[];activities?:string[];session_id:string|null;revision:number;kind:'jd'|'exploration'|null;phase:string;current:CurrentGoal;research_id:string|null;research_version:number|null;coverage:ResearchCoverage[];edit_question?:string|null;error_code?:string|null;error:string|null;limit_scope?:'user'|'provider'|null;provider?:string|null;retry_after:number|null;expires_at:string|null;exploration_id:string|null};
+export type CareerWorkspace={unretrieved?:UnretrievedSection[];tasks?:ProgressTask[];activities?:string[];session_id:string|null;revision:number;kind:'jd'|'exploration'|null;phase:string;current:CurrentGoal;research_id:string|null;research_version:number|null;coverage:ResearchCoverage[];edit_question?:string|null;error_code?:string|null;error:string|null;limit_scope?:'user'|'provider'|null;provider?:string|null;retry_after:number|null;exploration_id:string|null};
 
 export type AssessmentStatus={status:'no_cv'|'not_evaluated'|'evaluated'|'unavailable';cv_uploaded:boolean|null;skills_evaluated:boolean|null};
 

@@ -95,7 +95,6 @@
   "limit_scope": null,
   "provider": null,
   "retry_after": null,
-  "expires_at": null,
   "exploration_id": null,
   "tasks": [],
   "unretrieved": []

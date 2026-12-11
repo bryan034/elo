@@ -21,7 +21,7 @@ function setupTask(id:string,label:string,status:ProgressTask['status']='running
 const extractionTasks=setupTask('read_jd','Read the job description');
 const researchTasks=setupTask('research','Research the role');
 const summaryTasks=setupTask('summary','Prepare your summary');
-function initial():CareerWorkspace{return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',tasks:summaryTasks,current:{selection_version:1,goal:{...goal},dependent_results_need_review:false},research_id:'000000000000000000000091',research_version:1,coverage:[],error:null,retry_after:null,expires_at:null,exploration_id:null};}
+function initial():CareerWorkspace{return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',tasks:summaryTasks,current:{selection_version:1,goal:{...goal},dependent_results_need_review:false},research_id:'000000000000000000000091',research_version:1,coverage:[],error:null,retry_after:null,exploration_id:null};}
 function report():OpportunityView{return {available:true,job_id:'job',career_target_id:goal._id,research_id:'000000000000000000000091',status:'completed',finished:true,error_code:null,categories:{interview_intelligence:{status:'completed',findings:[{finding_id:'f0000000000000001',field:'recruitment_stages',value:'Technical interview and Coding exercise',confidence:'medium',evidence_type:'candidate_reported',source_ids:['s1'],scope:'exact',conflict_group:null,last_verified_at:'2026-01-01T00:00:00Z'}],missing_fields:[],warnings:[],error_code:null,researched_at:null,expires_at:null,searches:1,model_calls:1,latency_ms:1,estimated_cost_usd:null}},sources:[{source_id:'s1',platform:'other',url:'https://example.test/interview',title:'Interview report',published_date:null,reported_date:null,role_match:'unknown',reliability:'anecdotal',report_group:null}]};}
 function withoutFindings():OpportunityView{const value=report();value.categories.interview_intelligence!.findings=[];return value;}
 const closing='Here’s what I found! If you have any questions, ask me anything! All details have been saved in the Career Goal page.';
@@ -586,8 +586,8 @@ it('does not publish a failed research record belonging to a different goal',asy
 });
 
 
-it.each(['research_failed','expired'])('keeps the saved goal chat usable after research stops: %s',async phase=>{
- active={...active,phase,research_id:null,error_code:'not_configured',error:'PRIVATE provider diagnostic'};
+it('keeps the saved goal chat usable after research stops',async()=>{
+ active={...active,phase:'research_failed',research_id:null,error_code:'not_configured',error:'PRIVATE provider diagnostic'};
  mount();
  expect(await screen.findByRole('textbox',{name:'Message Pip'})).toBeEnabled();
  expect(screen.queryByRole('button',{name:'Role and research details'})).toBeNull();

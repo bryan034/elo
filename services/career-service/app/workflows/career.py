@@ -108,7 +108,6 @@ class CareerWorkflow:
 
     async def valid(self,state):
         row=await thread(self.workspaces.check,state['owner'],state['session'],state['revision'])
-        if row['workspace'].get('expires_at',now())<=now():raise GoalError(TIMED_OUT)
         if row['workspace']['run_id']!=state['run'] or str(row['goal_id'])!=state['goal_id']:raise GoalError(UPDATED_ELSEWHERE)
         return row
 
@@ -249,7 +248,7 @@ class CareerWorkflow:
 
     async def _run_once(self,owner):
         row=await thread(self.workspaces.row,owner);w=row.get('workspace',{})
-        if not w.get('review_id') or w.get('phase')=='ready' or w.get('expires_at',now())<=now():return
+        if not w.get('review_id') or w.get('phase')=='ready':return
         opportunity=getattr(self.app.state,'opportunities',None)
         if opportunity is not None and opportunity.available:
             job=await thread(opportunity.store.run_job,owner,str(row.get('goal_id')),w.get('run_id'),full=True)
@@ -279,7 +278,6 @@ class CareerWorkflow:
                     return
                 latest=await thread(self.workspaces.check,owner,session,w['revision'])
                 if latest['workspace']['run_id']!=run:raise GoalError(UPDATED_ELSEWHERE)
-                if latest['workspace'].get('expires_at',now())<=now():raise GoalError(TIMED_OUT)
                 await thread(self.db.career_state.update_one,{'_id':owner,'workspace.run_id':run},
                     {'$set':{'workspace.worker_until':now()+timedelta(seconds=lease_seconds),'workspace.refining_response':True}})
                 snapshot=await self.graph.aget_state(config)
