@@ -70,3 +70,15 @@
  .role-columns{grid-template-columns:minmax(0,1fr)}
  .role-box{padding:20px}
 }
+@container workspace (max-width:860px){
+ .role-layout{grid-template-columns:minmax(0,1fr)}
+ .role-toc{display:none}
+}
+@container workspace (max-width:640px){
+ .role-chapter{grid-template-columns:minmax(0,1fr);padding:28px 0 32px}
+ .role-chapter h3{font-size:28px}
+ .role-row{grid-template-columns:minmax(0,1fr)}
+ .role-row dt,.role-row dd{grid-column:1}
+ .role-columns{grid-template-columns:minmax(0,1fr)}
+ .role-box{padding:20px}
+}

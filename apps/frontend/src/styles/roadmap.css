@@ -606,3 +606,20 @@
 .road-flag span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .study-change-notice{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px}
 .study-change-notice p{margin:0;flex:1 1 280px}
+@container workspace (max-width:900px){
+ .roadmap-workspace .review-work,.roadmap-workspace .review-body{display:flex;align-items:stretch}
+ .roadmap-workspace .review-side{position:static}
+}
+@container workspace (max-width:760px){
+ .start-hero,.start-layout{grid-template-columns:minmax(0,1fr)}
+ .start-preview{position:static}
+}
+@container workspace (max-width:640px){
+ .plan-next-steps{grid-template-columns:minmax(0,1fr)}
+ .plan-next{padding:20px}
+}
+@container workspace (max-width:560px){
+ .start-card{grid-template-columns:minmax(0,1fr)}
+ .start-lock{text-align:left}
+ .planner-uses,.schedule-editor-body{grid-template-columns:minmax(0,1fr)}
+}

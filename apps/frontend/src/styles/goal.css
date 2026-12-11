@@ -263,3 +263,9 @@
 .goal-tab-badge::before{content:"";width:10px;height:10px;border:2px solid var(--line);border-top-color:var(--ink);border-radius:50%;animation:goal-tab-spin .8s linear infinite}
 .goal-tab-dot{width:8px;height:8px;border-radius:50%;background:var(--mint);box-shadow:0 0 0 2px var(--white)}
 @keyframes goal-tab-spin{to{transform:rotate(360deg)}}
+@container workspace (max-width:760px){
+ .goal-grid,.career-goal .goal-grid{grid-template-columns:minmax(0,1fr)}
+ .goal-guide{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));align-items:start}
+ .goal-rail{position:static;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+ .goal-overview .ws-sk-row{grid-template-columns:minmax(0,1fr) minmax(88px,.75fr) 22px;gap:18px}
+}
