@@ -19,6 +19,9 @@ from app.ai.errors import AIError
 from app.ai.jd_scope import CareerScopeError
 from app.clients.cvs import CvClient
 from app.clients.assessment import AssessmentClient, TIMEOUT_SECONDS as ASSESSMENT_TIMEOUT
+from app.clients.decisions import DecisionsClient
+from app.clients.jobs import JobsClient
+from app.clients.roadmap import RoadmapClient
 from app.assessment.inputs import AssessmentInputChanges
 from app.repositories.research_budget import ResearchLimit
 from app.repositories.goals import GoalStore, GoalError, MonthlyGoalLimit
@@ -88,7 +91,7 @@ class BodyLimit:
         await self.app(scope, limited_receive, send)
 
 
-def create_app(profile_client=None, processor=run_preview, database=None, ai=None, cv_client=None, review_store=None, research_client=None, context_ai=None, assessment_client=None):
+def create_app(profile_client=None, processor=run_preview, database=None, ai=None, cv_client=None, review_store=None, research_client=None, context_ai=None, assessment_client=None, decisions_client=None, roadmap_client=None, jobs_client=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.role_summary_tasks = {}
@@ -119,6 +122,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             context=primary if ai is None else context_ai
             app.state.ai=ModelRouter(primary,context) if context is not None else primary
             app.state.research_client = research_client or SourceAPIs.from_environment(ai_client)
+            app.state.decisions = decisions_client or DecisionsClient(ai_client)
             if app.state.research_store is not None:
                 app.state.research_store.policy=getattr(app.state.research_client,'cache_policy',app.state.research_store.policy)
             app.state.workspace_store = WorkspaceStore(app.state.goal_store,app.state.review_store) if db is not None else None
@@ -134,7 +138,7 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
                     timeout=5, trust_env=False, follow_redirects=False) as cv_http:
                 app.state.cv = cv_client or CvClient(cv_http)
                 try:
-                    async with profile_lifespan(app), assessment_lifespan(app): yield
+                    async with profile_lifespan(app), assessment_lifespan(app), pip_lifespan(app): yield
                 finally:
                     if app.state.sub_skills is not None:
                         app.state.goal_store.after_save=None
@@ -169,6 +173,16 @@ def create_app(profile_client=None, processor=run_preview, database=None, ai=Non
             app.state.assessment = AssessmentClient(client)
             try: yield
             finally: await app.state.assessment.close()
+
+    @asynccontextmanager
+    async def pip_lifespan(app):
+        async with httpx.AsyncClient(base_url=os.getenv('ROADMAP_SERVICE_URL', 'http://roadmap-service:8000'),
+                    timeout=5, follow_redirects=False, trust_env=False) as roadmap_http, \
+                httpx.AsyncClient(base_url=os.getenv('JOBS_SERVICE_URL', 'http://jobs-service:8000'),
+                    timeout=5, follow_redirects=False, trust_env=False) as jobs_http:
+            app.state.roadmap = roadmap_client or RoadmapClient(roadmap_http)
+            app.state.jobs = jobs_client or JobsClient(jobs_http)
+            yield
 
     app = FastAPI(title='elo Career API', version='0.2.0', lifespan=lifespan,
         description='One automatically saved career workspace per account. Public research starts after the goal is saved, with observed progress and scoped chat. Exploration follows a separate graph.')

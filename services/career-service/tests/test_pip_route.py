@@ -1,25 +1,35 @@
-"""Pip's workspace routing: whitelisted destinations, model output validation and the keyword fallback (synthetic data)."""
+"""Pip's workspace helper: page guides, live facts, whitelisted destinations and the keyword fallback (synthetic data)."""
 import asyncio
 import json
+import os
 from types import SimpleNamespace as NS
+from uuid import uuid4
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from pymongo import MongoClient
 from elo_shared.persona import PIP_VOICE
 from app.ai.adapter import AIAdapter
 from app.ai.config import AISettings
 from app.ai.contracts import AIInput, Message
 from app.ai.errors import AIError
 from app.ai.pip_route import PipRoute
+from app.clients.decisions import DecisionsClient, DecisionsError
+from app.confirmation.service import CvConfirmationService
+from app.dev_sample import save_sample_goal
+from app.domain.pip_pages import PAGES, help_reply
 from app.main import create_app
+from app.schemas.cv_confirmation import ConfirmCvGoal
 from app.schemas.pip import DESTINATIONS, PipTarget
-from app.workflows import pip_route
+from app.workflows import pip_context, pip_route
+from tests.pip_upstreams import Services, session, today, workspace
 
 OWNER = '11111111-1111-4111-8111-111111111111'
 ROUTE = '/api/v1/career/pip/route'
 AUTH = {'Authorization': 'Bearer synthetic'}
 WHITELIST = {'/dashboard', '/career-goal', '/career-goal/interview', '/career-goal/role', '/cv', '/roadmap', '/jobs', '/chats-socials',
-    '/calendar', '/profile', '/settings', '/profile/billing', '/career-goal/chat', '/career-goal/discovery', '/roadmap?chat=1'}
+    '/calendar', '/profile', '/settings', '/profile/billing', '/career-goal/chat', '/career-goal/discovery', '/roadmap?chat=1',
+    '/career-goal/job-description', '/getting-started', '/profile/edit', '/profile/buy-week', '/settings/roadmap', '/reviews'}
 
 
 def profile(request):
@@ -39,13 +49,38 @@ class FakeAI:
         return NS(data=self.output)
 
 
-def client(ai=None):
-    return TestClient(create_app(ai=ai, profile_client=httpx.AsyncClient(base_url='http://profile.test', transport=httpx.MockTransport(profile))))
+def client(ai=None, services=None, **options):
+    return TestClient(create_app(ai=ai, profile_client=httpx.AsyncClient(base_url='http://profile.test', transport=httpx.MockTransport(profile)),
+        **(services or Services()).clients(), **options))
 
 
-def ask(ai, message):
-    with client(ai) as http:
-        return http.post(ROUTE, json={'message': message}, headers=AUTH)
+def ask(ai, message, services=None, decisions=None, **body):
+    with client(ai, services, decisions_client=decisions) as http:
+        return http.post(ROUTE, json={'message': message, **body}, headers=AUTH)
+
+
+def answers(choice, confidence=0.9, **extra):
+    return {'answers': [{'type': 'choice', 'name': 'message_kind', 'choice': choice, 'confidence': confidence, **extra}]}
+
+
+def decisions_client(monkeypatch, reply):
+    """A configured Decisions client whose provider returns `reply`: a body, a status, bytes or an exception."""
+    monkeypatch.setenv('CAREER_DECISIONS_API_KEY', 'fixture-decisions-secret')
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if isinstance(reply, Exception):
+            raise reply
+        if isinstance(reply, int):
+            return httpx.Response(reply)
+        return httpx.Response(200, content=reply) if isinstance(reply, bytes) else httpx.Response(200, json=reply)
+
+    return DecisionsClient(httpx.AsyncClient(transport=httpx.MockTransport(handler))), seen
+
+
+def sent_context(ai):
+    return json.loads(ai.calls[0][0].context)
 
 
 def routed(response):
@@ -73,11 +108,13 @@ def test_model_routes_to_each_kind_with_whitelisted_links(target, kind, href):
     ai = FakeAI(PipRoute(target=target, reply='Here is the right place for that.'))
     response = ask(ai, '  I need some help with my plans  ')
     assert response.status_code == 200
-    assert routed(response) == {'reply': 'Here is the right place for that.',
+    assert routed(response) == {'reply': 'Here is the right place for that.', 'offer': None,
         'destination': {'kind': kind, 'target': target, 'href': href, 'label': DESTINATIONS[PipTarget(target)].label}}
     request, operation = ai.calls[0]
     assert request.stage == operation.stage == 'pip_route' and operation.owner == OWNER
-    assert request.conversation == [Message(role='user', content='I need some help with my plans')] and not request.context
+    assert request.conversation == [Message(role='user', content='I need some help with my plans')]
+    context = sent_context(ai)
+    assert context['current_page'] is None and [page['target'] for page in context['pages']] == [page.value for page in PAGES]
 
 
 def test_unknown_model_target_falls_back_to_keywords():
@@ -95,7 +132,7 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
             return await pip_route.route(NS(app=NS(state=NS(ai=adapter))), OWNER, 'Which jobs are open right now?')
     for content in ({'target': 'admin_panel', 'reply': 'Opening it.'}, {'target': 'jobs', 'reply': 'Opening it.', 'href': 'https://evil.test'}):
         view, _ = asyncio.run(check(content))
-        assert view.destination == DESTINATIONS[PipTarget.jobs] and view.reply == 'I’ll take you to Search Jobs.'
+        assert view.destination == DESTINATIONS[PipTarget.jobs] and view.reply == 'That’s on Search Jobs. Use the button below to go there.'
     view, _ = asyncio.run(check({'target': 'billing', 'reply': 'Let’s look at Premium.'}))
     assert view.destination.href == '/profile/billing' and view.reply == 'Let’s look at Premium.'
 
@@ -104,7 +141,8 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
 def test_model_failure_uses_the_keyword_fallback(error):
     response = ask(FakeAI(error=error), 'I want to plan my study roadmap')
     assert response.status_code == 200
-    assert routed(response) == {'reply': 'Let’s continue in your roadmap chat.', 'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
+    assert routed(response) == {'reply': 'The roadmap chat can help with that. Use the button below to open it.', 'offer': None,
+        'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
 
 
 def test_unconfigured_model_still_routes():
@@ -119,9 +157,10 @@ def test_a_slow_model_is_awaited():
 
 
 def test_no_match_or_null_model_target_returns_no_destination():
-    for ai in (FakeAI(error=AIError('unavailable', True)), FakeAI(PipRoute(target=None, reply='Not sure.'))):
+    for ai, reply in ((FakeAI(error=AIError('unavailable', True)), pip_route.NO_MATCH),
+            (FakeAI(PipRoute(target=None, reply='You have one session left today.')), 'You have one session left today.')):
         body = routed(ask(ai, 'What is the weather like?'))
-        assert body == {'reply': pip_route.NO_MATCH, 'destination': None}
+        assert body == {'reply': reply, 'destination': None, 'offer': None}
 
 
 @pytest.mark.parametrize('message,target', [('Book a coffee chat with an expert', 'chats_socials'), ('I am not sure what career suits me', 'career_discovery_chat'),
@@ -144,3 +183,217 @@ def test_prompt_uses_pip_voice_and_names_every_target():
     payload = AIAdapter(AISettings(), None)._payload(AIInput(stage='pip_route', conversation=[Message(role='user', content='Help')]))
     system = payload['messages'][0]['content']
     assert system.startswith(PIP_VOICE) and all(f'{target.value}:' in system for target in PipTarget)
+
+
+def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatch):
+    decisions, seen = decisions_client(monkeypatch, answers('page_help'))
+    ai = FakeAI(PipRoute(target='jobs', reply='Unused.'))
+    with client(ai, decisions_client=decisions) as http:
+        body = http.post(ROUTE, json={'message': 'Apa yang boleh saya buat di sini?', 'path': '/calendar?view=week'}, headers=AUTH).json()
+        saved = http.get(f'/api/v1/career/pip/chats/{body["chat"]["id"]}', headers=AUTH).json()['messages']
+    page = PAGES[PipTarget.calendar]
+    assert not ai.calls and body['reply'] == help_reply(page) and body['destination'] is None
+    assert body['offer']['text'] == 'Would you like me to help you replan your missed sessions?'
+    assert body['offer']['action']['destination']['target'] == 'roadmap_adviser_chat'
+    assert body['offer']['action']['handoff'] == 'Help me replan the sessions I missed.'
+    assert body['chat']['title'] == 'What I can do on Calendar'
+    assert [(item['role'], item['content'], item['destination'] and item['destination']['target']) for item in saved] == [
+        ('user', 'Apa yang boleh saya buat di sini?', None), ('pip', help_reply(page), None),
+        ('pip', body['offer']['text'], 'roadmap_adviser_chat')]
+    request, = seen
+    payload = json.loads(request.content)
+    assert str(request.url) == 'https://api.openai.com/v1/decisions'
+    assert request.headers['authorization'] == 'Bearer fixture-decisions-secret'
+    assert payload['model'] == 'gpt-6-luna' and payload['prompt_cache_key'] == 'career-pip-page-help-v1'
+    assert payload['input'] == [{'role': 'user', 'type': 'message', 'content': [{'type': 'input_json', 'data': {
+        'latest_user_message': 'Apa yang boleh saya buat di sini?',
+        'current_page': {'label': 'Calendar', 'summary': page.summary}}}]}]
+    question, = payload['questions']
+    assert question['name'] == 'message_kind' and question['type'] == 'choice'
+    assert [choice['value'] for choice in question['choices']] == ['page_help', 'other']
+
+
+def test_the_home_offer_follows_live_facts(monkeypatch):
+    decisions, _ = decisions_client(monkeypatch, answers('page_help'))
+    body = ask(FakeAI(), 'What is this page?', Services(roadmaps=workspace([session('Practise SQL joins', today())])),
+        decisions, path='/dashboard').json()
+    assert body['offer']['text'] == 'Would you like me to open today’s sessions in your Roadmap?'
+    assert body['offer']['action']['destination']['href'] == f'/roadmap?view=day&date={today()}'
+
+
+@pytest.mark.parametrize('reply', [answers('other'), answers('page_help', 0.59),
+    answers('page_help', 0.9, probabilities=[{'value': 'page_help', 'probability': 0.4}])])
+def test_a_decided_other_message_keeps_the_model_reply(monkeypatch, reply):
+    decisions, _ = decisions_client(monkeypatch, reply)
+    ai = FakeAI(PipRoute(intent='page_help', target='skills_profile', reply='Upload it on Skills Profile.'))
+    body = ask(ai, 'How do I upload a new CV?', decisions=decisions, path='/calendar').json()
+    assert body['reply'] == 'Upload it on Skills Profile.' and body['offer'] is None
+    assert body['destination']['target'] == 'skills_profile'
+
+
+@pytest.mark.parametrize('reply', [None, 500, httpx.ConnectError('synthetic'), httpx.ReadTimeout('synthetic'), b'not json',
+    b'x' * (256 * 1024 + 1), {'error': {'code': 'server_error', 'message': 'synthetic'}}, {'answers': []},
+    answers('page_help', None), {'answers': [{'type': 'refusal', 'name': 'message_kind'}]}])
+def test_the_model_intent_is_used_when_decisions_cannot_answer(monkeypatch, reply):
+    decisions = decisions_client(monkeypatch, reply)[0] if reply is not None else None
+    ai = FakeAI(PipRoute(intent='page_help', target=None, reply='Unused.'))
+    body = ask(ai, 'What can I do here?', decisions=decisions, path='/calendar').json()
+    assert len(ai.calls) == 1 and body['reply'] == help_reply(PAGES[PipTarget.calendar])
+    assert body['offer'] and body['destination'] is None
+
+
+@pytest.mark.parametrize('reply,reason', [(500, 'http_status'), (httpx.ReadTimeout('synthetic'), 'timeout'),
+    (httpx.ConnectError('synthetic'), 'transport'), (b'not json', 'json'), (b'x' * (256 * 1024 + 1), 'oversize'),
+    ({'error': {'code': 'server_error', 'message': 'synthetic'}}, 'provider_error'), (answers('admin'), 'schema'),
+    (answers('page_help', 1.5), 'schema'), ({'answers': [{'type': 'refusal', 'name': 'message_kind'}]}, 'refusal')])
+def test_decisions_failures_are_classified(monkeypatch, reply, reason):
+    decisions, _ = decisions_client(monkeypatch, reply)
+    with pytest.raises(DecisionsError) as error:
+        asyncio.run(decisions.asks_about_page('What is this?', 'Calendar', 'Study calendar.'))
+    assert error.value.reason == reason
+
+
+@pytest.mark.parametrize('environment,key', [
+    ({}, ''),
+    ({'CAREER_LLM_API_KEY': 'router-key'}, ''),
+    ({'CAREER_RESEARCH_API_KEY': 'research-key'}, 'research-key'),
+    ({'CAREER_LLM_BASE_URL': 'https://api.openai.com/v1', 'CAREER_LLM_API_KEY': 'openai-key'}, 'openai-key'),
+    ({'CAREER_RESEARCH_API_KEY': 'research-key', 'CAREER_DECISIONS_API_KEY': 'own-key'}, 'own-key'),
+    ({'CAREER_RESEARCH_API_KEY': 'research-key', 'CAREER_DECISIONS_BASE_URL': 'https://proxy.test/v1'}, '')])
+def test_decisions_reuses_only_an_openai_key(monkeypatch, environment, key):
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    decisions = DecisionsClient(None)
+    assert decisions.api_key == key and decisions.configured == bool(key) and decisions.timeout_seconds == 5
+
+
+@pytest.mark.parametrize('name,value', [('CAREER_DECISIONS_BASE_URL', 'http://api.openai.com/v1'),
+    ('CAREER_DECISIONS_BASE_URL', 'https://user:secret@api.openai.com/v1'), ('CAREER_DECISIONS_BASE_URL', 'https://api.openai.com/v1?x=1'),
+    ('CAREER_DECISIONS_TIMEOUT_SECONDS', '0'), ('CAREER_DECISIONS_TIMEOUT_SECONDS', '16'), ('CAREER_DECISIONS_TIMEOUT_SECONDS', 'soon')])
+def test_invalid_decisions_settings_are_refused(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(RuntimeError, match=name):
+        DecisionsClient(None)
+
+
+def test_the_model_sees_live_data_read_with_the_owner_token():
+    services, ai = Services(), FakeAI(PipRoute(target=None, reply='You have one session today.'))
+    assert ask(ai, 'What is on today?', services, path='/jobs', time_zone='Asia/Singapore').status_code == 200
+    live = sent_context(ai)['live']
+    for expected in ('Plan: Free.', 'CV: saved. Selected CV still needs review: yes.', 'Missed sessions: 1.',
+            '19:00 Practise SQL joins (45 min, to do)', 'SQL 2 of 3', 'Goal skills without a level yet: 2.',
+            'Data Analyst at Synthetic Pte Ltd (applied, follow up 2027-01-05)', 'Career goal: unknown'):
+        assert expected in live
+    assert 'secret-id' not in live and 'Closed role' not in live and 'synthetic' not in live and len(live) <= 2500
+    assert {request.url.path for request in services.requests} == {
+        '/api/v1/cv', '/api/v1/roadmaps/workspace', '/api/v1/jobs/applications'}
+    assert all(request.headers['authorization'] == AUTH['Authorization'] for request in services.requests)
+    zones = [request.url.params['time_zone'] for request in services.requests if 'roadmaps' in request.url.path]
+    assert zones == ['Asia/Singapore']
+
+
+@pytest.mark.parametrize('failure', [500, 401, httpx.ConnectError('synthetic'), {'unexpected': True}])
+def test_a_failed_read_leaves_its_facts_unknown(failure):
+    ai = FakeAI(PipRoute(target=None, reply='Here is what I know.'))
+    response = ask(ai, 'How am I doing?', Services(roadmaps=failure))
+    assert response.status_code == 200 and response.json()['reply'] == 'Here is what I know.'
+    live = sent_context(ai)['live']
+    assert 'Roadmap: unknown' in live and 'CV: saved.' in live and 'Job applications tracked' in live
+
+
+def facts_for(services, goal_store=None, time_zone=None):
+    state = NS(goal_store=goal_store, cv=services.clients()['cv_client'], roadmap=services.clients()['roadmap_client'],
+        jobs=services.clients()['jobs_client'])
+    request = NS(app=NS(state=state), headers={'authorization': AUTH['Authorization']})
+    return asyncio.run(pip_context.gather_facts(request, OWNER, 'premium', time_zone))
+
+
+def test_gathered_facts_describe_the_account(monkeypatch):
+    goal = NS(role='Data Analyst', company='Synthetic Pte Ltd', skills=[NS(name='SQL')])
+    monkeypatch.setattr(pip_context, 'CvConfirmationService', lambda store: NS(view=lambda owner: {'confirmed': False}))
+    facts, live = facts_for(Services(), NS(current=lambda owner: {'goal': goal}))
+    assert (facts.has_goal, facts.goal_title, facts.goal_confirmed) == (True, 'Data Analyst at Synthetic Pte Ltd', False)
+    assert (facts.has_cv, facts.cv_review_needed, facts.unrated_skills) == (True, True, 2)
+    assert (facts.has_roadmap, facts.open_sessions_today, facts.next_session_today, facts.missed_sessions) == (
+        True, 1, 'Practise SQL joins', 1)
+    assert (facts.open_applications, facts.is_premium, facts.today.isoformat()) == (1, True, today())
+    assert 'Goal skills: SQL.' in live and 'Plan: Premium.' in live
+
+
+def test_gathered_facts_for_a_new_account(monkeypatch):
+    monkeypatch.setattr(pip_context, 'CvConfirmationService', lambda store: NS(view=lambda owner: {'confirmed': False}))
+    services = Services(cv={'cvs': [], 'selection': {'selected_cv_id': None}}, roadmaps=workspace(active=False), jobs={'items': []})
+    facts, live = facts_for(services, NS(current=lambda owner: {'goal': None}))
+    assert (facts.has_goal, facts.has_cv, facts.has_roadmap, facts.open_applications) == (False, False, False, 0)
+    assert facts.open_sessions_today is None and 'Roadmap: none created yet.' in live
+
+
+@pytest.mark.parametrize('time_zone,expected', [('Pacific/Auckland', 'Pacific/Auckland'), (None, 'Asia/Singapore'),
+    ('Mars/Olympus', 'Asia/Singapore'), ('../etc/passwd', 'Asia/Singapore'), ('Asia', 'Asia/Singapore')])
+def test_today_follows_a_valid_time_zone_only(time_zone, expected):
+    services = Services()
+    _, live = facts_for(services, time_zone=time_zone)
+    assert f'({expected}).' in live
+    assert [request.url.params['time_zone'] for request in services.requests if 'roadmaps' in request.url.path] == [expected]
+
+
+@pytest.mark.parametrize('ai', [FakeAI(PipRoute(target='calendar', reply='It is on this page.')), FakeAI(error=AIError('unavailable', True))])
+def test_the_current_page_is_never_offered_as_a_destination(ai):
+    body = ask(ai, 'Show my calendar', path='/calendar/').json()
+    assert body['destination'] is None and 'button' not in body['reply']
+
+
+def test_the_last_turns_of_the_chat_are_sent_to_the_model():
+    ai = FakeAI(PipRoute(target='jobs', reply='Here are jobs.'))
+    with client(ai) as http:
+        chat_id = None
+        for number in range(5):
+            chat_id = http.post(ROUTE, json={'message': f'Question {number}', 'chat_id': chat_id}, headers=AUTH).json()['chat']['id']
+    conversation = ai.calls[-1][0].conversation
+    assert [(turn.role, turn.content) for turn in conversation] == [
+        ('user', 'Question 1'), ('assistant', 'Here are jobs.'), ('user', 'Question 2'), ('assistant', 'Here are jobs.'),
+        ('user', 'Question 3'), ('assistant', 'Here are jobs.'), ('user', 'Question 4')]
+
+
+@pytest.mark.parametrize('path,current', [('/calendar?token=private-query', 'calendar'), ('/admin/private-query', None),
+    ('private-query', None), (None, None)])
+def test_only_the_known_page_guide_reaches_the_prompt(monkeypatch, path, current):
+    decisions, seen = decisions_client(monkeypatch, answers('other'))
+    ai = FakeAI(PipRoute(target='jobs', reply='Here are jobs.'))
+    assert ask(ai, 'Find jobs', decisions=decisions, path=path).status_code == 200
+    page = sent_context(ai)['current_page']
+    assert (page and page['target']) == current
+    assert 'private-query' not in ai.calls[0][0].model_dump_json()
+    assert len(seen) == (1 if current else 0) and all(b'private-query' not in request.content for request in seen)
+
+
+def test_the_provider_receives_the_context_as_nested_json():
+    payload = AIAdapter(AISettings(), None)._payload(AIInput(stage='pip_route',
+        conversation=[Message(role='user', content='Help')], context=json.dumps({'live': 'Plan: Free.'})))
+    assert json.loads(payload['messages'][1]['content'])['context'] == {'live': 'Plan: Free.'}
+
+
+def test_the_saved_goal_and_its_confirmation_are_read_from_career_storage():
+    uri = os.getenv('MONGODB_TEST_URI')
+    if not uri: pytest.skip('Set MONGODB_TEST_URI to a disposable MongoDB.')
+    mongo = MongoClient(uri, tz_aware=True, serverSelectionTimeoutMS=3000)
+    name = 'elo_pip_goal_test_' + uuid4().hex
+    ai = FakeAI(PipRoute(target=None, reply='Noted.'))
+    try:
+        with client(ai, database=mongo[name]) as http:
+            def live():
+                assert http.post(ROUTE, json={'message': 'What is my goal?'}, headers=AUTH).status_code == 200
+                return json.loads(ai.calls[-1][0].context)['live']
+
+            assert 'Career goal: none saved.' in live()
+            store = http.app.state.goal_store
+            goal = save_sample_goal(store, OWNER)['goal']
+            assert f'Career goal: {goal.role}' in live() and 'Confirmed for the CV review: no.' in live()
+            service = CvConfirmationService(store)
+            view = service.view(OWNER)
+            service.confirm(OWNER, ConfirmCvGoal(expected_goal_id=view['goal_id'], expected_goal_version=view['goal_version'],
+                expected_selection_version=view['selection_version'], mutation_id=str(uuid4())))
+            assert 'Confirmed for the CV review: yes.' in live()
+            assert goal.id not in live()
+    finally:
+        mongo.drop_database(name); mongo.close()

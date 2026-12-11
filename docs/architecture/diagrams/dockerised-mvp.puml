@@ -72,6 +72,8 @@ Roadmap --> Profile : Session, planning inputs, practice evidence and paid week 
 Profile --> Assessment : Internal evaluation-inputs-changed notice
 CV --> Assessment : Internal evaluation-inputs-changed notice
 Career --> Assessment : Internal evaluation-inputs-changed notice
+Career --> Roadmap : Pip helper live roadmap read
+Career --> Jobs : Pip helper tracked applications read
 Jobs --> JobsDB
 Socials --> SocialsDB
 Init --> Mongo : Bootstrap service users / databases

@@ -1,6 +1,6 @@
-"""Pip's workspace helper: suggest where to continue from one message without touching any allowance, and keep the chat."""
+"""Pip's workspace helper: answer one message from any page without touching any allowance, and keep the chat."""
 from fastapi import APIRouter, Depends, Request
-from app.api.v1.dependencies import owner
+from app.api.v1.dependencies import owner, plan
 from app.schemas.pip import PipChat, PipChatList, PipChatRecord, PipChatSummary, PipRouteCommand, PipRoutedView
 from app.schemas.preview import ImportErrorView
 from app.workflows import pip_chat
@@ -10,8 +10,8 @@ MISSING_CHAT = {404: {'model': ImportErrorView, 'description': 'The chat is miss
 
 
 @router.post('/route', response_model=PipRoutedView, responses=MISSING_CHAT)
-async def route(body: PipRouteCommand, request: Request, account=Depends(owner)):
-    return await pip_chat.send(request, account, body.message, body.chat_id)
+async def route(body: PipRouteCommand, request: Request, account=Depends(owner), account_type=Depends(plan)):
+    return await pip_chat.send(request, account, account_type, body)
 
 
 @router.get('/chats', response_model=PipChatList)

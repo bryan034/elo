@@ -369,7 +369,7 @@ def compact_schema(schema):
 
 def provider_input(request):
     data = planning_input(request) if request.stage in ('research_plan','research_assess') else interview_input(request) if request.stage=='interview_synthesis' else request.model_dump(mode='json', exclude_defaults=True)
-    if request.stage in ('goal_summary', 'interview_prep', 'role_summary', 'role_brief', 'interview_brief', 'interview_round_titles', 'sub_skill_fill', 'workspace_chat', 'question_route', 'focused_answer', 'goal_edit', 'context_route', 'context_answer', 'career_guidance', 'discovery_turn', 'passage_scope') and request.context:
+    if request.stage in ('goal_summary', 'interview_prep', 'role_summary', 'role_brief', 'interview_brief', 'interview_round_titles', 'sub_skill_fill', 'workspace_chat', 'question_route', 'focused_answer', 'goal_edit', 'context_route', 'context_answer', 'career_guidance', 'discovery_turn', 'passage_scope', 'pip_route') and request.context:
         with suppress(ValueError):
             data['context'] = json.loads(request.context)
     return json.dumps(data, separators=(',', ':'), ensure_ascii=False)

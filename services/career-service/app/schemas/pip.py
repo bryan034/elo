@@ -1,4 +1,4 @@
-"""Pip's workspace helper: one message in, a short reply and a whitelisted destination out, kept as a chat."""
+"""Pip's workspace helper: one message in, a reply and a whitelisted destination or offer out, kept as a chat."""
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
