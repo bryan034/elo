@@ -28,7 +28,7 @@ type Entry = { id: number; from: 'pip' | 'you' | 'alert'; text: string; destinat
 const gone = (cause: unknown) => cause instanceof CareerApiError && cause.status === 404;
 const jobsUnavailable = (destination: PipDestination | null) => !featureFlags.jobs && destination?.target === 'jobs';
 const jobsUnavailableReply = 'Jobs aren’t available yet.';
-const onPage = (destination: PipDestination, pathname: string) => destination.href.split(/[?#]/)[0] === pathname;
+const onPage = (destination: PipDestination, pathname: string) => destination.kind === 'page' && destination.href.split(/[?#]/)[0] === pathname;
 
 function currentPage(): PipPage {
  const path = `${window.location.pathname}${window.location.search}`.slice(0, 300);
@@ -169,7 +169,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  const awaitingGo = !!latest?.destination && !onPage(latest.destination, pathname);
 
  return <SideChatPanel id={id} label="Ask Pip for help" className="workspace-pip-chat">
-  <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Tell me what you need and I’ll take you to the right place." onClose={() => onClose(true)} menu={menu} />
+  <SideChatHeader context={chat?.title ?? 'Online'} contextIsTitle={!!chat} note="Ask me about this page or anything in elo." onClose={() => onClose(true)} menu={menu} />
   <div className="adviser-messages" ref={log} role="log" aria-label="Messages with Pip">
    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
    {entries.map(entry => entry.from === 'alert'

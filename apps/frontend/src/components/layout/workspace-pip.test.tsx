@@ -248,6 +248,16 @@ it('hides the destination button on the page it leads to', async () => {
  expect(button('Find jobs')).toBeEnabled();
 });
 
+it('keeps the chat button on the page that hosts that chat', async () => {
+ visit('/roadmap');
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s plan that together.', adviser));
+ open();
+ type('I can only study on weekends');
+ await within(chat()).findByText('Let’s plan that together.');
+ fireEvent.click(button('Open Roadmap chat'));
+ expect(push).toHaveBeenCalledWith('/roadmap?chat=1');
+});
+
 const replan: PipOffer = { text: 'Would you like me to help you replan your missed sessions?',
  action: { label: 'Replan missed sessions', destination: adviser, handoff: 'Help me replan the sessions I missed.' } };
 
