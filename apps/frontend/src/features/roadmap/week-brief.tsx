@@ -24,16 +24,20 @@ export function WeekBrief({ week, planWeek, frozen = false }: { week: WeeklyObje
  </section>;
 }
 
-const dismissKey = (outlineId: string) => `elo:first-week-failed-dismissed:${outlineId}`;
-function wasDismissed(outlineId: string) { try { return window.localStorage.getItem(dismissKey(outlineId)) === '1'; } catch { return false; } }
-function rememberDismissed(outlineId: string) { try { window.localStorage.setItem(dismissKey(outlineId), '1'); return true; } catch { return false; } }
+const shownKey = (outlineId: string) => `elo:first-week-failed-dismissed:${outlineId}`;
+function wasShown(outlineId: string) { try { return window.localStorage.getItem(shownKey(outlineId)) === '1'; } catch { return false; } }
+function rememberShown(outlineId: string) { try { window.localStorage.setItem(shownKey(outlineId), '1'); } catch { return; } }
 
 export function FirstWeekFailed({ firstWeek }: { firstWeek: FirstWeek | null | undefined }) {
  const outlineId = firstWeek?.status === 'failed' ? firstWeek.outline_id : null;
- const [open, setOpen] = useState(false);
- useEffect(() => { setOpen(!!outlineId && !wasDismissed(outlineId)); }, [outlineId]);
- if (!outlineId || !open) return null;
- const dismiss = () => { rememberDismissed(outlineId); setOpen(false); };
+ const [open, setOpen] = useState<string | null>(null);
+ useEffect(() => {
+  if (!outlineId || open === outlineId || wasShown(outlineId)) return;
+  rememberShown(outlineId);
+  setOpen(outlineId);
+ }, [outlineId, open]);
+ if (!outlineId || open !== outlineId) return null;
+ const dismiss = () => setOpen(null);
  return <div className="rv-dialog-veil" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); dismiss(); } }}>
   <div className="rv-dialog" role="alertdialog" aria-modal="true" aria-labelledby="first-week-failed-h" aria-describedby="first-week-failed-p">
    <h2 id="first-week-failed-h">Week 1 wasn’t planned</h2>

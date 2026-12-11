@@ -24,3 +24,19 @@ it('waits for processing to finish and stays closed when nothing was left out', 
  render(<><CvLeftOutNotice cv={cv({ status: 'processing' })}/><CvLeftOutNotice cv={cv({ id: 'cv-2', unretrieved: [] })}/></>);
  expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('does not reopen after a reload even when the notice was never dismissed', () => {
+ const view = render(<CvLeftOutNotice cv={cv()}/>);
+ expect(screen.getByRole('dialog', { name: 'Pip missed out these fields!' })).toBeVisible();
+ view.unmount();
+ render(<CvLeftOutNotice cv={cv()}/>);
+ expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('opens again for a new extraction of the same CV', () => {
+ const view = render(<CvLeftOutNotice cv={cv()}/>);
+ fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+ view.unmount();
+ render(<CvLeftOutNotice cv={cv({ extraction_version: 2 })}/>);
+ expect(screen.getByRole('dialog', { name: 'Pip missed out these fields!' })).toBeVisible();
+});

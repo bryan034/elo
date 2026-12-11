@@ -356,7 +356,7 @@ function OutlineNotice({ outline }: { outline: Outline }) {
   { title: 'Left out of your roadmap', items: [...new Set(review?.omitted_items.map(item => item.title))] },
   { title: 'Requirements not yet covered', items: [...new Set(review?.uncovered_requirement_names)] },
  ];
- const { open, dismiss } = useUnretrievedNotice(`roadmap:${outline.id}:${outline.revision}`, sections);
+ const { open, dismiss } = useUnretrievedNotice(`roadmap:${outline.id}`, sections);
  return open ? <UnretrievedDialog event="your roadmap" sections={sections} onClose={dismiss} /> : null;
 }
 

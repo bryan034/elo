@@ -14,15 +14,16 @@ function remember(key: string) {
  try { window.localStorage.setItem(SEEN_PREFIX + key, '1'); } catch { return; }
 }
 
-/** Opens once per `runKey` when a finished run reports information it could not retrieve. */
+/** Opens once per `runKey` when a finished run reports information it could not retrieve, and never again for that run once shown. */
 export function useUnretrievedNotice(runKey: string | null | undefined, sections: UnretrievedSection[]) {
  const [open, setOpen] = useState<string | null>(null);
  const filled = sections.some(section => section.items.length > 0);
  useEffect(() => {
   if (!runKey || !filled || open === runKey || seen(runKey)) return;
+  remember(runKey);
   setOpen(runKey);
  }, [runKey, filled, open]);
- const dismiss = () => { if (open) remember(open); setOpen(null); };
+ const dismiss = () => setOpen(null);
  return { open: !!open && open === runKey, dismiss };
 }
 
