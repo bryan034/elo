@@ -126,7 +126,7 @@
 
 .workspace-pip-toggle {
  position: absolute;
- left: calc(var(--pip-x) * (100% - var(--pip-size)));
+ left: calc(var(--pip-x) * var(--pip-max-x, (100% - var(--pip-size))));
  top: calc(var(--pip-y) * (100% - var(--pip-size)));
  width: var(--pip-size);
  height: var(--pip-size);
