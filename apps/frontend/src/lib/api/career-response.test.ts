@@ -155,3 +155,10 @@ it('validates interview prep suggestions before display',()=>{
  expect(validCareerResponse(path,{status:'ready',suggestions:{...suggestions,items:[{...item,field:'salary'}]}})).toBe(false);
  expect(validCareerResponse(path,{status:'ready',suggestions:{...suggestions,items:[{...item,basis:'guess'}]}})).toBe(false);
 });
+
+it('accepts a planned task among Pip action results and rejects unknown kinds',()=>{
+ const chat={id:'chat-1',kind:'helper',href:null,title:'Help',created_at:'2026-12-11T08:00:00Z',updated_at:'2026-12-11T08:00:00Z'};
+ const answer=(kind:string)=>({reply:'Planned.',destination:null,offer:null,chat,actions:[{kind,status:'done',summary:'Planned SQL practice on Fri 12 Dec.',service:'roadmap'}]});
+ expect(validCareerResponse('/pip/route',answer('plan_task'))).toBe(true);
+ expect(validCareerResponse('/pip/route',answer('curate_everything'))).toBe(false);
+});

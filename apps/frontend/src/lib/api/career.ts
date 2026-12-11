@@ -171,7 +171,7 @@ export type PipChat=PipChatSummary&{messages:PipChatMessage[]};
 export type PipAction={label:string;destination:PipDestination;handoff:string|null};
 export type PipOffer={text:string;action:PipAction};
 export type PipActionResult={
- kind:'add_task'|'move_task'|'remove_task'|'complete_task'|'skip_task'|'application_status';
+ kind:'add_task'|'plan_task'|'move_task'|'remove_task'|'complete_task'|'skip_task'|'application_status';
  status:'done'|'failed';summary:string;service:WorkspaceService;
 };
 export type PipRoute={reply:string;destination:PipDestination|null;offer:PipOffer|null;chat:PipChatSummary;actions:PipActionResult[]};
