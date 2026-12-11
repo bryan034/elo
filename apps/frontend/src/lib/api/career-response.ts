@@ -109,13 +109,15 @@ const interviewPrep=shape({status:oneOf('ready','researching','missing'),suggest
 export const careerPreview=shape({kind:oneOf('url','document'),text:value=>nonempty(value)&&Array.from(value as string).length<=20_000,
  source_name:nonempty,source_url:optional(nullable(text)),notices:strings});
 
-const pipTarget=oneOf('dashboard','career_goal','interview_preparation','about_the_role','skills_profile','roadmap','jobs','chats_socials','calendar','profile','settings','billing','career_goal_chat','career_discovery_chat','roadmap_adviser_chat');
+const pipTarget=oneOf('dashboard','career_goal','interview_preparation','about_the_role','skills_profile','roadmap','jobs','chats_socials','calendar','profile','settings','billing','career_goal_chat','career_discovery_chat','roadmap_adviser_chat','job_description','getting_started','profile_edit','buy_week','roadmap_settings','reviews');
 const localHref:Check=value=>typeof value==='string'&&value.startsWith('/')&&!value.startsWith('//');
-const pipDestination=nullable(shape({kind:oneOf('chat','page'),target:pipTarget,href:localHref,label:nonempty}));
+const pipPlace=shape({kind:oneOf('chat','page'),target:pipTarget,href:localHref,label:nonempty});
+const pipDestination=nullable(pipPlace);
+const pipOffer=shape({text:nonempty,action:shape({label:nonempty,destination:pipPlace,handoff:nullable(nonempty)})});
 const timestamp:Check=value=>typeof value==='string'&&!Number.isNaN(Date.parse(value));
 const pipChatFields={id:nonempty,kind:oneOf('helper','skill','roadmap','goal','goal_refine','discovery','cv_review','quiz','task'),href:nullable(localHref),title:nonempty,created_at:timestamp,updated_at:timestamp};
 const pipChatSummary=shape(pipChatFields);
-const pipRoute=shape({reply:nonempty,destination:pipDestination,chat:pipChatSummary});
+const pipRoute=shape({reply:nonempty,destination:pipDestination,offer:nullable(pipOffer),chat:pipChatSummary});
 const pipChats=shape({chats:array(pipChatSummary,50)});
 const pipChat=shape({...pipChatFields,messages:array(shape({id:nonempty,role:oneOf('user','pip'),content:text,destination:pipDestination,created_at:timestamp}))});
 export function validCareerResponse(path:string,value:unknown):boolean{
