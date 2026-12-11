@@ -1,11 +1,12 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { CalendarPreview, focusTop, sessionsIcs } from './calendar-preview';
 import { tileFit } from '@/features/roadmap/calendar-views';
 import { ProfileProvider } from '@/features/profile/profile-provider';
 import { addDays, monthTitle, weekDates } from '@/features/roadmap/roadmap-calendar';
 import type { Session } from '@/features/roadmap/types';
+import { emitWorkspaceChanged } from '@/lib/workspace-events';
 
 const today = new Date();
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -63,6 +64,16 @@ test('Calendar shows scheduled sessions at their real times and never the availa
  expect(container.querySelector('.cal-allday-row')).toContainElement(screen.getAllByRole('button', { name: 'Read the role brief' })[0]);
  expect(container.querySelectorAll('.cal-session')).toHaveLength(1);
  expect(screen.queryByText(/(Preferred|Backup) study time/)).not.toBeInTheDocument();
+});
+
+test('Calendar reloads its sessions after a Pip roadmap action', async () => {
+ let respond = withPlan([session('one', 'Practise SQL joins', '19:30')]);
+ renderWith(url => respond(url));
+ expect(await screen.findByTitle('19:30–20:15 Practise SQL joins')).toBeVisible();
+ respond = withPlan([session('one', 'Practise SQL joins', '20:30')]);
+ act(() => emitWorkspaceChanged('roadmap'));
+ expect(await screen.findByTitle('20:30–21:15 Practise SQL joins')).toBeVisible();
+ expect(screen.queryByTitle('19:30–20:15 Practise SQL joins')).toBeNull();
 });
 
 test('Choosing a session opens it in the day panel with a link to that day in Roadmap', async () => {

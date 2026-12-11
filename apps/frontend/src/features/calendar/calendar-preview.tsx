@@ -15,6 +15,7 @@ import { LockOverlay, lockLabel } from '@/features/roadmap/week-lock';
 import type { BlackoutRule, Session } from '@/features/roadmap/types';
 import { loadGoal, loadRoadmap, loadApplications, useSection } from '@/lib/api/workspace-summary';
 import { featureFlags } from '@/lib/feature-flags';
+import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import '@/styles/roadmap-views.css';
 import '@/styles/calendar.css';
@@ -203,6 +204,9 @@ export function CalendarPreview() {
  const [openId, setOpenId] = useState<string | null>(null);
  useEffect(() => { const now = localToday(); setToday(now); setFocus(now); if (window.innerWidth < 640) setView('Day'); }, []);
  const roadmap = useSection(loadRoadmap, token), goal = useSection(loadGoal, token);
+ const retryRoadmap = roadmap.retry, retryApplications = applications.retry;
+ useEffect(() => onWorkspaceChanged('roadmap', retryRoadmap), [retryRoadmap]);
+ useEffect(() => onWorkspaceChanged('jobs', retryApplications), [retryApplications]);
  const planner = roadmap.state.status === 'ready' ? roadmap.state.data.planner : null;
  const plan = planner?.active ?? null;
  const nowMinute = useNowMinute(plan?.config.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
