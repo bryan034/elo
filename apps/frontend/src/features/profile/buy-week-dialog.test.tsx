@@ -9,7 +9,7 @@ let purchase: { body: unknown; code: number };
 const assign = vi.fn();
 
 beforeEach(() => {
-  status = { code: 200, body: { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, week_price: { unit_amount: 249, currency: 'sgd' } } };
+  status = { code: 200, body: { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 249, currency: 'sgd' } } };
   purchase = { code: 200, body: { url: checkoutUrl } };
   assign.mockReset();
   vi.stubGlobal('location', { ...window.location, assign });
@@ -50,6 +50,7 @@ test('keeps purchasing unavailable when billing status fails', async () => {
 test('shows the returned price and total, then opens Stripe Checkout', async () => {
   const dialog = await open();
   expect(await dialog.findByText('$2.49 per week')).toBeInTheDocument();
+  expect(dialog.getByText('Each token adds 7 days of full task details when used')).toBeInTheDocument();
   expect(dialog.getByText('Total $4.98')).toBeInTheDocument();
   fireEvent.click(dialog.getByRole('button', { name: 'Add one week', hidden: true }));
   expect(dialog.getByText('Total $7.47')).toBeInTheDocument();

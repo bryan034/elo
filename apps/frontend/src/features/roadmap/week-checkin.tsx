@@ -22,7 +22,7 @@ function Choices<T extends string>({ name, labelledBy, options, value, pick }: {
  </label>)}</div>;
 }
 
-export function WeekCheckin({ planThis, unfinished, focus, disabled, submit, close }: { planThis: boolean; unfinished: NonNullable<WeekPlanning['unfinished']>; focus?: string | null; disabled: boolean; submit: (feedback: WeekFeedback) => void; close: () => void }) {
+export function WeekCheckin({ planThis, unfinished, focus, disabled, tokenNote, submit, close }: { planThis: boolean; unfinished: NonNullable<WeekPlanning['unfinished']>; focus?: string | null; disabled: boolean; tokenNote?: string | null; submit: (feedback: WeekFeedback) => void; close: () => void }) {
  const [slide, setSlide] = useState(0);
  const [back, setBack] = useState(false);
  const [answers, setAnswers] = useState<WeekFeedback>(EMPTY);
@@ -81,13 +81,14 @@ export function WeekCheckin({ planThis, unfinished, focus, disabled, submit, clo
     </> : <p className="checkin-empty">There&apos;s nothing unfinished to carry over.</p>}
     {focus && <div className="checkin-focus"><img src="/brand/pip-avatar.svg" alt="" width={36} height={36} /><p>{Upcoming}, Pip will focus on: <strong>{focus}</strong></p></div>}
     <label className="checkin-note">Anything you want more of {upcoming}?<textarea rows={3} maxLength={500} value={answers.note} onChange={event => answer({ note: event.target.value })} /></label>
+    {tokenNote && <p className="small" id={`${id}-token`}>{tokenNote}</p>}
    </>}
   </div>
   <div className="checkin-nav">
    {slide > 0 && <button type="button" className="btn ghost" onClick={() => go(slide - 1)}>Back</button>}
    {!last && <button type="button" className="checkin-link checkin-skip" onClick={() => { answer(SKIPPED[slide]); go(slide + 1); }}>Skip question</button>}
    {/* Ignores the second click of a double-click on "Next", which lands on the submit button. */}
-   <button type="submit" className="btn primary checkin-next" disabled={last && disabled} onClick={event => { if (last && event.detail > 1) event.preventDefault(); }}>{last ? `Plan ${upcoming}` : 'Next'}</button>
+   <button type="submit" className="btn primary checkin-next" aria-describedby={last && tokenNote ? `${id}-token` : undefined} disabled={last && disabled} onClick={event => { if (last && event.detail > 1) event.preventDefault(); }}>{last ? `Plan ${upcoming}` : 'Next'}</button>
   </div>
  </form>;
 }

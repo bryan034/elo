@@ -1,4 +1,5 @@
 import { profileApi } from './profile';
+import { isAccessEnd, isWeekTokenBalance } from './week-access';
 
 export type BillingAction = 'checkout' | 'portal';
 export type WeekPrice = { unit_amount: number; currency: string };
@@ -8,6 +9,7 @@ export type BillingView = {
   subscription_state: 'none' | 'active' | 'incomplete' | 'payment_required';
   can_manage: boolean;
   week_tokens: number;
+  premium_acc_access: string | null;
   week_price: WeekPrice | null;
 };
 
@@ -30,12 +32,14 @@ export async function billingStatus(token: string, signal: AbortSignal): Promise
       && 'account_type' in view && (view.account_type === 'free' || view.account_type === 'premium')
       && 'subscription_state' in view && (view.subscription_state === 'none' || view.subscription_state === 'active'
         || view.subscription_state === 'incomplete' || view.subscription_state === 'payment_required')
-      && 'week_tokens' in view && typeof view.week_tokens === 'number' && Number.isSafeInteger(view.week_tokens) && view.week_tokens >= 0
+      && 'week_tokens' in view && isWeekTokenBalance(view.week_tokens)
+      && 'premium_acc_access' in view && isAccessEnd(view.premium_acc_access)
       && 'week_price' in view) {
     const price = weekPrice(view.week_price);
     if (price !== undefined) {
       return { enabled: view.enabled, can_manage: view.can_manage, account_type: view.account_type,
-        subscription_state: view.subscription_state, week_tokens: view.week_tokens, week_price: price };
+        subscription_state: view.subscription_state, week_tokens: view.week_tokens,
+        premium_acc_access: view.premium_acc_access, week_price: price };
     }
   }
   throw new Error('Billing status could not be read. Try again.');

@@ -4,7 +4,7 @@ import type { BillingView } from '../../src/lib/api/billing';
 const checkoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic';
 const portalUrl = 'https://billing.stripe.com/p/session/synthetic';
 const weekCheckoutUrl = 'https://checkout.stripe.com/c/pay/cs_test_synthetic_weeks';
-const freeView = (): BillingView => ({ enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, week_price: { unit_amount: 249, currency: 'sgd' } });
+const freeView = (): BillingView => ({ enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, week_tokens: 0, premium_acc_access: null, week_price: { unit_amount: 249, currency: 'sgd' } });
 
 async function signIn(page: Page, handlers: { status: () => BillingView; sessionPlan?: () => BillingView['account_type']; checkout: () => string; weeks?: (quantity: number) => string }) {
   await page.addInitScript(() => {
@@ -97,7 +97,7 @@ test('buys extra roadmap weeks through Stripe Checkout and shows the balance on 
   await signIn(page, { status: freeView, checkout: () => checkoutUrl, weeks: quantity => { bought = quantity; return weekCheckoutUrl; } });
   await page.route('**/api/v1/roadmaps/learning', route => route.fulfill({ json: {
     has_roadmap: true, roadmap_id: 'synthetic-roadmap', skills_total: 0, skills_started: 0, skills_done: 0, steps: [],
-    week_allowance: { monthly_limit: 1, used: 1, resets_at: '2030-01-31T16:00:00+00:00', starter_month: false, week_tokens: bought },
+    week_allowance: { week_tokens: bought, premium_acc_access: null, next_token_at: '2030-01-31T16:00:00Z', needs_token: true },
   } }));
   await page.route(weekCheckoutUrl, route => route.fulfill({ contentType: 'text/html', body: `<a href="${baseURL}/profile?weeks=complete">Return to elo</a>` }));
 
@@ -112,5 +112,5 @@ test('buys extra roadmap weeks through Stripe Checkout and shows the balance on 
   expect(bought).toBe(3);
   await page.getByRole('link', { name: 'Return to elo' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Payment received' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'This month' }).getByText('3 extra weeks ready')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'This month' }).getByText('3 week tokens')).toBeVisible();
 });
