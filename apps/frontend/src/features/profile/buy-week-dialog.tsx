@@ -6,8 +6,8 @@ import { ApiError } from '@/lib/api/profile';
 import { errorText } from '@/lib/errors';
 
 const benefits = [
-  'A full task breakdown for any week',
-  'Weeks stay until you use them',
+  'Each token adds 7 days of full task details when used',
+  'Week tokens stay until you use them',
   'One-time payment',
 ];
 
@@ -102,11 +102,11 @@ export function BuyWeekDialog({ initiallyOpen, token }: { initiallyOpen: boolean
     <dialog ref={dialog} className="premium-dialog buy-week-dialog" aria-labelledby="buy-week-heading" aria-describedby="buy-week-description" onClose={cancelNavigation}>
       <button type="button" className="premium-dialog-close" aria-label="Close" onClick={close} autoFocus>×</button>
       <h2 id="buy-week-heading">Plan another week <em>right now.</em></h2>
-      <p id="buy-week-description" className="premium-dialog-sub">Buy extra weeks to unlock their task breakdown without waiting another month!</p>
+      <p id="buy-week-description" className="premium-dialog-sub">Get a week token for each week you buy. Pip uses a token when you plan beyond your current access.</p>
 
       <div className="buy-week-quantity">
         <div>
-          <strong>Extra weeks</strong>
+          <strong>Week tokens</strong>
           <p id="buy-week-price">{note}</p>
           {price && <p className="buy-week-total">Total {formatPrice(price.unit_amount * quantity, price.currency)}</p>}
         </div>

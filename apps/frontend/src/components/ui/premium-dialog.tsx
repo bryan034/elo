@@ -10,7 +10,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 const TRIGGER: Record<PremiumFeature, string> = {
  career: 'Switching your goal is Premium',
  cv: 'Re-uploading a CV is Premium',
- roadmap: 'Changing your roadmap is Premium',
+ roadmap: 'Get more weeks of full task details',
  roadmap_outline: 'Generating another roadmap is Premium',
  quiz: 'You’ve used this month’s free quizzes',
  plan: 'elo Premium',
@@ -19,7 +19,7 @@ const TRIGGER: Record<PremiumFeature, string> = {
 const ROWS: { feature: PremiumFeature; area: string; free: string; premium: string }[] = [
  { feature: 'career', area: 'Career goal', free: '1 goal a month', premium: 'Switch goals anytime' },
  { feature: 'cv', area: 'Skills Profile', free: '1 CV upload a month', premium: '3 CVs, re-upload anytime' },
- { feature: 'roadmap', area: 'Roadmap', free: '+1 week a month', premium: 'Plan every week now' },
+ { feature: 'roadmap', area: 'Roadmap', free: '1 week token a month', premium: 'Plan every week now' },
  { feature: 'roadmap_outline', area: 'Generate', free: '1 roadmap', premium: 'Regenerate anytime' },
  { feature: 'quiz', area: 'Check yourself', free: '3 quizzes a month', premium: 'Unlimited Check yourself quizzes' },
 ];
@@ -152,7 +152,7 @@ export function PremiumDialog() {
    {buyWeek && weekPrice && <>
     <p className="premium-dialog-or" aria-hidden="true"><span>or</span></p>
     <div className="premium-week">
-     <div><h3>Just this week</h3><p>Unlock one extra week of tasks. One-time, no subscription.</p></div>
+     <div><h3>One extra week</h3><p>Buy a week token. Use it to extend full task details by 7 days.</p></div>
      <div className="premium-week-buy"><strong>{formatPrice(weekPrice.unit_amount, weekPrice.currency)}</strong>
       <Link className="premium-dialog-upgrade" href="/profile/buy-week" onClick={dismiss}>Buy a week<span aria-hidden="true">→</span></Link></div>
     </div>

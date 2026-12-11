@@ -43,7 +43,7 @@ it('re-checks the session when a premium limit is reached and closes the dialog 
  await screen.findByRole('button', { name: 'Plan next week' });
  const before = sessions; plan = 'premium';
  act(() => openPremium('roadmap'));
- expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Changing your roadmap is Premium');
+ expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Get more weeks of full task details');
  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
  expect(sessions).toBe(before + 1);
  expect(screen.getByRole('button', { name: 'Plan next week' })).toBeEnabled();
@@ -54,5 +54,5 @@ it('keeps the dialog open when the re-check still shows a free account', async (
  const before = sessions;
  act(() => openPremium('roadmap'));
  await waitFor(() => expect(sessions).toBe(before + 1));
- expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Changing your roadmap is Premium');
+ expect(screen.getByRole('dialog', { name: 'Plan your career without the waiting.' })).toHaveTextContent('Get more weeks of full task details');
 });

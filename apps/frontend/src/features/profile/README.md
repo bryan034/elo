@@ -13,10 +13,15 @@ Session revalidation preserves mounted drafts during temporary connection failur
 and offers retry without a page refresh. Confirmed expiry or an account change
 clears private state. See the [authentication behavior](../../lib/auth/README.md).
 
-`ProfileDashboard` shows the plan beside the name. Free accounts open `PremiumDialog`
-with the neutral `plan` feature and see `PlanUsage`: this month's goal and CV upload
-allowances from Career and CV, and the roadmap `week_allowance` from Roadmap's
-`GET /learning`. Each count loads on its own, so one unavailable service doesn't hide the others.
-Open the profile from the account card in the sidebar. **Buy a week** opens a dialog with a quantity picker (1–24) and a link to Premium. It reads `GET /billing` and shows the per-week price and total from `week_price`; buying posts `/billing/weeks` and opens Stripe Checkout. When billing is off, the price is missing or the status can't be read, the button stays disabled as "Purchasing coming soon"; Premium accounts are told every week is included. Stripe returns to `/profile?weeks=complete`, which shows a confirming notice, and the Roadmap weeks cell shows bought weeks from `week_allowance.week_tokens`. Cancelling returns to `/profile/buy-week`, which opens the same dialog on the profile.
+`ProfileDashboard` shows the plan beside the name. For Free accounts, `PlanUsage`
+shows goal and CV upload allowances, plus roadmap week access from Roadmap's
+`GET /learning`. The roadmap cell shows the week token balance, the last day
+of full task details, and the date of the next free token when available.
+
+**Buy a week** opens a quantity picker for 1 to 24 week tokens. The dialog reads
+the price from `GET /billing` and posts the quantity to `/billing/weeks` to
+open Stripe Checkout. The purchase button requires a price and enabled billing.
+Stripe returns to `/profile?weeks=complete` after payment and
+`/profile/buy-week` after cancellation.
 
 On the profile, **Plan and billing** opens the Premium upgrade dialog for Free accounts and the billing page for Premium accounts.

@@ -6,14 +6,23 @@ import { WeekCheckin } from './week-checkin';
 import type { Planner } from './types';
 import { longDate } from './settings-panel';
 import { openPremium } from '@/lib/api/premium';
+import { singaporeDayMonth } from './roadmap-calendar';
 type Change = (path: string, data: Record<string, unknown>, method?: 'PATCH') => Promise<boolean>;
 const FREE_DETAIL_WEEKS = 2;
 export function detailLocked(planner: Planner, premium: boolean, weekStart: string) {
- return !premium && !planner.free_week_available && !(planner.week_tokens ?? 0) && !(planner.outline_active?.weeks || []).map(week => week.week_start).sort().slice(0, FREE_DETAIL_WEEKS).includes(weekStart);
+ const allowance = planner.week_allowance;
+ if (premium || (allowance?.week_tokens ?? planner.week_tokens ?? 0) > 0) return false;
+ const accessEnd = allowance?.premium_acc_access;
+ const start = planner.week_planning?.week_start === weekStart ? planner.week_planning.start_date ?? weekStart : weekStart;
+ if (accessEnd && start < accessEnd) return false;
+ return !(planner.outline_active?.weeks || []).map(week => week.week_start).sort().slice(0, FREE_DETAIL_WEEKS).includes(weekStart);
 }
-export function LockedWeek({ weekStart, showPreview }: { weekStart: string; showPreview: boolean }) {
+function nextTokenLabel(nextTokenAt?: string) {
+ return nextTokenAt ? `Next free week token on ${singaporeDayMonth(nextTokenAt)}.` : 'You get one free week token each month.';
+}
+export function LockedWeek({ weekStart, showPreview, nextTokenAt }: { weekStart: string; showPreview: boolean; nextTokenAt?: string }) {
  return <div className="locked-week" role="group" aria-label={`Task breakdown for the week of ${longDate(weekStart)}`}>
-  <p className="small">You can generate another week of task details next Singapore calendar month. <Link className="text-link" href="/profile/buy-week">Buy an extra week</Link></p>
+  <p className="small">{nextTokenLabel(nextTokenAt)} <Link className="text-link" href="/profile/buy-week">Buy an extra week</Link></p>
   {showPreview && <PipPlanLock label="Task details require Premium" feature="roadmap" />}
  </div>;
 }
@@ -36,20 +45,26 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
  if (!next?.action && !revisions.length) return null;
  const planThis = next?.action === 'plan_this';
  const title = planThis ? 'Plan this week' : 'Plan next week';
- const locked = !!next?.week_start && detailLocked(planner, premium, next.week_start);
+ const allowance = planner.week_allowance;
+ const needsToken = !premium && next?.action !== 'review' && !!allowance?.needs_token;
+ const locked = !!next?.week_start && (allowance
+  ? needsToken && allowance.week_tokens === 0
+  : detailLocked(planner, premium, next.week_start));
+ const tokenNote = needsToken ? locked ? nextTokenLabel(allowance?.next_token_at) : 'Planning uses 1 week token.' : null;
  const open = !!next?.available && !locked;
  if (generating) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning" aria-busy="true"><div><h2>Planning {planThis ? 'this' : 'next'} week…</h2><p className="plan-next-sub">Reading your week, rescheduling and recalibrating</p></div><div className="plan-next-bar" aria-hidden="true"><i /></div></section>;
  const failed = failure && <div className="plan-next-error" role="alert"><p>{failure.message}</p></div>;
  const weekStart = next?.week_start;
  if (open && weekStart && checkInWeek === weekStart) return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
-  <WeekCheckin planThis={planThis} unfinished={next.unfinished ?? []} focus={next.focus} disabled={frozen} close={() => { refocus.current = true; setCheckInWeek(null); }} submit={feedback => void change('/planner/weeks/generate', {week_start: weekStart, feedback}).then(accepted => { if (accepted) { setCheckInWeek(null); setPlannedWeek(weekStart); } })}/>
+  <WeekCheckin planThis={planThis} unfinished={next.unfinished ?? []} focus={next.focus} disabled={frozen} tokenNote={tokenNote} close={() => { refocus.current = true; setCheckInWeek(null); }} submit={feedback => void change('/planner/weeks/generate', {week_start: weekStart, feedback}).then(accepted => { if (accepted) { setCheckInWeek(null); setPlannedWeek(weekStart); } })}/>
   {failed}
  </section>;
  return <section className="weekly-continuation review-card plan-next" aria-label="Weekly planning">
   {next && <div className="plan-next-top"><div><h2>{title}</h2>
    <p className="plan-next-sub">{open || locked ? `Week of ${longDate(next.week_start ?? next.plan_day)}` : `Opens ${longDate(next.plan_day)}, or when this week is done`}</p>
-   {(open || locked) && <p className="plan-next-caption">Let Pip personalise your {planThis ? 'this' : 'next'} week's plan!</p>}</div>
-   <button ref={trigger} type="button" className="btn primary plan-next-action" disabled={!locked && (frozen || !open)} onClick={() => locked ? openPremium('roadmap') : setCheckInWeek(next.week_start)}>{locked && <Lock />}{title}</button></div>}
+   {(open || locked) && <p className="plan-next-caption">Let Pip personalise your {planThis ? 'this' : 'next'} week's plan!</p>}
+   {(open || locked) && tokenNote && <p id="plan-week-token-note" className="small">{tokenNote}</p>}</div>
+   <button ref={trigger} type="button" className="btn primary plan-next-action" aria-describedby={(open || locked) && tokenNote ? 'plan-week-token-note' : undefined} disabled={!locked && (frozen || !open)} onClick={() => locked ? openPremium('roadmap') : setCheckInWeek(next.week_start)}>{locked && <Lock />}{title}</button></div>}
   {next?.notice && <p role="status">{next.notice}</p>}
   {next && (open || locked) && <ol className="plan-next-steps">{PLAN_STEPS.map((step, index) => <li key={step}><span className="plan-next-num" aria-hidden="true">{index + 1}</span>{step}</li>)}</ol>}
   {failed}

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { billingStatus, buyWeeks, formatPrice } from './billing';
 
 afterEach(() => vi.unstubAllGlobals());
-const base = { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false };
+const base = { enabled: true, account_type: 'free', subscription_state: 'none', can_manage: false, premium_acc_access: null };
 function respond(value: unknown, status = 200) {
   const fetch = vi.fn(async () => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } }));
   vi.stubGlobal('fetch', fetch);
@@ -10,15 +10,18 @@ function respond(value: unknown, status = 200) {
 }
 const signal = () => new AbortController().signal;
 
-it('reads the week balance and price', async () => {
-  respond({ ...base, week_tokens: 2, week_price: { unit_amount: 249, currency: 'sgd' } });
-  await expect(billingStatus('token', signal())).resolves.toEqual({ ...base, week_tokens: 2, week_price: { unit_amount: 249, currency: 'sgd' } });
+it('reads the week balance, access end and price', async () => {
+  respond({ ...base, week_tokens: 2, premium_acc_access: '2030-02-01', week_price: { unit_amount: 249, currency: 'sgd' } });
+  await expect(billingStatus('token', signal())).resolves.toEqual({ ...base, week_tokens: 2, premium_acc_access: '2030-02-01', week_price: { unit_amount: 249, currency: 'sgd' } });
   respond({ ...base, week_tokens: 0, week_price: null });
   await expect(billingStatus('token', signal())).resolves.toMatchObject({ week_tokens: 0, week_price: null });
 });
 
 it.each([
   ['missing balance', { ...base, week_price: null }],
+  ['missing access end', { ...base, week_tokens: 0, week_price: null, premium_acc_access: undefined }],
+  ['timestamp as the access end', { ...base, week_tokens: 0, week_price: null, premium_acc_access: '2030-02-01T00:00:00Z' }],
+  ['invalid access date', { ...base, week_tokens: 0, week_price: null, premium_acc_access: '2030-02-30' }],
   ['missing price', { ...base, week_tokens: 0 }],
   ['negative balance', { ...base, week_tokens: -1, week_price: null }],
   ['fractional price', { ...base, week_tokens: 0, week_price: { unit_amount: 2.49, currency: 'sgd' } }],
