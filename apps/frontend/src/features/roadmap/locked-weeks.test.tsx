@@ -130,6 +130,13 @@ it('keeps manual tasks and the date link in a locked Month cell', async () => {
  expect(screen.getByRole('button', { name: 'Read my notes.' })).toBeVisible();
 });
 
+it('gives a locked range that starts mid-row one Month lock', async () => {
+ show('view=month&date=2030-01-09', { startDay: 3 });
+ const lock = await screen.findByRole('group', { name: 'Weeks 3–5 require Premium' });
+ expect(lock).toHaveStyle({ gridColumn: '1 / -1' });
+ expect(screen.getAllByRole('button', { name: 'View Pip’s curated plan for you' })).toHaveLength(1);
+});
+
 it('keeps a planned week in a future month open', async () => {
  show('view=month&date=2030-02-01', { open: [0, 1, 4] });
  const task = await screen.findByRole('button', { name: /Details: Review the planned week/ });
@@ -155,4 +162,39 @@ it('locks nothing for Premium accounts in any calendar view', async () => {
   expect(container.querySelector('.pip-plan-lock, .rv-cell.locked')).toBeNull();
   cleanup();
  }
+});
+
+const stage = (id: string, title: string, projected_start: string, projected_end: string, checkpointDate: string) => ({ ...roadmap().milestones[0], id, key: id, title, demonstrable_outcome: title && `Show ${title}`, projected_start, projected_end, checkpoints: [{ key: `${id}-check`, title: '', date: checkpointDate, reached_at: null }] });
+function showMilestones(milestones: ReturnType<typeof stage>[]) {
+ account.account_type = 'free';
+ window.history.replaceState({}, '', '/roadmap?view=milestones');
+ const plan = roadmap({ assignments: [], config: config({ target_date: '2030-03-03' }), milestones });
+ const state = workspace({ planner: planner({ active: plan, active_review: review(plan), overview: overview() }) });
+ api.mockImplementation(async (path: string) => path === '/planner/runway' ? state.planner.runway : state);
+ return render(<RoadmapPlanner />);
+}
+
+it('merges consecutive locked milestones into one card and drops the locks inside visible ones', async () => {
+ const { container } = showMilestones([
+  stage('m1', 'Build a Python API', '2030-01-07', '2030-01-27', '2030-01-25'),
+  stage('m2', '', '2030-01-28', '2030-02-10', '2030-02-08'),
+  stage('m3', '', '2030-02-11', '2030-02-24', '2030-02-22'),
+  stage('m4', '', '2030-02-25', '2030-03-03', '2030-03-01'),
+ ]);
+ const list = (await screen.findByRole('region', { name: 'Milestones 2–4' })).parentElement!;
+ expect(within(list).getAllByRole('button', { name: 'View Pip’s curated plan for you' })).toHaveLength(1);
+ expect(upgrade(list, 'Milestones 2–4 require Premium')).toBeVisible();
+ expect(container.querySelectorAll('.rv-ms')).toHaveLength(2);
+ expect(within(list).queryByText('Checkpoints')).toBeNull();
+ expect(container.querySelectorAll('.rv-route li.stop')).toHaveLength(5);
+});
+
+it('keeps exactly one checkpoint lock when every milestone is visible', async () => {
+ showMilestones([
+  stage('m1', 'Build a Python API', '2030-01-07', '2030-01-27', '2030-01-25'),
+  stage('m2', 'Write a SQL report', '2030-01-28', '2030-03-03', '2030-02-08'),
+ ]);
+ const list = (await screen.findByRole('group', { name: 'More checkpoints require Premium' })).parentElement!;
+ expect(list).toHaveClass('rv-ms-list');
+ expect(within(list).getAllByRole('button', { name: 'View Pip’s curated plan for you' })).toHaveLength(1);
 });

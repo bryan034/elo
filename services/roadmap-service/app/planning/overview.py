@@ -241,10 +241,8 @@ def overview_view(plan,outline,config,runway,weeks,*,visibility=None,full_source
     milestone_rows=milestones_for(source,tasks,today)
     if visibility and visibility.free:
         for milestone in milestone_rows:
-            if not visibility.date_visible(milestone['start_date']):
+            if not visibility.range_overlaps(milestone['start_date'],milestone['target_date']):
                 milestone.update(locked=True,name='',outcome='',gap_names=[])
-            elif not visibility.range_visible(milestone['start_date'],milestone['target_date']):
-                milestone['outcome']=''
     week_rows=weeks_for(full_source or source,weeks,outline,visibility=visibility)
     restricted=bool(visibility and visibility.has_locked_detail(full_source or source))
     summary=summary_for(rows,time,target,deadline)

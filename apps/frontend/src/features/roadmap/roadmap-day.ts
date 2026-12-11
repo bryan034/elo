@@ -40,6 +40,7 @@ export function weekLock(overview: Planner['overview'], premium: boolean): WeekL
 }
 
 export const lockLabel = (firstWeek: number, lastWeek = firstWeek) => firstWeek === lastWeek ? `Week ${firstWeek} requires Premium` : `Weeks ${firstWeek}–${lastWeek} require Premium`;
+export const milestoneLockLabel = (first: number, last = first) => first === last ? `Milestone ${first} requires Premium` : `Milestones ${first}–${last} require Premium`;
 /** Groups neighbouring non-null week numbers into runs of column indexes. */
 export function weekRuns(weekNumbers: (number | null)[]) {
  const runs: { from: number; to: number; firstWeek: number; lastWeek: number }[] = [];
@@ -49,6 +50,19 @@ export function weekRuns(weekNumbers: (number | null)[]) {
   if (run?.to === index - 1) { run.to = index; run.lastWeek = week; } else runs.push({ from: index, to: index, firstWeek: week, lastWeek: week });
  });
  return runs;
+}
+
+/** Splits a month grid into row groups, giving each unbroken span of locked dates one lock below the rows it covers. */
+export function monthLockGroups<Row extends { dates: string[] }>(rows: Row[], lockedWeek: WeekLock) {
+ const runs = weekRuns(rows.flatMap(row => row.dates.map(lockedWeek)));
+ const groups: { rows: Row[]; lock: { label: string; gridColumn: string } | null }[] = [];
+ for (let index = 0; index < rows.length;) {
+  const run = runs.find(item => Math.floor(item.from / 7) === index);
+  const last = run ? Math.floor(run.to / 7) : index;
+  groups.push({ rows: rows.slice(index, last + 1), lock: run ? { label: lockLabel(run.firstWeek, run.lastWeek), gridColumn: last === index ? `${run.from % 7 + 1} / ${run.to % 7 + 2}` : '1 / -1' } : null });
+  index = last + 1;
+ }
+ return groups;
 }
 
 export function studyBlocks(config: PlannerConfig, day: string) {
