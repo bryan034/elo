@@ -4,13 +4,13 @@ from starlette.concurrency import run_in_threadpool
 from app.domain.pip_pages import page_for
 from app.domain.pip_title import chat_title
 from app.repositories.goals import now
-from app.repositories.pip_chats import PipChatNotFound, chat_message
+from app.repositories.pip_chats import chat_message
 from app.schemas.pip import DESTINATIONS, PipChat, PipChatList, PipChatMessage, PipChatSummary, PipRoutedView
-from app.workflows import pip_actions, pip_context, pip_route
+from app.workflows import pip_actions, pip_adviser, pip_context, pip_route
 
 
 HISTORY_TURNS = 6
-PAGES = {'skill': ('/cv', 'rate'), 'roadmap': ('/roadmap?chat=1', None), 'goal': ('/career-goal/chat', None),
+PAGES = {'skill': ('/cv', 'rate'), 'roadmap': ('/roadmap', None), 'goal': ('/career-goal/chat', None),
     'goal_refine': ('/career-goal/chat?refine=1', None), 'discovery': ('/career-goal/discovery', None),
     'cv_review': ('/cv', 'review')}
 
@@ -34,17 +34,18 @@ async def send(request, owner, account_type, command):
     history = []
     if chat_id is not None:
         saved = await run_in_threadpool(store.get, owner, chat_id)
-        if saved.get('kind', 'helper') != 'helper':
-            raise PipChatNotFound()
         history = saved['messages'][-HISTORY_TURNS:]
     asked_at = now()
     page = page_for(command.path)
     (facts, live), page_help = await asyncio.gather(
         pip_context.gather_facts(request, owner, account_type, command.time_zone),
         pip_route.asks_about_page(request, message, page))
-    view, suggested_title, requested = await pip_route.route(request, owner, message, page=page, page_help=page_help,
-        facts=facts, live=live, history=history)
+    view, suggested_title, requested, for_planner = await pip_route.route(request, owner, message, page=page,
+        page_help=page_help, facts=facts, live=live, history=history)
     asked = chat_message('user', message, asked_at)
+    if for_planner:
+        answer = await pip_adviser.ask(request, owner, message, command.time_zone, asked['id'])
+        view = view.model_copy(update={'reply': answer})
     outcomes = await pip_actions.run(request, owner, requested, facts, asked['id'])
     view = view.model_copy(update={'actions': outcomes})
     reply = view.reply
