@@ -56,6 +56,21 @@ it('lists omissions and uncovered requirement names once per generated outline',
  await screen.findByRole('navigation',{name:'Roadmap views'});
  expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
 });
+it('does not reopen the omissions notice after a reload or a later outline revision of the same generation',async()=>{
+ const generated = { ...outline(), id: 'reloaded-outline', partial_review: { omitted_items: [], uncovered_requirements: ['job:sql'], uncovered_requirement_names: ['SQL'] } };
+ const plan=roadmap();
+ serve(workspace({planner:planner({active:plan,active_review:review(plan),outline_active:generated,weeks:generated.weeks})}));
+ const { unmount } = render(<RoadmapPlanner/>);
+ expect(await screen.findByRole('dialog',{name:'Pip missed out these fields!'})).toBeVisible();
+ unmount();
+ const revised = { ...generated, revision: 2 };
+ serve(workspace({planner:planner({active:plan,active_review:review(plan),outline_active:revised,weeks:revised.weeks})}));
+ render(<RoadmapPlanner/>);
+ await screen.findByRole('navigation',{name:'Roadmap views'});
+ await waitFor(()=>expect(api.mock.calls.some(c=>c[0].startsWith('/workspace'))).toBe(true));
+ await new Promise(resolve=>setTimeout(resolve,50));
+ expect(screen.queryByRole('dialog',{name:'Pip missed out these fields!'})).toBeNull();
+});
 it('returns from settings to tasks after updating the roadmap',async()=>{
  const plan=roadmap();serve(workspace({planner:planner({active:{...plan,id:'old'},active_review:review(plan),outline_active:outline()})}));
  render(<RoadmapPlanner/>);fireEvent.click(await screen.findByRole('button',{name:'Plan settings'}));

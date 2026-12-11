@@ -102,6 +102,17 @@ it('opens the roadmap with a dismissible notice and a Plan week 1 brief when the
  expect(screen.queryByRole('alertdialog')).toBeNull();
 });
 
+it('shows the failed first week notice once even when the page reloads before it is dismissed', async () => {
+ const plan = roadmap();
+ api.mockImplementation(async () => active(plan, firstWeek('failed')));
+ const view = render(<RoadmapPlanner />);
+ expect(await screen.findByRole('alertdialog', { name: 'Week 1 wasn’t planned' })).toBeVisible();
+ view.unmount();
+ render(<RoadmapPlanner />);
+ await screen.findByRole('navigation', { name: 'Roadmap views' });
+ expect(screen.queryByRole('alertdialog')).toBeNull();
+});
+
 it('does not show the roadmap generation steps while a later week is being planned', async () => {
  const planningLaterWeek = active(roadmap(), firstWeek('planned'), { id: 'week-3', status: 'running', stage: 'writing', kind: 'week_generate' }, 4);
  api.mockImplementation(async (path: string) => path === '/progress' ? { version: 4, operation: planningLaterWeek.operation } : planningLaterWeek);
