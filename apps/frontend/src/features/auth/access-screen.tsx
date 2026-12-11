@@ -1,4 +1,5 @@
 "use client";
+import Image from 'next/image';
 import Link from 'next/link';
 import { BrandLogo } from '@/components/ui/brand-logo';
 import { JourneyVisual } from '@/components/ui/journey-visual';
@@ -11,17 +12,19 @@ import { errorText } from '@/lib/errors';
 export function AccessFrame({ children, entry = false }: { children: ReactNode; entry?: boolean }) {
  return <div className={`access-page${entry ? ' access-entry' : ''}`}>
   <a href="#access-content" className="skip-link">Skip to content</a>
-  <header className="access-header"><Link href="/" className="brand" aria-label="Elo home"><BrandLogo/></Link><span className="access-header-note">Your career, moving forward.</span><HeaderAction/></header>
+  <header className="access-header"><Link href="/" className="brand" aria-label="Elo home"><BrandLogo/></Link><HeaderAction/></header>
   <main id="access-content" className="access-main" tabIndex={-1}>
    <section className="access-intro"><h1>A clearer path<br/>to your next<br/>career move.</h1><p>Bring your experience and ambitions together. Find a direction that feels like you.</p>{entry && <div className="entry-content">{children}</div>}</section>
-   {entry ? <JourneyVisual/> : <section className="access-card card">{children}</section>}
+   {entry ? <div className="access-welcome"><JourneyVisual/><WavingPip className="access-welcome-pip"/><p className="access-welcome-bubble"><strong>Hi, I’m Pip!</strong>Ready to find your next move?</p></div> : <section className="access-card card">{children}</section>}
   </main>
-  {entry && <section className="access-foundations" aria-label="Your career workspace"><div><span className="foundation-dot"/><div><h2>Start with you</h2><p>Your background, in one place.</p></div></div><div><span className="foundation-dot"/><div><h2>Find your direction</h2><p>Explore roles and set your career goal.</p></div></div><div><span className="foundation-dot"/><div><h2>Tell your story</h2><p>Upload and work through your CV.</p></div></div></section>}
-  <footer className="access-footer"><span>Your next chapter starts here.</span><span>Built around your ambition.</span></footer>
  </div>;
+}
+function WavingPip({ className }: { className: string }) {
+ return <Image className={className} src="/brand/pip-the-sprout.svg?pose=wave#wave" alt="" width={190} height={190} unoptimized draggable={false}/>;
 }
 function HeaderAction() {
  const pathname = usePathname();
+ if (pathname === '/') return null;
  return pathname === '/login' ? <Link href="/register" className="btn ghost">Create account</Link> : <Link href="/login" className="btn ghost">Sign in</Link>;
 }
 function AccessStatus() {
@@ -31,7 +34,7 @@ function AccessStatus() {
 export function EntryPage() {
  const session = useProfile(); const router = useRouter(); const pathname=usePathname();
  useEffect(() => { if (pathname==='/' && session.account && session.profile && !session.loading) router.replace(session.profile.onboarding_complete ? '/dashboard' : '/onboarding'); }, [session.account, session.profile, session.loading, pathname, router]);
- return <AccessFrame entry><AccessStatus/>{session.loading ? <p role="status">Checking account access…</p> : session.account ? <><p role="status">{session.loadError || 'Opening your workspace…'}</p>{session.loadError && <button className="btn ghost" onClick={session.reload}>Retry profile</button>}<button className="btn ghost" onClick={session.signOut}>Sign out</button></> : <div className="access-actions"><Link href="/register" className="btn pri">Create account</Link><Link href="/login" className="btn ghost">Sign in to your account</Link></div>}</AccessFrame>;
+ return <AccessFrame entry><AccessStatus/>{session.loading ? <p role="status">Checking account access…</p> : session.account ? <><p role="status">{session.loadError || 'Opening your workspace…'}</p>{session.loadError && <button className="btn ghost" onClick={session.reload}>Retry profile</button>}<button className="btn ghost" onClick={session.signOut}>Sign out</button></> : <div className="access-actions"><Link href="/register" className="btn pri">Create account</Link><Link href="/login" className="btn ghost">Sign in</Link></div>}</AccessFrame>;
 }
 export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
  const { mode, googleEnabled, verification, account, profile, loading, configError, loadError, beginAccess, completeAccess, cancelAccess, reload, signOut } = useProfile();
@@ -53,7 +56,7 @@ export function AccessScreen({ intent }: { intent: 'login' | 'register' }) {
   finally { locked.current = false; setBusy(false); }
  }, [intent, name, email, password, completeAccess]);
  function submit(event: FormEvent) { event.preventDefault(); void finish(); }
- return <AccessFrame><p className="k">{verification ? 'Check your inbox' : intent === 'register' ? 'Your first step' : 'Welcome back'}</p><h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p><AccessStatus/>
+ return <AccessFrame>{intent === 'login' && <WavingPip className="access-card-pip"/>}<p className="k">{verification ? 'Check your inbox' : intent === 'register' ? 'Your first step' : 'Welcome back'}</p><h2>{verification ? 'Verify your email.' : intent === 'register' ? 'Create your account.' : 'Good to see you again.'}</h2><p className="muted">{verification ? 'One small step to make this account yours.' : intent === 'register' ? 'A fresh start for your next career move.' : 'Your next chapter is right where you left it.'}</p><AccessStatus/>
  {account ? <><p role="status">{loadError || 'Opening your workspace…'}</p>{loadError && <button className="btn ghost" onClick={reload}>Retry profile</button>}<button className="btn ghost" onClick={signOut}>Sign out</button></> : verification ? <VerificationForm/> : loading || !mode ? <p role="status">Checking account access…</p> : !configError && <>
  {mode === 'local_test' && <p className="access-note">Development mode · use a test email and password. Verification messages appear in your local test inbox.</p>}
  {!nonce && !error && <p role="status">Preparing secure access…</p>}
