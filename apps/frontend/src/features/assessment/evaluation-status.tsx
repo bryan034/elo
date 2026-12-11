@@ -19,7 +19,7 @@ export function EvaluationStatusPanel({ comparison: c, actions = false, disabled
  const needsUpdate = status.freshness === 'missing' || status.freshness === 'outdated';
  const changes = status.goal_changes ?? [];
  const fullRefresh = changes.filter(change => change.change !== 'removed').length > 8;
- const canEvaluate = c.context?.ready && c.context.cv_reviewed !== false && c.context.model_available;
+ const canEvaluate = c.context?.ready && c.context.cv_reviewed !== false && !c.context.research_pending && c.context.model_available;
  return <section className="evaluate-banner" aria-label="Skill evaluation status" aria-busy={running || c.busy}>
   <div>
    <p role="status"><strong>Skill evaluation: {c.error ? 'Unable to verify' : labels[status.freshness]}</strong>{running ? ' · Evaluating' : ''}</p>

@@ -493,7 +493,7 @@ def _add_python(sources):
     sources.source['declarations_version'] = 2
 
 
-def test_a_skill_refresh_holds_off_the_full_evaluation_and_leaves_nothing_to_evaluate():
+def test_a_skill_refresh_reports_its_claim_and_keeps_the_evaluation_current():
     sources = Sources()
     seen = []
     class Watcher(Recorder):
@@ -505,17 +505,13 @@ def test_a_skill_refresh_holds_off_the_full_evaluation_and_leaves_nothing_to_eva
     model = Watcher()
     client = _evaluated(sources, model)
     store = client.app.state.store
-    client.app.state.auto_delay = 0;client.app.state.pending_poll = .01
     _add_python(sources)
     response = client.post('/api/v1/assessments/skills/reevaluate', json={'name': 'Python'}, headers=H)
     assert response.status_code == 200, response.text
     assert seen[0]['skill_refreshing'] is True and seen[0]['updating'] is False and seen[0]['blocked_by'] is None
     assert 'skill_refresh' not in store.load(OWNER)
     calls = (model.calls, model.skill_calls, len(model.sent))
-    client.post('/internal/v1/assessments/inputs-changed', headers=H, json={'source': 'profile'})
-    for _ in range(300):
-        if not client.app.state.automatic:break
-        time.sleep(.01)
+    assert client.post('/internal/v1/assessments/inputs-changed', headers=H, json={'source': 'profile'}).status_code == 202
     after = client.get('/api/v1/assessments/current', headers=H).json()
     assert after['skill_refreshing'] is False and after['updating'] is False and after['blocked_by'] is None
     assert after['evaluation']['freshness'] == 'current' and (model.calls, model.skill_calls, len(model.sent)) == calls

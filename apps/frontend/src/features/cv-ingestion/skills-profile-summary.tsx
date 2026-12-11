@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { RoadmapReadyBanner } from '@/features/assessment/roadmap-ready-banner';
+import { EvaluationReadyBanner } from '@/features/assessment/ready-banner';
 import { ReviewFinishing, ReviewNotFinished, reviewFinishing, useReviewTopics } from './skills-states';
 import { friendlyOperationError } from '@/lib/errors';
 
@@ -123,7 +124,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   <PageFlow current="/cv">Your skills are measured against your Career Goal. Anything below its target becomes a task in your Roadmap, and finishing tasks raises your levels here.</PageFlow>
   <CardSkeleton label="Loading your skills profile…"/>
  </div>;
- const evaluationFailed = comparison.current?.evaluation?.processing === 'failed';
+ const evaluationFailed = comparison.phase === 'blocked' && comparison.current?.evaluation?.processing === 'failed';
  const saveDraft = profile?.status === 'draft';
  const assessment = otherCv(comparison.result) ? null : comparison.result;
  const evidenceOutcomes = assessment && evidenceCv?.id === cv?.id ? skillOutcomes(assessment) : {};
@@ -134,6 +135,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
  const panelCvId = shownCv === undefined ? cv?.id : shownCv?.id;
  const evidenceNote = [unexplored.length ? `Not yet explored: ${unexplored.join(', ')}.` : '', answered.length ? `${answered.join('; ')}.` : ''].filter(Boolean).join(' ');
  return <div className="ws-page">
+  {!comparisonUnavailable && <EvaluationReadyBanner comparison={comparison}/>}
   <RoadmapReadyBanner token={token} comparison={comparison}/>
   <header className="ws-hero ws-goal ws-skills-hero">
    <div>
@@ -157,6 +159,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
   </header>
   <PageFlow current="/cv">Your skills are measured against your Career Goal. Anything below its target becomes a task in your Roadmap, and finishing tasks raises your levels here.</PageFlow>
   {error && <div role="alert" className="ws-error"><p>{error}</p><button type="button" className="ws-mini" onClick={retry}>Retry skills profile</button></div>}
+  {comparison.error && !comparisonUnavailable && <div role="alert" className="ws-error"><p>{comparison.error}</p><button type="button" className="ws-mini" onClick={comparison.retry}>Reload evaluation</button></div>}
   {evaluationFailed && !comparisonUnavailable && <div role="alert" className="ws-error"><p>{friendlyOperationError(comparison.current?.operation?.error, 'Pip couldn’t finish evaluating your skills.')}</p><button type="button" className="ws-mini" disabled={comparison.busy || !!comparison.current?.operation?.retry_after} onClick={() => void comparison.compare()}>{comparison.busy ? 'Starting evaluation…' : 'Evaluate again'}</button></div>}
   {skillSection.state.status === 'error' && <div role="alert" className="ws-error"><p>{skillSection.state.message}</p><button type="button" className="ws-mini" onClick={skillSection.retry}>Retry skills</button></div>}
   {!!skillList?.unavailable?.length && <div role="alert" className="ws-error"><p>Some skill sources are temporarily unavailable.</p><button type="button" className="ws-mini" onClick={skillSection.retry}>Retry skills</button></div>}

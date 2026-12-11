@@ -220,7 +220,7 @@ def test_an_evaluation_with_no_comparable_requirement_ends_without_a_result_or_a
         assert current['blocked_by']=='retry_required' and not current['updating'] and len(model.calls)==calls
 
 
-def test_a_provider_quota_wait_resumes_on_its_own_once_the_wait_passes(monkeypatch):
+def test_provider_quota_expiry_allows_an_explicit_retry(monkeypatch):
     model=FailingRequirements(lambda refs,call:call==1,('Provider capacity.',429,'model_quota',30))
     with TestClient(create_app(MemoryStore(),Sources(),model)) as client:
         assert start(client)['operation']['status']=='failed'
@@ -228,7 +228,11 @@ def test_a_provider_quota_wait_resumes_on_its_own_once_the_wait_passes(monkeypat
         future=time.time()+31
         monkeypatch.setattr('elo_shared.runtime.time.time',lambda:future)
         monkeypatch.setattr('app.freshness.time.time',lambda:future)
-        state=until(client,lambda value:value.get('result'))
+        current=client.get('/api/v1/assessments/current',headers=H).json()
+        assert current['blocked_by'] is None and not current['updating'] and len(model.calls)==1
+        retry=client.get('/api/v1/assessments/operation',headers=H).json()['retry_request']
+        assert client.post('/api/v1/assessments',json=retry,headers=H).status_code==202
+        state=finish(client)
         assert state['result']['unretrieved']==[] and len(model.calls)==2
 
 

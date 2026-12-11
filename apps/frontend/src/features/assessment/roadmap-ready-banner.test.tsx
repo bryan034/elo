@@ -1,4 +1,4 @@
-import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {act,cleanup,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {RoadmapReadyBanner} from './roadmap-ready-banner';
 import type {Comparison} from './comparison';
@@ -20,7 +20,7 @@ it('links to the roadmap once the skills are evaluated',async()=>{
  expect(banner()).toBeInTheDocument();
 });
 
-it.each(['loading','updating','blocked','error','empty'])('stays hidden while the evaluation is %s',phase=>{
+it.each(['loading','ready','updating','blocked','error','empty'])('stays hidden while the evaluation is %s',phase=>{
  view(evaluation('one',phase));
  expect(banner()).not.toBeInTheDocument();
  expect(roadmapApi).not.toHaveBeenCalled();
@@ -71,13 +71,9 @@ it.each([
  expect(await screen.findByRole('link',{name:'Generate roadmap'})).toBeVisible();
 });
 
-it('stays dismissed until there is a new evaluation',async()=>{
- const first=view(evaluation('one'));
- fireEvent.click(await screen.findByRole('button',{name:'Dismiss'}));
- expect(banner()).not.toBeInTheDocument();
- first.unmount();
- const again=view(evaluation('one'));
- expect(banner()).not.toBeInTheDocument();
- again.rerender(<RoadmapReadyBanner token="synthetic-token" comparison={evaluation('two')}/>);
+it('shows the banner without a dismiss action, even if the browser had previously dismissed it',async()=>{
+ localStorage.setItem('elo:roadmap-banner-dismissed','one');
+ view(evaluation('one'));
  expect(await screen.findByRole('region',{name:'Your roadmap is ready to be generated'})).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Dismiss'})).not.toBeInTheDocument();
 });

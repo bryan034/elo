@@ -114,7 +114,7 @@
     "/internal/v1/assessments/inputs-changed": {
       "post": {
         "summary": "Inputs Changed",
-        "description": "Career, CV or Profile saved something the evaluation reads. Schedules one coalesced check that evaluates the\nowner's inputs when they need it. Never routed by the gateway.",
+        "description": "Acknowledge legacy notifications from Career, CV and Profile without scheduling an evaluation.",
         "operationId": "inputs_changed_internal_v1_assessments_inputs_changed_post",
         "requestBody": {
           "content": {
@@ -352,7 +352,7 @@
     "/api/v1/assessments/current": {
       "get": {
         "summary": "Current",
-        "description": "Read the saved comparison and resume a pending one. When the inputs need an evaluation that has not been\nattempted for them, start it, so a missed change notification still converges. `updating` is true while an\nevaluation is pending or starting; `blocked_by` says why a needed evaluation waits.",
+        "description": "Read the saved comparison and resume an accepted pending evaluation. `updating` reports pending work\nand `blocked_by` reports why a needed evaluation is waiting. Use POST to request an evaluation.",
         "operationId": "current_api_v1_assessments_current_get",
         "responses": {
           "200": {
@@ -694,6 +694,7 @@
     "/api/v1/assessments": {
       "post": {
         "summary": "Generate",
+        "description": "Request an evaluation or retry an existing request with its mutation ID.",
         "operationId": "generate_api_v1_assessments_post",
         "requestBody": {
           "content": {
@@ -1165,7 +1166,7 @@
     "/api/v1/assessments/skills/reevaluate": {
       "post": {
         "summary": "Reevaluate",
-        "description": "Re-judge one skill after the person added evidence for it, and replace only that skill in the saved evaluation.\n\nOnly this skill's evidence reaches the model. The saved evaluation moves to the new inputs only when the person's\nown declared evidence is all that changed since it was made; otherwise a full evaluation is needed.\nWhile it runs, a claim on the workspace holds off automatic full evaluations; one refresh runs at a time.",
+        "description": "Re-judge one skill after the person added evidence for it, and replace only that skill in the saved evaluation.\n\nOnly this skill's evidence reaches the model. The saved evaluation moves to the new inputs only when the person's\nown declared evidence is all that changed since it was made; otherwise a full evaluation is needed.\nA workspace claim allows one skill refresh at a time.",
         "operationId": "reevaluate_api_v1_assessments_skills_reevaluate_post",
         "requestBody": {
           "content": {
@@ -2804,12 +2805,12 @@
           "updating": {
             "type": "boolean",
             "title": "Updating",
-            "description": "An evaluation is pending, running or starting for the current inputs."
+            "description": "An accepted evaluation is pending or running."
           },
           "skill_refreshing": {
             "type": "boolean",
             "title": "Skill Refreshing",
-            "description": "A single skill is being re-evaluated; no full evaluation starts until it finishes or its claim expires.",
+            "description": "An unexpired claim for a skill re-evaluation is active.",
             "default": false
           },
           "blocked_by": {
@@ -2831,7 +2832,7 @@
               }
             ],
             "title": "Blocked By",
-            "description": "Why a needed evaluation does not start automatically. `retry_required`: these inputs were already evaluated once without a usable result, so only an explicit request runs again."
+            "description": "Setup or retry status for a needed evaluation. Null when ready to request, already pending, unnecessary or a skill refresh is active. `retry_required` indicates an input set already attempted without a usable result."
           }
         },
         "additionalProperties": false,

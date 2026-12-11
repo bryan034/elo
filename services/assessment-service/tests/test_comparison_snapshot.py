@@ -23,7 +23,6 @@ class Counted(Sources):
 
 def client_for(sources, model=None):
     app = create_app(MemoryStore(), sources, model or Interpreter())
-    app.state.auto_delay = 60
     return TestClient(app)
 
 
@@ -75,7 +74,8 @@ def test_the_snapshot_never_starts_an_evaluation():
         client.get('/api/v1/assessments/context', headers=H)
         snapshot = saved(client, sources)
         assert snapshot['current']['result'] is None and snapshot['context']['ready'] is True
-        assert not client.app.state.automatic and not client.app.state.tasks
+        assert snapshot['current']['updating'] is False and snapshot['current']['blocked_by'] is None
+        assert not client.app.state.tasks
     assert model.calls == 0
 
 

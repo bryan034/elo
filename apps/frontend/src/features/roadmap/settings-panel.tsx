@@ -505,7 +505,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
  const missing = stops.filter(stop => stop.required && !stop.filled);
  const claimed = new Set(missing.flatMap(stop => stop.codes ?? []));
  const status = evaluation.current?.evaluation;
- const canEvaluate = evaluation.context?.ready && evaluation.context.cv_reviewed !== false && evaluation.context.model_available;
+ const canEvaluate = evaluation.context?.ready && evaluation.context.cv_reviewed !== false && !evaluation.context.research_pending && evaluation.context.model_available;
  const evaluationLine = status?.processing === 'evaluating' ? 'Your skill evaluation is updating. You can generate once it finishes.'
   : status?.processing === 'failed' ? friendlyOperationError(evaluation.current?.operation?.error, 'Your skill evaluation did not finish. Update it before generating a roadmap.')
   : evaluation.error || 'Update your skill evaluation before generating a roadmap.';

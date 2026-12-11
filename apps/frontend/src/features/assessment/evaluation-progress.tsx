@@ -7,9 +7,10 @@ import type { Comparison } from './comparison';
 
 const starting = (label: string, detail?: string): ProgressTask[] => [{ id: 'starting', label, status: 'running', detail }];
 
-export function EvaluationProcessing({ comparison, title, footer, dark }: { comparison: Pick<Comparison, 'current'> & Partial<Pick<Comparison, 'awaitingRevision'>>; title: string; footer: ReactNode; dark?: boolean }) {
+export function EvaluationProcessing({ comparison, title, footer, dark }: { comparison: Pick<Comparison, 'current'> & Partial<Pick<Comparison, 'awaitingRevision' | 'startedHere'>>; title: string; footer: ReactNode; dark?: boolean }) {
  const current = comparison.current;
- const saved = comparison.awaitingRevision ? null : current?.tasks ?? current?.operation?.tasks;
+ const active = current?.operation?.status === 'pending' || current?.operation?.status === 'running';
+ const saved = comparison.awaitingRevision || (comparison.startedHere && !active) ? null : current?.tasks ?? current?.operation?.tasks;
  const tasks = saved?.length ? saved
   : starting('Gather your evidence', current?.blocked_by === 'research_pending' ? 'Waiting for your Career Goal research' : undefined);
  return <ProcessingCard dark={dark} title={title} tasks={tasks} estimateMinutes={3} footer={footer}/>;
@@ -21,16 +22,16 @@ export function evaluationHandoffFailed({ phase, current }: Pick<Comparison, 'ph
 }
 
 export function evaluationHandoffPending(comparison: Pick<Comparison, 'phase' | 'current'>) {
- return comparison.phase === 'loading' || (comparison.phase === 'updating' && !comparison.current?.skill_refreshing) ||
-  evaluationHandoffFailed(comparison);
+ return (comparison.phase === 'updating' && !comparison.current?.skill_refreshing) ||
+  (comparison.current?.operation?.status === 'failed' && evaluationHandoffFailed(comparison));
 }
 
 function handoffMessage({ phase, current, error }: Pick<Comparison, 'phase' | 'current' | 'error'>) {
  if (phase === 'error') return error;
- if (current?.blocked_by === 'model_quota') return 'Pip is waiting for model capacity and will carry on automatically.';
+ if (current?.blocked_by === 'model_quota') return 'Pip is waiting for model capacity. Try again when it becomes available.';
  if (current?.blocked_by === 'retry_required') return friendlyOperationError(current.operation?.error,
   'Pip couldn’t compare any of your skills with your goal.');
- return 'Your skills check isn’t available right now. It will carry on when the service is back.';
+ return 'Your skills check isn’t available right now. Check again when the service is back.';
 }
 
 export function EvaluationHandoff({ comparison, title, footer, dark }: { comparison: Comparison; title: string; footer: ReactNode; dark?: boolean }) {
@@ -41,7 +42,7 @@ export function EvaluationHandoff({ comparison, title, footer, dark }: { compari
   return <ProcessingCard dark={dark} title={title} tasks={[{ id: 'evaluation', label: 'Compare your skills with your goal', status: waiting ? 'running' : 'failed' }]}
    retry={nothingCompared ? { onRetry: () => void comparison.compare(), disabled: comparison.busy, label: 'Retry evaluation' } : undefined}>
    <p role={waiting ? 'status' : 'alert'}>{handoffMessage(comparison)}</p>
-   {phase === 'error' && <button type="button" className="btn ghost sm" onClick={comparison.retry}>Reload evaluation</button>}
+   {(phase === 'error' || (!waiting && !nothingCompared)) && <button type="button" className="btn ghost sm" onClick={comparison.retry}>Reload evaluation</button>}
   </ProcessingCard>;
  }
  return <EvaluationProcessing comparison={comparison} title={title} footer={footer} dark={dark}/>;

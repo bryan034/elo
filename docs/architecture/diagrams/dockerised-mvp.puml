@@ -69,9 +69,9 @@ Roadmap --> RoadmapDB
 Assessment --> Career : Goal expectations, interview research and interview-prep suggestions
 Roadmap --> Assessment : Evaluation freshness, internal closing plans and completed task skill points
 Roadmap --> Profile : Session, planning inputs, practice evidence and paid week spends
-Profile --> Assessment : Internal evaluation-inputs-changed notice
-CV --> Assessment : Internal evaluation-inputs-changed notice
-Career --> Assessment : Internal evaluation-inputs-changed notice
+Profile --> Assessment : Legacy input-change acknowledgement
+CV --> Assessment : Legacy input-change acknowledgement
+Career --> Assessment : Legacy input-change acknowledgement
 Career --> Roadmap : Pip helper roadmap read, task actions, task curation and adviser messages
 Career --> Jobs : Pip helper applications read and status actions
 Jobs --> JobsDB
