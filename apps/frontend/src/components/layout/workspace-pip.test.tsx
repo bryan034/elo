@@ -17,7 +17,7 @@ const device = vi.hoisted(() => ({ zone: 'Asia/Singapore' as string | null }));
 vi.mock('@/features/profile/planning-preferences', () => ({ deviceTimeZone: () => { if (!device.zone) throw new Error('No time zone'); return device.zone; } }));
 vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), routePipMessage: vi.fn(), readPipChat: vi.fn() }));
 const saved = { id: 'chat-1', kind: 'helper' as const, href: null, title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
-const answered = (reply: string, destination: PipRoute['destination'] = null, offer: PipOffer | null = null): PipRoute => ({ reply, destination, offer, chat: saved });
+const answered = (reply: string, destination: PipRoute['destination'] = null, offer: PipOffer | null = null): PipRoute => ({ reply, destination, offer, chat: saved, actions: [] });
 const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore' });
 const interview: PipDestination = { kind: 'page', target: 'interview_preparation', href: '/career-goal/interview', label: 'Interview preparation' };
 const adviser: PipDestination = { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' };

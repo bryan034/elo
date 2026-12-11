@@ -1,7 +1,8 @@
-import {fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {SearchJobs} from './search-jobs';
 import {JobApplicationCheck} from './application-check';
+import {emitWorkspaceChanged} from '@/lib/workspace-events';
 
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({account:{id:'synthetic-account'},token:'synthetic-token'})}));
 vi.mock('next/link',()=>({default:({href,children,...props}:{href:string;children:React.ReactNode})=><a href={href} {...props}>{children}</a>}));
@@ -48,6 +49,15 @@ const returnToElo=()=>fireEvent.focus(window);
 const runSearch=async()=>fireEvent.click(await screen.findByRole('button',{name:'Find jobs'}));
 
 describe('Search Jobs',()=>{
+ it('reloads saved applications after a Pip jobs action',async()=>{
+  saved=[application('saved',1)];
+  render(<SearchJobs/>);
+  expect(await within(screen.getByRole('region',{name:'Saved'})).findByRole('heading',{name:'Data Intern'})).toBeVisible();
+  saved=[application('applied',2)];
+  act(()=>emitWorkspaceChanged('jobs'));
+  expect(await within(screen.getByRole('region',{name:'Applied'})).findByRole('heading',{name:'Data Intern'})).toBeVisible();
+  expect(searches()).toHaveLength(0);
+ });
  async function openLinkForm(){
   fireEvent.click(screen.getByRole('button',{name:'+ Save a job'}));
   return within(screen.getByRole('form',{name:'Save a job from a link'}));

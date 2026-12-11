@@ -11,6 +11,7 @@ import {upgradeInstead} from '@/features/career/goal-limit';
 import {allowanceUsed} from '@/lib/api/premium';
 import '@/styles/jobs.css';
 import { formatDate } from '@/lib/format';
+import { onWorkspaceChanged } from '@/lib/workspace-events';
 
 const JOB_TYPES:Record<string,string>={internship:'Internship',graduate:'Graduate programme',full_time:'Full-time',part_time:'Part-time',contract:'Contract',temporary:'Temporary',unknown:'Not stated'};
 const WORKPLACES:Record<string,string>={onsite:'On-site',hybrid:'Hybrid',remote:'Remote',unknown:'Not stated'};
@@ -64,8 +65,22 @@ function JobSearch({accountId,token}:{accountId:string;token:string}){
  useEffect(()=>{
   const controller=new AbortController();
   readJobFilters(token,controller.signal).then(setOptions).catch(()=>{});
-  listApplications(token,controller.signal).then(setApplications).catch(problem=>{if(!controller.signal.aborted)setTrackerError(explanation(problem));});
   return ()=>controller.abort();
+ },[token,retry]);
+
+ useEffect(()=>{
+  let request:AbortController|undefined;
+  const load=()=>{
+   request?.abort();
+   const controller=new AbortController();
+   request=controller;
+   listApplications(token,controller.signal).then(items=>{
+    if(!controller.signal.aborted){setApplications(items);setTrackerError('');}
+   }).catch(problem=>{if(!controller.signal.aborted)setTrackerError(explanation(problem));});
+  };
+  const unsubscribe=onWorkspaceChanged('jobs',load);
+  load();
+  return ()=>{unsubscribe();request?.abort();};
  },[token,retry]);
 
  useEffect(()=>{

@@ -5,10 +5,11 @@ import { usePathname, useRouter } from 'next/navigation';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { useProfile } from '@/features/profile/profile-provider';
-import { CareerApiError, readPipChat, routePipMessage, type PipAction, type PipChatSummary, type PipDestination, type PipPage } from '@/lib/api/career';
+import { CareerApiError, readPipChat, routePipMessage, type PipAction, type PipActionResult, type PipChatSummary, type PipDestination, type PipPage } from '@/lib/api/career';
 import { featureFlags } from '@/lib/feature-flags';
 import { errorText } from '@/lib/errors';
 import { isPipHandoffTarget, storePipHandoff } from '@/lib/pip-handoff';
+import { emitWorkspaceChanged, type WorkspaceService } from '@/lib/workspace-events';
 import { notifyPipChatsChanged } from './pip-chat-events';
 
 export const pipGreeting = 'What do you need help with?';
@@ -23,7 +24,7 @@ const quickReplies: QuickReply[] = [
  { label: 'Find jobs', reply: 'Let’s look for openings that fit your goal.', destination: { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' } },
 ];
 
-type Entry = { id: number; from: 'pip' | 'you' | 'alert'; text: string; destination?: PipDestination; handoff?: string };
+type Entry = { id: number; from: 'pip' | 'you' | 'alert'; text: string; destination?: PipDestination; handoff?: string; actions?: PipActionResult[] };
 
 const gone = (cause: unknown) => cause instanceof CareerApiError && cause.status === 404;
 const jobsUnavailable = (destination: PipDestination | null) => !featureFlags.jobs && destination?.target === 'jobs';
@@ -146,7 +147,10 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
    notifyPipChatsChanged();
    const unavailable = jobsUnavailable(answer.destination);
    const next = answer.offer && !jobsUnavailable(answer.offer.action.destination) ? answer.offer : null;
-   push({ from: 'pip', text: unavailable ? jobsUnavailableReply : answer.reply, destination: unavailable ? undefined : answer.destination ?? undefined, handoff: message });
+   push({ from: 'pip', text: unavailable ? jobsUnavailableReply : answer.reply, destination: unavailable ? undefined : answer.destination ?? undefined, handoff: message, actions: answer.actions });
+   const changed = new Set<WorkspaceService>();
+   for (const action of answer.actions) if (action.status === 'done') changed.add(action.service);
+   for (const service of changed) emitWorkspaceChanged(service);
    if (next) push({ from: 'pip', text: next.text });
    setOffer(next?.action ?? null);
    setShowReplies(!next);
@@ -176,6 +180,9 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
     ? <p key={entry.id} className="side-chat-note alert" role="alert">{entry.text}</p>
     : <Fragment key={entry.id}>
      <SideChatMessage from={entry.from}>{entry.text}</SideChatMessage>
+     {entry.actions?.map((action, index) => action.status === 'done'
+      ? <p key={index} className="side-chat-note">{action.summary}</p>
+      : <p key={index} className="side-chat-note alert" role="alert">{action.summary}</p>)}
      {entry.destination && !onPage(entry.destination, pathname) && <SideChatReplies>
       <button type="button" onClick={() => follow(entry.destination!, entry.handoff)}>{`${entry.destination.kind === 'chat' ? 'Open' : 'Go to'} ${entry.destination.label}`}</button>
      </SideChatReplies>}
