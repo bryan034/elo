@@ -37,8 +37,12 @@ export function useNowMinute(timeZone: string) {
 
 type Editing = { id: string; draft: TaskDraft; base: TaskDraft };
 type Adding = { draft: TaskDraft; base: TaskDraft };
+export function newTaskDraft({ plan, sessions, today, nowMinute }: Pick<ViewContext, 'plan' | 'sessions' | 'today' | 'nowMinute'>, date: string, slot?: { time: string; minutes: number }) {
+ return slot ? { ...blankDraft(date, slot.time), minutes: slot.minutes } : blankDraft(date, nextFree(plan.config, date, onDay(sessions, date), 30, date === today ? nowMinute ?? 0 : 0));
+}
+
 export function useTaskEditor(context: ViewContext) {
- const { sessions, actions, plan, today, nowMinute } = context;
+ const { sessions, actions } = context;
  const [editing, setEditing] = useState<Editing | null>(null);
  const [adding, setAdding] = useState<Adding | null>(null);
  const [pending, setPending] = useState<(() => void) | null>(null);
@@ -60,7 +64,7 @@ export function useTaskEditor(context: ViewContext) {
   leave(() => { const base = draftOf(target); setAdding(null); setProblem(''); setEditing({ id, draft: base, base }); });
  };
  const startNew = (date: string, slot?: { time: string; minutes: number }) => leave(() => {
-  const base = slot ? { ...blankDraft(date, slot.time), minutes: slot.minutes } : blankDraft(date, nextFree(plan.config, date, onDay(sessions, date), 30, date === today ? nowMinute ?? 0 : 0));
+  const base = newTaskDraft(context, date, slot);
   setEditing(null); setProblem(''); setAdding({ draft: base, base });
  });
  async function save(allowOverlap = false, then?: () => void) {
