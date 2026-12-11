@@ -1,5 +1,6 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { storePipHandoff, takePipHandoff } from './pip-handoff';
+import { storePipHandoff, takePipHandoff, usePipHandoff } from './pip-handoff';
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -27,4 +28,23 @@ it('ignores malformed stored values', () => {
  expect(takePipHandoff('career_goal_chat')).toBeNull();
  sessionStorage.setItem('elo.pip.handoff', 'not json');
  expect(takePipHandoff('career_goal_chat')).toBeNull();
+});
+
+it('delivers a handoff stored while its chat is already open, and only to that chat', () => {
+ const roadmap = vi.fn(), goal = vi.fn();
+ renderHook(() => { usePipHandoff('roadmap_adviser_chat', roadmap); usePipHandoff('career_goal_chat', goal); });
+ expect(roadmap).not.toHaveBeenCalled();
+ act(() => storePipHandoff('roadmap_adviser_chat', 'Help me replan the sessions I missed.'));
+ expect(roadmap).toHaveBeenCalledWith('Help me replan the sessions I missed.');
+ expect(goal).not.toHaveBeenCalled();
+ expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+});
+
+it('waits until the chat is ready before taking a stored handoff', () => {
+ storePipHandoff('career_goal_chat', 'Change my goal');
+ const receive = vi.fn();
+ const { rerender } = renderHook(({ ready }) => usePipHandoff('career_goal_chat', receive, ready), { initialProps: { ready: false } });
+ expect(receive).not.toHaveBeenCalled();
+ rerender({ ready: true });
+ expect(receive).toHaveBeenCalledWith('Change my goal');
 });

@@ -12,7 +12,7 @@ import {careerOperation,type CareerOperation} from '@/lib/api/career-operation';
 import {retryCareerRead} from '@/lib/api/career-polling';
 import {CareerApiError,careerApi,refreshWorkspace,type OpportunityView,type CareerWorkspace} from '@/lib/api/career';
 import { errorText } from '@/lib/errors';
-import { takePipHandoff } from '@/lib/pip-handoff';
+import { usePipHandoff } from '@/lib/pip-handoff';
 import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { isGoalLimit } from '@/lib/api/career';
@@ -150,12 +150,7 @@ export function JobReviewChat(){
   setMessage(current=>current.trim()===input?'':current);
   setQueueRevision(value=>value+1);
  }
- useEffect(()=>{
-  if(!token)return;
-  const handoff=takePipHandoff('career_goal_chat');
-  if(handoff&&handoff.length<=CHAT_LIMIT)send(handoff);
-  else if(handoff)setMessage(handoff);
- },[token]);
+ usePipHandoff('career_goal_chat',handoff=>{if(handoff.length<=CHAT_LIMIT)send(handoff);else setMessage(handoff);},!!token);
  function choosePrompt(prompt:string){setMessage(prompt);requestAnimationFrame(()=>{const box=composer.current;if(box){box.focus();box.setSelectionRange(prompt.length,prompt.length);}});}
  function removeQueued(id:string){queue.current=queue.current.filter(item=>item.id!==id);failedJobs.current.delete(id);setTurns(current=>current.filter(turn=>turn.id!==id));setQueueRevision(value=>value+1);}
  const isQueued=(turn:{id:string;reply:string|null;failed?:boolean})=>turn.reply===null&&!turn.failed&&turn.id!==pendingTurn;

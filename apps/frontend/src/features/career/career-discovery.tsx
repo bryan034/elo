@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {useProfile} from '@/features/profile/profile-provider';
 import {careerApi,isGoalLimit,type CurrentGoal,type DiscoveryDirection,type DiscoverySession,type DiscoveryTopic,type DiscoveryUnderstanding,type DiscoveryView} from '@/lib/api/career';
 import { isPremiumRequired } from '@/lib/api/premium';
-import { takePipHandoff } from '@/lib/pip-handoff';
+import { usePipHandoff } from '@/lib/pip-handoff';
 import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { announceInputsChanged, useComparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff, evaluationHandoffPending } from '@/features/assessment/evaluation-progress';
@@ -72,7 +72,7 @@ function DiscoveryConversation({token}:{token:string|undefined}){
   currentView.current=value;setSeconds(value.session?.retry_after||0);setView(value);
  }
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
- useEffect(()=>{if(!token)return;const handoff=takePipHandoff('career_discovery_chat');if(handoff)setMessage(handoff);},[token]);
+ usePipHandoff('career_discovery_chat',setMessage,!!token);
  useEffect(()=>{if(!token)return;const abort=new AbortController();const requestGeneration=generation.current;const id=currentView.current?.session?.id;void load(id?`/discoveries/${id}`:'/discoveries/current',abort.signal).then(v=>{if(!abort.signal.aborted&&requestGeneration===generation.current){if(firstLoad.current){firstLoad.current=false;setResuming(!!v.session?.messages?.length);}receive(v,true);setError('');}}).catch(()=>{if(!abort.signal.aborted&&requestGeneration===generation.current)setError('Could not load your discovery. Retry to recover saved progress.');});return()=>abort.abort();},[token,reload]);
  useEffect(()=>{if(!token||!session||busy||!researching(session))return;const abort=new AbortController();const timer=setTimeout(()=>{void load(`/discoveries/${session.id}`,abort.signal).then(v=>{if(!abort.signal.aborted)receive(v,v.session?.id!==session.id);}).catch(()=>{if(!abort.signal.aborted)setError('Connection interrupted. Saved research can resume when you reload.');});},2000);return()=>{clearTimeout(timer);abort.abort();};},[token,session,busy]);
  useEffect(()=>{setSeconds(session?.retry_after||0);const timer=setInterval(()=>setSeconds(v=>Math.max(0,v-1)),1000);return()=>clearInterval(timer);},[session?.retry_after]);

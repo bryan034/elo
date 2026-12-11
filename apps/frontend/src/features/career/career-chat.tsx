@@ -13,7 +13,7 @@ import {AgentMarkdown,AgentActivity,AgentReply,AgentRecovery,errorCode} from './
 import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {JobReviewChat} from './job-review-chat';
 import { errorText } from '@/lib/errors';
-import { takePipHandoff } from '@/lib/pip-handoff';
+import { usePipHandoff } from '@/lib/pip-handoff';
 import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
@@ -65,7 +65,7 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    finally{if(n===seq.current)setLoading(false);}}
   void load();return()=>{seq.current++;abort.abort();};
  },[token,requested,retry]);
- useEffect(()=>{if(!token)return;const handoff=takePipHandoff('career_goal_chat');if(handoff)setMessage(handoff);},[token]);
+ usePipHandoff('career_goal_chat',setMessage,!!token);
  function actionKey(signature:string){if(mutation.current?.signature!==signature)mutation.current={signature,key:crypto.randomUUID()};return mutation.current.key;}
  async function post<T,>(path:string,body:unknown,signal:AbortSignal){return careerApi<T>(path,token!,{method:'POST',body:JSON.stringify(body),signal,
   headers:{'Idempotency-Key':actionKey(path+JSON.stringify(body))}});}
