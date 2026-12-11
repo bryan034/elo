@@ -2,8 +2,11 @@ from dataclasses import asdict
 
 from pymongo import ReturnDocument
 
+from elo_shared.plans import singapore_month
+from app.core.security import now
 from app.domain.billing import (
-    MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, SubscriptionState, week_token_balance,
+    MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, SubscriptionState, extended_access,
+    monthly_grant_due, premium_acc_access, singapore_date, week_token_balance,
 )
 
 MAX_WEEK_RECEIPTS = 200
@@ -79,14 +82,33 @@ class WeekTokenRepository:
     def __init__(self, accounts):
         self.accounts = accounts
 
-    def spend(self, account_id: str, key: str) -> int | None:
-        projection = {'_id': 0, 'week_tokens.balance': 1}
-        spent = self.accounts.find_one_and_update(
-            {'id': account_id, 'email_verified': True, 'week_tokens.balance': {'$gte': 1},
-             'week_tokens.receipts': {'$ne': key}},
-            {'$inc': {'week_tokens.balance': -1},
-             '$push': {'week_tokens.receipts': {'$each': [key], '$slice': -MAX_WEEK_RECEIPTS}}},
-            projection=projection, return_document=ReturnDocument.AFTER,
-        ) or self.accounts.find_one({'id': account_id, 'email_verified': True, 'week_tokens.receipts': key},
-                                    projection)
-        return week_token_balance(spent) if spent else None
+    def grant_monthly(self, account: dict, livemode: bool | None) -> dict:
+        at = now()
+        if not monthly_grant_due(account, livemode, at):
+            return account
+        query = {'id': account['id'], 'email_verified': True}
+        month = singapore_month(at)
+        return self.accounts.find_one_and_update(
+            {**query, 'week_tokens.monthly_grant': {'$not': {'$gte': month}}},
+            {'$inc': {'week_tokens.balance': 1}, '$set': {'week_tokens.monthly_grant': month}},
+            return_document=ReturnDocument.AFTER,
+        ) or self.accounts.find_one(query)
+
+    def spend(self, account_id: str, key: str) -> dict | None:
+        query = {'id': account_id, 'email_verified': True}
+        while account := self.accounts.find_one(query):
+            if key in account.get('week_tokens', {}).get('receipts', []):
+                return account
+            if week_token_balance(account) < 1:
+                return None
+            access = extended_access(premium_acc_access(account), singapore_date(now()))
+            spent = self.accounts.find_one_and_update(
+                {**query, 'week_tokens.balance': {'$gte': 1}, 'week_tokens.receipts': {'$ne': key},
+                 'premium_acc_access': account.get('premium_acc_access')},
+                {'$inc': {'week_tokens.balance': -1}, '$set': {'premium_acc_access': access.isoformat()},
+                 '$push': {'week_tokens.receipts': {'$each': [key], '$slice': -MAX_WEEK_RECEIPTS}}},
+                return_document=ReturnDocument.AFTER,
+            )
+            if spent:
+                return spent
+        return None

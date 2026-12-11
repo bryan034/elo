@@ -2,6 +2,7 @@ import hmac
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from threading import Barrier, Event, Lock
 from time import time
 from urllib.parse import parse_qs, urlsplit
@@ -14,6 +15,7 @@ from stripe import APIConnectionError, HTTPClient, StripeClient
 
 from app.clients.stripe_billing import StripeBilling
 from app.core.billing import stripe_settings
+from app.domain.billing import extended_access
 from app.main import create_app
 
 BASE = '/api/v1/profile'
@@ -186,7 +188,8 @@ def test_billing_without_configuration_preserves_existing_session_plans(billing,
     with TestClient(create_app(mailer=mail)) as disabled:
         response = disabled.get(BASE + '/billing', headers=headers)
         assert response.json() == {'enabled': False, 'account_type': 'premium', 'subscription_state': 'none', 'can_manage': False,
-                                   'week_tokens': 0, 'week_price': None}
+                                   'week_tokens': 0, 'premium_acc_access': None,
+                                   'week_price': None}
         assert disabled.post(BASE + '/billing/checkout', headers=headers).status_code == 503
     assert stripe.requests == []
 
@@ -608,8 +611,9 @@ def test_spending_week_tokens_is_idempotent_by_key_and_needs_a_balance(billing):
         responses = list(pool.map(lambda _: spend(client, headers, 'roadmap:w1'), range(4)))
     assert {(response.status_code, response.json()['week_tokens']) for response in responses} == {(200, 1)}
     assert all(response.json()['spent'] is True for response in responses)
-    assert spend(client, headers, 'roadmap:w2').json() == {'spent': True, 'week_tokens': 0}
-    assert spend(client, headers, 'roadmap:w1').json() == {'spent': True, 'week_tokens': 0}
+    second = spend(client, headers, 'roadmap:w2').json()
+    assert second['spent'] is True and second['week_tokens'] == 0
+    assert spend(client, headers, 'roadmap:w1').json() == second
     assert spend(client, headers, 'roadmap:w3').status_code == 409
     assert spend(client, other, 'roadmap:w1').status_code == 409
     assert week_tokens(client, headers) == 0
@@ -617,3 +621,110 @@ def test_spending_week_tokens_is_idempotent_by_key_and_needs_a_balance(billing):
     for n in range(201):
         assert spend(client, headers, f'k{n}').status_code == 200
     assert len(accounts.find_one({'id': account})['week_tokens']['receipts']) == 200
+
+
+def clock(monkeypatch, *parts):
+    at = datetime(*parts, tzinfo=timezone.utc)
+    for module in ('app.repositories.billing', 'app.api.v1.week_tokens'):
+        monkeypatch.setattr(module + '.now', lambda: at)
+
+
+def access(client, headers):
+    session = client.get(BASE + '/auth/session', headers=headers).json()
+    view = client.get(BASE + '/billing', headers=headers).json()
+    assert (session['week_tokens'], session['premium_acc_access']) == (view['week_tokens'], view['premium_acc_access'])
+    return session['week_tokens'], session['premium_acc_access']
+
+
+def created(accounts, account, *parts):
+    accounts.update_one({'id': account}, {'$set': {'created_at': datetime(*parts, tzinfo=timezone.utc)}})
+
+
+def test_free_accounts_get_one_week_token_each_singapore_month_after_creation(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    created(accounts, account, 2026, 1, 15)
+    clock(monkeypatch, 2026, 1, 31, 15, 59)
+    assert access(client, headers) == (0, None)
+    clock(monkeypatch, 2026, 1, 31, 16)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        balances = list(pool.map(
+            lambda _: client.get(BASE + '/auth/session', headers=headers).json()['week_tokens'], range(4)))
+    assert balances == [1] * 4
+    assert access(client, headers) == (1, None)
+    clock(monkeypatch, 2026, 4, 2)
+    assert access(client, headers) == (2, None)
+    clock(monkeypatch, 2026, 3, 2)
+    assert access(client, headers) == (2, None)
+    assert accounts.find_one({'id': account})['week_tokens']['monthly_grant'] == '2026-04'
+
+
+def test_premium_accounts_get_no_monthly_week_token(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    created(accounts, account, 2026, 1, 15)
+    accounts.update_one({'id': account}, {'$set': {'account_type': 'premium'}})
+    clock(monkeypatch, 2026, 3, 2)
+    assert access(client, headers) == (0, None)
+    accounts.update_one({'id': account}, {'$set': {'account_type': 'free'}})
+    assert access(client, headers) == (1, None)
+
+
+def test_billing_status_grants_the_month_when_a_subscription_has_just_ended(billing, monkeypatch):
+    client, stripe, accounts, mail = billing
+    headers, account = register(client, mail)
+    created(accounts, account, 2026, 1, 15)
+    assert client.post(BASE + '/billing/checkout', headers=headers).status_code == 200
+    customer = accounts.find_one({'id': account})['billing']['customer_id']
+    stripe.subscription(customer, account, 'active')
+    assert deliver(client, 'invoice.paid', customer).status_code == 200
+    accounts.update_one({'id': account}, {'$unset': {'week_tokens': ''}})
+    clock(monkeypatch, 2026, 3, 2)
+    stripe.subscription(customer, account, 'canceled')
+    assert client.get(BASE + '/billing', headers=headers).json()['week_tokens'] == 1
+
+
+def test_spending_extends_access_from_the_later_of_today_and_its_end(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    accounts.update_one({'id': account}, {'$set': {'week_tokens.balance': 3, 'premium_acc_access': '2026-02-01'}})
+    clock(monkeypatch, 2026, 3, 9, 16)
+    created(accounts, account, 2026, 3, 1)
+    assert spend(client, headers, 'lapsed').json() == {'spent': True, 'week_tokens': 2,
+                                                       'premium_acc_access': '2026-03-17'}
+    assert spend(client, headers, 'ahead').json() == {'spent': True, 'week_tokens': 1,
+                                                      'premium_acc_access': '2026-03-24'}
+    assert spend(client, headers, 'lapsed').json() == {'spent': True, 'week_tokens': 1,
+                                                       'premium_acc_access': '2026-03-24'}
+    assert access(client, headers) == (1, '2026-03-24')
+
+
+def test_concurrent_spends_keep_every_extension(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    created(accounts, account, 2026, 3, 1)
+    accounts.update_one({'id': account}, {'$set': {'week_tokens.balance': 4}})
+    clock(monkeypatch, 2026, 3, 10)
+    all_read = Barrier(4, timeout=5)
+
+    def read_together(current, today):
+        if current is None:
+            all_read.wait()
+        return extended_access(current, today)
+
+    monkeypatch.setattr('app.repositories.billing.extended_access', read_together)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        responses = list(pool.map(lambda n: spend(client, headers, f'k{n}'), range(4)))
+    assert sorted(response.json()['premium_acc_access'] for response in responses) == [
+        '2026-03-17', '2026-03-24', '2026-03-31', '2026-04-07']
+    assert access(client, headers) == (0, '2026-04-07')
+
+
+def test_replaying_a_spend_recorded_without_an_access_date_grants_no_access(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    accounts.update_one({'id': account}, {'$set': {'week_tokens': {'balance': 1, 'receipts': ['old']}}})
+    clock(monkeypatch, 2026, 3, 10)
+    created(accounts, account, 2026, 3, 1)
+    assert spend(client, headers, 'old').json() == {'spent': True, 'week_tokens': 1, 'premium_acc_access': '2026-03-10'}
+    assert access(client, headers) == (1, None)

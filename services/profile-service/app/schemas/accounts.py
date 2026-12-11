@@ -1,5 +1,5 @@
 """Account access requests and views."""
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from elo_shared.plans import AccountType
@@ -44,6 +44,7 @@ class AccountView(BaseModel):
     expires_at: datetime
     account_type: AccountType = 'free'
     week_tokens: int = 0
+    premium_acc_access: date | None = None
     cv_review_scope: Literal['item'] = 'item'
     cv_review_policy_version: Literal[1] = 1
 

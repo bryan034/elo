@@ -20,11 +20,13 @@ for plan limits. Configure Stripe to enable the upgrade and billing portal in
 
 Checkout and portal requests use the caller's verified session and take no body.
 The week purchase takes `{"quantity": 1..24}`. The session and billing view report
-the caller's unspent extra weeks as `week_tokens`.
+the caller's unspent week tokens as `week_tokens` and the exclusive end date of
+their extended access as `premium_acc_access` (Singapore date, or null). Free
+accounts receive one week token each Singapore month after the month they joined.
 
 | Internal endpoint (not routed by the gateway) | What it does |
 |---|---|
-| `POST /internal/v1/profile/week-tokens/spend` | Roadmap spends one extra week for the caller's session. Idempotent by `key`; 409 when no weeks remain. |
+| `POST /internal/v1/profile/week-tokens/spend` | Roadmap spends one week token for the caller's session, extending `premium_acc_access` by seven days. Idempotent by `key`; 409 when no tokens remain. |
 
 See the [billing lifecycle](SPECIFICATION.md#premium-subscriptions).
 

@@ -1814,6 +1814,18 @@
             "title": "Week Tokens",
             "default": 0
           },
+          "premium_acc_access": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Acc Access"
+          },
           "cv_review_scope": {
             "type": "string",
             "const": "item",
@@ -2077,6 +2089,18 @@
             "type": "integer",
             "title": "Week Tokens"
           },
+          "premium_acc_access": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Acc Access"
+          },
           "week_price": {
             "anyOf": [
               {
@@ -2095,6 +2119,7 @@
           "subscription_state",
           "can_manage",
           "week_tokens",
+          "premium_acc_access",
           "week_price"
         ],
         "title": "BillingView"
@@ -4355,12 +4380,18 @@
           "week_tokens": {
             "type": "integer",
             "title": "Week Tokens"
+          },
+          "premium_acc_access": {
+            "type": "string",
+            "format": "date",
+            "title": "Premium Acc Access"
           }
         },
         "type": "object",
         "required": [
           "spent",
-          "week_tokens"
+          "week_tokens",
+          "premium_acc_access"
         ],
         "title": "WeekTokenReceipt"
       },

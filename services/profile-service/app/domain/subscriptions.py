@@ -9,9 +9,9 @@ from elo_shared.plans import account_type
 from app.clients.stripe_billing import BillingProviderError, StripeBilling
 from app.domain.billing import (
     MAX_PENDING_WEEK_CHECKOUTS, CheckoutAttempt, PendingWeekCheckout, dev_account_type_override,
-    effective_account_type, week_token_balance,
+    effective_account_type, premium_acc_access, week_token_balance,
 )
-from app.repositories.billing import BillingRepository
+from app.repositories.billing import BillingRepository, WeekTokenRepository
 from app.schemas.billing import BillingView
 
 logger = logging.getLogger(__name__)
@@ -70,9 +70,11 @@ class BillingService:
             if account is None:
                 raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
             billing = account['billing']
+        account = WeekTokenRepository(self.repository.accounts).grant_monthly(account, self.stripe.settings.livemode)
         return BillingView(enabled=True, account_type=effective_account_type(account, self.stripe.settings.livemode),
                            subscription_state=billing.get('subscription_state', 'none'), can_manage=bool(billing),
-                           week_tokens=week_token_balance(account), week_price=self.stripe.week_price())
+                           week_tokens=week_token_balance(account), premium_acc_access=premium_acc_access(account),
+                           week_price=self.stripe.week_price())
 
     def buy_weeks(self, owner: str, quantity: int) -> str:
         price_id = self.stripe.settings.week_price_id
