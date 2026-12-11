@@ -20,7 +20,7 @@ def select_items(items,terms,limit=12):
         groups={v['group_id'] for v in selected if v.get('group_id')}
         selected=[v for v in items if v in selected or (v.get('group_id') and v['group_id'] in groups)]
     else:selected=items
-    return selected[:limit],len(selected)>limit
+    return selected[:limit],limit is not None and len(selected)>limit
 
 
 def opportunity_findings(research):
@@ -39,7 +39,7 @@ def facts_for(route,goal,research,include_evidence=False):
         keys=('role','company','field','location','seniority_level','summary','responsibilities')
         add('job_details',{k:goal[k] for k in keys if goal.get(k)})
     if topic in ('skills','preparation','overview'):
-        items,cut=select_items(goal.get('skills',[]),route.terms,4 if include_evidence else 12);truncated|=cut
+        items,_=select_items(goal.get('skills',[]),route.terms,None)
         for v in items:add('jd_skill',{k:v[k] for k in ('name','category','priority','priority_origin','origin','group_id','group_operator','required_proficiency','required_experience_months','context',*(['evidence','priority_evidence'] if include_evidence else [])) if v.get(k) is not None})
     if topic in ('requirements','overview'):
         items,cut=select_items(goal.get('non_skill_requirements',[]),route.terms);truncated|=cut

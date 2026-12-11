@@ -179,8 +179,8 @@ The service supports `required`, `preferred`, `unspecified`, `conflicting`, and 
 It normalizes `essential` to `required`. JD extraction preserves stated employer importance
 and rates each skill's `centrality` from the duties. If the employer states no skill importance,
 the service marks named core skills `required` with `priority_origin=generated_guidance` and
-no `priority_evidence`. It keeps up to eight inferred skills in model order when they include
-the duty they support. These skills have `origin=generated_guidance` and `priority=suggested`.
+no `priority_evidence`. It keeps every inferred skill, in model order, that includes
+the duty it supports. These skills have `origin=generated_guidance` and `priority=suggested`.
 Proficiency comes from explicit level wording scoped to the individual skill. AND/OR scope,
 negation, ranges, and conditions remain explicit. Goal chat edits preserve the skill's
 centrality. A centrality change recomputes the skill's competence target.

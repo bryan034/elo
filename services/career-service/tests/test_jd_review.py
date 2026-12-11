@@ -110,22 +110,24 @@ def test_only_core_employer_skills_become_important_with_no_stated_importance():
     ]
 
 
-def test_guidance_keeps_the_first_eight_contextual_suggestions_in_order():
+def test_guidance_keeps_every_contextual_suggestion_in_order():
     names = ['Handoff logging', 'Location auditing', 'Discrepancy triage', 'Label verification',
-             'Exception escalation', 'Crate inspection', 'Route planning', 'Condition reporting', 'Movement scheduling']
+             'Exception escalation', 'Crate inspection', 'Route planning', 'Condition reporting', 'Movement scheduling',
+             'Seal checking', 'Storage mapping', 'Loan paperwork']
     result = extracted({**SYNTHETIC_JD, 'skills': [
         skill('Handling coordination', 'required', 'generated_guidance'),
         skill('Location tracking', centrality='core'),
         *(skill(name, priority, 'generated_guidance', centrality='core',
                 priority_origin='generated_guidance', context='Supports tracking exhibit movements.')
           for name, priority in zip(names, ('required', 'preferred', 'unspecified', 'suggested', 'conflicting', 'suggested',
-                                            'required', 'preferred', 'suggested'))),
+                                            'required', 'preferred', 'suggested',
+                                            'unspecified', 'conflicting', 'required'))),
         skill('Record keeping', centrality='supporting'),
     ]})
-    assert [item.name for item in result.skills] == ['Location tracking', *names[:8], 'Record keeping']
-    assert [(item.priority, item.priority_origin, item.priority_evidence) for item in result.skills[1:9]] == [
+    assert [item.name for item in result.skills] == ['Location tracking', *names, 'Record keeping']
+    assert [(item.priority, item.priority_origin, item.priority_evidence) for item in result.skills[1:-1]] == [
         ('suggested', None, None),
-    ] * 8
+    ] * len(names)
 
 
 def test_judged_provenance_cannot_replace_stated_importance():

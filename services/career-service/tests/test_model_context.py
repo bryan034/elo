@@ -13,7 +13,7 @@ from app.ai.context_contracts import ContextPlan
 from app.ai.qa_contracts import FocusedAnswer
 from app.ai.routing import ModelRouter
 from app.ai.usage import input_tokens
-from app.domain.context import context_index,selected_facts,merge_projection,token_count,INDEX_TOKENS
+from app.domain.context import context_index,selected_facts,merge_projection,token_count,INDEX_TOKENS,FACT_TOKENS
 from tests.test_workspace import flow,ingest,wait,BASE,headers
 from tests.test_focused_questions import ask
 
@@ -58,6 +58,17 @@ def test_context_refs_preserve_alternatives_and_catalogue_omits_evidence():
     assert links['f3'][0]['url']=='https://example.test/report'
     index=context_index({'role':'Engineer','skills':[{'name':('Skill '+str(i)+' 技術能力測試範例'*15)[:160],'evidence':'PRIVATE_EVIDENCE','item_id':'PRIVATE_ID'} for i in range(60)]},{})
     assert token_count(index)<=INDEX_TOKENS and index['partial'] and 'PRIVATE' not in json.dumps(index)
+
+
+@pytest.mark.parametrize('include_evidence',[False,True])
+def test_broad_skill_questions_keep_every_saved_goal_skill(include_evidence):
+    goal={'skills':[{'name':f'Skill {i}','category':'Technical','priority':'required','origin':'employer',
+        'context':'Used to build and review the quarterly reporting pipeline for the team.'*2,
+        'evidence':'The role requires this skill for reporting work across several teams.'*2} for i in range(60)],
+        'non_skill_requirements':[{'description':f'Requirement {i} '+'detail '*300,'category':'other','priority':'required'} for i in range(12)]}
+    facts,_,partial=selected_facts(plan(item_refs=[],related_topics=['requirements'],include_evidence=include_evidence),goal,{})
+    assert [f['data']['name'] for f in facts if f['kind']=='jd_skill']==[f'Skill {i}' for i in range(60)]
+    assert partial and token_count([f for f in facts if f['kind']!='jd_skill'])<=FACT_TOKENS
 
 
 def test_complementary_projections_keep_skill_names_process_and_evidence():

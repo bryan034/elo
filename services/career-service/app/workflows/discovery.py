@@ -188,7 +188,7 @@ def aggregate_summary(result,decision):
     names={normal(skill.name) for skill in skills}
     skills+=[RecommendedSkill(name=name,requirement_type='optional',relevance='An addition you requested.',learning_priority='low')
         for name in decision.get('requested_skills',[]) if normal(name) not in names and normal(name) not in excluded]
-    return MarketSummary(responsibility_refs=list(range(min(3,len(result['responsibilities'])))),skills=skills[:30])
+    return MarketSummary(responsibility_refs=list(range(min(3,len(result['responsibilities'])))),skills=skills[:60])
 
 
 def validated_listings(output,sources,scope):
