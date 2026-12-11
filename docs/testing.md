@@ -61,12 +61,26 @@ Use Node.js 24 and Python 3.12. From the root:
 npm ci
 npm run typecheck --workspace apps/frontend
 npm run test --workspace apps/frontend
-npx playwright install chromium
-npm run test:e2e --workspace apps/frontend
 ```
 
-The browser runner first discovers tests. If none exist it passes without starting
-Next.js. When tests exist, Playwright builds and starts the frontend. The frontend builds the first workspace UI; unavailable services use empty states. Only Chromium is configured.
+For local browser verification, select the specs or individual cases that cover
+the changed behavior. Install Chromium with `npx playwright install chromium`
+if it is missing. From the root:
+
+```sh
+npm run test:e2e --workspace apps/frontend -- tests/e2e/career-goal.spec.ts
+npm run test:e2e --workspace apps/frontend -- --grep 'URL imports keep running'
+npm run test:e2e --workspace apps/frontend -- --list
+```
+
+Put the file filter first when passing Playwright options. Append `:line` to a
+spec path to select a case. `--list` shows the tests without starting Next.js
+or Chromium. The runner rejects an empty selection before building. A selected
+run builds and starts Next.js on port 3000 and uses one Chromium worker by default.
+Run one browser command at a time on the same machine to avoid port conflicts and
+competing builds. CI runs the full suite. To run it deliberately on your machine,
+use `npm run test:e2e --workspace apps/frontend -- --all`.
+
 Browser tests cover public entry, nonce-bound Google access, session reload/logout, workspace editing and mobile layout using boundary fixtures. A separate full-stack browser job exercises the actual gateway, profile service and disposable MongoDB.
 
 For each service, create an isolated Python environment, then run from its directory:
