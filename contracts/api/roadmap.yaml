@@ -8226,13 +8226,11 @@
           "objective": {
             "type": "string",
             "maxLength": 400,
-            "minLength": 1,
             "title": "Objective"
           },
           "expected_outcome": {
             "type": "string",
             "maxLength": 400,
-            "minLength": 1,
             "title": "Expected Outcome"
           },
           "estimated_minutes": {
@@ -8811,7 +8809,7 @@
           "locked": {
             "type": "boolean",
             "title": "Locked",
-            "description": "True for milestones after the first on the free plan.",
+            "description": "True when the milestone starts in a locked part of the roadmap.",
             "default": false
           },
           "tasks_total": {
@@ -9550,7 +9548,6 @@
           "title": {
             "type": "string",
             "maxLength": 160,
-            "minLength": 1,
             "title": "Title"
           },
           "date": {
@@ -9837,7 +9834,6 @@
           "title": {
             "type": "string",
             "maxLength": 160,
-            "minLength": 1,
             "title": "Title"
           },
           "gap_ids": {
@@ -9879,7 +9875,6 @@
           "demonstrable_outcome": {
             "type": "string",
             "maxLength": 4000,
-            "minLength": 1,
             "title": "Demonstrable Outcome"
           },
           "checkpoints": {
@@ -10252,7 +10247,7 @@
             "title": "Revision Review"
           },
           "deadline_outcome": {
-            "$ref": "#/components/schemas/DeadlineOutcome"
+            "$ref": "#/components/schemas/SavedDeadlineOutcome"
           },
           "beyond_deadline": {
             "items": {
@@ -12163,6 +12158,37 @@
         ],
         "title": "SaveTaskNotes"
       },
+      "SavedDeadlineOutcome": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Summary"
+          },
+          "achievable_by_target": {
+            "items": {
+              "type": "string",
+              "maxLength": 4000,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Achievable By Target"
+          },
+          "fits_in_runway": {
+            "type": "boolean",
+            "title": "Fits In Runway",
+            "description": "Set by elo: false exactly when beyond_deadline lists work. A value sent in a draft is replaced.",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "summary"
+        ],
+        "title": "SavedDeadlineOutcome"
+      },
       "SavedMonth": {
         "properties": {
           "id": {
@@ -12353,7 +12379,7 @@
             "title": "Routine Rules"
           },
           "deadline_outcome": {
-            "$ref": "#/components/schemas/DeadlineOutcome"
+            "$ref": "#/components/schemas/SavedDeadlineOutcome"
           },
           "beyond_deadline": {
             "items": {
@@ -12650,13 +12676,11 @@
           "objective": {
             "type": "string",
             "maxLength": 400,
-            "minLength": 1,
             "title": "Objective"
           },
           "expected_outcome": {
             "type": "string",
             "maxLength": 400,
-            "minLength": 1,
             "title": "Expected Outcome"
           },
           "estimated_minutes": {
@@ -15653,13 +15677,11 @@
           "objective": {
             "type": "string",
             "maxLength": 400,
-            "minLength": 1,
             "title": "Objective"
           },
           "expected_outcome": {
             "type": "string",
             "maxLength": 400,
-            "minLength": 1,
             "title": "Expected Outcome"
           },
           "estimated_minutes": {

@@ -14,16 +14,16 @@ from app.planning.state import completed_sessions, learning_view, planner_state,
 from app.planning.task_check import register_task_check
 from app.planning.task_routes import register_task_routes
 from app.planning.tasks import change_status, ensure_tasks, project_assignments, slot_id
+from app.planning.visibility import active_visibility
 from app.planning.weeks import register_week_routes, week_allowance
 from app.schemas.roadmap import (AssignmentStatus, CheckpointReached, ConfirmEvidence, EvidenceProposals, LearningPlan, Runway,
     MilestoneOutcome, RunwayRequest, SaveConfig)
 from app.schemas.planner import Workspace
 
-def evidence_proposals(row):
-    state=planner_state(row);plan=copy.deepcopy(state.get('active'))
+def evidence_proposals(row,account,now):
+    state=planner_state(row);plan=active_visibility(state,account,now).plan_view(copy.deepcopy(state.get('active')))
     if not plan:return []
-    tasks={task['id']:task for task in ensure_tasks(plan)}
-    project_assignments(plan)
+    tasks={task['id']:task for task in plan['editable_tasks']}
     gaps={gap['id']:gap for gap in plan.get('gaps',[])}
     sub_skills=sub_skills_by_ref(plan.get('assessment'))
     proposals=[]
@@ -56,7 +56,7 @@ def register_planner(app,context,mutate,worker,evaluate):
     @app.get('/api/v1/roadmaps/learning',response_model=LearningPlan)
     async def learning(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock()
-        return {**learning_view(state['active'],now),'week_allowance':week_allowance(account,state,now)}
+        return {**learning_view(active_visibility(state,account,now).plan_view(copy.deepcopy(state['active'])),now),'week_allowance':week_allowance(account,state,now)}
 
     @app.post(prefix+'/runway',response_model=Runway)
     async def runway(body:RunwayRequest,request:Request,account=Depends(authenticated)):
@@ -80,7 +80,7 @@ def register_planner(app,context,mutate,worker,evaluate):
     async def proposals(request:Request,account=Depends(authenticated)):
         row=await thread(app.state.store.load,account['id'])
         declarations=await app.state.upstream.read('profile','/api/v1/profile/capabilities',account['token'])
-        return {'version':row['version'],'declarations_version':declarations['version'],'items':evidence_proposals(row)}
+        return {'version':row['version'],'declarations_version':declarations['version'],'items':evidence_proposals(row,account,app.state.clock())}
 
     @app.post(prefix+'/evidence-proposals/{proposal_id}/confirm',response_model=Workspace)
     async def confirm_evidence(proposal_id:str,body:ConfirmEvidence,request:Request,account=Depends(authenticated)):
@@ -89,7 +89,7 @@ def register_planner(app,context,mutate,worker,evaluate):
             return await mutate(body,account,lambda current,_source:current,operation='evidence.confirm')
         if row.get('pending'):raise Problem('Wait for the current adviser response before confirming evidence.',409,'operation_pending')
         if row['version']!=body.expected_version:raise Problem('Your roadmap changed. Review the evidence proposal again.',409,'inputs_changed')
-        proposal=next((item for item in evidence_proposals(row) if item['id']==proposal_id and item['proposal_hash']==body.proposal_hash),None)
+        proposal=next((item for item in evidence_proposals(row,account,app.state.clock()) if item['id']==proposal_id and item['proposal_hash']==body.proposal_hash),None)
         if not proposal:raise Problem('This evidence proposal changed or was already confirmed.',409,'inputs_changed')
         plan=planner_state(row)['active']
         require_goal_alignment(plan,await context(account,plan=plan))
@@ -97,7 +97,7 @@ def register_planner(app,context,mutate,worker,evaluate):
             {'expected_version':body.expected_declarations_version,'mutation_id':'roadmap_'+body.proposal_hash,
              'name':proposal['name'],'description':proposal['description'],'mode':'new'})
         def apply(current,_source):
-            if not any(item['proposal_hash']==body.proposal_hash for item in evidence_proposals(current)):raise Problem('The session note changed before confirmation.',409,'inputs_changed')
+            if not any(item['proposal_hash']==body.proposal_hash for item in evidence_proposals(current,account,app.state.clock())):raise Problem('The session note changed before confirmation.',409,'inputs_changed')
             state=planner_state(current);state.setdefault('confirmed_evidence',[]).append(body.proposal_hash)
             return current
         return await mutate(body,account,apply,operation='evidence.confirm')

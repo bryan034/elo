@@ -18,7 +18,7 @@ def gap_skill(plan,gap):
 
 def ensure_tasks(plan):
     """Upgrade an old snapshot in memory; persistence happens only on a mutation."""
-    if 'editable_tasks' not in plan:
+    if plan.get('editable_tasks') is None:
         gaps={g['id']:g for g in plan.get('gaps',[])}
         result=[]
         for a in plan.get('assignments',[]):

@@ -11,6 +11,7 @@ from app.planning.state import planner_state, roadmap_operation_view, saved_conf
 from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.tasks import change_session_status, change_status, ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, task_readiness, validate_links
+from app.planning.visibility import active_visibility
 from app.planning.weeks import block_on, check_basis, check_week_allowance, find_window, week_block
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted
@@ -33,7 +34,8 @@ def register_task_routes(app,context,mutate,worker):
         source=await context(account,tolerate_unavailable=True,plan=plan)
         alignment=goal_alignment(plan,source)
         changed={change['ref'] for change in alignment['changes']}
-        all_tasks=ensure_tasks(plan); result=[]
+        plan=active_visibility(planner_state(row),account,app.state.clock()).plan_view(plan)
+        all_tasks=plan['editable_tasks']; result=[]
         for task in all_tasks:
             if task.get('removed'):continue
             slots=task['schedule']
@@ -162,4 +164,4 @@ def register_task_routes(app,context,mutate,worker):
             replan_request=ReplanRequest(task_id=body.task_id,**reason))
         row=await thread(begin,app.state.store,account['id'],generate,'week_generate',True)
         if row.get('pending'):launch(app,account['id'],account['token'],worker)
-        return {'version':row['version'],'operation':roadmap_operation_view(row)}
+        return {'version':row['version'],'operation':roadmap_operation_view(row,account)}
