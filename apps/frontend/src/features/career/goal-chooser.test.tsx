@@ -14,8 +14,8 @@ beforeEach(() => { vi.mocked(loadGoal).mockReset(); session.account = { id: 'syn
 function clicks() {
  const shown = vi.fn();
  window.addEventListener(PREMIUM_REQUIRED_EVENT, shown);
- const job = fireEvent.click(screen.getByRole('link', { name: /I have a job opening in mind/ }));
- const explore = fireEvent.click(screen.getByRole('link', { name: /I want to explore career options/ }));
+ const job = fireEvent.click(screen.getByRole('link', { name: /I have a specific job to apply for/ }));
+ const explore = fireEvent.click(screen.getByRole('link', { name: /I’m still exploring/ }));
  window.removeEventListener(PREMIUM_REQUIRED_EVENT, shown);
  return { shown, navigated: [job, explore] };
 }
