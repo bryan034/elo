@@ -6,11 +6,11 @@ from fastapi import Depends, Request
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.plans import account_type
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, launch, stamp
-from app.planning.sessions import locate
+from app.planning.sessions import locate, remove_task
 from app.planning.state import planner_state, roadmap_operation_view, saved_config
 from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.milestone_membership import mark_membership_review
-from app.planning.tasks import change_session_status, change_status, ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, task_readiness, validate_links
+from app.planning.tasks import ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, set_task_status, task_readiness, validate_links
 from app.planning.weeks import block_on, check_basis, check_week_allowance, find_window, week_block
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted
@@ -98,11 +98,7 @@ def register_task_routes(app,context,mutate,worker):
     @app.post(prefix+'/remove',response_model=Workspace)
     async def remove(body:RemoveTask,request:Request,account=Depends(authenticated)):
         def apply(row,_source):
-            plan=active(row);task=find_task(plan,body.task_id);now=stamp()
-            task['removed']=True;task['removal']={'at':now,'reason':(body.reason or '').strip() or None}
-            task.setdefault('history',[]).append({'at':now,'event':'removed','reason':task['removal']['reason']})
-            mark_membership_review(plan,[task.get('milestone_key')])
-            project_assignments(plan);return row
+            remove_task(active(row),body.task_id,body.reason);return row
         return await mutate(body,account,apply,operation='tasks.remove')
 
     @app.post(prefix+'/notes',response_model=Workspace)
@@ -119,13 +115,7 @@ def register_task_routes(app,context,mutate,worker):
     @app.post(prefix+'/status',response_model=Workspace)
     async def status(body:ChangeTaskStatus,request:Request,account=Depends(authenticated)):
         def apply(row,_source):
-            plan=active(row);task=find_task(copy.deepcopy(plan),body.task_id)
-            note=(body.evidence_note or '').strip() or None
-            if task['status']==body.status and (body.status!='completed' or task.get('evidence_note')==note) and not task.get('definition_review_required'):return row
-            task=find_task(plan,body.task_id)
-            if body.session_id and len(task.get('schedule') or [])>1:change_session_status(task,body.session_id,body.status,body.evidence_note)
-            else:task['completed_sessions']=[];change_status(task,body.status,body.evidence_note)
-            project_assignments(plan);return row
+            set_task_status(active(row),body.task_id,body.status,body.evidence_note,body.session_id);return row
         return await mutate(body,account,apply,operation='tasks.status')
 
     @app.post(prefix+'/replan',status_code=202,response_model=OperationAccepted,

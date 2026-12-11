@@ -136,11 +136,29 @@ class WeekReplan(Contract):
     dates:list[date]=Field(default_factory=list,max_length=14,description='Dates the user named for the change, if any.')
     instruction:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=500)]
 
+class TaskAction(Contract):
+    """One change to a single task or session the user asked for in chat."""
+    kind:Literal['add','move','remove','complete','skip']
+    session_id:str|None=Field(default=None,min_length=1,max_length=80,description='The id from sessions; required except for add.')
+    title:TaskTitle|None=Field(default=None,description='Required for add.')
+    completion_criterion:str|None=Field(default=None,max_length=4000,description='For add only.')
+    skills:list[Title]=Field(default_factory=list,max_length=8,description='For add only: names copied exactly from goal skills.')
+    date:Day|None=Field(default=None,description='Required for add and move.')
+    start_time:Clock|None=Field(default=None,description='For add and move; null takes the first free time on that date.')
+    duration_minutes:int|None=Field(default=None,strict=True,ge=5,le=480,description='For add only.')
+    @model_validator(mode='after')
+    def has_what_its_kind_needs(self):
+        needed={'add':('title','date'),'move':('session_id','date')}.get(self.kind,('session_id',))
+        missing=[name for name in needed if getattr(self,name) is None]
+        if missing:raise ValueError(f"A task action to {self.kind} needs {' and '.join(missing)}.")
+        return self
+
 class ChatTurn(Contract):
     reply:Text
     settings:SettingsPatch=Field(default_factory=SettingsPatch)
     revision_instruction:str|None=Field(default=None,max_length=2000)
     week_replan:WeekReplan|None=None
+    task_actions:list[TaskAction]=Field(default_factory=list,max_length=10)
 
 class DraftGap(Contract):
     id:Key

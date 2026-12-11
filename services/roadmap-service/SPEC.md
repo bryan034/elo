@@ -28,8 +28,21 @@ the form reported against the saved settings and appends one question about the
 next one (`app/planning/planner_questions.py`). Required fields (start, target,
 daily study time, study blocks, learning focus) are asked until filled; an empty
 optional field (blackouts) is offered once. With a plan present, it asks nothing.
-With a roadmap active, a message asking to replan one week (for example "replan my week 1" or
-"move my Thursday tasks, I'm busy") sets `week_replan` in the model output: the `week_start` of
+With a roadmap active, a message asking to add, remove, move, finish or skip specific tasks or
+sessions (for example "add a task today to revise ML" or "move my Thursday tasks, I'm busy") sets
+`task_actions` (at most 10) in the model output, with no week agent run. The model is sent
+`sessions`: at most 60 rows from the next 14 days, then the most recently missed. `app/planning/chat_tasks.py`
+treats the actions as untrusted and applies them in order with the same rules as the roadmap page's
+task routes: add takes 45 minutes unless a length is given, drops skill names the plan and Skills
+Profile do not know, and takes the first free start on its date, else becomes an anytime task; move
+takes the first free start and fails without one; remove deletes the task with all its sessions;
+complete finishes only the named session of a multi-session task; skip applies only to a missed
+session. Every action but add must name a listed session. A failed action changes nothing and
+does not stop the others, and the reply ends with a fixed sentence for each outcome. A turn with
+task actions replans no week and revises no outline; without a roadmap it changes no task and says
+one is needed.
+A message asking to replan a whole week (for example "replan my week 1" or
+"make this week lighter") sets `week_replan` in the model output: the `week_start` of
 the outline week it means (numbered from 1, or "this week", "next week" or a named date, resolved
 from today in the user's time zone), any dates named and a short instruction; a day the user
 cannot study is also saved as a once blackout. `app/planning/chat_weeks.py` treats it as
