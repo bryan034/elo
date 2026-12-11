@@ -3,7 +3,7 @@ from itertools import product
 from urllib.parse import urlsplit
 import pytest
 from app.domain.pip_pages import PAGES, PipFacts, help_reply, offer_for, page_for
-from app.schemas.pip import DESTINATIONS, PipRouteView
+from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
 
 WORKSPACE_PATHS = ('/dashboard', '/calendar', '/career-goal', '/career-goal/chat', '/career-goal/discovery', '/career-goal/interview',
     '/career-goal/role', '/career-goal/job-description', '/cv', '/roadmap', '/jobs', '/chats-socials', '/profile', '/profile/edit',
@@ -55,7 +55,7 @@ def test_next_task_is_always_reachable_by_navigation(page):
         action = offer_for(page, facts).action
         destination = action.destination
         assert action.handoff or destination.href != current, (chosen, facts)
-        assert not action.handoff or destination.kind == 'chat', chosen
+        assert not action.handoff or destination.kind == 'chat' or destination.target == PipTarget.roadmap_adviser_chat, chosen
 
 
 @pytest.mark.parametrize('page', PAGES.values(), ids=lambda page: page.id.value)

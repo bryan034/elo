@@ -79,7 +79,7 @@ REVIEW_CV = Suggestion('review_cv', 'Finish reviewing your CV so your skills are
 GENERATE_ROADMAP = Suggestion('generate_roadmap', 'Create your study roadmap', 'take you to create your roadmap', PipTarget.roadmap, listed=False)
 OPEN_TODAY = Suggestion('open_today', 'Work on today’s study sessions', open_today_offer, PipTarget.roadmap,
     href=roadmap_day, listed=False)
-REPLAN = Suggestion('replan', 'Replan missed sessions with the Roadmap chat', 'help you replan your missed sessions',
+REPLAN = Suggestion('replan', 'Ask Pip to replan your missed sessions', 'help you replan your missed sessions',
     PipTarget.roadmap_adviser_chat, handoff='Help me replan the sessions I missed.', listed=False)
 VIEW_GOAL = Suggestion('view_goal', 'See the skills your goal asks for and where you stand', 'show you the skills your goal asks for',
     PipTarget.career_goal, listed=False)
@@ -269,9 +269,9 @@ PAGES = {page.id: page for page in (
         'This is your study calendar. It shows the sessions from your roadmap by day, week or month, with your target date and milestones.',
         (Suggestion('open_today', 'Open a day in your Roadmap to work on its sessions', open_today_offer,
                     PipTarget.roadmap, href=roadmap_day),
-         Suggestion('replan', 'Replan missed sessions with the Roadmap chat', 'help you replan your missed sessions',
+         Suggestion('replan', 'Ask Pip to replan your missed sessions', 'help you replan your missed sessions',
                     PipTarget.roadmap_adviser_chat, handoff='Help me replan the sessions I missed.'),
-         Suggestion('plan_ahead', 'Change when you study in the Roadmap chat', 'help you adjust when you study',
+         Suggestion('plan_ahead', 'Ask Pip to change when you study', 'help you adjust when you study',
                     PipTarget.roadmap_adviser_chat, handoff='Help me adjust when I study.'),
          Suggestion('generate_roadmap', 'Create a roadmap so sessions appear here', 'take you to create your roadmap',
                     PipTarget.roadmap),
@@ -370,9 +370,9 @@ PAGES = {page.id: page for page in (
                     PipTarget.roadmap),
          Suggestion('backlog', 'Reschedule missed sessions from the Backlog tab', 'help you with your backlog', PipTarget.roadmap),
          Suggestion('plan_settings', 'Change your study time in Plan settings', 'help you with your plan settings', PipTarget.roadmap),
-         Suggestion('adjust_study', 'Ask the Roadmap chat to adjust when you study', 'help you adjust when you study',
+         Suggestion('adjust_study', 'Ask Pip to change when you study', 'help you adjust when you study',
                     PipTarget.roadmap_adviser_chat, handoff='Help me adjust when I study.'),
-         Suggestion('plan_with_pip', 'Plan your roadmap with the Roadmap chat', 'help you plan your roadmap',
+         Suggestion('plan_with_pip', 'Plan your roadmap with Pip', 'help you plan your roadmap',
                     PipTarget.roadmap_adviser_chat, handoff='Help me plan my roadmap.'),
          REPLAN,
          Suggestion('see_calendar', 'See your sessions and target date on the Calendar', 'show you your sessions on the Calendar',

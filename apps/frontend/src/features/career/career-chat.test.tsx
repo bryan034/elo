@@ -8,6 +8,8 @@ import {ApiError} from '@/lib/api/profile';
 import {careerApi,refreshWorkspace,importExplorationCV,type CareerWorkspace,type GoalDraft,type OpportunityView} from '@/lib/api/career';
 import {storePipHandoff,takePipHandoff} from '@/lib/pip-handoff';
 import {assessmentApi} from '@/lib/api/assessment';
+import {recordPipChat} from '@/components/layout/pip-chat-events';
+vi.mock('@/components/layout/pip-chat-events',()=>({recordPipChat:vi.fn()}));
 const push=vi.fn(),replace=vi.fn(),search=new URLSearchParams();
 vi.mock('next/navigation',()=>({useRouter:()=>({push,replace}),useSearchParams:()=>search}));
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic-session'})}));
@@ -61,6 +63,7 @@ beforeEach(()=>{
 function Import(){const session=useCareerSession(),[show,setShow]=useState(false);return show?<CareerChat/>:<button onClick={()=>{session.chooseJD({text:'Private synthetic Python JD',kind:'text',name:'Pasted description'});setShow(true);}}>Import test JD</button>;}
 function mount(){return render(<CareerSessionProvider><CareerChat/></CareerSessionProvider>);}
 it('keeps processing after the career agent finishes until Evaluation uses the reviewed CV and saved goal',async()=>{
+ search.set('source','jd');
  let evaluated=false;
  const tasks=setupTask('score','Score your skills');
  vi.mocked(assessmentApi).mockImplementation(async path=>{
@@ -78,6 +81,7 @@ it('keeps processing after the career agent finishes until Evaluation uses the r
  expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument();
 });
 it('shows summary progress and automatically replaces it with the completed answer',async()=>{
+ search.set('source','jd');
  active={...active,unretrieved:[{title:'Conversion rates',items:['Return offer rate']}]};
  research=withoutFindings();vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
@@ -576,6 +580,7 @@ it('also holds research text when the JD review is not ready yet',async()=>{
 });
 
 it('does not publish a failed research record belonging to a different goal',async()=>{
+ search.set('source','jd');
  research={...research,status:'failed',career_target_id:'000000000000000000000082'};active={...active,phase:'ready'};mount();
  await screen.findByRole('region',{name:'Skills needed'});
  await waitFor(()=>expect(vi.mocked(careerApi).mock.calls.some(([path])=>path.includes('/opportunity-research'))).toBe(true));
@@ -607,6 +612,7 @@ it('shows the first three saved structured findings verbatim when research compl
 });
 
 it('waits for the generated overview and sends its exact saved snapshot',async()=>{
+ search.set('source','jd');
  research=withoutFindings();
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  let complete:()=>void=()=>{};
@@ -661,6 +667,7 @@ it('removes focused research progress when the cited follow-up answer arrives',a
 });
 
 it('loads saved research before automatically summarising without flashing Resume research',async()=>{
+ search.set('source','jd');
  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
  let complete:()=>void=()=>{};
  api.mockImplementation(async(path,token,options)=>{
@@ -945,6 +952,7 @@ it('recovers interrupted JD progress polling and shows completion without a refr
 });
 
 it('automatically reloads finished research after an interrupted read and displays the findings',async()=>{
+ search.set('source','jd');
  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
  try{
   const api=vi.mocked(careerApi),original=api.getMockImplementation()!;let interrupted=false;
@@ -1002,5 +1010,87 @@ describe('Pip handoff',()=>{
   await waitFor(()=>expect(screen.getByRole('textbox',{name:'Message Pip'})).toHaveValue('I am not sure which role suits me'));
   expect(vi.mocked(careerApi).mock.calls.some(v=>v[0].endsWith('/messages'))).toBe(false);
   expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ });
+});
+
+describe('opening a saved goal',()=>{
+ const noSetupScreens=()=>{
+  expect(screen.queryByRole('region',{name:'Skills needed'})).toBeNull();
+  expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).toBeNull();
+ };
+ function evaluationRunning(){
+  vi.mocked(assessmentApi).mockImplementation(async path=>path==='/context'?{ready:true,model_available:true,cv_reviewed:true,research_pending:false,input_hash:'sources'}
+   :{version:1,stale:false,ready:true,issues:[],updating:true,tasks:setupTask('score','Score your skills'),result:null,operation:null});
+ }
+ function hold(prefix:string){
+  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
+  let release=()=>{};const held=new Promise<void>(resolve=>{release=resolve;});
+  api.mockImplementation(async(path,token,options)=>{if(path.startsWith(prefix))await held;return original(path,token,options);});
+  return ()=>release();
+ }
+ it('shows the saved findings without a setup screen or waiting for the summary',async()=>{
+  evaluationRunning();hold('/workspace/summary');mount();
+  expect(await screen.findByText(closing)).toBeVisible();
+  expect(screen.getByRole('textbox',{name:'Message Pip'})).toBeEnabled();
+  noSetupScreens();
+ });
+ it('loads inside the conversation while the workspace, research and summary arrive',async()=>{
+  research=withoutFindings();
+  const release=hold('/goals/');mount();
+  expect(await screen.findByText('Loading your saved research…')).toBeVisible();
+  noSetupScreens();
+  await act(async()=>release());
+  await screen.findByText(/Let’s look at Engineer/);
+  noSetupScreens();
+ });
+ it('keeps the findings on screen when the unused summary request fails',async()=>{
+  const api=vi.mocked(careerApi),original=api.getMockImplementation()!;
+  api.mockImplementation(async(path,token,options)=>{
+   if(path==='/workspace/summary')throw Object.assign(new Error('Synthetic failure'),{tasks:setupTask('summary','Prepare your summary','failed')});
+   return original(path,token,options);
+  });
+  await chat();
+  await waitFor(()=>expect(api.mock.calls.some(([path])=>path==='/workspace/summary')).toBe(true));
+  expect(screen.queryByRole('alert')).toBeNull();
+  noSetupScreens();
+ });
+ it('shows the processing screen when research is still running on return, then opens the chat',async()=>{
+  vi.useFakeTimers();let view:ReturnType<typeof render>|undefined;
+  try{
+   active={...active,phase:'researching',tasks:researchTasks};
+   await act(async()=>{view=mount();});
+   expect(screen.getByRole('region',{name:'Skills needed'})).toHaveTextContent('Research the role');
+   active=initial();
+   await act(async()=>{await vi.advanceTimersByTimeAsync(2000);});
+   expect(screen.getByRole('log')).toHaveTextContent(closing);
+  }finally{view?.unmount();vi.useRealTimers();}
+ });
+ it('starts at the top and follows the latest reply only after a message is sent',async()=>{
+  const scroll=vi.fn();
+  Object.defineProperty(Element.prototype,'scrollTo',{configurable:true,value:scroll});
+  const height=vi.spyOn(Element.prototype,'scrollHeight','get').mockReturnValue(1000);
+  const client=vi.spyOn(Element.prototype,'clientHeight','get').mockReturnValue(300);
+  try{
+   await chat();
+   expect(scroll).not.toHaveBeenCalled();
+   expect(screen.getByRole('button',{name:'Jump to latest'})).toBeVisible();
+   fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:'How should I prepare?'}});
+   fireEvent.click(screen.getByRole('button',{name:'Send message'}));
+   await screen.findByText('Practise Python for the reported coding exercise.');
+   expect(scroll).toHaveBeenLastCalledWith({top:1000,behavior:'instant'});
+   expect(screen.queryByRole('button',{name:'Jump to latest'})).toBeNull();
+  }finally{height.mockRestore();client.mockRestore();Reflect.deleteProperty(Element.prototype,'scrollTo');}
+ });
+ it('records the conversation turns with the Pip chat',async()=>{
+  await chat();
+  for(const message of ['First question','Second question']){
+   fireEvent.change(screen.getByRole('textbox',{name:'Message Pip'}),{target:{value:message}});
+   fireEvent.click(screen.getByRole('button',{name:'Send message'}));
+   await waitFor(()=>expect(vi.mocked(recordPipChat).mock.lastCall?.[1].messages?.at(-2)?.content).toBe(message));
+  }
+  expect(vi.mocked(recordPipChat).mock.lastCall![1].messages).toEqual([
+   {role:'user',content:'First question'},{role:'pip',content:'Practise Python for the reported coding exercise.'},
+   {role:'user',content:'Second question'},{role:'pip',content:'Practise Python for the reported coding exercise.'},
+  ]);
  });
 });

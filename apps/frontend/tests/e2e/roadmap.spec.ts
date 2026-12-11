@@ -321,7 +321,7 @@ test('a date field stays inside its border while editing, and a date problem sho
  expect(await noOverflow(page)).toBe(true);
 });
 
-test('opens the mobile Roadmap side chat from Pip and shows his portrait beside his message', async ({ page }) => {
+test('shows Pip’s portrait beside his message in the mobile Roadmap side chat and keeps one chat open', async ({ page }) => {
  await page.setViewportSize({ width: 390, height: 844 });
  await signIn(page);
  const state = workspace({
@@ -333,8 +333,7 @@ test('opens the mobile Roadmap side chat from Pip and shows his portrait beside 
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/planner/runway') ? state.planner.runway : state }));
  await page.goto('/roadmap');
  await expect(page.getByRole('button', { name: 'Chat with Pip' })).toHaveCount(0);
- await page.getByRole('button', { name: 'Open Pip' }).click();
- await page.getByRole('region', { name: 'Ask Pip for help' }).getByRole('button', { name: 'Plan my roadmap' }).click();
+ await page.evaluate(() => window.history.pushState(null, '', '/roadmap?chat=1'));
  const chat = page.getByRole('region', { name: 'Chat with Pip' });
  await expect(chat.getByRole('heading', { name: 'Pip', exact: true })).toBeVisible();
  const thread = chat.getByRole('log');
@@ -354,16 +353,18 @@ test('opens the mobile Roadmap side chat from Pip and shows his portrait beside 
  await page.keyboard.press('Escape');
  await expect(chat).toHaveCount(0);
 
- const workspacePip = page.getByRole('button', { name: 'Open Pip' });
- await workspacePip.click();
+ await page.setViewportSize({ width: 1280, height: 900 });
+ await page.goto('/roadmap');
+ await expect(chat).toBeVisible();
+ await page.getByRole('button', { name: 'Open Pip' }).click();
  const pipPanel = page.getByRole('region', { name: 'Ask Pip for help' });
+ await expect(chat).toHaveCount(0);
  await pipPanel.getByRole('button', { name: 'Plan my roadmap' }).click();
- await expect(chat.getByRole('textbox')).toBeFocused();
- await page.keyboard.press('Escape');
- await expect(page).toHaveURL(/\/roadmap$/);
- await workspacePip.click();
- await pipPanel.getByRole('button', { name: 'Plan my roadmap' }).click();
- await expect(chat.getByRole('textbox')).toBeFocused();
+ await expect(pipPanel.getByText('Let’s plan your roadmap together.')).toBeVisible();
+ await expect(chat).toHaveCount(0);
+ await pipPanel.getByRole('button', { name: 'Close chat with Pip' }).click();
+ await expect(pipPanel).toHaveCount(0);
+ await expect(chat).toHaveCount(0);
 });
 
 test('moves and resizes the full-body Pip launcher and remembers it after reload', async ({ page }) => {
@@ -429,8 +430,7 @@ test('moves Pip beside the open side chat and grows the message box up to five l
  await pip.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
  const home = await pip.boundingBox();
  if (!home) throw new Error('Pip launcher is missing');
- await pip.click();
- await page.getByRole('region', { name: 'Ask Pip for help' }).getByRole('button', { name: 'Plan my roadmap' }).click();
+ await page.evaluate(() => window.history.pushState(null, '', '/roadmap?chat=1'));
  const box = chat.getByRole('textbox');
  await expect(box).toHaveAttribute('placeholder', 'Ask Pip anything');
  await chat.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));

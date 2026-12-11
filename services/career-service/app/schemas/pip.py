@@ -57,7 +57,7 @@ DESTINATIONS = {target: PipDestination(kind=kind, target=target, href=href, labe
     (PipTarget.billing, 'page', '/profile/billing', 'Billing'),
     (PipTarget.career_goal_chat, 'chat', '/career-goal/chat', 'Career goal chat'),
     (PipTarget.career_discovery_chat, 'chat', '/career-goal/discovery', 'Career discovery chat'),
-    (PipTarget.roadmap_adviser_chat, 'chat', '/roadmap?chat=1', 'Roadmap chat'),
+    (PipTarget.roadmap_adviser_chat, 'page', '/roadmap', 'Roadmap'),
     (PipTarget.job_description, 'page', '/career-goal/job-description', 'Job description'),
     (PipTarget.getting_started, 'page', '/getting-started', 'Getting started'),
     (PipTarget.profile_edit, 'page', '/profile/edit', 'Edit profile'),
@@ -89,6 +89,7 @@ PipActionKind = Literal['add_task', 'move_task', 'remove_task', 'complete_task',
 PipApplicationStatus = Literal['saved', 'applied', 'interviewing', 'offer', 'rejected', 'withdrawn']
 MAX_ACTIONS = 5
 MAX_SUMMARY_CHARS = 300
+MAX_REPLY_CHARS = 1500
 
 
 class PipActionResult(Model):
@@ -99,7 +100,7 @@ class PipActionResult(Model):
 
 
 class PipRouteView(Model):
-    reply: str = Field(min_length=1, max_length=1500)
+    reply: str = Field(min_length=1, max_length=MAX_REPLY_CHARS)
     destination: PipDestination | None
     offer: PipOffer | None = None
     actions: list[PipActionResult] = Field(default_factory=list, max_length=MAX_ACTIONS)

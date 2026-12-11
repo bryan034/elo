@@ -31,9 +31,11 @@ def profile(request):
 class FakeAI:
     def __init__(self):
         self.output, self.error, self.calls = PipRoute(target='roadmap_adviser_chat', reply='Let’s replan it.', title='Replan week 1'), None, 0
+        self.requests = []
 
     async def generate(self, request, operation, **kwargs):
         self.calls += 1
+        self.requests.append(request)
         if self.error: raise self.error
         return NS(data=self.output)
 
@@ -231,7 +233,7 @@ def test_chats_on_other_screens_are_listed_once_each_with_their_page(pip):
     assert chats(pip, OTHER_AUTH) == []
 
 
-def test_a_recorded_quiz_keeps_its_transcript_and_takes_no_helper_messages(pip):
+def test_a_recorded_quiz_keeps_its_transcript(pip):
     turns = [{'role': 'pip', 'content': 'What is a baseline?'}, {'role': 'user', 'content': 'A reference model.'}]
     chat = record(pip, kind='quiz', subject='task-1', title='Check yourself: Baselines', messages=turns).json()
     record(pip, kind='quiz', subject='task-1', title='Check yourself: Baselines')
@@ -239,7 +241,33 @@ def test_a_recorded_quiz_keeps_its_transcript_and_takes_no_helper_messages(pip):
     assert [(item['role'], item['content']) for item in read(pip, chat['id']).json()['messages']] == [
         ('pip', 'What is a baseline?'), ('user', 'A reference model.')]
     assert read(pip, chat['id'], OTHER_AUTH).status_code == 404
-    assert send(pip, 'hello', chat['id']).status_code == 404
+
+
+@pytest.mark.parametrize('kind,href,turns', [('roadmap', '/roadmap', []), ('goal', '/career-goal/chat', []),
+    ('quiz', None, [{'role': 'pip', 'content': 'What is a baseline?'}])])
+def test_a_chat_from_another_screen_can_be_continued(pip, kind, href, turns):
+    chat = record(pip, kind=kind, subject='synthetic', title='Synthetic chat', messages=turns).json()
+    pip.ai.output = PipRoute(target='jobs', reply='Here are jobs.', title='Find jobs')
+    for number, message in enumerate(('find me jobs', 'and more')):
+        body = send(pip, message, chat['id']).json()
+        assert {key: body['chat'][key] for key in ('id', 'kind', 'href', 'title')} == {
+            'id': chat['id'], 'kind': kind, 'href': href, 'title': 'Synthetic chat'}
+        assert [turn.content for turn in pip.ai.requests[number].conversation] == [
+            *[turn['content'] for turn in turns], *['find me jobs', 'Here are jobs.'][:number * 2], message]
+    assert [item['content'] for item in read(pip, chat['id']).json()['messages']] == [
+        *[turn['content'] for turn in turns], 'find me jobs', 'Here are jobs.', 'and more', 'Here are jobs.']
+    assert send(pip, 'mine now', chat['id'], OTHER_AUTH).status_code == 404
+    assert len(chats(pip)) == 1
+
+
+def test_recording_a_chat_again_keeps_the_turns_added_in_the_side_chat(pip):
+    turns = [{'role': 'user', 'content': 'yes'}, {'role': 'pip', 'content': 'What is a baseline?'}]
+    chat = record(pip, kind='roadmap', title='Roadmap planning', messages=turns).json()
+    pip.ai.output = PipRoute(target=None, reply='Noted.', title=None)
+    send(pip, 'make it lighter', chat['id'])
+    record(pip, kind='roadmap', title='Roadmap planning', messages=[*turns, {'role': 'user', 'content': 'yes'}])
+    assert [item['content'] for item in read(pip, chat['id']).json()['messages']] == [
+        'yes', 'What is a baseline?', 'make it lighter', 'Noted.', 'yes']
 
 
 def test_a_record_cannot_pose_as_a_helper_chat(pip):

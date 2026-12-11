@@ -28,7 +28,7 @@ OWNER = '11111111-1111-4111-8111-111111111111'
 ROUTE = '/api/v1/career/pip/route'
 AUTH = {'Authorization': 'Bearer synthetic'}
 WHITELIST = {'/dashboard', '/career-goal', '/career-goal/interview', '/career-goal/role', '/cv', '/roadmap', '/jobs', '/chats-socials',
-    '/calendar', '/profile', '/settings', '/profile/billing', '/career-goal/chat', '/career-goal/discovery', '/roadmap?chat=1',
+    '/calendar', '/profile', '/settings', '/profile/billing', '/career-goal/chat', '/career-goal/discovery',
     '/career-goal/job-description', '/getting-started', '/profile/edit', '/profile/buy-week', '/settings/roadmap', '/reviews'}
 
 
@@ -102,7 +102,7 @@ def test_invalid_messages_are_rejected(body):
     assert not ai.calls
 
 
-@pytest.mark.parametrize('target,kind,href', [('career_goal_chat', 'chat', '/career-goal/chat'), ('roadmap_adviser_chat', 'chat', '/roadmap?chat=1'),
+@pytest.mark.parametrize('target,kind,href', [('career_goal_chat', 'chat', '/career-goal/chat'), ('roadmap_adviser_chat', 'page', '/roadmap'),
     ('jobs', 'page', '/jobs'), ('about_the_role', 'page', '/career-goal/role')])
 def test_model_routes_to_each_kind_with_whitelisted_links(target, kind, href):
     ai = FakeAI(PipRoute(target=target, reply='Here is the right place for that.'))
@@ -131,9 +131,9 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
             adapter = AIAdapter(AISettings(enabled=True, model='fixture-model', api_key='fixture-only-secret'), http)
             return await pip_route.route(NS(app=NS(state=NS(ai=adapter))), OWNER, 'Which jobs are open right now?')
     for content in ({'target': 'admin_panel', 'reply': 'Opening it.'}, {'target': 'jobs', 'reply': 'Opening it.', 'href': 'https://evil.test'}):
-        view, _, _ = asyncio.run(check(content))
+        view, _, _, _ = asyncio.run(check(content))
         assert view.destination == DESTINATIONS[PipTarget.jobs] and view.reply == 'That’s on Search Jobs. Use the button below to go there.'
-    view, _, _ = asyncio.run(check({'target': 'billing', 'reply': 'Let’s look at Premium.'}))
+    view, _, _, _ = asyncio.run(check({'target': 'billing', 'reply': 'Let’s look at Premium.'}))
     assert view.destination.href == '/profile/billing' and view.reply == 'Let’s look at Premium.'
 
 
@@ -141,7 +141,7 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
 def test_model_failure_uses_the_keyword_fallback(error):
     response = ask(FakeAI(error=error), 'I want to plan my study roadmap')
     assert response.status_code == 200
-    assert routed(response) == {'reply': 'The roadmap chat can help with that. Use the button below to open it.', 'offer': None,
+    assert routed(response) == {'reply': 'That’s on Roadmap. Use the button below to go there.', 'offer': None,
         'actions': [],
         'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
 
@@ -176,7 +176,7 @@ def test_keyword_fallback_targets(message, target):
 def test_destinations_come_only_from_the_whitelist():
     assert set(DESTINATIONS) == set(PipTarget)
     assert {d.href for d in DESTINATIONS.values()} == WHITELIST
-    assert {d.kind for d in DESTINATIONS.values() if d.href.startswith(('/career-goal/chat', '/career-goal/discovery', '/roadmap?'))} == {'chat'}
+    assert {d.kind for d in DESTINATIONS.values() if d.href.startswith(('/career-goal/chat', '/career-goal/discovery'))} == {'chat'}
     assert 'href' not in PipRoute.model_json_schema()['properties']
 
 

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PipHelperChat } from './pip-helper-chat';
 import { WorkspacePip, movePosition } from './workspace-pip';
+import { onWorkspaceChanged } from '@/lib/workspace-events';
+import { notifyPageSideChatOpened } from './pip-chat-events';
 import { CareerApiError, readPipChat, routePipMessage, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
 
 const flags = vi.hoisted(() => ({ jobs: true }));
@@ -21,6 +23,7 @@ const answered = (reply: string, destination: PipRoute['destination'] = null, of
 const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore' });
 const interview: PipDestination = { kind: 'page', target: 'interview_preparation', href: '/career-goal/interview', label: 'Interview preparation' };
 const adviser: PipDestination = { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' };
+const goalChat: PipDestination = { kind: 'chat', target: 'career_goal_chat', href: '/career-goal/chat', label: 'Career goal chat' };
 const quickReplyNames = ['What can I do here?', 'Discuss my career goal', 'Plan my roadmap', 'Improve my skills', 'Find jobs'];
 const button = (name: string) => within(chat()).getByRole('button', { name });
 const noButton = (name: string | RegExp) => expect(within(chat()).queryByRole('button', { name })).toBeNull();
@@ -157,6 +160,27 @@ it('closes with Escape or the Close button and returns focus to Pip', async () =
  await waitFor(() => expect(pip()).toHaveFocus());
 });
 
+it('starts a fresh chat when the mascot is clicked after closing', async () => {
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Which week?'));
+ open();
+ type('replan my week 1');
+ await within(chat()).findByText('Which week?');
+ fireEvent.click(button('Close chat with Pip'));
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
+ fireEvent.click(pip(), { detail: 1 });
+ expect(caption()).toHaveTextContent('Online');
+ expect(within(chat()).queryByText('Which week?')).toBeNull();
+ type('something else');
+ await waitFor(() => expect(routePipMessage).toHaveBeenLastCalledWith('something else', 'synthetic-session', expect.any(AbortSignal), undefined, sentFrom('/dashboard')));
+});
+
+it('closes when a page opens its own side chat', () => {
+ open();
+ act(() => notifyPageSideChatOpened());
+ expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
+ expect(pip()).toHaveAttribute('aria-expanded', 'false');
+});
+
 it('does not open the chat after a drag, but does after a plain click', () => {
  render(<WorkspacePip />);
  fireEvent.pointerDown(pip(), { button: 0, clientX: 10, clientY: 10 });
@@ -225,18 +249,48 @@ it('shows the reply with a button and opens the page only when it is clicked', a
 });
 
 it('hands a typed message to the destination chat once it is opened and closes', async () => {
- vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s plan that together.', adviser));
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s talk it through.', goalChat));
  open();
- type('I can only study on weekends');
- await within(chat()).findByText('Let’s plan that together.');
+ type('I want to change my goal');
+ await within(chat()).findByText('Let’s talk it through.');
  expect(push).not.toHaveBeenCalled();
  expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
- fireEvent.click(button('Open Roadmap chat'));
- expect(push).toHaveBeenCalledWith('/roadmap?chat=1');
+ fireEvent.click(button('Open Career goal chat'));
+ expect(push).toHaveBeenCalledWith('/career-goal/chat');
  expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
  const handoff = JSON.parse(sessionStorage.getItem('elo.pip.handoff')!);
- expect(handoff).toMatchObject({ target: 'roadmap_adviser_chat', message: 'I can only study on weekends' });
+ expect(handoff).toMatchObject({ target: 'career_goal_chat', message: 'I want to change my goal' });
  expect(Date.now() - Date.parse(handoff.created_at)).toBeLessThan(5000);
+});
+
+it.each([adviser, { kind: 'page', target: 'roadmap_adviser_chat', href: '/roadmap', label: 'Roadmap' } satisfies PipDestination,
+ { kind: 'page', target: 'roadmap', href: '/roadmap', label: 'Roadmap' } satisfies PipDestination])('opens the Roadmap page from a $target $kind destination and stays open', async destination => {
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s plan that together.', destination));
+ open();
+ type('can you curate a plan for me on 21st dec');
+ await within(chat()).findByText('Let’s plan that together.');
+ fireEvent.click(button('Open Roadmap'));
+ expect(push).toHaveBeenCalledWith('/roadmap');
+ expect(within(chat()).getByText('Let’s plan that together.')).toBeInTheDocument();
+ expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+ type('make it two hours');
+ await waitFor(() => expect(routePipMessage).toHaveBeenLastCalledWith('make it two hours', 'synthetic-session', expect.any(AbortSignal), 'chat-1', sentFrom('/dashboard')));
+});
+
+it('keeps the conversation and stays open from the Plan my roadmap quick reply', () => {
+ open();
+ fireEvent.click(button('Plan my roadmap'));
+ expect(push).toHaveBeenCalledWith('/roadmap');
+ expect(within(chat()).getByText('Let’s plan your roadmap together.')).toBeInTheDocument();
+ expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
+});
+
+it('does not renavigate from the Plan my roadmap quick reply on the Roadmap', () => {
+ visit('/roadmap?view=week');
+ open();
+ fireEvent.click(button('Plan my roadmap'));
+ expect(push).not.toHaveBeenCalled();
+ expect(chat()).toBeInTheDocument();
 });
 
 it('hides the destination button on the page it leads to', async () => {
@@ -249,30 +303,53 @@ it('hides the destination button on the page it leads to', async () => {
  expect(button('Find jobs')).toBeEnabled();
 });
 
-it('keeps the chat button on the page that hosts that chat', async () => {
- visit('/roadmap');
- vi.mocked(routePipMessage).mockResolvedValue(answered('Let’s plan that together.', adviser));
+it('hides the Open Roadmap button on the Roadmap and reports a possible roadmap change once', async () => {
+ visit('/roadmap?view=week');
+ const changed = vi.fn();
+ const stop = onWorkspaceChanged('roadmap', changed);
+ vi.mocked(routePipMessage).mockResolvedValue({ ...answered('I added a session.', adviser),
+  actions: [{ kind: 'add_task', status: 'done', summary: 'Added SQL practice.', service: 'roadmap' }] });
  open();
- type('I can only study on weekends');
- await within(chat()).findByText('Let’s plan that together.');
- fireEvent.click(button('Open Roadmap chat'));
- expect(push).toHaveBeenCalledWith('/roadmap?chat=1');
+ type('Plan a session on 21 December');
+ await within(chat()).findByText('I added a session.');
+ noButton('Open Roadmap');
+ expect(changed).toHaveBeenCalledTimes(1);
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Which day?', adviser));
+ type('Plan another');
+ await within(chat()).findByText('Which day?');
+ expect(changed).toHaveBeenCalledTimes(2);
+ stop();
 });
 
 const replan: PipOffer = { text: 'Would you like me to help you replan your missed sessions?',
  action: { label: 'Replan missed sessions', destination: adviser, handoff: 'Help me replan the sessions I missed.' } };
 
 it('opens the offered chat with its handoff when the user says yes', async () => {
- vi.mocked(routePipMessage).mockResolvedValue(answered('You missed two sessions.', null, replan));
+ vi.mocked(routePipMessage).mockResolvedValue(answered('Here is your goal.', null,
+  { text: 'Would you like to refine it?', action: { label: 'Refine', destination: goalChat, handoff: 'Help me refine my goal.' } }));
  open();
  type('How am I doing?');
- await within(chat()).findByText(replan.text);
+ await within(chat()).findByText('Would you like to refine it?');
  noButton('Find jobs');
  expect(push).not.toHaveBeenCalled();
  fireEvent.click(button('Yes'));
- expect(push).toHaveBeenCalledWith('/roadmap?chat=1');
+ expect(push).toHaveBeenCalledWith('/career-goal/chat');
  expect(screen.queryByRole('region', { name: 'Ask Pip for help' })).toBeNull();
- expect(JSON.parse(sessionStorage.getItem('elo.pip.handoff')!)).toMatchObject({ target: 'roadmap_adviser_chat', message: 'Help me replan the sessions I missed.' });
+ expect(JSON.parse(sessionStorage.getItem('elo.pip.handoff')!)).toMatchObject({ target: 'career_goal_chat', message: 'Help me refine my goal.' });
+});
+
+it('opens the Roadmap and sends an accepted roadmap handoff as the next message of the same chat', async () => {
+ vi.mocked(routePipMessage).mockResolvedValueOnce(answered('You missed two sessions.', null, replan)).mockResolvedValueOnce(answered('Here is a new plan.'));
+ open();
+ type('How am I doing?');
+ await within(chat()).findByText(replan.text);
+ fireEvent.click(button('Yes'));
+ expect(push).toHaveBeenCalledWith('/roadmap');
+ await within(chat()).findByText('Here is a new plan.');
+ expect(routePipMessage).toHaveBeenLastCalledWith('Help me replan the sessions I missed.', 'synthetic-session', expect.any(AbortSignal), 'chat-1', sentFrom('/roadmap'));
+ expect(within(chat()).getAllByText('Help me replan the sessions I missed.', { selector: '.adviser-bubble' })).toHaveLength(1);
+ expect(within(chat()).queryByText('Yes', { selector: '.adviser-bubble' })).toBeNull();
+ expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
 });
 
 it('opens the offered page and keeps the chat open when the user says yes', async () => {
@@ -355,9 +432,9 @@ it('offers saved destinations as buttons without opening them or restoring offer
  fireEvent.click(button('Go to Interview preparation'));
  expect(push).toHaveBeenLastCalledWith('/career-goal/interview');
  expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
- fireEvent.click(button('Open Roadmap chat'));
- expect(push).toHaveBeenLastCalledWith('/roadmap?chat=1');
- expect(JSON.parse(sessionStorage.getItem('elo.pip.handoff')!)).toMatchObject({ message: 'I can only study on weekends' });
+ fireEvent.click(button('Open Roadmap'));
+ expect(push).toHaveBeenLastCalledWith('/roadmap');
+ expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
 });
 
 it('asks the user to pick an option when nothing matches', async () => {
