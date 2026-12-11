@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { CalendarPreview, focusTop, sessionsIcs } from './calendar-preview';
 import { tileFit } from '@/features/roadmap/calendar-views';
 import { ProfileProvider } from '@/features/profile/profile-provider';
-import { addDays, monthTitle, weekDates } from '@/features/roadmap/roadmap-calendar';
+import { addDays, addMonths, fullDate, monthTitle, weekDates } from '@/features/roadmap/roadmap-calendar';
 import type { Session } from '@/features/roadmap/types';
 import { emitWorkspaceChanged } from '@/lib/workspace-events';
 
@@ -50,12 +50,18 @@ test('The heading names the week range, the month or the day for each view', asy
  renderWith(data);
  const week = weekDates(day);
  const range = await screen.findByRole('heading', { level: 2, name: new RegExp(`^${Number(week[0].slice(8))}\\D.*${week[6].slice(0, 4)}$`) });
+ expect(range).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Month' }));
- expect(range).toHaveTextContent(monthTitle(day));
+ expect(screen.getByRole('heading', { name: monthTitle(day) })).toBeVisible();
+ expect(screen.queryByRole('button', { name: /^Today$/ })).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+ expect(screen.getByRole('heading', { name: monthTitle(addMonths(day, 1)) })).toBeVisible();
+ fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+ fireEvent.click(screen.getByRole('button', { name: `Show ${fullDate(day)}` }));
  fireEvent.click(screen.getByRole('button', { name: 'Day' }));
- expect(range).toHaveTextContent(new RegExp(`${today.getDate()} .* ${today.getFullYear()}$`));
+ expect(screen.getByRole('heading', { level: 2, name: new RegExp(`${Number(day.slice(8))} .* ${today.getFullYear()}$`) })).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Next day' }));
- expect(range).toHaveTextContent(`${new Date(`${addDays(day, 1)}T12:00:00Z`).getUTCDate()} `);
+ expect(screen.getByRole('heading', { level: 2, name: new RegExp(`${Number(addDays(day, 1).slice(8))} `) })).toBeVisible();
 });
 
 test('Calendar shows scheduled sessions at their real times and never the availability windows', async () => {

@@ -1,7 +1,9 @@
 .calendar-page{--cal-board:max(520px,calc(100dvh - 190px))}
 .cal-title{display:flex;align-items:center;flex-wrap:wrap;gap:12px 14px;margin-bottom:18px}
 .calendar-page .cal-title h1{margin:0 8px 0 0;font-size:clamp(28px,2.6vw,36px);line-height:1.1;letter-spacing:-.04em}
-.calendar-page .cal-range{flex:1;min-width:0;margin:0;font-size:18px;font-weight:500;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal-period{display:flex;flex:1 1 auto;align-items:center;flex-wrap:wrap;gap:8px 14px;min-width:0}
+.calendar-page .cal-range{margin:0;font-size:18px;font-weight:500;letter-spacing:-.02em}
+.cal-period.is-month .cal-range{padding-inline:8px;text-align:center}
 .cal-nav{display:flex;align-items:center;gap:6px}
 .cal-nav button{display:grid;place-items:center;min-width:36px;height:36px;padding:0;border:0;border-radius:999px;background:var(--cloud);color:var(--ink);font-size:18px;line-height:1;cursor:pointer}
 .cal-nav button:hover{background:var(--haze)}
@@ -50,6 +52,7 @@
 .cal-column:last-child{border-right:1px solid var(--rv-hair)}
 .cal-column.is-today{background-color:color-mix(in srgb,var(--mint-mist) 70%,transparent)}
 .cal-column.is-blocked{background:repeating-linear-gradient(135deg,var(--white) 0 6px,var(--cloud) 6px 12px)}
+.cal-column.is-addable{cursor:crosshair;user-select:none}
 .cal-blocked-label{position:sticky;top:8px;display:block;font-size:12px;font-style:normal;text-align:center;color:var(--slate)}
 .cal-week .rv-cal-ev{cursor:pointer}
 .cal-week .rv-cal-ev.is-open{box-shadow:0 0 0 2px var(--forest)}
@@ -110,15 +113,14 @@ a.cal-daytask:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 
 .cal-export{padding:10px;border:1px solid var(--line);border-radius:999px;background:var(--white);color:var(--ink);font:inherit;font-size:13px;font-weight:500;cursor:pointer}
 .cal-export:hover{background:var(--cloud)}
-.calendar-page :is(.cal-views button,.cal-nav button,.cal-head,.cal-session,.cal-item,.cal-item-link,.cal-export):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.calendar-page :is(.cal-views button,.cal-period button,.cal-head,.cal-session,.cal-item,.cal-item-link,.cal-export):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 
 @media (max-width:1100px){.cal-layout{grid-template-columns:minmax(0,1fr)}.cal-rail{position:static;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
-@media (max-width:640px){.cal-range{flex-basis:100%;order:3}.cal-progress{display:none}.cal-board.is-week{height:auto}.cal-week{min-width:640px;height:var(--cal-board)}.cal-board.is-week{overflow-x:auto}.cal-dayrow{grid-template-columns:1fr;gap:4px}.cal-dayrow time{padding:0}.cal-daylist{padding:16px}}
+@media (max-width:640px){.cal-period{flex-basis:100%}.cal-progress{display:none}.cal-board.is-week{height:auto}.cal-week{min-width:640px;height:var(--cal-board)}.cal-board.is-week{overflow-x:auto}.cal-dayrow{grid-template-columns:1fr;gap:4px}.cal-dayrow time{padding:0}.cal-daylist{padding:16px}}
 @container workspace (max-width:760px){
  .cal-layout{grid-template-columns:minmax(0,1fr)}
  .cal-rail{position:static;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
  .cal-month-wrap .rv-month{min-width:640px}
- .calendar-page .cal-range{flex:1 0 auto}
 }
 @container workspace (max-width:600px){
  .cal-board.is-week{height:auto;overflow-x:auto}

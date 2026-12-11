@@ -20,7 +20,7 @@ const MAX_RESOURCES = 8;
 const validResource = ({ name, url }: TaskResource) => !url?.trim() || (!!name.trim() && !!resourceUrl(url.trim()));
 
 /** Days a task can be moved to: today up to the plan's target date (at least eight weeks ahead), plus the task's own day. */
-function dayChoices(context: ViewContext, current: string) {
+function dayChoices(context: Pick<ViewContext, 'today' | 'plan'>, current: string) {
  const { today, plan } = context;
  const last = [plan.config.target_date, addDays(today, 56)].filter((value): value is string => !!value).sort().pop()!;
  const days: string[] = [];
@@ -219,9 +219,17 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
  </>;
 }
 
-function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor }) {
+type NewTaskContext = Pick<ViewContext, 'sessions' | 'frozen' | 'catalog' | 'today' | 'plan'>;
+type NewTaskEditor = Pick<TaskEditor, 'changeNew' | 'add' | 'leaveNew' | 'cancelNew' | 'problem' | 'busy'>;
+
+export function NewTask({ context, editor, adding, confirming }: {
+ context: NewTaskContext;
+ editor: NewTaskEditor;
+ adding: NonNullable<TaskEditor['adding']>;
+ confirming?: boolean;
+}) {
  const { sessions, frozen, catalog } = context;
- const { draft } = editor.adding!;
+ const { draft, base } = adding;
  const id = useId();
  const change = editor.changeNew;
  const others = onDay(sessions, draft.date);
@@ -241,7 +249,7 @@ function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor
    <button className="rv-btn sm pri" type="button" disabled={!ready} onClick={() => void editor.add(!!clash)}>Add task</button>
   </div>
  </>;
- return <Shell label="New task" onClose={close} foot={foot}
+ return <Shell label="New task" onClose={close} foot={foot} inert={confirming}
   bar={fullScreen => <TimingBar fullScreen={fullScreen} lead="New task" draft={draft} others={others} days={dayChoices(context, draft.date)} startDay={context.plan.config.week_start_day ?? 0} defaultTime={context.plan.config.blocks[0]?.start_time ?? '09:00'} locked={frozen || editor.busy} onChange={change} onClose={close} />}>
   <div className="tm-main">
    <label htmlFor={`${id}-title`} className="tm-lab">Task name</label>
@@ -264,13 +272,13 @@ function NewTask({ context, editor }: { context: ViewContext; editor: TaskEditor
   </div>
   <div className="tm-side">
    <h3 className="tm-lab">Your notes</h3>
-   <NotesEditor label="Notes for the new task" value={editor.adding!.base.notes} disabled={frozen || editor.busy} onDraft={notes => change({ notes })} />
+   <NotesEditor label="Notes for the new task" value={base.notes} disabled={frozen || editor.busy} onDraft={notes => change({ notes })} />
   </div>
  </Shell>;
 }
 
 export function TaskModal({ context, editor, levels }: { context: ViewContext; editor: TaskEditor; levels?: SkillLevel[] | null }) {
- if (editor.adding) return <NewTask context={context} editor={editor} />;
+ if (editor.adding) return <NewTask context={context} editor={editor} adding={editor.adding} />;
  if (editor.editing && editor.session) return <ExistingTask key={editor.session.id} context={context} editor={editor} levels={levels} session={editor.session} />;
  return null;
 }

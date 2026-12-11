@@ -86,7 +86,10 @@ export function blackoutOn(rule: BlackoutRule, day: string) {
 export const blockedOutDay = (config: PlannerConfig, day: string) => (config.blackouts ?? []).some(rule => !rule.start_time && !rule.end_time && blackoutOn(rule, day));
 
 export function nextFree(config: PlannerConfig, day: string, others: Session[], minutes: number, from = 0) {
- const busy = others.filter(item => item.start_time).map(item => [toMinutes(item.start_time!), toMinutes(item.start_time!) + item.duration_minutes]);
+ const busy = [
+  ...others.flatMap(item => item.start_time ? [[toMinutes(item.start_time), toMinutes(item.start_time) + item.duration_minutes]] : []),
+  ...(config.blackouts ?? []).filter(rule => blackoutOn(rule, day)).map(rule => [rule.start_time ? toMinutes(rule.start_time) : 0, rule.end_time ? toMinutes(rule.end_time) : 1440]),
+ ];
  const free = (start: number) => start + minutes <= 1440 && !busy.some(([low, high]) => start < high && start + minutes > low);
  const blocks = studyBlocks(config, day);
  for (const [low, high] of blocks) for (let start = Math.max(Math.ceil(low / 15) * 15, Math.ceil(from / 15) * 15); start + minutes <= high; start += 15) if (free(start)) return toClock(start);

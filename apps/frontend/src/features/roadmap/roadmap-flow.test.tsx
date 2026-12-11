@@ -995,9 +995,11 @@ it('does not move a task dropped on a past day or onto another task, and a quick
  boxes.mockRestore();
 });
 
-it('has no floating add button on Week', async () => {
- await weekOf(toDoPlan());
- expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();
+it('adds a task on the currently viewed day from the Week toolbar', async () => {
+ const week = await weekOf(toDoPlan());
+ fireEvent.click(within(week).getByRole('button', { name: 'Add task' }));
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(dialog).getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
  expect(window.location.search).toContain('view=week');
 });
 
@@ -1006,53 +1008,73 @@ const press = (target: HTMLElement, type: 'pointerDown' | 'pointerMove' | 'point
 const hourTop = (week: HTMLElement, label: string) => parseFloat(within(week).getByText(label).style.top);
 const holdSlot = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
 
-it('drags over an empty slot to open the new task dialog with that time and length', async () => {
+it('immediately previews a desktop drag and opens a draft with the exact selected hour', async () => {
  const week = await weekOf(toDoPlan());
  const friday = body(week, 'Fri 11 Jan')!;
- const seven = hourTop(week, '19:00');
- press(friday, 'pointerDown', seven + 1);
- await holdSlot();
- press(friday, 'pointerMove', seven + 79);
- expect(within(friday).getByText('New task')).toHaveTextContent('19:00–20:45');
- press(friday, 'pointerUp', seven + 79);
+ const start = hourTop(week, '14:00');
+ const end = hourTop(week, '15:00');
+ press(friday, 'pointerDown', start);
+ press(friday, 'pointerMove', start + 26);
+ expect(within(friday).getByText('New task')).toHaveTextContent('14:00–14:30');
+ press(friday, 'pointerMove', end);
+ expect(within(friday).getByText('New task')).toHaveTextContent('14:00–15:00');
+ press(friday, 'pointerUp', end);
  const dialog = screen.getByRole('dialog', { name: 'New task' });
  expect(within(dialog).getByRole('button', { name: /^Date: Fri, 11 Jan/ })).toBeVisible();
- expect(within(dialog).getByRole('button', { name: /^Time: 19:00–20:45/ })).toBeVisible();
- expect(within(dialog).getByRole('button', { name: 'Duration: 1h 45m. Change duration' })).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: /^Time: 14:00–15:00/ })).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: 'Duration: 1h. Change duration' })).toBeVisible();
 });
 
-it('ignores a quick click or a drag that starts before the hold finishes', async () => {
+it('caps a reverse drag at eight hours from its anchor', async () => {
+ const week = await weekOf(toDoPlan());
+ const friday = body(week, 'Fri 11 Jan')!;
+ const start = hourTop(week, '23:00'), end = hourTop(week, '10:00');
+ press(friday, 'pointerDown', start);
+ press(friday, 'pointerMove', end);
+ expect(within(friday).getByText('New task')).toHaveTextContent('15:00–23:00');
+ press(friday, 'pointerUp', end);
+ const dialog = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(dialog).getByRole('button', { name: /^Time: 15:00–23:00/ })).toBeVisible();
+ expect(within(dialog).getByRole('button', { name: 'Duration: 8h. Change duration' })).toBeVisible();
+});
+
+it('ignores a quick click and clears a cancelled drag without opening a draft', async () => {
  const week = await weekOf(toDoPlan());
  const friday = body(week, 'Fri 11 Jan')!;
  const seven = hourTop(week, '19:00');
  press(friday, 'pointerDown', seven + 1);
  press(friday, 'pointerUp', seven + 1);
- await holdSlot();
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  expect(within(friday).queryByText('New task')).not.toBeInTheDocument();
  press(friday, 'pointerDown', seven + 1);
  press(friday, 'pointerMove', seven + 40);
- await holdSlot();
+ expect(within(friday).getByText('New task')).toBeVisible();
+ fireEvent.pointerCancel(friday, { pointerId: 1 });
  press(friday, 'pointerUp', seven + 40);
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  expect(within(friday).queryByText('New task')).not.toBeInTheDocument();
 });
 
-it('opens a 30-minute task when a slot is held, and ignores past and blocked-out days', async () => {
+it('supports a touch hold, preserves scrolling gestures and ignores past and blocked-out days', async () => {
  const week = await weekOf(toDoPlan());
  const seven = hourTop(week, '19:00');
  press(body(week, 'Tue 8 Jan')!, 'pointerDown', seven + 1);
- await holdSlot();
- press(body(week, 'Tue 8 Jan')!, 'pointerUp', seven + 1);
+ press(body(week, 'Tue 8 Jan')!, 'pointerMove', seven + 52);
+ press(body(week, 'Tue 8 Jan')!, 'pointerUp', seven + 52);
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
  expect(body(week, 'Thu 10 Jan')).toHaveClass('open');
  press(body(week, 'Sat 12 Jan')!, 'pointerDown', seven + 1);
- await holdSlot();
- press(body(week, 'Sat 12 Jan')!, 'pointerUp', seven + 1);
+ press(body(week, 'Sat 12 Jan')!, 'pointerMove', seven + 52);
+ press(body(week, 'Sat 12 Jan')!, 'pointerUp', seven + 52);
  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
- press(body(week, 'Fri 11 Jan')!, 'pointerDown', seven + 78 + 1, 'touch');
+ const friday = body(week, 'Fri 11 Jan')!;
+ press(friday, 'pointerDown', seven + 1, 'touch');
+ press(friday, 'pointerMove', seven + 52, 'touch');
+ press(friday, 'pointerUp', seven + 52, 'touch');
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ press(friday, 'pointerDown', seven + 78 + 1, 'touch');
  await holdSlot();
- press(body(week, 'Fri 11 Jan')!, 'pointerUp', seven + 78 + 1, 'touch');
+ press(friday, 'pointerUp', seven + 78 + 1, 'touch');
  const dialog = screen.getByRole('dialog', { name: 'New task' });
  expect(within(dialog).getByRole('button', { name: /^Time: 20:30–21:00/ })).toBeVisible();
 });
@@ -1104,6 +1126,25 @@ it('opens a calendar day from Month in Today', async () => {
  expect(screen.getByRole('heading', { name: 'January 2030' })).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Open Fri, 11 Jan 2030 in Today' }));
  expect(screen.getByRole('button', { name: 'Mark done: Add input validation.' })).toBeVisible();
+});
+
+it('adds from the Month toolbar or by double-clicking blank space on an eligible day', async () => {
+ serve(withActive(toDoPlan())); render(<RoadmapPlanner />);
+ fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
+ const month = screen.getByRole('region', { name: 'January 2030' });
+ fireEvent.click(within(month).getByRole('button', { name: 'Add task' }));
+ let dialog = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(dialog).getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+ fireEvent.doubleClick(within(month).getByRole('button', { name: 'Open Tue, 8 Jan 2030 in Today' }).closest('.rv-cell')!);
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ const cell = within(month).getByRole('button', { name: 'Open Fri, 11 Jan 2030 in Today' }).closest('.rv-cell')!;
+ fireEvent.click(cell);
+ expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+ fireEvent.doubleClick(cell);
+ dialog = screen.getByRole('dialog', { name: 'New task' });
+ expect(within(dialog).getByRole('button', { name: /^Date: Fri, 11 Jan/ })).toBeVisible();
+ expect(window.location.search).toContain('view=month');
 });
 
 it('leaves preferred study time off the Month calendar', async () => {
