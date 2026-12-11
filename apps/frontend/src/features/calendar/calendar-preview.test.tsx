@@ -46,6 +46,17 @@ test('Calendar hatches a blocked-out day', async () => {
  expect(screen.getByText(/You blocked this day out for study/)).toBeVisible();
 });
 
+test('Day view shows an empty day before a roadmap exists', async () => {
+ renderWith(data);
+ await screen.findByText(/You blocked this day out for study/);
+ fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+ expect(screen.getByText('Nothing planned')).toBeVisible();
+ expect(screen.getByText('No study sessions on this day.')).toBeVisible();
+ expect(screen.queryByText(/You blocked this day out for study/)).not.toBeInTheDocument();
+ expect(screen.queryByRole('link', { name: 'Open in Roadmap' })).not.toBeInTheDocument();
+ expect(screen.queryByRole('link', { name: 'Plan your roadmap' })).not.toBeInTheDocument();
+});
+
 test('The heading names the week range, the month or the day for each view', async () => {
  renderWith(data);
  const week = weekDates(day);
@@ -112,7 +123,7 @@ test('Day view links each task to its popup and lists the next day that has task
  await screen.findByTitle('19:30–20:15 Practise SQL joins');
  fireEvent.click(screen.getByRole('button', { name: 'Day' }));
  expect(screen.getByRole('link', { name: /Practise SQL joins/ })).toHaveAttribute('href', `/roadmap?view=day&date=${day}&task=one`);
- expect(screen.getByRole('link', { name: 'Open in Roadmap' })).toHaveAttribute('href', `/roadmap?view=day&date=${day}`);
+ expect(screen.queryByRole('link', { name: 'Open in Roadmap' })).not.toBeInTheDocument();
  const next = within(screen.getByRole('region', { name: 'Next study day' }));
  expect(next.queryByText('Already finished')).not.toBeInTheDocument();
  fireEvent.click(next.getByRole('button', { name: /Review window functions/ }));
