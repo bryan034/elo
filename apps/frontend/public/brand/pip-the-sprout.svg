@@ -2,6 +2,11 @@
   <title>Pip the Sprout</title>
   <desc>A glossy green sprout with two curved leaves, rosy cheeks, and a raised hand.</desc>
   <style>
+    #point:target ~ g [data-pip-part="leaf-right"] {
+      transform-box: view-box;
+      transform-origin: 0 0;
+      transform: rotate(5deg) scale(1.12);
+    }
     @media (prefers-reduced-motion: no-preference) {
       :is(#idle, #wave):target ~ g [data-pip-part] { transform-box: view-box; transform-origin: 0 0; }
       :is(#idle, #wave):target ~ g [data-pip-part="head"] { animation: pip-breathe 3.4s ease-in-out infinite; }
@@ -9,6 +14,12 @@
       :is(#idle, #wave):target ~ g [data-pip-part^="leaf-"] { animation: pip-sway 3.4s ease-in-out infinite; }
       #wave:target ~ g [data-pip-part="arm"] { animation: pip-lift 1.4s ease-in-out infinite; }
       #wave:target ~ g [data-pip-part="hand"] { animation: pip-wave 1.4s ease-in-out infinite; }
+      #point:target ~ g [data-pip-part^="eye-"] {
+        transform-box: view-box;
+        transform-origin: 0 0;
+        animation: pip-blink 5.8s ease-in-out infinite;
+      }
+      #point:target ~ g [data-pip-part="leaf-right"] { animation: pip-point 5.8s ease-in-out infinite; }
       #gentle-wave:target ~ g [data-pip-part="hand"] {
         transform-box: view-box;
         transform-origin: 0 0;
@@ -26,6 +37,7 @@
     @keyframes pip-breathe { 50% { transform: translateY(-3px) scale(1.014, .986); } }
     @keyframes pip-blink { 46%, 52% { transform: scaleY(1); } 48%, 50% { transform: scaleY(.09); } }
     @keyframes pip-sway { 50% { transform: rotate(2.5deg); } }
+    @keyframes pip-point { 50% { transform: rotate(13deg) scale(1.12); } }
     @keyframes pip-lift { 12%, 62% { transform: rotate(-6deg); } 78%, 100% { transform: none; } }
     @keyframes pip-wave {
       10%, 36% { transform: rotate(-15deg); }
@@ -184,6 +196,7 @@
     </radialGradient>
   </defs>
   <g id="idle"/>
+  <g id="point"/>
   <g id="wave"/>
   <g id="gentle-wave"/>
   <g id="cheer"/>

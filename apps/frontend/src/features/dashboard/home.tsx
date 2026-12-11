@@ -2,12 +2,13 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
+import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { useToast } from '@/components/ui/toast';
 import { announceInputsChanged, useComparison, withSavedEvaluation } from '@/features/assessment/comparison';
 import { AccountPanel } from '@/features/profile/account-panel';
 import { goalSkillLevel, skillImportance } from '@/features/career/career-overview';
 import { useProfile } from '@/features/profile/profile-provider';
-import { roadmapDateLocked } from '@/features/roadmap/roadmap-calendar';
+import { weekLock, type WeekLock } from '@/features/roadmap/roadmap-day';
 import type { Workspace } from '@/features/roadmap/types';
 import { roadmapApi } from '@/lib/api/roadmap';
 import type { CurrentGoal } from '@/lib/api/career';
@@ -60,11 +61,9 @@ function SetupPath({ states }: { states: StopState[] }) {
 }
 
 const checkpointHref = (date: string) => `/roadmap?view=day&date=${date}`;
-const lockedCheckpointLabel = (date: string) => `Checkpoint on ${shortDate(date)} requires Premium`;
 
-function RoadmapTimeline({ planner, today, premium }: { planner: NonNullable<Workspace['planner']>; today: string; premium: boolean }) {
+function RoadmapTimeline({ planner, today, sessions, lockedWeek }: { planner: NonNullable<Workspace['planner']>; today: string; sessions: HomeSession[]; lockedWeek: WeekLock }) {
  const plan = planner.active!, target = planner.config.target_date ?? planner.runway.resolved.target_date;
- const sessions = useMemo(() => homeSessions(planner), [planner]);
  const line = useMemo(() => timeline(plan.milestones, sessions, today, target), [plan, sessions, today, target]);
  const weeks = planner.runway.calendar?.weeks;
  const week = planWeek(planner.active?.first_planning_week ?? planner.runway.resolved.start_date, today, weeks);
@@ -82,25 +81,22 @@ function RoadmapTimeline({ planner, today, premium }: { planner: NonNullable<Wor
    <div className="ws-tl-months" aria-hidden="true">{monthTicks(today, end).map((name, index) => <span key={index}>{name}</span>)}</div>
    <div className="ws-tl-cards">{upcoming.map(({ row, index }) => {
     const primary = row.checkpoints.find(item => !item.reached_at && item.date >= today) ?? row.checkpoints.at(-1);
+    const visibleCheckpoints = row.checkpoints.filter(item => lockedWeek(item.date) === null && item.title.trim());
+    const milestoneLocked = !row.title.trim() && lockedWeek(row.start) !== null;
+    const primaryOpen = primary && visibleCheckpoints.includes(primary);
+    const hasLocked = milestoneLocked || row.checkpoints.some(item => lockedWeek(item.date) !== null);
     const summary = <>
      <div className="ws-tl-head"><span className={`num${cls(index) === 's2' ? ' n2' : cls(index) === 's3' ? ' n3' : ''}`}>{index + 1}</span><span className="meta">{row.started && row.total ? `${row.done} of ${plural(row.total, 'session')}` : row.started ? hours(row.minutes) : row.startsIn > 0 ? `Starts in ${plural(row.startsIn, 'day')}` : hours(row.minutes)}</span></div>
      <b>{row.title}</b><span className="dates">{shortDate(row.start)} – {shortDate(row.end)}</span>
     </>;
     return <div key={row.id} className={`ws-tl-card${row.id === line.current ? ' now' : ''}`}>
-     {!primary ? <div className="ws-tl-summary">{summary}</div> : roadmapDateLocked(primary.date, today, premium) ?
-      <div className="ws-checkpoint-preview">
-       <div className="ws-tl-summary ws-checkpoint-blur" aria-hidden="true">{summary}</div>
-       <span className="ws-checkpoint-lock">Checkpoint requires Premium</span>
-      </div> :
-      <Link className="ws-tl-summary" href={checkpointHref(primary.date)} aria-label={`${row.title}: open checkpoint on ${shortDate(primary.date)} in Today`}>{summary}</Link>}
-     {row.checkpoints.length > 0 && <div className="ws-cps" role="group" aria-label={`${row.checkpoints.filter(item => item.reached_at).length} of ${row.checkpoints.length} checkpoints reached`}>
-      {row.checkpoints.map(item => {
-       const className = `ws-cp${item.reached_at ? ' on' : ''}`;
-       return roadmapDateLocked(item.date, today, premium) ?
-        <span key={item.key} className={`${className} ws-checkpoint-blur`} role="img" aria-label={lockedCheckpointLabel(item.date)}/> :
-        <Link key={item.key} className={className} href={checkpointHref(item.date)} aria-label={`${item.title}, ${shortDate(item.date)}${item.reached_at ? ', reached' : ''}`} title={item.title}/>;
-      })}
+     {!milestoneLocked && (primaryOpen ?
+      <Link className="ws-tl-summary" href={checkpointHref(primary.date)} aria-label={`${row.title}: open checkpoint on ${shortDate(primary.date)} in Today`}>{summary}</Link> :
+      <div className="ws-tl-summary">{summary}</div>)}
+     {visibleCheckpoints.length > 0 && <div className="ws-cps" role="group" aria-label={`${visibleCheckpoints.filter(item => item.reached_at).length} of ${visibleCheckpoints.length} checkpoints reached`}>
+      {visibleCheckpoints.map(item => <Link key={item.key} className={`ws-cp${item.reached_at ? ' on' : ''}`} href={checkpointHref(item.date)} aria-label={`${item.title}, ${shortDate(item.date)}${item.reached_at ? ', reached' : ''}`} title={item.title}/>)}
      </div>}
+     {hasLocked && <PipPlanLock label="Roadmap checkpoint details require Premium" />}
     </div>;
    })}</div>
   </> : <p className="ws-sub" style={{ color: '#94a3b8' }}>Your roadmap has no milestones yet.</p>}
@@ -196,7 +192,7 @@ function PaceCard({ section, retry, sessions }: { section: Section<Workspace>; r
  </article>;
 }
 
-function RoadmapCard({ section, retry, sessions, premium }: { section: Section<Workspace>; retry: () => void; sessions: HomeSession[]; premium: boolean }) {
+function RoadmapCard({ section, retry, sessions, lockedWeek }: { section: Section<Workspace>; retry: () => void; sessions: HomeSession[]; lockedWeek: WeekLock }) {
  const planner = section.status === 'ready' ? section.data.planner : null;
  const plan = planner?.active ?? null;
  const target = planner?.config.target_date ?? planner?.runway.resolved.target_date ?? null;
@@ -208,7 +204,9 @@ function RoadmapCard({ section, retry, sessions, premium }: { section: Section<W
  const checkpoint = plan && today ? nextCheckpoint(plan.milestones, sessions, today) : null;
  const span = start && target ? Math.max(1, daysBetween(start, target)) : 1;
  const marks = plan && start && target ? orderedCheckpoints(plan.milestones).map(row => ({ ...row, at: Math.min(100, Math.max(0, daysBetween(start, row.checkpoint.date) / span * 100)) })) : [];
- const checkpointSummary = checkpoint && <>
+ const nextLocked = !!checkpoint && lockedWeek(checkpoint.date) !== null;
+ const visibleMarks = marks.filter(({ checkpoint }) => lockedWeek(checkpoint.date) === null && checkpoint.title.trim());
+ const checkpointSummary = checkpoint && !nextLocked && checkpoint.title.trim() && <>
   <div className="ws-k" style={{ color: 'var(--ws-mint-ink)' }}>Next checkpoint {checkpoint.number} <span className="ws-pill soon">{checkpoint.days <= 0 ? 'Due' : `In ${plural(checkpoint.days, 'day')}`}</span></div>
   <h3>{checkpoint.title}</h3>
   <span className="ws-sub">{shortDate(checkpoint.date)}, {checkpoint.milestone.title}</span>
@@ -223,25 +221,19 @@ function RoadmapCard({ section, retry, sessions, premium }: { section: Section<W
     : <><h3>Plan your roadmap</h3><p className="ws-sub">Choose a target date and the hours you can give each week.</p><div className="ws-actions"><Link className="ws-mini solid" href="/roadmap">{planner.candidate ? 'Review your draft roadmap' : 'Plan your roadmap'}</Link></div></>}
    {week && weeks && start && target ? <>
     <div className="ws-cptl">
-     <div className="ws-cptl-nums">{marks.map(mark => {
+     <div className="ws-cptl-nums">{visibleMarks.map(mark => {
       const className = mark.number === checkpoint?.number ? 'next' : '';
       const style = { left: `${mark.at}%` };
-      return today && roadmapDateLocked(mark.checkpoint.date, today, premium) ?
-       <span key={mark.number} className={`${className} ws-checkpoint-blur`} style={style} role="img" aria-label={lockedCheckpointLabel(mark.checkpoint.date)}>{mark.number}</span> :
-       <Link key={mark.number} className={className} style={style} href={checkpointHref(mark.checkpoint.date)} aria-label={`Checkpoint ${mark.number}: ${mark.checkpoint.title}, ${shortDate(mark.checkpoint.date)}`}>{mark.number}</Link>;
+      return <Link key={mark.number} className={className} style={style} href={checkpointHref(mark.checkpoint.date)} aria-label={`Checkpoint ${mark.number}: ${mark.checkpoint.title}, ${shortDate(mark.checkpoint.date)}`}>{mark.number}</Link>;
      })}</div>
      <div className="ws-cptl-bar" role="progressbar" aria-label="Weeks into your roadmap" aria-valuemin={0} aria-valuemax={weeks} aria-valuenow={week}><i style={{ width: `${week / weeks * 100}%` }}/></div>
-     {marks.map(mark => <i key={mark.number} className={`ws-cptl-tick${mark.reached ? ' done' : ''}${mark.number === checkpoint?.number ? ' next' : ''}`} style={{ left: `${mark.at}%` }} aria-hidden="true"/>)}
+     {visibleMarks.map(mark => <i key={mark.number} className={`ws-cptl-tick${mark.reached ? ' done' : ''}${mark.number === checkpoint?.number ? ' next' : ''}`} style={{ left: `${mark.at}%` }} aria-hidden="true"/>)}
     </div>
     <div className="ws-cptl-dates"><span>{shortDate(start)}</span><span>{shortDate(target)}</span></div>
     <span className="ws-sub">Week {week} of {weeks}</span>
    </> : week && weeks ? <><div className="ws-track thin" role="progressbar" aria-label="Weeks into your roadmap" aria-valuemin={0} aria-valuemax={weeks} aria-valuenow={week}><i style={{ width: `${week / weeks * 100}%` }}/></div><span className="ws-sub">Week {week} of {weeks}</span></> : null}
-   {checkpoint && today && (roadmapDateLocked(checkpoint.date, today, premium) ?
-    <div className="ws-checkpoint-preview ws-next-checkpoint">
-     <div className="ws-checkpoint ws-checkpoint-blur" aria-hidden="true">{checkpointSummary}</div>
-     <span className="ws-checkpoint-lock">Next checkpoint requires Premium</span>
-    </div> :
-    <Link className="ws-checkpoint ws-next-checkpoint" href={checkpointHref(checkpoint.date)} aria-label={`Next checkpoint ${checkpoint.number}: ${checkpoint.title}, ${shortDate(checkpoint.date)}`}>{checkpointSummary}</Link>)}
+   {checkpoint && checkpointSummary && <Link className="ws-checkpoint ws-next-checkpoint" href={checkpointHref(checkpoint.date)} aria-label={`Next checkpoint ${checkpoint.number}: ${checkpoint.title}, ${shortDate(checkpoint.date)}`}>{checkpointSummary}</Link>}
+   {(nextLocked || marks.some(({ checkpoint }) => lockedWeek(checkpoint.date) !== null)) && <PipPlanLock className="ws-next-checkpoint" label={nextLocked ? 'Next checkpoint requires Premium' : 'More checkpoints require Premium'} />}
   </>}
  </article>;
 }
@@ -339,7 +331,8 @@ export function HomeDashboard() {
  const workspace = roadmap.state.status === 'ready' ? roadmap.state.data : null;
  const planner = workspace?.planner ?? null;
  const today = planner?.runway.resolved.today ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
- const sessions = useMemo(() => homeSessions(planner), [planner]);
+ const lockedWeek = weekLock(planner?.overview, premium);
+ const sessions = useMemo(() => homeSessions(planner, premium), [planner, premium]);
  const allSet = states.every(state => state === 'done');
  const reload = useCallback(() => { roadmap.retry(); }, [roadmap]);
  const reviewNeeded = skills.state.status === 'ready' && skills.state.data.reviewNeeded;
@@ -361,7 +354,7 @@ export function HomeDashboard() {
   {toast}
   <section className={`ws-hero${settled && allSet && planner?.active ? ' is-timeline' : ''}`} aria-labelledby="home-hi">
    <div className="ws-hero-head"><div className="ws-eyebrow">{longDay(today)}</div><h1 id="home-hi">Welcome back{firstName ? `, ${firstName}` : ''}.</h1></div>
-   {settled && (allSet && planner?.active ? <RoadmapTimeline planner={planner} today={today} premium={premium}/> : <SetupPath states={states}/>)}
+   {settled && (allSet && planner?.active ? <RoadmapTimeline planner={planner} today={today} sessions={sessions} lockedWeek={lockedWeek}/> : <SetupPath states={states}/>)}
    {settled && !flags.includes('error') && !allSet && step && <NextStep step={step}/>}
    {!settled && <p role="status" className="ws-hero-next ws-sub" style={{ color: '#94a3b8' }}>Checking your progress…</p>}
    {settled && flags.includes('error') && <div className="ws-hero-next ws-hero-error" role="alert"><span className="ws-sub" style={{ color: '#fcd34d' }}>Some of your information could not be loaded.{failed.length ? '' : ' Retry it in the cards below.'}</span>{failed.map(item => <button key={item.label} type="button" className="ws-chip warn" onClick={item.section.retry}>Retry {item.label}</button>)}</div>}
@@ -372,7 +365,7 @@ export function HomeDashboard() {
    <PaceCard section={roadmap.state} retry={roadmap.retry} sessions={sessions}/>
   </section>
   <section className="ws-grid2 even" aria-label="Roadmap">
-   <RoadmapCard section={roadmap.state} retry={roadmap.retry} sessions={sessions} premium={premium}/>
+   <RoadmapCard section={roadmap.state} retry={roadmap.retry} sessions={sessions} lockedWeek={lockedWeek}/>
    <SkillsCard goal={goal.state} skills={skills.state} comparison={comparison} retry={() => { goal.retry(); skills.retry(); }}/>
   </section>
  </section>;

@@ -13,10 +13,10 @@ export const weekdayIndex = (day: string) => (new Date(`${day}T12:00:00Z`).getUT
 const sum = (items: Session[]) => items.reduce((total, item) => total + item.duration_minutes, 0);
 export const minutesOf = sum;
 
-export function planSessions(planner: Planner, plan: PlannedRoadmap, preview: boolean, today: string): Session[] {
+export function planSessions(planner: Planner, plan: PlannedRoadmap, preview: boolean, today: string, lockedWeek?: WeekLock): Session[] {
  const rows = preview ? planner.candidate_sessions : planner.active_sessions;
  if (rows) return rows;
- return plan.assignments.map(item => {
+ return plan.assignments.filter(item => !lockedWeek || lockedWeek(item.date) === null).map(item => {
   const milestone = plan.milestones.find(entry => entry.key === item.milestone_key);
   const fallback = item.gap_id ? [item.gap_id] : milestone?.gap_ids || [];
   const ids = item.gap_ids?.length ? item.gap_ids : item.skill_gap_ids ?? (fallback.length === 1 ? fallback : []);
@@ -38,6 +38,8 @@ export function weekLock(overview: Planner['overview'], premium: boolean): WeekL
  const weeks = premium ? [] : overview?.weeks ?? [];
  return date => { const index = weeks.findIndex(week => week.locked && week.start_date <= date && date <= week.end_date); return index < 0 ? null : index + 1; };
 }
+
+export const lockLabel = (firstWeek: number, lastWeek = firstWeek) => firstWeek === lastWeek ? `Week ${firstWeek} requires Premium` : `Weeks ${firstWeek}–${lastWeek} require Premium`;
 /** Groups neighbouring non-null week numbers into runs of column indexes. */
 export function weekRuns(weekNumbers: (number | null)[]) {
  const runs: { from: number; to: number; firstWeek: number; lastWeek: number }[] = [];
