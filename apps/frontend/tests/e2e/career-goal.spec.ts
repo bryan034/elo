@@ -152,6 +152,7 @@ test('a paused JD extraction shows the processing screen at once, survives navig
  const card=page.getByRole('region',{name:'Skills needed'});
  const activeTask=card.getByRole('listitem').filter({hasText:'Read the job description, in progress'});
  await expect(card).toBeVisible();
+ await expect(card.getByText('Estimated time about 5 min')).toBeVisible();
  await expect(page.getByRole('heading',{name:'Working out your career goal'})).toBeVisible();
  await expect(activeTask).toHaveAttribute('aria-current','step');
  await expect(card).toContainText('You can leave this page while Pip keeps working.');
