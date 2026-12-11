@@ -33,11 +33,13 @@ const renderWith = (respond: (url: string) => unknown) => {
  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(respond(url)))));
  return render(<ProfileProvider><CalendarPreview /></ProfileProvider>);
 };
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }));
 afterEach(() => vi.unstubAllGlobals());
 
-test('Calendar shows the target date and hatches a blocked-out day', async () => {
+test('Calendar hatches a blocked-out day', async () => {
  const { container } = renderWith(data);
- expect(await screen.findByText('Target date, 30 days away')).toBeVisible();
+ await screen.findByText(/You blocked this day out for study/);
  expect(container.querySelectorAll('.cal-column.is-blocked')).toHaveLength(1);
  expect(screen.getByText(/You blocked this day out for study/)).toBeVisible();
 });
@@ -68,10 +70,10 @@ test('Choosing a session opens it in the day panel with a link to that day in Ro
  const panel = container.querySelector<HTMLElement>('.cal-panel')!;
  expect(within(panel).getByRole('button', { name: /Practise SQL joins/ })).toHaveAttribute('aria-expanded', 'true');
  expect(within(panel).getByText('Done when your notes list three joins')).toBeVisible();
- expect(within(panel).getByRole('link', { name: 'Open in Roadmap' })).toHaveAttribute('href', `/roadmap?view=day&date=${day}`);
+ expect(within(panel).getByRole('link', { name: 'Open in Roadmap' })).toHaveAttribute('href', `/roadmap?view=day&date=${day}&task=one`);
 });
 
-test('Month view lists every date once from a Monday, draws milestone bars and folds a busy day', async () => {
+test('Month view lists every date once from a Monday, leaves out milestones and folds a busy day', async () => {
  const { container } = renderWith(withPlan([1, 2, 3, 4].map(index => session(`s${index}`, `Session ${index}`, `1${index}:00`)), [milestone]));
  await screen.findByTitle('11:00–11:45 Session 1');
  fireEvent.click(screen.getByRole('button', { name: 'Month' }));
@@ -79,11 +81,24 @@ test('Month view lists every date once from a Monday, draws milestone bars and f
  expect(new Date(dates[0]).getUTCDay()).toBe(1);
  expect(dates.length % 7).toBe(0);
  expect(dates.every((date, index) => !index || date - dates[index - 1] === 86400000)).toBe(true);
- expect(screen.getAllByRole('link', { name: /1 · Build SQL foundations/ })[0]).toHaveAttribute('href', '/roadmap?view=milestones');
+ expect(screen.queryByText(/Build SQL foundations/)).not.toBeInTheDocument();
  const cell = container.querySelector<HTMLElement>('.rv-cell.today')!;
  expect(cell).toHaveAttribute('aria-current', 'date');
  expect(within(cell).getByText('+2 more')).toBeInTheDocument();
  expect(within(cell).getByText('3h')).toBeInTheDocument();
+});
+
+test('Day view links each task to its popup and lists the next day that has tasks', async () => {
+ const later = addDays(day, 3);
+ renderWith(withPlan([session('one', 'Practise SQL joins', '19:30'), session('done', 'Already finished', '09:00', { date: addDays(day, 1), status: 'completed' }), session('two', 'Review window functions', '10:00', { date: later })]));
+ await screen.findByTitle('19:30–20:15 Practise SQL joins');
+ fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+ expect(screen.getByRole('link', { name: /Practise SQL joins/ })).toHaveAttribute('href', `/roadmap?view=day&date=${day}&task=one`);
+ expect(screen.getByRole('link', { name: 'Open in Roadmap' })).toHaveAttribute('href', `/roadmap?view=day&date=${day}`);
+ const next = within(screen.getByRole('region', { name: 'Next study day' }));
+ expect(next.queryByText('Already finished')).not.toBeInTheDocument();
+ fireEvent.click(next.getByRole('button', { name: /Review window functions/ }));
+ expect(push).toHaveBeenCalledWith(`/roadmap?view=day&date=${later}&task=two`);
 });
 
 test('Calendar shows the empty study state while the first week is still being planned', async () => {

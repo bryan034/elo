@@ -10,6 +10,7 @@ import { LockedPreview } from './overview';
 import { LockOverlay, lockLabel } from './week-lock';
 import { categoryLabels } from './task-copy';
 import { WeekBrief } from './week-brief';
+import { NextStudyDay } from './next-study-day';
 import { useScrollChain } from './scroll-chain';
 import type { Session, WeeklyObjective } from './types';
 
@@ -65,7 +66,7 @@ function scrollToRow(id: string) {
  row?.querySelector<HTMLElement>('.rv-ttl')?.focus({ preventScroll: true });
 }
 
-function DayRail({ context, day, items, next, showNext }: { context: ViewContext; day: string; items: Session[]; next: Session | null; showNext: boolean }) {
+function DayRail({ context, day, items, next, showNext, editor }: { context: ViewContext; day: string; items: Session[]; next: Session | null; showNext: boolean; editor: TaskEditor }) {
  const { today } = context;
  const isToday = day === today;
  const done = items.filter(isDone).length;
@@ -99,6 +100,7 @@ function DayRail({ context, day, items, next, showNext }: { context: ViewContext
     {rows.map(row => <li key={row.key} className={row.done ? 'done' : row.key === upNext ? 'next' : undefined}><span>{row.label}</span><span>{shortLength(row.minutes)}</span></li>)}
    </ul>}
   </section>
+  <NextStudyDay sessions={context.sessions} day={day} today={today} lockedWeek={context.lockedWeek} onDay={date => editor.leave(() => { editor.cancelNew(); context.go('day', date); })} onTask={item => editor.open(item.id)} />
  </aside>;
 }
 
@@ -141,7 +143,7 @@ export function TodayView({ context, day, editor }: { context: ViewContext; day:
    {!items.length && !checkpointsOn(context, day).length && <p className="rv-empty">{day < today ? `Nothing was planned for ${fullDate(day)}.` : `Nothing planned for ${isToday ? 'today' : 'this day'} yet.`}</p>}
    {day >= today && <button type="button" className="rv-btn rv-add" disabled={frozen} aria-haspopup="dialog" onClick={() => editor.startNew(day)}><Plus />Add a task</button>}
   </section>
-  <DayRail context={context} day={day} items={items} next={next} showNext={day > today || !!current} />
+  <DayRail context={context} day={day} items={items} next={next} showNext={day > today || !!current} editor={editor} />
  </div>;
 }
 
