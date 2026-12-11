@@ -17,9 +17,9 @@ export function WeekBrief({ week, planWeek, frozen = false }: { week: WeeklyObje
   <h2 id={id} className="rv-brief-kicker"><i aria-hidden="true" />This week’s brief</h2>
   <p className="rv-brief-outcome">{week.expected_outcome}</p>
   {deliverables.length > 0 && <div className="rv-brief-block"><p className="rv-lab">This week you’ll do</p>
-   <ul className="rv-brief-focus rv-brief-deliverables">{deliverables.map((text, i) => <li key={`${i}:${text}`}>{text}</li>)}</ul></div>}
+   <ul className="rv-brief-list">{deliverables.map((text, i) => <li key={`${i}:${text}`}>{text}</li>)}</ul></div>}
   {focus.length > 0 && <div className="rv-brief-block"><p className="rv-lab">Focus on</p>
-   <ul className="rv-brief-focus">{focus.map(point => <li key={point}>{point}</li>)}</ul></div>}
+   <ul className="rv-brief-list">{focus.map(point => <li key={point}>{point}</li>)}</ul></div>}
   {planWeek && <button type="button" className="rv-btn sm pri rv-brief-action" disabled={frozen} onClick={planWeek.run}>{planWeek.label}</button>}
  </section>;
 }
