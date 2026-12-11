@@ -194,17 +194,22 @@ def weeks_for(source,weeks,outline=None,*,visibility=None):
             'locked':locked,'tasks_total':week['tasks_total'],'tasks_completed':week['tasks_completed']})
     return rows
 
-def syllabus_for(source,weeks,rows):
-    """Each gap the weeks work on, with the first and last week (indexes into `weeks`) that cover it, ordered by first week then priority."""
+def syllabus_for(source,weeks,week_rows,rows):
     gaps={g['id']:g for g in source.get('gaps') or []}
     kinds={p['ref']:p.get('kind') for p in source.get('closing_plans') or []}
     status={r['gap_id']:r['status'] for r in rows}
+    labels=set()
     span={}
-    for index,week in enumerate(weeks):
-        for gap_id in week.get('gap_ids') or []:
-            if gap_id in gaps:span.setdefault(gap_id,[index,index])[1]=index
-    ordered=sorted(span,key=lambda i:(span[i][0],gaps[i].get('priority',100),gaps[i]['name'].casefold()))
-    return [{'gap_id':i,'name':gaps[i]['name'],'kind':kinds.get(gaps[i].get('requirement_ref')),'first_week':span[i][0],'last_week':span[i][1],'status':status.get(i,'on_track')} for i in ordered]
+    for index,(week,row) in enumerate(zip(weeks,week_rows)):
+        week_gaps=gaps.keys() & (week.get('gap_ids') or [])
+        labels.update(week_gaps)
+        if not row['locked']:
+            for gap_id in week_gaps:
+                span.setdefault(gap_id,[index,index])[1]=index
+    ordered=sorted(labels,key=lambda i:(span.get(i,[len(weeks)])[0],gaps[i].get('priority',100),gaps[i]['name'].casefold(),i))
+    return [{'gap_id':i,'name':gaps[i]['name'],'kind':kinds.get(gaps[i].get('requirement_ref')),
+        'first_week':span[i][0] if i in span else -1,'last_week':span[i][1] if i in span else -1,
+        'status':status.get(i,'on_track')} for i in ordered]
 
 def readiness_for(rows):
     """Share of the remaining plan the study time up to the target date covers; 1 when there is no plan work."""
@@ -252,9 +257,8 @@ def overview_view(plan,outline,config,runway,weeks,*,visibility=None,full_source
         }]} for row in rows if visible_gaps.get(row['gap_id'])]
         time.update(short_gap_names=[],recommendation=None)
         summary=''
-    syllabus_weeks=[{**week,'gap_ids':[]} if row['locked'] else week for week,row in zip(weeks,week_rows)]
     return {'target_date':target,'interview_date':resolved.get('interview_date'),'readiness':readiness,'summary':summary,'achievable_by_target':list(deadline.get('achievable_by_target') or []),
         'beyond_deadline':[{'title':e['title'],'reason':e['reason'],'gap_names':[names[i] for i in e.get('gap_ids') or [] if i in names],'estimated_minutes':e['estimated_minutes']}
             for e in source.get('beyond_deadline') or []],
         'milestones':milestone_rows,'expectations':rows,'time':time,
-        'weeks':week_rows,'syllabus':syllabus_for(source,syllabus_weeks,rows)}
+        'weeks':week_rows,'syllabus':syllabus_for(full_source or source,weeks,week_rows,rows)}

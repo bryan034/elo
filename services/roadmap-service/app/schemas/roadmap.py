@@ -868,8 +868,8 @@ class OverviewSyllabusRow(Contract):
     gap_id:str
     name:str
     kind:Literal['job_skill','interview_preparation']|None
-    first_week:int=Field(description='Index into weeks of the first week that works on this gap.')
-    last_week:int=Field(description='Index into weeks of the last week that works on this gap.')
+    first_week:int=Field(description='Index of the first visible week that works on this gap, or -1 when all its weeks are locked.')
+    last_week:int=Field(description='Index of the last visible week that works on this gap, or -1 when all its weeks are locked.')
     status:Literal['on_track','at_risk','behind']
 class PlanOverview(Contract):
     """A deterministic summary of the active roadmap, computed from saved data with no model call."""

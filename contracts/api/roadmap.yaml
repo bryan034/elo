@@ -8974,12 +8974,12 @@
           "first_week": {
             "type": "integer",
             "title": "First Week",
-            "description": "Index into weeks of the first week that works on this gap."
+            "description": "Index of the first visible week that works on this gap, or -1 when all its weeks are locked."
           },
           "last_week": {
             "type": "integer",
             "title": "Last Week",
-            "description": "Index into weeks of the last week that works on this gap."
+            "description": "Index of the last visible week that works on this gap, or -1 when all its weeks are locked."
           },
           "status": {
             "type": "string",

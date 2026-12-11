@@ -225,6 +225,13 @@ def test_the_syllabus_spans_the_weeks_each_gap_is_worked_on_in_first_week_then_p
         {'gap_id':'system','name':'System design','kind':'interview_preparation','first_week':2,'last_week':2,'status':'behind'}]
     assert overview(base,usable=480)['syllabus']==[]
 
+def test_a_free_account_keeps_gantt_labels_without_locked_bar_ranges():
+    base=source([plan('job:python','Python',1,PYTHON),plan('job:sql','SQL',2,SQL)])
+    weeks=[week('2030-01-07'),week('2030-01-14'),week('2030-01-21',gap_ids=['python','sql'])]
+    value=overview(base,usable=480,weeks=weeks,free=True)
+    assert [(row['name'],row['first_week'],row['last_week']) for row in value['syllabus']]==[
+        ('Python',0,1),('SQL',-1,-1)]
+
 def test_the_overview_reports_the_effective_interview_date():
     base=source([plan('job:python','Python',1,PYTHON)])
     config=PlannerConfig(weekly_minutes=300)
