@@ -217,7 +217,7 @@ def test_the_home_offer_follows_live_facts(monkeypatch):
     decisions, _ = decisions_client(monkeypatch, answers('page_help'))
     body = ask(FakeAI(), 'What is this page?', Services(roadmaps=workspace([session('Practise SQL joins', today())])),
         decisions, path='/dashboard').json()
-    assert body['offer']['text'] == 'Would you like me to open today’s sessions in your Roadmap?'
+    assert body['offer']['text'] == 'Would you like me to open today’s sessions in your Roadmap, starting with “Practise SQL joins”?'
     assert body['offer']['action']['destination']['href'] == f'/roadmap?view=day&date={today()}'
 
 
@@ -312,7 +312,7 @@ def test_gathered_facts_describe_the_account(monkeypatch):
     goal = NS(role='Data Analyst', company='Synthetic Pte Ltd', skills=[NS(name='SQL')])
     monkeypatch.setattr(pip_context, 'CvConfirmationService', lambda store: NS(view=lambda owner: {'confirmed': False}))
     facts, live = facts_for(Services(), NS(current=lambda owner: {'goal': goal}))
-    assert (facts.has_goal, facts.goal_title, facts.goal_confirmed) == (True, 'Data Analyst at Synthetic Pte Ltd', False)
+    assert facts.has_goal is True and 'Career goal: Data Analyst at Synthetic Pte Ltd. Confirmed for the CV review: no.' in live
     assert (facts.has_cv, facts.cv_review_needed, facts.unrated_skills) == (True, True, 2)
     assert (facts.has_roadmap, facts.open_sessions_today, facts.next_session_today, facts.missed_sessions) == (
         True, 1, 'Practise SQL joins', 1)

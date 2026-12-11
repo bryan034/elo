@@ -53,7 +53,7 @@ async def goal_facts(store, owner):
     lines = [f'Career goal: {title}. Confirmed for the CV review: {yes_no(confirmed)}.']
     if goal.skills:
         lines.append('Goal skills: ' + ', '.join(clip(skill.name) for skill in goal.skills[:LISTED_SKILLS]) + '.')
-    return {'has_goal': True, 'goal_title': title, 'goal_confirmed': confirmed}, lines
+    return {'has_goal': True}, lines
 
 
 async def cv_facts(client, token):

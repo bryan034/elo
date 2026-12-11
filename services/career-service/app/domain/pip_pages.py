@@ -11,8 +11,6 @@ class PipFacts:
     """Live account state read from the owning services; None means unknown because that read failed."""
     today: date | None = None
     has_goal: bool | None = None
-    goal_title: str | None = None
-    goal_confirmed: bool | None = None
     has_cv: bool | None = None
     cv_review_needed: bool | None = None
     unrated_skills: int | None = None
@@ -28,7 +26,7 @@ class PipFacts:
 class Suggestion:
     id: str
     text: str
-    offer: str
+    offer: str | Callable[[PipFacts], str]
     target: PipTarget
     href: Callable[[PipFacts], str] | None = None
     handoff: str | None = None
@@ -43,6 +41,12 @@ class Page:
     explanation: str
     suggestions: tuple[Suggestion, ...]
     next_task: Callable[[PipFacts], str | None]
+
+
+def open_today_offer(facts):
+    if facts.next_session_today:
+        return f'open today’s sessions in your Roadmap, starting with “{facts.next_session_today}”'
+    return 'open today’s sessions in your Roadmap'
 
 
 def roadmap_day(facts):
@@ -70,7 +74,7 @@ ADD_CV = Suggestion('add_cv', 'Add your CV to build your Skills Profile', 'take 
 REVIEW_CV = Suggestion('review_cv', 'Finish reviewing your CV so your skills are accurate', 'take you to finish your CV review',
     PipTarget.skills_profile, listed=False)
 GENERATE_ROADMAP = Suggestion('generate_roadmap', 'Create your study roadmap', 'take you to create your roadmap', PipTarget.roadmap, listed=False)
-OPEN_TODAY = Suggestion('open_today', 'Work on today’s study sessions', 'open today’s sessions in your Roadmap', PipTarget.roadmap,
+OPEN_TODAY = Suggestion('open_today', 'Work on today’s study sessions', open_today_offer, PipTarget.roadmap,
     href=roadmap_day, listed=False)
 REPLAN = Suggestion('replan', 'Replan missed sessions with the Roadmap chat', 'help you replan your missed sessions',
     PipTarget.roadmap_adviser_chat, handoff='Help me replan the sessions I missed.', listed=False)
@@ -260,7 +264,7 @@ PAGES = {page.id: page for page in (
     Page(PipTarget.calendar, ('/calendar',),
         'Study calendar: roadmap sessions by day, week or month, target date and milestones, .ics export.',
         'This is your study calendar. It shows the sessions from your roadmap by day, week or month, with your target date and milestones.',
-        (Suggestion('open_today', 'Open a day in your Roadmap to work on its sessions', 'open today’s sessions in your Roadmap',
+        (Suggestion('open_today', 'Open a day in your Roadmap to work on its sessions', open_today_offer,
                     PipTarget.roadmap, href=roadmap_day),
          Suggestion('replan', 'Replan missed sessions with the Roadmap chat', 'help you replan your missed sessions',
                     PipTarget.roadmap_adviser_chat, handoff='Help me replan the sessions I missed.'),
@@ -277,7 +281,7 @@ PAGES = {page.id: page for page in (
         (Suggestion('set_goal', 'Set your career goal', 'help you set your career goal', PipTarget.career_goal),
          Suggestion('add_cv', 'Add your CV to build your Skills Profile', 'take you to add your CV', PipTarget.skills_profile),
          Suggestion('generate_roadmap', 'Create your study roadmap', 'take you to create your roadmap', PipTarget.roadmap),
-         Suggestion('open_today', 'Work on today’s study sessions', 'open today’s sessions in your Roadmap', PipTarget.roadmap, href=roadmap_day),
+         Suggestion('open_today', 'Work on today’s study sessions', open_today_offer, PipTarget.roadmap, href=roadmap_day),
          Suggestion('check_skills', 'See which skills to work on next', 'show you which skills to work on next', PipTarget.skills_profile)),
         home_next),
     Page(PipTarget.career_goal, ('/career-goal',),
@@ -489,5 +493,6 @@ def offer_for(page, facts):
     base = DESTINATIONS[suggestion.target]
     destination = PipDestination(kind=base.kind, target=base.target, label=base.label,
         href=suggestion.href(facts) if suggestion.href else base.href)
-    return PipOffer(text=f'Would you like me to {suggestion.offer}?',
+    offer = suggestion.offer(facts) if callable(suggestion.offer) else suggestion.offer
+    return PipOffer(text=f'Would you like me to {offer}?',
         action=PipAction(label=suggestion.text, destination=destination, handoff=suggestion.handoff))
