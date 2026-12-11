@@ -1201,6 +1201,7 @@ def test_more_directions_exclude_every_earlier_direction_without_another_lookup(
     more=response.json()['session']
     assert [item['area'] for item in more['directions']]==list(AREAS[3:6])
     assert more['stage']=='awaiting_direction' and more['version']==row['version']+1
+    assert more['directions_message_index']==len(more['messages'])-1
     assert more['messages'][-1]['role']=='assistant' and more['messages'][-1]['content'].startswith('Here are three more directions')
     assert not any(item['area'] in more['messages'][-1]['content'] for item in more['directions'])
     assert len(more['messages'])==len(row['messages'])+1
@@ -1271,6 +1272,26 @@ def test_questions_about_a_direction_keep_the_choice_open(flow):
     assert asked['stage']=='awaiting_direction' and asked['status']=='conversation'
     assert asked['directions']==row['directions'] and flow[3].calls==[]
     assert flow[2].calls.count('discovery_directions')==1 and len(flow[3].grounding)==1
+
+
+@pytest.mark.parametrize('legacy_scope_missing',[False,True])
+def test_original_choice_starts_research_after_chatting_with_unsure_context(flow,legacy_scope_missing):
+    row=start(flow,profile=UNSURE_PROFILE,choose=False)
+    assert row['decision']['understanding']['location']['status']=='unsure'
+    assert row['directions_message_index']==len(row['messages'])-1
+    asked=send(flow,row,'Question: what does Backend Engineering involve?')
+    assert asked['decision']['scope']['field']=='Software Engineering'
+    followed_up=send(flow,asked,'Question: I’m not sure which would suit me')
+    assert followed_up['directions']==row['directions']
+    assert followed_up['directions_message_index']==row['directions_message_index']
+    assert followed_up['decision']['scope']['field']=='Software Engineering'
+    if legacy_scope_missing:
+        flow[1].research_contexts.update_one({'_id':row['id']},{'$set':{'decision.scope':None}})
+    started=confirm(flow,followed_up,'Backend Engineering')
+    assert started['directions_message_index']==row['directions_message_index']
+    assert started['scope']['field']=='Software Engineering'
+    assert started['scope']['location'] is None
+    assert wait(flow,started)['review']['current']['goal']['role']=='Backend Engineering'
 
 
 def test_each_place_is_searched_separately_and_pooled_with_location_coverage(flow):

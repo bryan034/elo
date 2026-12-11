@@ -1,6 +1,6 @@
 "use client";
 import { BrandLogo } from '@/components/ui/brand-logo';
-import {useEffect,useId,useRef,useState} from 'react';
+import {Fragment,useEffect,useId,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useProfile} from '@/features/profile/profile-provider';
 import {careerApi,isGoalLimit,type CurrentGoal,type DiscoveryDirection,type DiscoverySession,type DiscoveryTopic,type DiscoveryUnderstanding,type DiscoveryView} from '@/lib/api/career';
@@ -126,6 +126,8 @@ function DiscoveryConversation({token}:{token:string|undefined}){
  const topics=discoveryTopics(session?.decision?.understanding);
  const covered=coveredCount(topics);
  const directions=session?.directions??[];
+ const directionCards=session&&directions.length>0&&<Directions directions={directions} session={session} busy={busy} onConfirm={area=>void runAction('directions/confirm',{area},'Research could not start. Try again.')} onMore={()=>void runAction('directions/more',{},'Pip could not suggest more directions. Try again.')}/>;
+ const directionIndex=session?.directions_message_index;
  const showResume=resuming&&!!session?.messages?.length;
  return <section className="page on career-agent-page career-discovery-page goal-chat-screen">
   <header className="goal-chat-header">
@@ -138,11 +140,14 @@ function DiscoveryConversation({token}:{token:string|undefined}){
      {introduction&&<ChatBubble role="assistant"><AgentMarkdown>{introduction}</AgentMarkdown></ChatBubble>}
      {!view&&<ChatSkeleton label="Opening career discovery…"/>}
      {view&&!view.available&&<p role="alert">Discovery needs the configured AI model and web search. Saved progress remains available.</p>}
-     {session?.messages?.map((turn,index)=><ChatBubble role={turn.role} key={`${session.id}-${index}`}>{turn.role==='user'?<p>{turn.content}</p>:<AgentReply animate={restored.current?.id!==session.id||index>=restored.current.count} onProgress={followReply}>{turn.content}</AgentReply>}</ChatBubble>)}
+     {session?.messages?.map((turn,index)=><Fragment key={`${session.id}-${index}`}>
+      <ChatBubble role={turn.role}>{turn.role==='user'?<p>{turn.content}</p>:<AgentReply animate={restored.current?.id!==session.id||index>=restored.current.count} onProgress={followReply}>{turn.content}</AgentReply>}</ChatBubble>
+      {index===directionIndex&&directionCards}
+     </Fragment>)}
      {!session?.messages?.length&&session?.decision&&<ChatBubble role="assistant"><AgentReply animate={restored.current?.id!==session.id||restored.current.reply!==JSON.stringify(session.decision)} onProgress={followReply}>{[session.decision.reply,session.decision.question].filter(Boolean).join('\n\n')}</AgentReply></ChatBubble>}
+     {directionIndex==null&&directionCards}
      {pending&&<ChatBubble role="user"><p>{pending}</p></ChatBubble>}
      {busy&&pending&&<ThinkingReply/>}
-     {directions.length>0&&session&&<Directions directions={directions} session={session} busy={busy} onConfirm={area=>void runAction('directions/confirm',{area},'Research could not start. Try again.')} onMore={()=>void runAction('directions/more',{},'Pip could not suggest more directions. Try again.')}/>}
      {session&&researchUnderway(session)&&<DiscoveryResearchProgress session={session} seconds={seconds}/>}
      {session?.status==='waiting'&&!researchUnderway(session)&&<ChatBubble role="assistant"><AgentActivity label={session.limit_scope==='user'?'Waiting for the AI service to resume':`${session.provider==='compatible'?'The AI service':session.provider||'Research provider'} is rate limiting requests`} detail={`Resuming in ${seconds} seconds. You can keep chatting.`}/></ChatBubble>}
      {session?.status==='failed'&&<div role="alert" className="goal-error"><p>Research could not finish. Choose a direction again to retry.</p></div>}
