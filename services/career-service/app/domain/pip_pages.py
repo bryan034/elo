@@ -20,6 +20,9 @@ class PipFacts:
     missed_sessions: int | None = None
     open_applications: int | None = None
     is_premium: bool | None = None
+    roadmap_version: int | None = None
+    sessions: tuple[dict, ...] = ()
+    applications: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)

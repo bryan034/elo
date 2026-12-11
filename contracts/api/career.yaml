@@ -6457,6 +6457,53 @@
         ],
         "title": "PipAction"
       },
+      "PipActionResult": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "add_task",
+              "move_task",
+              "remove_task",
+              "complete_task",
+              "skip_task",
+              "application_status"
+            ],
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Summary"
+          },
+          "service": {
+            "type": "string",
+            "enum": [
+              "roadmap",
+              "jobs"
+            ],
+            "title": "Service"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "status",
+          "summary",
+          "service"
+        ],
+        "title": "PipActionResult"
+      },
       "PipChat": {
         "properties": {
           "id": {
@@ -6844,6 +6891,14 @@
                 "type": "null"
               }
             ]
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/PipActionResult"
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Actions"
           },
           "chat": {
             "$ref": "#/components/schemas/PipChatSummary"

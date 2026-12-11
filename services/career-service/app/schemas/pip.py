@@ -1,4 +1,4 @@
-"""Pip's workspace helper: one message in, a reply and a whitelisted destination or offer out, kept as a chat."""
+"""Pip's workspace helper: one message in; a reply, action outcomes and a whitelisted destination or offer out."""
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -85,10 +85,24 @@ class PipOffer(Model):
     action: PipAction
 
 
+PipActionKind = Literal['add_task', 'move_task', 'remove_task', 'complete_task', 'skip_task', 'application_status']
+PipApplicationStatus = Literal['saved', 'applied', 'interviewing', 'offer', 'rejected', 'withdrawn']
+MAX_ACTIONS = 5
+MAX_SUMMARY_CHARS = 300
+
+
+class PipActionResult(Model):
+    kind: PipActionKind
+    status: Literal['done', 'failed']
+    summary: str = Field(min_length=1, max_length=MAX_SUMMARY_CHARS)
+    service: Literal['roadmap', 'jobs']
+
+
 class PipRouteView(Model):
     reply: str = Field(min_length=1, max_length=1500)
     destination: PipDestination | None
     offer: PipOffer | None = None
+    actions: list[PipActionResult] = Field(default_factory=list, max_length=MAX_ACTIONS)
 
 
 class PipChatKind(StrEnum):

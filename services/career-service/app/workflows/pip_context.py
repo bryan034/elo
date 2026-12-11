@@ -3,7 +3,7 @@ import asyncio
 import logging
 from collections import Counter
 from dataclasses import replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from starlette.concurrency import run_in_threadpool
 from app.confirmation.service import CvConfirmationService
@@ -18,6 +18,10 @@ VALUE_LIMIT = 80
 LISTED_SKILLS = 12
 LISTED_SESSIONS = 5
 LISTED_APPLICATIONS = 4
+ACTIONABLE_SESSIONS = 40
+RESERVED_MISSED_SESSIONS = 15
+ACTIONABLE_AHEAD = timedelta(days=13)
+ACTIONABLE_APPLICATIONS = 40
 CLOSED_APPLICATIONS = frozenset({'rejected', 'withdrawn'})
 
 
@@ -80,11 +84,31 @@ def session_line(session):
     return f'- {session["start_time"] or "any time"} {clip(session["title"])} ({session["duration_minutes"]} min, {state})'
 
 
+def actionable_sessions(sessions, today):
+    first, last = today.isoformat(), (today + ACTIONABLE_AHEAD).isoformat()
+    upcoming = sorted((item for item in sessions if first <= item['date'] <= last),
+        key=lambda item: (item['date'], item['start_time'] or '~'))
+    missed = sorted((item for item in sessions if item['date'] < first and item['missed'] and item['status'] != 'completed'),
+        key=lambda item: item['date'])
+    upcoming = upcoming[:ACTIONABLE_SESSIONS - min(len(missed), RESERVED_MISSED_SESSIONS)]
+    missed = missed[-(ACTIONABLE_SESSIONS - len(upcoming)):]
+    return tuple({'id': item['id'], 'task_id': item['task_id'], 'title': clip(item['title']), 'date': item['date'],
+        'start_time': item['start_time'], 'duration_minutes': item['duration_minutes'],
+        'status': 'completed' if item['status'] == 'completed' else 'missed' if item['missed'] else 'scheduled'}
+        for item in (*missed, *upcoming))
+
+
+def actionable(facts):
+    """The only sessions and applications Pip may act on, as the model sees them."""
+    return {'sessions': [{key: value for key, value in item.items() if key != 'task_id'} for item in facts.sessions],
+        'applications': list(facts.applications)}
+
+
 async def roadmap_facts(client, token, zone, today):
     workspace = await client.workspace(token, zone)
     planner = workspace['planner']
     context = workspace.get('context') or {}
-    facts = {'unrated_skills': context.get('unrated_skills')}
+    facts = {'unrated_skills': context.get('unrated_skills'), 'roadmap_version': workspace['version']}
     if planner['active'] is None:
         return {**facts, 'has_roadmap': False}, ['Roadmap: none created yet.', *skill_lines(context)]
     sessions = planner['active_sessions']
@@ -95,7 +119,8 @@ async def roadmap_facts(client, token, zone, today):
     lines = [f'Roadmap: active. Target date: {clip(target) if target else "not set"}. Missed sessions: {missed}.',
         'Today’s study sessions:' if todays else 'Today’s study sessions: none.',
         *(session_line(item) for item in todays[:LISTED_SESSIONS]), *skill_lines(context)]
-    return {**facts, 'has_roadmap': True, 'open_sessions_today': len(still_open), 'missed_sessions': missed,
+    return {**facts, 'has_roadmap': True, 'sessions': actionable_sessions(sessions, today),
+        'open_sessions_today': len(still_open), 'missed_sessions': missed,
         'next_session_today': clip(still_open[0]['title']) if still_open else None}, lines
 
 
@@ -112,7 +137,9 @@ async def application_facts(client, token):
     if not items:
         return {'open_applications': 0}, ['Job applications: none tracked.']
     counts = ', '.join(f'{count} {status}' for status, count in Counter(item['status'] for item in items).items())
-    return {'open_applications': len(still_open)}, [f'Job applications tracked: {counts}.',
+    listed = tuple({'id': item['id'], 'title': clip(item['snapshot']['title']), 'company': clip(item['snapshot']['company']),
+        'status': item['status'], 'version': item['version']} for item in still_open[:ACTIONABLE_APPLICATIONS])
+    return {'open_applications': len(still_open), 'applications': listed}, [f'Job applications tracked: {counts}.',
         *(application_line(item) for item in still_open[:LISTED_APPLICATIONS])]
 
 

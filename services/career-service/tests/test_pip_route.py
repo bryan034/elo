@@ -108,7 +108,7 @@ def test_model_routes_to_each_kind_with_whitelisted_links(target, kind, href):
     ai = FakeAI(PipRoute(target=target, reply='Here is the right place for that.'))
     response = ask(ai, '  I need some help with my plans  ')
     assert response.status_code == 200
-    assert routed(response) == {'reply': 'Here is the right place for that.', 'offer': None,
+    assert routed(response) == {'reply': 'Here is the right place for that.', 'offer': None, 'actions': [],
         'destination': {'kind': kind, 'target': target, 'href': href, 'label': DESTINATIONS[PipTarget(target)].label}}
     request, operation = ai.calls[0]
     assert request.stage == operation.stage == 'pip_route' and operation.owner == OWNER
@@ -131,9 +131,9 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
             adapter = AIAdapter(AISettings(enabled=True, model='fixture-model', api_key='fixture-only-secret'), http)
             return await pip_route.route(NS(app=NS(state=NS(ai=adapter))), OWNER, 'Which jobs are open right now?')
     for content in ({'target': 'admin_panel', 'reply': 'Opening it.'}, {'target': 'jobs', 'reply': 'Opening it.', 'href': 'https://evil.test'}):
-        view, _ = asyncio.run(check(content))
+        view, _, _ = asyncio.run(check(content))
         assert view.destination == DESTINATIONS[PipTarget.jobs] and view.reply == 'That’s on Search Jobs. Use the button below to go there.'
-    view, _ = asyncio.run(check({'target': 'billing', 'reply': 'Let’s look at Premium.'}))
+    view, _, _ = asyncio.run(check({'target': 'billing', 'reply': 'Let’s look at Premium.'}))
     assert view.destination.href == '/profile/billing' and view.reply == 'Let’s look at Premium.'
 
 
@@ -142,6 +142,7 @@ def test_model_failure_uses_the_keyword_fallback(error):
     response = ask(FakeAI(error=error), 'I want to plan my study roadmap')
     assert response.status_code == 200
     assert routed(response) == {'reply': 'The roadmap chat can help with that. Use the button below to open it.', 'offer': None,
+        'actions': [],
         'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
 
 
@@ -160,7 +161,7 @@ def test_no_match_or_null_model_target_returns_no_destination():
     for ai, reply in ((FakeAI(error=AIError('unavailable', True)), pip_route.NO_MATCH),
             (FakeAI(PipRoute(target=None, reply='You have one session left today.')), 'You have one session left today.')):
         body = routed(ask(ai, 'What is the weather like?'))
-        assert body == {'reply': reply, 'destination': None, 'offer': None}
+        assert body == {'reply': reply, 'destination': None, 'offer': None, 'actions': []}
 
 
 @pytest.mark.parametrize('message,target', [('Book a coffee chat with an expert', 'chats_socials'), ('I am not sure what career suits me', 'career_discovery_chat'),
@@ -192,7 +193,7 @@ def test_a_page_help_question_gets_the_fixed_guide_and_the_next_offer(monkeypatc
         body = http.post(ROUTE, json={'message': 'Apa yang boleh saya buat di sini?', 'path': '/calendar?view=week'}, headers=AUTH).json()
         saved = http.get(f'/api/v1/career/pip/chats/{body["chat"]["id"]}', headers=AUTH).json()['messages']
     page = PAGES[PipTarget.calendar]
-    assert not ai.calls and body['reply'] == help_reply(page) and body['destination'] is None
+    assert len(ai.calls) == 1 and body['reply'] == help_reply(page) and body['destination'] is None and body['actions'] == []
     assert body['offer']['text'] == 'Would you like me to help you replan your missed sessions?'
     assert body['offer']['action']['destination']['target'] == 'roadmap_adviser_chat'
     assert body['offer']['action']['handoff'] == 'Help me replan the sessions I missed.'
