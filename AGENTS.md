@@ -29,7 +29,7 @@ Browser → **NGINX gateway** (`127.0.0.1:${GATEWAY_PORT:-8080}`) → Next.js fr
 Service-to-service dependencies (through APIs only, forwarding the owner's revocable bearer):
 
 - Profile → CV (validate matched source evidence); CV → Profile (session, declarations, confirmed additions), CV → Career (confirmed goal for clarification)
-- Career → Profile (session/onboarding), Career → CV (saved CV evidence)
+- Career → Profile (session/onboarding), Career → CV (saved CV evidence), Career → Roadmap/Jobs (best-effort live reads for the Pip helper)
 - Assessment → Profile/CV/Career (including interview-prep reads); Profile/CV/Career → Assessment (internal inputs-changed notice that starts the Evaluation server-side); Roadmap → Assessment (including internal roadmap Assessment) and Profile (including confirmed practice evidence writes and bought-week spends); Dashboard → Profile/Roadmap/Assessment
 - Jobs → Profile (session and declarations); recommended ranking also reads Career (current goal) and CV (selected skills)
 - Socials → Profile (session and onboarding), Career (current goal for expert recommendations)
@@ -37,7 +37,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 
 MongoDB 8.2 runs locally with one-shot `mongodb-*-init` containers that run `infrastructure/mongodb/init-*.js`. Production DB proposal is MongoDB Atlas, external to containers.
 
-AI: all model calls use the OpenAI Python SDK, routed to OpenRouter by default (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses native web search directly through the OpenAI Responses API (`CAREER_RESEARCH_*`). Opportunity Intelligence uses one OpenAI web search request per run. Tests use synthetic providers; live-model quality is unverified.
+AI: all model calls use the OpenAI Python SDK, routed to OpenRouter by default (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses native web search directly through the OpenAI Responses API (`CAREER_RESEARCH_*`). Opportunity Intelligence uses one OpenAI web search request per run. CV's interview input gate and Pip's page-help detection call the OpenAI Decisions API directly (`CV_DECISIONS_*`, `CAREER_DECISIONS_*`). Tests use synthetic providers; live-model quality is unverified.
 
 ## Where things are
 

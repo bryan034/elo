@@ -1,4 +1,4 @@
-"""Pip's workspace helper: one message in, a short reply and a whitelisted destination out, kept as a chat."""
+"""Pip's workspace helper: one message in, a reply and a whitelisted destination or offer out, kept as a chat."""
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -27,6 +27,12 @@ class PipTarget(StrEnum):
     career_goal_chat = 'career_goal_chat'
     career_discovery_chat = 'career_discovery_chat'
     roadmap_adviser_chat = 'roadmap_adviser_chat'
+    job_description = 'job_description'
+    getting_started = 'getting_started'
+    profile_edit = 'profile_edit'
+    buy_week = 'buy_week'
+    roadmap_settings = 'roadmap_settings'
+    reviews = 'reviews'
 
 
 class PipDestination(Model):
@@ -52,17 +58,37 @@ DESTINATIONS = {target: PipDestination(kind=kind, target=target, href=href, labe
     (PipTarget.career_goal_chat, 'chat', '/career-goal/chat', 'Career goal chat'),
     (PipTarget.career_discovery_chat, 'chat', '/career-goal/discovery', 'Career discovery chat'),
     (PipTarget.roadmap_adviser_chat, 'chat', '/roadmap?chat=1', 'Roadmap chat'),
+    (PipTarget.job_description, 'page', '/career-goal/job-description', 'Job description'),
+    (PipTarget.getting_started, 'page', '/getting-started', 'Getting started'),
+    (PipTarget.profile_edit, 'page', '/profile/edit', 'Edit profile'),
+    (PipTarget.buy_week, 'page', '/profile/buy-week', 'Buy a roadmap week'),
+    (PipTarget.roadmap_settings, 'page', '/settings/roadmap', 'Roadmap settings'),
+    (PipTarget.reviews, 'page', '/reviews', 'Progress reviews'),
 )}
 
 
 class PipRouteCommand(Model):
     message: PipMessage
     chat_id: str | None = None
+    path: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] | None = None
+    time_zone: Annotated[str, StringConstraints(strip_whitespace=True, max_length=64)] | None = None
+
+
+class PipAction(Model):
+    label: Annotated[str, StringConstraints(min_length=1, max_length=80)]
+    destination: PipDestination
+    handoff: Annotated[str, StringConstraints(min_length=1, max_length=1000)] | None = None
+
+
+class PipOffer(Model):
+    text: Annotated[str, StringConstraints(min_length=1, max_length=300)]
+    action: PipAction
 
 
 class PipRouteView(Model):
-    reply: str = Field(min_length=1, max_length=400)
+    reply: str = Field(min_length=1, max_length=1500)
     destination: PipDestination | None
+    offer: PipOffer | None = None
 
 
 class PipChatKind(StrEnum):

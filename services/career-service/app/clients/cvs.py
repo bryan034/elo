@@ -78,6 +78,17 @@ class CvClient:
             if budget is not None: budget[0] -= len(body)
             return response.status_code, json.loads(body)
 
+    async def overview(self, token):
+        """Whether any CV is saved and whether the selected one still needs its Skills Profile review."""
+        status, body = await self.read('/api/v1/cv', token)
+        if status != HTTPStatus.OK: raise ValueError('CV list unavailable.')
+        rows = body['cvs']
+        selected_id = body['selection']['selected_cv_id']
+        selected = next((row for row in rows if row['id'] == selected_id), None)
+        review_needed = None if selected is None else (selected['status'] == 'ready'
+            and selected.get('profile_reviewed_effective_version') != selected['effective_version'])
+        return bool(rows), review_needed
+
     async def list(self, token):
         try:
             path='/api/v1/cv';budget=[MAX_CV_RESPONSE_BYTES];items=[];seen=set();cursors=set()

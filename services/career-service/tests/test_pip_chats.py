@@ -14,6 +14,7 @@ from app.ai.pip_route import PipRoute
 from app.domain.pip_title import chat_title, derived_title
 from app.main import create_app
 from app.repositories.pip_chats import MAX_CHATS, MAX_MESSAGES, RETENTION, chat_message
+from tests.pip_upstreams import Services
 
 OWNER = '11111111-1111-4111-8111-111111111111'
 OTHER = '22222222-2222-4222-8222-222222222222'
@@ -56,7 +57,7 @@ def database(request):
 def pip(database):
     ai = FakeAI()
     upstream = httpx.AsyncClient(base_url='http://profile.test', transport=httpx.MockTransport(profile))
-    app = create_app(ai=ai, profile_client=upstream, database=database)
+    app = create_app(ai=ai, profile_client=upstream, database=database, **Services().clients())
     with TestClient(app) as http:
         yield NS(http=http, ai=ai, store=app.state.pip_chats, database=database)
 

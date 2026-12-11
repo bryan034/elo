@@ -71,7 +71,7 @@ it('offers a retry when the list fails', async () => {
 it('opens a past chat in Pip with its history and continues it', async () => {
  vi.mocked(listPipChats).mockResolvedValue([summary('chat-1', 'Replan week 1')]);
  vi.mocked(readPipChat).mockResolvedValue(history);
- vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Done.', destination: null, chat: summary('chat-1', 'Replan week 1') });
+ vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Done.', destination: null, offer: null, chat: summary('chat-1', 'Replan week 1') });
  show();
  fireEvent.click(toggle());
  fireEvent.click(await screen.findByRole('button', { name: 'Replan week 1' }));
@@ -82,7 +82,7 @@ it('opens a past chat in Pip with its history and continues it', async () => {
  fireEvent.change(screen.getByRole('textbox', { name: 'Tell Pip what you need' }), { target: { value: 'make it lighter' } });
  fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
  await within(pipChat()).findByText('Done.');
- expect(routePipMessage).toHaveBeenCalledWith('make it lighter', 'synthetic-session', expect.any(AbortSignal), 'chat-1');
+ expect(routePipMessage).toHaveBeenCalledWith('make it lighter', 'synthetic-session', expect.any(AbortSignal), 'chat-1', expect.any(Object));
  await waitFor(() => expect(listPipChats).toHaveBeenCalledTimes(2));
 });
 

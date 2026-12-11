@@ -6424,6 +6424,39 @@
         ],
         "title": "OpportunityView"
       },
+      "PipAction": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Label"
+          },
+          "destination": {
+            "$ref": "#/components/schemas/PipDestination"
+          },
+          "handoff": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handoff"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "destination"
+        ],
+        "title": "PipAction"
+      },
       "PipChat": {
         "properties": {
           "id": {
@@ -6478,6 +6511,21 @@
           "messages"
         ],
         "title": "PipChat"
+      },
+      "PipChatKind": {
+        "type": "string",
+        "enum": [
+          "helper",
+          "skill",
+          "roadmap",
+          "goal",
+          "goal_refine",
+          "discovery",
+          "cv_review",
+          "quiz",
+          "task"
+        ],
+        "title": "PipChatKind"
       },
       "PipChatList": {
         "properties": {
@@ -6541,6 +6589,59 @@
         ],
         "title": "PipChatMessage"
       },
+      "PipChatRecord": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "skill",
+              "roadmap",
+              "goal",
+              "goal_refine",
+              "discovery",
+              "cv_review",
+              "quiz",
+              "task"
+            ],
+            "title": "Kind"
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 160,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subject"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/PipChatTurn"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Messages"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "title": "PipChatRecord",
+        "description": "A chat held on another screen; `subject` tells apart the chats of one kind."
+      },
       "PipChatSummary": {
         "properties": {
           "id": {
@@ -6588,6 +6689,31 @@
         ],
         "title": "PipChatSummary"
       },
+      "PipChatTurn": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "pip"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "PipChatTurn"
+      },
       "PipDestination": {
         "properties": {
           "kind": {
@@ -6620,6 +6746,26 @@
         ],
         "title": "PipDestination"
       },
+      "PipOffer": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "action": {
+            "$ref": "#/components/schemas/PipAction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "action"
+        ],
+        "title": "PipOffer"
+      },
       "PipRouteCommand": {
         "properties": {
           "message": {
@@ -6638,6 +6784,30 @@
               }
             ],
             "title": "Chat Id"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
           }
         },
         "additionalProperties": false,
@@ -6651,7 +6821,7 @@
         "properties": {
           "reply": {
             "type": "string",
-            "maxLength": 400,
+            "maxLength": 1500,
             "minLength": 1,
             "title": "Reply"
           },
@@ -6659,6 +6829,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/PipDestination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipOffer"
               },
               {
                 "type": "null"
@@ -6695,7 +6875,13 @@
           "billing",
           "career_goal_chat",
           "career_discovery_chat",
-          "roadmap_adviser_chat"
+          "roadmap_adviser_chat",
+          "job_description",
+          "getting_started",
+          "profile_edit",
+          "buy_week",
+          "roadmap_settings",
+          "reviews"
         ],
         "title": "PipTarget"
       },
@@ -9638,99 +9824,6 @@
           "exploration_id"
         ],
         "title": "WorkspaceView"
-      },
-      "PipChatKind": {
-        "type": "string",
-        "enum": [
-          "helper",
-          "skill",
-          "roadmap",
-          "goal",
-          "goal_refine",
-          "discovery",
-          "cv_review",
-          "quiz",
-          "task"
-        ],
-        "title": "PipChatKind"
-      },
-      "PipChatRecord": {
-        "properties": {
-          "kind": {
-            "type": "string",
-            "enum": [
-              "skill",
-              "roadmap",
-              "goal",
-              "goal_refine",
-              "discovery",
-              "cv_review",
-              "quiz",
-          "task"
-            ],
-            "title": "Kind"
-          },
-          "subject": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 160,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Subject"
-          },
-          "title": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Title"
-          },
-          "messages": {
-            "items": {
-              "$ref": "#/components/schemas/PipChatTurn"
-            },
-            "type": "array",
-            "maxItems": 20,
-            "title": "Messages"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "kind",
-          "title"
-        ],
-        "title": "PipChatRecord",
-        "description": "A chat held on another screen; `subject` tells apart the chats of one kind."
-      },
-      "PipChatTurn": {
-        "properties": {
-          "role": {
-            "type": "string",
-            "enum": [
-              "user",
-              "pip"
-            ],
-            "title": "Role"
-          },
-          "content": {
-            "type": "string",
-            "maxLength": 4000,
-            "minLength": 1,
-            "title": "Content"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "role",
-          "content"
-        ],
-        "title": "PipChatTurn"
       }
     },
     "securitySchemes": {

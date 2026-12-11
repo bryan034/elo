@@ -1,12 +1,19 @@
-"""Route one workspace message to a whitelisted page or chat, with a keyword fallback when the model cannot."""
+"""Answer one workspace message: a fixed guide for the current page, or a model reply with a whitelisted destination."""
+import json
+import logging
 import re
 from app.ai.adapter import Operation
 from app.ai.contracts import AIInput, Message
 from app.ai.errors import AIError
 from app.ai.routing import chat_models
+from app.clients.decisions import DecisionsError
+from app.domain.pip_pages import PAGES, PipFacts, help_reply, offer_for
 from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
 
+logger = logging.getLogger('uvicorn.error.pip_route')
+
 REVISION = 'pip_route'
+MAX_TURN_CHARS = 4000
 NO_MATCH = 'I’m not sure where that fits yet. Pick one of the options below and I’ll take you there.'
 KEYWORDS = tuple((target, re.compile(r'\b(?:' + '|'.join(words) + r')\b')) for target, words in (
     (PipTarget.billing, ('premium', 'billing', 'subscriptions?', 'subscribe', 'payments?', 'upgrade', 'refund', 'invoice', r'buy(?:ing)? (?:a |an extra |extra )?weeks?')),
@@ -25,28 +32,74 @@ KEYWORDS = tuple((target, re.compile(r'\b(?:' + '|'.join(words) + r')\b')) for t
 ))
 
 
-def keyword_route(message):
+def elsewhere(target, page):
+    """The destination for a target, unless there is none or the user is already on it."""
+    if target is None or (page is not None and target == page.id):
+        return None
+    return DESTINATIONS[target]
+
+
+def keyword_route(message, page=None):
     text = message.casefold()
     target = next((target for target, pattern in KEYWORDS if pattern.search(text)), None)
     if target is None:
         return PipRouteView(reply=NO_MATCH, destination=None)
-    destination = DESTINATIONS[target]
-    reply = f'Let’s continue in your {destination.label.lower()}.' if destination.kind == 'chat' else f'I’ll take you to {destination.label}.'
+    destination = elsewhere(target, page)
+    label = DESTINATIONS[target].label
+    if destination is None:
+        reply = f'You’re already on {label}, so you can do that right here.'
+    elif destination.kind == 'chat':
+        reply = f'The {label.lower()} can help with that. Use the button below to open it.'
+    else:
+        reply = f'That’s on {label}. Use the button below to go there.'
     return PipRouteView(reply=reply, destination=destination)
 
 
-async def model_route(request, account, message):
+def page_guide(page):
+    return {'target': page.id.value, 'label': DESTINATIONS[page.id].label, 'summary': page.summary}
+
+
+async def asks_about_page(request, message, page):
+    """None when there is no known page or the Decisions API could not answer."""
+    if page is None:
+        return None
+    try:
+        return await request.app.state.decisions.asks_about_page(message, DESTINATIONS[page.id].label, page.summary)
+    except DecisionsError as error:
+        if error.reason != 'unconfigured':
+            logger.warning('pip_decisions_failed reason=%s', error.reason)
+        return None
+
+
+async def model_route(request, account, message, page, live, history):
+    turns = [Message(role='assistant' if turn['role'] == 'pip' else 'user', content=turn['content'][:MAX_TURN_CHARS])
+        for turn in history]
+    context = {'current_page': page_guide(page) if page else None,
+        'pages': [page_guide(item) for item in PAGES.values()], 'live': live}
     try:
         result = await chat_models(request.app.state).generate(
-            AIInput(stage='pip_route', conversation=[Message(role='user', content=message)]),
+            AIInput(stage='pip_route', conversation=[*turns, Message(role='user', content=message)],
+                context=json.dumps(context, separators=(',', ':'), ensure_ascii=False)),
             Operation(account, REVISION, 'pip_route'), current_revision=lambda: REVISION)
     except (AIError, TimeoutError):
         return None
     return result.data
 
 
-async def route(request, account, message):
-    chosen = await model_route(request, account, message)
+def guide(page, facts):
+    view = PipRouteView(reply=help_reply(page), destination=None, offer=offer_for(page, facts))
+    return view, f'What I can do on {DESTINATIONS[page.id].label}'
+
+
+async def route(request, account, message, *, page=None, page_help=None, facts=PipFacts(), live='', history=()):
+    """Return the view and a suggested chat title. `page_help` is the Decisions answer, None when it gave none."""
+    if page is not None and page_help:
+        return guide(page, facts)
+    chosen = await model_route(request, account, message, page, live, history)
+    if page is not None and page_help is None and getattr(chosen, 'intent', None) == 'page_help':
+        return guide(page, facts)
+    title = getattr(chosen, 'title', None)
     target = getattr(chosen, 'target', None)
-    view = PipRouteView(reply=chosen.reply, destination=DESTINATIONS[target]) if target in DESTINATIONS else keyword_route(message)
-    return view, getattr(chosen, 'title', None)
+    if chosen is None or (target is not None and target not in DESTINATIONS):
+        return keyword_route(message, page), title
+    return PipRouteView(reply=chosen.reply, destination=elsewhere(target, page)), title
