@@ -140,12 +140,14 @@ then returns exactly three distinct directions (area, why it fits, typical work 
 it differs). Python rejects fewer or repeated directions and any area suggested earlier
 in the chat; section repair retries only the failing direction. The turn returns
 `action=SUGGEST_ROLES`, saves `session.directions` and `decision.recommendations`, sets
-`stage=awaiting_direction`, and writes the directions as one assistant message.
+`stage=awaiting_direction`, and writes a message introducing the cards. The response includes
+`directions_message_index` so the cards sit directly after that message as newer
+turns arrive.
 Suggestions are generated again only after a changed field clears them.
 
-While directions await a choice, questions are answered and the choice stays open; a
-turn that tries to start research is replaced with a prompt to choose one of the three
-or ask for more. `POST /discoveries/{id}/directions/more` returns three new directions
+While directions await a choice, follow-up replies preserve the saved field and
+users can still select any card in the current set. Pip prompts the user to choose
+one of the three or ask for more when they request research without naming a direction. `POST /discoveries/{id}/directions/more` returns three new directions
 that exclude every area suggested in this chat (the last 30 are kept), reusing the saved
 grounding without another lookup, and appends an assistant message. It returns 409
 unless the stage is `awaiting_direction`.

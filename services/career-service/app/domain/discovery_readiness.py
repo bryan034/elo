@@ -24,7 +24,8 @@ def profile_career_stage(profile):
 
 
 def keeps_broad(value):
-    return value.role_family_or_work.status=='known' and value.role_family_or_work.value=='keep it broad'
+    answer=value.role_family_or_work
+    return answer.status in ('unsure','skipped') or (answer.status=='known' and answer.value=='keep it broad')
 
 
 def clarification_bundle(understanding):
@@ -36,6 +37,21 @@ def clarification_bundle(understanding):
         if name in missing:lines.append(QUESTIONS[name])
     if not lines:lines=[QUESTIONS['field']]
     return [f'{i}. {question}' for i,question in enumerate(lines,1)]
+
+
+def explicit_uncertainty(understanding, messages, message):
+    response=' '.join(re.findall(r"\w+",message.casefold().replace("’","'").replace("'","")))
+    if response in ('unsure about the rest','not sure about the rest','im not sure about the rest','i am not sure about the rest','skip the rest'):
+        topics=REQUIRED_FIELDS
+    elif response in ('unsure','not sure','im not sure','i am not sure','skip') and messages and messages[-1]['role']=='assistant':
+        last_reply=messages[-1]['content']
+        topics=[name for name,question in QUESTIONS.items() if last_reply.endswith(question)]
+    else:
+        return
+    status='skipped' if response.startswith('skip') else 'unsure'
+    for name in topics:
+        if getattr(understanding,name).status=='unanswered':
+            setattr(understanding,name,DiscoveryAnswer(status=status,evidence=message))
 
 
 def grounded_understanding(proposed, previous, messages, *, changed_field=False, current_message=''):
@@ -59,6 +75,7 @@ def grounded_understanding(proposed, previous, messages, *, changed_field=False,
         if answer.status=='known' and not answer.value:continue
         if name=='skill_ambiguity' and answer.status=='known' and answer.value not in ('material','resolved'):continue
         setattr(result,name,answer)
+    explicit_uncertainty(result,messages,current_message)
     return result
 
 

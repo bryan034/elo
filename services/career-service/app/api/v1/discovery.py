@@ -6,7 +6,7 @@ from app.api.v1.dependencies import career_stage, owner, plan, request_key, iden
 from app.repositories.goals import GoalError,now
 from app.schemas.discovery import Scope,StartDiscovery,DiscoveryMessage,MoreDirections,ConfirmDirection,RestartDiscovery,DiscoveryView
 from app.schemas.preview import MONTHLY_GOAL_RESPONSE
-from app.workflows.discovery import location_coverage
+from app.workflows.discovery import directions_message_index,location_coverage
 
 from app.domain.discovery_conversation import INTRODUCTION
 from app.core.user_messages import NOT_AVAILABLE
@@ -26,6 +26,7 @@ async def view(service,row):
     return jsonable_encoder({'available':available,'session':{
         'id':row['_id'],'version':row['version'],'status':row['status'],'stage':row.get('stage'),'research_round':row.get('research_round') or 1,
         'decision':row['decision'],'directions':row.get('directions') or [],'selected_direction':row.get('selected_direction'),
+        'directions_message_index':directions_message_index(row),
         'scope':Scope.model_validate(row['scope']).model_dump(mode='json') if row.get('scope') else None,'related_roles':(row.get('plan') or {}).get('related_roles',[]),
         'messages':row.get('messages',[]),'summary':row.get('summary'),
         'sources':row.get('sources') or [],'stats':aggregate.get('stats',[]),'warnings':aggregate.get('warnings',[]),

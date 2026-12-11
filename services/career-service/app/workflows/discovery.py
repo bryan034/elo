@@ -110,6 +110,23 @@ def directions_reply(more=False):
     return ('Here are three more directions to compare.' if more else 'Here are three directions to compare.')+' Choose one and I’ll research it, or ask for three more.'
 
 
+def directions_message_index(row):
+    if not row.get('directions'):
+        return None
+    messages=row.get('messages',[])
+    prefixes=(directions_reply(),directions_reply(more=True))
+    return next((index for index in range(len(messages)-1,-1,-1)
+        if messages[index]['role']=='assistant' and messages[index]['content'].startswith(prefixes)),None)
+
+
+def discovery_scope(understanding):
+    field=understanding.field
+    if field.status=='known' and field.value and field.evidence:
+        locations=places(understanding)
+        return Scope(field=field.value,area=field.value,locations=locations,location='; '.join(locations) or None)
+    return None
+
+
 def research_message(scope):
     return (f'Researching {scope.area} in {"; ".join(search_places(scope))}. You can keep chatting while I compare '
         'representative listings. Your career goal saves automatically when the research finishes.')
@@ -377,8 +394,9 @@ class DiscoveryEngine:
         facts=research_facts(row)
         allowed={source for fact in facts for source in fact['source_ids']}
         awaiting=row.get('stage')=='awaiting_direction'
+        previous=row.get('decision') or {}
+        saved_scope=row.get('scope') or previous.get('scope')
         async def understand(state):
-            previous=row.get('decision') or {}
             messages=row.get('messages',[])
             social_reply=conversational_reply(body.message,ongoing=bool(messages))
             if social_reply:
@@ -386,7 +404,7 @@ class DiscoveryEngine:
                 if not messages and '?' not in social_reply and row['status'] in ('conversation','failed') and missing_fields(previous.get('understanding')):
                     question=clarification_bundle(previous.get('understanding'))[0].split('. ',1)[1]
                 decision=Decision.model_validate({**previous,'action':'ANSWER',
-                    'scope':row.get('scope'),'reply':social_reply,'question':question,'source_ids':[]})
+                    'scope':saved_scope,'reply':social_reply,'question':question,'source_ids':[]})
                 return {'decision':decision.model_dump(mode='json'),'digest':digest}
             direction={k:v for k,v in previous.items() if k in ('scope','excluded_skills','requested_skills')}
             history=[DiscoveryHistoryMessage(**m) for m in messages[-28:]]
@@ -401,7 +419,6 @@ class DiscoveryEngine:
             partial=bool(getattr(result,'failed_sections',()))
             if partial and decision.action!='REJECT_OUT_OF_SCOPE':
                 decision.action='ANSWER'
-                decision.scope=Scope.model_validate(row['scope']) if row.get('scope') else None
             if decision.action!='REJECT_OUT_OF_SCOPE' and any(i not in allowed for i in decision.source_ids):raise AIError('invalid_output',reason='source_reference')
             return {'decision':decision.model_dump(mode='json'),'digest':digest,
                 'partial':partial}
@@ -409,12 +426,13 @@ class DiscoveryEngine:
             decision=Decision.model_validate(state['decision'])
             if decision.action=='REJECT_OUT_OF_SCOPE':
                 return {**state,'research_ready':False}
-            if decision.action=='ANSWER':
-                decision.scope=Scope.model_validate(row['scope']) if row.get('scope') else None
-            previous=row.get('decision') or {}
-            changed_field=bool(previous.get('scope') and decision.scope and normal(previous['scope']['field'])!=normal(decision.scope.field))
+            if decision.action=='ANSWER' or not decision.scope:
+                decision.scope=Scope.model_validate(saved_scope) if saved_scope else None
+            changed_field=bool(saved_scope and decision.scope and normal(saved_scope['field'])!=normal(decision.scope.field))
             decision.understanding=grounded_understanding(decision.understanding,previous.get('understanding'),row.get('messages',[]),
                 changed_field=changed_field,current_message=body.message)
+            if not decision.scope and row.get('directions'):
+                decision.scope=discovery_scope(decision.understanding)
             if decision.scope:
                 location=decision.understanding.location
                 decision.scope.career_stage=career_stage
@@ -485,7 +503,8 @@ class DiscoveryEngine:
         if rejected:
             decision=Decision(action='REJECT_OUT_OF_SCOPE',scope=None,question=None,
                 reply='That one’s outside what I can help with, but I’m all yours for anything career-related. Tell me what kind of work interests you, or ask me about a role, an application or an interview.').model_dump(mode='json')
-        if decision['action']=='ANSWER':decision['scope']=row.get('scope') or decision.get('scope')
+        if decision['action']=='ANSWER' and row.get('scope'):
+            decision['scope']=row['scope']
         values={'updated_at':now()}
         reply=plain_reply(decision['reply'])
         if value.get('directions'):
@@ -568,6 +587,8 @@ class DiscoveryEngine:
         if row.get('stage')!='awaiting_direction':raise GoalError('There are no directions to replace.')
         check_conversation_capacity(row)
         decision=Decision.model_validate(row['decision'])
+        decision.scope=decision.scope or discovery_scope(decision.understanding)
+        if not decision.scope:raise GoalError('Complete the discovery context in chat before requesting more directions.',422)
         excluded=row.get('suggested_areas') or [item['area'] for item in row.get('directions') or []]
         directions=await self.suggest_directions(row,decision,excluded,row.get('grounding') or [])
         value=decision.model_dump(mode='json')
@@ -586,11 +607,12 @@ class DiscoveryEngine:
         if not direction:raise GoalError('Choose one of the suggested directions.')
         if row['status'] in ('researching','waiting'):raise GoalError(STILL_WORKING)
         current=Decision.model_validate(decision) if decision else None
-        if not current or not current.scope:raise GoalError('Complete the discovery context in chat before choosing a direction.',422)
+        previous_scope=(current.scope or discovery_scope(current.understanding)) if current else None
+        if not previous_scope:raise GoalError('Complete the discovery context in chat before choosing a direction.',422)
         self.app.state.goal_store.check_replacement(row['owner'],plan)
         self.adopt(row['owner'],row['_id'])
         understanding=current.understanding;chosen=places(understanding)
-        scope=Scope(field=current.scope.field,area=direction['area'],specificity='role_area',
+        scope=Scope(field=previous_scope.field,area=direction['area'],specificity='role_area',
             career_stage=career_stage,
             locations=chosen,location='; '.join(chosen) or None)
         values=self.research_values(row,scope.model_dump(mode='json'),understanding.model_dump(),plan)

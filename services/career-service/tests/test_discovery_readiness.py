@@ -1,7 +1,7 @@
 """Readiness is a backend decision grounded in this chat, not a model score."""
 import pytest
 from pydantic import ValidationError
-from app.domain.discovery_readiness import profile_career_stage,grounded_understanding,missing_fields,ready_for_research,clarification_bundle,REQUIRED_FIELDS,places,search_places,filter_places
+from app.domain.discovery_readiness import profile_career_stage,grounded_understanding,missing_fields,ready_for_research,clarification_bundle,REQUIRED_FIELDS,QUESTIONS,places,search_places,filter_places
 from app.schemas.discovery import DiscoveryAnswer,DiscoveryUnderstanding,Decision,Scope
 
 
@@ -92,6 +92,26 @@ def test_where_to_work_is_the_last_required_topic():
     for status in ('unsure','skipped'):
         decision.understanding=answered(location=DiscoveryAnswer(status=status,evidence='not sure'))
         assert ready_for_research(decision)
+
+
+def test_bare_unsure_answers_the_discovery_question_even_if_the_model_omits_it():
+    previous=answered(location=DiscoveryAnswer(),work_preferences=DiscoveryAnswer())
+    messages=[{'role':'assistant','content':QUESTIONS['location']}]
+    result=grounded_understanding(DiscoveryUnderstanding(),previous.model_dump(),messages,current_message='im not sure')
+    assert result.location==DiscoveryAnswer(status='unsure',evidence='im not sure')
+    assert missing_fields(result)==['work_preferences']
+
+
+def test_blanket_unsure_covers_remaining_topics_and_allows_a_broad_role_search():
+    previous=DiscoveryUnderstanding(
+        field=DiscoveryAnswer(status='known',value='Finance',evidence='Finance'),
+        skill_ambiguity=DiscoveryAnswer(status='known',value='material',evidence='Finance'),
+    )
+    result=grounded_understanding(DiscoveryUnderstanding(),previous.model_dump(),[],current_message='Unsure about the rest.')
+    assert result.field==previous.field
+    assert all(getattr(result,name).status=='unsure' for name in REQUIRED_FIELDS[1:])
+    assert ready_for_research(Decision(action='SUGGEST_ROLES',scope=Scope(field='Finance',area='Finance'),
+        reply='Directions',question=None,understanding=result))
 
 
 def test_several_places_are_kept_distinct_and_unsure_searches_singapore():

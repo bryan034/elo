@@ -53,7 +53,10 @@ record a known location value as the distinct places separated by '; ' (for exam
 assessment, not another question or required user answer.
 Each answer has status unanswered/known/unsure/skipped, value and evidence. Missing information
 MUST stay unanswered, never silently unsure/skipped. unsure/skipped require an explicit user
-statement (including a user's blanket 'unsure about the rest' or 'skip the rest'). Evidence is
+statement. A standalone 'I’m not sure' answers the most recent discovery-context question; a
+blanket 'unsure about the rest' or 'skip the rest' answers the remaining topics. Record these
+with a null value. If the user is unsure which suggested direction to choose, keep the
+answers already collected and help them compare the options. Evidence is
 an exact short substring from a USER message, never assistant text or research. Known values
 may faithfully interpret that statement. Preserve previous explicit answers unless revised.
 For skill_ambiguity assess material/resolved choices with user evidence. An explicit

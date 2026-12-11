@@ -188,6 +188,7 @@ class DiscoverySession(Contract):
     research_round: int = Field(default=1, ge=1, le=2)
     decision: Decision | None
     directions: list[Suggestion] = Field(default_factory=list, max_length=3)
+    directions_message_index: int | None = Field(default=None,ge=0)
     selected_direction: Text | None = None
     messages: list[ChatMessage] = Field(default_factory=list, max_length=1000)
     summary: MarketSummary | None = None
