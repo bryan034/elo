@@ -68,7 +68,7 @@ with enough room for the button text to wrap at narrow widths.
   surface has diffuse color and covers the locked columns. Skill labels stay
   visible at the left. Only open spans have bars.
 - Pip stays at 48 pixels beside the transparent **View Pip’s curated plan for you**
-  button. The right leaf is 12% larger and tilts gently toward the button while Pip
+  button. The leaf at the end of his arm is 12% larger and tilts gently toward the button while Pip
   blinks occasionally. Reduced motion uses the stationary pose. The button opens
   the existing Premium dialog and shows a visible keyboard focus ring.
 - Dates, manual tasks and calendar events sit outside the frost, where their
