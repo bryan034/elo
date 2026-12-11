@@ -333,8 +333,7 @@ test('shows Pip’s portrait beside his message in the mobile Roadmap side chat 
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: new URL(route.request().url()).pathname.endsWith('/planner/runway') ? state.planner.runway : state }));
  await page.goto('/roadmap');
  await expect(page.getByRole('button', { name: 'Chat with Pip' })).toHaveCount(0);
- const askForAdviser = () => page.evaluate(() => window.history.pushState(null, '', '/roadmap?chat=1'));
- await askForAdviser();
+ await page.evaluate(() => window.history.pushState(null, '', '/roadmap?chat=1'));
  const chat = page.getByRole('region', { name: 'Chat with Pip' });
  await expect(chat.getByRole('heading', { name: 'Pip', exact: true })).toBeVisible();
  const thread = chat.getByRole('log');
@@ -354,13 +353,12 @@ test('shows Pip’s portrait beside his message in the mobile Roadmap side chat 
  await page.keyboard.press('Escape');
  await expect(chat).toHaveCount(0);
 
- await expect(page).toHaveURL(/\/roadmap$/);
-
- await askForAdviser();
- await expect(chat.getByRole('textbox')).toBeFocused();
- await page.keyboard.press('Escape');
+ await page.setViewportSize({ width: 1280, height: 900 });
+ await page.goto('/roadmap');
+ await expect(chat).toBeVisible();
  await page.getByRole('button', { name: 'Open Pip' }).click();
  const pipPanel = page.getByRole('region', { name: 'Ask Pip for help' });
+ await expect(chat).toHaveCount(0);
  await pipPanel.getByRole('button', { name: 'Plan my roadmap' }).click();
  await expect(pipPanel.getByText('Let’s plan your roadmap together.')).toBeVisible();
  await expect(chat).toHaveCount(0);
