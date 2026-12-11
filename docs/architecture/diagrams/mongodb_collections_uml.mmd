@@ -10,6 +10,7 @@ class users["elo_profile.accounts (logical users)"] {
     +String account_type? [manual grant]
     +StripeBilling billing?
     +WeekTokens week_tokens? [extra roadmap weeks]
+    +String premium_acc_access? [exclusive end date, Singapore YYYY-MM-DD]
     +Date created_at
     +Date updated_at
     +CapabilityDeclaration[] capability_declarations

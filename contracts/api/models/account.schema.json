@@ -42,6 +42,19 @@
       "title": "Name",
       "type": "string"
     },
+    "premium_acc_access": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Premium Acc Access"
+    },
     "provider": {
       "enum": [
         "google",
