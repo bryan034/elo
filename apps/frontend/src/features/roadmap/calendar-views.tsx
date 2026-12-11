@@ -27,6 +27,10 @@ function upcoming(sessions: Session[], day: string, after: number) {
 
 const Plus = ({ size = 16 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>;
 
+export function AddTaskButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+ return <button type="button" className="rv-btn sm rv-calendar-add" aria-haspopup="dialog" disabled={disabled} onClick={onClick}><Plus />Add task</button>;
+}
+
 function WeekStrip({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
  const { sessions, today, plan, go } = context;
  const startDay = plan.config.week_start_day;
@@ -181,44 +185,76 @@ export function placeTimed(list: Session[]): Placed[] {
  return timed;
 }
 
-type Drag = { date: string; pointer: number; anchor: number; current: number; moved: boolean; touch: boolean; y: number };
+type SlotPress = { date: string; pointer: number; anchor: number; column: HTMLDivElement } & (
+ { kind: 'drag' } | { kind: 'hold'; x: number; y: number; time: number }
+);
+type SlotSelection = { date: string; start: number; end: number };
 const HOLD_MS = 100;
 const HOLD_SLOP = 6;
-/** Starts a new task only after the pointer is held on an empty slot, then lets the user drag to size it. */
-function useSlotDrag(range: { start: number; end: number }, pick: (date: string, slot: { time: string; minutes: number }) => void) {
- const [drag, setDrag] = useState<Drag | null>(null);
- const hold = useRef<{ timer: ReturnType<typeof setTimeout>; pointer: number; y: number } | null>(null);
- const cancelHold = () => { if (hold.current) { clearTimeout(hold.current.timer); hold.current = null; } };
- useEffect(() => cancelHold, []);
- const minuteAt = (event: PointerEvent<HTMLDivElement>) => Math.min(range.end - 15, Math.max(range.start, range.start + snapDown((event.clientY - event.currentTarget.getBoundingClientRect().top) / HOUR * 60)));
- const span = (value: Drag) => { const start = Math.min(value.anchor, value.current); return { start, end: value.moved ? Math.max(value.anchor, value.current) + 15 : Math.min(start + 30, range.end) }; };
- const handlers = (date: string) => ({
+const MAX_SLOT_MINUTES = 480;
+
+export function useSlotDrag(range: { start: number; end: number }, pick: (date: string, slot: { time: string; minutes: number }) => void) {
+ const [drag, setDrag] = useState<SlotSelection | null>(null);
+ const press = useRef<SlotPress | null>(null);
+ const clear = () => { press.current = null; setDrag(null); };
+ useEffect(() => {
+  const cancel = (event: KeyboardEvent) => {
+   const active = press.current;
+   if (event.key !== 'Escape' || !active) return;
+   clear();
+   if (active.column.hasPointerCapture?.(active.pointer)) active.column.releasePointerCapture(active.pointer);
+  };
+  window.addEventListener('keydown', cancel);
+  return () => window.removeEventListener('keydown', cancel);
+ }, []);
+ const offsetAt = (event: PointerEvent<HTMLDivElement>) => (event.clientY - event.currentTarget.getBoundingClientRect().top) / HOUR * 60;
+ const selection = ({ date, anchor }: SlotPress, event: PointerEvent<HTMLDivElement>): SlotSelection => {
+  const boundary = range.start + Math.round(offsetAt(event) / 15) * 15;
+  const endPoint = Math.max(range.start, anchor - MAX_SLOT_MINUTES, Math.min(range.end, anchor + MAX_SLOT_MINUTES, boundary));
+  return { date, start: Math.min(anchor, endPoint), end: Math.max(anchor, endPoint) };
+ };
+ const movedTouch = (active: Extract<SlotPress, { kind: 'hold' }>, event: PointerEvent<HTMLDivElement>) => Math.hypot(event.clientX - active.x, event.clientY - active.y) > HOLD_SLOP;
+ const activeAt = (date: string, event: PointerEvent<HTMLDivElement>) => {
+  const active = press.current;
+  return active?.pointer === event.pointerId && active.date === date ? active : null;
+ };
+ const handlers = (date: string, enabled = true) => ({
   onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
-   if (!event.isPrimary || event.button !== 0 || event.target !== event.currentTarget) return;
-   const touch = event.pointerType === 'touch';
-   if (!touch) event.currentTarget.setPointerCapture?.(event.pointerId);
-   const minute = minuteAt(event);
-   const pointer = event.pointerId, y = event.clientY;
-   cancelHold();
-   hold.current = { pointer, y, timer: setTimeout(() => { hold.current = null; setDrag({ date, pointer, anchor: minute, current: minute, moved: false, touch, y }); }, HOLD_MS) };
+   if (!enabled || !event.isPrimary || event.button !== 0 || event.target !== event.currentTarget || press.current) return;
+   const column = event.currentTarget, pointer = event.pointerId;
+   const offset = offsetAt(event);
+   if (event.pointerType === 'touch') {
+    const anchor = Math.max(range.start, Math.min(range.end - 15, range.start + snapDown(offset)));
+    press.current = { kind: 'hold', date, pointer, column, anchor, x: event.clientX, y: event.clientY, time: event.timeStamp };
+    return;
+   }
+   const anchor = Math.max(range.start, Math.min(range.end, range.start + Math.round(offset / 15) * 15));
+   press.current = { kind: 'drag', date, pointer, column, anchor };
+   column.setPointerCapture?.(pointer);
   },
   onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
-   if (hold.current?.pointer === event.pointerId) { if (Math.abs(event.clientY - hold.current.y) > HOLD_SLOP) cancelHold(); return; }
-   if (!drag || drag.pointer !== event.pointerId || drag.date !== date) return;
-   if (drag.touch) { if (Math.abs(event.clientY - drag.y) > 8) setDrag(null); return; }
-   const current = minuteAt(event);
-   if (current !== drag.current || (!drag.moved && Math.abs(event.clientY - drag.y) > 4)) setDrag({ ...drag, current, moved: drag.moved || current !== drag.anchor });
+   const active = activeAt(date, event);
+   if (!active) return;
+   if (!enabled || (active.kind === 'hold' && movedTouch(active, event))) { clear(); return; }
+   if (active.kind === 'hold') return;
+   const next = selection(active, event);
+   setDrag(next.start < next.end ? next : null);
   },
   onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
-   if (hold.current?.pointer === event.pointerId) { cancelHold(); return; }
-   if (!drag || drag.pointer !== event.pointerId) return;
-   const { start, end } = span(drag);
-   setDrag(null);
-   pick(drag.date, { time: toClock(start), minutes: Math.min(end, 1440) - start });
+   const active = activeAt(date, event);
+   if (!active) return;
+   clear();
+   if (!enabled) return;
+   if (active.kind === 'hold' && (event.timeStamp - active.time < HOLD_MS || movedTouch(active, event))) return;
+   const { start, end } = active.kind === 'hold'
+    ? { start: active.anchor, end: Math.min(active.anchor + 30, range.end) }
+    : selection(active, event);
+   if (end > start) pick(date, { time: toClock(start), minutes: end - start });
   },
-  onPointerCancel: () => { cancelHold(); setDrag(null); },
+  onPointerCancel: (event: PointerEvent<HTMLDivElement>) => { if (activeAt(date, event)) clear(); },
+  onLostPointerCapture: (event: PointerEvent<HTMLDivElement>) => { if (activeAt(date, event)) clear(); },
  });
- return { drag: drag && !drag.touch ? { date: drag.date, ...span(drag) } : null, handlers };
+ return { drag, handlers };
 }
 
 type Moving = { id: string; grab: number; minutes: number; date: string; start: number };
@@ -294,8 +330,9 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
  const top = (minute: number) => (minute - range.start) / 60 * HOUR;
  const anyRows = Math.max(1, ...days.map(entry => entry.list.filter(item => !item.start_time).length));
  const planned = minutesOf(items);
- const { drag, handlers } = useSlotDrag(range, (date, slot) => editor.startNew(date, slot));
  const dropOpen = (date: string) => date >= today && !blockedOutDay(plan.config, date) && !frozen;
+ const addDate = dropOpen(day) ? day : dates.find(dropOpen);
+ const { drag, handlers } = useSlotDrag(range, (date, slot) => editor.startNew(date, slot));
  const dropClash = (session: Session, date: string, start: number) => clashWith(onDay(sessions, date).filter(item => item.id !== session.id), toClock(start), session.duration_minutes);
  const { moving, handlers: tile } = useTileMove(scroller, session => !!session.start_time && !isDone(session) && dropOpen(session.date),
   (session, date, start) => { if ((date === session.date && toClock(start) === session.start_time) || !dropOpen(date) || dropClash(session, date, start)) return; void context.actions.saveSession(session.id, { date, start_time: toClock(start) }, false); });
@@ -313,7 +350,10 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
     <button className="rv-ico" type="button" aria-label="Previous week" disabled={addDays(dates[0], -1) < first} onClick={() => move(addDays(dates[0], -7))}><Chevron back /></button>
     <button className="rv-ico" type="button" aria-label="Next week" disabled={addDays(dates[0], 7) > last} onClick={() => move(addDays(dates[0], 7))}><Chevron /></button>
    </div>
-   <dl className="rv-week-sum"><div><dt>Tasks</dt><dd>{items.length}</dd></div><div><dt>Planned</dt><dd>{shortLength(planned)}</dd></div><div><dt>Done</dt><dd>{items.filter(isDone).length}</dd></div></dl>
+   <div className="rv-calendar-actions">
+    <AddTaskButton disabled={!addDate} onClick={() => { if (addDate) editor.startNew(addDate); }} />
+    <dl className="rv-week-sum"><div><dt>Tasks</dt><dd>{items.length}</dd></div><div><dt>Planned</dt><dd>{shortLength(planned)}</dd></div><div><dt>Done</dt><dd>{items.filter(isDone).length}</dd></div></dl>
+   </div>
   </div>
   {locks.length > 0 && <div className="rv-week-locks">{locks.map(run => <PipPlanLock key={run.from} label={lockLabel(run.firstWeek, run.lastWeek)} style={{ gridColumn: `${run.from + 2} / ${run.to + 3}` }} />)}</div>}
   <div ref={scroller} className={`rv-week-scroll${moving ? ' moving' : ''}`}><div className="rv-cal" style={{ gridTemplateColumns: '48px repeat(7, minmax(0, 1fr))', '--rv-any': `${anyRows * ANY_ROW + 10}px` } as CSSProperties}>
@@ -328,7 +368,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
       <span className="rv-cal-name">{weekdayName(date)} <b>{dayOfMonth(date)}</b></span><small>{blocked ? 'Blocked out' : dayMinutes ? shortLength(dayMinutes) : ' '}</small>
      </button></h3>
      <div className="rv-cal-any">{list.filter(item => !item.start_time).map(item => <button key={item.id} type="button" className={`rv-cal-chip ${tileState(item)}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} onClick={() => editor.open(item.id)}>{isDone(item) && <Tick size={11} />}{item.title}</button>)}</div>
-     <div className={`rv-cal-body${open ? ' open' : ''}`} data-date={date} style={{ height }} {...(open ? handlers(date) : {})}>
+     <div className={`rv-cal-body${open ? ' open' : ''}`} data-date={date} style={{ height }} {...handlers(date, open)}>
       {!blocked && blackouts.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {placeTimed(list).map(({ session: item, start, end, lane, lanes }) => { const short = end - start < 30;
        return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${short ? ' short' : ''}${moving?.id === item.id ? ' lifted' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} {...tileEvents(item)} onClick={() => tile(item).click(() => editor.open(item.id))}
@@ -337,7 +377,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
        </button>; })}
       {weekHasToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className={`rv-cal-now${isToday ? ' today' : ''}`} style={{ top: top(nowMinute) }} aria-hidden="true">{isToday && <b>{clockText(toClock(nowMinute))}</b>}</i>}
       {moving?.date === date && movingSession && <div className={`rv-cal-ghost${!dropOpen(date) || dropClash(movingSession, date, moving.start) ? ' bad' : ''}`} aria-hidden="true" style={{ top: top(moving.start) + 1, height: moving.minutes / 60 * HOUR - 3 }}>{movingSession.title}<span>{spanText(moving.start, moving.start + moving.minutes)}</span></div>}
-      {drag?.date === date && <div className="rv-cal-ghost" aria-hidden="true" style={{ top: top(drag.start) + 1, height: (drag.end - drag.start) / 60 * HOUR - 3 }}>New task<span>{spanText(drag.start, drag.end)}</span></div>}
+      {open && drag?.date === date && <div className="rv-cal-ghost" aria-hidden="true" style={{ top: top(drag.start) + 1, height: (drag.end - drag.start) / 60 * HOUR - 3 }}>New task<span>{spanText(drag.start, drag.end)}</span></div>}
      </div>
      {!list.length && !locked && <span className="rv-vh">No sessions</span>}
     </div>; })}
@@ -350,11 +390,13 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
 const chipLabel = (session: Session) => `Details: ${isDone(session) ? 'Done · ' : session.missed ? 'Missed · ' : ''}${session.title}${session.start_time ? `, ${session.start_time}` : ''}`;
 
 export function MonthView({ context, day, editor }: { context: ViewContext; day: string; editor: TaskEditor }) {
- const { sessions, today, plan, go, lockedWeek } = context;
+ const { sessions, today, plan, go, lockedWeek, frozen } = context;
  const { first, last } = planBounds(context);
  const viewedMonth = monthKey(day);
  const rows = monthWeeks(day, plan.config.week_start_day).map(monday => ({ monday, dates: weekDates(monday, plan.config.week_start_day) }));
  const monthDates = rows.flatMap(row => row.dates).filter(date => monthKey(date) === viewedMonth);
+ const canAdd = (date: string) => date >= today && !frozen;
+ const addDate = canAdd(day) ? day : monthDates.find(canAdd);
  const locked = monthDates.every(date => lockedWeek(date) !== null);
  const groups = monthLockGroups(rows, locked ? () => null : lockedWeek);
  const nextMonth = addMonths(day, 1);
@@ -367,8 +409,11 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
     <h2 id="m-title" className="rv-title">{monthTitle(day)}</h2>
     <button className="rv-ico" type="button" aria-label="Next month" disabled={monthKey(nextMonth) > monthKey(last)} onClick={() => go('month', nextMonth)}><Chevron /></button>
    </div>
-   <button type="button" className="rv-link" onClick={() => go('milestones')}>Open milestones</button>
-   <p className="rv-legend" style={{ margin: 0 }}><span><i className="rv-chip-dot" />Missed</span><span><Flag size={12} />Checkpoint</span></p>
+   <div className="rv-calendar-actions">
+    <AddTaskButton disabled={!addDate} onClick={() => { if (addDate) editor.startNew(addDate); }} />
+    <button type="button" className="rv-btn sm pri" onClick={() => go('milestones')}>Open milestones</button>
+    <p className="rv-legend"><span><i className="rv-chip-dot" />Missed</span><span><Flag size={12} />Checkpoint</span></p>
+   </div>
   </div>
   <div className="rv-month-body">
    {locked && <PipPlanLock className="rv-month-locked" label="This month’s curated plan requires Premium" />}
@@ -390,9 +435,10 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
        const dayLocked = lockedWeek(date) !== null;
        const items = onDay(sessions, date).sort(listOrder); const done = items.filter(isDone);
        const flag = dayLocked ? undefined : checkpoints.find(item => item.date === date && item.title.trim());
-       return <div key={date} className={`${cellClass}${dayLocked ? ' locked' : ''}`}>
-        <button type="button" className="rv-daylink" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => go('day', date)} />
-        <div className="rv-cell-top"><span className="rv-cell-num">{dayOfMonth(date)}</span>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
+       return <div key={date} className={`${cellClass}${dayLocked ? ' locked' : ''}`} onDoubleClick={canAdd(date) ? event => {
+        if (event.target instanceof Element && !event.target.closest('button')) editor.startNew(date);
+       } : undefined}>
+        <div className="rv-cell-top"><button type="button" className="rv-daylink rv-cell-num" aria-label={`Open ${fullDate(date)} in Today`} onClick={() => go('day', date)}>{dayOfMonth(date)}</button>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
         {flag && <span className="rv-flag"><Flag /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{flag.title}</span></span>}
         {items.slice(0, 2).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.title} aria-haspopup="dialog" aria-label={chipLabel(item)} onClick={() => editor.open(item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
         {items.length > 2 && <span className="rv-more">+{items.length - 2} more</span>}
@@ -404,7 +450,7 @@ export function MonthView({ context, day, editor }: { context: ViewContext; day:
      </div>; })}
    </div></div>
   </div>
-  <p className="rv-note" style={{ marginTop: 12 }}>Choose a day to open it in Today, or a task to see its details. Sessions appear once they’re scheduled.</p>
+  <p className="rv-note" style={{ marginTop: 12 }}>Double-click an empty space to add a task, or choose a date number to open it in Today.</p>
  </section>;
 }
 export { Tick };
