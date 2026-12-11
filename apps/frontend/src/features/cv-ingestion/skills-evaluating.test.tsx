@@ -34,7 +34,7 @@ it('shows the Pip loading page instead of skill levels while the evaluation runs
  const card=screen.getByRole('region',{name:'Pip is evaluating your skills'});
  expect(card).toHaveClass('dark');
  expect(card).toHaveAttribute('aria-busy','true');
- expect(within(card).getByText('Estimated time about 3 min')).toBeVisible();
+ expect(within(card).getByText('Estimated time about 4 min')).toBeVisible();
  expect(within(card).getByText('Score your skills').closest('li')).toHaveAttribute('aria-current','step');
  expect(within(card).getByText('Gather your evidence').closest('li')).toHaveClass('is-done');
  expect(await screen.findByRole('heading',{name:'Skills Profile'})).toBeInTheDocument();

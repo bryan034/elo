@@ -12,7 +12,7 @@ export function EvaluationProcessing({ comparison, title, footer, dark }: { comp
  const saved = comparison.awaitingRevision ? null : current?.tasks ?? current?.operation?.tasks;
  const tasks = saved?.length ? saved
   : starting('Gather your evidence', current?.blocked_by === 'research_pending' ? 'Waiting for your Career Goal research' : undefined);
- return <ProcessingCard dark={dark} title={title} tasks={tasks} estimateMinutes={3} footer={footer}/>;
+ return <ProcessingCard dark={dark} title={title} tasks={tasks} estimateMinutes={4} footer={footer}/>;
 }
 
 export function evaluationHandoffFailed({ phase, current }: Pick<Comparison, 'phase' | 'current'>) {
