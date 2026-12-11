@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { ApiError } from '@/lib/api/profile';
-import { AccessScreen } from './access-screen';
+import { AccessScreen, EntryPage } from './access-screen';
 
 const access = vi.hoisted(()=>({
  mode: 'email', googleEnabled: false, verification: null, account: null, profile: null,
@@ -74,4 +74,22 @@ test('the header offers the other way in instead of repeating the page’s own a
  navigation.pathname='/register';
  const register=render(<AccessScreen intent="register"/>);
  expect(within(register.container.querySelector('.access-header') as HTMLElement).getByRole('link',{name:'Sign in'})).toHaveAttribute('href','/login');
+});
+
+test('home welcomes with a waving Pip and offers sign-in only in the page body',()=>{
+ navigation.pathname='/';
+ const view=render(<EntryPage/>);
+ const header=view.container.querySelector('.access-header') as HTMLElement;
+ expect(within(header).queryByRole('link',{name:'Sign in'})).not.toBeInTheDocument();
+ expect(screen.getByRole('link',{name:'Sign in'})).toHaveAttribute('href','/login');
+ expect(view.container.querySelector('.access-welcome-pip')?.getAttribute('src')).toContain('#wave');
+});
+
+test('the sign-in card shows a waving Pip and the register card does not',()=>{
+ const login=render(<AccessScreen intent="login"/>);
+ expect(login.container.querySelector('.access-card-pip')?.getAttribute('src')).toContain('#wave');
+ login.unmount();
+ navigation.pathname='/register';
+ const register=render(<AccessScreen intent="register"/>);
+ expect(register.container.querySelector('.access-card-pip')).toBeNull();
 });
