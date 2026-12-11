@@ -1,6 +1,6 @@
 """Fixed guides for every workspace page Pip can sit on, and the next task Pip offers on each from live facts."""
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from urllib.parse import urlsplit
 from app.schemas.pip import DESTINATIONS, PipAction, PipDestination, PipOffer, PipTarget
@@ -32,6 +32,7 @@ class Suggestion:
     target: PipTarget
     href: Callable[[PipFacts], str] | None = None
     handoff: str | None = None
+    listed: bool = True
 
 
 @dataclass(frozen=True)
@@ -64,17 +65,17 @@ def saved_jobs(facts):
     return '/jobs#saved-jobs'
 
 
-SET_GOAL = Suggestion('set_goal', 'Set your career goal', 'take you to set your career goal', PipTarget.career_goal)
-ADD_CV = Suggestion('add_cv', 'Add your CV to build your Skills Profile', 'take you to add your CV', PipTarget.skills_profile)
+SET_GOAL = Suggestion('set_goal', 'Set your career goal', 'take you to set your career goal', PipTarget.career_goal, listed=False)
+ADD_CV = Suggestion('add_cv', 'Add your CV to build your Skills Profile', 'take you to add your CV', PipTarget.skills_profile, listed=False)
 REVIEW_CV = Suggestion('review_cv', 'Finish reviewing your CV so your skills are accurate', 'take you to finish your CV review',
-    PipTarget.skills_profile)
-GENERATE_ROADMAP = Suggestion('generate_roadmap', 'Create your study roadmap', 'take you to create your roadmap', PipTarget.roadmap)
+    PipTarget.skills_profile, listed=False)
+GENERATE_ROADMAP = Suggestion('generate_roadmap', 'Create your study roadmap', 'take you to create your roadmap', PipTarget.roadmap, listed=False)
 OPEN_TODAY = Suggestion('open_today', 'Work on today’s study sessions', 'open today’s sessions in your Roadmap', PipTarget.roadmap,
-    href=roadmap_day)
+    href=roadmap_day, listed=False)
 REPLAN = Suggestion('replan', 'Replan missed sessions with the Roadmap chat', 'help you replan your missed sessions',
-    PipTarget.roadmap_adviser_chat, handoff='Help me replan the sessions I missed.')
+    PipTarget.roadmap_adviser_chat, handoff='Help me replan the sessions I missed.', listed=False)
 VIEW_GOAL = Suggestion('view_goal', 'See the skills your goal asks for and where you stand', 'show you the skills your goal asks for',
-    PipTarget.career_goal)
+    PipTarget.career_goal, listed=False)
 PASTE_JD = Suggestion('paste_jd', 'Paste a job description to set your goal', 'take you to paste a job description',
     PipTarget.job_description)
 EXPLORE = Suggestion('explore', 'Explore career options in a chat with Pip', 'help you explore career options',
@@ -461,7 +462,7 @@ PAGES = {page.id: page for page in (
     Page(PipTarget.getting_started, ('/getting-started',),
         'Getting started: optional first steps to set a career goal and add a CV.',
         'This is Getting started. It walks you through two optional steps: picking a role to aim for and adding your CV.',
-        (PASTE_JD, EXPLORE, ADD_CV, REVIEW_CV,
+        (PASTE_JD, EXPLORE, replace(ADD_CV, listed=True), replace(REVIEW_CV, listed=True),
          Suggestion('go_home', 'Skip for now and go to Home', 'take you to Home', PipTarget.dashboard)),
         getting_started_next),
 )}
@@ -476,7 +477,7 @@ def page_for(path):
 
 
 def help_reply(page):
-    lines = '\n'.join(f'• {suggestion.text}' for suggestion in page.suggestions)
+    lines = '\n'.join(f'• {suggestion.text}' for suggestion in page.suggestions if suggestion.listed)
     return f'{page.explanation}\n\nHere you can:\n{lines}'
 
 

@@ -36,11 +36,12 @@ def test_paths_resolve_with_query_and_trailing_slash(path):
 
 
 @pytest.mark.parametrize('page', PAGES.values(), ids=lambda page: page.id.value)
-def test_help_reply_lists_every_suggestion(page):
+def test_help_reply_lists_only_on_page_suggestions(page):
     reply = help_reply(page)
     PipRouteView(reply=reply, destination=None)
     assert reply.startswith(page.explanation)
-    assert all(f'• {suggestion.text}' in reply for suggestion in page.suggestions)
+    assert all((f'• {suggestion.text}' in reply) == suggestion.listed for suggestion in page.suggestions)
+    assert 1 <= sum(suggestion.listed for suggestion in page.suggestions) <= 6
     assert len({suggestion.id for suggestion in page.suggestions}) == len(page.suggestions)
 
 
