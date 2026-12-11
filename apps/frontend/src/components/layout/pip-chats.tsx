@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
-import { useRouter } from 'next/navigation';
 import { Icon } from '@/components/ui/icon';
 import { PipAvatar } from '@/components/ui/pip-chat';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -49,7 +48,6 @@ function byDay(chats: PipChatSummary[]) {
 export function PipChats({ onOpen }: { onOpen: () => void }) {
  const { token } = useProfile();
  const panelId = useId();
- const router = useRouter();
  const open = useSyncExternalStore(subscribeOpen, readOpen, () => false);
  const [loaded, setLoaded] = useState<{ token: string; chats: PipChatSummary[] } | null>(null);
  const [error, setError] = useState('');
@@ -70,11 +68,7 @@ export function PipChats({ onOpen }: { onOpen: () => void }) {
 
  function select(chat: PipChatSummary) {
   onOpen();
-  if (!chat.href) return openPipChat(chat);
-  const target = new URL(chat.href, window.location.origin);
-  if (target.pathname !== window.location.pathname) return router.push(chat.href);
-  if (target.search !== window.location.search) window.history.pushState(null, '', chat.href);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  openPipChat(chat);
  }
 
  return <div className="pip-chats">

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { useProfile } from '@/features/profile/profile-provider';
-import { CareerApiError, readPipChat, routePipMessage, type PipAction, type PipActionResult, type PipChatSummary, type PipDestination, type PipPage } from '@/lib/api/career';
+import { CareerApiError, readPipChat, routePipMessage, type PipAction, type PipActionResult, type PipChatKind, type PipChatSummary, type PipDestination, type PipPage } from '@/lib/api/career';
 import { featureFlags } from '@/lib/feature-flags';
 import { errorText } from '@/lib/errors';
 import { isPipHandoffTarget, storePipHandoff } from '@/lib/pip-handoff';
@@ -17,22 +17,40 @@ export const pipGreeting = 'What do you need help with?';
 const pageQuestion = 'What can I do on this page?';
 
 type QuickReply = { label: string; reply: string; destination: PipDestination };
+const roadmapPlanning: PipDestination = { kind: 'page', target: 'roadmap_adviser_chat', href: '/roadmap', label: 'Roadmap' };
 const quickReplies: QuickReply[] = [
  { label: 'Discuss my career goal', reply: 'Let’s talk about your career goal.', destination: { kind: 'chat', target: 'career_goal_chat', href: '/career-goal/chat', label: 'Career goal chat' } },
- { label: 'Plan my roadmap', reply: 'Let’s plan your roadmap together.', destination: { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' } },
+ { label: 'Plan my roadmap', reply: 'Let’s plan your roadmap together.', destination: roadmapPlanning },
  { label: 'Improve my skills', reply: 'Your Skills Profile shows which skills to work on next.', destination: { kind: 'page', target: 'skills_profile', href: '/cv', label: 'Skills Profile' } },
  { label: 'Find jobs', reply: 'Let’s look for openings that fit your goal.', destination: { kind: 'page', target: 'jobs', href: '/jobs', label: 'Search Jobs' } },
 ];
 
-type Entry = { id: number; from: 'pip' | 'you' | 'alert'; text: string; destination?: PipDestination; handoff?: string; actions?: PipActionResult[] };
+type SavedPlace = { label: string; href: string; closesChat?: boolean };
+type Entry = { id: number; from: 'pip' | 'you' | 'alert' | 'saved'; text: string; destination?: PipDestination; handoff?: string; actions?: PipActionResult[]; place?: SavedPlace };
 
 const gone = (cause: unknown) => cause instanceof CareerApiError && cause.status === 404;
 const jobsUnavailable = (destination: PipDestination | null) => !featureFlags.jobs && destination?.target === 'jobs';
 const jobsUnavailableReply = 'Jobs aren’t available yet.';
 const onPage = (destination: PipDestination, pathname: string) => destination.kind === 'page' && destination.href.split(/[?#]/)[0] === pathname;
+const inPip = (destination: PipDestination) => destination.target === 'roadmap_adviser_chat' ? roadmapPlanning : destination;
+const destinationLabel = ({ target, kind, label }: PipDestination) => target === 'roadmap' || target === 'roadmap_adviser_chat' ? 'Open Roadmap' : `${kind === 'chat' ? 'Open' : 'Go to'} ${label}`;
 
-function currentPage(): PipPage {
- const path = `${window.location.pathname}${window.location.search}`.slice(0, 300);
+const savedPlaces: Partial<Record<PipChatKind, { label: string; path?: string; closesChat?: boolean }>> = {
+ roadmap: { label: 'Open Roadmap', path: '/roadmap' },
+ goal: { label: 'Open Career goal chat', closesChat: true },
+ goal_refine: { label: 'Open Career goal chat', closesChat: true },
+ discovery: { label: 'Open Career discovery', closesChat: true },
+ skill: { label: 'Open Skills Profile', path: '/cv' },
+ cv_review: { label: 'Open Skills Profile' },
+};
+
+function savedPlace({ kind, href }: PipChatSummary): SavedPlace | undefined {
+ const place = savedPlaces[kind];
+ return place && href ? { label: place.label, href: place.path ?? href, closesChat: place.closesChat } : undefined;
+}
+
+function currentPage(destination?: string): PipPage {
+ const path = (destination ?? `${window.location.pathname}${window.location.search}`).slice(0, 300);
  try { return { path, time_zone: deviceTimeZone() }; } catch { return { path }; }
 }
 
@@ -71,17 +89,23 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   readPipChat(savedChat.id, token, abort.signal).then(saved => {
    if (abort.signal.aborted) return;
    setChat(saved);
-   setEntries(saved.messages.map((message, index) => {
+   const restored: Entry[] = saved.messages.map((message, index) => {
     const previous = saved.messages[index - 1];
     const unavailable = jobsUnavailable(message.destination);
     return {
      id: nextId.current++,
      from: message.role === 'pip' ? 'pip' : 'you',
      text: unavailable ? jobsUnavailableReply : message.content,
-     destination: unavailable ? undefined : message.destination ?? undefined,
+     destination: unavailable || !message.destination ? undefined : inPip(message.destination),
      handoff: previous?.role === 'user' ? previous.content : undefined,
     };
-   }));
+   });
+   if (saved.kind !== 'helper') {
+    const place = savedPlace(saved), last = restored.at(-1)?.destination;
+    restored.push({ id: nextId.current++, from: 'saved', text: restored.length ? '' : 'No messages were saved for this chat.',
+     place: last && destinationLabel(last) === place?.label ? undefined : place });
+   }
+   setEntries(restored);
    setHistory('ready');
   }, cause => {
    if (abort.signal.aborted) return;
@@ -99,8 +123,19 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
 
  function go(destination: PipDestination, handoff?: string) {
   if (destination.kind === 'chat' && handoff && isPipHandoffTarget(destination.target)) storePipHandoff(destination.target, handoff);
-  router.push(destination.href);
+  if (destination.target !== 'roadmap_adviser_chat' || !onPage(destination, pathname)) router.push(destination.href);
   if (destination.kind === 'chat') closing.current(false);
+ }
+
+ function visit({ href, closesChat }: SavedPlace) {
+  input.current?.focus();
+  const target = new URL(href, window.location.origin);
+  if (target.pathname !== window.location.pathname) router.push(href);
+  else {
+   if (target.search !== window.location.search) window.history.pushState(null, '', href);
+   window.dispatchEvent(new PopStateEvent('popstate'));
+  }
+  if (closesChat) closing.current(false);
  }
 
  function choose(option: QuickReply) {
@@ -117,10 +152,17 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
  }
 
  function accept(action: PipAction) {
-  push({ from: 'you', text: 'Yes' });
+  const destination = inPip(action.destination);
   setOffer(null);
   setShowReplies(false);
-  follow(action.destination, action.handoff ?? undefined);
+  if (destination.target === 'roadmap_adviser_chat' && action.handoff) {
+   const path = onPage(destination, pathname) ? undefined : destination.href;
+   follow(destination);
+   void ask(action.handoff, false, path);
+   return;
+  }
+  push({ from: 'you', text: 'Yes' });
+  follow(destination, action.handoff ?? undefined);
  }
 
  function decline() {
@@ -130,7 +172,7 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   input.current?.focus();
  }
 
- async function ask(message: string, retry = false) {
+ async function ask(message: string, retry = false, path?: string) {
   if (!token || busy || !message || history !== 'ready') return;
   if (!retry) push({ from: 'you', text: message });
   if (draft.trim() === message) setDraft('');
@@ -141,15 +183,16 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
   const abort = new AbortController();
   request.current = abort;
   try {
-   const answer = await routePipMessage(message, token, abort.signal, chat?.kind === 'helper' ? chat.id : undefined, currentPage());
+   const answer = await routePipMessage(message, token, abort.signal, chat?.id, currentPage(path));
    if (abort.signal.aborted) return;
    setChat(answer.chat);
    notifyPipChatsChanged();
    const unavailable = jobsUnavailable(answer.destination);
    const next = answer.offer && !jobsUnavailable(answer.offer.action.destination) ? answer.offer : null;
-   push({ from: 'pip', text: unavailable ? jobsUnavailableReply : answer.reply, destination: unavailable ? undefined : answer.destination ?? undefined, handoff: message, actions: answer.actions });
+   push({ from: 'pip', text: unavailable ? jobsUnavailableReply : answer.reply, destination: unavailable || !answer.destination ? undefined : inPip(answer.destination), handoff: message, actions: answer.actions });
    const changed = new Set<WorkspaceService>();
    for (const action of answer.actions) if (action.status === 'done') changed.add(action.service);
+   if (answer.destination?.target === 'roadmap_adviser_chat') changed.add('roadmap');
    for (const service of changed) emitWorkspaceChanged(service);
    if (next) push({ from: 'pip', text: next.text });
    setOffer(next?.action ?? null);
@@ -178,13 +221,20 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
    <SideChatMessage from="pip">{pipGreeting}</SideChatMessage>
    {entries.map(entry => entry.from === 'alert'
     ? <p key={entry.id} className="side-chat-note alert" role="alert">{entry.text}</p>
+    : entry.from === 'saved'
+    ? <Fragment key={entry.id}>
+     {entry.text && <p className="side-chat-note">{entry.text}</p>}
+     {entry.place && entry.place.href !== pathname && <SideChatReplies>
+      <button type="button" onClick={() => visit(entry.place!)}>{entry.place.label}</button>
+     </SideChatReplies>}
+    </Fragment>
     : <Fragment key={entry.id}>
      <SideChatMessage from={entry.from}>{entry.text}</SideChatMessage>
      {entry.actions?.map((action, index) => action.status === 'done'
       ? <p key={index} className="side-chat-note">{action.summary}</p>
       : <p key={index} className="side-chat-note alert" role="alert">{action.summary}</p>)}
      {entry.destination && !onPage(entry.destination, pathname) && <SideChatReplies>
-      <button type="button" onClick={() => follow(entry.destination!, entry.handoff)}>{`${entry.destination.kind === 'chat' ? 'Open' : 'Go to'} ${entry.destination.label}`}</button>
+      <button type="button" onClick={() => follow(entry.destination!, entry.handoff)}>{destinationLabel(entry.destination)}</button>
      </SideChatReplies>}
     </Fragment>)}
    {offer && <SideChatReplies>

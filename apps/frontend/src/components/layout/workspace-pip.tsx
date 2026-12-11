@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSPrope
 import Image from 'next/image';
 import { SideChatChoice } from '@/components/ui/side-chat';
 import { PipHelperChat } from './pip-helper-chat';
-import { onPipChatOpen } from './pip-chat-events';
+import { onPageSideChatOpened, onPipChatOpen, setPipChatOpen } from './pip-chat-events';
 import type { PipChatSummary } from '@/lib/api/career';
 
 const sizes = ['small', 'medium', 'large'] as const;
@@ -98,7 +98,10 @@ export function WorkspacePip() {
  const [chatOpen, setChatOpen] = useState(false);
  const [conversation, setConversation] = useState<{ key: number; saved: PipChatSummary | null }>({ key: 0, saved: null });
  const startConversation = (saved: PipChatSummary | null) => setConversation(current => ({ key: current.key + 1, saved }));
- useEffect(() => onPipChatOpen(saved => { startConversation(saved); setChatOpen(true); }), []);
+ const showChat = () => { setPipChatOpen(true); setChatOpen(true); };
+ useEffect(() => onPipChatOpen(saved => { startConversation(saved); showChat(); }), []);
+ useEffect(() => onPageSideChatOpened(() => closeChat(false)), []);
+ useEffect(() => () => setPipChatOpen(false), []);
 
  const [settled, setSettled] = useState(false);
  useEffect(() => {
@@ -163,6 +166,7 @@ export function WorkspacePip() {
  }
 
  function closeChat(returnFocus: boolean) {
+  setPipChatOpen(false);
   setChatOpen(false);
   startConversation(null);
   if (returnFocus) requestAnimationFrame(() => toggle.current?.focus());
@@ -193,7 +197,7 @@ export function WorkspacePip() {
     onClick={event => {
      if (event.detail && suppressClick.current) return;
      if (chatOpen) closeChat(false);
-     else setChatOpen(true);
+     else showChat();
     }}
    >
     <Image src={imageSource} alt="" width={152} height={152} unoptimized draggable={false} />
