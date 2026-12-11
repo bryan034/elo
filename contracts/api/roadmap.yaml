@@ -8220,7 +8220,7 @@
             "type": "array",
             "maxItems": 7,
             "title": "Empty Fields",
-            "description": "Planner form fields the user sees empty when sending. Checked against the saved settings before Pip asks about them."
+            "description": "Legacy form hints. Pip determines what to ask from the saved settings."
           },
           "allow_partial_assessment": {
             "type": "boolean",
