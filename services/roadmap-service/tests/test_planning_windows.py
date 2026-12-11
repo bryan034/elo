@@ -6,7 +6,7 @@ from app.planning import week_agent
 from app.planning.capacity import Capacity, Placer, daily_minutes
 from app.planning.placement import week_target
 from app.planning.week_agent import resume_next_window
-from app.planning.weeks import window_end, windows
+from app.planning.weeks import window_access, window_end, windows
 from app.schemas.roadmap import PlannerConfig
 from planner_fixtures import DAYTIME, NOW, OWNER
 from test_planner_flow import published_week, RESET_DAY, Clock, Scripted, Sources, accept_week, accepted, carry_all, client_for, long_draft, next_window, post, read, task, week_draft
@@ -25,6 +25,14 @@ def test_a_free_window_is_seven_days_from_its_start():
     first,second=list(windows({},config(plan_day=6),NOW,premium=False))[:2]
     assert (first['start'],first['end'])==(date(2030,1,9),date(2030,1,16))
     assert (second['start'],second['end'])==(date(2030,1,16),date(2030,1,23))
+
+def test_one_token_covers_the_window_from_its_actual_start_on_the_singapore_calendar():
+    now=datetime(2030,1,21,16,0,tzinfo=timezone.utc)
+    window={'key':'2030-01-21','start':date(2030,1,23),'end':date(2030,1,30)}
+    account={'account_type':'free','premium_acc_access':'2030-01-23','week_tokens':1}
+    assert window_access(window,{},account,now)=={**window,'end':date(2030,1,30),'needs_token':True}
+    account['premium_acc_access']=None
+    assert window_access(window,{},account,now)=={**window,'end':date(2030,1,29),'needs_token':True}
 
 def test_a_premium_window_runs_through_the_first_reset_day_at_least_seven_days_out():
     first=next(windows({},config(plan_day=6),NOW,premium=True))

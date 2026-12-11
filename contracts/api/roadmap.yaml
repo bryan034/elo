@@ -1443,7 +1443,7 @@
             }
           },
           "429": {
-            "description": "The free calendar-month week allowance is unavailable.",
+            "description": "The Free account has insufficient week access for this planning window.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3337,7 +3337,7 @@
             }
           },
           "429": {
-            "description": "The free calendar-month week allowance is unavailable.",
+            "description": "The Free account has insufficient week access for this planning window.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7708,7 +7708,7 @@
                 "type": "null"
               }
             ],
-            "description": "A Free account's extra planned week this Singapore month; null for Premium or before any weekly outline."
+            "description": "A Free account's roadmap week access. Null for Premium or before any weekly outline."
           }
         },
         "additionalProperties": false,
@@ -10989,15 +10989,21 @@
             "type": "array",
             "title": "Signals"
           },
-          "free_week_available": {
-            "type": "boolean",
-            "title": "Free Week Available",
-            "default": false
+          "week_allowance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeekAllowance"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A Free account's roadmap week access. Null for Premium or before any weekly outline."
           },
           "week_tokens": {
             "type": "integer",
             "title": "Week Tokens",
-            "description": "Extra weeks bought and not yet used.",
+            "description": "Available week tokens.",
             "default": 0
           },
           "outline_generated": {
@@ -15432,37 +15438,43 @@
       },
       "WeekAllowance": {
         "properties": {
-          "monthly_limit": {
-            "type": "integer",
-            "title": "Monthly Limit"
-          },
-          "used": {
-            "type": "integer",
-            "title": "Used"
-          },
-          "resets_at": {
-            "type": "string",
-            "title": "Resets At"
-          },
-          "starter_month": {
-            "type": "boolean",
-            "title": "Starter Month",
-            "description": "True in the Singapore month the first weekly outline was made, when only the starter weeks are open."
-          },
           "week_tokens": {
             "type": "integer",
             "title": "Week Tokens",
-            "description": "Extra weeks bought and not yet used."
+            "description": "Available week tokens."
+          },
+          "premium_acc_access": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Premium Acc Access",
+            "description": "Exclusive end date of extended Free access."
+          },
+          "next_token_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Next Token At",
+            "description": "Start of the next Singapore calendar month, in UTC."
+          },
+          "needs_token": {
+            "type": "boolean",
+            "title": "Needs Token",
+            "description": "Whether the window open for planning needs a token."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "monthly_limit",
-          "used",
-          "resets_at",
-          "starter_month",
-          "week_tokens"
+          "week_tokens",
+          "premium_acc_access",
+          "next_token_at",
+          "needs_token"
         ],
         "title": "WeekAllowance"
       },

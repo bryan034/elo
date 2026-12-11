@@ -9,7 +9,7 @@ from uuid import NAMESPACE_URL, uuid5
 from fastapi import Depends, Request
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool as thread
-from elo_shared.plans import PREMIUM_REQUIRED, account_type, singapore_month
+from elo_shared.plans import PREMIUM_REQUIRED, account_type
 from elo_shared.dev_sample import SAMPLE
 from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest, launch, stamp
 from elo_shared.salvage import left_out
@@ -411,8 +411,6 @@ async def prepare_outline(app,row,account,evaluate,read_context,*,config=None,in
     if planning_source_changed(source,fresh):raise Problem('Your goal, CV or availability changed. Retry with the latest inputs.',409,'inputs_changed')
     state=destination()
     if outline_generation_locked(latest,state,operation_id):raise premium_outline()
-    if not outline_generated(state):
-        state['first_outline_month']=singapore_month(app.state.clock())
     state['first_outline_operation']=state.get('first_outline_operation') or operation_id
     state['config']=config.model_dump(mode='json')
     retained={m.key for m in draft.milestones}

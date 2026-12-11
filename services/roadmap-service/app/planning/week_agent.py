@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from uuid import NAMESPACE_URL, uuid5
 from starlette.concurrency import run_in_threadpool as thread
 from elo_shared.dev_sample import SAMPLE
-from elo_shared.plans import account_type, singapore_month
+from elo_shared.plans import account_type
 from elo_shared.runtime import Problem, digest, launch, stamp
 from elo_shared.salvage import left_out as left_out_failure
 from elo_shared.skills import normalize
@@ -28,8 +28,8 @@ from app.planning.tasks import ensure_tasks
 from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, link_errors, new_task_id, normal_title, other_weeks, poorly_done, record_fields, repeat_errors, replan_view, schedule_order_errors, step_errors, unplaced_errors, unplaced_log
 from app.planning.week_summary import planning_stats
 from app.planning.weeks import (MAX_WEEK_BYTES, TIME_PERCENT, accept_week, apply_carry_choices, arrange, bounded_size, build_carryover, carried_minutes, carry_limit, check_basis, check_week,
-    WEEK_ALLOWANCE_USED, day_of, find_window, focus_errors, free_week_available, limited_week, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
-    settle_objective_minutes, task_record, unfinished, week_basis, week_block)
+    WEEK_ALLOWANCE_USED, access_end, check_week_allowance, day_of, find_window, focus_errors, last_week_summary, log_rejection, new_task_room, planning, remaining_scope, revision_basis, routine_occurrences,
+    settle_objective_minutes, singapore_day, task_record, unfinished, week_basis, week_block, window_access)
 from app.schemas.weeks import WeekDraft, WeekHandoff
 
 WEEK_TOKEN_SPEND='/internal/v1/profile/week-tokens/spend'
@@ -244,9 +244,12 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
     block=week_block(state,week)
     if block and not revise:raise Problem('This week is already accepted. Request a revision to review changes.',409,'week_already_accepted')
     if revise and not block:raise Problem('There is no accepted week to revise.',409,'week_not_found')
-    window=find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=revise)
+    raw_window=find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=revise)
+    exempt=revise and is_first_week_operation(row['pending'])
+    window=window_access(raw_window,outline,account,now,exempt=exempt)
+    check_week_allowance(account,window)
     start,end=window['start'],window['end']
-    existing,replaced=revision_basis(active,block,now,config) if revise else (active,[])
+    existing,replaced=revision_basis(active,block,now,config,end=end) if revise else (active,[])
     pending=unfinished(existing,Capacity(config,now))
     routines=routine_occurrences(outline,config,start,end,now,existing)
     reserved=reservations(existing)
@@ -374,9 +377,16 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v10'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
-    if limited_week(latest,outline,week) and not (revise and is_first_week_operation(row['pending'])):
-        if free_week_available(state,published_at):state['extra_week_month']=singapore_month(published_at)
-        else:await spend_week_token(app,latest['token'],candidate['id'])
+    allowed=window_access(raw_window,outline,latest,published_at,exempt=exempt)
+    check_week_allowance(latest,allowed)
+    if allowed['end']<end:
+        raise Problem('Your week access changed during planning. Refresh and retry.',409,'inputs_changed')
+    if allowed['needs_token']:
+        granted=await spend_week_token(app,latest['token'],candidate['id'])
+        if granted is None or granted<=max(start,singapore_day(published_at)):
+            raise Problem(WEEK_ALLOWANCE_USED,429,'roadmap_monthly_allowance')
+        if granted<end:
+            raise Problem('Your week access changed during planning. Refresh and retry.',409,'inputs_changed')
     state['config']=config.model_dump(mode='json');state['week_candidate']=candidate;state['week_notice']=None
     if mode=='next':state['next_window']={'outline_id':outline['id'],'week_start':week.isoformat()}
     return candidate
@@ -396,10 +406,11 @@ async def publish_week(app,row,account,read_context,*,mode,request=None):
     state['active']=await thread(app.state.store.save_result,account['id'],active)
 
 async def spend_week_token(app,token,candidate_id):
-    try:await app.state.upstream.write('profile',WEEK_TOKEN_SPEND,token,{'key':'roadmap-week:'+candidate_id})
+    try:receipt=await app.state.upstream.write('profile',WEEK_TOKEN_SPEND,token,{'key':'roadmap-week:'+candidate_id})
     except Problem as error:
         if error.status==409:raise Problem(WEEK_ALLOWANCE_USED,429,'roadmap_monthly_allowance') from None
         raise
+    return access_end(receipt)
 
 def first_week_view(state):
     entry=state.get('first_week')
@@ -437,7 +448,7 @@ async def resume_first_week(app,account,row,worker):
         finally:SAMPLE.reset(marker)
     return saved
 
-def next_window_due(row,now):
+def next_window_due(row,now,account):
     """The key of the next planning window to start automatically for a Premium account, or None.
 
     It is due on or after its reset day, when no preview is waiting and this window of this outline has not been planned before, automatically or by the user.
@@ -445,7 +456,7 @@ def next_window_due(row,now):
     state=planner_state(copy.deepcopy(row));outline=state.get('outline_active')
     if not outline or state.get('week_candidate') or (state.get('first_week') or {}).get('status') in ('queued','running'):return None
     try:
-        config=saved_config(state);result=planning(state,now,config)
+        config=saved_config(state);result=planning(state,now,config,account=account)
     except Problem:return None
     if not result or result['action']!='plan_next' or not result['available'] or result['plan_day']>Capacity(config,now).today.isoformat():return None
     started=state.get('next_window') or {};failed=row.get('last_operation') or {}
@@ -459,7 +470,7 @@ async def resume_next_window(app,account,row,worker):
     The window is recorded before the agent starts, so it runs at most once per window; the version check lets only one of several concurrent reads start it. Returns the row as saved.
     """
     if row.get('pending') or account_type(account)!='premium':return row
-    key=next_window_due(row,app.state.clock())
+    key=next_window_due(row,app.state.clock(),account)
     if not key:return row
     updated=copy.deepcopy(row);state=planner_state(updated);outline=state['outline_active']
     body={'expected_version':updated['version'],'mutation_id':str(uuid5(NAMESPACE_URL,outline['id']+':next-window:'+key)),'week_start':key,'revision':False,'feedback':None}

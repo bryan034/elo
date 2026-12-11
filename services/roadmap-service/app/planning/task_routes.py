@@ -12,7 +12,7 @@ from app.planning.goal_alignment import assessment_matches, goal_alignment
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.tasks import ensure_tasks, find_task, project_assignments, requirement_ids, schedule_warnings, set_task_status, task_readiness, validate_links
 from app.planning.visibility import active_visibility
-from app.planning.weeks import block_on, check_basis, check_week_allowance, find_window, week_block
+from app.planning.weeks import WEEK_ALLOWANCE_DESCRIPTION, WEEK_ALLOWANCE_USED, block_on, check_basis, check_week_allowance, find_window, week_block, window_access
 from app.schemas.planner import Workspace
 from app.schemas.roadmap import OperationAccepted
 from app.schemas.tasks import AddTask, EditTask, RemoveTask, ChangeTaskStatus, ReplanRequest, ReplanTask, SaveTaskNotes, TaskList
@@ -121,7 +121,7 @@ def register_task_routes(app,context,mutate,worker):
         return await mutate(body,account,apply,operation='tasks.status')
 
     @app.post(prefix+'/replan',status_code=202,response_model=OperationAccepted,
-        responses={429:{'model':ErrorView,'description':'The free calendar-month week allowance is unavailable.'}})
+        responses={429:{'model':ErrorView,'description':WEEK_ALLOWANCE_DESCRIPTION}})
     async def replan(body:ReplanTask,request:Request,account=Depends(authenticated)):
         """Record the request on the task and revise its week, so the week agent reshapes that task."""
         row=await thread(app.state.store.load,account['id']);state=planner_state(row);now=app.state.clock();key=str(body.mutation_id)
@@ -144,9 +144,12 @@ def register_task_routes(app,context,mutate,worker):
             outline=state.get('outline_active');source=await context(account,plan=outline);check_basis(state,source,outline)
             config=saved_config(state,periods=(source.get('planning_defaults') or {}).get('availability_periods'))
             if not week_block(state,week):raise Problem('There is no accepted week to revise.',409,'week_not_found')
-            find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=True)
+            window=find_window(state,config,now,week.isoformat(),premium=account_type(account)=='premium',accepted=True)
             if state.get('week_candidate'):raise Problem('A preview for this week is already available to review.',409,'week_preview_exists')
-            check_week_allowance(account,state,outline,week,now)
+            access=window_access(window,outline,account,now)
+            check_week_allowance(account,access)
+            if access['end']<window['end'] and date.fromisoformat(max(days))>=access['end']:
+                raise Problem(WEEK_ALLOWANCE_USED,429,'roadmap_monthly_allowance')
             find_task(plan,body.task_id).setdefault('history',[]).append({'at':stamp(),'event':'replan_requested',**reason})
             project_assignments(plan)
             row=await thread(app.state.store.cas,account['id'],row['version'],row)

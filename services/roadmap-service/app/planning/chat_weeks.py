@@ -6,7 +6,7 @@ from elo_shared.runtime import Problem
 from app.planning.capacity import Capacity
 from app.planning.state import planner_state
 from app.planning.week_agent import publish_week
-from app.planning.weeks import check_week_allowance, day_of, planning, windows
+from app.planning.weeks import check_week_allowance, day_of, planning, window_access, windows
 
 def roadmap_weeks(outline):
     """The outline's weeks as the chat model reads them, numbered from 1."""
@@ -19,15 +19,17 @@ def chat_windows(state,config,now,account):
     An accepted week may be revised, and the week open for planning may be planned, as the week rules allow; a Free account also needs its week allowance.
     """
     premium=account_type(account)=='premium';capacity=Capacity(config,now)
-    opened=planning(state,now,config,ignore_candidate=True,free=not premium)
+    opened=planning(state,now,config,ignore_candidate=True,account=account)
     result=[]
     for window in windows(state,config,now,premium=premium):
         block=window['block']
+        start=max(window['start'],capacity.start)
+        access=window_access({**window,'start':start},state['outline_active'] or {},account,now)
         allowed=block in state.get('week_blocks',[]) if block else bool(opened and opened['available'] and opened['week_start']==window['key'])
         if allowed:
-            try:check_week_allowance(account,state,state['outline_active'],day_of(window['key']),now)
+            try:check_week_allowance(account,access)
             except Problem:allowed=False
-        result.append({'key':window['key'],'start':max(window['start'],capacity.start),'end':window['end'],'revise':bool(block),'allowed':allowed})
+        result.append({'key':window['key'],'start':start,'end':access['end'] if allowed else window['end'],'revise':bool(block),'allowed':allowed})
     return result
 
 def day_label(day):
@@ -46,7 +48,7 @@ def access_reply(allowed,numbers,premium):
     if premium:
         return f'Right now you can replan {listed(spans)}. Other weeks can’t be replanned yet, so nothing changed.' if spans else 'There’s no week you can replan right now, so nothing changed.'
     access=f'On the Free plan you can replan {listed(spans)}.' if spans else 'On the Free plan there’s no week you can replan right now.'
-    return access+' Upgrade to Premium to replan other weeks.'
+    return access+' A week token adds seven days of Free access. Premium includes access to every week.'
 
 def resolve(found,request):
     key=request.week_start.isoformat()

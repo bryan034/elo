@@ -22,7 +22,6 @@ from app.planning.retired_settings import remove_retired_settings
 from app.planning.practice import practice_digest,practice_totals,unrated_skill_count
 from app.planning.routes import register_planner
 from app.planning.state import planner_state,retry_body,roadmap_operation_view,with_periods
-from app.planning.weeks import week_tokens
 from app.planning.state import plan_review, planning_basis_changed, planning_source_changed
 from app.planning.tasks import task_readiness
 from app.planning.views import planner_view
@@ -100,7 +99,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
     def visible(row,source,account,time_zone=None):
         now=app.state.clock()
         access=active_visibility(planner_state(row),account,now)
-        planner=planner_view(row,source,now,access,time_zone,week_tokens=week_tokens(account))
+        planner=planner_view(row,source,now,access,account,time_zone)
         return {'version':row['version'],'messages':row['messages'],'draft':access.legacy_plan(row.get('draft')),'active':access.legacy_plan(row.get('active')),
             'assessment':row.get('assessment'),'operation':roadmap_operation_view(row,account),'context':{**{k:v for k,v in source.items() if k not in ('evidence','legacy_assessment_inputs')},'unrated_skills':unrated_skill_count(source)},
             'stale':bool(row.get('active') and source.get('input_hash') and not assessment_matches(row['active'],source)),
@@ -196,7 +195,7 @@ def create_app(store=None,upstream=None,model=None,clock=None):
         if account_type(account)=='premium':
             return plan
         row=await thread(app.state.store.load,account['id'])
-        access=history_visibility(planner_state(row),plan,app.state.clock())
+        access=history_visibility(planner_state(row),plan,app.state.clock(),account)
         return access.plan_view(plan) if plan.get('schema_version')=='roadmap-v2' else access.legacy_plan(plan)
     return app
 app=create_app()
