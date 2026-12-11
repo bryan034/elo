@@ -16,7 +16,7 @@ function overview(value=workspace){return render(<CareerSessionProvider><CareerG
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
 beforeEach(()=>{vi.resetAllMocks();vi.mocked(refreshWorkspace).mockImplementation(async(_previous,token,signal)=>careerApi('/workspace',token,{signal}));[...params.keys()].forEach(key=>params.delete(key));vi.mocked(useRouter).mockReturnValue({push,replace:vi.fn()} as never);vi.mocked(careerApi).mockImplementation(async(path)=>path==='/workspace'?workspace as never:{status:'no_cv',cv_uploaded:false,skills_evaluated:false} as never);});
 const serve=(context:object,current:object={})=>vi.stubGlobal('fetch',vi.fn(async(url:string,init?:RequestInit)=>new Response(JSON.stringify(init?.method==='POST'?{version:1,operation:{id:'op',status:'pending'}}:String(url).endsWith('/context')?{ready:true,model_available:true,cv_reviewed:true,research_pending:false,goal:{role:'Backend Software Engineer'},...context}:{version:0,ready:true,operation:null,stale:false,result:null,issues:[],...current}),{status:init?.method==='POST'?202:200})));
-const settled=()=>waitFor(()=>expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument());
+const settled=()=>waitFor(()=>expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument());
 beforeEach(()=>serve({ready:false}));
 const outcome=(extra:object={})=>({ref:'job:sql',name:'SQL',match_status:'partial' as const,components:[],...extra});
 const sql={...extraction.skills[0],competence_target:{level:8,basis:'job_description' as const,explanation:'Write joins and window queries unaided.',source_urls:[]}};
@@ -80,8 +80,8 @@ it('shows the Pip loading page instead of the old outcomes while a goal change i
  updating(['goal_changed']);
  overview();
  await waitFor(()=>expect(contextReads()).toBeGreaterThan(0));
- const card=await screen.findByRole('region',{name:'Updating your skills evaluation'});
- expect(within(card).getByRole('list',{name:'Updating your skills evaluation tasks'})).toBeVisible();
+ const card=await screen.findByRole('region',{name:'Pip is evaluating your skills'});
+ expect(within(card).getByRole('list',{name:'Pip is evaluating your skills tasks'})).toBeVisible();
  expect(screen.queryByRole('button',{name:/^SQL/})).not.toBeInTheDocument();
  expect(screen.queryByRole('img',{name:/2 skills:/})).not.toBeInTheDocument();
  expect(screen.queryByText('9')).not.toBeInTheDocument();
@@ -91,13 +91,13 @@ it('keeps the saved levels in place while a CV change is evaluated',async()=>{
  overview();await settled();
  await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('9'));
  expect(within(row('SQL')).getByText('/ 8')).toBeVisible();
- expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
 });
 it('keeps the saved levels in place while one skill is refreshed',async()=>{
  updating(['goal_changed'],{skill_refreshing:true});
  overview();await settled();
  await waitFor(()=>expect(row('SQL').querySelector('.ws-score')).toHaveTextContent('9'));
- expect(screen.queryByRole('region',{name:'Updating your skills evaluation'})).not.toBeInTheDocument();
+ expect(screen.queryByRole('region',{name:'Pip is evaluating your skills'})).not.toBeInTheDocument();
 });
 it('keeps the saved levels while a new CV waits for review',async()=>{
  serve({input_hash:'new',evaluation:{freshness:'outdated',processing:'idle',completeness:null,evaluated_at:null,reasons:['cv_changed']},skill_levels:[{name:'SQL',canonical_skill_id:null,level:9,assessed_level:9,target:8}]},{blocked_by:'cv_review_required',result:{input_hash:'old',groups:[],job_skill_gaps:[]}});

@@ -1,6 +1,7 @@
 import {careerFixture,expectGoalFindings,jdTasks,test} from './career-fixture';
 import {expect,type Page} from '@playwright/test';
 import {featureFlags} from '../../src/lib/feature-flags';
+import {assessment} from '../fixtures/roadmap-workspace';
 async function workspace(page:Page){
  let sessionChecks=0;
  await page.addInitScript(()=>{localStorage.setItem('elo.access-epoch','1');sessionStorage.setItem('elo.session',JSON.stringify({marker:'synthetic-session',epoch:'1'}));});
@@ -81,6 +82,55 @@ function prepared(){
  const extraction={role:'Analyst',field:'Data',company:null,location:'Singapore',seniority_level:null,job_url:null,summary:'Interpret data for decisions.',responsibilities:['Analyse data'],skills:[{item_id:'sql',name:'SQL',category:'Technical',priority:'required',origin:'employer',evidence:'SQL required.'}],non_skill_requirements:[]};
  return {session_id:'000000000000000000000071',revision:1,kind:'jd',phase:'ready',review:{review_id:'000000000000000000000081',version:1,target_type:'specific_job',extraction,metadata_origins:{},requirements_need_review:false,is_confirmed:false,generation:{}},current:{selection_version:1,goal:null,dependent_results_need_review:false},research:{_id:'000000000000000000000091',version:1,research_status:'succeeded',last_researched_at:'2026-01-01T00:00:00Z',process:{round_count:null,stages:[{name:'Technical interview',assessment_type:'SQL exercise'}]},skills:[{name:'SQL',category:'Technical',skill_id:null,interview_stage:'Technical interview',assessment_type:'SQL exercise',source_ids:['s1'],question_patterns:[],independent_report_count:0}],sources:[{source_id:'s1',platform:'reddit',title:'Public interview report',url:'https://example.test/report',evidence:'Reported SQL exercise',reliability:'anecdotal',role_match:'related',published_date:null}]},coverage:[{platform:'web',status:'succeeded'},{platform:'reddit',status:'succeeded'}],error:null,retry_after:null,expires_at:null,exploration_id:null};
 }
+
+test('Evaluation waits for a reviewed CV and the Evaluate skills click, then hands off to Roadmap',async({page})=>{
+ await workspace(page);
+ await page.route('**/api/v1/career/workspace',route=>route.fulfill({json:careerFixture(route.request().url(),prepared())}));
+ let reviewed=false, complete=false, starts=0;
+ const tasks=[{id:'evidence',label:'Gather your evidence',status:'running',detail:null}];
+ const operation={id:'evaluation-run',status:'pending',tasks};
+ const evaluation=()=>({freshness:complete?'current':'missing',processing:starts&&!complete?'evaluating':'idle',
+  completeness:complete?'complete':null,evaluated_at:null,reasons:[],goal_changes:[]});
+ await page.route(url=>url.pathname==='/api/v1/assessments/context',route=>route.fulfill({json:{
+  ready:true,model_available:true,cv_reviewed:reviewed,research_pending:false,input_hash:'hash1',
+  inputs:{cv_id:'cv-one',goal_id:prepared().review.review_id,goal_version:1},evaluation:evaluation(),
+ }}));
+ await page.route(url=>url.pathname==='/api/v1/assessments/current',route=>route.fulfill({json:{
+  version:starts,stale:false,ready:true,issues:[],evaluation:evaluation(),
+  blocked_by:reviewed?null:'cv_review_required',updating:!!starts&&!complete,
+  tasks:starts&&!complete?tasks:[],operation:starts&&!complete?operation:null,result:complete?assessment():null,
+ }}));
+ await page.route(url=>url.pathname==='/api/v1/assessments',async route=>{
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().postDataJSON()).toMatchObject({expected_version:0,allow_partial:true});
+  starts++;
+  await route.fulfill({status:202,json:{version:1,operation}});
+ });
+ const ready=page.getByRole('region',{name:'Your skills are ready to evaluate'});
+ const processing=page.getByRole('region',{name:'Pip is evaluating your skills'});
+ await page.goto('/career-goal');
+ await expect(page.getByRole('heading',{name:'Analyst',exact:true})).toBeVisible();
+ await expect(ready).toHaveCount(0);
+ await expect(processing).toHaveCount(0);
+ reviewed=true;
+ await page.reload();
+ const evaluate=ready.getByRole('button',{name:'Evaluate skills',exact:true});
+ await expect(evaluate).toHaveText('Evaluate skills');
+ await expect(ready.getByRole('button')).toHaveCount(1);
+ await expect(processing).toHaveCount(0);
+ expect(starts).toBe(0);
+ await evaluate.click();
+ await expect(processing.getByRole('listitem').filter({hasText:'Gather your evidence'})).toBeVisible();
+ await expect(ready).toHaveCount(0);
+ await page.reload();
+ await expect(processing).toBeVisible();
+ expect(starts).toBe(1);
+ complete=true;
+ const roadmap=page.getByRole('region',{name:'Your roadmap is ready to be generated'});
+ await expect(roadmap.getByRole('link',{name:'Generate roadmap'})).toHaveAttribute('href','/roadmap');
+ await expect(roadmap.getByRole('button')).toHaveCount(0);
+ await expect(processing).toHaveCount(0);
+});
 
 test('a paused JD extraction shows the processing screen at once, survives navigation and reaches the saved goal without a 409 loop',async({page})=>{
  await workspace(page);let complete=false;const keys:string[]=[];

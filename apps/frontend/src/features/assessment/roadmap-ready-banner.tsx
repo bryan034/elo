@@ -1,22 +1,17 @@
 "use client";
-import Image from 'next/image';
 import Link from 'next/link';
-import { useState } from 'react';
 import { loadRoadmap, useSection } from '@/lib/api/workspace-summary';
 import type { Comparison } from './comparison';
-
-const DISMISSED = 'elo:roadmap-banner-dismissed';
-const dismissedEvaluation = () => { try { return localStorage.getItem(DISMISSED); } catch { return null; } };
+import { ReadyBanner } from './ready-banner';
 
 export function RoadmapReadyBanner({token, comparison}: {token?: string; comparison: Comparison}) {
  const id = comparison.phase === 'current' ? comparison.result?.id : undefined;
- return token && id ? <Banner key={id} token={token} id={id}/> : null;
+ return token && id ? <Banner key={id} token={token}/> : null;
 }
 
-function Banner({token, id}: {token: string; id: string}) {
- const [dismissed, setDismissed] = useState(() => dismissedEvaluation() === id);
- const {state} = useSection(loadRoadmap, dismissed ? undefined : token);
- if (dismissed || state.status !== 'ready') return null;
+function Banner({token}: {token: string}) {
+ const {state} = useSection(loadRoadmap, token);
+ if (state.status !== 'ready') return null;
  const {planner, operation, tasks} = state.data;
  const running = operation?.status === 'pending' || operation?.status === 'running';
  const firstWeek = planner.first_week?.status;
@@ -27,14 +22,6 @@ function Banner({token, id}: {token: string; id: string}) {
    || (firstWeek === 'failed' && firstWeekTask?.status === 'pending')));
  if (generatingOutline || buildingWeek) return null;
  if (planner.active || planner.candidate || planner.outline_active || planner.outline_candidate || planner.outline_generated) return null;
- const dismiss = () => {
-  try { localStorage.setItem(DISMISSED, id); } catch {}
-  setDismissed(true);
- };
- return <section className="ws-ready" aria-labelledby="roadmap-ready-title">
-  <Image src="/brand/pip-the-sprout.svg?pose=thumbs-up#thumbs-up" alt="" width={76} height={76} unoptimized/>
-  <h2 id="roadmap-ready-title">Your roadmap is ready to be generated</h2>
-  <Link className="go" href="/roadmap">Generate roadmap <span aria-hidden="true">→</span></Link>
-  <button type="button" className="x" aria-label="Dismiss" onClick={dismiss}>×</button>
- </section>;
+ return <ReadyBanner title="Your roadmap is ready to be generated"
+  action={<Link className="go" href="/roadmap">Generate roadmap <span aria-hidden="true">→</span></Link>}/>;
 }

@@ -85,22 +85,33 @@ describe('saved CV workspace',()=>{
   }
  });
 
- it('shows the Pip loading page instead of the old skill levels while the evaluation updates', async () => {
+ it('opens Evaluation processing only after the Skills Profile banner is clicked', async () => {
   const saved = savedCv('cv-one');
   const cv = { ...saved, skills: [], profile_reviewed_effective_version: saved.effective_version };
   vi.mocked(cvApi.list).mockResolvedValue({ cvs: [cv], selection: { cv_id: cv.id, version: 1 } });
   vi.mocked(cvApi.get).mockResolvedValue(cv);
   const assessment = vi.mocked(assessmentApi);
   const original = assessment.getMockImplementation();
-  assessment.mockImplementation(async path => path === '/context'
-   ? { ready: true, model_available: true, cv_reviewed: true, input_hash: 'refined', planning_hash: 'same', inputs: { cv_id: cv.id }, evaluation: { freshness: 'outdated', processing: 'idle', reasons: ['cv_changed'] }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] }
-   : { version: 1, stale: false, operation: null, ready: true, issues: [], result: { input_hash: 'before', planning_hash: 'same', inputs: { cv_id: cv.id }, job_skill_gaps: [], groups: [], priorities: [] } });
+  let operation: { id: string; status: 'pending'; tasks: [] } | null = null;
+  assessment.mockImplementation(async path => {
+   if (path === '') {
+    operation = { id: 'explicit-evaluation', status: 'pending', tasks: [] };
+    return { version: 2, operation };
+   }
+   if (path === '/context') return { ready: true, model_available: true, cv_reviewed: true, input_hash: 'refined', planning_hash: 'same', inputs: { cv_id: cv.id }, evaluation: { freshness: 'outdated', processing: 'idle', reasons: ['cv_changed'] }, skill_levels: [{ name: 'SQL', canonical_skill_id: 'language.sql', level: 1.25, assessed_level: null, practice_points: 0.25 }] };
+   return { version: operation ? 2 : 1, stale: true, operation, ready: true, issues: [], result: { input_hash: 'before', planning_hash: 'same', inputs: { cv_id: cv.id }, job_skill_gaps: [], groups: [], priorities: [] } };
+  });
   const fetchGoal = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({...careerWorkspace, phase:'ready'}));
   try {
    renderWorkspace();
+   const banner = await screen.findByRole('region', { name: 'Your skills are ready to evaluate' });
+   expect(assessment.mock.calls.filter(call => call[0] === '')).toHaveLength(0);
+   expect(screen.queryByRole('region', { name: 'Pip is evaluating your skills' })).not.toBeInTheDocument();
+   expect(within(banner).queryByRole('button', { name: 'Dismiss' })).not.toBeInTheDocument();
+   fireEvent.click(within(banner).getByRole('button', { name: /^Evaluate skills$/ }));
    const card = await screen.findByRole('region', { name: 'Pip is evaluating your skills' });
    await waitFor(() => expect(within(card).getByText('Gather your evidence')).toBeVisible());
-   await waitFor(() => expect(assessment.mock.calls.filter(call => call[0] === '/context').length).toBeGreaterThan(0));
+   expect(assessment.mock.calls.filter(call => call[0] === '')).toHaveLength(1);
    expect(screen.queryByRole('button', { name: /Level 1\.25/ })).not.toBeInTheDocument();
   } finally {
    fetchGoal.mockRestore();

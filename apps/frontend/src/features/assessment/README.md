@@ -6,20 +6,24 @@ served by the assessment service's public `/api/v1/assessments/*` routes and typ
 different thing and appears only on the Roadmap page; see the [roadmap README](../roadmap/README.md).
 
 `useComparison` reads the current owner-scoped Evaluation and its admissible source
-context and reports a `phase`: `loading` until the first read for the account completes,
+context and reports a `phase`: `loading` while the account or input revision is being read,
 `current` when the saved result's `input_hash` matches the context's `input_hash` or
-`legacy_input_hash` and the server does not mark it stale, `updating` while an evaluation
-is pending or running (or `/current` sets `updating`) or when the result is out of date and
-nothing blocks a run, `blocked` when it is out of date but a setup step (unfinished CV
+`legacy_input_hash` and the server does not mark it stale, `updating` while the user's
+request is being submitted or an accepted evaluation is pending or running, `ready` when
+the inputs need a new run and the user can start it, `blocked` when a setup step (unfinished CV
 review, missing model) or a failed run prevents one, `empty` when no evaluation exists and
 the inputs are not ready, and `error`. Only a `current` result, its matches, outcomes and
 skill levels are exposed; `saved` keeps the last saved result and levels during an update.
-While `updating`, it re-reads `/current` every 2 seconds (10 while waiting for goal research).
-The frontend never starts an evaluation on its own: Assessment starts one when its inputs
-change. Home, Career Goal and Skills Profile reuse this result. Career Goal shows the Pip
-processing card only for `goalEvaluationPending` (an update with nothing saved yet, or the update's
-reasons include `goal_changed`/`research_changed`); Skills Profile only for
-`skillsEvaluationPending` (`cv_changed`/`evidence_changed`). Neither applies while
+The comparison re-reads `/current` every 2 seconds while an accepted run is processing and
+every 10 seconds while goal research is pending. After the selected CV review and Career Goal
+research are ready, Career Goal and Skills Profile show an **Evaluate skills** banner in the
+Roadmap banner slot. Clicking it submits the Evaluation and opens the processing view.
+The **Generate roadmap** banner takes that slot once the Evaluation is current and the roadmap
+is ready to generate. Both banners stay visible until their workflow advances.
+
+Home, Career Goal and Skills Profile reuse the saved result. When a run began elsewhere,
+Career Goal shows the Pip processing card for a first evaluation or a goal or research change.
+Skills Profile shows it for a first evaluation or a CV or evidence change. Neither applies while
 `skill_refreshing` (a one-skill re-judge, shown only in the skill chat) or while the first
 read after opening or refreshing the page is in flight. Otherwise the page keeps
 the last saved data through `withSavedEvaluation` and updates in place when the run finishes.
@@ -51,5 +55,4 @@ and [published contract](../../../../../contracts/api/assessment.yaml).
 Skills Profile shows skill levels only when the active CV's evaluation is current. While the comparison is `loading` or `updating`, it shows a Pip loading page instead (see [cv-ingestion](../cv-ingestion/README.md)).
 
 The Evaluation processing card renders the task checklist from `GET /current`.
-The evidence task shows when the Evaluation is waiting for Career Goal research.
 Retrying a failed task submits the saved Evaluation command to the existing endpoint.
