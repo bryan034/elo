@@ -43,16 +43,16 @@
 .ov-ms-detail{display:grid;gap:4px;padding-top:3px;overflow-wrap:anywhere}
 .ov-ms-detail h3{font-size:14px;font-weight:600;line-height:1.4}
 .ov-ms-here{color:var(--forest-ink);font-weight:600}
-.ov-ms-locked{display:flex;margin-top:10px}
-.ov-ms-locked .ov-wk{min-height:100px}
+.ov-ms-locked{margin-top:10px}
 @media (min-width:640px){
  .ov-ms-detail{grid-template-columns:130px minmax(0,1fr);gap:16px}
 }
 
 .ov-gantt-scroll{overflow-x:auto;margin-top:12px;padding-bottom:6px}
-.ov-gantt{position:relative;--ov-name:150px;min-width:calc(var(--ov-name) + var(--ov-weeks) * 38px)}
+.ov-gantt{position:relative;--ov-name:150px;min-width:calc(var(--ov-name) + var(--ov-min-width))}
 .ov-g-rows{list-style:none;margin:0;padding:0}
-.ov-g-line{display:grid;grid-template-columns:var(--ov-name) repeat(var(--ov-weeks),minmax(38px,1fr));align-items:center}
+.ov-g-line{display:grid;grid-template-columns:var(--ov-name) var(--ov-columns);align-items:center}
+.ov-g-row{min-height:34px}
 .ov-g-head span{text-align:center;font-size:11px;color:var(--slate);padding:4px 0;border-radius:6px 6px 0 0}
 .ov-g-head span.now{background:var(--mint-mist);color:var(--forest-ink);font-weight:700}
 .ov-g-name{grid-row:1;position:sticky;left:0;z-index:2;align-self:stretch;display:flex;align-items:center;padding:3px 12px 3px 0;background:var(--white);font-size:13px;font-weight:500;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
@@ -63,10 +63,11 @@
 .ov-g-bar.prep{background:var(--partial-ink)}
 .ov-g-bar.at_risk{background:var(--growing-ink)}
 .ov-g-bar.behind{background:var(--build-ink);background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgb(255 255 255 / .28) 5px 8px)}
-.ov-gantt .locked{filter:blur(4px);opacity:.6}
-.ov-g-locks{position:absolute;inset:0;display:grid;grid-template-columns:var(--ov-name) repeat(var(--ov-weeks),minmax(38px,1fr));grid-template-rows:minmax(0,1fr);pointer-events:none}
-.ov-g-locks .rv-lock{grid-row:1;z-index:1;pointer-events:auto}
-.ov-g-locks .rv-lock-body{left:calc(var(--ov-name) + 8px)}
+.ov-gantt:has(.ov-g-locks){min-height:160px}
+.ov-g-locks{position:absolute;inset:0;display:grid;grid-template-columns:var(--ov-name) var(--ov-columns);grid-template-rows:minmax(0,1fr);pointer-events:none}
+.ov-g-locks .pip-plan-lock{grid-row:1;z-index:1}
+.ov-g-locks .pip-plan-action{position:sticky;left:calc(var(--ov-name) + 8px);right:8px}
+.ov-g-locks .pip-plan-action button{pointer-events:auto}
 .ov-legend{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--slate)}
 .ov-legend li{display:inline-flex;align-items:center;gap:6px}
 .ov .sw{display:inline-block;width:12px;height:8px;border-radius:3px;background:var(--forest)}
@@ -100,14 +101,7 @@
 .ov-wk h3{margin:0;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
 .ov-wk-obj{margin:0;font-size:13px;line-height:1.4;color:var(--slate);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .ov-wk-covers{margin:0;font-size:12px;line-height:1.4;color:var(--slate)}
-.ov-wk.locked{position:relative;overflow:hidden;cursor:pointer;align-items:stretch}
-.ov-wk.locked:hover{border-color:var(--forest)}
-.ov-wk.locked:focus-visible{outline:2px solid var(--forest);outline-offset:2px}
-.ov-wk-blur{display:flex;flex-direction:column;gap:8px;filter:blur(5px);opacity:.7}
-.ov-wk-blur i{display:block;height:12px;border-radius:6px;background:var(--haze-strong)}
-.ov-wk-blur i:first-of-type{width:45%}
-.ov-wk-blur i.short{width:60%}
-.ov-wk-lock{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink)}
+.ov-wk-locked{flex:1;min-height:132px}
 .ov-more{display:flex;justify-content:center;margin-top:14px}
 
 .ov-fall{list-style:none;margin:14px 0 10px;padding:0;display:flex;flex-direction:column;gap:10px}
@@ -141,7 +135,6 @@
  .ov-time{padding:18px}
  .ov-time.ok{flex-direction:column;align-items:flex-start}
  .ov-gantt{--ov-name:112px}
- .ov-g-locks .rv-lock-body{max-width:112px}
  .ov-fall-row,.ov-fall-row:not(.ov-fall-toggle):not(.sub),.ov-fall-row.sub{grid-template-columns:minmax(70px,1fr) minmax(0,1.2fr) 40px}
  .ov-fall-toggle{grid-template-columns:18px minmax(70px,1fr) minmax(0,1.2fr) 40px}
  .ov-fall-row .ov-chip{display:none}

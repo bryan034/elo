@@ -1,4 +1,5 @@
 import type { Planner, PlanMilestone } from '@/features/roadmap/types';
+import { weekLock } from '@/features/roadmap/roadmap-day';
 
 export type HomeSession = {
  id: string; taskId: string | null; title: string; instructions: string; criterion: string; date: string; startTime: string | null;
@@ -17,12 +18,13 @@ export const monthName = (date: string) => noon(date).toLocaleDateString('en-GB'
 export const hours = (minutes: number) => `${Math.round(minutes / 60)}h`;
 export const duration = (minutes: number) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
 
-export function homeSessions(planner: Planner | null): HomeSession[] {
+export function homeSessions(planner: Planner | null, premium = false): HomeSession[] {
  if (!planner?.active) return [];
+ const lockedWeek = weekLock(planner.overview, premium);
  if (planner.active_sessions) return planner.active_sessions.map(item => ({ id: item.id, taskId: item.task_id, title: item.title, instructions: item.instructions, criterion: item.completion_criterion, date: item.date, startTime: item.start_time, minutes: item.duration_minutes, done: item.status === 'completed', missed: item.missed && item.status !== 'completed', completedAt: item.completed_at ?? null, milestoneKey: item.milestone_key, skills: item.skills.map(skill => skill.name) }));
  const gapNames = new Map(planner.active.gaps.map(gap => [gap.id, gap.name]));
  const missed = new Set(planner.active_review?.missed_assignment_ids ?? []);
- return planner.active.assignments.map(item => ({ id: item.id, taskId: item.task_id ?? null, title: item.title || item.task, instructions: item.task, criterion: item.completion_criterion, date: item.date, startTime: item.start_time, minutes: item.duration_minutes, done: item.status === 'completed', missed: missed.has(item.id) && item.status !== 'completed', completedAt: item.completed_at, milestoneKey: item.milestone_key, skills: (item.gap_ids ?? (item.gap_id ? [item.gap_id] : [])).map(id => gapNames.get(id)).filter((name): name is string => Boolean(name)) }));
+ return planner.active.assignments.filter(item => lockedWeek(item.date) === null).map(item => ({ id: item.id, taskId: item.task_id ?? null, title: item.title || item.task, instructions: item.task, criterion: item.completion_criterion, date: item.date, startTime: item.start_time, minutes: item.duration_minutes, done: item.status === 'completed', missed: missed.has(item.id) && item.status !== 'completed', completedAt: item.completed_at, milestoneKey: item.milestone_key, skills: (item.gap_ids ?? (item.gap_id ? [item.gap_id] : [])).map(id => gapNames.get(id)).filter((name): name is string => Boolean(name)) }));
 }
 const order = (a: HomeSession, b: HomeSession) => (a.date + (a.startTime ?? '')).localeCompare(b.date + (b.startTime ?? ''));
 

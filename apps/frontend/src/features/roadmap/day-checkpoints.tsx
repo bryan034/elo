@@ -5,7 +5,8 @@ import { orderedMilestones } from './roadmap-day';
 export const Flag = ({ size = 11 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h11l-2 4 2 4H5" fill="currentColor" /></svg>;
 
 export function checkpointsOn(context: ViewContext, day: string) {
- return orderedMilestones(context.plan).flatMap(milestone => (milestone.checkpoints || []).filter(item => item.date === day).map(checkpoint => ({ milestone, checkpoint })));
+ if (context.lockedWeek(day) !== null) return [];
+ return orderedMilestones(context.plan).flatMap(milestone => (milestone.checkpoints || []).filter(item => item.date === day && item.title.trim()).map(checkpoint => ({ milestone, checkpoint })));
 }
 
 export function DayCheckpoints({ context, day }: { context: ViewContext; day: string }) {

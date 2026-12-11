@@ -8,6 +8,7 @@ from elo_shared.plans import account_type, singapore_month, singapore_month_star
 from elo_shared.runtime import ErrorView, Problem, authenticated
 from app.planning.state import planner_state
 from app.planning.tasks import find_task
+from app.planning.visibility import active_visibility
 from app.schemas.checks import QUIZ_LENGTH, CheckGrade, CheckGradeDraft, CheckGradeRequest, CheckQuestions, CheckQuestionsDraft, CheckQuestionsRequest, TaskAnswer, TaskAskDraft, TaskAskRequest
 
 MONTHLY_QUIZ_LIMIT = 3
@@ -89,17 +90,17 @@ def register_task_check(app):
         502:{'model':ErrorView,'description':'Pip did not return a valid quiz.'},
         503:{'model':ErrorView,'description':'Pip is unavailable.'}}
 
-    def owned_task(state,task_id):
+    def owned_task(state,task_id,account):
         plan=state['active']
         if not plan:raise Problem('There is no active roadmap yet.',404,'not_found')
-        return find_task(plan,task_id)
+        return active_visibility(state,account,app.state.clock()).require_task(find_task(plan,task_id))
 
     @app.post('/api/v1/roadmaps/planner/tasks/ask',response_model=TaskAnswer,responses={**errors,
         502:{'model':ErrorView,'description':'Pip did not return a valid reply.'}})
     async def ask(body:TaskAskRequest,account=Depends(authenticated)):
         """Answer a question about one task. Nothing is saved."""
         row=await thread(app.state.store.load,account['id'])
-        task=owned_task(planner_state(row),body.task_id)
+        task=owned_task(planner_state(row),body.task_id,account)
         context={'task':task_brief(task),'messages':[turn.model_dump() for turn in body.messages]}
         draft=await app.state.model.generate(TaskAskDraft,ASK_INSTRUCTIONS,context)
         return {'task_id':task['id'],'reply':draft.reply}
@@ -111,7 +112,7 @@ def register_task_check(app):
         owner=account['id']
         store=app.state.store
         state=planner_state(await thread(store.load,owner))
-        task=owned_task(state,body.task_id)
+        task=owned_task(state,body.task_id,account)
         free=account_type(account)=='free'
         if free:
             check_quiz_allowance(state,singapore_month(app.state.clock()))
@@ -127,7 +128,7 @@ def register_task_check(app):
     async def grade(body:CheckGradeRequest,account=Depends(authenticated)):
         """Pip's review of each answer and an overall grade. Nothing is saved."""
         row=await thread(app.state.store.load,account['id'])
-        task=owned_task(planner_state(row),body.task_id)
+        task=owned_task(planner_state(row),body.task_id,account)
         answers=[answer.model_dump() for answer in body.answers]
         draft=await app.state.model.generate(CheckGradeDraft,GRADE_INSTRUCTIONS,{'task':task_brief(task),'answers':answers})
         score=int(sum(review.score for review in draft.reviews)/QUIZ_LENGTH+0.5)

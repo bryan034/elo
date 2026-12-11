@@ -1,5 +1,6 @@
 "use client";
 import { useState } from 'react';
+import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { Tick, type ViewContext } from './day-list';
 import { addDays, dayOfMonth, fullDate, shortDate, weekDates, weekStart, weekdayName } from './roadmap-calendar';
 import { currentMilestone, daysBetween, inDays, isDone, milestoneProgress, minutesOf, onDay, progressBars, recentPace, shortLength, skillCounts, studyStreak, weekSummary } from './roadmap-day';
@@ -24,20 +25,27 @@ function OutcomeForm({ milestone, frozen, record }: { milestone: PlanMilestone; 
 function Checkpoints({ milestone, context, readOnly }: { milestone: PlanMilestone; context: ViewContext; readOnly: boolean }) {
  const items = milestone.checkpoints || []; const { today, actions, frozen } = context;
  if (!items.length) return <p className="rv-note" style={{ marginTop: 6 }}>This plan was made before checkpoints. They’ll appear when Pip next updates your roadmap.</p>;
- const next = items.find(item => !item.reached_at);
- return <ol className="rv-cps">{items.map((item, index) => <li key={item.key} className={`rv-cp${item === next ? ' next' : ''}`}>
+ const locked = items.some(item => context.lockedWeek(item.date) !== null);
+ const visible = items.filter(item => context.lockedWeek(item.date) === null && item.title.trim());
+ const next = visible.find(item => !item.reached_at);
+ return <>{visible.length > 0 && <ol className="rv-cps">{visible.map(item => <li key={item.key} className={`rv-cp${item === next ? ' next' : ''}`}>
   <button type="button" className="rv-cp-tick" aria-pressed={!!item.reached_at} aria-label={`${item.reached_at ? 'Mark not reached' : 'Mark reached'}: ${item.title}`} disabled={frozen || readOnly} onClick={() => actions.reachCheckpoint(milestone, item.key, !item.reached_at)}><i>{item.reached_at && <Tick size={11} />}</i></button>
-  <div>{item.title}<small>{item.reached_at ? `Reached ${fullDate(item.reached_at.slice(0, 10))}` : `${weekdayName(item.date)}, ${shortDate(item.date)}${index === items.length - 1 ? ' · completes the milestone' : ''}`}</small></div>
+  <div>{item.title}<small>{item.reached_at ? `Reached ${fullDate(item.reached_at.slice(0, 10))}` : `${weekdayName(item.date)}, ${shortDate(item.date)}${item === items.at(-1) ? ' · completes the milestone' : ''}`}</small></div>
   {item === next && <span className="rv-tag am">{inDays(today, item.date)}</span>}
- </li>)}</ol>;
+ </li>)}</ol>}
+ {locked && <PipPlanLock label="More checkpoints require Premium" />}
+ </>;
 }
 
-export function MilestonesView({ context, planner, levels }: { context: ViewContext; planner: Planner; levels?: SkillLevel[] | null }) {
- const { plan, sessions, today, actions, frozen } = context;
+export function MilestonesView({ context, planner, levels, premium }: { context: ViewContext; planner: Planner; levels?: SkillLevel[] | null; premium: boolean }) {
+ const { plan, sessions, today } = context;
  const { list, current, allReached } = currentMilestone(plan);
  const target = plan.config.target_date;
  const reached = list.filter(item => item.outcome.demonstrated).length;
- const marks = list.flatMap(item => item.checkpoints || []);
+ const lockedWeeks = premium ? [] : planner.overview?.weeks?.filter(week => week.locked) ?? [];
+ const lockedKeys = new Set(premium ? [] : planner.overview?.milestones?.filter(milestone => milestone.locked).map(milestone => milestone.key));
+ const isLocked = (item: PlanMilestone) => lockedKeys.has(item.key) || (!item.title.trim() && context.lockedWeek(item.projected_start) !== null);
+ const marks = list.filter(item => !isLocked(item)).flatMap(item => item.checkpoints || []).filter(item => context.lockedWeek(item.date) === null && item.title.trim());
  const span = Math.max(daysBetween(plan.config.start_date || plan.first_planning_week, target || today), 1);
  const walked = Math.min(Math.max(daysBetween(plan.config.start_date || plan.first_planning_week, today) / span, 0), 1);
  return <>
@@ -45,7 +53,9 @@ export function MilestonesView({ context, planner, levels }: { context: ViewCont
    <div className="rv-row-between" style={{ alignItems: 'baseline' }}><h2 id="route-h">Your route to {plan.assessment.role}</h2><p>{reached} of {count(list.length, 'milestone')} reached{marks.length ? ` · ${marks.filter(item => item.reached_at).length} of ${count(marks.length, 'checkpoint')}` : ''}</p></div>
    <ol>
     <li aria-hidden="true" className="rv-route-line" /><li aria-hidden="true" className="rv-route-walked" style={{ width: `calc((100% - 36px) * ${walked.toFixed(3)})` }} />
-    {list.map((milestone, index) => { const done = milestone.outcome.demonstrated, here = milestone === current && !allReached; const progress = milestoneProgress(milestone, sessions, today);
+    {list.map((milestone, index) => {
+     if (isLocked(milestone)) return <li className="stop" key={milestone.id}><span className="rv-stop">{index + 1}</span><strong>Milestone {index + 1}</strong><small>By {shortDate(milestone.projected_end)}</small></li>;
+     const done = milestone.outcome.demonstrated, here = milestone === current && !allReached; const progress = milestoneProgress(milestone, sessions, today);
      return <li className="stop" key={milestone.id}><span className={`rv-stop${done ? ' reached' : here ? ' here' : ''}`}>{done ? <Tick /> : index + 1}</span><strong>{milestone.title}</strong>
       <small>{done ? `Reached${milestone.outcome.recorded_at ? ` ${shortDate(milestone.outcome.recorded_at.slice(0, 10))}` : ''}` : here ? `You are here · ${progress.percent}%` : `By ${shortDate(milestone.projected_end)}`}</small></li>; })}
     <li className="stop"><span className="rv-stop reached" aria-hidden="true">★</span><strong>Ready to apply</strong><small>{target ? fullDate(target) : 'No target date'}</small></li>
@@ -55,17 +65,25 @@ export function MilestonesView({ context, planner, levels }: { context: ViewCont
    <div className="rv-ms-list">
     {!list.length && <p className="rv-empty">No milestones are needed for this plan.</p>}
     {list.map((milestone, index) => {
-     const progress = milestoneProgress(milestone, sessions, today); const marksHere = milestone.checkpoints || [];
+     if (isLocked(milestone)) return <section className="rv-card rv-ms" key={milestone.id} aria-label={`Milestone ${index + 1}`}>
+      <PipPlanLock label={`Milestone ${index + 1} requires Premium`} />
+     </section>;
+     const progress = milestoneProgress(milestone, sessions, today); const marksHere = marks.filter(item => milestone.checkpoints?.includes(item));
      const gaps = plan.gaps.filter(gap => milestone.gap_ids.includes(gap.id)); const names = gaps.map(gap => gap.name);
+     const outcomeLocked = !milestone.demonstrable_outcome.trim() && lockedWeeks.some(week => week.start_date <= milestone.projected_end && week.end_date >= milestone.projected_start);
+     const outcome = <>
+      {outcomeLocked && <PipPlanLock label="Milestone outcome requires Premium" />}
+      {(!outcomeLocked || milestone.outcome.demonstrated) && <OutcomeForm milestone={milestone} frozen={context.frozen} record={(demonstrated, note) => context.actions.recordOutcome(milestone, demonstrated, note)} />}
+     </>;
      if (milestone !== current || allReached) return <details className="rv-card rv-ms" key={milestone.id}>
       <summary><span className={`rv-stop sm ${milestone.outcome.demonstrated ? 'reached' : 'plain'}`}>{milestone.outcome.demonstrated ? <Tick size={12} /> : index + 1}</span><strong>{milestone.title}</strong>
        {milestone.outcome.demonstrated && <span className="rv-tag sk">Reached</span>}
        <span>{milestone.outcome.demonstrated ? `${progress.done} of ${count(progress.total, 'session')}` : `${shortDate(milestone.projected_start)} – ${shortDate(milestone.projected_end)}${marksHere.length ? ` · ${count(marksHere.length, 'checkpoint')}` : ''}`}</span></summary>
       <div className="rv-ms-body" style={{ marginTop: 12 }}>
-       <p className="rv-note" style={{ fontSize: 14 }}>Show this: {milestone.demonstrable_outcome}</p>
+       {milestone.demonstrable_outcome && <p className="rv-note" style={{ fontSize: 14 }}>Show this: {milestone.demonstrable_outcome}</p>}
        <ClosingPlans roadmap={plan} gaps={gaps} levels={levels} />
        <p className="rv-lab" style={{ marginTop: 14 }}>Checkpoints</p><Checkpoints milestone={milestone} context={context} readOnly={false} />
-       <div className="rv-show"><OutcomeForm milestone={milestone} frozen={frozen} record={(demonstrated, note) => actions.recordOutcome(milestone, demonstrated, note)} /></div>
+       <div className="rv-show">{outcome}</div>
       </div>
      </details>;
      return <section className="rv-card rv-ms current" key={milestone.id} aria-labelledby="ms-current">
@@ -79,7 +97,9 @@ export function MilestonesView({ context, planner, levels }: { context: ViewCont
        </div>
        <ClosingPlans roadmap={plan} gaps={gaps} levels={levels} />
        <p className="rv-lab" style={{ marginTop: 20 }}>Checkpoints</p><Checkpoints milestone={milestone} context={context} readOnly={false} />
-       <div className="rv-show"><p className="rv-lab">Show this to reach the milestone</p><p>{milestone.demonstrable_outcome}</p><OutcomeForm milestone={milestone} frozen={frozen} record={(demonstrated, note) => actions.recordOutcome(milestone, demonstrated, note)} /></div>
+       <div className="rv-show"><p className="rv-lab">Show this to reach the milestone</p>
+        {milestone.demonstrable_outcome && <p>{milestone.demonstrable_outcome}</p>}{outcome}
+       </div>
       </div>
      </section>;
     })}
@@ -88,21 +108,22 @@ export function MilestonesView({ context, planner, levels }: { context: ViewCont
    <aside className="rv-rail" aria-label="Outcome and skills">
     <section className="rv-card" aria-labelledby="reach-h">
      <h2 id="reach-h" className="rv-lab">{target ? `By ${weekdayName(target)}, ${shortDate(target)} you can show` : 'What you can show'}</h2>
-     <p className="rv-note" style={{ marginTop: 12, fontSize: 14, color: 'var(--ink)' }}>{plan.deadline_outcome.summary}</p>
+     {plan.deadline_outcome.summary ? <p className="rv-note" style={{ marginTop: 12, fontSize: 14, color: 'var(--ink)' }}>{plan.deadline_outcome.summary}</p> :
+      lockedWeeks.length > 0 && <PipPlanLock label="Target outcome requires Premium" />}
      {plan.deadline_outcome.achievable_by_target.length > 0 && <ul className="rv-bullets">{plan.deadline_outcome.achievable_by_target.map((item, index) => <li key={index}>{item}</li>)}</ul>}
      <p className="rv-note" style={{ marginTop: 12, fontSize: 12 }}>A projection, not a guarantee of readiness.</p>
      {plan.beyond_deadline.length > 0 && <><p className="rv-lab" style={{ marginTop: 16 }}>Doesn’t fit before your date</p><ul className="rv-bullets">{plan.beyond_deadline.map((item, index) => <li key={index}>{item.title}, about {shortLength(item.estimated_minutes)}</li>)}</ul></>}
     </section>
    </aside>
   </div>
-  <RequiredSkills skills={requiredSkills(plan, planner, sessions, list)} />
+  <RequiredSkills skills={requiredSkills(plan, planner, sessions, list, isLocked)} />
  </>;
 }
 
 type RequiredSkill = { name: string; gap: PlanGap | null; milestone: { number: number; title: string } | null; requirement: Requirement | null; open: boolean; done: number; total: number };
 const nameKey = (name: string) => `name:${name.trim().toLowerCase()}`;
 
-function requiredSkills(plan: PlannedRoadmap, planner: Planner, sessions: Session[], milestones: PlanMilestone[]): RequiredSkill[] {
+function requiredSkills(plan: PlannedRoadmap, planner: Planner, sessions: Session[], milestones: PlanMilestone[], isLocked: (milestone: PlanMilestone) => boolean): RequiredSkill[] {
  const rows: RequiredSkill[] = []; const index = new Map<string, RequiredSkill>();
  const find = (...keys: (string | null)[]) => keys.map(key => key && index.get(key)).find(Boolean) || null;
  const remember = (row: RequiredSkill, ...keys: (string | null)[]) => keys.forEach(key => { if (key && !index.has(key)) index.set(key, row); });
@@ -110,7 +131,7 @@ function requiredSkills(plan: PlannedRoadmap, planner: Planner, sessions: Sessio
  [...plan.gaps].sort((a, b) => a.priority - b.priority).forEach(gap => {
   const keys = [`gap:${gap.id}`, gap.requirement_ref && `ref:${gap.requirement_ref}`, nameKey(gap.name)];
   const known = find(...keys.slice(1)); if (known) { remember(known, ...keys); return; }
-  const at = milestones.findIndex(item => item.gap_ids.includes(gap.id));
+  const at = milestones.findIndex(item => !isLocked(item) && item.gap_ids.includes(gap.id));
   const row: RequiredSkill = { name: gap.name, gap, milestone: at < 0 ? null : { number: at + 1, title: milestones[at].title }, requirement: null, open: false, done: 0, total: 0 };
   rows.push(row); remember(row, ...keys);
  });

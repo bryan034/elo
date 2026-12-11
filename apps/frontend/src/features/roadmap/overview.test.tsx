@@ -178,8 +178,8 @@ it('groups locked milestones into one upgrade button without rendering their det
  expect(within(card).getAllByRole('heading', { level: 3 })).toHaveLength(1);
  expect(card).not.toHaveTextContent('Complete a dashboard');
  expect(card).not.toHaveTextContent('Demonstrate a dashboard');
- const button = within(card).getByRole('button', { name: '2 more milestones are a Premium feature. Upgrade to Premium' });
- expect(button).toHaveTextContent('Upgrade to Premium');
+ const preview = within(card).getByRole('group', { name: '2 more milestones require Premium' });
+ const button = within(preview).getByRole('button', { name: 'View Pip’s curated plan for you' });
  fireEvent.click(button);
  expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
 });
@@ -310,10 +310,9 @@ it('shows locked weeks as an upgrade button without their text and opens Premium
  const section = screen.getByRole('region', { name: 'Week by week' });
  expect(within(section).getByText('What each week covers. Free plan shows the first 2 weeks.')).toBeVisible();
  expect(within(section).getAllByRole('article').length).toBe(2);
- const locked = within(section).getByRole('button', { name: 'Week 3 is a Premium feature. Upgrade to Premium' });
- expect(locked).toHaveTextContent('Upgrade to Premium');
- expect(locked).not.toHaveTextContent('Topic 01-21');
- fireEvent.click(locked);
+ const preview = within(section).getByRole('group', { name: 'Week 3 requires Premium' });
+ expect(preview).not.toHaveTextContent('Topic 01-21');
+ fireEvent.click(within(preview).getByRole('button', { name: 'View Pip’s curated plan for you' }));
  expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
 });
 

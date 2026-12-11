@@ -7,6 +7,7 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfoNotFoundError
 
 import httpx
+from elo_shared.plans import account_type
 from fastapi import Depends
 from elo_shared.runtime import Problem, Upstream, application, authenticated
 from app.domain.progress import milestone_progress, pace, period_bounds, requirements, task_progress
@@ -108,6 +109,7 @@ def create_app(upstream=None,clock=None):
                 if identity_assessment(assessment)!=identity_assessment(latest_assessment):raise Problem('Assessment changed.',409,'source_changed')
             latest_account=await client.account(token)
             if latest_account['id']!=account['id']:raise Problem('Your account changed during this read.',401,'session')
+            if account_type(latest_account)!=account_type(account):raise Problem('Roadmap access changed.',409,'source_changed')
         except Problem as error:
             state=source_failure(error)
             out['state']=state;out['roadmap']={'state':state};out['assessment']={'state':state}
