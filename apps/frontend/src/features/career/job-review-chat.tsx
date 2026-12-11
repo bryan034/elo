@@ -1,6 +1,7 @@
 "use client";
 import { CareerResearchNotice } from './career-research-notice';
 import { BrandLogo } from '@/components/ui/brand-logo';
+import { useAutosize } from '@/components/ui/use-autosize';
 import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
 import {useEffect,useRef,useState} from 'react';
@@ -73,6 +74,7 @@ export function JobReviewChat(){
  const queue=useRef<QueuedMessage[]>([]),failedJobs=useRef(new Map<string,QueuedMessage>());
  const [queueRevision,setQueueRevision]=useState(0);
  const composer=useRef<HTMLTextAreaElement>(null);
+ useAutosize(composer);
  const turnsRef=useRef(turns);turnsRef.current=turns;
  const sending=useRef(false);
  const [failedMessage,setFailedMessage]=useState('');
@@ -234,7 +236,7 @@ export function JobReviewChat(){
    </div>
    <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>
    {ready&&!refining.current&&<div className="agent-starter-prompts">{['What should I learn first?','How do I prepare for this interview?'].map(prompt=><button type="button" className="chip" key={prompt} onClick={()=>choosePrompt(prompt)}>{prompt}</button>)}</div>}
-   <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>{queuedTurns.length>0&&<ul className="agent-queue" aria-label="Queued messages">{queuedTurns.map(turn=><li key={turn.id} className="agent-queued"><span className="agent-queued-text">{turn.message}</span><span className="agent-queued-note">Sends when Pip finishes</span><button type="button" className="agent-queued-remove" aria-label={`Remove queued message: ${turn.message}`} onClick={()=>removeQueued(turn.id)}>×</button></li>)}</ul>}<div className="agent-compose-row"><textarea ref={composer} aria-label="Message Pip" placeholder="Ask a question or describe a change to your career goal…" value={message} maxLength={CHAT_LIMIT} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={!token||!message.trim()}>↑</button></div><p className="small">Enter to send · Shift+Enter for a new line</p></form>
+   <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>{queuedTurns.length>0&&<ul className="agent-queue" aria-label="Queued messages">{queuedTurns.map(turn=><li key={turn.id} className="agent-queued"><span className="agent-queued-text">{turn.message}</span><span className="agent-queued-note">Sends when Pip finishes</span><button type="button" className="agent-queued-remove" aria-label={`Remove queued message: ${turn.message}`} onClick={()=>removeQueued(turn.id)}>×</button></li>)}</ul>}<div className="agent-compose-row"><textarea ref={composer} rows={1} aria-label="Message Pip" placeholder="Ask a question or describe a change to your career goal…" value={message} maxLength={CHAT_LIMIT} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={!token||!message.trim()}>↑</button></div><p className="cv-visually-hidden">Enter to send · Shift+Enter for a new line</p></form>
    <p className="goal-chat-footnote">Your goal and research save automatically. You can return to this conversation from Career Goal.</p>
   </div>
  </section>;

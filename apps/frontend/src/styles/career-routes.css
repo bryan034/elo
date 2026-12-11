@@ -55,7 +55,6 @@
 .jd-route-switch .btn{display:flex;justify-content:space-between;width:100%;margin:0;border:1px solid var(--line);background:var(--white);color:var(--ink)}
 .jd-route-switch .btn:hover{background:var(--cloud)}
 
-.career-discovery-page .goal-chat-header .route-crumb{margin:0 0 2px;font-size:12px}
 .career-discovery-page .goal-chat-header .goal-chat-actions .btn{margin:0}
 .career-discovery-page .discovery-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px}
 .app .page.career-discovery-page .discovery-layout>.agent-workspace{min-width:0}
