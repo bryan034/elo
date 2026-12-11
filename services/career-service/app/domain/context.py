@@ -54,7 +54,7 @@ def selected_facts(plan,goal,research):
     goal,research=selected_documents(plan,goal,research)
     topics=list(dict.fromkeys([plan.topic,*plan.related_topics,*[PREFIXES[ref[0]][0] for ref in plan.item_refs]]))
     if 'overview' in topics:topics=['overview']
-    facts=[];links={};partial=False;seen=set()
+    facts=[];budgeted=[];links={};partial=False;seen=set()
     for topic in topics:
         if topic in ('edit','off_topic'):continue
         values,sources,cut=facts_for(QuestionRoute(topic=topic),goal,research,plan.include_evidence);partial|=cut
@@ -63,7 +63,9 @@ def selected_facts(plan,goal,research):
             if digest in seen:continue
             seen.add(digest)
             ref=f'f{len(facts)+1}';item={**value,'ref':ref}
-            if token_count([*facts,item])>FACT_TOKENS:partial=True;continue
+            if value['kind']!='jd_skill':
+                if token_count([*budgeted,item])>FACT_TOKENS:partial=True;continue
+                budgeted.append(item)
             facts.append(item);links[ref]=sources[value['ref']]
     return facts,links,partial
 

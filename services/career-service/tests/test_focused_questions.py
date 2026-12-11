@@ -118,9 +118,18 @@ def test_question_store_uses_fixed_projections_and_owner_scope(flow):
     with pytest.raises(ValueError):store.fetch(OWNER,row,'$where')
 
 
-def test_incomplete_skill_lists_are_marked_as_partial():
-    facts,_,partial=facts_for(QuestionRoute(topic='skills'),{'skills':[{'name':f'Skill{i}'} for i in range(30)]},{})
+def test_incomplete_requirement_lists_are_marked_as_partial():
+    goal={'non_skill_requirements':[{'description':f'Requirement{i}'} for i in range(30)]}
+    facts,_,partial=facts_for(QuestionRoute(topic='requirements'),goal,{})
     assert partial and len(facts)==12
+
+
+@pytest.mark.parametrize(('include_evidence','count'),[(True,10),(False,20)])
+def test_every_saved_goal_skill_is_listed(include_evidence,count):
+    goal={'skills':[{'name':f'Skill{i}','evidence':f'Skill{i} is required.'} for i in range(count)]}
+    facts,_,partial=facts_for(QuestionRoute(topic='skills'),goal,{},include_evidence=include_evidence)
+    assert [v['data']['name'] for v in facts if v['kind']=='jd_skill']==[f'Skill{i}' for i in range(count)]
+    assert partial is False
 
 
 def test_process_only_research_is_persisted_and_its_round_count_reaches_the_answer(flow):

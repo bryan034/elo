@@ -1,7 +1,6 @@
 """Checks on model-extracted JD skills and requirements before they are used."""
 from app.ai.errors import AIError
 
-MAX_INFERRED_SKILLS = 8
 STATED_PRIORITIES = ('required', 'preferred', 'conflicting')
 
 
@@ -45,12 +44,10 @@ def validate_extraction(output, source_url):
     validate_skills(output.skills, extraction=True)
     output.job_url = source_url
     skills = []
-    inferred_count = 0
     for skill in output.skills:
         if skill.origin == 'generated_guidance':
-            if not skill.context or inferred_count >= MAX_INFERRED_SKILLS:
+            if not skill.context:
                 continue
-            inferred_count += 1
             skill.priority, skill.priority_evidence = 'suggested', None
         elif (skill.priority_origin == 'generated_guidance' and not skill.priority_evidence
               and skill.priority in ('required', 'preferred')):

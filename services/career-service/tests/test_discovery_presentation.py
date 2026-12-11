@@ -1,6 +1,7 @@
 """Discovery summaries retain evidence and stay readable inside the saved chat."""
+from app.ai.discovery_contracts import PROMPTS
 from app.schemas.discovery import MarketSummary, Scope
-from app.workflows.discovery import summary_message
+from app.workflows.discovery import aggregate_summary, summary_message
 
 
 def sample():
@@ -49,3 +50,13 @@ def test_long_citations_cannot_drop_the_closing_invitation_or_break_the_message_
     message=summary_message(scope,result,summary,sources)
     assert len(message)<=12000
     assert message.endswith('**You can ask questions and refine your career goal through this chat.**')
+
+
+def test_recommended_skills_are_not_cut_below_the_goal_skill_ceiling():
+    result={'responsibilities':[],'stats':[{'name':f'Skill{i}','requirement_type':'core','mention_count':1,'sample_size':1}
+                                          for i in range(45)]}
+    summary=aggregate_summary(result,{})
+    assert [skill.name for skill in summary.skills]==[f'Skill{i}' for i in range(45)]
+    assert MarketSummary.model_validate(summary.model_dump()).skills==summary.skills
+    assert 'not a union of all technologies' not in ' '.join(PROMPTS['discovery_summary'].split())
+    assert 'Recommend every distinct competency' in PROMPTS['discovery_summary']

@@ -145,7 +145,7 @@ class RecommendedSkill(Contract):
 
 class MarketSummary(Contract):
     responsibility_refs: list[int]=Field(max_length=20)
-    skills: list[RecommendedSkill] = Field(default_factory=list, max_length=30)
+    skills: list[RecommendedSkill] = Field(default_factory=list, max_length=60)
     specialisations: list[Text] = Field(default_factory=list, max_length=4)
     question: Evidence | None = None
 

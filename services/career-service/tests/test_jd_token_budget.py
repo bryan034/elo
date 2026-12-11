@@ -72,7 +72,13 @@ def test_extraction_prompt_uses_duties_and_skill_specific_proficiency():
     assert 'For each main duty, consider the unnamed hands-on foundations' in prompt
     assert 'ways of testing or evaluating it' in prompt
     assert 'set its centrality from that duty' in prompt
-    assert 'Add up to 8 distinct preparation skills' in prompt
+    assert 'Add distinct preparation skills only for foundations no listed skill covers' in prompt
+    assert 'up to 8 distinct preparation skills' not in prompt
+    assert 'Extract for coverage' in prompt
+    assert 'never drop a supported competency to keep it short' in prompt
+    assert 'Centrality limits which skills are core, not how many skills are listed' in prompt
+    assert 'group_operator=any' in prompt
+    assert 'Before returning, check' in prompt
     assert 'Never infer skills from the job title alone' in prompt
     assert 'required_proficiency only from explicit level wording attached to that skill' in prompt
     assert 'basic/beginner/exposure/foundational → beginner' in prompt
@@ -88,10 +94,10 @@ def test_extraction_prompt_separates_the_work_from_what_applicants_need():
     adapter = AIAdapter(config(), None)
     payload = adapter._payload(AIInput(stage='jd_extraction', source_text='Track exhibits during moves.'))
     prompt = ' '.join(payload['messages'][0]['content'].split())
-    assert 'what the role will teach or develop (learning objectives' in prompt
-    assert 'only requirements say what applicants need on day one' in prompt
-    assert 'Never set it from duties or learning objectives' in prompt
-    assert 'a skill named only in duties or learning objectives stays unspecified' in prompt
+    assert 'what the role will teach or develop (training, learning objectives' in prompt
+    assert 'Only requirements say what applicants need on day one' in prompt
+    assert 'Never set it from duties, learning objectives or training' in prompt
+    assert 'a skill named only in duties, learning objectives or assessments stays unspecified' in prompt
     assert 'Being listed as a requirement does not make a skill core' in prompt
     assert 'background knowledge behind core skills' in prompt
     assert 'suggested only by the title, field or degree' in prompt

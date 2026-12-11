@@ -432,7 +432,7 @@ def test_the_fill_prompt_carries_the_sub_skill_rules_without_asking_for_learning
     saved = goal(skill('Python'))
     payload = adapter._payload(AIInput(stage='sub_skill_fill', context=model_context(saved, saved.skills)))
     text = payload['messages'][0]['content']
-    assert 'near-synonym' in text and '2 to 8 sub_skills' in text and 'ref copied exactly' in text and 'learning_items' not in text
+    assert 'near-synonym' in text and 'the sub_skills it needs, 2 to 8' in text and 'ref copied exactly' in text and 'learning_items' not in text
     assert "role's summary and responsibilities" in text
     assert payload['response_format']['json_schema']['name'] == 'sub_skill_fill'
     assert json.loads(payload['messages'][1]['content'])['context']['fill'][0]['name'] == 'Python'

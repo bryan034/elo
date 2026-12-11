@@ -5768,7 +5768,7 @@
               "$ref": "#/components/schemas/RecommendedSkill"
             },
             "type": "array",
-            "maxItems": 30,
+            "maxItems": 60,
             "title": "Skills"
           },
           "specialisations": {

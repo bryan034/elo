@@ -76,9 +76,10 @@ do not include private CV, user identity or conversation information in research
 
 
 SUB_SKILL_RULES = """
-Give each broad skill 2 to 8 sub_skills for the role and each atomic skill none. A sub-skill is a concept
-someone can explain or a technique they can demonstrate. Break the skill into what a practitioner uses to
-do this role's duties with it: the concepts to understand and how they work, the techniques, patterns and
+Give each broad skill the sub_skills it needs, 2 to 8, and each atomic skill none; together they should
+cover what to understand and what to do with the skill, and none should be added only to fill the list. A
+sub-skill is a concept someone can explain or a technique they can demonstrate. Break the skill into what
+a practitioner uses to do this role's duties with it: the concepts to understand and how they work, the techniques, patterns and
 methods used to do or build the work and, where it applies, how that work is tested, evaluated or debugged.
 Include widely used concepts and techniques the duties need even when the source does not name them, at the
 depth the role needs. Each sub-skill is more specific than its skill: do not repeat the skill name, rephrase
@@ -103,49 +104,64 @@ centrality."""+SUB_SKILL_RULES+""" IDs, canonical skills and levels are backend-
 Return the JSON instance, not the schema."""
 
 JD_EXTRACTION_PROMPT = """
-Read and understand the whole JD, including duties and qualifications. Tell apart what the hire will
-do (summary, duties, responsibilities, job scope), what the role will teach or develop (learning
-objectives, training, what they will learn, gain exposure to or master) and what applicants must
-already have (requirements, qualifications). Duties and learning objectives describe the work; only
-requirements say what applicants need on day one. Extract supported role details, summary,
-responsibilities, skills and non-skill conditions. Unknown facts stay null/empty. Do not invent
-company, seniority, experience or canonical skill identities.
-Set centrality for every skill from the work the duties and learning objectives describe. Ignore list
+Read and understand the whole JD, including duties and qualifications, then work in this order.
+1. Understand the role. Establish the employer, role, function or team, location, seniority, employment
+type and any programme or intake. Tell apart what the hire will do (summary, duties, responsibilities,
+deliverables), what the role will teach or develop (training, learning objectives, what they will learn,
+gain exposure to or master), what applicants must already have (requirements, qualifications, eligibility)
+and how applicants are assessed (tests, interviews, cases). Only requirements say what applicants need on
+day one. Unknown facts stay null/empty. Do not invent company, seniority, experience or canonical skill
+identities.
+2. Extract for coverage. Go through every duty, requirement, qualification and learning objective and
+record each distinct competency it needs, whichever kinds apply: technical, functional, analytical,
+interpersonal, commercial, operational, managerial, regulatory or domain. Keep foundational and
+transferable skills even when specialised ones dominate the JD. Each skill is one coherent competency that
+can be assessed or learned and is specific enough to show a gap: not a whole field, not a fragment of
+another skill, and not overlapping another skill. A tool, method or topic named only in duties, training
+or assessments is not a prerequisite. Let the evidence decide how many skills there are: a detailed JD
+yields many and a sparse JD few. Never pad the list, and never drop a supported competency to keep it short.
+A degree or field of study is a qualification condition, not a skill. Never infer skills from the job
+title alone.
+3. Set centrality for every skill from the work the duties and learning objectives describe. Ignore list
 position, heading and repetition when judging centrality. Main duties are the work the role is mainly
 hired to do, judged from the summary, duties and learning objectives together. Use core if a main duty
 cannot be done without it; supporting if it serves a secondary duty or only part of the work, is
 background knowledge behind core skills, or is a general qualification; and peripheral if occasional,
 incidental, or suggested only by the title, field or degree. Being listed as a requirement does not make
-a skill core, and usually only a few skills are core.
-Use required/preferred only for explicit requirement wording, with priority_evidence retaining the
-heading/clause and alternatives; a skill named only in duties or learning objectives stays unspecified.
-Map essential to required and contradictions to conflicting.
-If the JD states no importance for any skill, mark employer skills with core centrality
-as priority=required, priority_origin=generated_guidance and priority_evidence=null.
-Leave other unstated priorities unspecified for employer skills. List skills most important first.
-For each main duty, consider the unnamed hands-on foundations practitioners use to do, build, operate
-or check that work: languages, techniques, methods, tools and ways of testing or evaluating it.
-Put a foundation that belongs to a listed skill in that skill's sub_skills. Add up to 8 distinct
-preparation skills only for foundations no listed skill covers, most needed first. Set origin=generated_guidance,
-priority=suggested, evidence=null and priority_evidence=null. Use one context sentence naming the duty each supports,
-and set its centrality from that duty like any other skill.
+a skill core. Centrality limits which skills are core, not how many skills are listed: most roles have a
+few core skills and many supporting or peripheral ones, and all of them belong in the list. Centrality is
+not proficiency: a core skill may need only basic entry-level ability.
+4. Use required/preferred only for explicit requirement wording, with priority_evidence retaining the
+heading/clause and alternatives; a skill named only in duties, learning objectives or assessments stays
+unspecified. Map essential to required and contradictions to conflicting. Leave other unstated priorities
+unspecified for employer skills. List skills most important first.
+5. For each main duty, consider the unnamed hands-on foundations practitioners use to do, build, operate
+or check that work: for technical work, the languages, techniques, methods, tools and ways of testing or
+evaluating it; for other work, the methods, frameworks, regulations and practices the field relies on.
+Put a foundation that belongs to a listed skill in that skill's sub_skills. Add distinct preparation
+skills only for foundations no listed skill covers, most needed first. Set
+origin=generated_guidance, priority=suggested, evidence=null and priority_evidence=null. Use one context
+sentence naming the duty each supports, and set its centrality from that duty like any other skill.
 Prefer widely used, transferable capabilities unless the JD names the product, language or framework.
-Never infer skills from the job title alone. A degree or field of study is a qualification condition, not a skill.
-Set required_proficiency only from explicit level wording attached to that skill in a requirement.
-Never set it from duties or learning objectives: learning, mastering or applying advanced work there
-describes what the role develops, not what applicants need. Apply qualifiers only to the skills they
+6. Set required_proficiency only from explicit level wording attached to that skill in a requirement.
+Never set it from duties, learning objectives or training: learning, mastering or applying advanced work
+there describes what the role develops, not what applicants need. Apply qualifiers only to the skills they
 qualify. Map basic/beginner/exposure/foundational → beginner, proficient/working knowledge → intermediate,
-advanced/in-depth → advanced, expert/mastery → expert.
-Otherwise use null. Employer requirements use origin=employer. Preserve negation, scope, exceptions,
-equivalences and AND/OR alternatives with shared group_id labels and group_operator
-across skills and conditions. Never turn 'not required' into required.
-Convert explicit tenure years to months; do not assign general experience to
-every tool or add overlapping periods. Retain completion and eligibility wording.
+advanced/in-depth → advanced, expert/mastery → expert. Otherwise use null.
+7. Employer requirements use origin=employer. Preserve negation, scope, exceptions, equivalences and
+AND/OR alternatives with shared group_id labels and group_operator across skills and conditions; when the
+employer accepts equivalent tools or methods, group them with group_operator=any so none reads as
+mandatory. Never turn 'not required' into required. Convert explicit tenure years to months; do not assign
+general experience to every tool or add overlapping periods. Retain completion and eligibility wording.
+8. Before returning, check: every duty and requirement maps to at least one skill or condition; no two
+skills or sub-skills name the same concept; nothing is required or preferred without explicit wording; no
+training or assessment topic became a prerequisite. Fix what fails.
 Evidence can be a concise faithful summary; verbatim wording is NOT required.
 No user_declaration during extraction. An empty skills array is valid. Use compact JSON.
 Write each responsibility as one plain, verb-first phrase of at most 12 words that names the work,
-not its purpose or audience; merge overlapping duties. Keep evidence and context to one short sentence each, without repetition. Preserve all distinct
-requirements, alternatives and conditions. Avoid unrelated learning advice. IDs, source URLs and metadata are backend-owned.
+not its purpose or audience; merge overlapping duties. Keep evidence and context to one short sentence
+each, without repetition. Preserve all distinct requirements, alternatives and conditions. Avoid unrelated
+learning advice. IDs, source URLs and metadata are backend-owned.
 """+SUB_SKILL_PROMPT
 
 JD_SYSTEM_PROMPT = """You are Pip, elo's career assistant. Return only JSON matching the supplied schema.
@@ -164,7 +180,9 @@ context. Leave unknown proficiency/experience null. No employer URLs, mandatory 
 conditions or fake citations; non_skill_requirements is empty. Do not claim job readiness.
 Set centrality for every skill based on the role's typical main duties: core if a main duty cannot be
 done without it, supporting if it serves a secondary duty, is background knowledge behind core skills
-or is a general qualification, peripheral if occasional or incidental. Usually only a few skills are core.
+or is a general qualification, peripheral if occasional or incidental. Centrality limits which skills are
+core, not how many skills are listed: most roles have a few core skills and many supporting or peripheral
+ones, and all of them belong in the list.
 """+SUB_SKILL_PROMPT
 
 INTERVIEW_PROMPT = """
