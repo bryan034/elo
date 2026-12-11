@@ -139,6 +139,9 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-week{display:flex;flex-direction:column;gap:16px;min-width:0}
 .rv-week-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px}
 .rv-week-title{margin:0 4px 0 0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+.rv-calendar-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.rv-calendar-actions .rv-legend{margin:0}
+.rv-btn.rv-calendar-add{border-color:var(--rv-edge,var(--line));white-space:nowrap}
 .rv-week-sum{display:flex;gap:16px;margin:0;font-size:14px;color:var(--slate)}
 .rv-week-sum div{display:flex;flex-direction:row-reverse;gap:5px}
 .rv-week-sum dt{text-transform:lowercase}
@@ -220,6 +223,8 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-daylink:focus-visible{outline-offset:-2px}
 .rv-cell-top{display:flex;justify-content:space-between;align-items:center;pointer-events:none;position:relative;z-index:1}
 .rv-cell-num{font-size:15px;font-weight:400;line-height:28px}
+.rv-daylink.rv-cell-num{position:static;min-width:28px;border-radius:50%;color:inherit;font-family:inherit;pointer-events:auto}
+.rv-daylink.rv-cell-num:hover{background:var(--mint-mist)}
 .rv-cell.outside .rv-cell-num{color:var(--slate)}
 .rv-cell.today .rv-cell-num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--mint);color:var(--ink);font-weight:500}
 .rv-cell-hours{font-size:10px;color:var(--slate)}
