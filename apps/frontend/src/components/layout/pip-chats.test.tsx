@@ -3,9 +3,11 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PipChats } from './pip-chats';
+import { PipHelperChat } from './pip-helper-chat';
 import { WorkspacePip } from './workspace-pip';
 import { WorkspaceShell } from './workspace-shell';
 import { CareerApiError, listPipChats, readPipChat, routePipMessage, type PipChat, type PipChatSummary } from '@/lib/api/career';
+import { onWorkspaceChanged } from '@/lib/workspace-events';
 
 const push = vi.hoisted(() => vi.fn());
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => '/dashboard' }));
@@ -71,7 +73,7 @@ it('offers a retry when the list fails', async () => {
 it('opens a past chat in Pip with its history and continues it', async () => {
  vi.mocked(listPipChats).mockResolvedValue([summary('chat-1', 'Replan week 1')]);
  vi.mocked(readPipChat).mockResolvedValue(history);
- vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Done.', destination: null, offer: null, chat: summary('chat-1', 'Replan week 1') });
+ vi.mocked(routePipMessage).mockResolvedValue({ reply: 'Done.', destination: null, offer: null, chat: summary('chat-1', 'Replan week 1'), actions: [] });
  show();
  fireEvent.click(toggle());
  fireEvent.click(await screen.findByRole('button', { name: 'Replan week 1' }));
@@ -84,6 +86,45 @@ it('opens a past chat in Pip with its history and continues it', async () => {
  await within(pipChat()).findByText('Done.');
  expect(routePipMessage).toHaveBeenCalledWith('make it lighter', 'synthetic-session', expect.any(AbortSignal), 'chat-1', expect.any(Object));
  await waitFor(() => expect(listPipChats).toHaveBeenCalledTimes(2));
+});
+
+it('shows action notes under the reply and refreshes only services with successful actions', async () => {
+ const answer = { reply: 'Here is what changed.', destination: null, offer: null, chat: summary('chat-1', 'Replan week 1') };
+ vi.mocked(routePipMessage).mockResolvedValueOnce({ ...answer, actions: [
+  { kind: 'add_task', status: 'done', summary: 'Added SQL practice.', service: 'roadmap' },
+  { kind: 'move_task', status: 'done', summary: 'Moved interview practice.', service: 'roadmap' },
+  { kind: 'application_status', status: 'failed', summary: 'Could not update the application.', service: 'jobs' },
+ ] }).mockResolvedValueOnce({ ...answer, reply: 'The application is updated.', actions: [
+  { kind: 'application_status', status: 'done', summary: 'Marked Data Intern as applied.', service: 'jobs' },
+ ] });
+ const roadmapChanged = vi.fn(), jobsChanged = vi.fn();
+ const unsubscribeRoadmap = onWorkspaceChanged('roadmap', roadmapChanged);
+ const unsubscribeJobs = onWorkspaceChanged('jobs', jobsChanged);
+ try {
+  render(<PipHelperChat id="helper" onClose={vi.fn()} />);
+  const send = (message: string) => {
+   fireEvent.change(screen.getByRole('textbox', { name: 'Tell Pip what you need' }), { target: { value: message } });
+   fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+  };
+  send('Update my tasks and application.');
+  const reply = await screen.findByText('Here is what changed.');
+  const done = screen.getByText('Added SQL practice.');
+  expect(reply.closest('.adviser-message')?.nextElementSibling).toBe(done);
+  expect(done).toHaveClass('side-chat-note');
+  expect(done).not.toHaveClass('alert');
+  expect(screen.getByText('Moved interview practice.')).toHaveClass('side-chat-note');
+  expect(screen.getByRole('alert')).toHaveClass('side-chat-note', 'alert');
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not update the application.');
+  expect(roadmapChanged).toHaveBeenCalledTimes(1);
+  expect(jobsChanged).not.toHaveBeenCalled();
+  send('Try the application again.');
+  expect(await screen.findByText('Marked Data Intern as applied.')).toHaveClass('side-chat-note');
+  expect(roadmapChanged).toHaveBeenCalledTimes(1);
+  expect(jobsChanged).toHaveBeenCalledTimes(1);
+ } finally {
+  unsubscribeRoadmap();
+  unsubscribeJobs();
+ }
 });
 
 it('retries a history that failed to load before allowing messages', async () => {

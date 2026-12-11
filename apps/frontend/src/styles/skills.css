@@ -423,3 +423,13 @@
  .cv-workspace .ws-head{align-items:stretch}
  .cv-workspace .ws-head>.ws-btn{width:100%;justify-content:center}
 }
+@container workspace (max-width:760px){
+ .cv-workspace .ws-cv,.cv-workspace .cv-top-grid{grid-template-columns:minmax(0,1fr)}
+ .results-body{grid-template-columns:minmax(0,1fr)}
+ .results-detail{position:static}
+}
+@container workspace (max-width:640px){
+ .cv-workspace .skills-hero-copy{grid-template-columns:minmax(0,1fr)}
+ .cv-workspace .skills-summary-heading .text-link{margin-left:0}
+ .skills-unfinished .skills-unfinished-hero,.skills-locked ul{grid-template-columns:minmax(0,1fr)}
+}

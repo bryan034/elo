@@ -132,3 +132,9 @@
  .socials-recommended { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
  .socials-booking header { align-items: flex-start; flex-direction: column; gap: 8px; }
 }
+@container workspace (max-width: 600px) {
+ .socials-header { display: grid; }
+ .socials-credits { width: fit-content; }
+ .socials-recommended { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+ .socials-booking header { align-items: flex-start; flex-direction: column; gap: 8px; }
+}

@@ -214,6 +214,17 @@ def change_status(task,status,note=None):
     task['evidence_note']=note if status=='completed' else None
 
 
+def set_task_status(plan,task_id,status,evidence_note=None,session_id=None):
+    """Change one task's status, or only one session's when a multi-session task names it."""
+    task=find_task(copy.deepcopy(plan),task_id)
+    note=(evidence_note or '').strip() or None
+    if task['status']==status and (status!='completed' or task.get('evidence_note')==note) and not task.get('definition_review_required'):return
+    task=find_task(plan,task_id)
+    if session_id and len(task.get('schedule') or [])>1:change_session_status(task,session_id,status,evidence_note)
+    else:task['completed_sessions']=[];change_status(task,status,evidence_note)
+    project_assignments(plan)
+
+
 def task_readiness(task,tasks,plan):
     by_id={t['id']:t for t in tasks};reasons=[]
     def add(code,message):reasons.append({'code':code,'message':message})

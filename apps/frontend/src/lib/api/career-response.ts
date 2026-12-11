@@ -117,7 +117,13 @@ const pipOffer=shape({text:nonempty,action:shape({label:nonempty,destination:pip
 const timestamp:Check=value=>typeof value==='string'&&!Number.isNaN(Date.parse(value));
 const pipChatFields={id:nonempty,kind:oneOf('helper','skill','roadmap','goal','goal_refine','discovery','cv_review','quiz','task'),href:nullable(localHref),title:nonempty,created_at:timestamp,updated_at:timestamp};
 const pipChatSummary=shape(pipChatFields);
-const pipRoute=shape({reply:nonempty,destination:pipDestination,offer:nullable(pipOffer),chat:pipChatSummary});
+const pipActionResultFields={
+ kind:oneOf('add_task','move_task','remove_task','complete_task','skip_task','application_status'),
+ status:oneOf('done','failed'),summary:text,service:oneOf('roadmap','jobs'),
+};
+const pipActionResultShape=shape(pipActionResultFields);
+const pipActionResult:Check=value=>record(value)&&Object.keys(value).length===Object.keys(pipActionResultFields).length&&pipActionResultShape(value);
+const pipRoute=shape({reply:nonempty,destination:pipDestination,offer:nullable(pipOffer),chat:pipChatSummary,actions:optional(array(pipActionResult))});
 const pipChats=shape({chats:array(pipChatSummary,50)});
 const pipChat=shape({...pipChatFields,messages:array(shape({id:nonempty,role:oneOf('user','pip'),content:text,destination:pipDestination,created_at:timestamp}))});
 export function validCareerResponse(path:string,value:unknown):boolean{

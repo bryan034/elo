@@ -10,7 +10,7 @@ from elo_shared.skills import normalize
 from app.planning.capacity import Capacity, Placer, merge, to_minute, to_clock
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.practice import effective_skills, known_skills, task_gains
-from app.planning.tasks import ensure_tasks, finished_sessions, fix_slot_ids, requirement_ids, slot_id, validate_links
+from app.planning.tasks import ensure_tasks, find_task, finished_sessions, fix_slot_ids, project_assignments, requirement_ids, slot_id, validate_links
 from app.schemas.roadmap import PlannerConfig
 
 STEP=15
@@ -150,6 +150,31 @@ def place(task,index,day,start,minutes,*,update_estimate=True):
     task['anytime_date']=None
     if update_estimate and len(task['schedule'])==1:task['estimated_minutes']=minutes
 
+def move_sessions(plan,capacity,moves,*,visible=None):
+    """Move sessions together, so they may swap times; any move that does not fit rejects them all."""
+    if len({item.session_id for item in moves})!=len(moves):raise Problem('Move each task only once.',422,'validation')
+    prepared=[]
+    for item in moves:
+        task,index=locate(plan,item.session_id)
+        if task['status']=='completed':raise Problem('A finished task cannot be moved. Untick it first.',409,'session_completed')
+        minutes=task['estimated_minutes'] if index is None else task['schedule'][index]['duration_minutes']
+        prepared.append((item,task,index,minutes,task_day(task,index),copy.deepcopy(task.get('schedule') or [])))
+    moving={(task['id'],index) for _,task,index,_,_,_ in prepared}
+    final=copy.deepcopy(plan)
+    for task in ensure_tasks(final):
+        task['schedule']=[slot for index,slot in enumerate(task.get('schedule') or []) if (task['id'],index) not in moving]
+        if (task['id'],None) in moving:task['anytime_date']=None
+    placed=[]
+    for item,task,index,minutes,old_day,previous in prepared:
+        check_time(final,capacity,None,item.date,item.start_time,minutes,strict=True,extra=placed,visible=visible)
+        placed.append((task['title'] if visible is None or visible(task) else '',{'date':item.date.isoformat(),'start_time':item.start_time,'duration_minutes':minutes}))
+    for item,task,index,minutes,old_day,previous in prepared:
+        place(task,index,item.date,item.start_time,minutes,update_estimate=False)
+        if old_day<capacity.today.isoformat():
+            task['backlog_moved_at']=stamp()
+        record_edit(task,{'schedule':previous,**({'anytime_date':old_day} if index is None else {})})
+    project_assignments(plan)
+
 def study_spans(capacity,day):
     return merge([(to_minute(b.start_time),to_minute(b.start_time)+b.duration_minutes) for b in capacity.config.blocks if b.day==day.weekday()])
 
@@ -211,6 +236,14 @@ def backlog_plan(plan,now,session_ids=None,*,visible=None):
         moves.append({'session_id':row['id'],'title':row['title'],'duration_minutes':row['duration_minutes'],
             'date':choice[0].isoformat() if choice else None,'start_time':to_clock(choice[1]) if choice else None})
     return moves
+
+def remove_task(plan,task_id,reason=None):
+    """Take a task and all its sessions off the roadmap, keeping its record."""
+    task=find_task(plan,task_id);now=stamp()
+    task['removed']=True;task['removal']={'at':now,'reason':(reason or '').strip() or None}
+    task.setdefault('history',[]).append({'at':now,'event':'removed','reason':task['removal']['reason']})
+    mark_membership_review(plan,[task.get('milestone_key')])
+    project_assignments(plan)
 
 def skip_session(plan,capacity,session_id):
     task,index=locate(plan,session_id)
@@ -275,8 +308,9 @@ def save_session(plan,capacity,source,session_id,changes,allow_overlap=False,*,v
         if rating!={name:old.get(name) for name in rating}:
             task['self_rating']={**rating,'recorded_at':stamp()} if any(rating.values()) else None
 
-def new_task(plan,capacity,source,identifier,session,allow_overlap=False,*,visible=None):
-    """A task of the user's own, on one day, timed or anytime."""
+def add_session(plan,capacity,source,identifier,session,allow_overlap=False,*,visible=None):
+    """Add a task of the user's own, on one day, timed or anytime."""
+    if len(ensure_tasks(plan))>=1000:raise Problem('This roadmap reached its task capacity.',413,'workspace_capacity')
     day=date.fromisoformat(str(session['date']))
     if day<capacity.today:raise Problem('Add tasks to today or a later day.',422,'validation')
     title=session['title'];minutes=session['duration_minutes']
@@ -295,4 +329,4 @@ def new_task(plan,capacity,source,identifier,session,allow_overlap=False,*,visib
         place(task,None,day,session['start_time'],minutes)
     ensure_tasks(plan).append(task)
     link_own_task(plan,task)
-    return task
+    project_assignments(plan)

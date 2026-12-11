@@ -460,10 +460,15 @@ test('moves Pip beside the open side chat and grows the message box up to five l
  await page.mouse.down();
  await page.mouse.move(start.x + start.width / 2 + 200, start.y + start.height / 2 - 150, { steps: 8 });
  await page.mouse.up();
- await expect.poll(async () => (await pip.boundingBox())?.x ?? 0).toBeGreaterThan(edge.x);
+ await expect.poll(async () => { const at = await pip.boundingBox(); return at ? Math.round(at.y) : 0; }).toBe(Math.round(start.y - 150));
+ const moved = await pip.boundingBox();
+ if (!moved) throw new Error('Pip launcher is missing');
+ expect(Math.round(moved.x + moved.width)).toBe(Math.round(edge.x - 12));
 
  await close.click();
- await expect.poll(async () => { const at = await pip.boundingBox(); return at ? [Math.round(at.x), Math.round(at.y)] : []; }).toEqual([Math.round(home.x), Math.round(home.y)]);
+ await expect.poll(async () => { const at = await pip.boundingBox(); return at ? [Math.round(at.x), Math.round(at.y)] : []; }).toEqual([Math.round(home.x), Math.round(moved.y)]);
+ await page.reload();
+ await expect.poll(async () => { const at = await pip.boundingBox(); return at ? Math.round(at.y) : 0; }).toBe(Math.round(moved.y));
 });
 
 test('keeps a roadmap for the previous goal visible and read-only', async ({ page }) => {

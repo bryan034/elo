@@ -143,3 +143,15 @@
 @media (max-width:400px){
  .ov-weeks{grid-template-columns:minmax(0,1fr)}
 }
+@container workspace (max-width:640px){
+ .ov-tiles{grid-template-columns:minmax(0,1fr)}
+ .ov-time{padding:18px}
+ .ov-time.ok{flex-direction:column;align-items:flex-start}
+ .ov-weeks{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container workspace (max-width:560px){
+ .ov-gantt{--ov-name:112px}
+ .ov-fall-row,.ov-fall-row:not(.ov-fall-toggle):not(.sub),.ov-fall-row.sub{grid-template-columns:minmax(70px,1fr) minmax(0,1.2fr) 40px}
+ .ov-fall-toggle{grid-template-columns:18px minmax(70px,1fr) minmax(0,1.2fr) 40px}
+ .ov-fall-row .ov-chip{display:none}
+}

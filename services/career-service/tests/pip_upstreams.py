@@ -21,17 +21,17 @@ def session(title, date, **values):
 def workspace(sessions=None, active=True):
     if sessions is None:
         sessions = [session('Practise SQL joins', today()), session('Read about indexing', '2000-01-01', missed=True)]
-    return {'context': {'unrated_skills': 2, 'skill_levels': [{'name': 'SQL', 'level': 2, 'target': 3}]},
+    return {'version': 7, 'context': {'unrated_skills': 2, 'skill_levels': [{'name': 'SQL', 'level': 2, 'target': 3}]},
         'planner': {'active': {'id': 'plan-secret-id'} if active else None, 'active_sessions': sessions,
             'config': {'target_date': '2027-03-01'}, 'runway': {'resolved': {'target_date': None}}}}
 
 
 CVS = {'cvs': [{'id': CV_ID, 'status': 'ready', 'effective_version': 2, 'profile_reviewed_effective_version': 1}],
-    'selection': {'selected_cv_id': CV_ID}}
+    'selection': {'cv_id': CV_ID}}
 APPLICATIONS = {'items': [
-    {'id': 'application-secret-id', 'status': 'applied', 'follow_up_at': '2027-01-05',
+    {'id': 'application-secret-id', 'version': 3, 'status': 'applied', 'follow_up_at': '2027-01-05',
         'snapshot': {'title': 'Data Analyst', 'company': 'Synthetic Pte Ltd'}},
-    {'id': 'closed-id', 'status': 'rejected', 'snapshot': {'title': 'Closed role', 'company': 'Elsewhere'}}]}
+    {'id': 'closed-id', 'version': 1, 'status': 'rejected', 'snapshot': {'title': 'Closed role', 'company': 'Elsewhere'}}]}
 
 
 class Services:

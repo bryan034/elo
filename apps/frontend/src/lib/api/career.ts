@@ -1,5 +1,6 @@
 import type { UnretrievedSection } from '@/components/ui/unretrieved-dialog';
 import type { ProgressTask } from '@/components/ui/processing-card';
+import type { WorkspaceService } from '@/lib/workspace-events';
 import { browserRequest } from './browser-request';
 import { ApiError } from './profile';
 import {careerPreview,progressTasks,record,validCareerResponse} from './career-response';
@@ -169,10 +170,15 @@ export type PipChatMessage={id:string;role:'user'|'pip';content:string;destinati
 export type PipChat=PipChatSummary&{messages:PipChatMessage[]};
 export type PipAction={label:string;destination:PipDestination;handoff:string|null};
 export type PipOffer={text:string;action:PipAction};
-export type PipRoute={reply:string;destination:PipDestination|null;offer:PipOffer|null;chat:PipChatSummary};
+export type PipActionResult={
+ kind:'add_task'|'move_task'|'remove_task'|'complete_task'|'skip_task'|'application_status';
+ status:'done'|'failed';summary:string;service:WorkspaceService;
+};
+export type PipRoute={reply:string;destination:PipDestination|null;offer:PipOffer|null;chat:PipChatSummary;actions:PipActionResult[]};
 export type PipPage={path?:string;time_zone?:string};
-export function routePipMessage(message:string,token:string,signal?:AbortSignal,chatId?:string,page?:PipPage):Promise<PipRoute>{
- return careerApi<PipRoute>('/pip/route',token,{method:'POST',body:JSON.stringify({message,chat_id:chatId??null,...page}),signal});
+export async function routePipMessage(message:string,token:string,signal?:AbortSignal,chatId?:string,page?:PipPage):Promise<PipRoute>{
+ const answer=await careerApi<Omit<PipRoute,'actions'>&Partial<Pick<PipRoute,'actions'>>>('/pip/route',token,{method:'POST',body:JSON.stringify({message,chat_id:chatId??null,...page}),signal});
+ return {...answer,actions:answer.actions??[]};
 }
 export function savePipChatRecord(record:PipChatRecord,token:string):Promise<PipChatSummary>{
  return careerApi<PipChatSummary>('/pip/records',token,{method:'PUT',body:JSON.stringify(record)});

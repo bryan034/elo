@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { listPipChats, readPipChat, routePipMessage } from './career';
 
 const chat = { id: 'chat 1', kind: 'helper', href: null, title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
+const action = { kind: 'add_task', status: 'done', summary: 'Added SQL practice.', service: 'roadmap' };
 const respond = (body: unknown) => {
  const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
  vi.stubGlobal('fetch', fetch);
@@ -11,11 +12,32 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 it('sends the chat id with a routed message and returns the chat', async () => {
  const fetch = respond({ reply: 'Sure.', destination: null, offer: null, chat });
- await expect(routePipMessage('hello', 'synthetic-session')).resolves.toMatchObject({ chat });
+ await expect(routePipMessage('hello', 'synthetic-session')).resolves.toMatchObject({ chat, actions: [] });
  expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ message: 'hello', chat_id: null });
  respond({ reply: 'Sure.', destination: null, offer: null, chat });
  await routePipMessage('again', 'synthetic-session', undefined, 'chat 1');
  expect(JSON.parse(vi.mocked(globalThis.fetch).mock.calls[0][1]!.body as string)).toEqual({ message: 'again', chat_id: 'chat 1' });
+});
+
+it('returns action results on a routed reply', async () => {
+ const actions = [action, { kind: 'application_status', status: 'failed', summary: 'Could not update the application.', service: 'jobs' }];
+ respond({ reply: 'Here is what changed.', destination: null, offer: null, chat, actions });
+ await expect(routePipMessage('hello', 'synthetic-session')).resolves.toMatchObject({ actions });
+});
+
+it.each([
+ null,
+ action,
+ [null],
+ [{ ...action, kind: 'replace_plan' }],
+ [{ ...action, status: 'pending' }],
+ [{ ...action, summary: 1 }],
+ [{ ...action, service: 'calendar' }],
+ [{ ...action, extra: true }],
+ [{ kind: 'add_task', status: 'done', service: 'roadmap' }],
+].map(actions => ({ actions })))('rejects malformed action results ($actions)', async ({ actions }) => {
+ respond({ reply: 'Here is what changed.', destination: null, offer: null, chat, actions });
+ await expect(routePipMessage('hello', 'synthetic-session')).rejects.toMatchObject({ status: 502, code: 'invalid_response' });
 });
 
 it('sends the current page and time zone, and returns an offer to a newer page', async () => {

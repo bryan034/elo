@@ -114,3 +114,16 @@ a.cal-daytask:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 
 @media (max-width:1100px){.cal-layout{grid-template-columns:minmax(0,1fr)}.cal-rail{position:static;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}}
 @media (max-width:640px){.cal-range{flex-basis:100%;order:3}.cal-progress{display:none}.cal-board.is-week{height:auto}.cal-week{min-width:640px;height:var(--cal-board)}.cal-board.is-week{overflow-x:auto}.cal-dayrow{grid-template-columns:1fr;gap:4px}.cal-dayrow time{padding:0}.cal-daylist{padding:16px}}
+@container workspace (max-width:760px){
+ .cal-layout{grid-template-columns:minmax(0,1fr)}
+ .cal-rail{position:static;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+ .cal-month-wrap .rv-month{min-width:640px}
+ .calendar-page .cal-range{flex:1 0 auto}
+}
+@container workspace (max-width:600px){
+ .cal-board.is-week{height:auto;overflow-x:auto}
+ .cal-week{min-width:600px;height:var(--cal-board)}
+ .cal-dayrow{grid-template-columns:1fr;gap:4px}
+ .cal-dayrow time{padding:0}
+ .cal-daylist{padding:16px}
+}

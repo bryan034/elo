@@ -6,6 +6,7 @@ import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { roadmapApi, RoadmapError, type TaskAnswer, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
 import { usePipHandoff } from '@/lib/pip-handoff';
+import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
@@ -46,6 +47,7 @@ const TASK_STATUS_PATH = '/planner/tasks/status';
 
 function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+ const [workspaceChanged, setWorkspaceChanged] = useState(false);
  const evaluation = useComparison(token);
  const [text, setText] = useState(''); const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
  const [partial, setPartial] = useState(true);
@@ -68,9 +70,11 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  usePipHandoff('roadmap_adviser_chat', setText);
  function receive(value: Workspace) {
   if (!mounted.current) return;
-  if (latest.current && value.planner.active?.id && value.planner.active.id !== latest.current.planner.active?.id) {
-   setConfiguring(false); setStudyChange(null); setHelperOpen(false);
-
+  const before = latest.current?.planner;
+  const activeId = value.planner.active?.id;
+  if (before && activeId && activeId !== before.active?.id) {
+   setConfiguring(false); setStudyChange(null);
+   if (!before.active || value.planner.outline_active?.id !== before.outline_active?.id) setHelperOpen(false);
   }
   latest.current = value; setWorkspace(value);
  }
@@ -91,6 +95,17 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   window.addEventListener(COMPARISON_REFRESH, refresh);
   return () => window.removeEventListener(COMPARISON_REFRESH, refresh);
  }, []);
+ useEffect(() => onWorkspaceChanged('roadmap', () => setWorkspaceChanged(true)), []);
+ useEffect(() => {
+  if (!workspaceChanged || busy) return;
+  let cancelled = false;
+  void Promise.resolve(saving.current).then(() => {
+   if (cancelled) return;
+   setWorkspaceChanged(false);
+   void load();
+  });
+  return () => { cancelled = true; };
+ }, [workspaceChanged, busy]);
  const seenEvaluation = useRef<string | null>(null);
  useEffect(() => {
   const status = evaluation.current?.evaluation;

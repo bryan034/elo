@@ -546,3 +546,29 @@ input.rv-input.tm-name{height:52px}
  .tm-foot{padding:12px 18px}
 }
 @media (max-width:760px){.rv-rate-track button{min-height:56px}.rv-task.now{position:relative;padding-left:8px;padding-right:10px}.rv-task.next{padding-left:8px;padding-right:10px}.rv-task.now .rv-task-body{padding-right:34px}.rv-task.now .rv-now{position:absolute;top:18px;right:12px}}
+@container workspace (max-width:760px){
+ .rv-tabs{border-radius:20px}
+ .rv-tab{min-height:40px;padding:0 13px;font-size:14px}
+ .rv-month{min-width:640px}
+}
+@container workspace (max-width:680px){
+ .rv-week-scroll{overflow-x:auto;padding:3px;margin:-3px}
+ .rv-cal{min-width:660px}
+ .rv-card.wide{padding:18px 16px}
+ .rv-card{padding:18px}
+ .rv-rail{max-width:none}
+ .rv-ms-body{margin-left:0}
+ .rv-ms-figs{grid-template-columns:minmax(0,1fr)}
+ .rv-route ol{grid-auto-flow:row;gap:14px}
+ .rv-route-line,.rv-route-walked{display:none}
+ .rv-route li.stop,.rv-route li.stop:last-child{flex-direction:row;align-items:center;text-align:left;flex-wrap:wrap}
+}
+@container workspace (max-width:600px){
+ .rv-strip{gap:2px}
+ .rv-strip-ring{width:38px;height:38px}
+ .rv-brief-deliverables{display:block}
+ .rv-plan-sides{grid-template-columns:1fr}
+ .rv-plan-levels{margin-left:0;flex-basis:100%}
+ .rv-focus{grid-template-columns:auto minmax(0,1fr)}
+ .rv-focus-time{grid-column:2}
+}
