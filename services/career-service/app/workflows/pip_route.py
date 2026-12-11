@@ -1,4 +1,4 @@
-"""Answer one workspace message: a fixed guide for the current page, or a model reply with a whitelisted destination."""
+"""Answer one workspace message: a fixed page guide, or a model reply with actions and a whitelisted destination."""
 import json
 import logging
 import re
@@ -9,6 +9,7 @@ from app.ai.routing import chat_models
 from app.clients.decisions import DecisionsError
 from app.domain.pip_pages import PAGES, PipFacts, help_reply, offer_for
 from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
+from app.workflows.pip_context import actionable
 
 logger = logging.getLogger('uvicorn.error.pip_route')
 
@@ -71,11 +72,11 @@ async def asks_about_page(request, message, page):
         return None
 
 
-async def model_route(request, account, message, page, live, history):
+async def model_route(request, account, message, page, live, facts, history):
     turns = [Message(role='assistant' if turn['role'] == 'pip' else 'user', content=turn['content'][:MAX_TURN_CHARS])
         for turn in history]
     context = {'current_page': page_guide(page) if page else None,
-        'pages': [page_guide(item) for item in PAGES.values()], 'live': live}
+        'pages': [page_guide(item) for item in PAGES.values()], 'live': live, 'actionable': actionable(facts)}
     try:
         result = await chat_models(request.app.state).generate(
             AIInput(stage='pip_route', conversation=[*turns, Message(role='user', content=message)],
@@ -88,18 +89,22 @@ async def model_route(request, account, message, page, live, history):
 
 def guide(page, facts):
     view = PipRouteView(reply=help_reply(page), destination=None, offer=offer_for(page, facts))
-    return view, f'What I can do on {DESTINATIONS[page.id].label}'
+    return view, f'What I can do on {DESTINATIONS[page.id].label}', []
 
 
 async def route(request, account, message, *, page=None, page_help=None, facts=PipFacts(), live='', history=()):
-    """Return the view and a suggested chat title. `page_help` is the Decisions answer, None when it gave none."""
-    if page is not None and page_help:
-        return guide(page, facts)
-    chosen = await model_route(request, account, message, page, live, history)
-    if page is not None and page_help is None and getattr(chosen, 'intent', None) == 'page_help':
+    """Return the view, a suggested chat title and the actions to run.
+
+    `page_help` is the Decisions answer, None when it gave none. Requested actions win over the page guide.
+    """
+    chosen = await model_route(request, account, message, page, live, facts, history)
+    requested = list(getattr(chosen, 'actions', ()))
+    if page_help is None:
+        page_help = getattr(chosen, 'intent', None) == 'page_help'
+    if page is not None and page_help and not requested:
         return guide(page, facts)
     title = getattr(chosen, 'title', None)
     target = getattr(chosen, 'target', None)
     if chosen is None or (target is not None and target not in DESTINATIONS):
-        return keyword_route(message, page), title
-    return PipRouteView(reply=chosen.reply, destination=elsewhere(target, page)), title
+        return keyword_route(message, page), title, []
+    return PipRouteView(reply=chosen.reply, destination=elsewhere(target, page)), title, requested
