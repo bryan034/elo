@@ -1,7 +1,8 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { CalendarPreview, sessionsIcs } from './calendar-preview';
+import { CalendarPreview, focusTop, sessionsIcs } from './calendar-preview';
+import { tileFit } from '@/features/roadmap/calendar-views';
 import { ProfileProvider } from '@/features/profile/profile-provider';
 import { addDays, monthTitle, weekDates } from '@/features/roadmap/roadmap-calendar';
 import type { Session } from '@/features/roadmap/types';
@@ -115,4 +116,53 @@ test('The calendar file holds only upcoming timed sessions in the roadmap time z
  expect(file).toContain(`DTSTART;TZID=Asia/Singapore:${day.replace(/-/g, '')}T233000`);
  expect(file).toContain(`DTEND;TZID=Asia/Singapore:${addDays(day, 1).replace(/-/g, '')}T003000`);
  expect(file).toContain('SUMMARY:Joins\\, part 1');
+});
+
+const locking = (sessions: unknown[]) => (url: string) => {
+ const body = withPlan(sessions)(url);
+ if (url.includes('/roadmaps/workspace')) { const first = weekDates(day)[0]; body.planner.overview = { weeks: [{ locked: false, start_date: first, end_date: addDays(first, 6) }, { locked: true, start_date: addDays(first, 7), end_date: addDays(first, 13) }] }; }
+ return body;
+};
+
+test('Week view always draws the whole day and has no fold control', async () => {
+ const { container } = renderWith(withPlan([session('one', 'Practise SQL joins', '19:30')]));
+ await screen.findByTitle('19:30–20:15 Practise SQL joins');
+ expect(screen.queryByRole('button', { name: /Show the full day|Show study hours/ })).not.toBeInTheDocument();
+ expect([...container.querySelectorAll('.cal-hours span')].map(node => node.textContent)).toEqual(Array.from({ length: 23 }, (_, index) => `${index + 1}:00`));
+});
+
+test('A free account sees a locked week blurred behind an upgrade prompt in week and day view', async () => {
+ const later = addDays(weekDates(day)[0], 8);
+ const { container } = renderWith(locking([session('later', 'Locked practice', '19:00', { date: later })]));
+ fireEvent.click(await screen.findByRole('button', { name: 'Next week' }));
+ expect(await screen.findAllByRole('button', { name: 'Week 2 is a Premium feature. Upgrade to Premium' })).toHaveLength(2);
+ expect(container.querySelector('.cal-week-lock .rv-lock')).toBeInTheDocument();
+ expect(container.querySelectorAll('.rv-cal-blur')).toHaveLength(7);
+ expect(screen.queryByTitle(/Locked practice/)).not.toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Day' }));
+ expect(container.querySelector('.cal-board .ov-wk.locked')).toBeInTheDocument();
+ expect(screen.queryByText('Locked practice')).not.toBeInTheDocument();
+});
+
+test('The day panel lists sessions and opens the done-when text on click', async () => {
+ const { container } = renderWith(withPlan([session('one', 'Practise SQL joins', '19:30')]));
+ await screen.findByTitle('19:30–20:15 Practise SQL joins');
+ const panel = container.querySelector<HTMLElement>('.cal-panel')!;
+ expect(within(panel).getByText('Today')).toBeVisible();
+ expect(within(panel).queryByText('Done when your notes list three joins')).not.toBeInTheDocument();
+ fireEvent.click(within(panel).getByRole('button', { name: /Practise SQL joins/ }));
+ expect(within(panel).getByText('Done when your notes list three joins')).toBeVisible();
+});
+
+test('The week grid opens on the hours holding the most sessions', () => {
+ const timed = (start_time: string, duration_minutes = 60) => ({ ...session(start_time, start_time, start_time), duration_minutes }) as Session & { start_time: string };
+ expect(focusTop([], 360)).toBe(480);
+ expect(focusTop([timed('07:00'), timed('19:00'), timed('20:00'), timed('21:00')], 360)).toBe(19 * 60 - 90);
+ expect(focusTop([timed('23:00')], 360)).toBe(1440 - 360);
+});
+
+test('Week tiles keep whole title lines and show the category only when it fits', () => {
+ expect(tileFit(18)).toEqual({ lines: 1, tag: false });
+ expect(tileFit(46)).toEqual({ lines: 2, tag: false });
+ expect(tileFit(75)).toEqual({ lines: 3, tag: true });
 });

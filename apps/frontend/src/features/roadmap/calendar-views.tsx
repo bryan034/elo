@@ -148,7 +148,7 @@ export function TodayView({ context, day, editor }: { context: ViewContext; day:
 }
 
 const tileState = (session: Session) => isDone(session) ? 'done' : session.missed ? 'missed' : '';
-const HOUR = 52;
+export const HOUR = 52;
 const ANY_ROW = 28;
 const snapDown = (minutes: number) => Math.floor(minutes / 15) * 15;
 
@@ -159,9 +159,26 @@ function weekFocus(config: ViewContext['plan']['config'], dates: string[], items
  return starts.length ? Math.max(0, Math.floor(Math.min(...starts) / 60) * 60 - 60) : 8 * 60;
 }
 
+const TILE_LINE = 15.6;
+const TILE_PAD = 10;
+const TILE_TAG = 16;
+/** Fits a week tile's title into whole lines, keeping the category tag only when two title lines still fit beside it. */
+export function tileFit(height: number) {
+ const room = height - TILE_PAD;
+ const tag = room - TILE_TAG >= TILE_LINE * 2;
+ return { lines: Math.max(1, Math.floor((tag ? room - TILE_TAG : room) / TILE_LINE)), tag };
+}
+export function TileText({ session, height }: { session: Session; height: number }) {
+ const { lines, tag } = tileFit(height);
+ return <>
+  <span className="rv-cal-ev-title" style={{ WebkitLineClamp: lines }}>{isDone(session) && <Tick size={11} />}{session.title}</span>
+  {tag && session.category && <span className="rv-cal-ev-time">{categoryLabels[session.category]}</span>}
+ </>;
+}
+
 type Placed = { session: Session; start: number; end: number; lane: number; lanes: number };
 /** Lays a day's timed tasks into side-by-side lanes so overlapping tasks share the column width. */
-function placeTimed(list: Session[]): Placed[] {
+export function placeTimed(list: Session[]): Placed[] {
  const timed = list.filter(item => item.start_time).map(session => ({ session, start: toMinutes(session.start_time!), end: toMinutes(session.start_time!) + session.duration_minutes, lane: 0, lanes: 1 }))
   .sort((a, b) => a.start - b.start || b.end - a.end);
  let cluster: Placed[] = [], ends: number[] = [], clusterEnd = -1;
@@ -329,8 +346,7 @@ export function WeekView({ context, day, editor, brief, planWeek }: { context: V
       {placeTimed(list).map(({ session: item, start, end, lane, lanes }) => { const short = end - start < 30;
        return <button key={item.id} type="button" className={`rv-cal-ev ${tileState(item)}${short ? ' short' : ''}${moving?.id === item.id ? ' lifted' : ''}`} aria-haspopup="dialog" aria-label={label(item)} title={item.title} {...tileEvents(item)} onClick={() => tile(item).click(() => editor.open(item.id))}
         style={{ top: top(start) + 1, height: Math.max((end - start) / 60 * HOUR - 3, 18), left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}>
-        <span className="rv-cal-ev-title">{isDone(item) && <Tick size={11} />}{item.title}</span>
-        {!short && item.category && <span className="rv-cal-ev-time">{categoryLabels[item.category]}</span>}
+        <TileText session={item} height={Math.max((end - start) / 60 * HOUR - 3, 18)} />
        </button>; })}
       {weekHasToday && nowMinute !== null && nowMinute >= range.start && nowMinute <= range.end && <i className={`rv-cal-now${isToday ? ' today' : ''}`} style={{ top: top(nowMinute) }} aria-hidden="true">{isToday && <b>{clockText(toClock(nowMinute))}</b>}</i>}
       {moving?.date === date && movingSession && <div className={`rv-cal-ghost${!dropOpen(date) || dropClash(movingSession, date, moving.start) ? ' bad' : ''}`} aria-hidden="true" style={{ top: top(moving.start) + 1, height: moving.minutes / 60 * HOUR - 3 }}>{movingSession.title}<span>{spanText(moving.start, moving.start + moving.minutes)}</span></div>}
