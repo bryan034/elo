@@ -94,7 +94,8 @@ function DiscoveryConversation({token}:{token:string|undefined}){
   try{let current=currentView.current?.session;
    if(!current){const started=await post<DiscoveryView>('/discoveries',{consent:true});current=started.session;receive(started);}
    const result=await post<DiscoveryView>(`/discoveries/${current!.id}/messages`,{expected_version:current!.version,message:input});
-   void recordPipChat(token,{kind:'discovery',title:'Career discovery'});
+   const messages=(result.session?.messages??[]).map(turn=>({role:turn.role==='user'?'user' as const:'pip' as const,content:turn.content})).filter(item=>item.content.trim()).slice(-20);
+   void recordPipChat(token,{kind:'discovery',title:'Career discovery',messages});
    if(active.current){receive(result);receipt.current=null;}
   }catch(c){if(active.current){if(isPremiumRequired(c)){if(!retry)setMessage(input);}else if(removed(c)){setMessage(input);forgetRemoved();}else{setFailedMessage(input);setError(c instanceof Error?c.message:'Your message could not be completed. Retry.');}}}
   finally{sending.current=false;if(active.current){setBusy(false);setPending('');}}
