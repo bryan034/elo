@@ -118,8 +118,17 @@ test('The calendar file holds only upcoming timed sessions in the roadmap time z
  expect(file).toContain('SUMMARY:Joins\\, part 1');
 });
 
-const locking = (sessions: unknown[]) => (url: string) => {
+const locking = (sessions: unknown[], date: string, premium = false) => (url: string) => {
+ if (url.endsWith('/career/goals/current')) return {
+  selection_version: 1, dependent_results_need_review: false, goal: {
+   _id: 'synthetic-goal', version: 1, role: 'Analyst', field: 'Data', target_type: 'specific_job',
+   company: null, location: null, seniority_level: null, job_url: null, skills: [], interests: [], preferences: [],
+   readiness: 'ready', exploration_draft_id: null, exploration_draft_version: null,
+   job_dates: [{ kind: 'interview', date, text: 'Interview', evidence: 'Interview invitation' }],
+  },
+ };
  const body = withPlan(sessions)(url);
+ if (url.endsWith('/auth/session')) return { ...body, account_type: premium ? 'premium' : 'free' };
  if (url.includes('/roadmaps/workspace')) { const first = weekDates(day)[0]; body.planner.overview = { weeks: [{ locked: false, start_date: first, end_date: addDays(first, 6) }, { locked: true, start_date: addDays(first, 7), end_date: addDays(first, 13) }] }; }
  return body;
 };
@@ -131,17 +140,35 @@ test('Week view always draws the whole day and has no fold control', async () =>
  expect([...container.querySelectorAll('.cal-hours span')].map(node => node.textContent)).toEqual(Array.from({ length: 23 }, (_, index) => `${index + 1}:00`));
 });
 
-test('A free account sees a locked week blurred behind an upgrade prompt in week and day view', async () => {
- const later = addDays(weekDates(day)[0], 8);
- const { container } = renderWith(locking([session('later', 'Locked practice', '19:00', { date: later })]));
+test('Free Calendar keeps a manual session and interview visible in all three views of a locked date', async () => {
+ const date = addDays(weekDates(day)[0], 8);
+ const { container } = renderWith(locking([
+  session('mine', 'My own study session', '20:00', { date, origin: 'user' }),
+ ], date));
  fireEvent.click(await screen.findByRole('button', { name: 'Next week' }));
- expect(await screen.findAllByRole('button', { name: 'Week 2 is a Premium feature. Upgrade to Premium' })).toHaveLength(2);
- expect(container.querySelector('.cal-week-lock .rv-lock')).toBeInTheDocument();
- expect(container.querySelectorAll('.rv-cal-blur')).toHaveLength(7);
- expect(screen.queryByTitle(/Locked practice/)).not.toBeInTheDocument();
+ fireEvent.click(await screen.findByTitle('20:00–20:45 My own study session'));
+ const panel = container.querySelector<HTMLElement>('.cal-panel')!;
+ expect(within(panel).getByRole('link', { name: 'Open in Roadmap' })).toHaveAttribute('href', `/roadmap?view=day&date=${date}&task=mine`);
+ expect(await within(panel).findByTitle('Interview: Interview')).toBeVisible();
+ expect(screen.getAllByRole('button', { name: 'View Pip’s curated plan for you' })).toHaveLength(2);
+ fireEvent.click(screen.getByRole('button', { name: 'Month' }));
+ const month = screen.getByRole('region', { name: 'Month calendar' });
+ expect(within(month).getByRole('button', { name: 'View Pip’s curated plan for you' })).toBeVisible();
+ expect(within(month).getByRole('button', { name: 'My own study session' })).toBeVisible();
+ expect(within(month).getByTitle('Interview: Interview')).toBeVisible();
  fireEvent.click(screen.getByRole('button', { name: 'Day' }));
- expect(container.querySelector('.cal-board .ov-wk.locked')).toBeInTheDocument();
- expect(screen.queryByText('Locked practice')).not.toBeInTheDocument();
+ const list = screen.getByRole('region', { name: 'Day calendar' });
+ expect(within(list).getByRole('button', { name: 'View Pip’s curated plan for you' })).toBeVisible();
+ expect(within(list).getByRole('link', { name: /My own study session/ })).toHaveAttribute('href', `/roadmap?view=day&date=${date}&task=mine`);
+ expect(within(list).getByTitle('Interview: Interview')).toBeVisible();
+});
+
+test('Premium Calendar opens generated sessions in the same date range', async () => {
+ const date = addDays(weekDates(day)[0], 8);
+ renderWith(locking([session('generated', 'Generated practice', '19:00', { date, origin: 'generated' })], date, true));
+ fireEvent.click(await screen.findByRole('button', { name: 'Next week' }));
+ expect(await screen.findByTitle('19:00–19:45 Generated practice')).toBeVisible();
+ expect(screen.queryByRole('button', { name: 'View Pip’s curated plan for you' })).not.toBeInTheDocument();
 });
 
 test('The day panel lists sessions and opens the done-when text on click', async () => {

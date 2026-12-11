@@ -8,7 +8,8 @@ import { WeekOverview, markWeekOverviewShown, weekOverviewShown } from './week-o
 import { MilestonesView, ProgressView } from './progress-views';
 import { LockedWeek, detailLocked } from './weekly-planning';
 import { fullDate, weekStart } from './roadmap-calendar';
-import { currentMilestone, daysBetween, planSessions, weekLock } from './roadmap-day';
+import { currentMilestone, daysBetween, lockLabel, planSessions, weekLock } from './roadmap-day';
+import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import type { SkillOption } from './task-form';
 import { FirstWeekFailed, weekBrief } from './week-brief';
 import { TaskModal } from './task-modal';
@@ -58,7 +59,8 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   setPlace(current => ({ view: 'week-overview', date: current.date }));
  }, [blockId, landedBlock, firstLanding, weekLanding]);
  const nowMinute = useNowMinute(plan.config.time_zone);
- const sessions = useMemo(() => planSessions(planner, plan, false, today), [planner, plan, today]);
+ const lockedWeek = useMemo(() => weekLock(planner.overview, premium), [planner.overview, premium]);
+ const sessions = useMemo(() => planSessions(planner, plan, false, today, lockedWeek), [planner, plan, today, lockedWeek]);
  const catalog = useMemo(() => skillCatalog(plan, planner), [plan, planner]);
  const go = (view: ViewName, date?: string) => {
   const next = { view, date: date ?? (view === 'day' ? today : place.date) };
@@ -67,14 +69,14 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   if (next.view === 'day' || next.view === 'week' || next.view === 'month') params.set('date', next.date); else params.delete('date');
   window.history.replaceState(window.history.state, '', `${window.location.pathname}?${params}`);
  };
- const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, lockedWeek: weekLock(planner.overview, premium), actions, go };
+ const context: ViewContext = { plan, review, sessions, today, nowMinute, version, catalog, frozen, lockedWeek, actions, go };
  const editor = useTaskEditor(context);
  useEffect(() => {
   const url = new URL(window.location.href); const id = url.searchParams.get('task');
   if (!id) return;
   url.searchParams.delete('task'); window.history.replaceState(window.history.state, '', url);
   const linked = sessions.find(item => item.id === id);
-  if (!linked || context.lockedWeek(linked.date) !== null) return;
+  if (!linked) return;
   document.querySelector('.rv-tabs')?.scrollIntoView?.();
   editor.open(id);
  }, []);
@@ -84,6 +86,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  const { list, index } = currentMilestone(plan);
  const viewedWeek = place.view === 'week' ? weekStart(place.date, plan.config.week_start_day) : null;
  const unplannableWeek = viewedWeek && !planner.week_blocks?.some(block => block.week_start === viewedWeek) && detailLocked(planner, premium, viewedWeek) ? planner.outline_active?.weeks?.find(week => week.week_start === viewedWeek)?.week_start : undefined;
+ const summaryLock = planner.week_summary ? lockedWeek(planner.week_summary.week_start) : null;
  return <div className="rv">
   <header className="rv-head">
    <div><h1>Roadmap</h1>
@@ -97,12 +100,12 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {weeklyPlanning?.(weekStart => go('week', weekStart))}
   <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
-  {place.view === 'week' && <>{unplannableWeek && <LockedWeek weekStart={unplannableWeek}/>}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
+  {place.view === 'week' && <>{unplannableWeek && <LockedWeek weekStart={unplannableWeek} showPreview={lockedWeek(unplannableWeek) === null} />}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
   {place.view === 'month' && <MonthView context={context} day={place.date} editor={editor} />}
-  {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} />}
+  {place.view === 'milestones' && <MilestonesView context={context} planner={planner} levels={skillLevels} premium={premium} />}
   {place.view === 'progress' && <ProgressView context={context} />}
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
-  {place.view === 'week-overview' && <WeekOverview summary={planner.week_summary} />}
+  {place.view === 'week-overview' && (summaryLock === null ? <WeekOverview summary={planner.week_summary} /> : <section className="rv-card" aria-label="Week overview"><PipPlanLock label={lockLabel(summaryLock)} /></section>)}
   {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={change => editor.leave(() => openSettings(change))} />}
   <TaskModal context={context} editor={editor} levels={skillLevels} />
   {editor.dialog}

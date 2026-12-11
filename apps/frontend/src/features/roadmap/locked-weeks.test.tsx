@@ -28,17 +28,19 @@ const overview = (open: number[] = [0, 1]): PlanOverview => ({
  ],
 });
 const session = (id: string, date: string, title: string): Session => ({ id, task_id: `t-${id}`, title, instructions: title, completion_criterion: 'Done.', date, start_time: '09:00', duration_minutes: 60, status: 'scheduled', missed: false, origin: 'generated', kind: 'study', milestone_key: 'm1', skills: [] });
-const sessions = [session('open', '2030-01-09', 'Write the handler.'), session('hidden', '2030-01-23', 'Ship the locked demo.'), session('planned', '2030-02-05', 'Review the planned week.')];
+const manual: Session = { ...session('manual', '2030-01-23', 'Read my notes.'), origin: 'user', milestone_key: null };
+const sessions = [manual, session('open', '2030-01-09', 'Write the handler.'), session('hidden', '2030-01-23', 'Ship the locked demo.'), session('planned', '2030-02-05', 'Review the planned week.')];
 
-function show(address: string, { type = 'free', open, startDay = 0 }: { type?: string; open?: number[]; startDay?: number } = {}) {
+function show(address: string, { type = 'free', open, startDay = 0, extraSessions = [] }: { type?: string; open?: number[]; startDay?: number; extraSessions?: Session[] } = {}) {
  account.account_type = type;
  window.history.replaceState({}, '', `/roadmap?${address}`);
  const plan = roadmap({ assignments: [], config: config({ target_date: '2030-03-03', week_start_day: startDay, blackouts: [] }), milestones: [{ ...roadmap().milestones[0], projected_start: '2030-01-09', projected_end: '2030-03-03' }] });
- const state = workspace({ planner: planner({ active: plan, active_review: review(plan), active_sessions: sessions, overview: overview(open), weeks: [{ week_start: '2030-01-21', objective: 'Locked goal', expected_outcome: 'Locked outcome', estimated_minutes: 60, milestone_key: 'm1', gap_ids: ['python'] }] }) });
+ const projected = type === 'premium' ? sessions : sessions.filter(item => item.id !== 'hidden');
+ const state = workspace({ planner: planner({ active: plan, active_review: review(plan), active_sessions: [...projected, ...extraSessions], overview: overview(open), weeks: [{ week_start: '2030-01-21', objective: 'Locked goal', expected_outcome: 'Locked outcome', estimated_minutes: 60, milestone_key: 'm1', gap_ids: ['python'] }] }) });
  api.mockImplementation(async (path: string) => path === '/planner/runway' ? state.planner.runway : state);
  return render(<RoadmapPlanner />);
 }
-const upgrade = (weeks: string) => `${weeks} a Premium feature. Upgrade to Premium`;
+const upgrade = (root: HTMLElement, name: string) => within(within(root).getByRole('group', { name })).getByRole('button', { name: 'View Pip’s curated plan for you' });
 
 beforeEach(() => { api.mockReset(); openPremium.mockReset(); window.localStorage.clear(); });
 
@@ -49,88 +51,100 @@ it('locks only the dates inside locked weeks, and none on Premium', () => {
  expect(weekRuns([null, 2, 3, null, 5])).toEqual([{ from: 1, to: 2, firstWeek: 2, lastWeek: 3 }, { from: 4, to: 4, firstWeek: 5, lastWeek: 5 }]);
 });
 
-it('blurs the locked Gantt columns under one upgrade overlay and keeps locked weeks out of bar labels', () => {
- const { container } = render(<Overview overview={overview()} today="2030-01-09" openSettings={vi.fn()} />);
+it('draws a strongly frosted Gantt with label-only rows and no locked bar geometry', () => {
+ const base = overview();
+ const schedule = { ...base, syllabus: [...base.syllabus, { gap_id: 'excel', name: 'Excel', kind: 'job_skill', first_week: -1, last_week: -1, status: 'on_track' }] } satisfies PlanOverview;
+ const { container } = render(<Overview overview={schedule} today="2030-01-09" openSettings={vi.fn()} />);
  const chart = screen.getByRole('region', { name: 'Task breakdown' });
- const overlay = within(chart).getByRole('button', { name: upgrade('Weeks 3–8 are') });
- expect(overlay).toHaveTextContent('Upgrade to Premium');
- expect(overlay.style.gridColumn).toBe('4 / 10');
- expect([...container.querySelectorAll('.ov-g-head .locked')].map(cell => cell.textContent)).toEqual(['W3', 'W4', 'W5', 'W6', 'W7', 'W8']);
- expect(container.querySelectorAll('.ov-g-cell.locked')).toHaveLength(12);
- expect(container.querySelectorAll('.ov-g-bar.locked')).toHaveLength(2);
- expect(within(chart).getByRole('img', { name: 'Python: weeks 1–2 (7 Jan – 20 Jan). Job skill. On track. Other weeks are Premium.' })).toBeInTheDocument();
- expect(within(chart).getByRole('img', { name: 'SQL: Premium weeks only.' })).toBeInTheDocument();
- fireEvent.click(overlay);
+ const group = within(chart).getByRole('group', { name: 'Weeks 3–8 require Premium' });
+ expect(group).toHaveStyle({ gridColumn: '4 / 10' });
+ expect(group).toHaveAttribute('data-frost', 'strong');
+ expect(within(chart).getByRole('img', { name: 'Python: weeks 1–2 (7 Jan – 20 Jan). Job skill. On track.' })).toBeInTheDocument();
+ expect(within(chart).getByText('Excel')).toBeVisible();
+ expect(within(chart).queryByRole('img', { name: /Excel/ })).not.toBeInTheDocument();
+ expect(chart).not.toHaveTextContent('SQL');
+ expect(chart).not.toHaveTextContent('W3');
+ expect(container.querySelectorAll('.ov-g-bar')).toHaveLength(1);
+ fireEvent.click(upgrade(chart, 'Weeks 3–8 require Premium'));
  expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
 });
 
 it('draws no Gantt lock when every week is open', () => {
  const { container } = render(<Overview overview={overview([0, 1, 2, 3, 4, 5, 6, 7])} today="2030-01-09" openSettings={vi.fn()} />);
- expect(container.querySelector('.rv-lock, .ov-gantt .locked')).toBeNull();
+ expect(container.querySelector('.pip-plan-lock')).toBeNull();
 });
 
-it('replaces a locked day in Today with the upgrade preview and offers no task or add action', async () => {
- show('view=day&date=2030-01-23');
- const preview = await screen.findByRole('button', { name: upgrade('Week 3 is') });
+it('keeps manual task details, timer and creation available in Today on a locked date', async () => {
+ show('view=day&date=2030-01-23&task=manual');
+ const dialog = await screen.findByRole('dialog', { name: 'Read my notes.' });
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Start timer' }));
+ expect(within(dialog).getByRole('button', { name: /Pause timer/ })).toBeVisible();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
  expect(screen.queryByText('Ship the locked demo.')).not.toBeInTheDocument();
- expect(screen.queryByRole('button', { name: 'Add a task' })).not.toBeInTheDocument();
- expect(screen.getByRole('button', { name: 'Wed 23 Jan: Premium. Show this day’s to-do list.' })).toBeVisible();
- fireEvent.click(preview);
+ expect(screen.getByRole('button', { name: /Wed 23 Jan: Pip’s plan requires Premium.*0 of 1 task done/ })).toBeVisible();
+ fireEvent.click(upgrade(document.body, 'Week 3 requires Premium'));
  expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
- fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
- expect(screen.queryByRole('button', { name: /a Premium feature/ })).not.toBeInTheDocument();
- expect(screen.getByRole('button', { name: 'Add a task' })).toBeVisible();
+ fireEvent.click(screen.getByRole('button', { name: 'Add a task' }));
+ expect(screen.getByRole('dialog', { name: 'New task' })).toBeVisible();
 });
 
-it('locks a whole week in the Week view without its brief, tasks or slot creation', async () => {
+it('keeps an entitled generated task the service returned on a locked date', async () => {
+ show('view=day&date=2030-01-23&task=carried', { extraSessions: [session('carried', '2030-01-23', 'Finish the starter task.')] });
+ expect(await screen.findByRole('dialog', { name: 'Finish the starter task.' })).toBeVisible();
+ expect(upgrade(document.body, 'Week 3 requires Premium')).toBeVisible();
+});
+
+it('shows a shared preview in a locked week alongside the manual task and open slots', async () => {
  const { container } = show('view=week&date=2030-01-23');
- const overlay = await screen.findByRole('button', { name: upgrade('Week 3 is') });
- expect(overlay.parentElement!.style.gridColumn).toBe('2 / 9');
+ const tile = await screen.findByRole('button', { name: /Read my notes/ });
+ const button = upgrade(document.body, 'Week 3 requires Premium');
+ expect(button.closest('.pip-plan-lock')).toHaveStyle({ gridColumn: '2 / 9' });
+ expect(button.closest('.pip-plan-lock')).toHaveAttribute('data-frost', 'light');
  expect(screen.queryByRole('button', { name: /Ship the locked demo/ })).not.toBeInTheDocument();
- expect(screen.queryByText('Locked outcome')).not.toBeInTheDocument();
- expect(screen.queryByText(/Locked goal/)).not.toBeInTheDocument();
- expect(container.querySelector('.rv-cal-body.open')).toBeNull();
+ expect(screen.queryByText(/Locked outcome|Locked goal/)).not.toBeInTheDocument();
+ expect(container.querySelectorAll('.rv-cal-body.open')).toHaveLength(7);
  expect(screen.getByRole('button', { name: 'Open Wed, 23 Jan 2030 in Today' })).toBeVisible();
- fireEvent.click(overlay);
- expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
+ fireEvent.click(tile);
+ expect(screen.getByRole('dialog', { name: 'Read my notes.' })).toBeVisible();
 });
 
-it('locks only the locked day columns when a week straddles the lock', async () => {
+it('places a preview over the locked date range when a week straddles the lock', async () => {
  const { container } = show('view=week&date=2030-01-17', { startDay: 3 });
- const overlay = await screen.findByRole('button', { name: upgrade('Week 3 is') });
- expect(overlay.parentElement!.style.gridColumn).toBe('6 / 9');
- expect(container.querySelectorAll('.rv-cal-body.open')).toHaveLength(4);
- expect([...container.querySelectorAll('.rv-cal-blur')]).toHaveLength(3);
+ await screen.findByRole('group', { name: 'Week 3 requires Premium' });
+ const button = upgrade(document.body, 'Week 3 requires Premium');
+ expect(button.closest('.pip-plan-lock')).toHaveStyle({ gridColumn: '6 / 9' });
+ expect(container.querySelectorAll('.rv-cal-body.open')).toHaveLength(7);
 });
 
-it('blurs locked days in the Month view and still opens tasks on open days', async () => {
+it('keeps manual tasks and the date link in a locked Month cell', async () => {
  const { container } = show('view=month&date=2030-01-09');
- const overlay = await screen.findByRole('button', { name: upgrade('Weeks 3–4 are') });
- expect(screen.queryByRole('region', { name: 'This month requires Premium' })).not.toBeInTheDocument();
+ await screen.findByRole('group', { name: 'Weeks 3–4 require Premium' });
  expect(screen.queryByRole('button', { name: /Ship the locked demo/ })).not.toBeInTheDocument();
- expect(screen.queryByRole('button', { name: 'Open Wed, 23 Jan 2030 in Today' })).not.toBeInTheDocument();
  expect(container.querySelectorAll('.rv-cell.locked')).toHaveLength(14);
- fireEvent.click(overlay);
+ fireEvent.click(upgrade(document.body, 'Weeks 3–4 require Premium'));
  expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
- fireEvent.click(screen.getByRole('button', { name: /Details: Write the handler/ }));
- expect(screen.getByRole('dialog', { name: 'Write the handler.' })).toBeVisible();
+ fireEvent.click(screen.getByRole('button', { name: /Details: Read my notes/ }));
+ expect(screen.getByRole('dialog', { name: 'Read my notes.' })).toBeVisible();
+ fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+ fireEvent.click(screen.getByRole('button', { name: 'Open Wed, 23 Jan 2030 in Today' }));
+ expect(screen.getByRole('button', { name: 'Read my notes.' })).toBeVisible();
 });
 
 it('keeps a planned week in a future month open', async () => {
  show('view=month&date=2030-02-01', { open: [0, 1, 4] });
  const task = await screen.findByRole('button', { name: /Details: Review the planned week/ });
- expect(screen.queryByRole('region', { name: 'This month requires Premium' })).not.toBeInTheDocument();
- expect(screen.getByRole('button', { name: upgrade('Weeks 6–8 are') })).toBeVisible();
+ expect(screen.queryByRole('group', { name: 'This month’s curated plan requires Premium' })).not.toBeInTheDocument();
+ expect(upgrade(document.body, 'Weeks 6–8 require Premium')).toBeVisible();
  fireEvent.click(task);
  expect(screen.getByRole('dialog', { name: 'Review the planned week.' })).toBeVisible();
 });
 
 it('shows the month upgrade panel when every day of the month is locked', async () => {
  const { container } = show('view=month&date=2030-02-01');
- const panel = await screen.findByRole('region', { name: 'This month requires Premium' });
- expect(container.querySelector('.rv-month-scroll')).toHaveAttribute('inert');
- expect(container.querySelector('.rv-lock')).toBeNull();
- fireEvent.click(within(panel).getByRole('button', { name: 'Upgrade to Premium' }));
+ await screen.findByRole('group', { name: 'This month’s curated plan requires Premium' });
+ expect(container.querySelector('.rv-month-scroll')).not.toHaveAttribute('inert');
+ expect(screen.getByRole('button', { name: 'Open Tue, 5 Feb 2030 in Today' })).toBeEnabled();
+ fireEvent.click(upgrade(document.body, 'This month’s curated plan requires Premium'));
  expect(openPremium).toHaveBeenCalledExactlyOnceWith('plan');
 });
 
@@ -138,7 +152,7 @@ it('locks nothing for Premium accounts in any calendar view', async () => {
  for (const [address, task] of [['view=day&date=2030-01-23', 'Ship the locked demo.'], ['view=week&date=2030-01-23', /Ship the locked demo/], ['view=month&date=2030-01-09', /Details: Ship the locked demo/]] as const) {
   const { container } = show(address, { type: 'premium' });
   expect(await screen.findByRole('button', { name: task })).toBeVisible();
-  expect(container.querySelector('.rv-lock, .ov-wk.locked, .rv-cell.locked')).toBeNull();
+  expect(container.querySelector('.pip-plan-lock, .rv-cell.locked')).toBeNull();
   cleanup();
  }
 });

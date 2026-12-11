@@ -84,16 +84,24 @@ test('with a roadmap, the hero shows only the timeline and the cards show today,
  expect(screen.queryByRole('article', { name: /Goal match|Your progress|Coming up/ })).not.toBeInTheDocument();
 });
 
-test('a Free account sees a blurred, non-clickable next checkpoint outside the current month', async () => {
+test('a Free account sees the shared preview for locked dates and can open a checkpoint in an unlocked later month', async () => {
  const workspace = withRoadmap([])['/roadmaps/workspace'];
- const plan = { ...active, milestones: [{ ...milestones[0], checkpoints: [{ key: 'c1', title: 'Flow recorded', date: '2026-12-01', reached_at: null }] }] };
- stub({ ...skillsReady, '/roadmaps/workspace': { ...workspace, planner: { ...workspace.planner, active: plan } } });
+ const checkpoints = [
+  { key: 'c1', title: 'Locked generated checkpoint', date: '2026-11-26', reached_at: null },
+  { key: 'c2', title: 'Open December checkpoint', date: '2026-12-01', reached_at: null },
+ ];
+ const overview = { weeks: [
+  { locked: true, start_date: '2026-11-23', end_date: '2026-11-29' },
+  { locked: false, start_date: '2026-11-30', end_date: '2026-12-06' },
+ ] };
+ const plan = { ...active, milestones: [{ ...milestones[0], checkpoints }] };
+ stub({ ...skillsReady, '/roadmaps/workspace': { ...workspace, planner: { ...workspace.planner, active: plan, overview } } });
  render(<ProfileProvider><HomeDashboard /></ProfileProvider>);
  const roadmap = await screen.findByRole('article', { name: 'Roadmap' });
- expect(await within(roadmap).findByText('Next checkpoint requires Premium')).toBeVisible();
- expect(within(roadmap).queryByRole('link', { name: /Flow recorded/ })).not.toBeInTheDocument();
- expect(within(roadmap).queryByRole('heading', { name: 'Flow recorded' })).not.toBeInTheDocument();
- expect(within(roadmap).getByRole('img', { name: 'Checkpoint on 1 Dec requires Premium' })).toHaveClass('ws-checkpoint-blur');
+ const preview = await within(roadmap).findByRole('group', { name: 'Next checkpoint requires Premium' });
+ expect(within(preview).getByRole('button', { name: 'View Pip’s curated plan for you' })).toBeVisible();
+ expect(document.body).not.toHaveTextContent('Locked generated checkpoint');
+ expect(within(roadmap).getByRole('link', { name: /Open December checkpoint/ })).toHaveAttribute('href', '/roadmap?view=day&date=2026-12-01');
 });
 
 test('ticking a task completes it, and unticking reopens it, through the Roadmap command', async () => {
