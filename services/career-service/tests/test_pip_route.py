@@ -322,7 +322,7 @@ def test_gathered_facts_describe_the_account(monkeypatch):
 
 def test_gathered_facts_for_a_new_account(monkeypatch):
     monkeypatch.setattr(pip_context, 'CvConfirmationService', lambda store: NS(view=lambda owner: {'confirmed': False}))
-    services = Services(cv={'cvs': [], 'selection': {'selected_cv_id': None}}, roadmaps=workspace(active=False), jobs={'items': []})
+    services = Services(cv={'cvs': [], 'selection': {'cv_id': None}}, roadmaps=workspace(active=False), jobs={'items': []})
     facts, live = facts_for(services, NS(current=lambda owner: {'goal': None}))
     assert (facts.has_goal, facts.has_cv, facts.has_roadmap, facts.open_applications) == (False, False, False, 0)
     assert facts.open_sessions_today is None and 'Roadmap: none created yet.' in live
