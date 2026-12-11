@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, act } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RoadmapPlanner } from './roadmap-planner';
 import type { Workspace } from './types';
-import { storePipHandoff } from '@/lib/pip-handoff';
+import { onPageSideChatOpened, setPipChatOpen } from '@/components/layout/pip-chat-events';
 import { emitWorkspaceChanged } from '@/lib/workspace-events';
 import { planner, review, roadmap, runway } from '../../../tests/fixtures/roadmap-workspace';
 vi.mock('next/navigation', async original => {
@@ -14,6 +14,8 @@ const session = vi.hoisted(() => ({ account: { id: 'owner-one' }, token: 'synthe
 const api = vi.hoisted(() => vi.fn());
 vi.mock('@/features/profile/profile-provider', () => ({ useProfile: () => session }));
 vi.mock('@/features/profile/planning-preferences', async importOriginal => ({ ...await importOriginal<typeof import('@/features/profile/planning-preferences')>(), deviceTimeZone: () => 'Asia/Singapore' }));
+const record = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/api/career', async original => ({ ...await original<typeof import('@/lib/api/career')>(), savePipChatRecord: record }));
 vi.mock('@/lib/api/roadmap', () => ({ roadmapApi: api, RoadmapError: class extends Error { status = 503; } }));
 vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof import('@/lib/api/assessment')>(),
  assessmentApi: vi.fn(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: true } : {
@@ -23,7 +25,7 @@ vi.mock('@/lib/api/assessment', async original => ({ ...await original<typeof im
 function state(overrides: Partial<Workspace> = {}): Workspace { return { planner: planner(), version: 0, messages: [], operation: null, active: null, draft: null, assessment: null, stale: false,
  context: { ready: true, issues: [], model_available: true, research_coverage: 'no_findings', goal: { role: 'Developer', target_type: 'specific_job' }, cv: { id: 'cv-one', name: 'synthetic.docx' }, planning_defaults: { application_date: null, weekly_hours: 6, availability_periods: [] } }, ...overrides }; }
 const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); act(() => { window.history.pushState({}, '', '/roadmap?chat=1'); window.dispatchEvent(new PopStateEvent('popstate')); }); };
-beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); session.account = { id: 'owner-one' }; session.token = 'synthetic-token'; });
+beforeEach(() => { setPipChatOpen(false); record.mockReset(); api.mockReset(); window.history.replaceState({}, '', '/roadmap'); session.account = { id: 'owner-one' }; session.token = 'synthetic-token'; });
 it('shows why the workspace failed to load and recovers on retry', async () => {
  api.mockRejectedValueOnce(new Error('Your plan could not be loaded or saved. Retry to recover your saved work.')).mockResolvedValue(state());
  render(<RoadmapPlanner />);
@@ -147,13 +149,50 @@ it('distinguishes an unavailable source check from missing input and retains sav
  expect(screen.queryByText('Bring your starting point and direction')).not.toBeInTheDocument();
  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
 });
-it('pre-fills the adviser composer with a message handed off from Pip, once', async () => {
+const adviser = () => screen.queryByRole('region', { name: 'Chat with Pip' });
+async function onWideScreen(run: () => Promise<void>) {
+ const original = window.matchMedia;
+ window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+ try { await run(); } finally { window.matchMedia = original; }
+}
+it('closes the adviser when the Pip chat opens and keeps it closed after Pip closes', () => onWideScreen(async () => {
  api.mockImplementation(() => Promise.resolve(state()));
- storePipHandoff('roadmap_adviser_chat', 'I can only study on weekends.');
- const view = render(<RoadmapPlanner />); await openHelper();
- expect(await screen.findByRole('textbox', { name: 'Answer here' })).toHaveValue('I can only study on weekends.');
- expect(api.mock.calls.some(call => call[0] === '/messages')).toBe(false);
- expect(sessionStorage.getItem('elo.pip.handoff')).toBeNull();
- view.unmount(); render(<RoadmapPlanner />); await openHelper();
- expect(await screen.findByRole('textbox', { name: 'Answer here' })).toHaveValue('');
+ render(<RoadmapPlanner />);
+ await screen.findByRole('region', { name: 'Chat with Pip' });
+ act(() => setPipChatOpen(true));
+ expect(adviser()).toBeNull();
+ act(() => setPipChatOpen(false));
+ expect(adviser()).toBeNull();
+}));
+it('does not auto-open the adviser on a Roadmap opened beside the Pip chat', () => onWideScreen(async () => {
+ api.mockImplementation(() => Promise.resolve(state()));
+ setPipChatOpen(true);
+ render(<RoadmapPlanner />);
+ await screen.findByRole('heading', { name: 'Roadmap' });
+ expect(adviser()).toBeNull();
+ act(() => setPipChatOpen(false));
+ expect(adviser()).toBeNull();
+}));
+it('closes the Pip chat when the adviser is asked for', async () => {
+ api.mockImplementation(() => Promise.resolve(state()));
+ const opened = vi.fn(), stop = onPageSideChatOpened(opened);
+ setPipChatOpen(true);
+ render(<RoadmapPlanner />); await openHelper();
+ expect(await screen.findByRole('region', { name: 'Chat with Pip' })).toBeVisible();
+ expect(opened).toHaveBeenCalled();
+ stop();
+});
+it('records the adviser chat with its messages once the reply has loaded', async () => {
+ const said = (id: string, role: 'user' | 'assistant', content: string) => ({ id, role, content, created_at: '2030-01-01' });
+ let sent = false;
+ api.mockImplementation((path: string) => {
+  if (path === '/messages') { sent = true; return Promise.resolve({}); }
+  return Promise.resolve(state(sent ? { messages: [said('one', 'user', 'Weekends only.'), said('two', 'assistant', 'Noted, weekends.')] } : {}));
+ });
+ render(<RoadmapPlanner />); await openHelper();
+ fireEvent.change(await screen.findByRole('textbox', { name: 'Answer here' }), { target: { value: 'Weekends only.' } });
+ fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+ await waitFor(() => expect(record).toHaveBeenCalledWith(expect.objectContaining({ kind: 'roadmap', subject: 'planning',
+  messages: [{ role: 'user', content: 'Weekends only.' }, { role: 'pip', content: 'Noted, weekends.' }] }), 'synthetic-token'));
+ expect(record).toHaveBeenCalledTimes(1);
 });

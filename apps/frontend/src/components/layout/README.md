@@ -7,8 +7,8 @@ Calendar follow in a second **More** navigation, followed by **Pip chats** (mark
 lists past chats (`GET /api/v1/career/pip/chats`, newest first), grouped by day, in a window that fills the sidebar down to the profile card, with loading, empty
 and retry states. Besides the mascot’s chats it lists the skill rating and practice, roadmap, career goal, goal
 refinement, discovery, CV review, Check yourself and Ask Pip task chats, which each screen reports with `recordPipChat`. The list
-reloads when opened and after a chat is saved; choosing a chat closes the mobile menu and opens its screen, or
-opens Pip on it for the mascot’s chats and quizzes. The list ends with a note that chats are kept for 3 months after the last message. On mobile a title bar shows the logo and the current
+reloads when opened and after a chat is saved; choosing a chat closes the mobile menu and opens it in Pip’s side chat
+without leaving the page. The list ends with a note that chats are kept for 3 months after the last message. On mobile a title bar shows the logo and the current
 page's name next to Menu. The workspace layout renders the shell outside
 `WorkspaceGuard`, so the sidebar stays on screen while the session is checked. Selecting a link closes
 the mobile menu; Escape closes it and returns focus to Menu. Nested routes keep
@@ -22,10 +22,19 @@ provider. Skills Profile (`/cv`) and Search Jobs (`/jobs`) remain separate desti
 It can be placed anywhere in the viewport, including every corner; on career chat pages its unmoved default rests above the composer instead of shrinking the travel area.
 Clicking Pip opens a side chat (`PipHelperChat`) that asks "What do you need help with?" and offers quick
 replies, which navigate without an API call. The header shows **Online** for a new chat, then the chat's title once Pip answers. A typed message goes to `POST /api/v1/career/pip/route`, with the
-`chat_id` on follow-ups; Pip's
-reply is shown and the app navigates to the returned page or chat. For a chat, the message is stored once in
-`sessionStorage` (`elo.pip.handoff`, two minutes) and the Pip chat closes: the saved-goal chat sends it, while
-the exploration, discovery and roadmap chats pre-fill their composer. Closing Pip ends the conversation on
-screen; opening Pip again starts a new one. A past chat loads from `GET /api/v1/career/pip/chats/{chat_id}` and
-continues in place. The sidebar and Pip talk through the window events in `pip-chat-events.ts`. **New chat** and
-the mascot size setting sit in the chat's settings menu (`⋯`). Escape closes that menu first; Escape or Close then returns focus to Pip.
+`chat_id` on follow-ups; Pip's reply is shown with a button for the returned page or chat.
+
+- **Roadmap:** **Open Roadmap** (also for **Plan my roadmap**) goes to `/roadmap` and keeps the side chat and its
+  conversation; accepting a roadmap offer also sends its handoff as the next message. A reply for the
+  `roadmap_adviser_chat` target makes the Roadmap page reload.
+- **Career goal and discovery chats:** the message is stored once in `sessionStorage` (`elo.pip.handoff`, two
+  minutes) and the Pip chat closes: the saved-goal chat sends it, the exploration and discovery chats pre-fill
+  their composer.
+
+Closing Pip ends the conversation on screen; opening Pip again starts a new one. A past chat of any kind loads from
+`GET /api/v1/career/pip/chats/{chat_id}` and continues in place; one from another screen also offers a button to its page.
+
+Only one docked side chat shows at a time: opening Pip closes the Roadmap adviser and the skill chat, and opening
+either of those closes Pip. The sidebar, Pip and those chats talk through the window events in `pip-chat-events.ts`.
+**New chat** and the mascot size setting sit in the chat's settings menu (`⋯`). Escape closes that menu first; Escape
+or Close then returns focus to Pip.

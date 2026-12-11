@@ -5,13 +5,12 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { roadmapApi, RoadmapError, type TaskAnswer, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
-import { usePipHandoff } from '@/lib/pip-handoff';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
-import { recordPipChat } from '@/components/layout/pip-chat-events';
+import { isPipChatOpen, notifyPageSideChatOpened, onPipChatShown, recordPipChat } from '@/components/layout/pip-chat-events';
 import { useSearchParams } from 'next/navigation';
 import { RoadmapViews } from './roadmap-views';
 
@@ -23,6 +22,7 @@ import type { BacklogPlan, Context, FreeTimes, Outline, Planner, Workspace, Mess
 import '@/styles/roadmap.css';
 import '@/styles/evaluate.css';
 import { errorText, friendlyOperationError } from '@/lib/errors';
+import { humaniseText } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { failedTaskCount, ProcessingCard } from '@/components/ui/processing-card';
 import { UnretrievedDialog, useUnretrievedNotice } from '@/components/ui/unretrieved-dialog';
@@ -53,7 +53,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [partial, setPartial] = useState(true);
  const chatRequested = useSearchParams()?.get('chat') === '1';
  const [helperOpen, setHelperOpen] = useState(chatRequested);
- const helperDismissed = useRef(false); const helperTakesFocus = useRef(true);
+ const helperDismissed = useRef(isPipChatOpen()); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
  const [studyChange, setStudyChange] = useState<StudyChange | null>(null);
  const [pending, setPending] = useState<MessageRequest | null>(null);
@@ -61,13 +61,23 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const pendingRef = useRef<MessageRequest | null>(null);
  const unknownMutation = useRef<{ path: string; body: unknown; method?: 'PATCH' } | null>(null); const [unknown, setUnknown] = useState(false);
  const idle = useRef(false); const ownChange = useRef(false);
+ const unrecorded = useRef<{ subject: string; title: string; sent: string } | null>(null);
 
  const settings = useSettingsDraft(workspace, token);
  const [autosave, setAutosave] = useState<AutosaveState>('idle');
  const saving = useRef<Promise<void> | null>(null); const draftRef = useRef<PlannerConfig | null>(null); const unsafeDraft = useRef(false);
  draftRef.current = settings.draft; unsafeDraft.current = !!settings.previewError;
  useEffect(() => { mounted.current = true; return () => { mounted.current = false; sequence.current++; }; }, []);
- usePipHandoff('roadmap_adviser_chat', setText);
+ function recordChat() {
+  const turn = unrecorded.current;
+  if (!turn) return;
+  unrecorded.current = null;
+  const messages = (latest.current?.messages ?? []).map(message => ({ role: message.role === 'assistant' ? 'pip' as const : 'user' as const, content: humaniseText(message.content) }));
+  if (!latest.current?.messages.some(message => message.role === 'user' && message.content === turn.sent)) messages.push({ role: 'user', content: turn.sent });
+  void recordPipChat(token, { kind: 'roadmap', subject: turn.subject, title: turn.title, messages });
+ }
+ useEffect(() => { if (workspace?.operation?.status !== 'pending' && workspace?.operation?.status !== 'running') recordChat(); }, [workspace]);
+ useEffect(() => () => recordChat(), []);
  function receive(value: Workspace) {
   if (!mounted.current) return;
   const before = latest.current?.planner;
@@ -173,13 +183,15 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   return () => clearTimeout(timer);
  }, [workspace, running, buildingWeek, generatingOutline, poll]);
  const failedMessageId = workspace?.operation?.status === 'failed' && workspace.retry_request ? workspace.operation.id : null;
- useEffect(() => { if (failedMessageId) setHelperOpen(true); }, [failedMessageId]);
+ useEffect(() => { if (failedMessageId && !isPipChatOpen()) setHelperOpen(true); }, [failedMessageId]);
  useEffect(() => {
   if (!chatRequested) return;
   helperTakesFocus.current = true;
   helperDismissed.current = false;
+  notifyPageSideChatOpened();
   setHelperOpen(true);
  }, [chatRequested]);
+ useEffect(() => onPipChatShown(closeHelper), []);
  function closeHelper() {
   helperDismissed.current = true;
   setHelperOpen(false);
@@ -245,8 +257,8 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message, allow_partial_assessment: partial, empty_fields };
   setBusy(true); setError(''); setPending(value); pendingRef.current = value; if (!request && typed === text) setText(''); sequence.current++;
   try { await roadmapApi('/messages', token, value); const changing = !!(latest.current?.planner.active || latest.current?.planner.outline_active);
-   void recordPipChat(token, { kind: 'roadmap', subject: changing ? 'changes' : 'planning', title: changing ? 'Roadmap changes' : 'Roadmap planning' });
-   if (mounted.current) { setPending(null); pendingRef.current = null; await load(); } }
+   unrecorded.current = { subject: changing ? 'changes' : 'planning', title: changing ? 'Roadmap changes' : 'Roadmap planning', sent: value.message };
+   if (mounted.current) { setPending(null); pendingRef.current = null; await load(); } else recordChat(); }
   catch (failure) { if (mounted.current) { setError(explanation(failure)); if (!request && failure instanceof RoadmapError && failure.status < 500) { setText(current => current || value.message); setPending(null); pendingRef.current = null; } } }
   finally { if (mounted.current) setBusy(false); }
  }

@@ -196,6 +196,18 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
   nearBottom.current = true; setShowJump(false); area.scrollTop = area.scrollHeight;
  }
 
+ const talkedIn = useRef<string | null>(null), recorded = useRef('');
+ const record = useCallback((messages: ConversationMessage[]) => {
+  const turns = messages.filter(message => message.role !== 'assistant' || !message.actions.some(action => awaitsReply(action, Boolean(purpose))))
+   .map(message => ({role: message.role === 'assistant' ? 'pip' as const : 'user' as const, content: message.text}));
+  const content = JSON.stringify(turns);
+  if (content === recorded.current) return;
+  recorded.current = content;
+  const reviewed = detail?.display_name ?? detail?.file_name;
+  void recordPipChat(token, {kind: 'cv_review', subject: cvId, title: cvId ? `CV review${reviewed ? `: ${reviewed}` : ''}` : 'Experience chat', messages: turns});
+ }, [token, cvId, purpose, detail?.display_name, detail?.file_name]);
+ useEffect(() => {if (conversation && conversation.id === talkedIn.current) record(conversation.messages);}, [conversation, record]);
+
  const send = useCallback(async (text: string, command?: ConversationInput['command'], itemId?: string) => {
   const active = current.current;
   const signature = JSON.stringify({text, command, itemId});
@@ -211,11 +223,10 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
   if (command === 'review' && window.matchMedia?.('(max-width: 700px)').matches) chatPanel.current?.scrollIntoView?.({block:'start',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
   try {
    const value = await cvApi.sendMessage(attempt.conversationId, attempt.body, token, lifetime.current.signal);
-   const reviewed = detail?.display_name ?? detail?.file_name;
-   void recordPipChat(token, {kind: 'cv_review', subject: cvId, title: cvId ? `CV review${reviewed ? `: ${reviewed}` : ''}` : 'Experience chat'});
-   if (lifetime.current.signal.aborted || displayedId.current !== active.id) return;
+   talkedIn.current = value.id;
+   if (lifetime.current.signal.aborted || displayedId.current !== active.id) {record(value.messages); return;}
    const currentSegment = attempt.conversationId === active.id;
-   if (currentSegment) accept(value);
+   if (currentSegment) accept(value); else record(value.messages);
    if (!command) setDraft(previous => previous === text ? '' : previous);
    messageAttempts.current.delete(signature);
    setUnconfirmedMessage(null);
@@ -244,7 +255,7 @@ export function CvConversationPanel({cvId, detail, token, onChanged, onOpenSumma
     }
    }
   } finally {if (!lifetime.current.signal.aborted) {setReopening(false); setBusy(''); composer.current?.focus();}}
- }, [accept, busy, refresh, resumeBlocked, setDraft, syncLoadedActions, token, unavailable, unconfirmedMessage, uploadedReview, cvId, detail?.display_name, detail?.file_name]);
+ }, [accept, busy, refresh, resumeBlocked, setDraft, syncLoadedActions, token, unavailable, unconfirmedMessage, uploadedReview, record]);
  async function decide(actionId: string, decision: Omit<ConversationDecision, 'mutation_id' | 'expected_revision'>) {
   const active = current.current;
   if (!active || busy || active.id !== newestId.current) return;

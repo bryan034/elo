@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { listPipChats, readPipChat, routePipMessage } from './career';
 
 const chat = { id: 'chat 1', kind: 'helper', href: null, title: 'Replan week 1', created_at: '2026-12-01T02:00:00Z', updated_at: '2026-12-01T02:00:00Z' };
@@ -69,4 +70,11 @@ it('rejects malformed chat responses', async () => {
  await expect(listPipChats('synthetic-session')).rejects.toMatchObject({ status: 502 });
  respond({ ...chat, messages: [{ id: 'm1', role: 'assistant' }] });
  await expect(readPipChat('chat-1', 'synthetic-session')).rejects.toMatchObject({ status: 502 });
+});
+
+it('records a chat from another screen without its blank messages', async () => {
+ const fetch = respond({ ...chat, kind: 'skill', href: '/cv?rate=Python' });
+ await recordPipChat('synthetic-session', { kind: 'skill', subject: 'Python', title: 'Python · Skill rating',
+  messages: [{ role: 'user', content: 'Why?' }, { role: 'pip', content: '  ' }, { role: 'pip', content: '' }] });
+ expect(JSON.parse(fetch.mock.calls[0][1].body).messages).toEqual([{ role: 'user', content: 'Why?' }]);
 });
