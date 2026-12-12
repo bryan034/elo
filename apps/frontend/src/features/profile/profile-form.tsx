@@ -96,13 +96,16 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
     setExpanded(value && value !== 'none' && value !== category ? value as SchoolCategory : null); setConfirmed(false); setMessage('');
   }
   return <section className="profile-shell profile-editor page on">
-    <PageTitle title={initialSetup ? "Finish your setup" : "Edit profile"} />
-    <p className="profile-editor-description">Keep your background up to date. Make your changes below, then save when you’re ready.</p>
+    <header className="profile-editor-hero">
+      <PageTitle title={initialSetup ? "Finish your setup" : "Edit profile"} />
+      <p className="profile-editor-description">Keep your background up to date. Make your changes below, then save when you’re ready.</p>
+    </header>
     {(configError || loadError) && <p role="alert" className="error">{configError || loadError}</p>}
     {loading && <PageSkeleton label="Loading your profile…"/>}
     <form onSubmit={event => void save(event)}>
       <fieldset className="profile-editor-section" disabled={disabled}>
         <legend>About you</legend>
+        <div className="profile-editor-fields">
         <label className="profile-editor-label">Occupational status<select value={status} onChange={e => {
           if (e.target.value === 'unemployed' && status !== 'unemployed') setPreviouslyEmployed(null);
           setStatus(e.target.value as OccupationalStatus | ''); if (e.target.value === 'student') setNoPrevious(false); setConfirmed(false); setMessage('');
@@ -113,15 +116,17 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
           <label className="profile-editor-label">Role<input type="text" maxLength={300} value={role} placeholder={status === 'unemployed' ? 'Your previous role' : 'Your current role'} onChange={e => setRole(e.target.value)} /></label>
           <EmploymentSuggestions id="profile-industry" kind="industries" label="Industry" value={industry} onChange={setIndustry} />
         </>}
+        </div>
       </fieldset>
       {status && <fieldset className="profile-editor-section" disabled={disabled}>
         <legend>{status === 'student' ? 'Current education' : 'Last education'}</legend>
+        <div className="profile-editor-fields">
         <label className="profile-editor-label">Education path<select value={noPrevious ? 'none' : category} onChange={e => changeCategory(e.target.value)}>
           <option value="">Choose your education path</option>{categories.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
           {status !== 'student' && <option value="none">No applicable previous education</option>}
         </select></label>
         {!noPrevious && <>
-          <div className="profile-editor-school">
+          <div className={expanded ? 'profile-editor-school wide' : 'profile-editor-school'}>
             <div className="profile-editor-school-heading"><span>School or institution</span>
               {category && <button type="button" className="profile-inline-link" onClick={() => setExpanded(expanded ? null : category)}>{expanded ? 'Close school search' : editor.institutionName ? 'Change school' : 'Find your school'}</button>}
             </div>
@@ -137,6 +142,7 @@ export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {
           {status === 'unemployed' && previouslyEmployed === false && <label className="profile-editor-label">Year of graduation<input type="number" min="1900" step="1" value={editor.graduation} onChange={e => setEditor({ ...editor, graduation: e.target.value, graduationDirty: true })} /></label>}
           <EducationFields status={status} category={category} editor={editor} setEditor={setEditor} />
         </>}
+        </div>
       </fieldset>}
       {(!noPrevious && (contextChanged || profile?.education_review_required)) && <div className="profile-editor-review">
         <p className="notice">Please review your education details for this status and category. Your previously saved details are retained.</p>

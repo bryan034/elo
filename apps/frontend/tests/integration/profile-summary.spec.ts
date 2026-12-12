@@ -52,8 +52,10 @@ test('employed summary persists work details and development preview never chang
   await page.screenshot({path:testInfo.outputPath('profile-editor-desktop.png'),fullPage:true});
   const fields=page.locator('.profile-editor-label');
   const positions=await fields.evaluateAll(elements=>elements.map(element=>element.getBoundingClientRect().x));
-  expect(new Set(positions).size).toBe(1);
+  expect(new Set(positions).size).toBe(2);
   await page.setViewportSize({width:390,height:844});
+  const mobilePositions=await fields.evaluateAll(elements=>elements.map(element=>element.getBoundingClientRect().x));
+  expect(new Set(mobilePositions).size).toBe(1);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.screenshot({path:testInfo.outputPath('profile-editor-mobile.png'),fullPage:true});
   await page.getByRole('button', { name: 'Save changes', exact: true }).click();
