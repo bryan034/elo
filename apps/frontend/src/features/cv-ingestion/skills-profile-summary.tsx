@@ -149,10 +149,10 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
     </div>}
    </div>
    {coverage && coverage.total > 0 && <div className="ws-ring-box">
-    <svg className="ws-skills-coverage" width="108" height="108" viewBox="0 0 108 108" aria-hidden="true">
-     <circle cx="54" cy="54" r="46" fill="none" stroke="var(--slate)" strokeWidth="10"/>
-     {covered > 0 && <circle cx="54" cy="54" r="46" fill="none" stroke="var(--mint)" strokeWidth="10" pathLength="100" strokeDasharray={`${covered / coverage.total * 100} 100`} transform="rotate(-90 54 54)"/>}
-     <text x="54" y="54" dy=".35em" textAnchor="middle" fill="currentColor">{covered}/{coverage.total}</text>
+    <svg className="ws-skills-coverage" width="132" height="132" viewBox="0 0 132 132" aria-hidden="true">
+     <circle cx="66" cy="66" r="54" fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="12"/>
+     {covered > 0 && <circle cx="66" cy="66" r="54" fill="none" stroke="var(--mint)" strokeWidth="12" pathLength="100" strokeDasharray={`${covered / coverage.total * 100} 100`} transform="rotate(-90 66 66)"/>}
+     <text x="66" y="66" dy=".35em" textAnchor="middle" fill="currentColor">{covered}/{coverage.total}</text>
     </svg>
     <p className="ws-skills-coverage-label"><span className="cv-visually-hidden">{covered} of {coverage.total} </span>Goal skills covered by your active CV</p>
    </div>}
