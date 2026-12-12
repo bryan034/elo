@@ -54,7 +54,10 @@ def queues(owner, now):
             'roadmap_assessment_workspaces': pending,
         }
     if owner == 'roadmap':
-        return {'workspaces': {'$or': [pending, {'planner.first_week.status': {'$in': ['queued', 'running']}}]}}
+        return {
+            'workspaces': {'$or': [pending, {'planner.first_week.status': {'$in': ['queued', 'running']}}]},
+            'calendar_connections': {'until': {'$gt': now}},
+        }
     if owner == 'socials':
         return {
             'expert_applications': {'status': 'approving'},

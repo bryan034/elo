@@ -152,7 +152,8 @@ mode isolation, and session/old-password invalidation without losing profile dat
 Frontend recovery coverage is in `password-recovery.test.tsx`.
 
 The `local-ui-integration` job tests OTP delivery, account isolation, onboarding,
-session revocation, and saved profile and planning data. When both
+session revocation, and saved profile and planning data. Pull requests always use
+the disposable Mailpit inbox. For other workflow events, when both
 `ELO_TEST_GMAIL_ADDRESS` and `ELO_TEST_GMAIL_APP_PASSWORD` are available as GitHub
 Actions secrets, Profile sends codes over Gmail SMTP to unique `+elo-…` aliases
 and Playwright reads them over IMAP. Use a dedicated Gmail account with an

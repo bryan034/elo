@@ -37,6 +37,8 @@ the gateway after changing its mounted `nginx.conf`.
 
 Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`) make one synchronous model call each and allow a 32 KiB body. `/api/v1/roadmaps/planner/tasks/ask` (Ask Pip about one task) also makes one synchronous model call and allows a 128 KiB body.
 
+Calendar requests under `/api/v1/roadmaps/calendars` use the same session and forwarding rules, a 64 KiB body limit and a 120-second timeout. For `/calendar-oauth.html`, NGINX omits the query from the request to Next.js. The popup reads the code and state from the browser URL and clears them. Both locations disable access logging.
+
 Jobs requests have a 60-second upstream timeout for bounded live employer-board aggregation. No scheduled catalogue worker is required.
 
 The gateway forwards `/api/v1/socials/` to the pilot service with the same browser session translation, a 16 KiB request body limit, and a 45-second upstream timeout. Expert application code, verification and submission requests are limited to 4 KiB. The private Profile verification routes stay behind the `/internal/` block.

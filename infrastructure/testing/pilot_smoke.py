@@ -224,6 +224,10 @@ def context(user):
 
 def check_records(site, project, cookie, user, other, seed):
     require(request(site, PROFILE, cookie).json()['onboarding_complete'], 'Onboarding lost')
+    calendars = '/api/v1/roadmaps/calendars'
+    status = request(site, calendars, cookie).json()
+    require(status['available'] == [] and status['connections'] == [], 'Calendar sync enabled in pilot')
+    request(site, calendars + '/google', cookie, method='POST', json={'edit': False}, status=503)
     listing = request(site, CV, cookie).json()
     require(not listing.get('next_cursor') and len(listing['cvs']) == 1, 'Unexpected number of saved CVs')
     cv = request(site, CV + '/' + user['cv'], cookie).json()
@@ -251,6 +255,7 @@ def run(args, site, mail, state, save):
     revoked = args.phase == 'revoked'
     container(args.project, 'profile', PROFILE_GUARD, EMAILS[:1] if revoked else EMAILS)
     config = request(site, PROFILE + '/auth-config').json()
+    request(site, '/api/v1/roadmaps/calendars', status=401)
     require(config['mode'] == 'email' and not config['development_tools_enabled'] and not config['google_enabled'],
             'Expected production email-only configuration')
     for path in (AUTH + '/local-accounts', PROFILE + '/dev/reset', '/internal/v1/profile/expert-email/code'):

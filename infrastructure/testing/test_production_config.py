@@ -1,4 +1,5 @@
 """Render the production model in isolation. Requires the Compose CLI, no daemon."""
+import json
 import os
 from pathlib import Path
 import secrets
@@ -53,8 +54,19 @@ class ProductionConfig(unittest.TestCase):
         return result.returncode, output
 
     def test_closed_pilot(self):
-        code, output = self.validate()
+        code, output = self.validate(ROADMAP_GOOGLE_REDIRECT_URI='http://127.0.0.1:8080/calendar-oauth.html')
         self.assertEqual(code, 0, output)
+
+    def test_roadmap_cannot_inherit_calendar_or_decisions_settings(self):
+        settings = ('GOOGLE_CLIENT_ID', 'ROADMAP_CALENDAR_KEY', 'ROADMAP_GOOGLE_CLIENT_SECRET',
+                    'ROADMAP_GOOGLE_REDIRECT_URI', 'ROADMAP_DECISIONS_API_KEY', 'ROADMAP_DECISIONS_BASE_URL',
+                    'ROADMAP_DECISIONS_MODEL', 'ROADMAP_DECISIONS_TIMEOUT_SECONDS')
+        result = subprocess.run(['docker', 'compose', *self.command[3:], 'config', '--format', 'json'],
+                                cwd=self.root, env=self.env | dict.fromkeys(settings, 'private-test-value'),
+                                text=True, capture_output=True, timeout=60, check=True)
+        roadmap = json.loads(result.stdout)['services']['roadmap-service']['environment']
+        for key in settings:
+            self.assertFalse(roadmap.get(key), key)
 
     def test_invalid_inputs_do_not_reach_launch(self):
         for name, value in (
@@ -63,6 +75,8 @@ class ProductionConfig(unittest.TestCase):
             ('SMTP_PASSWORD', ''), ('SMTP_CA_FILE', str(self.root / 'untrusted.pem')),
             ('OTP_HASH_SECRET', 'private-test-value'), ('GOOGLE_CLIENT_ID', 'private-test-value'),
             ('STRIPE_WEBHOOK_SECRET', 'private-test-value'), ('CAREER_DECISIONS_API_KEY', 'private-test-value'),
+            ('ROADMAP_CALENDAR_KEY', 'private-test-value'), ('ROADMAP_GOOGLE_CLIENT_SECRET', 'private-test-value'),
+            ('ROADMAP_DECISIONS_API_KEY', 'private-test-value'),
             ('CV_DECISIONS_MODE', 'enforce'), ('ASSESSMENT_LLM_ALLOW_HTTP', 'true'),
             ('AI_ENABLED', 'true'), ('OPPORTUNITY_ENABLED', 'true'), ('ROADMAP_DB_PASSWORD', ''),
             ('CV_DB_PASSWORD', self.env['PROFILE_DB_PASSWORD']), ('GATEWAY_PORT', '0'),

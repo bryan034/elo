@@ -301,12 +301,12 @@ jobs:
         working-directory: apps/frontend
       - name: Start the browser integration stack
         env:
-          SMTP_USERNAME: ${{ secrets.ELO_TEST_GMAIL_ADDRESS }}
-          SMTP_FROM: ${{ secrets.ELO_TEST_GMAIL_ADDRESS }}
-          SMTP_PASSWORD: ${{ secrets.ELO_TEST_GMAIL_APP_PASSWORD }}
+          SMTP_USERNAME: ${{ github.event_name != 'pull_request' && secrets.ELO_TEST_GMAIL_ADDRESS || '' }}
+          SMTP_FROM: ${{ github.event_name != 'pull_request' && secrets.ELO_TEST_GMAIL_ADDRESS || '' }}
+          SMTP_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ELO_TEST_GMAIL_APP_PASSWORD || '' }}
         run: |
           if [[ -z "$SMTP_USERNAME" || -z "$SMTP_PASSWORD" ]]; then
-            echo "Gmail credentials are unavailable. Using the disposable SMTP inbox."
+            echo "Using the disposable SMTP inbox."
             export COMPOSE_PROFILES=mailpit
             export SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_SECURITY=plain
             export SMTP_FROM=no-reply@elo.test SMTP_USERNAME='' SMTP_PASSWORD=''
@@ -330,8 +330,8 @@ jobs:
         env:
           PLAYWRIGHT_SHARD: ${{ matrix.shard }}/2
           PROFILE_E2E_BASE_URL: http://localhost:8081
-          ELO_TEST_GMAIL_ADDRESS: ${{ secrets.ELO_TEST_GMAIL_ADDRESS }}
-          ELO_TEST_GMAIL_APP_PASSWORD: ${{ secrets.ELO_TEST_GMAIL_APP_PASSWORD }}
+          ELO_TEST_GMAIL_ADDRESS: ${{ github.event_name != 'pull_request' && secrets.ELO_TEST_GMAIL_ADDRESS || '' }}
+          ELO_TEST_GMAIL_APP_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.ELO_TEST_GMAIL_APP_PASSWORD || '' }}
       - name: Service logs on failure
         if: ${{ failure() }}
         run: docker compose --env-file /dev/null -p ci-profile -f infrastructure/docker/compose.yaml -f infrastructure/docker/compose.test.yaml logs --tail=100

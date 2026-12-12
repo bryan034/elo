@@ -28,8 +28,10 @@ class Handler(BaseHTTPRequestHandler):
             authenticated = (self.headers.get('Stripe-Signature') == 'synthetic-signature'
                              and not self.headers.get('Authorization') and not self.headers.get('Cookie')
                              and body == b'{"test": true}')
+        elif self.server.server_port == 3000:
+            authenticated = self.path in ('/', '/calendar-oauth.html')
         else:
-            authenticated = self.path == '/' or self.headers.get('Authorization') == 'Bearer ' + 'a' * 64
+            authenticated = self.headers.get('Authorization') == 'Bearer ' + 'a' * 64
         self.send_response(200 if authenticated else 401)
         for name in ('X-Real-IP', 'X-Forwarded-For', 'X-Forwarded-Proto', 'X-Forwarded-Host', 'Forwarded'):
             self.send_header('Seen-' + name, self.headers.get(name, ''))
@@ -70,6 +72,7 @@ def verify(base, context=None):
     cookie = {'Cookie': f'elo_session={MARKER}.{CREDENTIAL}'}
     browser = {'X-Elo-Browser': '1', 'X-Elo-Session': MARKER}
     for prefix in ['profile', 'profile/billing', 'career/', 'cv', 'assessments', 'roadmaps', 'dashboard', 'jobs',
+                   'roadmaps/calendars', 'roadmaps/calendars/export',
                    'socials/expert-application', 'socials/expert-application/status',
                    'socials/expert-application/work-email/code', 'socials/operator/expert-applications']:
         path = '/api/v1/' + prefix
@@ -80,6 +83,11 @@ def verify(base, context=None):
         assert request(path, {'Authorization': 'Bearer ' + CREDENTIAL}) == 200, f'{prefix}: explicit bearer failed'
         assert request(path, {**browser, 'Authorization': 'Bearer ' + CREDENTIAL}) == 401, f'{prefix}: browser bearer override authenticated'
         assert request(path, {**browser, **cookie}, 'POST') == 200, f'{prefix}: matched mutation failed'
+    calendar = '/api/v1/roadmaps/calendars/discover'
+    assert request(calendar, {**browser, **cookie}, 'POST', b'x' * 65536) == 200
+    assert request(calendar, {**browser, **cookie}, 'POST', b'x' * 65537) == 413
+    with opener.open(base + '/calendar-oauth.html?code=synthetic&state=sample', timeout=5) as response:
+        assert response.headers['Referrer-Policy'] == 'no-referrer'
     application = '/api/v1/socials/expert-application'
     for action in ['work-email/code', 'work-email/verify', 'submit']:
         path = f'{application}/{action}'
@@ -155,7 +163,7 @@ def verify_forwarding(port, context, upstream, gateway):
         finally:
             client.close()
 
-    for path in ('/', '/api/v1/profile/auth/complete'):
+    for path in ('/', '/api/v1/profile/auth/complete', '/api/v1/roadmaps/calendars', '/calendar-oauth.html'):
         assert request(path, '127.0.0.2', '192.0.2.1') == 200
     recovery = '/api/v1/profile/auth/forgot-password'
     statuses = [request(recovery, '127.0.0.1', f'192.0.2.{i}') for i in range(1, 8)]

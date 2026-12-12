@@ -51,7 +51,8 @@ def test_public_example_covers_every_active_compose_input_without_real_secrets()
                  'SMTP_PASSWORD','OTP_HASH_SECRET','MONGO_ROOT_PASSWORD',
                  'PROFILE_DB_PASSWORD','CAREER_DB_PASSWORD','CV_DB_PASSWORD',
                  'ASSESSMENT_DB_PASSWORD','ROADMAP_DB_PASSWORD',
-                 'ASSESSMENT_LLM_API_KEY','ROADMAP_LLM_API_KEY','ALLOWED_TESTER_EMAILS','ELO_ALERT_URL',
+                 'ASSESSMENT_LLM_API_KEY','ROADMAP_LLM_API_KEY','ROADMAP_DECISIONS_API_KEY',
+                 'ROADMAP_CALENDAR_KEY','ROADMAP_GOOGLE_CLIENT_SECRET','ALLOWED_TESTER_EMAILS','ELO_ALERT_URL',
                  'ELO_BACKUP_RECIPIENT','ELO_RELEASE'):
         assert values[name]==''
     assert values['INVITE_ONLY']=='false'
