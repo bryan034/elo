@@ -422,6 +422,36 @@ sender does not restrict recipient domains. Synthetic addresses remain supported
 in explicit local-test mode for automated tests.
 The browser integration suite sends OTPs to aliases of a dedicated Gmail account.
 
+## Expert work email
+
+Socials forwards the signed-in applicant's bearer over the private network. It
+supplies a UUID `verification_id` and replaces it whenever the applicant changes
+the employer or work address. Profile verifies access to that mailbox. Socials
+owns the application, employer review and publication decision.
+
+- Profile normalizes the address and rejects malformed addresses and common
+  personal mailbox domains. Employer-owned domains can use a shared mail host.
+  Registration, sign-in, password reset and the account's email are independent.
+- A six-digit code expires after ten minutes. A resend replaces the previous
+  challenge for the same verification UUID. Retrying within sixty seconds returns
+  the same delivery receipt once SMTP has succeeded. Concurrent requests still
+  awaiting delivery receive 429. Failed delivery releases the claim for a retry
+  and preserves an existing code and its remaining guesses for the same context.
+- Separate account and normalized recipient limits permit five delivery attempts
+  each per fixed fifteen-minute window across all verification UUIDs. Five failed
+  guesses lock that challenge. An incorrect guess returns 400, an unavailable
+  or expired challenge 409, invalid input 422, throttling 429 and a service or
+  delivery failure 503.
+- `expert_email_challenges` stores one expiring record per account and verification
+  UUID. Its key hashes the purpose, account and UUID with the server secret. A
+  delayed request for a former employer cannot replace the current challenge.
+  Socials accepts only its current verification UUID. Keyed hashes bind the
+  normalized address to the record and the code to the random challenge ID. The
+  database stores neither the raw code nor the work address in this collection.
+  Successful verification atomically replaces the code hash with a retry receipt.
+  Only the same correct proof can recover a lost response before expiry. The
+  expiry check is independent of MongoDB's TTL cleanup.
+
 ## Employment and profile summary
 
 - Profile owns `employment.employer`, `employment.role`, `employment.industry` and

@@ -13,6 +13,8 @@ Session revalidation preserves mounted drafts during temporary connection failur
 and offers retry without a page refresh. Confirmed expiry or an account change
 clears private state. See the [authentication behavior](../../lib/auth/README.md).
 
+`ProfileDashboard` reads only the applicant’s status from Socials for its expert tile. Its retry is independent of the rest of Profile and never loads the directory or private contact details.
+
 `ProfileDashboard` shows the plan beside the name. For Free accounts, `PlanUsage`
 shows goal and CV upload allowances, plus roadmap week access from Roadmap's
 `GET /learning`. The roadmap cell shows the week token balance, the last day

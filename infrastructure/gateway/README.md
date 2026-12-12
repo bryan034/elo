@@ -23,7 +23,7 @@ Roadmap's "Check yourself" quiz routes (`/api/v1/roadmaps/planner/tasks/check/`)
 
 Jobs requests have a 60-second upstream timeout for bounded live employer-board aggregation. No scheduled catalogue worker is required.
 
-The gateway forwards `/api/v1/socials/` to the pilot service with the same browser session translation, a 16 KiB request body limit, and a 45-second upstream timeout.
+The gateway forwards `/api/v1/socials/` to the pilot service with the same browser session translation, a 16 KiB request body limit, and a 45-second upstream timeout. Expert application code, verification and submission requests are limited to 4 KiB. The private Profile verification routes stay behind the `/internal/` block.
 
 The active gateway also forwards `/api/v1/dashboard` to the stateless dashboard service on the private backend network, with a 60-second upstream timeout. The dashboard validates the owner session and reads Roadmap and Assessment through their APIs.
 

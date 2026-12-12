@@ -155,6 +155,18 @@ Employed users also provide employer, role and industry. Unemployed users answer
 Pending accounts have no private session. Codes expire in 10 minutes, allow five
 incorrect guesses and are replaced on resend. Local mail appears at localhost:8025.
 
+## Expert work email
+
+Socials forwards the applicant's bearer to these private endpoints. Successful
+verification proves mailbox access for one application. Sign-in details stay unchanged.
+
+| Internal endpoint (not routed by the gateway) | What it does |
+|---|---|
+| `POST /internal/v1/profile/expert-email/code` | Send a work email code or recover the current delivery receipt during cooldown. |
+| `POST /internal/v1/profile/expert-email/verify` | Verify the code for the same account, work email and application context. |
+
+See [verification and retry rules](SPECIFICATION.md#expert-work-email).
+
 ## Environment
 
 `auth-config` exposes `development_tools_enabled` only when `APP_ENV=development`,

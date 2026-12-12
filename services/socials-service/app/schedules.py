@@ -15,8 +15,8 @@ def busy():
     return Problem('Another change is in progress. Retry this action.', 409, 'busy')
 
 
-def save_revision(collection, previous, updated, *, condition=None):
-    updated['version'] = previous['version'] + 1 if previous else 1
+def save_revision(collection, previous, updated, *, condition=None, initial_version=1):
+    updated['version'] = previous['version'] + 1 if previous else initial_version
     if previous is None:
         try:
             collection.insert_one(updated)

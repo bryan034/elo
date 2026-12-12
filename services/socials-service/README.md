@@ -1,11 +1,20 @@
 # Socials service
 
-Chats & Socials lets invited members book online coffee chats with curated
-experts. Socials owns availability, bookings, pilot credits, prep and notes,
-and reports. Profile verifies sessions and Career supplies the current goal
-for optional expert matching.
+Chats & Socials lets onboarded members apply to host coffee chats. Invited
+members can book experts. Socials owns applications, review, listings,
+availability, bookings, pilot credits, prep, notes and reports. Profile
+verifies sessions and work email. Career supplies the current goal for matching.
 
 All routes below are under `/api/v1/socials`.
+
+## Apply to host chats
+
+- `GET /expert-application/status` returns only the signed-in member's status.
+- `GET /expert-application` returns their application and skill choices.
+- `PUT /expert-application` saves a draft or revises a declined application.
+- `POST /expert-application/work-email/code` requests a code at the saved work address.
+- `POST /expert-application/work-email/verify` confirms the latest code.
+- `POST /expert-application/submit` submits the reviewed version with adult attestation.
 
 ## Member and expert workspace
 
@@ -23,6 +32,9 @@ All routes below are under `/api/v1/socials`.
 
 ## Pilot operations
 
+- `GET /operator/expert-applications` lists up to 100 pending applications.
+- `GET /operator/expert-applications/{account_id}` returns the private review details.
+- `POST /operator/expert-applications/{account_id}/decision` approves or declines the reviewed version.
 - `PUT /operator/members/{member_id}/access` changes access and grants pilot credits.
 - `PUT /operator/experts/{expert_id}` creates or updates a curated expert.
 - `POST /operator/experts/{expert_id}/slots` publishes an appointment window.

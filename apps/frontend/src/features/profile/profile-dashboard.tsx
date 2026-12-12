@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useState } from 'react';
+import { ExpertTile } from '@/features/chats-socials/expert-entry';
 import { Icon } from '@/components/ui/icon';
 import { openPremium } from '@/lib/api/premium';
 import { useProfile } from './profile-provider';
@@ -82,6 +83,7 @@ export function ProfileDashboard({ openBuyWeek = false, weeksPurchased = false }
         <small>Reset with an emailed verification code</small>
         <span className="profile-tile-arrow" aria-hidden="true">→</span>
       </Link>
+      {token && <ExpertTile key={token} token={token} />}
     </nav>
     <p className="profile-footnote">Account deletion and data export are not available yet.</p>
     {developmentToolsEnabled && <section className="profile-development" aria-label="Development tools"><div><span className="chip">Development</span><h3>Walk through the welcome experience.</h3><p>Preview every question again. Preview answers won’t change your saved profile.</p></div><Link className="btn ghost" href="/onboarding/preview">Preview onboarding</Link></section>}

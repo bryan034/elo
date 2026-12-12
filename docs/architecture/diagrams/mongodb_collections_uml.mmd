@@ -408,10 +408,39 @@ class job_applications {
 users "1" --> "0..*" job_applications : tracks
 note for job_applications "Private and owner-scoped. Snapshot keeps the record readable after a listing closes or is removed. Applied means the user reported it; Elo never submits applications."
 
+class expert_email_challenges["elo_profile.expert_email_challenges"] {
+  string _id
+  string context
+  string challenge_id
+  string code_hash?
+  string proof?
+  int attempts
+  bool delivered
+  date resend_at
+  date expires_at
+}
+class SocialsApplication["elo_socials.expert_applications"] {
+  string _id
+  string status
+  int version
+  ExpertDetails details?
+  string verification_id?
+  EmailChallenge challenge?
+  date verified_at?
+  bool adult_attested?
+  date submitted_at?
+  date decided_at?
+  string reason?
+  string expert_id?
+  date expires_at?
+}
 class SocialsExpert {
   string _id
   string account_id
   bool active
+  bool verified?
+  int years_experience?
+  string[] skill_ids?
 }
 class SocialsSchedule {
   string _id
@@ -435,6 +464,11 @@ class SocialsReport {
   uuid mutation_id
   datetime created_at
 }
+users "1" --> "0..*" expert_email_challenges : short-lived work email proof
+users "1" --> "0..1" SocialsApplication : applies to host
+SocialsApplication "0..1" --> "0..1" SocialsExpert : publishes after approval
+note for expert_email_challenges "Opaque keyed ID per account and verification context. TTL on expires_at. A successful proof replaces the code hash."
+note for SocialsApplication "Private account key, versioned draft and review. Drafts and declines expire after 30 days. The listing ID is reserved before publication."
 users "1" --> "0..*" SocialsExpert : assigned account
 users "1" --> "0..1" SocialsWallet : owns
 SocialsExpert "1" --> "0..*" SocialsSchedule : publishes

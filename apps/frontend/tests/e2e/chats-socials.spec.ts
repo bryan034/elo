@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import type { ChatBooking, ChatSlot, Expert, SocialsWorkspace } from '../../src/lib/api/socials';
+import type { ChatBooking, ChatSlot, Expert, ExpertApplication, SocialsWorkspace } from '../../src/lib/api/socials';
 import { workspace } from '../fixtures/roadmap-workspace';
 
-const expert: Expert = { id: 'analyst', name: 'Synthetic Analyst', role: 'Data Analyst', field: 'Data', organisation: 'Synthetic Studio', linkedin_url: null, open_slots: 1 };
+const expert: Expert = { id: 'analyst', name: 'Synthetic Analyst', role: 'Data Analyst', field: 'Data', organisation: 'Synthetic Studio', linkedin_url: null, open_slots: 1, skills: [], verified: false, years_experience: null };
 const slot: ChatSlot = { id: 'd06ecfbd-0405-4445-b6f9-8c6d0dd7b3d4', version: 1, starts_at: '2030-01-08T11:00:00Z', durations: [30, 60] };
 const request: ChatBooking = {
  id: '08f07748-08a4-4e0b-8492-17536d96d9e5', version: 2, expert_id: expert.id, expert_name: expert.name,
@@ -24,6 +24,221 @@ async function signIn(page: Page) {
  await page.route('**/api/v1/jobs/applications', route => route.fulfill({ json: { items: [] } }));
 }
 
+const skills = [
+ { id: 'language.sql', name: 'SQL' }, { id: 'language.python', name: 'Python' },
+ { id: 'tool.power_bi', name: 'Power BI' }, { id: 'tool.tableau', name: 'Tableau' }, { id: 'language.java', name: 'Java' },
+];
+
+test('an applicant without a booking invite can resume, verify, submit, revise and reach the inbox', async ({ page }) => {
+ await signIn(page);
+ await page.setViewportSize({ width: 390, height: 844 });
+ const path = '/api/v1/socials/expert-application';
+ let state: ExpertApplication = { status: 'none', version: 0, details: null, email_verified: false, challenge: null, reason: null, skills };
+ const verificationIds: string[] = [];
+ let sent = 0;
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: state.status === 'approved', expert_application_status: state.status,
+ } }));
+ await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [] }));
+ await page.route('**/api/v1/socials/expert-application**', route => {
+  const request = route.request();
+  const action = new URL(request.url()).pathname.slice(path.length);
+  expect(request.headers()['x-elo-session']).toBe('synthetic-token');
+  if (action === '/status') return route.fulfill({ json: { status: state.status } });
+  if (request.method() === 'GET') return route.fulfill({ json: state });
+  const body = request.postDataJSON();
+  expect(body.mutation_id).toBeTruthy();
+  if (action === '/work-email/verify' && body.code === '012345' && verificationIds.length) {
+   verificationIds.push(body.mutation_id);
+   return route.fulfill({ json: state });
+  }
+  expect(body.expected_version).toBe(state.version);
+  if (action === '') {
+   expect(request.method()).toBe('PUT');
+   const changed = state.details?.organisation !== body.details.organisation || state.details?.work_email !== body.details.work_email;
+   state = { ...state, status: 'draft', details: body.details, version: state.version + 1, reason: null,
+    challenge: changed ? null : state.challenge, email_verified: !changed && state.email_verified };
+  } else if (action === '/work-email/code') {
+   sent++;
+   state = { ...state, version: state.version + 1, challenge: {
+    challenge_id: 'test-code', masked_email: 'a***@company.test',
+    resend_at: new Date(Date.now() + 60_000).toISOString(), expires_at: new Date(Date.now() + 600_000).toISOString(),
+   } };
+  } else if (action === '/work-email/verify') {
+   expect(body.challenge_id).toBe('test-code');
+   if (body.code !== '012345') return route.fulfill({ status: 400, json: { code: 'wrong_code', detail: 'That code didn’t match.' } });
+   verificationIds.push(body.mutation_id);
+   state = { ...state, version: state.version + 1, challenge: null, email_verified: true };
+   return route.abort('failed');
+  } else {
+   expect(action).toBe('/submit');
+   expect(body.adult_attested).toBe(true);
+   expect(state.email_verified).toBeTruthy();
+   state = { ...state, status: 'submitted', version: state.version + 1 };
+  }
+  return route.fulfill({ json: state });
+ });
+
+ await page.goto('/chats-socials');
+ await expect(page.getByRole('heading', { name: 'Your chats' })).toHaveCount(0);
+ await expect(page.getByRole('heading', { name: 'Chat bookings are invite-only' })).toBeVisible();
+ await page.getByRole('link', { name: 'Apply to be an expert' }).click();
+ await expect(page.getByLabel('Full name')).toHaveValue('Synthetic Member');
+ await page.getByLabel('Organisation').fill('Synthetic Studio');
+ await page.getByLabel('Job title').fill('Analyst');
+ await page.getByLabel('Field', { exact: true }).fill('Data');
+ await page.getByLabel('Years of experience').fill('5');
+ for (const skill of skills.slice(0, 4)) await page.getByRole('button', { name: skill.name, exact: true }).click();
+ await expect(page.getByRole('button', { name: 'Java', exact: true })).toBeDisabled();
+ await expect(page.getByText('4 of 4')).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+ await page.getByRole('button', { name: 'Save and exit' }).click();
+ await expect(page.getByRole('link', { name: 'Continue application' })).toBeVisible();
+ await page.goto('/profile');
+ await page.getByRole('link', { name: /Continue application/ }).click();
+ await page.getByLabel('Work email', { exact: true }).fill('Analyst@company.test');
+ await page.getByLabel('Mobile number (optional)').fill('+65 8000 0000');
+ await page.getByRole('button', { name: 'Send code' }).click();
+ await expect(page.getByRole('button', { name: /Resend in/ })).toBeDisabled();
+ await expect(page.getByLabel('Verification code')).toBeFocused();
+ const pip = await page.getByRole('button', { name: 'Open Pip', exact: true }).boundingBox();
+ const tabbar = await page.getByRole('navigation', { name: 'Main sections' }).boundingBox();
+ expect(pip!.y).toBeGreaterThanOrEqual(tabbar!.y);
+ expect(state.details).toMatchObject({ work_email: 'analyst@company.test', mobile: '+6580000000', skill_ids: skills.slice(0, 4).map(skill => skill.id) });
+ await page.getByLabel('Verification code').fill('999999');
+ await page.getByRole('button', { name: 'Verify and continue' }).click();
+ await expect(page.locator('form').getByRole('alert')).toContainText('didn’t match');
+ await page.getByLabel('Verification code').fill('012345');
+ await page.getByRole('button', { name: 'Verify and continue' }).click();
+ await expect(page.locator('form').getByRole('alert')).toContainText('couldn’t confirm');
+ await page.getByRole('button', { name: 'Verify and continue' }).click();
+ await expect(page.getByRole('heading', { name: 'Review and submit' })).toBeVisible();
+ expect(verificationIds).toHaveLength(2);
+ expect(verificationIds[0]).toBe(verificationIds[1]);
+ const preview = page.getByRole('complementary', { name: 'What members will see' });
+ await expect(preview).toContainText('Analyst at Synthetic Studio');
+ await expect(preview).not.toContainText('analyst@company.test');
+ await expect(preview).not.toContainText('80000000');
+ const submit = page.getByRole('button', { name: 'Submit application' });
+ await expect(submit).toBeDisabled();
+ await page.getByRole('checkbox', { name: /at least 18/ }).check();
+ await submit.click();
+ await expect(page.getByRole('heading', { name: 'Application under review' })).toBeVisible();
+ await expect(page.getByRole('textbox')).toHaveCount(0);
+ state = { ...state, status: 'declined', version: state.version + 1, reason: 'Check your job title.' };
+ await page.getByRole('button', { name: 'Check status' }).click();
+ await expect(page.getByText('Check your job title.')).toBeVisible();
+ await page.getByLabel('Job title').fill('Lead Analyst');
+ await page.getByRole('button', { name: 'Save and continue' }).click();
+ await page.getByRole('button', { name: 'Continue to review' }).click();
+ await expect(preview).toContainText('Lead Analyst');
+ await page.getByRole('checkbox', { name: /at least 18/ }).check();
+ await submit.click();
+ await expect(page.getByRole('heading', { name: 'Application under review' })).toBeVisible();
+ state = { ...state, status: 'approved', version: state.version + 1 };
+ await page.getByRole('button', { name: 'Check status' }).click();
+ await page.getByRole('link', { name: 'Open expert inbox' }).click();
+ await expect(page.getByRole('region', { name: 'Expert inbox' })).toContainText('publishes your available times');
+ await expect(page.getByRole('link', { name: 'Apply to be an expert' })).toHaveCount(0);
+ expect(sent).toBe(1);
+});
+
+test('clearing a private phone number survives Back and Save and exit while a code is pending', async ({ page }) => {
+ await signIn(page);
+ let draft: ExpertApplication = {
+  status: 'draft', version: 7, email_verified: false, reason: null, skills,
+  details: { name: 'Synthetic Member', role: 'Analyst', field: 'Data', organisation: 'Synthetic Studio',
+   years_experience: 5, linkedin_url: null, skill_ids: [], work_email: 'member@company.test', mobile: '+6580000000' },
+  challenge: { challenge_id: 'pending', masked_email: 'm***@company.test', resend_at: new Date(Date.now() + 60_000).toISOString(),
+   expires_at: new Date(Date.now() + 600_000).toISOString() },
+ };
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: false, expert_application_status: 'draft',
+ } }));
+ await page.route('**/api/v1/socials/expert-application', route => {
+  if (route.request().method() === 'PUT') {
+   const body = route.request().postDataJSON();
+   expect(body.expected_version).toBe(7);
+   draft = { ...draft, version: 8, details: body.details };
+  }
+  return route.fulfill({ json: draft });
+ });
+ await page.goto('/chats-socials/apply');
+ await expect(page.getByRole('button', { name: /Resend in/ })).toBeDisabled();
+ await page.getByLabel('Mobile number (optional)').clear();
+ await page.getByRole('button', { name: 'Back', exact: true }).click();
+ await page.getByRole('button', { name: 'Save and exit' }).click();
+ await page.getByRole('link', { name: 'Continue application' }).click();
+ await expect(page.getByLabel('Mobile number (optional)')).toHaveValue('');
+ await expect(page.getByLabel('Work email', { exact: true })).toHaveValue('member@company.test');
+ await expect(page.getByLabel('Verification code')).toBeVisible();
+ await page.getByRole('button', { name: 'Save and exit' }).click();
+ await expect(page.getByRole('link', { name: 'Continue application' })).toBeVisible();
+ expect(draft.details?.mobile).toBeNull();
+});
+
+test('recovers unsaved edits after a lost response and a concurrent change without overwriting other fields', async ({ page }) => {
+ await signIn(page);
+ await page.route('**/api/v1/profile', route => route.fulfill({ json: { version: 1, onboarding_complete: true, education: {},
+  employment: { employer: 'A'.repeat(121), role: 'Analyst', industry: 'Data' } } }));
+ let state: ExpertApplication = { status: 'none', version: 0, details: null, email_verified: false, challenge: null, reason: null, skills };
+ await page.route('**/api/v1/socials/expert-application', route => {
+  if (route.request().method() === 'GET') return route.fulfill({ json: state });
+  const body = route.request().postDataJSON();
+  if (state.version === 0) {
+   state = { ...state, status: 'draft', version: 2, details: { ...body.details, field: 'Analytics' } };
+   return route.abort('failed');
+  }
+  if (body.expected_version !== state.version) {
+   return route.fulfill({ status: 409, json: { code: 'application_changed', detail: 'This application has changed.' } });
+  }
+  state = { ...state, version: 3, details: body.details };
+  return route.fulfill({ json: state });
+ });
+ await page.goto('/chats-socials/apply');
+ const save = page.getByRole('button', { name: 'Save and continue' });
+ await expect(page.getByText('Shorten this to 120 characters for your listing.')).toBeVisible();
+ await expect(save).toBeDisabled();
+ await page.getByLabel('Organisation').fill('Synthetic Studio');
+ await page.getByLabel('Years of experience').fill('5');
+ await page.getByRole('button', { name: 'SQL', exact: true }).click();
+ await save.click();
+ await expect(page.locator('form').getByRole('alert')).toContainText('couldn’t confirm');
+ await page.getByLabel('Job title').fill('Lead Analyst');
+ await save.click();
+ await expect(save).toBeDisabled();
+ await page.getByRole('button', { name: 'Keep my edits' }).click();
+ await expect(page.getByLabel('Job title')).toHaveValue('Lead Analyst');
+ await expect(page.getByLabel('Field', { exact: true })).toHaveValue('Analytics');
+ await save.click();
+ await expect(page.getByLabel('Work email', { exact: true })).toBeVisible();
+ expect(state.version).toBe(3);
+ expect(state.details).toMatchObject({ role: 'Lead Analyst', field: 'Analytics', skill_ids: ['language.sql'] });
+});
+
+test('members can filter by skill and field without duplicating the recommended expert', async ({ page }) => {
+ await signIn(page);
+ const colleagues: Expert[] = [
+  { ...expert, verified: true, years_experience: 6, skills: [skills[0], skills[2]] },
+  { ...expert, id: 'designer', field: 'Design', role: 'Designer', name: 'Synthetic Designer', open_slots: 0, skills: [skills[3]] },
+ ];
+ await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
+  access: 'enabled', credits: 2, bookings: [], expert_inbox: false, expert_application_status: 'none',
+  experts: colleagues, recommendation: { expert_id: expert.id, role: 'Data analyst', matched_skills: [skills[0], skills[2]] },
+ } }));
+ await page.goto('/chats-socials');
+ await expect(page.getByText('Synthetic can discuss SQL and Power BI.')).toBeVisible();
+ await expect(page.getByText('Work email verified')).toHaveCount(1);
+ await page.getByRole('combobox', { name: 'Skill' }).selectOption('language.sql');
+ await expect(page.getByRole('heading', { name: 'Synthetic Analyst' })).toHaveCount(1);
+ await expect(page.getByRole('heading', { name: 'Synthetic Designer' })).toHaveCount(0);
+ await page.getByRole('combobox', { name: 'Field' }).selectOption('Design');
+ await expect(page.getByText('No experts match those filters.')).toBeVisible();
+ await page.getByRole('button', { name: 'Clear filters' }).click();
+ await expect(page.getByText('No upcoming times')).toBeVisible();
+ await expect(page.getByRole('region', { name: 'Browse experts' }).getByRole('button', { name: 'Request a chat' })).toBeDisabled();
+});
+
 test('requests a chat once after a lost response and opens its confirmed follow-up in Roadmap', async ({ page }, testInfo) => {
  await signIn(page);
  let booking: ChatBooking | null = null;
@@ -31,7 +246,7 @@ test('requests a chat once after a lost response and opens its confirmed follow-
  await page.route('**/api/v1/socials/workspace', route => {
   const state: SocialsWorkspace = {
    access: 'enabled', credits: booking ? 0 : 1, experts: [{ ...expert, open_slots: booking ? 0 : 1 }],
-   recommendation: { expert_id: expert.id, role: expert.role }, bookings: booking ? [booking] : [], expert_inbox: false,
+   recommendation: { expert_id: expert.id, role: expert.role, matched_skills: [] }, bookings: booking ? [booking] : [], expert_inbox: false, expert_application_status: 'none',
   };
   return route.fulfill({ json: state });
  });
@@ -78,7 +293,7 @@ test('shows an assigned expert inbox while the member directory is locked', asyn
  await signIn(page);
  let booking: ChatBooking = request;
  await page.route('**/api/v1/socials/workspace', route => route.fulfill({ json: {
-  access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: true,
+  access: 'locked', credits: 0, experts: [], recommendation: null, bookings: [], expert_inbox: true, expert_application_status: 'listed',
  } }));
  await page.route('**/api/v1/socials/expert/requests', route => route.fulfill({ json: [booking] }));
  await page.route('**/api/v1/socials/bookings/*/decision', route => {
@@ -87,7 +302,7 @@ test('shows an assigned expert inbox while the member directory is locked', asyn
   return route.fulfill({ json: booking });
  });
  await page.goto('/chats-socials');
- await expect(page.getByRole('heading', { name: 'Expert chats are invite-only' })).toBeVisible();
+ await expect(page.getByRole('heading', { name: 'Chat bookings are invite-only' })).toBeVisible();
  await expect(page.getByRole('heading', { name: 'Browse experts' })).toHaveCount(0);
  const inbox = page.getByRole('region', { name: 'Expert inbox' });
  await expect(inbox.getByText(request.question)).toBeVisible();
