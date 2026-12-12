@@ -27,8 +27,8 @@ export function LockedWeek({ weekStart, showPreview, nextTokenAt, buyWeek }: { b
  </div>;
 }
 type PlanFailure = { message: string };
-export function WeeklyPlanning({ planner, frozen, change, premium = false, generationId, failure = null, requestError, viewWeek, viewedWeek, message, dismissMessage, buyWeek }: {message?: string | null; dismissMessage?: () => void; viewedWeek?: string | null; buyWeek: () => void; planner: Planner; frozen: boolean; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; requestError?: string; viewWeek?: (weekStart: string) => void}) {
- const [checkIn, setCheckIn] = useState<{ week: string; message?: string } | null>(null);
+export function WeeklyPlanning({ planner, frozen, change, premium = false, generationId, failure = null, requestError, viewWeek, viewedWeek, buyWeek }: {viewedWeek?: string | null; buyWeek: () => void; planner: Planner; frozen: boolean; change: Change; premium?: boolean; generationId?: string; failure?: PlanFailure | null; requestError?: string; viewWeek?: (weekStart: string) => void}) {
+ const [checkIn, setCheckIn] = useState<{ week: string } | null>(null);
  const trigger = useRef<HTMLButtonElement>(null);
  const submitting = useRef(false);
  const next = planner.week_planning;
@@ -45,11 +45,6 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
  const locked = needsToken && !balance;
  const close = () => { setCheckIn(null); trigger.current?.focus(); };
  useEffect(() => {
-  if (!message || frozen || generationId) return;
-  if (available && week && (revision || next?.action === 'plan_next')) setCheckIn({ week, message });
-  dismissMessage?.();
- }, [message, frozen, generationId, week, available, revision, next?.action, dismissMessage]);
- useEffect(() => {
   if (checkIn && (week !== checkIn.week || !available || generationId)) setCheckIn(null);
  }, [week, available, generationId, checkIn]);
  if (generationId) return <div className="weekly-continuation">
@@ -65,7 +60,7 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
     <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-9 3v5m-2.5-2.5h5"/>
    </svg>{title}
   </button>}
-  {week && checkIn?.week === week && <WeekDialog title={title} close={close} fromChat={!!checkIn.message}>
+  {week && checkIn?.week === week && <WeekDialog title={title} close={close}>
    <p className="week-dates">Week of {longDate(revision ? week : next?.start_date ?? week)}</p>
    {revision && <p>Updating replaces the remaining planned work for this week.</p>}
    {locked ? <>
@@ -75,7 +70,7 @@ export function WeeklyPlanning({ planner, frozen, change, premium = false, gener
      <button className="rv-btn" type="button" aria-describedby="next-token" onClick={() => { close(); buyWeek(); }}>Buy a week token</button>
      <button className="rv-btn pri" type="button" onClick={() => { close(); openPremium('plan'); }}>See Premium</button>
     </div>
-   </> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus} message={checkIn.message}
+   </> : <WeekCheckin planThis={planThis} unfinished={next?.unfinished ?? []} focus={next?.focus}
     disabled={frozen} tokens={needsToken ? balance : undefined} buyMore={() => { close(); buyWeek(); }} close={close} error={requestError || failure?.message}
     submit={async feedback => {
      if (submitting.current) return;
