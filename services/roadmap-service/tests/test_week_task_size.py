@@ -8,13 +8,13 @@ from app.planning.placement import slot_limit
 from app.planning.week_tasks import duplicate_errors, in_dependency_order, length_errors, schedule_order_errors, step_errors
 from app.planning.weeks import arrange
 from app.schemas.roadmap import PlannerConfig
-from app.schemas.weeks import WeekDraft
+from test_planner_flow import DetailedWeek
 
 START,END=date(2030,1,15),date(2030,1,22)
 CONFIG=PlannerConfig.model_validate(settings(break_minutes_per_hour=10))
 
 def drafted(*tasks):
-    return WeekDraft.model_validate({**week_draft(),'tasks':[item if 'steps' in item or 'category' in item else week_draft([item])['tasks'][0] for item in tasks]})
+    return DetailedWeek.model_validate({**week_draft(),'tasks':[item if 'steps' in item or 'category' in item else week_draft([item])['tasks'][0] for item in tasks]})
 
 def record(key,minutes,prerequisites=()):
     return {'id':key,'generated_key':key,'estimated_minutes':minutes,'prerequisites':list(prerequisites),'schedule':[]}

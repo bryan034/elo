@@ -3,7 +3,7 @@ from planner_fixtures import closing_plan, draft, milestone
 from app.planning.briefs import check_briefs, derived_gaps, gap_ids
 from app.planning.week_agent import brief_errors, link_items
 from app.schemas.roadmap import Outline
-from app.schemas.weeks import WeekDraft
+from test_planner_flow import DetailedWeek
 from test_planner_flow import task, week_draft
 
 ROWS=[{'week_start':'2030-01-07','usable_minutes':80},{'week_start':'2030-01-14','usable_minutes':300},{'week_start':'2030-01-21','usable_minutes':0}]
@@ -85,7 +85,7 @@ def brief(*items):
 def week_outline():
     return {'closing_plans':[two_steps()],'milestones':[{'key':'m1','gap_ids':['python']}],'gaps':[]}
 def errors_for(output,the_brief,pending=(),room=300):
-    draft_week=WeekDraft.model_validate(output)
+    draft_week=DetailedWeek.model_validate(output)
     return brief_errors(draft_week,the_brief,week_outline(),list(pending),room)
 
 def test_every_task_names_an_item_of_this_weeks_brief_and_every_item_is_worked_on():
@@ -121,6 +121,6 @@ def test_changed_later_briefs_must_point_at_real_plan_steps():
     assert any("step 's9'" in e for e in errors_for(output,brief(item('i1','s2',['t2','t3'],300))))
 
 def test_each_task_takes_the_gap_of_its_brief_item():
-    output=WeekDraft.model_validate(week_draft([task('a','Build the second endpoint',300,brief_item_id='i1',gap_id='other')]))
+    output=DetailedWeek.model_validate(week_draft([task('a','Build the second endpoint',300,brief_item_id='i1',gap_id='other')]))
     link_items(output,brief(item('i1','s2',['t2'],300)),week_outline())
     assert output.tasks[0].gap_id=='python'

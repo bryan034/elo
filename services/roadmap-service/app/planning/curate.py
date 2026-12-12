@@ -11,7 +11,7 @@ from app.planning.milestone_membership import mark_membership_review
 from app.planning.placement import reservations
 from app.planning.practice import gain_errors, known_levels, known_skills
 from app.planning.state import saved_config
-from app.planning.task_instructions import TASK_INSTRUCTIONS
+from app.planning.task_instructions import TASK_INSTRUCTIONS, TASK_PLANNER_ROLE
 from app.planning.tasks import ensure_tasks, project_assignments
 from app.planning.visibility import active_visibility
 from app.planning.week_tasks import (
@@ -21,7 +21,8 @@ from app.planning.week_tasks import (
 from app.planning.weeks import MAX_ACTIVE_BYTES, block_on, bounded_size, day_of, task_record, unfinished, unnumbered_practice
 from app.schemas.curate import CurationDraft
 
-INSTRUCTIONS = '''Design specific study tasks for the user's request. Follow the requested scope: one task, tasks for a day, or work spread across a few days. Build on the weekly briefs, saved tasks and backlog without duplicating, rewriting or moving saved work. Match the difficulty to the user's skill levels and the weekly objective.
+INSTRUCTIONS = TASK_PLANNER_ROLE + '''
+Design specific study tasks for the user's request. Follow the requested scope: one task, tasks for a day, or work spread across a few days. Build on the weekly briefs, saved tasks and backlog without duplicating, rewriting or moving saved work. Match the difficulty to the user's skill levels and the weekly objective.
 
 Choose task dates only from allowed_dates. Use availability to fit each task on its own date, within the time available and the session length cap. Keep the order of prerequisites, using a saved task_id or the key of another new task. Use unique keys. The service chooses start times. Return only tasks that answer the request and fit; there is no need to fill all available study time. Leave skill_gains empty when none of the supplied skills apply.
 

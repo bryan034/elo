@@ -34,7 +34,7 @@ def test_a_free_account_asking_for_a_week_outside_its_access_gets_the_dates_it_c
         assert state['operation']['status']=='succeeded',state['operation']
         assert state['messages'][-1]['content']==('On the Free plan you can replan Wed 9 Jan to Tue 15 Jan (week 1) or Wed 16 Jan to Tue 22 Jan (week 2). '
             'A week token adds seven days of Free access. Premium includes access to every week.')
-        assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)
 
 def test_dates_outside_the_week_asked_for_change_nothing():
     model=Scripted([long_draft()],chats=[replan('2030-01-07',dates=['2030-01-17'])],weeks=[week_draft([assignment()])])
@@ -42,7 +42,7 @@ def test_dates_outside_the_week_asked_for_change_nothing():
         before=accepted(client)
         state=chat(client,before,'Replan week 1 and move Thursday the 17th.')
         assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1) or Wed 16 Jan to Tue 22 Jan (week 2). Other weeks can’t be replanned yet, so nothing changed.'
-        assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)
 
 def test_chat_offers_only_the_accessible_dates_in_a_capped_window():
     clock=Clock()
@@ -89,4 +89,4 @@ def test_chat_requests_a_check_in_before_planning_an_unplanned_next_week():
         before=accepted(client)
         state=chat(client,before,'Plan next week with less work.')
         assert state['messages'][-1]['plan_next_week'] is True
-        assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)

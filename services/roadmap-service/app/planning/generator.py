@@ -55,8 +55,9 @@ def generation_tasks(row,*,free=False):
     if is_first_week_operation(operation):
         if row.get('pending'):
             week['status']=task_status
-            if task_status=='running' and stage in ('correcting','scheduling'):
-                week['detail']='Refining the response…' if stage=='correcting' else 'Scheduling week 1'
+            details={'correcting':'Refining the response…','scheduling':'Scheduling week 1','designing':'Writing task steps and outcomes'}
+            if task_status=='running' and stage in details:
+                week['detail']=details[stage]
         elif task_status=='failed':
             week['status']='failed'
     return tasks
