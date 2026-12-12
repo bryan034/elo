@@ -47,8 +47,10 @@ def create_app_for_test():
                 return {'choices':[{'finish_reason':'stop','message':{'content':'{"skills":{"name":"Python"}}'}}]}
             output={'role':'Software Engineer Intern','field':'Software Engineering','company':'Synthetic ExampleCo','location':'Singapore',
                 'employment_type':'internship','responsibilities':['Build Python APIs.'],
-                'skills':[{'name':'Python','category':'Programming language','priority':'required','origin':'employer','evidence':'Python is required.'},
-                          {'name':'Git','category':'Tool','priority':'preferred','origin':'employer','evidence':'Git is preferred.'}],
+                'skills':[{'name':'Python','category':'Programming language','priority':'required','origin':'employer','evidence':'Python is required.',
+                           'sub_skills':[{'name':'Functions','importance':'essential'},{'name':'Exception handling','importance':'important'}]},
+                          {'name':'Git','category':'Tool','priority':'preferred','origin':'employer','evidence':'Git is preferred.',
+                           'sub_skills':[{'name':'Commits','importance':'essential'},{'name':'Branching','importance':'important'}]}],
                 'non_skill_requirements':[{'category':'qualification','description':'A computing diploma is required.','priority':'required','evidence':'A computing diploma is required.'}],
                 'job_dates':[{'kind':'application_deadline','text':'31 December 2026','evidence':'Apply by 31 December 2026.'}]}
         elif stage=='goal_summary':

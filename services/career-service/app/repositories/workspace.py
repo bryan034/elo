@@ -3,6 +3,7 @@ from datetime import timedelta
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 from app.repositories.goals import GoalError,discovery_cleanup,load_goal,now,stable_id
+from app.repositories.research import ResearchStore
 from app.domain.goal_changes import same_target
 from app.assessment.inputs import inputs_changed
 from elo_shared.plans import singapore_month
@@ -14,6 +15,15 @@ def research_thread_id(owner,session,run):
     return f'career-v2:{owner}:{session}:{run}'
 
 INPUT_LEASE_SECONDS=75
+
+
+def reusable_research(row,goal):
+    workspace=row.get('workspace',{})
+    if workspace.get('phase')!='ready' or workspace.get('review_id')!=goal.id:
+        return False
+    link=row.get('research_link_meta',{}).get(goal.id,{}).get(workspace.get('research_id'),{})
+    return link.get('target_revision')==goal.target_revision and link.get('context_key') in ResearchStore.context_keys(goal)
+
 
 class WorkspaceStore:
     def __init__(self,goals,reviews):self.goals,self.reviews,self.rows=goals,reviews,goals.state
@@ -30,9 +40,10 @@ class WorkspaceStore:
         if goal and workspace.get('review_id')==str(goal['_id']) and goal['version']>workspace.get('revision',0):
             changes={'workspace.revision':goal['version'],'selected_review':{'id':str(goal['_id']),'version':goal['version']},'dependent_results_need_review':True}
             stored=self.goals.goals.find_one({'_id':goal['_id'],'user_id':owner})
-            if workspace.get('phase')!='ready' or not stored or not same_target(load_goal(stored),workspace.get('revision',0)):
+            current=load_goal(stored) if stored else None
+            if not current or not same_target(current,workspace.get('revision',0)) or not reusable_research(row,current):
                 changes.update({'workspace.run_id':str(ObjectId()),'workspace.research_id':None,
-                    'workspace.phase':'research_pending','workspace.error':None,'workspace.error_code':None,'workspace.retry_after':None,'workspace.limit_scope':None,'workspace.provider':None})
+                    'workspace.phase':'research_pending','workspace.coverage':[],'workspace.error':None,'workspace.error_code':None,'workspace.retry_after':None,'workspace.limit_scope':None,'workspace.provider':None})
             if self.rows.update_one({'_id':owner,'version':row['version'],'goal_id':goal['_id'],'workspace.revision':workspace.get('revision',0)},
                 {'$set':changes,'$inc':{'version':1},'$unset':{'workspace.edit_draft':'','workspace.worker_until':''}}).matched_count:inputs_changed()
             row=self.rows.find_one({'_id':owner}) or {}
@@ -91,7 +102,7 @@ class WorkspaceStore:
             payload,new_target=self.goals.persist_target(candidate,source)
             goal=load_goal(payload)
         stamp=now()
-        keep_research=not new_target and workspace.get('review_id')==goal.id and not input_key and workspace.get('phase')=='ready'
+        keep_research=not new_target and not input_key and reusable_research(row,goal)
         research={k:workspace[k] for k in ('research_id','coverage','phase','error','retry_after','run_id') if k in workspace} if keep_research else {}
         workspace={**({} if input_key else workspace),'session_id':session,'kind':'jd' if review.target_type=='specific_job' else 'exploration',
             'review_id':goal.id,'revision':goal.version,'research_id':None,'coverage':[],'phase':'research_pending','error':None,'retry_after':None,

@@ -710,7 +710,7 @@ def test_partial_save_and_legacy_profile_are_not_completion(setup):
     assert partial.status_code==200 and not partial.json()['onboarding_complete']
     assert partial.json()['onboarding_state']=='incomplete'
     assert finish_setup(client,headers,version=1,no_previous_education=False).status_code==422
-    owner=repo.session(headers['Authorization'].split()[1])['owner']
+    owner=repo.session(headers['Authorization'].split()[1], client.app.state.auth_settings)['owner']
     legacy=repo.accounts.database.profile_versions.find_one({'owner':owner})
     legacy['profile'].pop('onboarding_complete',None)
     legacy['profile'].pop('onboarding_completed_at',None)

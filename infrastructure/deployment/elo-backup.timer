@@ -1,0 +1,10 @@
+[Unit]
+Description=Elo pilot backup
+
+[Timer]
+Unit=elo-operations@backup.service
+OnCalendar=*-*-* 02:00:00 Asia/Singapore
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -34,6 +34,35 @@ def test_explicit_email_only_production_needs_no_google_key(monkeypatch):
     assert auth_settings().google_client_id==''
 
 
+@pytest.mark.parametrize('flag,addresses', [
+    ('yes', ''), ('', ''), ('true', ''), ('true', '  '), ('true', 'not-an-address'),
+    ('true', 'tester@example.test,'), ('true', 'tester@example.test, broken'),
+])
+def test_invitation_settings_fail_closed_without_printing_values(monkeypatch, flag, addresses):
+    production(monkeypatch)
+    monkeypatch.setenv('INVITE_ONLY', flag)
+    monkeypatch.setenv('ALLOWED_TESTER_EMAILS', addresses)
+    with pytest.raises(RuntimeError, match='INVITE_ONLY|ALLOWED_TESTER_EMAILS') as error:
+        auth_settings()
+    assert 'tester@example.test' not in str(error.value)
+    assert 'broken' not in str(error.value)
+
+
+def test_invitation_list_is_private_normalized_and_opt_in(monkeypatch):
+    production(monkeypatch)
+    assert auth_settings().permits('other@example.test')
+    monkeypatch.setenv('INVITE_ONLY', 'true')
+    monkeypatch.setenv('ALLOWED_TESTER_EMAILS', ' Tester@EXAMPLE.test,second@example.test, tester@example.test ')
+    settings = auth_settings()
+    assert settings.permits('tester@example.test')
+    assert settings.permits('second@example.test')
+    assert not settings.permits('tester+alias@example.test')
+    assert not settings.permits(None)
+    assert '@example.test' not in repr(settings)
+    monkeypatch.setenv('INVITE_ONLY', 'false')
+    assert auth_settings().permits('other@example.test')
+
+
 @pytest.mark.parametrize('key,value',[
     ('AUTH_MODE','local_test'),('AUTH_MODE','unknown'),('APP_ENV','staging'),('OTP_HASH_SECRET',''),
     ('SMTP_HOST','localhost'),('SMTP_HOST',''),('SMTP_SECURITY','plain'),('SMTP_USERNAME',''),

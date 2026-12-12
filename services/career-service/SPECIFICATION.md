@@ -176,7 +176,7 @@ Each account owns at most one goal document (`record_type: 'goal'`, unique per `
 - Each skill has its own `version`, matched across changes by item ID, then canonical skill, then name; it rises only when that skill's user-editable content changes. Added skills start at 1.
 - `changes` records each change request: the goal version and target revision, the kind (`new_target`, `refinement`, `research`, `migration`), the source, the goal fields changed and each skill added, edited or removed with its version before and after. The newest 200 entries (within a 192 KiB budget) are kept.
 
-Research links, Opportunity Intelligence jobs and research reuse follow `target_revision`, so refinements keep completed research; a refinement that lands while research is still running restarts it. The free-plan monthly allowance counts only whole-goal changes; refinements are unlimited. Startup migrates existing data once: each account keeps its selected goal (target revision 1, every skill at version 1, one `migration` change) and the unselected goals it replaced are deleted.
+Research links and Opportunity Intelligence jobs follow `target_revision`. A refinement keeps completed research when its public context still matches. A change of location requires research for the new location, and a refinement during an active run restarts it. Only whole-goal changes count towards the free-plan monthly allowance. Startup migrates existing data once. Each account keeps its selected goal (target revision 1, every skill at version 1, one `migration` change) and the unselected goals it replaced are deleted.
 
 ## Canonical confirmation for CV review
 

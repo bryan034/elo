@@ -1,0 +1,151 @@
+x-log: &log
+  driver: local
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-running: &running
+  restart: unless-stopped
+  logging: *log
+
+x-health: &health
+  interval: 15s
+  timeout: 6s
+  start_period: 60s
+  retries: 4
+
+x-api: &api
+  <<: *running
+  healthcheck:
+    <<: *health
+    test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
+
+services:
+  gateway:
+    <<: *running
+    entrypoint: ["/bin/sh", "/etc/elo/start.sh"]
+    volumes:
+      - ../gateway/start.sh:/etc/elo/start.sh:ro
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-q", "-T", "4", "-O", "/dev/null", "http://127.0.0.1/api/v1/profile/auth-config"]
+  frontend:
+    <<: *running
+    image: ${COMPOSE_PROJECT_NAME}-frontend:${ELO_RELEASE:?Set ELO_RELEASE}
+    build:
+      target: production
+      args:
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ""
+    environment:
+      NODE_ENV: production
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1))"]
+  profile-service:
+    <<: *running
+    image: ${COMPOSE_PROJECT_NAME}-profile-service:${ELO_RELEASE:?Set ELO_RELEASE}
+    networks: [smtp]
+    volumes:
+      - type: bind
+        source: ${SMTP_CA_FILE:-/etc/ssl/certs/ca-certificates.crt}
+        target: /run/elo/smtp-ca.pem
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      APP_ENV: production
+      AUTH_MODE: email
+      INVITE_ONLY: "true"
+      ALLOWED_TESTER_EMAILS: ${ALLOWED_TESTER_EMAILS:?Set ALLOWED_TESTER_EMAILS}
+      OTP_HASH_SECRET: ${OTP_HASH_SECRET:?Set OTP_HASH_SECRET}
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM}
+      SMTP_USERNAME: ${SMTP_USERNAME:?Set SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD}
+      SSL_CERT_FILE: /run/elo/smtp-ca.pem
+      GOOGLE_CLIENT_ID: ""
+      STRIPE_SECRET_KEY: ""
+      STRIPE_WEBHOOK_SECRET: ""
+      STRIPE_PREMIUM_PRICE_ID: ""
+      STRIPE_APP_ORIGIN: ""
+      STRIPE_WEEK_PRICE_ID: ""
+    healthcheck:
+      <<: *health
+      test: ["CMD", "python", "-c", "import json; from urllib.request import urlopen; cfg=json.load(urlopen('http://127.0.0.1:8000/api/v1/profile/auth-config', timeout=4)); exit(0 if cfg['mode']=='email' and cfg['development_tools_enabled'] is False else 1)"]
+  career-service:
+    <<: *api
+    image: ${COMPOSE_PROJECT_NAME}-career-service:${ELO_RELEASE:?Set ELO_RELEASE}
+    environment:
+      APP_ENV: production
+      AI_ENABLED: "false"
+      OPPORTUNITY_ENABLED: "false"
+      OPENROUTER_API_KEY: ""
+      CAREER_LLM_API_KEY: ""
+      CAREER_RESEARCH_API_KEY: ""
+      CAREER_DECISIONS_API_KEY: ""
+  cv-service:
+    <<: *api
+    image: ${COMPOSE_PROJECT_NAME}-cv-service:${ELO_RELEASE:?Set ELO_RELEASE}
+    environment:
+      APP_ENV: production
+      OPENROUTER_API_KEY: ""
+      CV_LLM_API_KEY: ""
+      CV_LLM_ALLOW_HTTP: "false"
+      CV_DECISIONS_MODE: "off"
+      CV_DECISIONS_API_KEY: ""
+  assessment-service:
+    <<: *api
+    image: ${COMPOSE_PROJECT_NAME}-assessment-service:${ELO_RELEASE:?Set ELO_RELEASE}
+    environment:
+      APP_ENV: production
+      OPENROUTER_API_KEY: ""
+      ASSESSMENT_LLM_API_KEY: ""
+      ASSESSMENT_LLM_ALLOW_HTTP: "false"
+  roadmap-service:
+    <<: *api
+    image: ${COMPOSE_PROJECT_NAME}-roadmap-service:${ELO_RELEASE:?Set ELO_RELEASE}
+    environment:
+      APP_ENV: production
+      OPENROUTER_API_KEY: ""
+      ROADMAP_LLM_API_KEY: ""
+      ROADMAP_LLM_ALLOW_HTTP: "false"
+      ROADMAP_DECISIONS_API_KEY: ""
+      ROADMAP_DECISIONS_MODEL: ""
+      ROADMAP_DECISIONS_BASE_URL: ""
+      ROADMAP_DECISIONS_TIMEOUT_SECONDS: ""
+      GOOGLE_CLIENT_ID: ""
+      ROADMAP_CALENDAR_KEY: ""
+      ROADMAP_GOOGLE_CLIENT_SECRET: ""
+      ROADMAP_GOOGLE_REDIRECT_URI: ""
+  dashboard-service:
+    <<: *api
+    image: ${COMPOSE_PROJECT_NAME}-dashboard-service:${ELO_RELEASE:?Set ELO_RELEASE}
+    environment:
+      APP_ENV: production
+  jobs-service:
+    <<: *api
+    image: ${COMPOSE_PROJECT_NAME}-jobs-service:${ELO_RELEASE:?Set ELO_RELEASE}
+    networks: [boards]
+    environment:
+      APP_ENV: production
+  socials-service:
+    <<: *api
+    image: ${COMPOSE_PROJECT_NAME}-socials-service:${ELO_RELEASE:?Set ELO_RELEASE}
+    environment:
+      APP_ENV: production
+  mongodb:
+    <<: *running
+  mongodb-career-init:
+    logging: *log
+  mongodb-planning-init:
+    logging: *log
+  mongodb-jobs-init:
+    logging: *log
+  mongodb-socials-init:
+    logging: *log
+
+networks:
+  backend:
+    internal: true
+  smtp: {}
+  boards: {}

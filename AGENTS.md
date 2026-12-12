@@ -35,7 +35,7 @@ Service-to-service dependencies (through APIs only, forwarding the owner's revoc
 - Socials → Profile (session and onboarding), Career (current goal for expert recommendations)
 - Full table and rationale: [service boundaries](docs/architecture/service-boundaries.md). Private `/internal/v1` routes are never exposed by the gateway.
 
-MongoDB 8.2 runs locally with one-shot `mongodb-*-init` containers that run `infrastructure/mongodb/init-*.js`. Production DB proposal is MongoDB Atlas, external to containers.
+MongoDB 8.3.18 runs locally with one-shot `mongodb-*-init` containers that run `infrastructure/mongodb/init-*.js`. The [fresh volume](docs/setup.md#mongodb-image-compatibility) is separate from 8.2 installations.
 
 AI: all model calls use the OpenAI Python SDK, routed to OpenRouter by default (shared `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`, per-service overrides `CAREER_/CV_/ASSESSMENT_/ROADMAP_LLM_*`). Career public research uses native web search directly through the OpenAI Responses API (`CAREER_RESEARCH_*`). Opportunity Intelligence uses one OpenAI web search request per run. CV's interview input gate, Pip's page-help and next-week detection, and the Roadmap side chat's next-week and Free curation-window routing call the OpenAI Decisions API directly (`CV_DECISIONS_*`, `CAREER_DECISIONS_*`, `ROADMAP_DECISIONS_*`). Tests use synthetic providers; live-model quality is unverified.
 
@@ -134,7 +134,7 @@ python tools/lint/quickfix_check.py services/career-service           # add --pr
 ## Gotchas
 
 - Python 3.12 and newer print different HTTP status phrases for 413/422; Assessment/Roadmap contract tests fix them explicitly. Do not regenerate OpenAPI snapshots on another interpreter without checking.
-- CI Mongo jobs use `ubuntu-22.04` and `mongo:8.2` for kernel compatibility (see `docs/testing.md`).
+- CI Mongo jobs use `ubuntu-22.04` and a digest-pinned `mongo:8.3.18` (see [MongoDB checks](docs/testing.md#mongodb-bootstrap-and-isolation)).
 - Career needs the `o200k_harmony` tiktoken encoding cached before network-isolated tests (`TIKTOKEN_CACHE_DIR`).
 - Uploads: CV files and Career document imports are capped at 2 MiB. Their upload routes have a 3 MiB gateway limit for multipart overhead.
 - Existing installs keep old private env values and volumes; changing `.env.example` does not change a private `.env`, and renamed defaults do not migrate volumes (see `docs/setup.md#renamed-installations`).

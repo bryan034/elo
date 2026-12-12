@@ -19,8 +19,8 @@ class PasswordResetRepository:
         identity = provider + ':' + email
         self.verification.limit(settings.otp_secret, 'password-reset-send', identity, 5)
         challenge = token_urlsafe(32)
-        account = self.accounts.find_one({'identity': identity, 'email_verified': True})
-        if account and account.get('password_hash'):
+        account = self.accounts.find_one({'identity': identity, 'email_verified': True}) if settings.permits(email) else None
+        if account and account.get('password_hash') and settings.permits(account.get('email')):
             code = f'{randbelow(1000000):06d}'
             record = {'_id': digest(challenge), 'account_id': account['id'], 'auth_mode': settings.mode,
                       'password_hash': account['password_hash'], 'attempts': 0, 'delivered': False,
@@ -45,10 +45,14 @@ class PasswordResetRepository:
             {'$inc': {'attempts': 1}}, return_document=ReturnDocument.AFTER)
         if not record or not compare_digest(record['code_hash'], keyed(settings.otp_secret, data.challenge_id, data.code)):
             raise HTTPException(400, 'That code didn’t work. Send a new one and try again.')
-        changed = self.accounts.update_one(
-            {'id': record['account_id'], 'password_hash': record['password_hash'],
-             'email_verified': True},
-            {'$set': {'password_hash': hasher.hash(data.password), 'password_changed_at': now()}})
+        credentials = {'id': record['account_id'], 'password_hash': record['password_hash'], 'email_verified': True}
+        if settings.invite_only:
+            account = self.accounts.find_one(credentials, {'email': 1})
+            if not account or not settings.permits(account.get('email')):
+                raise HTTPException(400, 'That code didn’t work. Send a new one and try again.')
+            credentials['email'] = account['email']
+        changed = self.accounts.update_one(credentials, {
+            '$set': {'password_hash': hasher.hash(data.password), 'password_changed_at': now()}})
         if not changed.modified_count:
             raise HTTPException(400, 'This code has already been used. Send a new one.')
         return {'ok': True}

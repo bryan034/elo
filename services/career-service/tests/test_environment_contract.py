@@ -32,7 +32,12 @@ def test_public_example_covers_every_active_compose_input_without_real_secrets()
     keys={key for key,_ in pairs}
     assert len(keys)==len(pairs)
     compose=(ROOT/'infrastructure/docker/compose.yaml').read_text()
-    inputs=set(re.findall(r'\$\{([A-Z][A-Z0-9_]*)',compose))
+    production=(ROOT/'infrastructure/docker/compose.production.yaml').read_text()
+    caddy=(ROOT/'infrastructure/caddy/Caddyfile').read_text()
+    inputs=set(re.findall(r'\$\{([A-Z][A-Z0-9_]*)',compose+production))
+    inputs.remove('COMPOSE_PROJECT_NAME')
+    inputs.update(re.findall(r'\{\$([A-Z][A-Z0-9_]*)',caddy))
+    inputs.update({'ELO_STATE_DIR','ELO_BACKUP_DIR','ELO_BACKUP_RECIPIENT','ELO_BACKUP_RETENTION_DAYS','ELO_ALERT_URL'})
     aliases={'GEMINI_API_KEY'}
     values=dict(pairs)
     used=inputs-aliases
@@ -46,8 +51,12 @@ def test_public_example_covers_every_active_compose_input_without_real_secrets()
                  'SMTP_PASSWORD','OTP_HASH_SECRET','MONGO_ROOT_PASSWORD',
                  'PROFILE_DB_PASSWORD','CAREER_DB_PASSWORD','CV_DB_PASSWORD',
                  'ASSESSMENT_DB_PASSWORD','ROADMAP_DB_PASSWORD',
-                 'ASSESSMENT_LLM_API_KEY','ROADMAP_LLM_API_KEY'):
+                 'ASSESSMENT_LLM_API_KEY','ROADMAP_LLM_API_KEY','ROADMAP_DECISIONS_API_KEY',
+                 'ROADMAP_CALENDAR_KEY','ROADMAP_GOOGLE_CLIENT_SECRET','ALLOWED_TESTER_EMAILS','ELO_ALERT_URL',
+                 'ELO_BACKUP_RECIPIENT','ELO_RELEASE'):
         assert values[name]==''
+    assert values['INVITE_ONLY']=='false'
+    assert 'COMPOSE_PROJECT_NAME' not in keys
     assert not keys.intersection(aliases)
     career=compose.split('  career-service:\n',1)[1].split('  cv-service:\n',1)[0]
     assert '      CAREER_LLM_API_KEY:' in career

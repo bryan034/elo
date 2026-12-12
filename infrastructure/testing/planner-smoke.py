@@ -54,7 +54,7 @@ class Model:
    return schema.model_validate(respond(schema,context))
   if schema is SkillBatch:
    return SkillBatch(skills=[
-    {'skill_key':skill['key'],'category':'Technical coding','relevance':'high','competence_score':6,'required_score':7,
+    {'skill_key':skill['key'],'category':'Technical coding','relevance':'high','competence_score':3,'required_score':5,
      'explanation':'Used independently in the synthetic API project.','evidence_refs':[skill['sources'][0]['ref']],
      'requirement_refs':[r['ref'] for r in context['goal']['requirements']]}
     for skill in context['skills']])
@@ -116,8 +116,12 @@ def main():
             assert http.post('/api/v1/roadmaps/messages',json=body).status_code==202
             state=finish();assert state['operation']['status']=='succeeded',state['operation']
             runway=state['planner']['runway']
-            assert runway['can_generate'] and runway['weeks'][0]['partial'] and runway['weeks'][0]['usable_minutes']==180
-            assert (runway['weeks'][0]['preferred_minutes'],runway['weeks'][0]['overflow_minutes'])==(90,90),runway['weeks'][0]
+            first=runway['weeks'][0]
+            assert runway['can_generate'] and first['partial'] and first['week_start']=='2030-01-07',first
+            assert (first['weekly_cap'],first['budget_minutes'],first['shortfall_minutes'])==(180,150,120),first
+            assert [(week['preferred_minutes'],week['overflow_minutes'],week['usable_minutes']) for week in runway['weeks']]==[
+                (30,0,30),(60,0,60),(60,0,60),(30,0,30)],runway['weeks']
+            assert runway['study']['usable_minutes']==180 and all(window['date']!='2030-01-12' for window in runway['windows'])
             assert state['planner']['inputs']['experience'] and not state['planner']['outline_candidate']
             assessment_url=f'http://127.0.0.1:{assess_port}/api/v1/assessments'
             before=http.get(assessment_url+'/current')

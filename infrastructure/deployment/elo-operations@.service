@@ -1,0 +1,13 @@
+[Unit]
+Description=Elo pilot %i
+After=docker.service network-online.target
+Wants=docker.service network-online.target
+
+[Service]
+Type=oneshot
+User=elo
+WorkingDirectory=/opt/elo
+ExecStart=/bin/sh /opt/elo/infrastructure/deployment/%i.sh --project elo-beta
+UMask=0077
+TimeoutStartSec=45min
+TimeoutStopSec=5min

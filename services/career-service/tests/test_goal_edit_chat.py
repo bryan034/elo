@@ -64,6 +64,9 @@ def test_multiple_guided_questions_keep_current_goal_until_a_complete_edit_and_r
     assert json.loads(seen[-1].context)['pending_edit']['intent']=='Change the goal location'
     assert all(len(r.conversation)==1 for r in seen)
     ready=wait(flow);assert ready['revision']==2 and ready['current']['goal']['location']=='London'
+    assert ready['research_id']!=initial['research_id']
+    current=client.app.state.research_store.read(OWNER,identifier,ready['research_id'],current=True)
+    assert current.location=='London'
     replay=send(flow,initial,'London',key)
     assert replay.status_code==200 and replay.json()['edit_status']=='saved' and len(seen)==3
     assert send(flow,initial,'Singapore',key).status_code==409

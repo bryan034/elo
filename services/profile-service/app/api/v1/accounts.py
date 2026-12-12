@@ -30,7 +30,8 @@ def password_source(request: Request):
 
 @router.get('/local-accounts', response_model=list[Choice])
 def local_accounts(request: Request, accounts=Depends(repo)):
-    if request.app.state.auth_settings.mode != 'local_test':
+    settings = request.app.state.auth_settings
+    if settings.mode != 'local_test' or settings.invite_only:
         raise HTTPException(404, 'Local accounts are disabled.')
     return accounts.local_accounts()
 

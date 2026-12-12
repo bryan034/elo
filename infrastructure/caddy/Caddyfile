@@ -1,0 +1,16 @@
+{
+  admin off
+  auto_https disable_redirects
+  skip_install_trust
+}
+
+{$ELO_SITE_URL:https://localhost} {
+  bind {$CADDY_BIND:127.0.0.1}
+  tls {
+    issuer {$CADDY_TLS:internal}
+  }
+  reverse_proxy 127.0.0.1:{$GATEWAY_PORT:8080} {
+    header_up -Forwarded
+    header_up -X-Real-IP
+  }
+}
