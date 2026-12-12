@@ -127,7 +127,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   {place.view === 'backlog' && <div className="rv-solo"><Backlog context={context} panel /></div>}
   {place.view === 'week-overview' && (summaryLock === null ? <WeekOverview summary={planner.week_summary} /> : <section className="rv-card" aria-label="Week overview"><PipPlanLock label={lockLabel(summaryLock)} /></section>)}
   {place.view === 'overview' && <Overview overview={planner.overview} today={today} openSettings={change => editor.leave(() => openSettings(change))} />}
-  <TaskModal context={context} editor={editor} levels={skillLevels} />
+  <TaskModal context={context} editor={editor} />
   {editor.dialog}
   <FirstWeekFailed firstWeek={firstWeek} />
  </div>;

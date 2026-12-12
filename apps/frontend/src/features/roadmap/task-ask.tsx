@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatReplies, SideChatThinking } from '@/components/ui/side-chat';
-import { recordPipChat } from '@/components/layout/pip-chat-events';
+import { notifyPageSideChatOpened, recordPipChat } from '@/components/layout/pip-chat-events';
 import { useProfile } from '@/features/profile/profile-provider';
 import type { TaskAskTurn } from '@/lib/api/roadmap';
 import { friendlyError } from '@/lib/errors';
@@ -23,7 +23,12 @@ export function TaskAsk({ session, actions, onClose }: { session: Session; actio
  const [chat] = useState(() => `${session.id.slice(0, 120)}:${Date.now()}`);
  const { token } = useProfile();
 
- useEffect(() => { open.current = true; input.current?.focus(); return () => { open.current = false; }; }, []);
+ useEffect(() => {
+  open.current = true;
+  notifyPageSideChatOpened();
+  input.current?.focus();
+  return () => { open.current = false; };
+ }, []);
  useEffect(() => { const node = log.current; if (node) node.scrollTop = node.scrollHeight; }, [turns, busy, problem]);
 
  async function send(history: TaskAskTurn[]) {
@@ -49,13 +54,16 @@ export function TaskAsk({ session, actions, onClose }: { session: Session; actio
  }
  const suggestions = SUGGESTIONS.filter(question => !turns.some(turn => turn.content === question));
 
- return <SideChatPanel label="Ask Pip about this task" overlay className="tm-ask" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-  <SideChatHeader context="Ask Pip" note={session.title} onClose={onClose} />
+ return <SideChatPanel label="Ask Pip about this task" overlay onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+  <SideChatHeader context={session.title} contextIsTitle onClose={onClose} />
   <div className="adviser-messages" ref={log} role="log" aria-label="Messages about this task" aria-live="polite">
    <SideChatMessage from="pip">What would you like to know about <strong>{session.title}</strong>?</SideChatMessage>
    {turns.map((turn, index) => <SideChatMessage key={index} from={turn.role === 'pip' ? 'pip' : 'you'}>{turn.content}</SideChatMessage>)}
    {busy && <SideChatThinking />}
-   {problem && <div className="roadmap-notice" role="alert"><p>{problem}</p><button type="button" className="btn" onClick={() => void send(turns)}>Try again</button></div>}
+   {problem && <>
+    <p className="side-chat-note alert" role="alert">{problem}</p>
+    <SideChatReplies><button type="button" className="solid" onClick={() => void send(turns)}>Try again</button></SideChatReplies>
+   </>}
    {!busy && suggestions.length > 0 && <SideChatReplies>{suggestions.map(question => <button key={question} type="button" onClick={() => ask(question)}>{question}</button>)}</SideChatReplies>}
   </div>
   <SideChatComposer id={`ask-${session.id}`} label="Your question about this task" value={text} onChange={setText} onSend={() => ask(text)} canSend={!!text.trim() && !busy} maxLength={QUESTION_LIMIT} inputRef={input} />

@@ -266,7 +266,7 @@ it('copies the whole task as Markdown for the user’s own assistant', async () 
  showDay([rich, after]);
  const dialog = await openTask();
  expect(within(dialog).getByText('Paste this into your own AI assistant so it can guide you through the task step by step.')).toBeVisible();
- fireEvent.click(within(dialog).getByRole('button', { name: 'Copy task' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Copy task to clipboard' }));
  expect(await within(dialog).findByText('Copied')).toBeVisible();
  const text = writeText.mock.calls[0][0];
  expect(text).toContain('# Write the handler.');
@@ -284,7 +284,7 @@ it('says so when the clipboard cannot be written', async () => {
  setClipboard(async () => { throw new Error('denied'); });
  showDay([rich, after]);
  const dialog = await openTask();
- fireEvent.click(within(dialog).getByRole('button', { name: 'Copy task' }));
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Copy task to clipboard' }));
  expect(await within(dialog).findByText('Couldn’t copy. Try again.')).toBeVisible();
 });
 

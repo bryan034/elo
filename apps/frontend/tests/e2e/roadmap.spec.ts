@@ -12,6 +12,50 @@ async function signIn(page: Page, accountType: 'free' | 'premium' = 'free') {
 }
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
+test('asks Pip about the open task using the shared sidechat', async ({ page }) => {
+ await page.setViewportSize({ width: 1280, height: 800 });
+ await page.clock.setFixedTime(new Date('2030-01-09T01:00:00Z'));
+ await signIn(page);
+ const plan = roadmap({ assignments: [] });
+ const task: Session = {
+  id: 'session-1', task_id: 'task-1', title: 'Write a routing test', instructions: 'Write a test for the route.',
+  completion_criterion: 'The test passes.', date: '2030-01-09', start_time: '19:00', duration_minutes: 30,
+  status: 'scheduled', missed: false, origin: 'generated', milestone_key: null, skills: [],
+  skill_gains: [{ name: 'Python', canonical_skill_id: 'python', points: 0.2, level: 3, projected_level: 3.2 }],
+ };
+ const state = workspace({ planner: { ...initial().planner, active: plan, active_review: review(plan), active_sessions: [task] } });
+ await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
+ await page.route('**/api/v1/roadmaps/planner/tasks/ask', route => {
+  expect(route.request().postDataJSON()).toEqual({ task_id: task.task_id, messages: [{ role: 'user', content: 'How do I start?' }] });
+  return route.fulfill({ json: { task_id: task.task_id, reply: 'Start with one route and its expected status.' } });
+ });
+ await page.goto('/roadmap?view=day&date=2030-01-09');
+ await page.getByRole('button', { name: task.title, exact: true }).click();
+ const dialog = page.getByRole('dialog', { name: task.title });
+ await expect(dialog.getByRole('button', { name: 'Copy task to clipboard' })).toHaveText('Copy task to clipboard');
+ const gains = dialog.getByRole('group', { name: 'Finishing this adds' });
+ await expect(gains).toContainText('Python 3 +0.2 → 3.2');
+ const gain = gains.getByText('+0.2', { exact: true });
+ await expect(gain).toHaveCSS('color', 'rgb(11, 90, 67)');
+ await expect(gain.locator('..')).toHaveCSS('color', 'rgb(17, 24, 39)');
+ const ask = dialog.getByRole('button', { name: 'Ask Pip', exact: true });
+ await expect(ask).toHaveCSS('background-color', 'rgb(17, 97, 73)');
+ await ask.click();
+ const panel = dialog.getByRole('region', { name: 'Ask Pip about this task' });
+ const input = panel.getByRole('textbox', { name: 'Your question about this task' });
+ await expect(input).toBeFocused();
+ await expect(input).toHaveCSS('resize', 'none');
+ await expect(input).toHaveCSS('border-top-width', '0px');
+ await input.fill('How do I start?');
+ await input.press('Enter');
+ await expect(panel.getByText('Start with one route and its expected status.')).toBeVisible();
+ await page.setViewportSize({ width: 390, height: 844 });
+ await expect(panel.getByRole('button', { name: 'Send message' })).toBeInViewport();
+ await input.press('Escape');
+ await expect(panel).toHaveCount(0);
+ await expect(ask).toBeFocused();
+});
+
 for (const surface of ['Roadmap', 'Calendar']) {
  test(`${surface} adds tasks from the week grid and opens the form from the month grid`, async ({ page }) => {
   await page.clock.setFixedTime(new Date('2030-01-09T01:20:00Z'));

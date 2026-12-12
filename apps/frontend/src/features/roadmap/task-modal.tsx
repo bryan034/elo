@@ -2,7 +2,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { formatLevel } from '@/features/assessment/levels';
-import type { SkillLevel } from '@/lib/api/assessment';
 import { NotesEditor } from './notes-editor';
 import { addDays, weekdayName } from './roadmap-calendar';
 import { clashWith, currentSession, earliestTaskStart, isDone, onDay, toMinutes } from './roadmap-day';
@@ -12,7 +11,7 @@ import { TaskTimer } from './task-timer';
 import { TimingBar, type FullScreen } from './task-timing';
 import './task-modal.css';
 import type { TaskEditor, ViewContext } from './day-list';
-import type { Session, TaskResource, TaskSkillGain } from './types';
+import type { Session, TaskResource } from './types';
 
 const Close = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>;
 const MAX_STEPS = 12;
@@ -68,22 +67,21 @@ function Shell({ label, onClose, onDelete, bar, children, foot, inert }: { label
  </div>, document.body);
 }
 
-function Gains({ gains, levels, done }: { gains?: TaskSkillGain[] | null; levels?: SkillLevel[] | null; done: boolean }) {
+function Gains({ gains, done }: { gains: Session['skill_gains']; done: boolean }) {
  if (!gains?.length) return null;
  return <div className="tm-gains" aria-label={done ? 'Added to your skills' : 'Finishing this adds'} role="group">
   {gains.map(gain => {
-   const skill = levels?.find(level => gain.canonical_skill_id && level.canonical_skill_id
-    ? level.canonical_skill_id === gain.canonical_skill_id
-    : level.name.trim().toLowerCase() === gain.name.trim().toLowerCase());
-   const level = skill?.level ?? null;
-   const target = skill?.target ?? null;
+   const { level = null, target = null, projected_level: newLevel = null } = gain;
    const scale = target && target > 0 ? target : 10;
    const current = level === null ? 0 : Math.min(level / scale, 1);
    const projected = Math.min(gain.points / scale, 1 - current);
    const points = formatLevel(gain.points);
+   const currentScore = level !== null ? formatLevel(level) : newLevel !== null ? 'Not rated' : '–';
+   const newScore = newLevel !== null ? formatLevel(newLevel) : '–';
    return <div key={gain.canonical_skill_id ?? gain.name} className="tm-gain">
-    <span><strong>{gain.name}</strong>{level !== null && <> {formatLevel(level)}</>}
-     {(!done || level === null) && <> <b>+{points}</b></>}{target !== null && <> / {formatLevel(target)} role target</>}
+    <span><strong>{gain.name}</strong>{' '}
+     {done ? (level === null ? <b>+{points}</b> : currentScore) : <>{currentScore} <b>+{points}</b> → {newScore}</>}
+     {target !== null && <> / {formatLevel(target)} role target</>}
     </span>
     {level !== null && <span className="tm-gain-bar" role="img"
      aria-label={`${gain.name}, level ${formatLevel(level)} of ${formatLevel(scale)}${target !== null ? ' role target' : ''}${done ? '' : `, adds ${points} on completion`}`}>
@@ -136,7 +134,7 @@ function DeleteTaskDialog({ title, busy, disabled, error, trigger, cancel, confi
  </div>, document.body);
 }
 
-function ExistingTask({ context, editor, levels, session }: { context: ViewContext; editor: TaskEditor; levels?: SkillLevel[] | null; session: Session }) {
+function ExistingTask({ context, editor, session }: { context: ViewContext; editor: TaskEditor; session: Session }) {
  const { plan, sessions, today, nowMinute, frozen, actions } = context;
  const { draft, base } = editor.editing!;
  const [panel, setPanel] = useState<TaskPanel>(null);
@@ -178,7 +176,7 @@ function ExistingTask({ context, editor, levels, session }: { context: ViewConte
   return ok;
  }
  const foot = <>
-  <Gains gains={session.skill_gains} levels={levels} done={done} />
+  <Gains gains={session.skill_gains} done={done} />
   <div className="tm-actions">
    {editor.problem && <p role="alert" className="rv-clash">{editor.problem}</p>}
    <button ref={deleteButton} className="rv-btn sm danger" type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete task</button>
@@ -279,9 +277,9 @@ export function NewTask({ context, editor, adding, confirming }: {
  </Shell>;
 }
 
-export function TaskModal({ context, editor, levels }: { context: ViewContext; editor: TaskEditor; levels?: SkillLevel[] | null }) {
+export function TaskModal({ context, editor }: { context: ViewContext; editor: TaskEditor }) {
  if (editor.adding) return <NewTask context={context} editor={editor} adding={editor.adding} />;
- if (editor.editing && editor.session) return <ExistingTask key={editor.session.id} context={context} editor={editor} levels={levels} session={editor.session} />;
+ if (editor.editing && editor.session) return <ExistingTask key={editor.session.id} context={context} editor={editor} session={editor.session} />;
  return null;
 }
 

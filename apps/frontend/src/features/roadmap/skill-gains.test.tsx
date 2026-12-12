@@ -45,11 +45,12 @@ it('keeps plain skill tags for a task the service sends no points for', async ()
 });
 
 it('shows the points beside Mark done in the task dialog, with the level they build on', async () => {
- serve(withSessions(session())); render(<RoadmapPlanner />);
+ serve(withSessions(session({ skill_gains: [{ ...gains[0], level: 9.95, projected_level: 10 }, { ...gains[1], level: null, projected_level: 1.15 }] })));
+ render(<RoadmapPlanner />);
  fireEvent.click(await screen.findByRole('button', { name: 'Build an expense tracker.' }));
- const gains = within(screen.getByRole('dialog', { name: 'Build an expense tracker.' })).getByRole('group', { name: 'Finishing this adds' });
- expect(gains).toHaveTextContent('Python +0.2');
- expect(gains).toHaveTextContent('FastAPI +0.15');
+ const footer = within(screen.getByRole('dialog', { name: 'Build an expense tracker.' })).getByRole('group', { name: 'Finishing this adds' });
+ expect(footer).toHaveTextContent('Python 9.95 +0.2 → 10');
+ expect(footer).toHaveTextContent('FastAPI Not rated +0.15 → 1.15');
 });
 
 it('shows the points in the month and week details and in the backlog', async () => {
@@ -57,11 +58,11 @@ it('shows the points in the month and week details and in the backlog', async ()
  fireEvent.click(await screen.findByRole('button', { name: 'Month' }));
  fireEvent.click(screen.getByRole('button', { name: /^Details: Build an expense tracker\./ }));
  const monthTask = screen.getByRole('dialog', { name: 'Build an expense tracker.' });
- expect(within(monthTask).getByRole('group', { name: 'Finishing this adds' })).toHaveTextContent('FastAPI +0.15');
+ expect(within(monthTask).getByRole('group', { name: 'Finishing this adds' })).toHaveTextContent('FastAPI – +0.15 → –');
  fireEvent.keyDown(monthTask, { key: 'Escape' });
  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
  fireEvent.click(screen.getByRole('button', { name: /^Build an expense tracker\./ }));
- expect(within(screen.getByRole('dialog', { name: 'Build an expense tracker.' })).getByRole('group', { name: 'Finishing this adds' })).toHaveTextContent('FastAPI +0.15');
+ expect(within(screen.getByRole('dialog', { name: 'Build an expense tracker.' })).getByRole('group', { name: 'Finishing this adds' })).toHaveTextContent('FastAPI – +0.15 → –');
  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
  fireEvent.click(within(screen.getByRole('navigation', { name: 'Roadmap views' })).getByRole('button', { name: 'Backlog, 1 item' }));
  expect(within(screen.getByRole('region', { name: 'Backlog' })).getByText('Technical writing +0.05')).toBeVisible();
