@@ -865,6 +865,19 @@
           "description": "The weekly brief item this generated task carries out.",
           "title": "Brief Item Id"
         },
+        "checkpoint_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The capstone checkpoint of its milestone this generated task is a part of.",
+          "title": "Checkpoint Key"
+        },
         "plan_ref": {
           "anyOf": [
             {
@@ -1356,6 +1369,55 @@
           "format": "date",
           "title": "Date",
           "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The capstone project the user carries out independently: what to build or produce, which skills learned so far it combines, the constraints and how to present it. Null on checkpoints saved before capstones.",
+          "title": "Project"
+        },
+        "done_when": {
+          "anyOf": [
+            {
+              "maxLength": 400,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The observable result that shows the capstone is complete.",
+          "title": "Done When"
+        },
+        "gap_ids": {
+          "description": "Every gap the capstone tests: the gaps of its milestone and the earlier milestones it builds on.",
+          "items": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Gap Ids",
+          "type": "array"
+        },
+        "estimated_minutes": {
+          "default": 0,
+          "description": "Study time the capstone takes, planned as tasks in the week holding its date. 0 on checkpoints saved before capstones.",
+          "maximum": 1200,
+          "minimum": 0,
+          "title": "Estimated Minutes",
+          "type": "integer"
         },
         "reached_at": {
           "anyOf": [

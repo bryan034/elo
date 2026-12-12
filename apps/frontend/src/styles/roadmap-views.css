@@ -233,10 +233,12 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cell.outside .rv-cell-num{color:var(--slate)}
 .rv-cell.today .rv-cell-num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--mint);color:var(--ink);font-weight:500}
 .rv-cell-hours{font-size:10px;color:var(--slate)}
-.rv-flag{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;pointer-events:none;position:relative;z-index:1;min-width:0;white-space:nowrap}
-.rv-flag svg{flex:0 0 auto;color:var(--forest-ink)}
+.rv-flag{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;pointer-events:none;position:relative;z-index:1;min-width:0;white-space:nowrap;color:var(--checkpoint-ink)}
+.rv-star{flex:0 0 auto;box-sizing:content-box;padding:2px;border-radius:50%;color:var(--checkpoint-star);background:var(--checkpoint-mark)}
 .rv-flag-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.rv-cp-tag{gap:5px;background:var(--mint-mist);color:var(--forest-ink)}
+.rv-cp-tag{gap:5px;background:var(--checkpoint-bg);color:var(--checkpoint-ink)}
+.rv-chip.cp,.rv-cal-chip.cp,.rv-cal-ev.cp{border-left-color:var(--checkpoint-mark);background:var(--checkpoint-bg);color:var(--checkpoint-ink)}
+.rv-cal-ev-title .rv-star,.rv-cal-chip .rv-star{color:var(--checkpoint-star)}
 .rv-task-meta .rv-tag.rv-cp-tag{display:inline-flex}
 .rv-month-placeholder{height:24px;width:85%}
 .rv-cell:nth-child(even) .rv-month-placeholder{width:65%}

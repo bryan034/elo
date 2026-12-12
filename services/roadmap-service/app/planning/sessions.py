@@ -57,7 +57,7 @@ def session_views(plan,now):
                 'label':task.get('label'),'materials':task.get('materials') or [],'category':task.get('category'),'outcome':task.get('outcome'),'steps':task.get('steps'),
                 'check_questions':task.get('check_questions') or [],'prerequisites':prerequisite_views(task,by_id),'repeat_of':repeat_view(task,by_id),'completion_criterion':task['completion_outcome'],'date':day,'start_time':start,'duration_minutes':minutes,
                 'status':'completed' if done else 'scheduled','completed_at':task.get('completed_at') if task['status']=='completed' else None,'missed':not done and day<today,
-                'origin':task.get('origin','generated'),'kind':source.get('kind') or 'study','milestone_key':task.get('milestone_key'),
+                'origin':task.get('origin','generated'),'kind':source.get('kind') or 'study','milestone_key':task.get('milestone_key'),'checkpoint_key':task.get('checkpoint_key'),
                 'skills':skills,'skill_gains':gains,'edited':edited,
                 'original':{'title':original['title'],'completion_criterion':original['completion_outcome']} if edited else None,
                 'notes':task.get('notes'),'confidence':rating.get('confidence'),'difficulty':rating.get('difficulty'),'feel':rating.get('feel'),'rated_at':rating.get('recorded_at'),

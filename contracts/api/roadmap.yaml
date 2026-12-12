@@ -6653,6 +6653,53 @@
             "type": "string",
             "format": "date",
             "title": "Date"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project",
+            "description": "The capstone project the user carries out independently: what to build or produce, which skills learned so far it combines, the constraints and how to present it. Null on checkpoints saved before capstones."
+          },
+          "done_when": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done When",
+            "description": "The observable result that shows the capstone is complete."
+          },
+          "gap_ids": {
+            "items": {
+              "type": "string",
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Gap Ids",
+            "description": "Every gap the capstone tests: the gaps of its milestone and the earlier milestones it builds on."
+          },
+          "estimated_minutes": {
+            "type": "integer",
+            "maximum": 1200.0,
+            "minimum": 0.0,
+            "title": "Estimated Minutes",
+            "description": "Study time the capstone takes, planned as tasks in the week holding its date. 0 on checkpoints saved before capstones.",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -6663,7 +6710,7 @@
           "date"
         ],
         "title": "DraftCheckpoint",
-        "description": "A dated, observable check inside a milestone. The last one completes the milestone."
+        "description": "A dated, observable check inside a milestone. The last one completes the milestone.\n\nA capstone checkpoint also carries a project the user carries out on their own, sized in minutes that count toward the hours of its week."
       },
       "DraftExclusion": {
         "properties": {
@@ -7308,6 +7355,18 @@
             ],
             "title": "Brief Item Id",
             "description": "The weekly brief item this generated task carries out."
+          },
+          "checkpoint_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Key",
+            "description": "The capstone checkpoint of its milestone this generated task is a part of."
           },
           "plan_ref": {
             "anyOf": [
@@ -9885,6 +9944,53 @@
             "type": "string",
             "format": "date",
             "title": "Date"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project",
+            "description": "The capstone project the user carries out independently: what to build or produce, which skills learned so far it combines, the constraints and how to present it. Null on checkpoints saved before capstones."
+          },
+          "done_when": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 400,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done When",
+            "description": "The observable result that shows the capstone is complete."
+          },
+          "gap_ids": {
+            "items": {
+              "type": "string",
+              "maxLength": 80,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Gap Ids",
+            "description": "Every gap the capstone tests: the gaps of its milestone and the earlier milestones it builds on."
+          },
+          "estimated_minutes": {
+            "type": "integer",
+            "maximum": 1200.0,
+            "minimum": 0.0,
+            "title": "Estimated Minutes",
+            "description": "Study time the capstone takes, planned as tasks in the week holding its date. 0 on checkpoints saved before capstones.",
+            "default": 0
           },
           "reached_at": {
             "anyOf": [
@@ -13793,6 +13899,18 @@
             ],
             "title": "Milestone Key"
           },
+          "checkpoint_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Key",
+            "description": "The capstone checkpoint of its milestone this task is a part of; null for other tasks."
+          },
           "skills": {
             "items": {
               "$ref": "#/components/schemas/TaskSkill"
@@ -15451,6 +15569,18 @@
             ],
             "title": "Brief Item Id",
             "description": "The weekly brief item this generated task carries out."
+          },
+          "checkpoint_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoint Key",
+            "description": "The capstone checkpoint of its milestone this generated task is a part of."
           },
           "plan_ref": {
             "anyOf": [

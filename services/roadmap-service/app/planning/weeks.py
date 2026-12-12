@@ -297,6 +297,7 @@ def task_record(item,identifier,outline,week,*,catalog=None,routine_id=None):
     if routine_id:result['routine_rule_id']=routine_id
     result.update({key:copy.deepcopy(item.get(key)) for key in ('category','outcome','steps','repeat_of','repeat_reason')},check_questions=list(item.get('check_questions') or []))
     if item.get('brief_item_id'):result.update({key:item[key] for key in ('brief_item_id','plan_ref','step_id')})
+    if item.get('checkpoint_key'):result['checkpoint_key']=item['checkpoint_key']
     return result
 
 def routine_occurrences(outline,config,start,end,now,existing):

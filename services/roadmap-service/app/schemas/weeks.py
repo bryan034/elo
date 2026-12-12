@@ -53,7 +53,8 @@ class WeekTask(TaskDraft):
     repeat_of:Key|None=Field(default=None,description='The task_id of an earlier task this task repeats because it was not done properly.')
     repeat_reason:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='Why the earlier task is repeated, from the progress shown.')
     gap_id:Key|None=None
-    brief_item_id:Key|None=Field(default=None,description='The id of the brief item this task carries out, copied exactly.')
+    brief_item_id:Key|None=Field(default=None,description='The id of the brief item this task carries out, copied exactly. Null for a capstone part.')
+    checkpoint_key:Key|None=Field(default=None,description='For a part of a capstone in checkpoints: that checkpoint\'s key, copied exactly. Null for every other task.')
 
 class CarryDecision(Contract):
     task_id:Key
@@ -108,6 +109,7 @@ class WeekHandoff(Contract):
     time_zone:str
     goal:dict|None
     brief:dict|None=Field(description="The window's brief: one saved weekly brief, or the briefs it plans merged into one with item minutes scaled to the window.")
+    checkpoints:list[dict]=Field(default_factory=list,description='The capstone checkpoints dated in this window that still need their tasks: key, milestone_key, title, date, project, done_when, skills and minutes.')
     next_briefs:list[SavedWeekObjective]
     closing_plans:list[HandoffPlan]
     milestones:list[dict]

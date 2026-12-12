@@ -53,6 +53,8 @@ Set milestone_key to the milestone the task advances, normally the brief's miles
 
 Adapting. progress, last_week and week_stats show what the user actually did: completed, in-progress and unfinished tasks, their own difficulty and confidence ratings, and their feedback about workload. feel says how a task felt: too_easy, right or too_hard. Use them to set this week's difficulty, pace and focus: make tasks easier or shorter after too_hard or low confidence, and harder after too_easy. Finishing a task adds its planned skill_gains to the person's levels. Use the supplied skill_levels when judging new points. week_stats, when present, measures the week before this one against the week before that (previous): tasks_completed_rate and rescheduled_rate (0 to 1), minutes_completed, skill_points and skill_points_by_skill, carried_over_tasks (tasks carried into that week), days_over_daily_limit, longest_session_minutes and history (the recent weeks' completed, rescheduled and not_done shares). After a low completion rate or a high rescheduled rate, lower the load by making tasks shorter, easier and fewer, clearer steps; a falling trend calls for a lighter week than a steady one. When days went over daily_limit_minutes, spread the work more evenly across the available days. After a high completion rate, keep the load or raise the difficulty. Give more time to the skills in skill_points_by_skill that gained little. The service still sets the week's minutes, so new_task_minutes and availability always apply.
 
+Capstone checkpoints. checkpoints lists the capstone projects dated in this window, each designed for its milestone: key, milestone_key, title, date, project, done_when, skills and minutes. A capstone tests whether the user can apply everything learned so far on their own, so write it as tasks that hand the user the project, not as guided lessons: set checkpoint_key to the capstone's key, milestone_key to its milestone_key, brief_item_id to null, category to project and the capstone's title as label. Its tasks total its minutes, within 15 minutes, and count toward new_task_minutes like any other task. When the capstone is longer than session_minutes, split it into parts titled with their part, such as 'Build churn dashboard capstone (Part 1 of 3)', each a distinct stage of the project (plan and set up, build, test and present) that fits one slot and lists the previous part in prerequisites. List in the first part's prerequisites this week's tasks that teach what the capstone needs, so the service schedules the capstone after them. Steps say what to produce at each stage and how to check it against done_when, without solving the project for the user. The brief items of the week prepare for the capstone: shape their tasks so that by the time the capstone starts, the user has practised every skill it uses. Give each capstone task skill_gains for the skills it combines. When checkpoints is empty, write no checkpoint tasks.
+
 Other weeks. other_weeks lists the saved tasks around this week: earlier weeks, tasks already kept in this week and accepted later weeks. Each has its task_id, title, label, category, week_start, status, estimated_minutes, confidence, difficulty, feel, has_evidence and prerequisites. Make sure every task's prerequisites are met: when a task needs work that no earlier or same-week task has delivered, write that work first in this week and list it in prerequisites, and never put a task before the work it needs. The service schedules every prerequisite in an earlier slot than the task that needs it. Never write a task that duplicates one in other_weeks or progress; build on it instead.
 
 Repeating. Repeat an earlier task only when progress shows it was not done properly: it is not completed, its confidence is low, its feel is too_hard, or it was finished without evidence or a rating. Then give the new task repeat_of, the task_id of the earlier task, and repeat_reason, a short reason the user can read that names what progress showed. Reshape the repeat so it helps, for example with smaller steps or a different dataset. A task in progress.unfinished is decided in carryover and never repeated. Everywhere else, never repeat or reword an earlier task.
@@ -172,6 +174,35 @@ def brief_errors(draft,brief,outline,pending,room,stretch=1):
             errors.append(f"Tasks for brief item '{identifier}' total {minutes} minutes; size them close to {round(expected)} minutes, its share of this week.")
     return errors
 
+def window_capstones(outline,tasks,start,end,scope):
+    """The capstone checkpoints dated in the window whose milestone is still in scope, that are not reached and have no saved task yet."""
+    planned={(t.get('milestone_key'),t.get('checkpoint_key')) for t in tasks if t.get('checkpoint_key') and not t.get('removed')}
+    names={g['id']:g['name'] for g in outline.get('gaps',[])};found=[]
+    for milestone in outline.get('milestones',[]):
+        if milestone['key'] not in scope:continue
+        for checkpoint in milestone.get('checkpoints') or []:
+            if not checkpoint.get('estimated_minutes') or not checkpoint.get('project') or checkpoint.get('reached_at'):continue
+            if not start<=day_of(checkpoint['date'])<end or (milestone['key'],checkpoint['key']) in planned:continue
+            found.append({'key':checkpoint['key'],'milestone_key':milestone['key'],'title':checkpoint['title'],'date':str(checkpoint['date']),'project':checkpoint['project'],
+                'done_when':checkpoint.get('done_when'),'skills':[names[g] for g in checkpoint.get('gap_ids') or [] if g in names],'minutes':checkpoint['estimated_minutes']})
+    return found
+
+def capstone_errors(draft,capstones,room):
+    """Every capstone of the window is written as tasks close to its minutes, and only those capstones are named."""
+    known={c['key']:c for c in capstones};errors=[];worked={}
+    for task in draft.tasks:
+        if not task.checkpoint_key:continue
+        capstone=known.get(task.checkpoint_key)
+        if not capstone:errors.append(f"Task '{task.key}' names checkpoint '{task.checkpoint_key}', which is not in checkpoints. Copy a key from checkpoints or set checkpoint_key to null.");continue
+        if task.milestone_key!=capstone['milestone_key']:errors.append(f"Task '{task.key}' is part of capstone '{capstone['key']}', so its milestone_key must be '{capstone['milestone_key']}'.")
+        if task.brief_item_id:errors.append(f"Task '{task.key}' is part of capstone '{capstone['key']}', so its brief_item_id must be null.")
+        worked[task.checkpoint_key]=worked.get(task.checkpoint_key,0)+task.duration_minutes
+    for key,capstone in known.items():
+        expected=min(capstone['minutes'],room)
+        if key not in worked:errors.append(f"Capstone '{key}' has no task. Write its project as tasks totalling about {expected} minutes, split into parts that fit session_minutes.")
+        elif abs(worked[key]-expected)>15:errors.append(f"Tasks for capstone '{key}' total {worked[key]} minutes; size them to {expected} minutes, within 15.")
+    return errors
+
 def salvage(draft,scope,saved,routines,pending,end,config):
     """The usable part of a draft that failed its checks, so the week can still be shown.
 
@@ -255,12 +286,14 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         new_minutes_target=carried_minutes(build_carryover(planned,pending,config),config)+new_task_room(planned,pending,config,target,routines,scope,feedback)[0]
     capacity=Capacity(config,now,reserved,feedback)
     focus=interview_focus(config,capacity.target)
-    brief=window_brief(window['briefs'],start,end,new_minutes_target)
+    capstones=window_capstones(outline,tasks,start,end,scope)
+    capstone_total=min(new_minutes_target,sum(c['minutes'] for c in capstones))
+    brief=window_brief(window['briefs'],start,end,new_minutes_target-capstone_total)
     handoff=handoff_plans(plans,(brief or {}).get('items',[]),sub_skills_by_ref(outline.get('assessment')),planning_ranks(plans,outline.get('assessment'),config.learning_topics))
     brief=prioritized_brief(brief,handoff)
     last_brief=max([w['week_start'] for w in window['briefs']],default=week.isoformat())
     context=WeekHandoff(week_start=week.isoformat(),start_date=start.isoformat(),end_exclusive=end.isoformat(),time_zone=config.time_zone,goal=source.get('goal'),
-        brief=brief,next_briefs=[w for w in briefs if w['week_start']>last_brief][:2],closing_plans=handoff,
+        brief=brief,checkpoints=capstones,next_briefs=[w for w in briefs if w['week_start']>last_brief][:2],closing_plans=handoff,
         milestones=[m for m in outline['milestones'] if m['key'] in scope],gaps=[{k:g.get(k) for k in ('id','name','requirement_ref','status')} for g in outline['gaps']],
         remaining_scope=scope,target_minutes=routine_minutes+new_minutes_target if time_change in TIME_PERCENT else target['target_minutes'],new_task_minutes=new_minutes_target,
         carry_limit_minutes=carry_limit(config),session_minutes=longest,min_task_minutes=shortest_session(config),
@@ -308,7 +341,7 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         ids={t.key:new_task_id(operation_id,t.key) for t in draft.tasks}
         link_failures,resolved=link_errors(draft,tasks,end,ids)
         errors=(check_week(draft,outline,config,existing,routines,pending,target,scope,feedback=feedback,diagnostics=diagnostics,source=source)+brief_errors(draft,brief,outline,pending,wanted,TIME_PERCENT['freer']/100 if time_change=='freer' else 1)
-            +step_errors(draft)+(length_errors(draft,longest,shortest_session(config)) if longest else [])+duplicate_errors(draft)+link_failures+repeat_errors(draft,tasks,pending))
+            +capstone_errors(draft,capstones,new_minutes_target)+step_errors(draft)+(length_errors(draft,longest,shortest_session(config)) if longest else [])+duplicate_errors(draft)+link_failures+repeat_errors(draft,tasks,pending))
         if errors:
             log_rejection(operation_id,attempt,draft,target,errors)
             if schedulable:
@@ -356,7 +389,7 @@ async def plan_week(app,row,account,read_context,*,mode,request=None):
         'revision':(block.get('revision',1)+1 if block else 1),'replaces_block_id':block['id'] if block else None,'replaced_task_ids':replaced,
         'summary':draft.summary,'feedback':feedback,'target':target,'routine_task_ids':[t['id'] for t in routines],
         'tasks':routines+placed,'unplaced':[],'left_out':list(dict.fromkeys(left_out))[:40],'carryover':carryover,'objective_changes':changes,
-        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v10'}}
+        'created_at':stamp(),'generation':{'attempts':attempt,'prompt_version':'roadmap-week-v11'}}
     bounded_size(candidate,MAX_WEEK_BYTES,'This week is too large to review safely. Reduce the number or length of tasks and retry.')
     state=planner_state(row);published_at=app.state.clock()
     allowed=window_access(raw_window,outline,latest,published_at,exempt=exempt)

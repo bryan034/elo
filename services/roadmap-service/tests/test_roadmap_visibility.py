@@ -100,7 +100,7 @@ def test_downgrade_redacts_workspace_history_dashboard_and_task_reads_without_ch
         assert locked['start_date'] == LOCKED_WEEK and locked['end_date'] == '2030-01-27'
         assert planner['weeks'][-1]['objective'] == planner['outline_active']['weeks'][-1]['expected_outcome'] == ''
         checkpoint = dashboard['active']['milestones'][0]['checkpoints'][0]
-        assert checkpoint == {'key': 'checkpoint-3', 'title': '', 'date': LOCKED_WEEK, 'reached_at': None}
+        assert checkpoint == {'key': 'checkpoint-3', 'title': '', 'date': LOCKED_WEEK, 'reached_at': None, 'project': None, 'done_when': None, 'gap_ids': [], 'estimated_minutes': 0}
         assert LOCKED_TASK_ID not in dashboard['task_readiness']
         assert tasks['tasks'] and all(task['id'] != LOCKED_TASK_ID for task in tasks['tasks'])
 

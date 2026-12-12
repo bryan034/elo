@@ -226,6 +226,7 @@ class EditableTask(Contract):
     backlog_moved_at:str|None=None
     week_start:str|None=Field(default=None,description='The planned week this generated task was written for.')
     brief_item_id:str|None=Field(default=None,description='The weekly brief item this generated task carries out.')
+    checkpoint_key:str|None=Field(default=None,description='The capstone checkpoint of its milestone this generated task is a part of.')
     plan_ref:str|None=Field(default=None,description='The closing plan this task works on.')
     step_id:str|None=Field(default=None,description='The closing-plan step this task works on.')
     deferred_week:str|None=Field(default=None,description='Set when a week review left this unfinished task in the backlog; it is offered again next week.')
