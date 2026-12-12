@@ -5,7 +5,7 @@ import { workspace } from '../../../tests/fixtures/roadmap-workspace';
 const api=vi.hoisted(()=>vi.fn());
 vi.mock('@/features/profile/profile-provider',()=>({useProfile:()=>({token:'synthetic'})}));
 vi.mock('@/lib/api/roadmap',()=>({roadmapApi:api}));
-beforeEach(()=>{api.mockReset();});
+beforeEach(()=>{api.mockReset();delete document.documentElement.dataset.theme;document.cookie='elo-theme=; Path=/; Max-Age=0';});
 it('saves roadmap defaults with a workspace version and preserves dates and blocks',async()=>{
  const state=workspace({version:7});api.mockResolvedValue(state);render(<RoadmapSettingsPage/>);
  expect(await screen.findByLabelText('Break minutes per hour')).toHaveValue(10);
@@ -19,9 +19,24 @@ it('keeps unsaved settings when a concurrent save is rejected',async()=>{
  fireEvent.change(await screen.findByLabelText('Break minutes per hour'),{target:{value:'15'}});fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('Your roadmap changed');expect(screen.getByLabelText('Break minutes per hour')).toHaveValue(15);
 });
-it('offers no colour mode setting',()=>{
+it('offers a light theme by default and switches to dark with a saved preference',()=>{
  render(<SettingsPage/>);
  expect(screen.getByRole('heading',{name:'Settings'})).toBeVisible();
- expect(screen.queryByLabelText('Colour mode')).toBeNull();
- expect(document.documentElement.dataset.theme).toBeUndefined();
+ expect(screen.getByRole('radio',{name:/Light/})).toBeChecked();
+ fireEvent.click(screen.getByRole('radio',{name:/Dark/}));
+ expect(screen.getByRole('radio',{name:/Dark/})).toBeChecked();
+ expect(document.documentElement.dataset.theme).toBe('dark');
+ expect(document.cookie).toContain('elo-theme=dark');
+ fireEvent.click(screen.getByRole('radio',{name:/Light/}));
+ expect(document.documentElement.dataset.theme).toBe('light');
+ expect(document.cookie).toContain('elo-theme=light');
+});
+it('shows the theme already applied to the page',()=>{
+ document.documentElement.dataset.theme='dark';
+ render(<SettingsPage/>);
+ expect(screen.getByRole('radio',{name:/Dark/})).toBeChecked();
+});
+it('keeps roadmap settings hidden while that page is not enabled',()=>{
+ render(<SettingsPage/>);
+ expect(screen.queryByRole('link',{name:/Roadmap/})).toBeNull();
 });

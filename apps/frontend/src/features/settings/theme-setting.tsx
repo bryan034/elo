@@ -1,0 +1,28 @@
+"use client";
+import { useId, useSyncExternalStore } from 'react';
+import { currentTheme, setTheme, subscribeTheme, type Theme } from '@/lib/theme';
+
+const options: { id: Theme; label: string; hint: string }[] = [
+ { id: 'light', label: 'Light', hint: 'Bright surfaces with dark text.' },
+ { id: 'dark', label: 'Dark', hint: 'Dim surfaces that are easier on the eyes at night.' },
+];
+
+export function ThemeSetting() {
+ const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => 'light' as Theme);
+ const name = useId();
+ return <section className="settings-group" aria-labelledby={`${name}-title`}>
+  <div className="settings-group-copy">
+   <h2 id={`${name}-title`}>Theme</h2>
+   <p>Applies across elo and is remembered on this browser.</p>
+  </div>
+  <fieldset className="theme-options">
+   <legend className="visually-hidden">Theme</legend>
+   {options.map(option => <label key={option.id} className="theme-option">
+    <input type="radio" name={name} value={option.id} checked={theme === option.id} onChange={() => setTheme(option.id)} />
+    <span className="theme-preview" data-preview={option.id} aria-hidden="true"><i /><i /><i /></span>
+    <span className="theme-option-name">{option.label}</span>
+    <span className="theme-option-hint">{option.hint}</span>
+   </label>)}
+  </fieldset>
+ </section>;
+}

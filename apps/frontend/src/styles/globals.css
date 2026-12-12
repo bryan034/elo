@@ -244,7 +244,7 @@ h2, h3{font-family:var(--font-heading);letter-spacing:-.02em}
 .page.on.profile-dashboard{display:grid;gap:16px}.profile-dashboard>.success,.profile-dashboard>.notice{margin:0}
 .profile-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);border:1px solid var(--line);border-radius:20px;background:var(--white);overflow:hidden}
 .profile-hero-identity{padding:28px 30px;background:linear-gradient(110deg,var(--mint-mist),var(--white) 70%);min-width:0}
-.profile-hero-top{display:flex;justify-content:space-between;align-items:center;gap:16px}.profile-hero-top h1{margin:0}
+.profile-hero-top{display:flex;justify-content:space-between;align-items:center;gap:16px}.profile-hero-top h1{margin:0}.profile-hero-actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:8px}
 .profile-hero-name{margin:16px 0 14px;font-size:clamp(38px,6vw,56px);font-weight:500;line-height:.98;letter-spacing:-.06em;overflow-wrap:anywhere}.profile-hero-name span{display:block;padding-left:clamp(28px,8vw,72px)}
 .profile-hero-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--slate);overflow-wrap:anywhere}
 .profile-occupation-pill{font-size:12px;font-weight:500;background:var(--mint-mist);border:1px solid var(--mint-line);color:var(--ink);border-radius:99px;padding:4px 12px;white-space:nowrap}

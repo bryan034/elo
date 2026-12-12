@@ -42,6 +42,7 @@ test('summary shows saved education and active student year without the edit for
   expect(screen.getByText('Synthetic school')).toBeInTheDocument(); expect(screen.getByText('Synthetic course')).toBeInTheDocument();
   expect(screen.getByText('Year 3')).toBeInTheDocument(); expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: /Edit profile/ })).toBeEnabled();
+  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
   expect(screen.queryByRole('link', { name: /Preview onboarding/ })).not.toBeInTheDocument();
 });
 test('employed users see last education, employer and role but no retained study year', () => {
