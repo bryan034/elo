@@ -4,6 +4,7 @@ import type { Session, WeekAllowance, Workspace } from '@/features/roadmap/types
 import { isAccessEnd, isWeekTokenBalance } from './week-access';
 const base = '/api/v1';
 const TASK_CHECK_PATH = '/planner/tasks/check/';
+const TASK_ASK_PATH = '/planner/tasks/ask';
 export type TaskCheckQuestions = { task_id: string; questions: string[]; allowance: MonthlyAllowance | null };
 export type TaskAskTurn = { role: 'user' | 'pip'; content: string };
 export type TaskAnswer = { task_id: string; reply: string };
@@ -47,6 +48,10 @@ export async function roadmapApi<T>(path: string, token: string, body?: unknown,
   const error = new RoadmapError(typeof value.detail === 'string' ? value.detail : 'We couldn’t load your roadmap. Try again — your saved work is safe.', response.status, value.code || 'request_failed');
   if (path !== '/planner/weeks/generate' || error.code !== 'roadmap_monthly_allowance') promptUpgrade(error, path === '/planner/outlines/generate' ? 'roadmap_outline' : 'roadmap');
   throw error;
+ }
+ if (path === TASK_ASK_PATH) {
+  if (typeof value?.task_id !== 'string' || typeof value.reply !== 'string' || !value.reply.trim()) throw new RoadmapError('Pip’s reply could not be read. Try again.', 502, 'invalid_response');
+  return value as T;
  }
  if (path !== '/planner/runway' && path !== '/learning' && path !== '/planner/evidence-proposals' && !path.startsWith(TASK_CHECK_PATH) && (!Number.isInteger(value.version) || (!['/messages','/progress','/planner/generate','/planner/outlines/generate','/planner/weeks/generate','/planner/months/generate','/planner/roll-forward','/dashboard-source','/planner/sessions/free-times','/planner/sessions/backlog-plan'].includes(path) && (!Array.isArray(value.messages) || typeof value.context?.ready !== 'boolean')))) throw new RoadmapError('The saved workspace could not be confirmed. Reload to recover it.', 502, 'invalid_response');
  const allowance = path === '/learning' ? value?.week_allowance : value?.planner?.week_allowance;

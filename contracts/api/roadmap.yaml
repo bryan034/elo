@@ -13714,6 +13714,87 @@
         ],
         "title": "SessionRepeat"
       },
+      "SessionSkillGain": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "canonical_skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canonical Skill Id"
+          },
+          "gap_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Id"
+          },
+          "points": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Points"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level",
+            "description": "The current skill level, when rated."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target",
+            "description": "The level required for the career goal, when available."
+          },
+          "projected_level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projected Level",
+            "description": "The level after applying this gain to the current level, or to the bottom of the scale for an unrated skill. Null for completed tasks or when skill levels are unavailable."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "points"
+        ],
+        "title": "SessionSkillGain"
+      },
       "SessionView": {
         "properties": {
           "id": {
@@ -13936,7 +14017,7 @@
           },
           "skill_gains": {
             "items": {
-              "$ref": "#/components/schemas/TaskSkillGain"
+              "$ref": "#/components/schemas/SessionSkillGain"
             },
             "type": "array",
             "title": "Skill Gains",
