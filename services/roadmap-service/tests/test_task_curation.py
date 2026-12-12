@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.clients.decisions import DecisionsError
 from app.schemas.curate import CurationDraft
 from planner_fixtures import NOW, OWNER, assignment
 from test_planner_flow import (
@@ -145,6 +146,7 @@ def test_curated_dates_are_rejected_before_the_model_runs(days,status,code):
         assert (error.status_code,error.json()['code'])==(status,code)
         if status==402:
             assert '2030-01-09' in error.json()['detail']
+            assert 'task title, the steps you’ll take and the date' in error.json()['detail']
         assert model.sent('CurationDraft')==[]
         assert read(client)['version']==state['version']
 
@@ -237,3 +239,95 @@ def test_free_curates_any_future_date_before_its_premium_access_end():
         error=client.post(CURATE,headers=H,json=payload(read(client),['2030-01-31']))
         assert (error.status_code,error.json()['code'])==(402,'premium_required')
         assert '2030-01-30' in error.json()['detail']
+
+
+def test_outside_access_blocks_adviser_curation_but_accepts_the_users_task(decisions):
+    outside={'next_week_request':('other',1),'curation_access':('outside_access',0.6)}
+    calls=decisions({'next_week_request':('other',1),'curation_access':('no_curation_request',1)},outside,outside)
+    question='Which day should I design SQL practice for?'
+    manual={'kind':'add','date':'2030-02-01','title':'Check joins','description':'Run my two queries.',
+            'completion_criterion':'Both pass.'}
+    model=CuratingModel(chats=[{'reply':question},turn([]),{'reply':'I can add that.','task_actions':[manual]}])
+    with client_for(model,Sources('free')) as client:
+        before=chat(client,accepted(client),'Can you help me with SQL?')
+        state=chat(client,before,'Friday in the first week of February.')
+        assert state['operation']['status']=='succeeded'
+        assert state['planner']['active']==before['planner']['active']
+        assert [q['name'] for q in calls[1]['questions']]==['next_week_request','curation_access']
+        content=calls[1]['input'][0]['content'][0]
+        assert content['type']=='input_json'
+        data=content['data']
+        assert data['previous_assistant_message']==question and data['today']=='2030-01-09'
+        assert data['latest_user_message']=='Friday in the first week of February.'
+        sent=model.sent('ChatTurn')[-1]
+        assert sent['task_curation_allowed'] is False
+        assert sent['accessible_ranges']==data['accessible_ranges']==[{'start':'2030-01-09','end':'2030-01-20'}]
+        assert state['messages'][-1]['content'].endswith('Tell me the task title, the steps you’ll take and the date, and I can add it as you describe.')
+        after=chat(client,state,'Add Check joins on Feb 1. Run my two queries. Both pass.')
+        task=by_title(after,'Check joins')
+        assert (task['origin'],task['description'],task['completion_outcome'])==('user','Run my two queries.','Both pass.')
+        assert not model.sent('CurationDraft') and len(calls)==3
+
+
+@pytest.mark.parametrize('account',['free','premium'])
+def test_only_free_chat_checks_curation_access_and_uses_the_verdict_once(account,decisions):
+    calls=decisions({'next_week_request':('other',1),'curation_access':('within_access',1)})
+    item=exercise()
+    model=CuratingModel([item],chats=[turn([item['date']])])
+    with client_for(model,Sources(account)) as client:
+        state=chat(client,accepted(client),'Plan a SQL task for January 16.')
+        assert by_title(state,item['title'])['origin']=='generated'
+        call,=calls
+        assert [q['name'] for q in call['questions']]==(['next_week_request','curation_access'] if account=='free' else ['next_week_request'])
+        assert ('accessible_ranges' in call['input'][0]['content'][0]['data'])==(account=='free')
+
+
+def test_free_route_rejects_locked_request_even_when_no_dates_were_extracted(decisions):
+    calls=decisions({'curation_access':('outside_access',0.6)})
+    model=CuratingModel()
+    with client_for(model,Sources('free')) as client:
+        state=accepted(client)
+        request='Design SQL practice for next month.'
+        result=client.post(CURATE,headers=H,json=payload(state,request=request))
+        assert result.status_code==402 and result.json()['code']=='premium_required'
+        assert result.json()['detail']==('Your Free plan can curate tasks on 2030-01-09 to 2030-01-20. '
+                                         'Tell me the task title, the steps you’ll take and the date, and I can add it as you describe.')
+        assert not model.sent('CurationDraft') and read(client)['version']==state['version']
+        call,=calls
+        assert [q['name'] for q in call['questions']]==['curation_access']
+        assert call['input'][0]['content'][0]['data']['latest_user_message']==request
+
+
+def test_curation_uses_visible_completed_work_even_when_scheduled_over_a_week_earlier():
+    model=CuratingModel([exercise(date='2030-01-30')])
+    with client_for(model) as client:
+        before=accepted(client)
+        task=by_title(before,'Write one tested endpoint')
+        done=post(client,'/tasks/status',before,task_id=task['id'],status='completed')
+        curate(client,done,'2030-01-30')
+        sent,=model.sent('CurationDraft')
+        prior,=sent['planned_tasks']
+        assert prior['status']=='completed' and prior['task_id']==task['id']
+        assert prior['outcome']==(task.get('outcome') or task['completion_outcome'])
+
+
+def test_failed_decisions_does_not_block_free_curation_or_override_date_checks(decisions):
+    calls=decisions(DecisionsError('http_status','Unavailable'))
+    model=CuratingModel([exercise()])
+    with client_for(model,Sources('free')) as client:
+        state=curate(client,accepted(client),'2030-01-16')
+        assert len(state['curated'])==1
+        result=client.post(CURATE,headers=H,json=payload(state,['2030-01-30']))
+        assert result.status_code==402 and len(calls)==1 and len(model.sent('CurationDraft'))==1
+
+
+def test_outside_access_never_saves_invented_task_details_as_a_manual_add(decisions):
+    decisions({'curation_access':('outside_access',1),'next_week_request':('other',1)})
+    action={'kind':'add','date':'2030-02-01','title':'Check joins','description':'Run ten join queries.'}
+    model=CuratingModel(chats=[{'reply':'I can add your own task.','task_actions':[action]}])
+    with client_for(model,Sources('free')) as client:
+        before=accepted(client)
+        after=chat(client,before,'Plan a task called Check joins for February 1.')
+        assert after['operation']['status']=='succeeded'
+        assert 'task title, the steps you’ll take and the date' in after['messages'][-1]['content']
+        assert after['planner']['active']==before['planner']['active']

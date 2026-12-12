@@ -66,7 +66,10 @@ request, so set its actions then; that is not repeating one. An action whose out
 reports is never set again. Ids come only from context.actionable. Each action has a kind and its fields:
 add_task: they say what the task itself is, such as "add Revise SQL joins on Friday at 3pm". title (at most 11
 words) and date; optionally start_time, duration_minutes, completion_criterion and skills (names copied exactly
-from the goal skills in context.live).
+from the goal skills in context.live). title and completion_criterion come only from what the user said: never
+invent steps, goals or criteria, and leave completion_criterion null when they gave none. When an earlier Pip turn
+asked them for a task's details, the title, steps and date they send back complete one add_task; do not set
+plan_task again.
 plan_task: they ask you to plan, design, curate or suggest a task without saying what it is, such as "help me add
 a task to practise SQL" or "plan me tasks for the next three days". request is what they asked for in their
 words, keeping any topic, length or time of day; dates is every date they named (at most 14), or empty when they

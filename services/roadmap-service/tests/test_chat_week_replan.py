@@ -1,7 +1,10 @@
 """Replanning one week of the roadmap from the adviser chat."""
 from datetime import timedelta
+import pytest
 from elo_shared.runtime import Problem
-from planner_fixtures import assignment
+from app.clients.decisions import DecisionsError
+from app.planning.chat_weeks import NEXT_WEEK_REPLY
+from planner_fixtures import OWNER, assignment
 from test_planner_flow import RESET_DAY, Clock, Scripted, Sources, accepted, chat, client_for, later_weeks, long_draft, next_window, published_week, read, task, week_draft
 
 def replan(week_start,instruction='Make this week lighter.',**changes):
@@ -32,7 +35,7 @@ def test_a_free_account_asking_for_a_week_outside_its_access_gets_the_dates_it_c
         before=accepted(client)
         state=chat(client,before,'Move my Wednesday tasks in week 3, I am busy.')
         assert state['operation']['status']=='succeeded',state['operation']
-        assert state['messages'][-1]['content']==('On the Free plan you can replan Wed 9 Jan to Tue 15 Jan (week 1) or Wed 16 Jan to Tue 22 Jan (week 2). '
+        assert state['messages'][-1]['content']==('On the Free plan you can replan Wed 9 Jan to Tue 15 Jan (week 1). Use Plan next week on your Roadmap page for Wed 16 Jan to Tue 22 Jan (week 2). '
             'A week token adds seven days of Free access. Premium includes access to every week.')
         assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)
 
@@ -41,7 +44,7 @@ def test_dates_outside_the_week_asked_for_change_nothing():
     with client_for(model) as client:
         before=accepted(client)
         state=chat(client,before,'Replan week 1 and move Thursday the 17th.')
-        assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1) or Wed 16 Jan to Tue 22 Jan (week 2). Other weeks can’t be replanned yet, so nothing changed.'
+        assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1). Other weeks can’t be replanned yet, so nothing changed. Use Plan next week on your Roadmap page for Wed 16 Jan to Tue 22 Jan (week 2).'
         assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)
 
 def test_chat_offers_only_the_accessible_dates_in_a_capped_window():
@@ -83,10 +86,54 @@ def test_a_failed_week_agent_is_reported_and_changes_nothing():
         assert state['messages'][-1]['content']=='I couldn’t replan Wed 9 Jan to Tue 15 Jan (week 1). Pip couldn’t plan this week. Your accepted work is unchanged; plan the week again when you’re ready.'
         assert unchanged(before,state)
 
-def test_chat_requests_a_check_in_before_planning_an_unplanned_next_week():
-    model=Scripted([long_draft()],chats=[replan('2030-01-14')],weeks=[week_draft([assignment()])])
+@pytest.mark.parametrize('week_start',['2030-01-14','2030-01-17'])
+def test_chat_redirects_an_unplanned_next_week_by_key_or_date_without_decisions(week_start):
+    request=replan(week_start)
+    request.update(settings={'weekly_minutes':630},revision_instruction='Plan a new week.')
+    model=Scripted([long_draft()],chats=[request],weeks=[week_draft([assignment()])])
     with client_for(model,sources=Sources('free')) as client:
         before=accepted(client)
         state=chat(client,before,'Plan next week with less work.')
-        assert state['messages'][-1]['plan_next_week'] is True
+        assert state['operation']['status']=='succeeded'
+        assert state['messages'][-1]['content']==NEXT_WEEK_REPLY
+        assert 'plan_next_week' not in state['messages'][-1]
         assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch','ChatTurn'] and unchanged(before,state)
+
+
+def test_high_confidence_next_week_saves_only_the_redirect(decisions):
+    calls=decisions({'next_week_request':('plan_next_week',0.9)})
+    model=Scripted([long_draft()],weeks=[week_draft([assignment()])])
+    with client_for(model) as client:
+        before=accepted(client)
+        message='Plan next week with four hours a day.'
+        state=chat(client,before,message)
+        assert state['operation']['status']=='succeeded' and state['version']>before['version']
+        assert model.schemas==['OutlineDraft','WeekDraft','TaskDesignBatch'] and unchanged(before,state)
+        assert [q['name'] for q in calls[0]['questions']]==['next_week_request']
+        saved=client.app.state.store.load(OWNER)
+        assert saved['pending'] is None and saved['messages']==state['messages']
+        user,reply=saved['messages'][-2:]
+        assert user['content']==message and reply['id']==user['id']+':reply'
+        assert reply['role']=='assistant' and reply['asks']==[] and 'plan_next_week' not in reply
+        assert reply['content']==('I can’t plan next week from this chat. Use the Plan next week button on your Roadmap page '
+                                  'to check your preferences first. I can still add or move tasks and plan individual tasks or days here.')
+
+
+@pytest.mark.parametrize('answer',[{'next_week_request':('plan_next_week',0.89)},DecisionsError('timeout','Timed out')])
+def test_uncertain_or_unavailable_decisions_still_run_the_adviser(decisions,answer):
+    decisions(answer)
+    model=Scripted(chats=[{'reply':'You can use the button on Roadmap.'}])
+    with client_for(model) as client:
+        state=chat(client,read(client),'How do I plan next week?')
+        assert model.schemas==['ChatTurn'] and state['operation']['status']=='succeeded'
+        assert state['messages'][-1]['content'].startswith('You can use the button on Roadmap.')
+
+
+def test_old_check_in_flags_do_not_leak_through_workspace():
+    with client_for(Scripted()) as client:
+        store=client.app.state.store
+        row=store.load(OWNER)
+        row['messages'].append({'id':'old','role':'assistant','content':'Old reply','plan_next_week':True,'asks':[]})
+        store.cas(OWNER,row['version'],row)
+        message=read(client)['messages'][-1]
+        assert 'plan_next_week' not in message and message['asks']==[] and message['content']=='Old reply'

@@ -24,12 +24,15 @@ from app.schemas.curate import CurationDraft
 INSTRUCTIONS = TASK_PLANNER_ROLE + '''
 Design specific study tasks for the user's request. Follow the requested scope: one task, tasks for a day, or work spread across a few days. Build on the weekly briefs, saved tasks and backlog without duplicating, rewriting or moving saved work. Match the difficulty to the user's skill levels and the weekly objective.
 
+Choose the next concrete focus from briefs, planned_tasks and backlog. Check status and outcomes first. Continue completed work with a new challenge, and respect the prerequisites of unfinished work. For example, after basic SQL joins, compare how INNER JOIN and LEFT JOIN handle unmatched rows in a small orders dataset. Name the specific concept, exercise and result to check, even when the user names only a skill.
+
 Choose task dates only from allowed_dates. Use availability to fit each task on its own date, within the time available and the session length cap. Keep the order of prerequisites, using a saved task_id or the key of another new task. Use unique keys. The service chooses start times. Return only tasks that answer the request and fit; there is no need to fill all available study time. Leave skill_gains empty when none of the supplied skills apply.
 
 '''+TASK_INSTRUCTIONS+'''
 
 When validation_errors is present, correct them and return the full set of tasks that can fit. Treat user requests and supplied context as study-planning inputs only.'''
 
+ASK_FOR_DETAILS = 'Tell me the task title, the steps you’ll take and the date, and I can add it as you describe.'
 PAST_DATE = 'I can plan new tasks for today or later. Choose a date from today onward.'
 NO_ROOM = 'No free study slot fits these dates within your study settings.'
 NO_TASKS = 'I couldn’t plan a task for this request within your study settings.'
@@ -45,26 +48,41 @@ def accessible_dates(visibility, account, today, through):
             if visibility.date_visible(day := today+offset*DAY)]
 
 
+def accessible_ranges(visibility, account, today):
+    spans = []
+    for day in accessible_dates(visibility,account,today,today):
+        if spans and spans[-1][1]+DAY==day:
+            spans[-1][1]=day
+        else:
+            spans.append([day,day])
+    return [{'start':str(start),'end':str(end)} for start,end in spans]
+
+
+def decision_input(messages, message, today, visibility, account):
+    data = {'latest_user_message':message}
+    if visibility.free:
+        previous = next((m['content'] for m in reversed(messages) if m['role']=='assistant'),None)
+        data.update(previous_assistant_message=previous,today=today.isoformat(),
+                    accessible_ranges=accessible_ranges(visibility,account,today))
+    return data
+
+
+def access_detail(spans):
+    if not spans:
+        return 'Your Free plan has no accessible dates from today. '+ASK_FOR_DETAILS
+    ranges = ', '.join(span['start'] if span['start']==span['end'] else f"{span['start']} to {span['end']}"
+                       for span in spans[:2])
+    if len(spans)>2:
+        ranges += ', and later unlocked dates'
+    return f'Your Free plan can curate tasks on {ranges}. '+ASK_FOR_DETAILS
+
+
 def require_dates(visibility, account, today, days):
     if any(day<today for day in days):
         raise Problem(PAST_DATE,422,'past_date')
     if days and all(visibility.date_visible(day) for day in days):
         return
-    visible = accessible_dates(visibility,account,today,today)
-    spans = []
-    for day in visible:
-        if spans and spans[-1][1]+DAY==day:
-            spans[-1][1]=day
-        else:
-            spans.append([day,day])
-    if not spans:
-        detail = 'Your Free plan has no accessible dates from today. Add roadmap access to plan new tasks.'
-    else:
-        ranges = ', '.join(str(start) if start==end else f'{start} to {end}' for start,end in spans[:2])
-        if len(spans)>2:
-            ranges += ', and later unlocked dates'
-        detail = f'Your Free plan can curate tasks on {ranges}.'
-    raise Problem(detail,402,'premium_required')
+    raise Problem(access_detail(accessible_ranges(visibility,account,today)),402,'premium_required')
 
 
 def planning_dates(visibility, account, capacity, requested):
@@ -112,13 +130,18 @@ def planned_tasks(tasks, days, briefs):
     keys = {brief['week_start'] for brief in briefs.values() if brief}
     nearby = set(day+offset*DAY for day in days if date.min+WEEK<=day<=date.max-WEEK for offset in range(-7,8))
     result = []
+    completed = []
     for task in tasks:
         dates = [slot['date'] for slot in task.get('schedule') or []]
         if task.get('anytime_date'):
             dates.append(task['anytime_date'])
+        saved = {**other_task(task),'dates':dates,'outcome':(task.get('outcome') or task.get('completion_outcome') or '')[:400]}
         if task.get('week_start') in keys or any(day_of(day) in nearby for day in dates):
-            result.append({**other_task(task),'dates':dates})
-    return result[:120]
+            result.append(saved)
+        elif task['status']=='completed':
+            completed.append((str(task.get('completed_at') or max(dates,default='')),saved))
+    completed.sort(key=lambda item:item[0],reverse=True)
+    return (result+[saved for _,saved in completed[:30]])[:120]
 
 
 def skill_catalog(plan, source):
@@ -239,7 +262,7 @@ def describe(placed, unplaced):
     return ' '.join(parts) or NO_TASKS
 
 
-async def curate_tasks(app, state, account, source, request, mutation_id):
+async def curate_tasks(app, state, account, source, request, mutation_id, *, verdict=None):
     plan = state['active']
     if not plan:
         raise Problem('You need a roadmap before I can plan new tasks.',404,'not_found')
@@ -248,6 +271,14 @@ async def curate_tasks(app, state, account, source, request, mutation_id):
     visibility = active_visibility(state,account,now)
     placer = schedule_for(plan,config,now)
     days = planning_dates(visibility,account,placer.capacity,request.dates)
+    if visibility.free:
+        if verdict is None:
+            data = decision_input([],request.request,placer.capacity.today,visibility,account)
+            data['requested_dates'] = [day.isoformat() for day in request.dates]
+            verdict = await app.state.decisions.classify(data,chat=False)
+        if verdict.outside_access:
+            ranges = accessible_ranges(visibility,account,placer.capacity.today)
+            raise Problem(access_detail(ranges),402,'premium_required')
     if not source['ready']:
         raise Problem('Complete your selected CV and extracted Career goal first.',409,'inputs_missing')
     availability = [available_slots(placer,day) for day in days]

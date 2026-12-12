@@ -190,10 +190,6 @@ export function PipHelperChat({ id, savedChat, onClose, menu }: { id: string; sa
    const unavailable = jobsUnavailable(answer.destination);
    const next = answer.offer && !jobsUnavailable(answer.offer.action.destination) ? answer.offer : null;
    push({ from: 'pip', text: unavailable ? jobsUnavailableReply : answer.reply, destination: unavailable || !answer.destination ? undefined : inPip(answer.destination), handoff: message, actions: answer.actions });
-   if (answer.plan_next_week) {
-    storePipHandoff('plan_next_week', message);
-    if (pathname !== '/roadmap') router.push('/roadmap');
-   }
    const changed = new Set<WorkspaceService>();
    for (const action of answer.actions) if (action.status === 'done') changed.add(action.service);
    if (answer.destination?.target === 'roadmap_adviser_chat') changed.add('roadmap');

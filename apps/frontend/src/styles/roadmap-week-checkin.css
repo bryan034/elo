@@ -44,7 +44,6 @@
 .checkin-note textarea:focus-visible{outline:2px solid var(--forest);outline-offset:3px}
 .checkin-nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-top:18px;border-top:1px solid var(--line)}
 
-@media(min-width:760px){.week-dialog[data-chat]{margin-right:20px;width:420px}}
 @media(max-width:480px){
  .week-dialog{padding:18px}
  .checkin-level{display:none}

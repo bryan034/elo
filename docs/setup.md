@@ -661,6 +661,9 @@ All user-configurable deployment inputs belong in the single ignored `infrastruc
 | `ROADMAP_DB_PASSWORD` | New scoped `elo_roadmap` MongoDB user/database |
 | `ASSESSMENT_LLM_API_KEY` | Server-only cloud credential for evidence comparison |
 | `ROADMAP_LLM_API_KEY` | Server-only cloud credential for adviser recommendations |
+| `ROADMAP_DECISIONS_MODEL`, `ROADMAP_DECISIONS_BASE_URL` | Optional next-week and Free task curation checks. Defaults are `gpt-6-luna` and `https://api.openai.com/v1` |
+| `ROADMAP_DECISIONS_API_KEY` | Server-only credential. Blank reuses `ROADMAP_LLM_API_KEY` only when both base URLs are OpenAI v1. Without a usable key, Roadmap skips classification and still checks planning windows and task dates |
+| `ROADMAP_DECISIONS_TIMEOUT_SECONDS` | Whole seconds from 1 to 15, default 5 |
 | `ASSESSMENT_LLM_MODEL`, `ROADMAP_LLM_MODEL` | Independent model identifiers; absent settings fall back to OpenRouter defaults |
 | `ASSESSMENT_LLM_BASE_URL`, `ROADMAP_LLM_BASE_URL` | Independent OpenAI-compatible HTTPS endpoints |
 | `ASSESSMENT_LLM_ALLOW_HTTP`, `ROADMAP_LLM_ALLOW_HTTP` | HTTP permission for synthetic fixture providers only; also requires `APP_ENV=development` |

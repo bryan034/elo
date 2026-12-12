@@ -210,7 +210,7 @@ test('buys extra roadmap weeks through Stripe Checkout and shows the balance on 
   await expect(page.getByRole('region', { name: 'This month' }).getByText('3 week tokens')).toBeVisible();
 });
 
-for (const premium of [false, true]) test(`Pip opens the weekly check-in for ${premium ? 'Premium' : 'Free'} without generating until confirmed`, async ({ page }) => {
+for (const premium of [false, true]) test(`the weekly check-in for ${premium ? 'Premium' : 'Free'} does not generate until confirmed`, async ({ page }) => {
   await signIn(page, { status: freeView, sessionPlan: () => premium ? 'premium' : 'free', checkout: () => checkoutUrl });
   const requests: unknown[] = [];
   const state = workspace({ planner: planner({
@@ -222,10 +222,6 @@ for (const premium of [false, true]) test(`Pip opens the weekly check-in for ${p
     if (route.request().url().endsWith('/weeks/generate')) requests.push(route.request().postDataJSON());
     return route.fulfill({ json: state });
   });
-  await page.route('**/api/v1/career/pip/route', route => route.fulfill({ json: {
-    reply: 'Check your preferences.', destination: null, offer: null, actions: [], plan_next_week: true,
-    chat: { id: 'planning', kind: 'helper', title: 'Weekly planning', href: null, created_at: '2030-01-07T00:00:00Z', updated_at: '2030-01-07T00:00:00Z' },
-  } }));
   if (!premium) await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/roadmap');
   const trigger = page.getByRole('button', { name: 'Plan next week' });
@@ -235,11 +231,8 @@ for (const premium of [false, true]) test(`Pip opens the weekly check-in for ${p
   expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBeTruthy();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
-  await page.getByRole('button', { name: 'Open Pip' }).click();
-  const input = page.getByRole('region', { name: 'Ask Pip for help' }).getByRole('textbox');
-  await input.fill('Plan next week around SQL');
-  await input.press('Enter');
-  await expect(dialog.getByRole('textbox')).toHaveValue('Plan next week around SQL');
+  await trigger.click();
+  await dialog.getByRole('textbox').fill('Plan next week around SQL');
   await dialog.getByRole('radio', { name: 'Too hard' }).check();
   await dialog.getByRole('radio', { name: 'Less' }).check();
   if (!premium) await expect(dialog).toContainText('2 week tokens');

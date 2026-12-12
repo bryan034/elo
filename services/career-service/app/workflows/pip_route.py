@@ -15,7 +15,8 @@ logger = logging.getLogger('uvicorn.error.pip_route')
 
 REVISION = 'pip_route'
 MAX_TURN_CHARS = 4000
-PLAN_NEXT_WEEK_REPLY = 'I can plan your next week with you. Confirm your preferences in the check-in and I’ll take it from there.'
+PLAN_NEXT_WEEK_REPLY = 'I don’t plan whole weeks in this chat. Open your Roadmap and use the Plan next week button to plan next week with your preferences.'
+PLAN_NEXT_WEEK_ON_ROADMAP_REPLY = 'I don’t plan whole weeks in this chat. Use the Plan next week button on this page to plan next week with your preferences.'
 NO_MATCH = 'I’m not sure where that fits yet. Pick one of the options below and I’ll take you there.'
 KEYWORDS = tuple((target, re.compile(r'\b(?:' + '|'.join(words) + r')\b')) for target, words in (
     (PipTarget.billing, ('premium', 'billing', 'subscriptions?', 'subscribe', 'payments?', 'upgrade', 'refund', 'invoice', r'buy(?:ing)? (?:a |an extra |extra )?weeks?')),
@@ -97,12 +98,14 @@ def guide(page, facts):
 async def route(request, account, message, *, page=None, verdict=None, facts=PipFacts(), live='', history=()):
     """Return the view, a suggested chat title, the actions to run and the planner to answer, if any.
 
-    `verdict` is the Decisions answer, None when it gave none. A request to plan next week is answered with a fixed reply and
-    the `plan_next_week` signal without calling the routing model, so nothing is generated or spent here. Requested actions
-    win over the page guide.
+    `verdict` is the Decisions answer, None when it gave none. A request to plan next week is answered with a fixed reply that
+    points to the Plan next week button on the Roadmap page, without calling the routing model, running actions or asking the
+    Roadmap adviser, so nothing is generated or spent here. Requested actions win over the page guide.
     """
     if verdict is not None and verdict.plan_next_week:
-        return PipRouteView(reply=PLAN_NEXT_WEEK_REPLY, destination=None, plan_next_week=True), None, [], None
+        destination = elsewhere(PipTarget.roadmap, page)
+        reply = PLAN_NEXT_WEEK_REPLY if destination else PLAN_NEXT_WEEK_ON_ROADMAP_REPLY
+        return PipRouteView(reply=reply, destination=destination), None, [], None
     page_help = None if verdict is None else verdict.page_help
     chosen = await model_route(request, account, message, page, live, facts, history)
     if question := getattr(chosen, 'task_question', None):

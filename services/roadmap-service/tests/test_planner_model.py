@@ -22,6 +22,7 @@ class Sources:
         if path.endswith('/context'):return {'ready':True,'issues':[],'input_hash':'hash1','research_coverage':'no_findings','goal':{'role':'Developer','target_type':'specific_job'},'cv':{'id':'cv1','name':'synthetic.docx'},'evidence':assessment()['evidence'],'evaluation':{'freshness':'current'}}
         return {'version':0,'ready':True,'result':assessment(),'stale':False,'evaluation':{'freshness':'current'},'operation':None}
 def run_flow(monkeypatch,base,*,model='synthetic-model',parameter=None):
+    monkeypatch.setenv('ROADMAP_DECISIONS_BASE_URL','https://decisions.example.test/v1')
     monkeypatch.setenv('ROADMAP_LLM_API_KEY','synthetic-key');monkeypatch.setenv('ROADMAP_LLM_BASE_URL',base);monkeypatch.setenv('ROADMAP_LLM_MODEL',model)
     if parameter:monkeypatch.setenv('ROADMAP_LLM_TOKEN_PARAMETER',parameter)
     requests=[]

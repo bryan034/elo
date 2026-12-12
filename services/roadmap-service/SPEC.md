@@ -47,9 +47,34 @@ session. Every action but add must name a listed session. A failed action change
 does not stop the others, and the reply ends with a fixed sentence for each outcome. A turn with
 task actions replans no week and revises no outline; without a roadmap it changes no task and says
 one is needed.
-When the adviser identifies the unplanned next window, its reply carries `plan_next_week: true`.
-The client opens the same check-in used by the Roadmap header. The message alone never creates that
-week or spends a token. The user's request prefills the editable focus field.
+
+Before running the chat model, Pip asks OpenAI Decisions whether the latest message requests a whole
+new next week. At confidence 0.9 or higher, the operation saves a fixed assistant reply directing
+the user to **Plan next week** on the Roadmap page. It leaves settings and the plan unchanged.
+Questions about navigation, existing weeks, single tasks and individual days remain available in chat.
+When the chat model resolves a week request to the unplanned next window, the service gives the
+same redirect. Adviser replies never open the preference check-in or spend a token.
+
+On Free, a second question in the same request checks task curation against inclusive ranges
+of visible dates from today in the planner time zone. The input includes the latest message
+and the previous Roadmap assistant reply to interpret short answers. An outside-access answer
+at confidence 0.6 or higher prevents task design. The adviser asks for the title, steps and date,
+then uses a manual add with the user's own details. For an outside-access verdict, the title,
+steps and any completion criterion must come from user messages in the adviser's 12-message
+context. The service also checks the resolved dates
+before design and again before saving. `POST /planner/tasks/curate` uses only the curation
+question on Free and returns `402 premium_required` with accessible dates and the same request
+for details when access is missing. Past dates return `422 past_date`. Premium skips the access
+question. For allowed work, the model uses weekly briefs, nearby tasks, recent visible completed
+work and the backlog to choose a specific next exercise without repeating earlier work.
+
+`ROADMAP_DECISIONS_MODEL` defaults to `gpt-6-luna`, `ROADMAP_DECISIONS_BASE_URL` to
+`https://api.openai.com/v1` and `ROADMAP_DECISIONS_TIMEOUT_SECONDS` to 5 (1–15 seconds).
+The endpoint requires HTTPS without credentials, query or fragment. A blank
+`ROADMAP_DECISIONS_API_KEY` reuses `ROADMAP_LLM_API_KEY` only when both base URLs are OpenAI v1.
+Missing credentials, provider failures and unusable answers leave the normal adviser and
+deterministic checks in place. For each answer, the lower of confidence and the selected
+choice's probability applies when both are present.
 
 A message asking to replan a whole week (for example "replan my week 1" or
 "make this week lighter") sets `week_replan` in the model output: the `week_start` of
@@ -57,7 +82,7 @@ the outline week it means (numbered from 1, or "this week", "next week" or a nam
 from today in the user's time zone), any dates named and a short instruction; a day the user
 cannot study is also saved as a once blackout. `app/planning/chat_weeks.py` treats it as
 untrusted: it resolves the planning window, and the account may replan an accepted week the
-week rules let it revise, or the week open for planning; a Free account also needs its week
+week rules let it revise, or plan an open current week. A Free account also needs its week
 allowance, as on `POST /planner/weeks/generate`; chat never spends a week token, so a window that
 needs one is left to the roadmap page, where the user confirms the spend. Inside access, the week agent revises (or plans)
 that week with the instruction and publishes it straight away, like the roadmap page does.

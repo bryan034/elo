@@ -5697,11 +5697,6 @@
       },
       "ChatMessage": {
         "properties": {
-          "plan_next_week": {
-            "type": "boolean",
-            "title": "Plan Next Week",
-            "default": false
-          },
           "id": {
             "type": "string",
             "title": "Id"

@@ -22,6 +22,7 @@ DECISIONS_CACHE_KEY = 'career-pip-decisions-v2'
 MESSAGE_KINDS = frozenset({'page_help', 'other'})
 NEXT_WEEK_KINDS = frozenset({'plan_next_week', 'other'})
 MIN_CHOICE_CONFIDENCE = 0.6
+MIN_NEXT_WEEK_CONFIDENCE = 0.9
 MAX_RESPONSE_BYTES = 256 * 1024
 MIN_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS = 1, 15
 CONNECT_TIMEOUT_SECONDS = 5
@@ -161,7 +162,7 @@ class DecisionsClient:
         except DecisionsError:
             planning, planning_confidence = 'other', 0
         return DecisionsVerdict(page_help=kind == 'page_help' and confidence >= MIN_CHOICE_CONFIDENCE,
-            plan_next_week=planning == 'plan_next_week' and planning_confidence >= MIN_CHOICE_CONFIDENCE)
+            plan_next_week=planning == 'plan_next_week' and planning_confidence >= MIN_NEXT_WEEK_CONFIDENCE)
 
     async def _post(self, payload):
         measurement = Measurement(payload, {'service': 'career', 'stage': 'pip_decisions',
