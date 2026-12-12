@@ -682,7 +682,7 @@ test('Profile settings persist dark mode and connect a calendar through the cons
   }
   if (path.endsWith('/discover')) {
    expect(route.request().postDataJSON()).toEqual({ provider: 'google', code: 'synthetic', state: 'test-state' });
-   return route.fulfill({ json: { ticket: 'ticket', calendars: [{ id: 'one', name: 'Study', writable: true, selected: false }] } });
+   return route.fulfill({ json: { ticket: 'ticket', calendars: [{ id: 'one', name: 'Study', writable: true, selected: false, destination: false }] } });
   }
   if (path.endsWith('/connect')) {
    expect(route.request().postDataJSON()).toEqual({ ticket: 'ticket', selected: ['one'], destination: 'one' });
