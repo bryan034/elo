@@ -104,6 +104,7 @@ class PipRouteView(Model):
     reply: str = Field(min_length=1, max_length=MAX_REPLY_CHARS)
     destination: PipDestination | None
     offer: PipOffer | None = None
+    plan_next_week: bool = False
     actions: list[PipActionResult] = Field(default_factory=list, max_length=MAX_ACTIONS)
 
 

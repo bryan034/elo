@@ -37,11 +37,11 @@ async def send(request, owner, account_type, command):
         history = saved['messages'][-HISTORY_TURNS:]
     asked_at = now()
     page = page_for(command.path)
-    (facts, live), page_help = await asyncio.gather(
+    (facts, live), verdict = await asyncio.gather(
         pip_context.gather_facts(request, owner, account_type, command.time_zone),
-        pip_route.asks_about_page(request, message, page))
+        pip_route.classify(request, message, page))
     view, suggested_title, requested, for_planner = await pip_route.route(request, owner, message, page=page,
-        page_help=page_help, facts=facts, live=live, history=history)
+        verdict=verdict, facts=facts, live=live, history=history)
     asked = chat_message('user', message, asked_at)
     if for_planner:
         answer = await pip_adviser.ask(request, owner, message, command.time_zone, asked['id'])

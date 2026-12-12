@@ -6905,6 +6905,11 @@
               }
             ]
           },
+          "plan_next_week": {
+            "type": "boolean",
+            "title": "Plan Next Week",
+            "default": false
+          },
           "actions": {
             "items": {
               "$ref": "#/components/schemas/PipActionResult"
