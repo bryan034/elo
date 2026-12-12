@@ -24,6 +24,7 @@ class PipTarget(StrEnum):
     profile = 'profile'
     settings = 'settings'
     billing = 'billing'
+    upgrade_premium = 'upgrade_premium'
     career_goal_chat = 'career_goal_chat'
     career_discovery_chat = 'career_discovery_chat'
     roadmap_adviser_chat = 'roadmap_adviser_chat'
@@ -55,6 +56,7 @@ DESTINATIONS = {target: PipDestination(kind=kind, target=target, href=href, labe
     (PipTarget.profile, 'page', '/profile', 'Profile'),
     (PipTarget.settings, 'page', '/settings', 'Settings'),
     (PipTarget.billing, 'page', '/profile/billing', 'Billing'),
+    (PipTarget.upgrade_premium, 'page', '/profile/billing', 'Upgrade to Premium'),
     (PipTarget.career_goal_chat, 'chat', '/career-goal/chat', 'Career goal chat'),
     (PipTarget.career_discovery_chat, 'chat', '/career-goal/discovery', 'Career discovery chat'),
     (PipTarget.roadmap_adviser_chat, 'page', '/roadmap', 'Roadmap'),

@@ -8,6 +8,7 @@ from app.ai.errors import AIError
 from app.ai.routing import chat_models
 from app.clients.decisions import DecisionsError, DecisionsVerdict
 from app.domain.pip_pages import PAGES, PipFacts, help_reply, offer_for
+from app.domain.pip_plans import PLAN_FACTS, plan_reply
 from app.schemas.pip import DESTINATIONS, PipRouteView, PipTarget
 from app.workflows.pip_context import actionable
 
@@ -76,7 +77,7 @@ async def classify(request, message, page):
 async def model_route(request, account, message, page, live, facts, history):
     turns = [Message(role='assistant' if turn['role'] == 'pip' else 'user', content=turn['content'][:MAX_TURN_CHARS])
         for turn in history]
-    context = {'current_page': page_guide(page) if page else None,
+    context = {'plan_facts': PLAN_FACTS, 'current_page': page_guide(page) if page else None,
         'pages': [page_guide(item) for item in PAGES.values()], 'live': live, 'actionable': actionable(facts)}
     if history and history[-1].get('task_session') in {item['id'] for item in facts.sessions}:
         context['last_task_session'] = history[-1]['task_session']
@@ -95,6 +96,11 @@ def guide(page, facts):
     return view, f'What I can do on {DESTINATIONS[page.id].label}', [], None
 
 
+def plan_answer(reply):
+    view = PipRouteView(reply=reply, destination=DESTINATIONS[PipTarget.upgrade_premium])
+    return view, 'Explore elo plans', [], None
+
+
 async def route(request, account, message, *, page=None, verdict=None, facts=PipFacts(), live='', history=()):
     """Return the view, a suggested chat title, the actions to run and the planner to answer, if any.
 
@@ -106,19 +112,35 @@ async def route(request, account, message, *, page=None, verdict=None, facts=Pip
         destination = elsewhere(PipTarget.roadmap, page)
         reply = PLAN_NEXT_WEEK_REPLY if destination else PLAN_NEXT_WEEK_ON_ROADMAP_REPLY
         return PipRouteView(reply=reply, destination=destination), None, [], None
+    question_kind = verdict.plan_question if verdict else None
+    if message.casefold().strip(' .!') in {'yes', 'yes please', 'yes, please', 'sure', 'yep'}:
+        question_kind = 'affirmative'
+    if reply := plan_reply(question_kind, history):
+        return plan_answer(reply)
     page_help = None if verdict is None else verdict.page_help
     chosen = await model_route(request, account, message, page, live, facts, history)
+    intent = getattr(chosen, 'intent', None)
+    if question_kind == 'detail' or intent == 'detail':
+        if chosen is None:
+            return plan_answer(PLAN_FACTS)
+        if chosen.target in (PipTarget.billing, PipTarget.buy_week):
+            return PipRouteView(reply=chosen.reply, destination=elsewhere(chosen.target, page)), chosen.title, [], None
+        return plan_answer(chosen.reply)
+    if reply := plan_reply(intent, history):
+        return plan_answer(reply)
     if question := getattr(chosen, 'task_question', None):
         return PipRouteView(reply=chosen.reply, destination=None), chosen.title, [], question
     requested = list(getattr(chosen, 'actions', ()))
     if page_help is None:
-        page_help = getattr(chosen, 'intent', None) == 'page_help'
+        page_help = intent == 'page_help'
     if page is not None and page_help and not requested:
         return guide(page, facts)
     title = getattr(chosen, 'title', None)
     target = getattr(chosen, 'target', None)
     if chosen is None or (target is not None and target not in DESTINATIONS):
         return keyword_route(message, page), title, [], None
+    if target == PipTarget.upgrade_premium:
+        return plan_answer(chosen.reply)
     if page is not None and page.id == PipTarget.roadmap and target == PipTarget.roadmap_adviser_chat and not requested:
         return PipRouteView(reply=chosen.reply, destination=DESTINATIONS[target]), title, [], 'adviser'
     return PipRouteView(reply=chosen.reply, destination=elsewhere(target, page)), title, requested, None

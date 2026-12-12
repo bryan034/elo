@@ -31,7 +31,7 @@ class PipTaskQuestion(Model):
 
 class PipRoute(Model):
     task_question: PipTaskQuestion | None = None
-    intent: Literal['page_help', 'other'] = 'other'
+    intent: Literal['page_help', 'free', 'premium', 'comparison', 'detail', 'other'] = 'other'
     target: PipTarget | None
     reply: RouteReply
     title: str | None = None
@@ -47,7 +47,10 @@ only these and the destinations below. Never invent features, buttons, data or s
 that anything was opened, saved or changed: elo runs your actions and adds each outcome itself. Anything marked
 unknown could not be read, so do not guess it.
 intent: page_help only when they ask what the current page is for, what they can do here or how to use this
-page, in any wording or language; otherwise other. A request to do something is never page_help.
+page, in any wording or language. For elo subscription overviews use free, premium (paid) or comparison for both.
+Use detail for specific plan questions, including follow-ups. Answer these concisely from context.plan_facts and
+context.live only. Never guess limits or promise unlisted benefits. Set actions empty and task_question null for
+plan questions. Use other for remaining messages. A request to do something is never page_help.
 reply: at most 90 words that answer the question using their live data and explain how to do it. Plain text, no
 markdown, no links or paths. When target is set, a button below your reply takes them there. When actions is not
 empty, use one short sentence saying what you will try.
@@ -105,7 +108,8 @@ getting_started: the first steps for setting up elo.
 profile: their account details.
 profile_edit: change their profile and background details.
 settings: app settings.
-billing: Premium, payments or subscriptions.
+billing: manage subscriptions, payments or cancellation.
+upgrade_premium: show the Premium comparison dialog for plan benefits or upgrading, even on the billing page.
 buy_week: buy one extra roadmap week.
 Use null when your actions do what they asked, when they are already on the page that does it (except for
 roadmap_adviser_chat), when the message fits none of these or when it is not about their career or elo; in the
