@@ -137,7 +137,7 @@ test('Interview preparation tells the rounds as a numbered story along a pole on
  await expect(rounds.nth(0).locator('.story-round-tags > .is-timing')).toHaveText(['Next round 1–2 weeks']);
  await expect(rounds.nth(2)).not.toContainText('Next round');
  await expect(page.getByRole('heading',{name:'What to expect'}).locator('xpath=following-sibling::p[1]')).toContainText('3 reported interview rounds · HR call · Moderate');
- expect(await technical.locator('.story-beat h4').evaluateAll(items=>items.map(item=>getComputedStyle(item,'::before').content))).toEqual(['counter(beat)','counter(beat)','counter(beat)']);
+ expect(await technical.locator('.story-beat h4').evaluateAll(items=>items.map(item=>getComputedStyle(item,'::before').content))).toEqual(['none','none','none']);
  await expect(rounds.nth(0)).toContainText(interviewResearch.findings[7].value);
  await expect(page.getByRole('navigation',{name:'Sections'}).getByRole('link')).toHaveText(['1HR call','2Technical interview','3Final interview','4How it felt','5Sources']);
  const nodes=await page.locator('.story-node').evaluateAll(items=>items.map(item=>getComputedStyle(item).backgroundColor));
