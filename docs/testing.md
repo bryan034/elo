@@ -1,5 +1,7 @@
 # Tests and CI
 
+For an isolated production rehearsal, see the [pilot checks and recovery drill](deployment.md#local-rehearsal).
+
 ## Current state
 
 The profile slice has component, browser and API tests plus real MongoDB integration.
@@ -110,10 +112,19 @@ The `lint` job runs Ruff and the elo quick-fix rules over career-service
 `app/` code against a shrink-only baseline; new violations and fixed-but-unpruned
 baseline entries fail it. See [lint](../tools/lint/README.md).
 
-MongoDB-backed jobs (`profile-integration`, `analysis-integration` and
-`local-ui-integration`) use `mongo:8.2` on `ubuntu-22.04` for kernel compatibility.
-Verify the image starts on the replacement runner before changing that pin.
-See the [runner image inventory](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2204-Readme.md).
+### MongoDB bootstrap and isolation
+
+The `profile-integration` and `analysis-integration` jobs pin the same MongoDB 8.3.18 digest as [Compose](../infrastructure/docker/compose.yaml). The full-stack jobs inherit that image through the base file. All three use `ubuntu-22.04`. Check the actual Docker kernel when changing [runner images](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2204-Readme.md).
+
+From the repository root on a disposable Linux Docker host, run the check used in the Profile job.
+
+```sh
+python3.12 infrastructure/testing/mongodb_smoke.py
+```
+
+The [smoke test](../infrastructure/testing/mongodb_smoke.py) creates a random project with a fresh versioned volume, a private network, synthetic credentials and `--env-file /dev/null`. It starts MongoDB and the four one-shot jobs without publishing any ports. Each application's database user must read and write its own record. The other six databases must reject both operations. The test recreates all five containers, verifies the original records and repeats all permission checks before removing only its disposable project and volume.
+
+The separate service suites require a disposable `MONGODB_TEST_URI` to run database cases. CI covers Profile, CV, Career, Jobs, Socials, Assessment and the shared runtime. Use the planning and browser checks for application flows.
 
 ## GitHub enforcement (repository administrator)
 
@@ -465,7 +476,7 @@ The integrated browser journey should save a canonical goal using synthetic fixt
 
 Use disposable databases and synthetic documents/accounts. Never mount a personal environment file into tests. One upstream public-template test has a narrow user-approved exception: run that exact test against a clean tracked public template in an isolated test copy. It does not authorize inspecting modified local examples or other environment files.
 
-Use the stack’s `mongo:8.2` image on a supported kernel for disposable test databases. MongoDB 8.3 refuses startup on some Docker Desktop hosts with Linux kernels 6.19 and newer (SERVER-121912). Report the MongoDB and kernel versions used for database-backed checks.
+Use the [pinned MongoDB image](../infrastructure/mongodb/README.md#local-persistence-and-setup) on a fresh volume. Report the image digest, Docker version and Docker kernel for database checks. See [host and volume compatibility](setup.md#mongodb-image-compatibility) before testing older installations.
 
 The previous C-series captioned recording uses synthetic models and the pre-integration build. It is retained as a workflow reference, not proof of the merged Career confirmation flow or live-model accuracy. Re-record or exercise the integrated journey after the final code changes. Cost, latency, interpretation quality and comparative usability require separately authorized live-model/user evaluation.
 

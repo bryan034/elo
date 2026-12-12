@@ -1,8 +1,12 @@
 # Run elo locally
 
+For the private pilot and encrypted recovery checks, use the [deployment guide](deployment.md).
+
 Use Docker Desktop, Node.js 24 and Python 3.12. The active local stack contains
 NGINX, the Next.js frontend, Profile, saved CV ingestion/review, Career goal/research, Assessment, Roadmap, Jobs and MongoDB. Dashboard and Review remain placeholders. See the [API overview](api/README.md) and individual service
 READMEs for feature details.
+
+**Existing installations** should read [MongoDB image compatibility](#mongodb-image-compatibility) before starting this revision. The fresh 8.3 stack uses a separate, initially empty volume. Your old accounts and saved work stay on the previous volume.
 
 ## Renamed installations
 
@@ -10,14 +14,15 @@ The application and its defaults are now named **elo**. Python services depend o
 `packages/elo-shared` (`elo_shared` imports), the frontend workspace is
 `@elo/frontend`, and Compose uses project `elo-profile`. The fresh-stack MongoDB
 administrator is `elo_admin`; databases are `elo_profile`, `elo_ingestion`,
-`elo_career`, `elo_assessment` and `elo_roadmap`, with correspondingly named service
+`elo_career`, `elo_assessment`, `elo_roadmap`, `elo_jobs` and `elo_socials`, with correspondingly named service
 users (`elo_cv` for ingestion).
 
 A rebuild does not rename or migrate an existing Docker project, database, user,
 volume or saved record. Existing volumes remain intact, while the new project
 creates separate volumes. If you need existing data, finish or cancel pending
-operations and stop the previous stack first. Back up each service database and
-the private CV uploads volume outside this repository. Have the new stack
+operations and stop the previous stack first. Back up each service database outside
+this repository, including the temporary originals in `elo_ingestion.cv_originals`.
+Preserve any retired CV uploads volume separately. Have the new stack
 initialize its scoped users, then restore domain collections into the matching
 new databases, preserving document IDs, indexes, original files, service passwords
 and `OTP_HASH_SECRET`. Do not restore old database users or replace the new admin
@@ -344,12 +349,13 @@ docker compose --env-file infrastructure/docker/.env -f infrastructure/docker/co
 
 ### MongoDB image compatibility
 
-The stack and CI use `mongo:8.2`. MongoDB 8.3 refuses startup on some Docker Desktop hosts with Linux kernels 6.19 and newer (SERVER-121912). Existing installations that still have an 8.2 data volume can reuse that volume and their stored credentials.
+The stack and CI pin [MongoDB 8.3.18](https://www.mongodb.com/docs/manual/release-notes/8.3/) by digest. MongoDB lists 31 July 2026 as the end of support for Server 8.2 and 31 October 2029 for Server 8.3 in its [lifecycle schedule](https://www.mongodb.com/legal/support-policy/lifecycles).
 
-For a volume already upgraded to 8.3, verify MongoDB’s downgrade requirements or restore a verified, 8.2-compatible backup from before the upgrade to a separate volume before running 8.2. Keep backups outside Git. [MongoDB downgrade procedure](https://www.mongodb.com/docs/manual/release-notes/8.3-downgrade/)
+The logical Compose volume `profile_data` now maps to `<project>_profile_data_83` (normally `elo-profile_profile_data_83`). A fresh start creates the scoped users for all seven databases. Later starts reuse their data and credentials. The previous `<project>_profile_data` volume stays untouched. This release does not migrate old accounts, CVs or plans.
 
-MongoDB 8.2 reached vendor end of life on 31 July 2026. A future version change should verify host-kernel compatibility and the data upgrade path before deployment. [MongoDB lifecycle](https://www.mongodb.com/legal/support-policy/lifecycles)
-See [testing](testing.md) for automated checks and disposable test stacks.
+If you need old data, stop before switching stacks. Keep the old binary, volume, credentials and verified backup together. Plan and test a separate migration on a copy. The [8.2 to 8.3 standalone upgrade](https://www.mongodb.com/docs/manual/release-notes/8.3-upgrade-standalone/) requires feature compatibility version 8.2. Never point replacement binaries at the only copy of a database or assume that changing an image tag rolls back stored data. See [MongoDB downgrade requirements](https://www.mongodb.com/docs/manual/release-notes/8.3-downgrade/).
+
+Earlier 8.3 builds refused startup on some Docker Desktop kernels (SERVER-121912). Run the [disposable MongoDB check](testing.md#mongodb-bootstrap-and-isolation) on the target Docker engine before deploying. If startup fails, record the image and engine kernel and investigate before proceeding. Keep kernel safeguards enabled.
 
 ## Career model and search configuration
 

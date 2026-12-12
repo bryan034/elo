@@ -1,5 +1,8 @@
 # Docker deployment structure
 
+For the invite-only pilot, see the [deployment and recovery guide](../../docs/deployment.md).
+Keep the production overlay separate from development hot reload and browser fixtures.
+
 The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV ingestion/review, canonical Career goal/research, Assessment comparisons, Roadmap adviser chat/plans, live Jobs search, and scoped MongoDB users. Dashboard and Review remain source scaffolds. Profile sends account email through the configured SMTP provider. See [application setup](../../docs/setup.md).
 
 ## Storage and service boundaries
@@ -8,7 +11,7 @@ The active Compose stack contains the Next.js frontend, NGINX, Profile, saved CV
 - Profile owns account/manual-declaration data. CV owns `elo_ingestion`, its worker and temporary private originals. Career owns `elo_career` and its public research/checkpoint metadata.
 - CV upload routes use a 3 MiB multipart gateway allowance, disabled buffering and upload rate limit. Provider credentials are server-side. CV parsing dependencies and private writable upload ownership are required.
 - Career uses a non-root read-only container and bounded private tmpfs for temporary previews. Its database-user initialization also provisions missing CV users on existing volumes without resetting credentials or deleting data.
-- `mongodb_data` persists structured data independently from temporary CV originals. Do not delete it when applying code, routing, credentials or index-compatibility changes.
+- MongoDB 8.3.18 stores all seven databases on `profile_data`, including temporary CV originals in `elo_ingestion.cv_originals`. The physical volume is now `<project>_profile_data_83`. Existing installations should review [volume compatibility](../../docs/setup.md#mongodb-image-compatibility) before starting. The 8.2 volume is preserved separately.
 
 ## Configuration
 

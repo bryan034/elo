@@ -34,7 +34,7 @@ node "Docker Compose — elo-profile" {
     node "Dashboard\n/api/v1/dashboard\nStateless progress aggregation" as Dashboard
   }
   package "database network — internal: true" {
-    node "MongoDB 8.2" as Mongo {
+    node "MongoDB 8.3.18" as Mongo {
       database "elo_profile\nProfile-owned" as ProfileDB
       database "elo_ingestion\nCV-owned" as CVDB
       database "elo_career\nCareer-owned" as CareerDB
@@ -45,7 +45,7 @@ node "Docker Compose — elo-profile" {
     }
     node "One-shot database initialisers\nmongodb-career-init\nmongodb-planning-init\nmongodb-jobs-init\nmongodb-socials-init" as Init
   }
-  artifact "profile_data\nPersistent MongoDB files" as Data
+  artifact "profile_data\nProject-specific MongoDB 8.3 volume" as Data
 }
 
 Browser --> Gateway : Pages, assets and /api/v1 requests

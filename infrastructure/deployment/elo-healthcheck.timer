@@ -1,0 +1,10 @@
+[Unit]
+Description=Elo pilot healthcheck
+
+[Timer]
+Unit=elo-operations@healthcheck.service
+OnBootSec=3min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

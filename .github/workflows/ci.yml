@@ -190,16 +190,24 @@ jobs:
     timeout-minutes: 15
     services:
       mongodb:
-        image: mongo:8.2
-        ports: ["27017:27017"]
+        image: mongo:8.3.18@sha256:cfdf8c0faa29e1c50bc05925ce0851a5f358c43fe0ae352f605e6c17b1969b7b
+        ports: ["127.0.0.1:27017:27017"]
         options: >-
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
-          --health-interval 5s --health-timeout 5s --health-retries 20 --ulimit nofile=16384:16384
+          --health-interval 5s --health-timeout 5s --health-retries 20 --ulimit nofile=65536:65536
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check fresh MongoDB bootstrap, restart and database isolation
+        run: python infrastructure/testing/mongodb_smoke.py
+      - name: Check production settings, deployment guards and gateway routing
+        run: |
+          python infrastructure/testing/test_production_config.py
+          python infrastructure/testing/test_deployment.py
+          python infrastructure/testing/test_drain.py
+          python infrastructure/testing/gateway_browser_session_smoke.py
       - run: python -m pip install -e ../../packages/elo-shared -e '.[test]'
         working-directory: services/profile-service
       - run: python -m pytest
@@ -216,14 +224,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service: [career, cv, jobs, socials]
+        service: [career, cv, assessment, jobs, socials]
     services:
       mongodb:
-        image: mongo:8.2
-        ports: ["27017:27017"]
+        image: mongo:8.3.18@sha256:cfdf8c0faa29e1c50bc05925ce0851a5f358c43fe0ae352f605e6c17b1969b7b
+        ports: ["127.0.0.1:27017:27017"]
         options: >-
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1}).ok'"
-          --health-interval 5s --health-timeout 5s --health-retries 20 --ulimit nofile=16384:16384
+          --health-interval 5s --health-timeout 5s --health-retries 20 --ulimit nofile=65536:65536
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -236,6 +244,12 @@ jobs:
         if: matrix.service == 'career'
         working-directory: services/${{ matrix.service }}-service
         run: python -c "import tiktoken; tiktoken.get_encoding('o200k_harmony')"
+      - name: Check shared MongoDB runtime
+        if: matrix.service == 'assessment'
+        working-directory: services/assessment-service
+        run: python -m pytest ../../packages/elo-shared/tests/test_runtime.py
+        env:
+          MONGODB_TEST_URI: mongodb://localhost:27017
       - name: Validate contracts and MongoDB repositories
         working-directory: services/${{ matrix.service }}-service
         run: |

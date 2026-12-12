@@ -33,10 +33,10 @@ flowchart TB
             APIs["HTTP APIs<br/>Profile / CV / Career<br/>Assessment / Roadmap / Jobs / Socials<br/>Dashboard: stateless"]
         end
         subgraph Database[database network: internal]
-            Mongo[("MongoDB 8.2<br/>elo_profile / elo_ingestion / elo_career<br/>elo_assessment / elo_roadmap / elo_jobs / elo_socials")]
+            Mongo[("MongoDB 8.3.18<br/>elo_profile / elo_ingestion / elo_career<br/>elo_assessment / elo_roadmap / elo_jobs / elo_socials")]
             Init[One-shot database initialisers]
         end
-        Data[(profile_data: MongoDB files)]
+        Data[(profile_data: project-specific MongoDB 8.3 volume)]
     end
 
     Browser -->|Pages, assets and API requests| Gateway

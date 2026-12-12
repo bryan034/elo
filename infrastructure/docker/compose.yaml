@@ -1,4 +1,5 @@
 name: elo-profile
+x-mongodb-image: &mongodb-image mongo:8.3.18@sha256:cfdf8c0faa29e1c50bc05925ce0851a5f358c43fe0ae352f605e6c17b1969b7b
 
 services:
   gateway:
@@ -21,6 +22,8 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-production}
       AUTH_MODE: ${AUTH_MODE:-email}
+      INVITE_ONLY: ${INVITE_ONLY:-false}
+      ALLOWED_TESTER_EMAILS: ${ALLOWED_TESTER_EMAILS:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       OTP_HASH_SECRET: ${OTP_HASH_SECRET:-}
       SMTP_HOST: ${SMTP_HOST:-}
@@ -135,7 +138,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
   mongodb-career-init:
-    image: mongo:8.2
+    image: *mongodb-image
     environment:
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
       CAREER_DB_PASSWORD: ${CAREER_DB_PASSWORD:?Set CAREER_DB_PASSWORD}
@@ -242,7 +245,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
   mongodb-jobs-init:
-    image: mongo:8.2
+    image: *mongodb-image
     environment:
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
       JOBS_DB_PASSWORD: ${JOBS_DB_PASSWORD:?Set JOBS_DB_PASSWORD}
@@ -274,7 +277,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
   mongodb-socials-init:
-    image: mongo:8.2
+    image: *mongodb-image
     environment:
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
       SOCIALS_DB_PASSWORD: ${SOCIALS_DB_PASSWORD:?Set SOCIALS_DB_PASSWORD}
@@ -286,7 +289,7 @@ services:
     networks: [database]
     restart: "no"
   mongodb-planning-init:
-    image: mongo:8.2
+    image: *mongodb-image
     environment:
       MONGO_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
       ASSESSMENT_DB_PASSWORD: ${ASSESSMENT_DB_PASSWORD:?Set ASSESSMENT_DB_PASSWORD}
@@ -300,7 +303,11 @@ services:
     restart: "no"
   mongodb:
     # See docs/setup.md for volume upgrades and host kernel compatibility.
-    image: mongo:8.2
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    image: *mongodb-image
     environment:
       MONGO_INITDB_ROOT_USERNAME: elo_admin
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set MONGO_ROOT_PASSWORD}
@@ -320,4 +327,5 @@ networks:
   database:
     internal: true
 volumes:
-  profile_data: {}
+  profile_data:
+    name: "${COMPOSE_PROJECT_NAME}_profile_data_83"

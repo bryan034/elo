@@ -1,15 +1,31 @@
 # NGINX gateway
 
-The profile slice now has an active four-container setup in `infrastructure/docker/compose.yaml`, with `infrastructure/gateway/nginx.conf` and `infrastructure/mongodb/init-profile.js`. See the [application setup guide](../../docs/setup.md). The remaining notes below describe the original scaffold templates.
+The [base stack](../docker/compose.yaml) binds NGINX to `127.0.0.1:${GATEWAY_PORT:-8080}`.
+[nginx.conf](nginx.conf) routes pages to Next.js and the [public API prefixes](../../docs/api/README.md)
+to eight FastAPI services. The gateway rejects private `/internal/` routes and unknown API prefixes.
+It uses [Docker DNS](https://docs.docker.com/engine/network/#dns-services) and
+[dynamic upstream resolution](https://nginx.org/en/docs/http/ngx_http_upstream_module.html#server)
+to pick up replacement containers. Reload after changing the mounted configuration.
 
+## Host HTTPS
 
-The gateway is a separate planned container. It routes public page requests to the Next.js frontend and `/api/v1` requests to the appropriate FastAPI service.
+The [production overlay](../docker/compose.production.yaml) runs [start.sh](start.sh) inside NGINX.
+It reads the container's IPv4 default gateway, trusts that single host bridge address for
+[real client addresses](https://nginx.org/en/docs/http/ngx_http_realip_module.html) and HTTPS,
+and blocks development routes, local accounts and HMR. This assumes a dedicated Linux host
+with trusted local processes. Keep the loopback port private.
 
-`nginx.conf.example` contains a commented route plan only. It is not an active NGINX configuration and does not implement authentication, rate limiting, HTTPS, or routing yet.
+The [Caddyfile](../caddy/Caddyfile) terminates HTTPS on the host. Supply only `ELO_SITE_URL`,
+`CADDY_BIND`, `CADDY_TLS` and `GATEWAY_PORT` to Caddy. Defaults use `https://localhost`,
+`127.0.0.1`, the internal issuer and port 8080. Keep Caddy's data directory persistent,
+including its local CA. The rehearsal uses a client-specific trust bundle and leaves
+the system trust store alone. A public deployment requires an approved hostname,
+external bind address and the ACME issuer.
 
-When implementing, mount/copy the completed configuration into `/etc/nginx/nginx.conf` inside the gateway image. Preserve the agreed public API paths or explicitly coordinate any prefix rewriting with backend routes. Forward browser authentication context and necessary proxy headers; never blindly trust caller-supplied identity headers.
-
-Only the gateway needs a public application port in the proposed deployment. Next.js and backend containers are reached by Docker service name over private networks. Auth/session callback routes must be routed according to the chosen identity integration.
+[Caddy replaces incoming forwarding headers](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#defaults)
+and strips caller-supplied `Forwarded` and `X-Real-IP`. NGINX passes the verified identity
+to Profile and uses the same address for request limits. Development HTTP ignores forwarded
+protocols and addresses. A proxy or CDN in front of Caddy would require a new trust review.
 
 The active config forwards `/_next/hmr` and `/_next/webpack-hmr` WebSocket upgrades to Next.js for
 the opt-in [Docker development setup](../docker/README.md#hot-reload-during-development).
@@ -56,6 +72,14 @@ python3.12 infrastructure/testing/gateway_browser_session_smoke.py
 ```
 
 This uses disposable Docker resources with synthetic upstreams and removes them on
-exit. It needs Docker plus the `nginx:alpine` and `python:3.12-slim` images.
+exit. It uses the exact gateway image from the base Compose file and `python:3.12-slim`.
+With Caddy installed on the Linux host, require the additional HTTPS run to check two
+client addresses, spoofed headers, an untrusted container, body limits and private routes.
+The configuration checks use the Compose CLI with synthetic settings and no running stack.
+
+```sh
+python3.12 infrastructure/testing/gateway_browser_session_smoke.py --https
+python3.12 infrastructure/testing/test_production_config.py -v
+```
 
 The gateway limits account access to three requests per second per IP. Password recovery allows three requests per minute. Career imports and CV uploads each allow two requests per minute in their own buckets. The gateway allows a short burst in each bucket and returns HTTP 429 when a request exceeds it.
