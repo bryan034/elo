@@ -10,13 +10,18 @@ import { addDays, addMonths, clockRange, dayOfMonth, fullDate, monthKey, monthNa
 import { blackoutOn, clockText, daysBetween, earliestTaskStart, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, planSessions, shortLength, spanText, toClock, toMinutes, weekLock, weekRuns, type WeekLock } from '@/features/roadmap/roadmap-day';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import type { BlackoutRule, Session } from '@/features/roadmap/types';
+import { claimCalendarExport } from '@/lib/api/calendars';
 import { loadGoal, loadRoadmap, loadApplications, useSection } from '@/lib/api/workspace-summary';
+import { errorText } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
+import { busyByDay, busyLabel, type BusySpan } from './busy-times';
 import { useCalendarTaskEditor } from './calendar-task-editor';
+import { useBusyTimes } from './use-busy-times';
 import '@/styles/roadmap-views.css';
 import '@/styles/calendar.css';
+import '@/styles/calendar-sync.css';
 
 const views = ['Day', 'Week', 'Month'] as const;
 type View = typeof views[number];
@@ -24,6 +29,8 @@ export type DatedMark = { date: string; label: string; kind: 'deadline' | 'inter
 const dateKinds: Record<string, string> = { application_deadline: 'Application deadline', interview: 'Interview', job_start: 'Job starts' };
 const markKinds: Record<DatedMark['kind'], string> = { deadline: 'Deadline', interview: 'Interview', checkpoint: 'Checkpoint', target: 'Target date' };
 const MONTH_CHIPS = 2;
+const EXPORT_LIMIT = 1000;
+const NO_BUSY: BusySpan[] = [];
 const localToday = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 const longDay = (value: string) => new Date(`${value}T12:00:00Z`).toLocaleDateString('en-SG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const dayLabel = (value: string) => `${weekdayName(value)} ${shortDate(value)}`;
@@ -54,10 +61,11 @@ export function focusTop(timed: Timed[], visible: number) {
 
 function escapeIcs(value: string) { return value.replace(/[\\,;]/g, match => `\\${match}`).replace(/\n/g, '\\n'); }
 function icsStamp(date: string, minutes: number) { const day = addDays(date, Math.floor(minutes / 1440)), rest = minutes % 1440; return `${day.replace(/-/g, '')}T${String(Math.floor(rest / 60)).padStart(2, '0')}${String(rest % 60).padStart(2, '0')}00`; }
+export const upcomingTimed = (sessions: Session[], today: string) => sessions.filter(item => !isDone(item) && item.start_time && item.date >= today);
 /** Builds an iCalendar file of upcoming timed sessions in the roadmap's local time. */
 export function sessionsIcs(sessions: Session[], today: string, timeZone: string | null) {
  const zone = timeZone ? `;TZID=${timeZone}` : '';
- const events = sessions.filter(item => !isDone(item) && item.start_time && item.date >= today).sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b)).map(item => {
+ const events = upcomingTimed(sessions, today).sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b)).map(item => {
   const start = toMinutes(item.start_time!);
   return ['BEGIN:VEVENT', `UID:${item.id}@elo`, `DTSTAMP:${today.replace(/-/g, '')}T000000Z`, `DTSTART${zone}:${icsStamp(item.date, start)}`, `DTEND${zone}:${icsStamp(item.date, start + item.duration_minutes)}`, `SUMMARY:${escapeIcs(item.title)}`, ...(item.completion_criterion ? [`DESCRIPTION:${escapeIcs(`Done when: ${item.completion_criterion}`)}`] : []), 'END:VEVENT'].join('\r\n');
  });
@@ -69,9 +77,9 @@ function Mark({ mark }: { mark: DatedMark }) {
 }
 
 type StartTask = ReturnType<typeof useCalendarTaskEditor>['startNew'];
-type GridProps = { days: string[]; today: string; sessions: Session[]; marks: DatedMark[]; blackouts: BlackoutRule[]; nowMinute: number | null; selected: string; openId: string | null; lockedWeek: WeekLock; onPick: (day: string, id?: string) => void; onAdd: StartTask | null };
+type GridProps = { days: string[]; today: string; sessions: Session[]; marks: DatedMark[]; blackouts: BlackoutRule[]; busy: Map<string, BusySpan[]>; nowMinute: number | null; selected: string; openId: string | null; lockedWeek: WeekLock; onPick: (day: string, id?: string) => void; onAdd: StartTask | null };
 
-function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected, openId, lockedWeek, onPick, onAdd }: GridProps) {
+function WeekGrid({ days, today, sessions, marks, blackouts, busy, nowMinute, selected, openId, lockedWeek, onPick, onAdd }: GridProps) {
  const scroller = useRef<HTMLDivElement>(null);
  const { drag, handlers } = useSlotDrag({ start: 0, end: 1440 }, (date, slot) => onAdd?.(date, slot));
  const locks = weekRuns(days.map(lockedWeek));
@@ -105,6 +113,7 @@ function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected
      return <div key={day} className={`cal-column${isToday ? ' is-today' : ''}${blocked ? ' is-blocked' : ''}${open ? ' is-addable' : ''}`} data-date={day} {...handlers(day, open, earliestTaskStart(day, today, nowMinute))}>
       {blocked && <em className="cal-blocked-label">Blocked out</em>}
       {spans.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
+      {(busy.get(day) ?? NO_BUSY).map(span => <div key={span.start} className="cal-busy" role="img" aria-label={busyLabel(span)} style={{ top: top(span.start), height: top(span.end) - top(span.start) }}>{span.end - span.start >= 30 && 'Busy'}</div>)}
       {placeTimed(timed.filter(item => item.date === day)).map(({ session: item, start, end, lane, lanes }) => { const height = Math.max((end - start) / 60 * HOUR - 3, 18);
        return <button key={item.id} type="button" className={`rv-cal-ev cal-session ${sessionState(item)}${item.checkpoint_key ? ' cp' : ''}${end - start < 30 ? ' short' : ''}${item.id === openId ? ' is-open' : ''}`} title={`${clockRange(item.start_time!, item.duration_minutes)} ${item.title}`} onClick={() => onPick(day, item.id)}
         style={{ top: top(start) + 1, height, left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}>
@@ -118,13 +127,18 @@ function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected
  </div>;
 }
 
-function DayList({ day, today, sessions, marks, blocked, locked }: { day: string; today: string; sessions: Session[]; marks: DatedMark[]; blocked: boolean; locked: number | null }) {
+function BusyList({ spans }: { spans: BusySpan[] }) {
+ return spans.length > 0 ? <ul className="cal-busy-list">{spans.map(span => <li key={span.start} className="cal-busy-row">{busyLabel(span)}</li>)}</ul> : null;
+}
+
+function DayList({ day, today, sessions, marks, busy, blocked, locked }: { day: string; today: string; sessions: Session[]; marks: DatedMark[]; busy: BusySpan[]; blocked: boolean; locked: number | null }) {
  const items = onDay(sessions, day).sort(listOrder);
  const dayMarks = marks.filter(mark => mark.date === day);
  const done = items.filter(isDone);
  return <div className="cal-daylist">
   <p className="cal-daylist-sum">{items.length ? `${items.length} ${items.length === 1 ? 'session' : 'sessions'}, ${shortLength(minutesOf(items))}${done.length ? `. ${done.length} done` : ''}` : blocked ? 'Blocked out for study' : locked === null ? 'Nothing planned' : 'Premium week'}</p>
   {dayMarks.length > 0 && <div className="cal-daylist-marks">{dayMarks.map(mark => <Mark key={`${mark.kind}:${mark.label}`} mark={mark} />)}</div>}
+  <BusyList spans={busy} />
   {items.length ? <ol>{items.map(item => <li key={item.id} className={`cal-dayrow ${sessionState(item)}`}>
    <time>{item.start_time ?? 'Anytime'}<small>{shortLength(item.duration_minutes)}</small></time>
    <Link className="cal-daytask" href={roadmapDay(day, item.id)}><div><h3>{item.title}</h3>{item.completion_criterion && <p>{doneWhen(item.completion_criterion)}</p>}</div>
@@ -164,7 +178,7 @@ function MonthGrid({ focus, today, sessions, marks, startDay, lockedWeek, select
  </div></div></div>;
 }
 
-function DayPanel({ day, today, sessions, marks, blocked, locked, openId, onOpen }: { day: string; today: string; sessions: Session[]; marks: DatedMark[]; blocked: boolean; locked: number | null; openId: string | null; onOpen: (id: string | null) => void }) {
+function DayPanel({ day, today, sessions, marks, busy, blocked, locked, openId, onOpen }: { day: string; today: string; sessions: Session[]; marks: DatedMark[]; busy: BusySpan[]; blocked: boolean; locked: number | null; openId: string | null; onOpen: (id: string | null) => void }) {
  const items = onDay(sessions, day).sort(listOrder);
  const dayMarks = marks.filter(mark => mark.date === day);
  const near = relative(today, day);
@@ -173,6 +187,7 @@ function DayPanel({ day, today, sessions, marks, blocked, locked, openId, onOpen
   <h2 id="cal-panel-title">{dayLabel(day)}</h2>
   <p className="cal-sub">{items.length ? `${items.length} ${items.length === 1 ? 'session' : 'sessions'} · ${shortLength(minutesOf(items))}` : locked === null ? 'Nothing planned' : 'Premium week'}</p>
   {dayMarks.length > 0 && <div className="cal-panel-marks">{dayMarks.map(mark => <Mark key={`${mark.kind}:${mark.label}`} mark={mark} />)}</div>}
+  <BusyList spans={busy} />
   {items.length ? <ul className="cal-items">{items.map(item => { const open = item.id === openId; return <li key={item.id} className={`${sessionState(item)}${open ? ' is-open' : ''}`}>
     <button type="button" className="cal-item" aria-expanded={open} onClick={() => onOpen(open ? null : item.id)}>
      <time>{item.start_time ? clockText(item.start_time) : 'Anytime'}<small>{shortLength(item.duration_minutes)}</small></time>
@@ -197,6 +212,9 @@ export function CalendarPreview() {
  useEffect(() => { const now = localToday(); setDeviceToday(now); setFocus(now); if (window.innerWidth < 640) setView('Day'); }, []);
  const roadmap = useSection(loadRoadmap, token), goal = useSection(loadGoal, token);
  const retryRoadmap = roadmap.retry, retryApplications = applications.retry;
+ const { busy: busyTimes, failed: busyFailed } = useBusyTimes(token, retryRoadmap);
+ const [exportState, setExportState] = useState<{ working: boolean; message: string; error: string }>({ working: false, message: '', error: '' });
+ const exporting = useRef(false);
  useEffect(() => onWorkspaceChanged('roadmap', retryRoadmap), [retryRoadmap]);
  useEffect(() => onWorkspaceChanged('jobs', retryApplications), [retryApplications]);
  const workspace = roadmap.state.status === 'ready' ? roadmap.state.data : null;
@@ -209,6 +227,8 @@ export function CalendarPreview() {
  const sessions = useMemo(() => planner && plan && today ? planSessions(planner, plan, false, today, lockedWeek) : [], [planner, plan, today, lockedWeek]);
  const taskEditor = useCalendarTaskEditor({ token, workspace, sessions, today, nowMinute });
  const target = planner?.runway.resolved.target_date ?? null;
+ const zone = plan?.config.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+ const busyDays = useMemo(() => busyByDay(busyTimes, zone), [busyTimes, zone]);
  const marks = useMemo<DatedMark[]>(() => {
   const jobDates = goal.state.status === 'ready' ? (goal.state.data.goal?.job_dates ?? []).filter(item => item.date) : [];
   return [
@@ -243,11 +263,23 @@ export function CalendarPreview() {
  const addButton = view !== 'Day' && <AddTaskButton disabled={!onAdd || !addDate} onClick={() => { if (addDate) onAdd?.(addDate); }} />;
  const range = <h2 className="cal-range" aria-live="polite">{rangeTitle(view, focus, startDay)}</h2>;
  const failure = [roadmap, goal].find(section => section.state.status === 'error');
- const exportable = sessions.some(item => !isDone(item) && item.start_time && item.date >= today);
- const download = () => {
-  const url = URL.createObjectURL(new Blob([sessionsIcs(sessions, today, plan?.config.time_zone ?? null)], { type: 'text/calendar' }));
-  const link = document.createElement('a'); link.href = url; link.download = 'elo-study-sessions.ics'; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+ const exportable = upcomingTimed(sessions, today).length > 0;
+ const download = async () => {
+  if (exporting.current || !token) return;
+  exporting.current = true;
+  setExportState({ working: true, message: '', error: '' });
+  try {
+   const ids = upcomingTimed(sessions, today).sort((a, b) => a.date.localeCompare(b.date) || listOrder(a, b)).slice(0, EXPORT_LIMIT).map(item => item.id);
+   const claimed = new Set(await claimCalendarExport(token, ids));
+   const fresh = sessions.filter(item => claimed.has(item.id));
+   if (!fresh.length) { setExportState({ working: false, message: 'No new sessions to add. Everything upcoming is already in a file you downloaded.', error: '' }); return; }
+   const url = URL.createObjectURL(new Blob([sessionsIcs(fresh, today, plan?.config.time_zone ?? null)], { type: 'text/calendar' }));
+   const link = document.createElement('a'); link.href = url; link.download = 'elo-study-sessions.ics'; link.click();
+   setTimeout(() => URL.revokeObjectURL(url), 0);
+   setExportState({ working: false, message: `Downloaded ${fresh.length} new ${fresh.length === 1 ? 'session' : 'sessions'}.`, error: '' });
+  } catch (cause) {
+   setExportState({ working: false, message: '', error: `${errorText(cause, 'We couldn’t prepare your file.')} Nothing was downloaded.` });
+  } finally { exporting.current = false; }
  };
  const blocked = blockedDay(blackouts, selected);
  return <section className="page on calendar-page">
@@ -270,15 +302,20 @@ export function CalendarPreview() {
    <div className="cal-main">
     <section className={`cal-card cal-board is-${view.toLowerCase()}`} aria-label={`${view} calendar`}>
      {view === 'Month' ? <MonthGrid focus={focus} today={today} sessions={sessions} marks={marks} startDay={startDay} lockedWeek={lockedWeek} selected={selected} onPick={pickMonth} onAdd={onAdd} />
-      : view === 'Week' ? <WeekGrid days={week} today={today} sessions={sessions} marks={marks} blackouts={blackouts} nowMinute={nowMinute} selected={focus} openId={openId} lockedWeek={lockedWeek} onPick={pick} onAdd={onAdd} />
-      : <DayList day={focus} today={today} sessions={sessions} marks={marks} blocked={!!plan && blocked} locked={plan ? lockedWeek(focus) : null} />}
+      : view === 'Week' ? <WeekGrid days={week} today={today} sessions={sessions} marks={marks} blackouts={blackouts} busy={busyDays} nowMinute={nowMinute} selected={focus} openId={openId} lockedWeek={lockedWeek} onPick={pick} onAdd={onAdd} />
+      : <DayList day={focus} today={today} sessions={sessions} marks={marks} busy={busyDays.get(focus) ?? NO_BUSY} blocked={!!plan && blocked} locked={plan ? lockedWeek(focus) : null} />}
     </section>
     {planner && !sessions.length && (view !== 'Day' || plan) && <p className="cal-hint">{plan ? 'Your study sessions appear here once your first week is planned.' : 'Your study sessions appear here once you have a roadmap.'} <Link href="/roadmap">{plan ? 'Open your roadmap' : 'Plan your roadmap'}</Link></p>}
    </div>
    <aside className="cal-rail" aria-label="Selected and upcoming days">
-    {view !== 'Day' && <DayPanel day={selected} today={today} sessions={sessions} marks={marks} blocked={blocked} locked={lockedWeek(selected)} openId={openId} onOpen={setOpenId} />}
+    {view !== 'Day' && <DayPanel day={selected} today={today} sessions={sessions} marks={marks} busy={busyDays.get(selected) ?? NO_BUSY} blocked={blocked} locked={lockedWeek(selected)} openId={openId} onOpen={setOpenId} />}
     {view === 'Day' && sessions.length > 0 && <NextStudyDay sessions={sessions} day={focus} today={today} onDay={pick} onTask={item => router.push(roadmapDay(item.date, item.id))} />}
-    {exportable && <button type="button" className="cal-export" onClick={download}>Add sessions to my calendar (.ics)</button>}
+    {exportable && <>
+     <button type="button" className="cal-export" disabled={exportState.working} onClick={() => void download()}>{exportState.working ? 'Preparing file…' : 'Add sessions to my calendar (.ics)'}</button>
+     <p className="cal-sync-feedback" role="status" aria-live="polite">{exportState.message}</p>
+     {exportState.error && <p className="cal-sync-feedback is-error" role="alert">{exportState.error}</p>}
+    </>}
+    {busyFailed && <p className="cal-sync-feedback is-error" role="status">Busy times from your other calendars couldn’t be refreshed.</p>}
    </aside>
   </div>
   {taskEditor.dialog}
