@@ -120,7 +120,7 @@ def slot_placer(plan,capacity,day,skip=None,extra=()):
     reserved.extend(dict(slot) for _,slot in extra)
     return Placer(capacity.config,capacity.now,reserved,capacity.start_date,(capacity.target or day)+timedelta(days=1))
 
-def check_time(plan,capacity,skip,day,start,minutes,*,strict,allow_overlap=False,extra=(),visible=None):
+def check_time(plan,capacity,skip,day,start,minutes,*,strict,require_upcoming=False,allow_overlap=False,extra=(),visible=None):
     """Reject a time the day cannot hold. Moves are strict; a detail edit may keep a past time or a confirmed overlap.
 
     skip is the (task id, slot index) being placed, or None; extra holds (title, slot) reservations not yet saved on the plan.
@@ -128,7 +128,7 @@ def check_time(plan,capacity,skip,day,start,minutes,*,strict,allow_overlap=False
     begin=to_minute(start);end=begin+minutes
     if end>1440:raise Problem('A task must end by midnight. Choose an earlier start or a shorter duration.',422,'validation')
     upcoming=day>capacity.today or (day==capacity.today and begin>=capacity.now_minute)
-    if strict and not upcoming:raise Problem('That time has already passed. Choose a later time.',409,'time_passed')
+    if (strict or require_upcoming) and not upcoming:raise Problem('That time has already passed. Choose a later time.',409,'time_passed')
     if strict and capacity.target and day>capacity.target:raise Problem('That day is after your target date.',409,'outside_plan')
     if day>=capacity.today and any(begin<high and low<end for low,high in capacity.blackout_windows(day)):
         raise Problem('That time is blocked out in your plan settings. Choose another time.',409,'blackout')
@@ -308,7 +308,7 @@ def save_session(plan,capacity,source,session_id,changes,allow_overlap=False,*,v
         if rating!={name:old.get(name) for name in rating}:
             task['self_rating']={**rating,'recorded_at':stamp()} if any(rating.values()) else None
 
-def add_session(plan,capacity,source,identifier,session,allow_overlap=False,*,visible=None):
+def add_session(plan,capacity,source,identifier,session,allow_overlap=False,*,allow_past=False,visible=None):
     """Add a task of the user's own, on one day, timed or anytime."""
     if len(ensure_tasks(plan))>=1000:raise Problem('This roadmap reached its task capacity.',413,'workspace_capacity')
     day=date.fromisoformat(str(session['date']))
@@ -325,7 +325,7 @@ def add_session(plan,capacity,source,identifier,session,allow_overlap=False,*,vi
         task['materials']=[f"{item['name']} — {item['url']}" if item['url'] else item['name'] for item in session['materials']]
     if session['start_time'] is None:task['anytime_date']=day.isoformat()
     else:
-        check_time(plan,capacity,None,day,session['start_time'],minutes,strict=False,allow_overlap=allow_overlap,visible=visible)
+        check_time(plan,capacity,None,day,session['start_time'],minutes,strict=False,require_upcoming=not allow_past,allow_overlap=allow_overlap,visible=visible)
         place(task,None,day,session['start_time'],minutes)
     ensure_tasks(plan).append(task)
     link_own_task(plan,task)

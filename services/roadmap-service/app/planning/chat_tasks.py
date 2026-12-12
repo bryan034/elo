@@ -39,7 +39,7 @@ def add(plan,capacity,source,identifier,action,visible):
         known=known_skills(plan,source)
         add_session(plan,capacity,source,identifier,{'title':action.title,'description':action.description,'completion_criterion':action.completion_criterion or '',
             'skills':[name for name in action.skills if normalize(name) in known],'date':action.date.isoformat(),
-            'start_time':action.start_time or free_start(plan,capacity,action.date,minutes),'duration_minutes':minutes},visible=visible)
+            'start_time':action.start_time or free_start(plan,capacity,action.date,minutes),'duration_minutes':minutes},allow_past=True,visible=visible)
     task=next(task for task in ensure_tasks(plan) if task['id']==identifier)
     when=f"at {task['schedule'][0]['start_time']}" if task['schedule'] else 'at any time that day'
     return f"I’ve added “{task['title']}” on {day_label(action.date)} {when} ({task['estimated_minutes']} min)."
