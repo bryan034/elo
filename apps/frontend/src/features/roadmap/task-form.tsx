@@ -5,6 +5,7 @@ import type { NewSession, NotesDocument, Session, SessionChanges, TaskResource }
 
 export type TaskDraft = { title: string; doneWhen: string; skills: string[]; date: string; time: string | null; minutes: number; steps: string[]; resources: TaskResource[]; notes: NotesDocument; confidence: number | null; difficulty: number | null; feel: Session['feel'] | null };
 export type SkillOption = { name: string; group: string };
+export const DEFAULT_TASK_TITLE = 'Untitled task';
 const emptyNotes = (): NotesDocument => ({ blocks: [] });
 
 export function TaskGuide({ description, materials }: { description?: string | null; materials?: string[] }) {
@@ -52,14 +53,14 @@ export function newSessionOf(draft: TaskDraft): NewSession {
   return name ? [{ name, ...(url ? { url } : {}) }] : [];
  });
  return {
-  title: draft.title.trim(), completion_criterion: draft.doneWhen.trim(), skills: draft.skills,
+  title: draft.title.trim() || DEFAULT_TASK_TITLE, completion_criterion: draft.doneWhen.trim(), skills: draft.skills,
   date: draft.date, start_time: draft.time, duration_minutes: draft.minutes,
   ...(steps.length ? { steps } : {}), ...(materials.length ? { materials } : {}),
   ...(draft.notes.blocks.length ? { notes: draft.notes } : {}),
  };
 }
 export const titleWords = (title: string) => title.trim() ? title.trim().split(/\s+/u).length : 0;
-export const titleFits = (title: string) => titleWords(title) > 0 && titleWords(title) <= 11 && Array.from(title.trim()).length <= 160;
+export const titleFits = (title: string) => titleWords(title) <= 11 && Array.from(title.trim()).length <= 160;
 
 /** Splits a task description into its lead-in and its numbered steps ("1. … 2. …", on one line or many). */
 export function parseSteps(description?: string | null) {

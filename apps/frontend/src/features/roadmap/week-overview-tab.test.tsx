@@ -37,7 +37,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it('places Week overview between Month and Progress', async () => {
  show();
  const labels = within(await nav()).getAllByRole('button').map(button => button.textContent);
- expect(labels).toEqual(['Today', 'Week', 'Month', 'Week overview', 'Progress', 'Backlog', 'Overview']);
+ expect(labels).toEqual(['Today', 'Week', 'Month', 'Week overview', 'Progress', 'Backlog0', 'Overview']);
 });
 
 it('opens the Week overview once for a block and remembers it', async () => {
@@ -90,7 +90,7 @@ it('lets the first-landing Overview win and still marks the block as shown', asy
 
 it('opens again when a new week is accepted while the page is open, even after another tab was chosen', async () => {
  const plan = roadmap();
- const props = (week: WeekSummary | null) => ({ plan, review: review(plan), planner: planner({ active: plan, active_review: review(plan), week_summary: week }), goal: 'Backend developer', version: 1, frozen: false, updates: 0, openSettings: vi.fn(), actions: {} as RoadmapActions });
+ const props = (week: WeekSummary | null) => ({ plan, review: review(plan), planner: planner({ active: plan, active_review: review(plan), week_summary: week }), goal: 'Backend developer', version: 1, frozen: false, updates: 0, buyWeek: vi.fn(), openSettings: vi.fn(), actions: {} as RoadmapActions });
  window.localStorage.setItem('elo:week-overview-shown:block-1', '1');
  const view = render(<RoadmapViews {...props(summary('block-1'))} />);
  fireEvent.click(tab('Month'));

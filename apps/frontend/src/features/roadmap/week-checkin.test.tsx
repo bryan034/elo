@@ -12,7 +12,7 @@ afterEach(() => { window.removeEventListener(PREMIUM_REQUIRED_EVENT, onPremium);
 function setup(over: Partial<WeekPlanning> = {}, { premium = true, accepted = true } = {}) {
  const change = vi.fn(async () => accepted);
  const week_planning: WeekPlanning = { action: 'plan_next', week_start: '2030-01-14', available: true, plan_day: '2030-01-13', week_done: false, unfinished_count: 2, unfinished, focus: 'Testing error cases', ...over };
- render(<WeeklyPlanning planner={planner({ week_planning })} premium={premium} frozen={false} change={change} />);
+ render(<WeeklyPlanning buyWeek={vi.fn()} planner={planner({ week_planning })} premium={premium} frozen={false} change={change} />);
  return change;
 }
 const click = (name: string, role: 'button' | 'radio' | 'checkbox' = 'button') => fireEvent.click(screen.getByRole(role, { name }));
@@ -124,7 +124,9 @@ it('words the questions for planning the current week', () => {
 
 it('opens Premium instead of the check-in for a locked week', () => {
  window.addEventListener(PREMIUM_REQUIRED_EVENT, onPremium);
- const change = setup({}, { premium: false }); open();
+ const change = setup({}, { premium: false });
+ expect(screen.queryByRole('button', { name: 'Plan next week' })).toBeNull();
+ click('See Premium');
  expect(onPremium).toHaveBeenCalledTimes(1);
  expect(screen.queryByRole('form', { name: 'Weekly check-in' })).toBeNull();
  expect(change).not.toHaveBeenCalled();

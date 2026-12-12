@@ -26,6 +26,8 @@ the Inter OFL licence; no runtime font request is needed. The browser tab icon u
 | `/roadmap` | Planner form with an optional chat helper, repeating blackouts and runway, generated roadmap review, timed sessions and revision previews |
 | `/cv` | **Skills Profile**: summary-first evidence, CV upload-to-review, guided manual intake, interpreted clarification and correction/reconciliation |
 | `/jobs` | **Search Jobs** (off behind the `jobs` feature flag): search and filter Singapore listings, apply on the employer's site and track self-reported applications; see the [feature README](src/features/jobs/README.md) |
+| `/chats-socials` | Coffee chats, skill and field filters, bookings and the expert inbox |
+| `/chats-socials/apply` | Save an expert application, verify work email, review, submit and check status from Chats & Socials or My profile |
 | `/calendar` | Current week/month views; events and task actions unavailable |
 | `/career`, `/reviews` | Matching placeholders for existing reserved routes |
 | `/login`, `/register` | P09–P16 account screens: email/password, optional Google and email-code verification |

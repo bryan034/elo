@@ -8,14 +8,14 @@ import { loadExpertInbox, loadSocials, type ChatBooking, type Expert } from '@/l
 import { useSection } from '@/lib/api/workspace-summary';
 import { BookingDetails, ExpertBooking, ReportChat } from './chat-booking';
 import { chatStatus } from './chat-controls';
+import { ExpertInvitation } from './expert-entry';
+import { ExpertIdentity } from './expert-identity';
 import { ChatRequest } from './chat-request';
 import '@/styles/chats-socials.css';
 
 function ExpertCard({ expert, credits, onRequest }: { expert: Expert; credits: number; onRequest: () => void }) {
- const initials = expert.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
  return <article className="card socials-expert">
-  <header><span className="socials-initials" aria-hidden="true">{initials}</span><div><h3>{expert.name}</h3><p>{expert.role}</p></div></header>
-  <p className="small">{expert.organisation}</p>
+  <ExpertIdentity person={expert} verified={expert.verified}/>
   <p className="socials-availability">{expert.open_slots ? `${expert.open_slots} ${expert.open_slots === 1 ? 'time' : 'times'} available` : 'No upcoming times'}</p>
   <div className="socials-actions">
    <button type="button" className="btn pri sm" disabled={expert.open_slots === 0 || credits === 0} onClick={onRequest}>Request a chat</button>
@@ -24,10 +24,12 @@ function ExpertCard({ expert, credits, onRequest }: { expert: Expert; credits: n
  </article>;
 }
 
-function ExpertInbox({ token, report }: { token: string; report: (booking: ChatBooking) => void }) {
+function ExpertInbox({ token, report, approved, inactive }: { token: string; approved: boolean; inactive: boolean; report: (booking: ChatBooking) => void }) {
  const inbox = useSection(loadExpertInbox, token);
  return <section aria-labelledby="expert-inbox">
   <div className="socials-section-head"><h2 id="expert-inbox">Expert inbox</h2><button type="button" className="btn ghost sm" onClick={inbox.retry}>Refresh requests</button></div>
+  {approved && <p className="socials-notice">Your application is approved. Members can request a chat once the elo team publishes your available times.</p>}
+  {inactive && <p className="socials-notice">Your listing is paused. You can still manage existing bookings.</p>}
   {inbox.state.status === 'loading' && <CardSkeleton label="Loading requests"/>}
   {inbox.state.status === 'error' && <p role="alert" className="socials-error">{inbox.state.message}</p>}
   {inbox.state.status === 'ready' && (inbox.state.data.length ? <div className="socials-list">
@@ -39,18 +41,23 @@ function ExpertInbox({ token, report }: { token: string; report: (booking: ChatB
 function SocialsPage({ token }: { token: string }) {
  const workspace = useSection(loadSocials, token);
  const [field, setField] = useState('');
+ const [skill, setSkill] = useState('');
  const [expert, setExpert] = useState<Expert | null>(null);
  const [report, setReport] = useState<ChatBooking | null>(null);
  const [notice, setNotice] = useState('');
  const data = workspace.state.status === 'ready' ? workspace.state.data : null;
  const recommendation = data?.recommendation;
- const recommended = data?.experts.find(item => item.id === recommendation?.expert_id);
+ const filtering = Boolean(skill || field);
+ const recommended = filtering ? undefined : data?.experts.find(item => item.id === recommendation?.expert_id);
  const fields = Array.from(new Set(data?.experts.map(item => item.field))).sort();
- const filtered = data?.experts.filter(item => field ? item.field === field : item.id !== recommended?.id) ?? [];
+ const skills = Array.from(new Map(data?.experts.flatMap(item => item.skills.map(skill => [skill.id, skill.name] as const)))).sort((a, b) => a[1].localeCompare(b[1]));
+ const filtered = data?.experts.filter(item => item.id !== recommended?.id && (!field || item.field === field)
+  && (!skill || item.skills.some(topic => topic.id === skill))) ?? [];
+ const matched = recommendation?.matched_skills.map(item => item.name) ?? [];
 
  useEffect(() => {
   const fragment = window.location.hash;
-  if (data && fragment.startsWith('#booking-')) document.getElementById(fragment.slice(1))?.scrollIntoView();
+  if (data && (fragment === '#expert-inbox' || fragment.startsWith('#booking-'))) document.getElementById(fragment.slice(1))?.scrollIntoView();
  }, [data]);
 
  return <div className="page on socials-page">
@@ -62,19 +69,24 @@ function SocialsPage({ token }: { token: string }) {
    {notice && <p className="socials-notice" role="status">{notice}</p>}
    {workspace.state.status === 'loading' && <PageSkeleton label="Loading Chats & Socials"/>}
    {workspace.state.status === 'error' && <div className="card socials-panel"><p role="alert">{workspace.state.message}</p><button type="button" className="btn ghost sm" onClick={workspace.retry}>Try again</button></div>}
-   {data?.access === 'locked' && <section className="card socials-panel"><h2>Expert chats are invite-only</h2><p className="small">Bookings are available to members invited to the pilot.</p></section>}
+   {data?.access === 'locked' && <section className="card socials-panel"><h2>Chat bookings are invite-only</h2><p className="small">Bookings are available to members invited to the pilot.</p></section>}
    {data?.access === 'enabled' && <>
     {data.credits === 0 && <p className="socials-notice">You have no chat credits available.</p>}
     {recommended && recommendation && <section className="socials-recommended" aria-labelledby="socials-recommended">
-     <div><h2 id="socials-recommended">Recommended for you</h2><p>Based on your {recommendation.role} career goal.</p></div>
+     <div><h2 id="socials-recommended">Recommended for you</h2><p>Based on your {recommendation.role} career goal.</p>
+      {!!matched.length && <p className="socials-reason">{recommended.name.split(' ')[0]} can discuss {new Intl.ListFormat('en-SG').format(matched)}.</p>}</div>
      <ExpertCard expert={recommended} credits={data.credits} onRequest={() => setExpert(recommended)}/>
     </section>}
-    {(!recommended || filtered.length > 0 || fields.length > 1) && <section aria-labelledby="socials-browse">
+    {(!recommended || filtered.length > 0 || fields.length > 1 || skills.length > 0) && <section aria-labelledby="socials-browse">
      <div className="socials-section-head"><h2 id="socials-browse">Browse experts</h2>
-      {fields.length > 1 && <label>Field<select value={field} onChange={event => setField(event.target.value)}><option value="">All fields</option>{fields.map(item => <option key={item}>{item}</option>)}</select></label>}
+      <div className="socials-filters">
+       {fields.length > 1 && <label>Field<select value={field} onChange={event => setField(event.target.value)}><option value="">All fields</option>{fields.map(item => <option key={item}>{item}</option>)}</select></label>}
+       {skills.length > 0 && <label>Skill<select value={skill} onChange={event => setSkill(event.target.value)}><option value="">All skills</option>{skills.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>}
+       {filtering && <button type="button" className="text-link" onClick={() => { setField(''); setSkill(''); }}>Clear filters</button>}
+      </div>
      </div>
      {filtered.length > 0 ? <div className="socials-grid">{filtered.map(item => <ExpertCard key={item.id} expert={item} credits={data.credits} onRequest={() => setExpert(item)}/>)}</div>
-      : <p className="small">No experts are listed here yet.</p>}
+      : <p className="small">{filtering ? 'No experts match those filters.' : recommended ? 'Your recommended expert is the only listing for now.' : 'No experts are listed here yet.'}</p>}
     </section>}
    </>}
    {data && (data.access === 'enabled' || data.bookings.length > 0) && <section aria-labelledby="socials-bookings">
@@ -82,7 +94,8 @@ function SocialsPage({ token }: { token: string }) {
     {data.bookings.length ? <div className="socials-list">{data.bookings.map(booking => <BookingDetails key={booking.id} booking={booking} token={token} refresh={workspace.retry} report={() => setReport(booking)}/>)}</div>
      : <p className="small">Your chat requests will appear here.</p>}
    </section>}
-   {data?.expert_inbox && <ExpertInbox token={token} report={setReport}/>}
+   {data?.expert_inbox && <ExpertInbox token={token} approved={data.expert_application_status === 'approved'} inactive={data.expert_application_status === 'inactive'} report={setReport}/>}
+   {data && <ExpertInvitation status={data.expert_application_status}/>}
   </div>
   {expert && data && <ChatRequest expert={expert} token={token} credits={data.credits} onClose={() => setExpert(null)} onSaved={booking => {
    setExpert(null);

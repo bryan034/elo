@@ -19,7 +19,7 @@ test('production profile is a summary and direct onboarding preview stays unavai
   await expect(page.getByRole('textbox')).toHaveCount(0);
   const buyWeek = page.getByRole('button', { name: '+ Buy a week' });
   await buyWeek.click();
-  const popup = page.getByRole('dialog', { name: 'Plan another week right now.' });
+  const popup = page.getByRole('dialog', { name: 'Buy week tokens' });
   await expect(popup).toBeVisible();
   await expect(popup.getByRole('button', { name: 'Buy 2 weeks' })).toBeDisabled();
   await popup.getByRole('button', { name: 'Remove one week' }).click();

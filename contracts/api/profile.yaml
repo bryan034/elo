@@ -1422,6 +1422,111 @@
         ]
       }
     },
+    "/internal/v1/profile/expert-email/code": {
+      "post": {
+        "tags": [
+          "Internal expert email"
+        ],
+        "summary": "Request Expert Email Code",
+        "operationId": "request_expert_email_code_internal_v1_profile_expert_email_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpertEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpertEmailReceipt"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "422": {
+            "description": "The work email or another request field is invalid."
+          },
+          "429": {
+            "description": "Wait before requesting or attempting another code."
+          },
+          "503": {
+            "description": "Account storage or email delivery is unavailable."
+          },
+          "409": {
+            "description": "A later request replaced this challenge."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/internal/v1/profile/expert-email/verify": {
+      "post": {
+        "tags": [
+          "Internal expert email"
+        ],
+        "summary": "Verify Expert Email",
+        "operationId": "verify_expert_email_internal_v1_profile_expert_email_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExpertEmailVerify"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExpertEmailVerified"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A verified account session is required."
+          },
+          "422": {
+            "description": "The work email or another request field is invalid."
+          },
+          "429": {
+            "description": "Wait before requesting or attempting another code."
+          },
+          "503": {
+            "description": "Account storage or email delivery is unavailable."
+          },
+          "400": {
+            "description": "Incorrect code."
+          },
+          "409": {
+            "description": "The challenge expired, was replaced or does not match this application."
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/profile/capabilities": {
       "get": {
         "tags": [
@@ -3060,6 +3165,106 @@
         },
         "type": "object",
         "title": "EmploymentView"
+      },
+      "ExpertEmailReceipt": {
+        "properties": {
+          "challenge_id": {
+            "type": "string",
+            "title": "Challenge Id"
+          },
+          "masked_email": {
+            "type": "string",
+            "title": "Masked Email"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          },
+          "resend_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resend At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "challenge_id",
+          "masked_email",
+          "expires_at",
+          "resend_at"
+        ],
+        "title": "ExpertEmailReceipt"
+      },
+      "ExpertEmailRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "verification_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Verification Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "verification_id"
+        ],
+        "title": "ExpertEmailRequest"
+      },
+      "ExpertEmailVerified": {
+        "properties": {
+          "verified": {
+            "type": "boolean",
+            "const": true,
+            "title": "Verified"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verified"
+        ],
+        "title": "ExpertEmailVerified"
+      },
+      "ExpertEmailVerify": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "verification_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Verification Id"
+          },
+          "challenge_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 32,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Challenge Id"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "verification_id",
+          "challenge_id",
+          "code"
+        ],
+        "title": "ExpertEmailVerify"
       },
       "HTTPValidationError": {
         "properties": {

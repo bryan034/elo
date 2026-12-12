@@ -1,6 +1,7 @@
 "use client";
 import Link from 'next/link';
 import { useState } from 'react';
+import { ExpertTile } from '@/features/chats-socials/expert-entry';
 import { Icon } from '@/components/ui/icon';
 import { openPremium } from '@/lib/api/premium';
 import { useProfile } from './profile-provider';
@@ -14,7 +15,7 @@ function NameLines({ name }: { name: string }) {
  return <>{words.slice(0, -1).join(' ')} <span>{words.at(-1)}</span></>;
 }
 
-export function ProfileDashboard({ openBuyWeek = false, weeksPurchased = false }: { openBuyWeek?: boolean; weeksPurchased?: boolean }) {
+export function ProfileDashboard({ openBuyWeek = false, checkoutReturn = false }: { openBuyWeek?: boolean; checkoutReturn?: boolean }) {
   const { account, profile, token, developmentToolsEnabled } = useProfile();
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -37,7 +38,10 @@ export function ProfileDashboard({ openBuyWeek = false, weeksPurchased = false }
   </>;
   return <section className="page on profile-dashboard">
     {saved && <p className="success" role="status">Profile updated.</p>}
-    {weeksPurchased && <p className="notice" role="status">Payment received. Your week tokens appear here once Stripe confirms it.</p>}
+    {(checkoutReturn || openBuyWeek) && <p className="notice">
+      {checkoutReturn && 'Week tokens appear once Stripe confirms a purchase. '}
+      <Link className="text-link" href="/roadmap">Back to Roadmap</Link>
+    </p>}
     <div className="profile-hero">
       <div className="profile-hero-identity">
         <div className="profile-hero-top"><h1 className="k">My profile</h1><button type="button" className="btn ghost sm" onClick={edit}>Edit profile</button></div>
@@ -53,7 +57,7 @@ export function ProfileDashboard({ openBuyWeek = false, weeksPurchased = false }
           : <button type="button" className="profile-plan-action" onClick={() => openPremium('plan')}>Upgrade to Premium<span aria-hidden="true">→</span></button>}
       </aside>
     </div>
-    {!premium && token && <PlanUsage token={token} openBuyWeek={openBuyWeek} account={account} />}
+    {!premium && token && <PlanUsage key={token} checkoutReturn={checkoutReturn} token={token} openBuyWeek={openBuyWeek} account={account} />}
     <div className="profile-details">
       <section className="profile-detail" aria-labelledby="profile-background-title">
         <p className="k">Background</p><h2 id="profile-background-title">Your education</h2>
@@ -82,6 +86,7 @@ export function ProfileDashboard({ openBuyWeek = false, weeksPurchased = false }
         <small>Reset with an emailed verification code</small>
         <span className="profile-tile-arrow" aria-hidden="true">→</span>
       </Link>
+      {token && <ExpertTile key={token} token={token} />}
     </nav>
     <p className="profile-footnote">Account deletion and data export are not available yet.</p>
     {developmentToolsEnabled && <section className="profile-development" aria-label="Development tools"><div><span className="chip">Development</span><h3>Walk through the welcome experience.</h3><p>Preview every question again. Preview answers won’t change your saved profile.</p></div><Link className="btn ghost" href="/onboarding/preview">Preview onboarding</Link></section>}

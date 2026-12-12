@@ -1,6 +1,32 @@
 classDiagram
 direction TB
 
+class ExpertDetails {
+    +String name
+    +String role
+    +String organisation
+    +String field
+    +Integer years_experience
+    +String linkedin_url?
+    +String[] skill_ids
+    +String work_email?
+    +String mobile?
+}
+class EmailChallenge {
+    +String challenge_id
+    +String masked_email
+    +Date expires_at
+    +Date resend_at
+}
+class ExpertAction {
+    +String id
+    +String payload [digest]
+    +String operator_id? [decisions only]
+}
+SocialsApplication *-- ExpertDetails : details
+SocialsApplication *-- EmailChallenge : challenge
+SocialsApplication *-- ExpertAction : last_action or decision
+note for ExpertDetails "Only public listing fields and canonical skill IDs are copied on approval. Work email and optional phone remain private."
 class StripeBilling {
     +String customer_id
     +Boolean livemode
@@ -1007,6 +1033,10 @@ class RoadmapCheckpoint {
     +String key
     +String title
     +Date date
+    +String project?
+    +String done_when?
+    +String[] gap_ids
+    +Int estimated_minutes
     +DateTime reached_at?
 }
 class RoadmapTaskDetails {
@@ -1016,6 +1046,7 @@ class RoadmapTaskDetails {
     +Object original? [title_completion_criterion]
     +Object self_rating? [confidence_difficulty]
     +DateTime backlog_moved_at?
+    +String checkpoint_key?
 }
 class TaskSkillGain {
     +String name
@@ -1024,7 +1055,7 @@ class TaskSkillGain {
     +Float points
 }
 RoadmapTaskDetails *-- TaskSkillGain
-note for RoadmapCheckpoint "Embedded in roadmap milestones; dates and names are model-generated and validated. Reached timestamps are explicit user reports."
+note for RoadmapCheckpoint "Embedded in roadmap milestones; dates and names are model-generated and validated. A capstone checkpoint (estimated_minutes above 0) carries a model-designed project whose minutes the week agent plans as checkpoint_key tasks in the week holding its date. Reached timestamps are explicit user reports."
 note for RoadmapTaskDetails "Embedded editable task fields in Roadmap workspaces and accepted snapshots. The session response includes the skill points for completing its task and derives score projections from live Assessment levels."
 
 class roadmap_assessments["elo_assessment.roadmap_assessments"] {

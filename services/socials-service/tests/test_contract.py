@@ -13,7 +13,16 @@ def test_published_contract_matches_the_running_service():
 
 def test_socials_requires_an_authenticated_session():
     with TestClient(create_app(recover=False)) as client:
-        for path in ('workspace', 'agenda', 'expert/requests', 'operator/reports'):
+        for path in ('workspace', 'agenda', 'expert/requests', 'operator/reports', 'expert-application',
+                     'expert-application/status', 'operator/expert-applications', 'operator/expert-applications/member'):
             response = client.get(f'/api/v1/socials/{path}')
+            assert response.status_code == 401
+            assert response.headers['Cache-Control'] == 'no-store'
+        for method, path in (
+            ('PUT', 'expert-application'), ('POST', 'expert-application/work-email/code'),
+            ('POST', 'expert-application/work-email/verify'), ('POST', 'expert-application/submit'),
+            ('POST', 'operator/expert-applications/member/decision'),
+        ):
+            response = client.request(method, f'/api/v1/socials/{path}', json={})
             assert response.status_code == 401
             assert response.headers['Cache-Control'] == 'no-store'

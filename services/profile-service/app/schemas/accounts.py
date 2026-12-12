@@ -1,6 +1,7 @@
 """Account access requests and views."""
 from datetime import date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from elo_shared.plans import AccountType
 from app.core.mail import normalize_email
@@ -84,6 +85,28 @@ class ResetComplete(BaseModel):
 class ResetReceipt(BaseModel):
     challenge_id: str
     message: str
+
+
+class ExpertEmailRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    email: str = Field(max_length=254)
+    verification_id: UUID
+
+
+class ExpertEmailVerify(ExpertEmailRequest):
+    challenge_id: Secret
+    code: str = Field(pattern=r'^[0-9]{6}$')
+
+
+class ExpertEmailReceipt(BaseModel):
+    challenge_id: str
+    masked_email: str
+    expires_at: datetime
+    resend_at: datetime
+
+
+class ExpertEmailVerified(BaseModel):
+    verified: Literal[True]
 
 
 class AccountTypeChange(BaseModel):

@@ -39,10 +39,11 @@
 .cal-allday{display:grid;align-content:start;gap:3px;min-width:0;padding:6px 3px 2px}
 .cal-mark{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;padding:3px 7px;border:0;border-radius:6px;background:var(--cloud);color:var(--ink);font:inherit;font-size:11.5px;font-weight:500;line-height:1.35;text-align:left;white-space:nowrap;text-overflow:ellipsis}
 .cal-mark svg{flex:none;color:var(--forest-ink)}
+.cal-mark .rv-star{color:var(--checkpoint-star)}
 .cal-mark.is-deadline,.cal-chip.is-deadline{background:var(--gap-bg);color:var(--gap-ink);font-weight:600}
 .cal-mark.is-interview,.cal-chip.is-interview{background:var(--partial-bg);color:var(--partial-ink);font-weight:600}
 .cal-mark.is-target,.cal-chip.is-target{background:var(--fill);color:var(--on-fill);font-weight:600}
-.cal-mark.is-checkpoint{background:var(--mint-mist)}
+.cal-mark.is-checkpoint{background:var(--checkpoint-bg);color:var(--checkpoint-ink)}
 .cal-mark.is-session{background:var(--mint-mist);cursor:pointer}
 .cal-mark.is-session.done{background:var(--cloud);color:var(--slate);text-decoration:line-through}
 .rv-chip.cal-chip{border-left-color:currentColor;cursor:default}

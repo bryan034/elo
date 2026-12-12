@@ -2,6 +2,10 @@
 .rv{display:flex;flex-direction:column;gap:24px;color:var(--ink)}
 .rv :is(button,a,input,select,textarea,[contenteditable]):focus-visible,.tm-veil :is(button,a,input,select,textarea,[contenteditable]):focus-visible,.rv-dialog-veil :is(button,a):focus-visible{outline:2px solid var(--forest);outline-offset:2px}
 .rv-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px}
+.rv-controls,.plan-token-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rv-controls .rv-tokens{background:var(--mint-mist);border-color:color-mix(in srgb,var(--forest) 28%,transparent);color:var(--forest)}
+.rv-controls .rv-tokens:hover:not(:disabled){background:var(--rv-mint-soft);color:var(--ink)}
+@media(max-width:480px){.rv-controls .rv-btn{padding:0 11px;gap:5px;font-size:13px}.rv-controls .rv-btn svg{display:none}}
 .rv-head h1{margin:0;font-size:clamp(30px,3.2vw,44px);font-weight:500;line-height:1.15;letter-spacing:-.04em}
 .rv-meta{margin:10px 0 0;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:var(--slate)}
 .rv-meta strong{color:var(--ink)}
@@ -18,6 +22,7 @@
 .rv-tab{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--slate);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
 .rv-tab:hover{color:var(--ink)}
 .rv-tab[aria-current=page]{background:var(--fill);color:var(--on-fill)}
+.rv-backlog-count{display:inline-grid;place-items:center;margin-inline-start:8px;min-width:22px;width:max-content;aspect-ratio:1;padding:0 4px;box-sizing:border-box;border-radius:50%;background:var(--black);color:var(--on-fill);font-size:12px;font-weight:600;line-height:1}
 .rv-cols{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 .rv-main{flex:999 1 520px;min-width:0}
 .rv-rail{flex:1 1 320px;max-width:380px;min-width:0;display:flex;flex-direction:column;gap:16px}
@@ -228,10 +233,12 @@ textarea.rv-input{min-height:48px;resize:vertical}
 .rv-cell.outside .rv-cell-num{color:var(--slate)}
 .rv-cell.today .rv-cell-num{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--mint);color:var(--ink);font-weight:500}
 .rv-cell-hours{font-size:10px;color:var(--slate)}
-.rv-flag{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;pointer-events:none;position:relative;z-index:1;min-width:0;white-space:nowrap}
-.rv-flag svg{flex:0 0 auto;color:var(--forest-ink)}
+.rv-flag{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;pointer-events:none;position:relative;z-index:1;min-width:0;white-space:nowrap;color:var(--checkpoint-ink)}
+.rv-star{flex:0 0 auto;box-sizing:content-box;padding:2px;border-radius:50%;color:var(--checkpoint-star);background:var(--checkpoint-mark)}
 .rv-flag-text{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.rv-cp-tag{gap:5px;background:var(--mint-mist);color:var(--forest-ink)}
+.rv-cp-tag{gap:5px;background:var(--checkpoint-bg);color:var(--checkpoint-ink)}
+.rv-chip.cp,.rv-cal-chip.cp,.rv-cal-ev.cp{border-left-color:var(--checkpoint-mark);background:var(--checkpoint-bg);color:var(--checkpoint-ink)}
+.rv-cal-ev-title .rv-star,.rv-cal-chip .rv-star{color:var(--checkpoint-star)}
 .rv-task-meta .rv-tag.rv-cp-tag{display:inline-flex}
 .rv-month-placeholder{height:24px;width:85%}
 .rv-cell:nth-child(even) .rv-month-placeholder{width:65%}

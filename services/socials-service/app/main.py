@@ -16,12 +16,18 @@ from starlette.concurrency import run_in_threadpool
 
 from app.bookings import Socials
 from app.schemas import (
-    Access, AccessUpdate, Booking, DecideChat, Expert, ExpertUpdate, FollowUp,
-    Identifier, Report, ReportCreate, ReportReceipt, RequestChat, Slot, SlotCreate, Workspace,
+    Access, AccessUpdate, ApplicationDecision, ApplicationMutation, ApplicationQueueItem, ApplicationSummary,
+    ApplicationView, Booking, DecideApplication, DecideChat, Expert, ExpertUpdate, FollowUp, Identifier, Report,
+    ReportCreate, ReportReceipt, RequestChat, ReviewApplication, SaveApplication, Slot, SlotCreate,
+    SubmitApplication, VerifyEmail, Workspace,
 )
+from app.work_email import WorkEmailClient
 
 logger = logging.getLogger(__name__)
 PREFIX = '/api/v1/socials'
+APPLICATION = f'{PREFIX}/expert-application'
+REVIEWS = f'{PREFIX}/operator/expert-applications'
+EMAIL_ERRORS = {429: {'model': ErrorView, 'description': 'Too Many Requests'}}
 Account = Annotated[dict, Depends(authenticated)]
 
 
@@ -45,14 +51,14 @@ async def recovery(store: Socials, stop: asyncio.Event):
         try:
             await run_in_threadpool(store.recover)
         except PyMongoError:
-            logger.warning('Bookings could not be checked for recovery. The next check will retry.')
+            logger.warning('Socials recovery is unavailable. The next check will retry.')
         try:
             await asyncio.wait_for(stop.wait(), timeout=3)
         except TimeoutError:
             pass
 
 
-def create_app(*, store=None, upstream=None, operator_ids=None, recover=True):
+def create_app(*, store=None, upstream=None, work_email=None, operator_ids=None, recover=True):
     @asynccontextmanager
     async def lifespan(application):
         mongo = None
@@ -67,6 +73,7 @@ def create_app(*, store=None, upstream=None, operator_ids=None, recover=True):
                     active_store = Socials(mongo[os.getenv('MONGODB_DATABASE', 'elo_socials')])
                 application.state.socials = active_store
                 application.state.upstream = upstream or Upstream(http)
+                application.state.work_email = work_email or WorkEmailClient(http)
                 application.state.operators = frozenset(
                     operator_ids if operator_ids is not None else
                     (value.strip() for value in os.getenv('SOCIALS_OPERATOR_ACCOUNT_IDS', '').split(',') if value.strip())
@@ -135,6 +142,32 @@ def create_app(*, store=None, upstream=None, operator_ids=None, recover=True):
                 pass
         return await run_in_threadpool(socials.workspace, account['id'], goal)
 
+    @app.get(f'{APPLICATION}/status', response_model=ApplicationSummary)
+    def expert_application_status(account: Account, socials: Store):
+        return {'status': socials.applications.read(account['id'], summary=True)}
+
+    @app.get(APPLICATION, response_model=ApplicationView)
+    def expert_application(account: Account, socials: Store):
+        return socials.applications.read(account['id'])
+
+    @app.put(APPLICATION, response_model=ApplicationView)
+    def save_application(command: SaveApplication, account: Account, socials: Store):
+        return socials.applications.draft(account['id'], command)
+
+    @app.post(f'{APPLICATION}/work-email/code', response_model=ApplicationView, responses=EMAIL_ERRORS)
+    async def send_work_email(request: Request, command: ApplicationMutation, account: Account, socials: Store):
+        return await socials.applications.email(account, command, request.app.state.work_email)
+
+    @app.post(f'{APPLICATION}/work-email/verify', response_model=ApplicationView, responses={
+        **EMAIL_ERRORS, 400: {'model': ErrorView, 'description': 'Incorrect work email code'},
+    })
+    async def verify_work_email(request: Request, command: VerifyEmail, account: Account, socials: Store):
+        return await socials.applications.email(account, command, request.app.state.work_email)
+
+    @app.post(f'{APPLICATION}/submit', response_model=ApplicationView)
+    def submit_application(command: SubmitApplication, account: Account, socials: Store):
+        return socials.applications.submit(account['id'], command)
+
     @app.get(f'{PREFIX}/experts/{{expert_id}}/slots', response_model=list[Slot])
     def list_slots(expert_id: Identifier, account: Account, socials: Store):
         return socials.slots(account['id'], expert_id)
@@ -166,6 +199,18 @@ def create_app(*, store=None, upstream=None, operator_ids=None, recover=True):
     @app.put(f'{PREFIX}/operator/members/{{member_id}}/access', response_model=Access, dependencies=[Depends(operator)])
     def set_access(member_id: Identifier, command: AccessUpdate, socials: Store):
         return socials.set_access(member_id, command)
+
+    @app.get(REVIEWS, response_model=list[ApplicationQueueItem], dependencies=[Depends(operator)])
+    def review_queue(account: Account, socials: Store):
+        return socials.applications.queue(account['id'])
+
+    @app.get(f'{REVIEWS}/{{account_id}}', response_model=ReviewApplication, dependencies=[Depends(operator)])
+    def review_application(account_id: Identifier, socials: Store):
+        return socials.applications.review(account_id)
+
+    @app.post(f'{REVIEWS}/{{account_id}}/decision', response_model=ApplicationDecision, dependencies=[Depends(operator)])
+    def decide_application(account_id: Identifier, command: DecideApplication, account: Account, socials: Store):
+        return socials.applications.decide(account_id, account['id'], command)
 
     @app.put(f'{PREFIX}/operator/experts/{{expert_id}}', response_model=Expert, dependencies=[Depends(operator)])
     def put_expert(expert_id: Identifier, command: ExpertUpdate, socials: Store):

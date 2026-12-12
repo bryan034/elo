@@ -84,9 +84,13 @@ def outside_briefs(milestones,weeks):
     briefs=milestone_minutes(milestones,weeks)
     return {part(m,'key'):max(0,part(m,'estimated_minutes')-briefs[part(m,'key')]) for m in milestones}
 
+def capstone_minutes(milestones,start,end):
+    """The minutes of the capstone checkpoints dated from `start` up to, not including, `end`."""
+    return sum(part(c,'estimated_minutes',0) or 0 for m in milestones for c in part(m,'checkpoints') or [] if start<=as_date(part(c,'date'))<end)
+
 def milestone_minutes(milestones,weeks,carried=None):
-    """Each milestone's estimated minutes by key: the minutes of the weekly briefs assigned to it plus `carried`, its effort outside the briefs."""
-    totals={part(m,'key'):(carried or {}).get(part(m,'key'),0) for m in milestones}
+    """Each milestone's estimated minutes by key: the minutes of the weekly briefs assigned to it and of its capstones, plus `carried`, its effort outside the briefs."""
+    totals={part(m,'key'):(carried or {}).get(part(m,'key'),0)+sum(part(c,'estimated_minutes',0) or 0 for c in part(m,'checkpoints') or []) for m in milestones}
     for week in weeks:
         key=part(week,'milestone_key')
         if key in totals:totals[key]+=brief_minutes(week)
@@ -201,11 +205,15 @@ def check_briefs(draft,plans,rows,excluded=(),check_minutes=True):
             covered.update((item.plan_ref,task_id) for task_id in item.task_ids)
             first_week.setdefault((item.plan_ref,item.step_id),week.week_start)
         if check_minutes and week.week_start in usable and any(plan['ref'] not in excluded for plan in plans):
-            available=usable[week.week_start];total=sum(item.minutes for item in week.items)
-            if not available and week.items:errors.append(issue('brief_without_capacity',f'{label} has no usable study time, so it takes no brief items.'))
-            elif total>available:errors.append(issue('brief_minutes',f'{label} deliverables total {total} minutes, above its {available} usable minutes; reduce the amounts so the week fits the hours the user can study.'))
+            capstone=capstone_minutes(draft.milestones,week.week_start,week.week_start+timedelta(days=7))
+            available=max(0,usable[week.week_start]-capstone);total=sum(item.minutes for item in week.items)
+            if capstone and usable[week.week_start]<capstone:errors.append(issue('capstone_minutes',f'{label} holds a capstone of {capstone} minutes, above its {usable[week.week_start]} usable minutes; size the capstone to fit the week.'))
+            elif not available and week.items and capstone:errors.append(issue('brief_minutes',f'{label} capstone uses all its usable time, so the week takes no brief items; shrink the capstone or move the items to earlier weeks.'))
+            elif not available and week.items:errors.append(issue('brief_without_capacity',f'{label} has no usable study time, so it takes no brief items.'))
+            elif total>available:errors.append(issue('brief_minutes',f'{label} deliverables total {total} minutes, above its {available} usable minutes'+(f' left after its {capstone}-minute capstone' if capstone else '')+'; reduce the amounts so the week fits the hours the user can study.'))
             elif available and abs(total-available)>available//10:
-                errors.append(issue('brief_minutes',f'{label} items total {total} minutes; size them to its {available} usable minutes, within 10%.'))
+                errors.append(issue('brief_minutes',f'{label} items total {total} minutes; size them to its {available} usable minutes'+(f' left after its {capstone}-minute capstone' if capstone else '')+', within 10%.'))
+    errors.extend(capstone_checks(draft,set(gap_of.values())))
     beyond={g for item in draft.beyond_deadline for g in item.gap_ids}
     for plan in plans:
         if plan['ref'] in excluded or gap_of[plan['ref']] in beyond:continue
@@ -215,3 +223,24 @@ def check_briefs(draft,plans,rows,excluded=(),check_minutes=True):
         if any(later<earlier for earlier,later in zip(started,started[1:])):
             errors.append(issue('brief_step_order',f"Plan '{plan['ref']}' starts a later step before an earlier one; begin its steps in order."))
     return errors
+
+def capstone_checks(draft,known):
+    """A capstone checkpoint has a project and tests only known gaps that its milestone or an earlier one teaches."""
+    errors=[];earlier=set()
+    for milestone in sorted(draft.milestones,key=lambda m:m.projected_start):
+        label=f"Milestone '{milestone.key}'"
+        for checkpoint in milestone.checkpoints:
+            if not checkpoint.estimated_minutes:continue
+            if not checkpoint.project:errors.append(issue('capstone_project_missing',f"{label} capstone '{checkpoint.key}' needs a project: what the user builds or produces on their own with the skills learned so far."))
+            unknown=[g for g in checkpoint.gap_ids if g not in known]
+            if unknown:errors.append(issue('capstone_gap_unknown',f"{label} capstone '{checkpoint.key}' names unknown gaps {', '.join(unknown[:6])}; use gap ids from gaps."))
+            outside=[g for g in checkpoint.gap_ids if g in known and g not in milestone.gap_ids and g not in earlier]
+            if outside:errors.append(issue('capstone_gap_outside',f"{label} capstone '{checkpoint.key}' tests {', '.join(outside[:6])}, which no earlier milestone or this one teaches."))
+        earlier.update(milestone.gap_ids)
+    return errors
+
+def settle_capstones(milestones):
+    """A milestone's last capstone tests every gap of its milestone, whatever gaps the model listed."""
+    for milestone in milestones:
+        capstones=sorted((c for c in milestone.checkpoints if c.estimated_minutes),key=lambda c:c.date)
+        if capstones:capstones[-1].gap_ids=list(dict.fromkeys([*capstones[-1].gap_ids,*milestone.gap_ids]))[:20]

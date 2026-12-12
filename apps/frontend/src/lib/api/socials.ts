@@ -2,7 +2,19 @@ import { browserRequest } from './browser-request';
 
 export type ChatDuration = 30 | 60;
 export type ChatStatus = 'submitting' | 'requested' | 'accepted' | 'declined' | 'expired' | 'slot_unavailable';
+export type ChatSkill = { id: string; name: string };
+export type ApplicationStatus = 'none' | 'draft' | 'submitted' | 'approved' | 'declined' | 'listed' | 'inactive';
+export type ExpertDetails = {
+ name: string; role: string; field: string; organisation: string; years_experience: number;
+ linkedin_url: string | null; skill_ids: string[]; work_email: string | null; mobile: string | null;
+};
+type WorkEmailChallenge = { challenge_id: string; masked_email: string; expires_at: string; resend_at: string };
+export type ExpertApplication = {
+ status: ApplicationStatus; version: number; details: ExpertDetails | null; email_verified: boolean;
+ challenge: WorkEmailChallenge | null; reason: string | null; skills: ChatSkill[];
+};
 export type Expert = {
+ skills: ChatSkill[]; verified: boolean; years_experience: number | null;
  id: string; name: string; role: string; field: string; organisation: string; linkedin_url: string | null; open_slots: number;
 };
 export type ChatSlot = { id: string; version: number; starts_at: string; durations: ChatDuration[] };
@@ -10,10 +22,10 @@ export type ChatBooking = {
  id: string; version: number; expert_id: string; expert_name: string; starts_at: string; duration_minutes: ChatDuration;
  status: ChatStatus; question: string; meeting_url: string | null; credits: number; prep_done: boolean; notes: string; member_name: string;
 };
-type Recommendation = { expert_id: string; role: string };
+type Recommendation = { expert_id: string; role: string; matched_skills: ChatSkill[] };
 export type SocialsWorkspace = {
  access: 'enabled' | 'locked'; credits: number; experts: Expert[]; recommendation: Recommendation | null;
- bookings: ChatBooking[]; expert_inbox: boolean;
+ bookings: ChatBooking[]; expert_inbox: boolean; expert_application_status: ApplicationStatus;
 };
 export type RequestChat = {
  expert_id: string; slot_id: string; slot_version: number; duration_minutes: ChatDuration; question: string; adult_attested: true;
@@ -23,7 +35,7 @@ export type ChatFollowUp = { expected_version: number; prep_done: boolean; notes
 type Mutation<T> = T & { mutation_id: string };
 
 export class SocialsError extends Error {
- constructor(message: string, public status: number) { super(message); }
+ constructor(message: string, public status: number, public code?: string) { super(message); }
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
@@ -37,19 +49,36 @@ const isLink = (value: unknown): value is string => {
  try { return new URL(value).protocol === 'https:'; } catch { return false; }
 };
 const isList = <T>(value: unknown, check: (item: unknown) => item is T): value is T[] => Array.isArray(value) && value.every(check);
+const isApplicationStatus = (value: unknown): value is ApplicationStatus => value === 'none' || value === 'draft'
+ || value === 'submitted' || value === 'approved' || value === 'declined' || value === 'listed' || value === 'inactive';
+const isApplicationSummary = (value: unknown): value is { status: ApplicationStatus } => isObject(value) && isApplicationStatus(value.status);
+const isSkill = (value: unknown): value is ChatSkill => isObject(value) && typeof value.id === 'string' && typeof value.name === 'string';
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isExperience = (value: unknown): value is number => isCount(value) && value <= 100;
+const isDetails = (value: unknown): value is ExpertDetails => isObject(value) && isText(value.name) && isText(value.role)
+ && isText(value.field) && isText(value.organisation) && isExperience(value.years_experience)
+ && (value.linkedin_url === null || isLink(value.linkedin_url)) && isList(value.skill_ids, isText) && value.skill_ids.length <= 4
+ && (value.work_email === null || isText(value.work_email)) && (value.mobile === null || isText(value.mobile));
+const isChallenge = (value: unknown): value is WorkEmailChallenge => isObject(value) && isText(value.challenge_id)
+ && isText(value.masked_email) && isDate(value.expires_at) && isDate(value.resend_at);
+const isApplication = (value: unknown): value is ExpertApplication => isObject(value) && isApplicationStatus(value.status)
+ && isCount(value.version) && (value.details === null ? !['draft', 'declined', 'submitted'].includes(value.status) : isDetails(value.details))
+ && typeof value.email_verified === 'boolean' && (value.challenge === null || isChallenge(value.challenge))
+ && (value.reason === null || isText(value.reason)) && isList(value.skills, isSkill);
 const isExpert = (value: unknown): value is Expert => isObject(value) && typeof value.id === 'string' && typeof value.name === 'string'
  && typeof value.role === 'string' && typeof value.field === 'string' && typeof value.organisation === 'string'
- && (value.linkedin_url === null || isLink(value.linkedin_url)) && isCount(value.open_slots);
+ && (value.linkedin_url === null || isLink(value.linkedin_url)) && isCount(value.open_slots)
+ && isList(value.skills, isSkill) && typeof value.verified === 'boolean' && (value.years_experience === null || isExperience(value.years_experience));
 const isSlot = (value: unknown): value is ChatSlot => isObject(value) && typeof value.id === 'string' && isCount(value.version)
  && isDate(value.starts_at) && isList(value.durations, isDuration) && value.durations.length > 0;
 const isBooking = (value: unknown): value is ChatBooking => isObject(value) && typeof value.id === 'string' && isCount(value.version)
  && typeof value.expert_id === 'string' && typeof value.expert_name === 'string' && isDate(value.starts_at) && isDuration(value.duration_minutes)
  && isStatus(value.status) && typeof value.question === 'string' && (value.meeting_url === null || isLink(value.meeting_url))
  && isCount(value.credits) && typeof value.prep_done === 'boolean' && typeof value.notes === 'string' && typeof value.member_name === 'string';
-const isRecommendation = (value: unknown): value is Recommendation => isObject(value) && typeof value.expert_id === 'string' && typeof value.role === 'string';
+const isRecommendation = (value: unknown): value is Recommendation => isObject(value) && typeof value.expert_id === 'string' && typeof value.role === 'string' && isList(value.matched_skills, isSkill);
 const isWorkspace = (value: unknown): value is SocialsWorkspace => isObject(value) && (value.access === 'enabled' || value.access === 'locked')
  && isCount(value.credits) && isList(value.experts, isExpert) && (value.recommendation === null || isRecommendation(value.recommendation))
- && isList(value.bookings, isBooking) && typeof value.expert_inbox === 'boolean';
+ && isList(value.bookings, isBooking) && typeof value.expert_inbox === 'boolean' && isApplicationStatus(value.expert_application_status);
 const isReport = (value: unknown): value is { id: string } => isObject(value) && typeof value.id === 'string';
 const isBookingList = (value: unknown): value is ChatBooking[] => isList(value, isBooking);
 const isSlotList = (value: unknown): value is ChatSlot[] => isList(value, isSlot);
@@ -61,10 +90,29 @@ async function request<T>(path: string, token: string, check: (value: unknown) =
  const value: unknown = await response.json().catch(() => null);
  if (!response.ok) {
   if (response.status === 401) window.dispatchEvent(new CustomEvent('elo:expired', { detail: token }));
-  throw new SocialsError(isObject(value) && typeof value.detail === 'string' ? value.detail : 'Chats aren’t loading right now. Try again in a moment.', response.status);
+  throw new SocialsError(isObject(value) && typeof value.detail === 'string' ? value.detail : 'Chats aren’t loading right now. Try again in a moment.', response.status,
+   isObject(value) && isText(value.code) ? value.code : undefined);
  }
  if (!check(value)) throw new SocialsError('Chats aren’t loading right now. Try again in a moment.', 502);
  return value;
+}
+
+const applicationPath = '/expert-application';
+export const loadExpertStatus = (token: string, signal?: AbortSignal) => request(`${applicationPath}/status`, token, isApplicationSummary, { signal });
+export const loadExpertApplication = (token: string, signal?: AbortSignal) => request(applicationPath, token, isApplication, { signal });
+
+export type ApplicationChange =
+ | { action: 'save'; details: ExpertDetails }
+ | { action: 'send' }
+ | { action: 'verify'; challenge_id: string; code: string }
+ | { action: 'submit'; adult_attested: true };
+
+const paths = { save: '', send: '/work-email/code', verify: '/work-email/verify', submit: '/submit' };
+export function changeExpertApplication(token: string, change: Mutation<ApplicationChange & { expected_version: number }>, signal: AbortSignal) {
+ const { action, ...body } = change;
+ return request(applicationPath + paths[action], token, isApplication, {
+  method: action === 'save' ? 'PUT' : 'POST', body: JSON.stringify(body), signal,
+ });
 }
 
 export const loadSocials = (token: string, signal?: AbortSignal) => request('/workspace', token, isWorkspace, { signal });

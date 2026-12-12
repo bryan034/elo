@@ -10,6 +10,7 @@ from app.core.mail import normalize_email
 from app.core.passwords import hasher, password_matches
 from app.core.security import digest, keyed, now
 from app.repositories.billing import WeekTokenRepository
+from app.repositories.expert_email import ExpertEmailRepository
 from app.repositories.verification import VerificationRepository
 from app.repositories.password_reset import PasswordResetRepository
 
@@ -21,6 +22,7 @@ class AccountRepository:
         self.billing_livemode = billing_livemode
         self.verification = VerificationRepository(database)
         self.password_reset = PasswordResetRepository(database, self.verification)
+        self.expert_email = ExpertEmailRepository(database, self.verification)
         self.accounts.create_index('identity', unique=True)
         self.accounts.create_index('owner', unique=True, partialFilterExpression={'owner': {'$type': 'string'}})
         self.sessions.create_index('expires_at', expireAfterSeconds=0)

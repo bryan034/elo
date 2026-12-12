@@ -58,7 +58,7 @@ test('asks Pip about the open task using the shared sidechat', async ({ page }) 
 
 for (const surface of ['Roadmap', 'Calendar']) {
  test(`${surface} adds tasks from the week grid and opens the form from the month grid`, async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2030-01-09T01:00:00Z'));
+  await page.clock.setFixedTime(new Date('2030-01-09T01:20:00Z'));
   await signIn(page);
   const plan = roadmap({ assignments: [] });
   let state = workspace({ planner: { ...initial().planner, config: plan.config, active: plan, active_review: review(plan), active_sessions: [] } });
@@ -68,6 +68,13 @@ for (const surface of ['Roadmap', 'Calendar']) {
     const body: { session: NewSession; expected_version: number; mutation_id: string } = route.request().postDataJSON();
     expect(body.expected_version).toBe(state.version);
     expect(body.mutation_id).toBeTruthy();
+    if (body.session.date === '2030-01-09') {
+     expect(body.session).toEqual({
+      title: 'Untitled task', date: '2030-01-09', start_time: null, duration_minutes: 30, skills: [], completion_criterion: '',
+     });
+     state = { ...state, version: state.version + 1 };
+     return route.fulfill({ json: state });
+    }
     expect(body.session).toMatchObject({
      date: '2030-01-10', start_time: '10:00', duration_minutes: 60, title: 'Review API tests',
      skills: ['Python'], steps: ['List missing cases'], materials: [{ name: 'API test guide', url: 'https://example.com/tests' }],
@@ -86,9 +93,33 @@ for (const surface of ['Roadmap', 'Calendar']) {
   await add.click();
   const dialog = page.getByRole('dialog', { name: 'New task' });
   await expect(dialog.getByRole('button', { name: /^Date: Wed, 9 Jan/ })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  const submit = dialog.getByRole('button', { name: 'Add task', exact: true });
+  await expect(submit).toBeEnabled();
+  await dialog.getByRole('button', { name: /^Time:/ }).click();
+  const hour = dialog.getByRole('combobox', { name: 'Hour', exact: true });
+  const minute = dialog.getByRole('combobox', { name: 'Minute', exact: true });
+  await expect(hour.locator('option[value="08"]:disabled')).toHaveCount(1);
+  await hour.selectOption('09');
+  await expect(minute.locator('option[value="19"]:disabled')).toHaveCount(1);
+  await expect(minute.locator('option[value="20"]:enabled')).toHaveCount(1);
+  await expect(minute).toHaveValue('20');
+  const anytime = dialog.getByRole('button', { name: 'Anytime', exact: true });
+  await anytime.click();
+  await expect(anytime).toHaveAttribute('aria-pressed', 'true');
+  await submit.click();
+  await expect(dialog).toHaveCount(0);
 
   const grid = page.locator(roadmapPage ? '.rv-week-scroll' : '.cal-week-scroll');
+  const todayColumn = grid.locator('[data-date="2030-01-09"]');
+  await grid.evaluate(element => { element.scrollTop = 6 * 52; });
+  const todayBounds = await todayColumn.boundingBox();
+  if (!todayBounds) throw new Error('Today’s time column is missing');
+  await page.mouse.move(todayBounds.x + todayBounds.width / 2, todayBounds.y + 8 * 52 + 2);
+  await page.mouse.down();
+  await page.mouse.move(todayBounds.x + todayBounds.width / 2, todayBounds.y + 9 * 52 + 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(dialog).toHaveCount(0);
+
   const day = grid.locator('[data-date="2030-01-10"]');
   await grid.evaluate(element => { element.scrollTop = 8 * 52; });
   const bounds = await day.boundingBox();
@@ -101,6 +132,9 @@ for (const surface of ['Roadmap', 'Calendar']) {
   await expect(day.getByText('New task')).toBeVisible();
   await page.mouse.up();
   await expect(dialog.getByRole('button', { name: /^Date: Thu, 10 Jan/ })).toBeVisible();
+  await dialog.getByRole('button', { name: /^Time:/ }).click();
+  await expect(hour.locator('option[value="08"]:enabled')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click();
   await dialog.getByRole('textbox', { name: 'Task name' }).fill('Review API tests');
   const skill = dialog.getByRole('combobox', { name: 'Skills it works on' });
   await skill.fill('Python');
@@ -349,7 +383,7 @@ test('creates an active roadmap without review, keeps progress and settings, and
  await signIn(page);
  const plan=roadmap();
  const weeks=[{week_start:'2030-01-07',start_date:'2030-01-09',end_date:'2030-01-13',objective:'Build a tested endpoint',expected_outcome:'The endpoint test passes',estimated_minutes:60,milestone_key:'m1',gap_ids:['python']},{week_start:'2030-01-14',start_date:'2030-01-14',end_date:'2030-01-20',objective:'Handle error cases',expected_outcome:'Invalid inputs are covered',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}];
- const outline:Outline={id:'outline',revision:1,summary:plan.summary,gaps:plan.gaps,milestones:plan.milestones,routine_rules:[],deadline_outcome:plan.deadline_outcome,beyond_deadline:[],exclusions:[],config:plan.config,weeks};
+ const outline:Outline={id:'outline',revision:1,summary:plan.summary,gaps:plan.gaps,milestones:plan.milestones,routine_rules:[],deadline_outcome:plan.deadline_outcome,beyond_deadline:[],exclusions:[],config:plan.config,weeks,partial_review:{omitted_items:[],uncovered_requirements:['job:sql'],uncovered_requirement_names:['SQL']}};
  const preview:WeekPreview={id:'week',week_start:'2030-01-07',start_date:'2030-01-09',end_exclusive:'2030-01-14',summary:'Start with one endpoint.',target:{weekly_minutes:300,target_minutes:60,shortfall_minutes:240,reasons:[{code:'partial_week',message:'Only part of this week remains.'}]},tasks:[{id:'a1',title:'Write one tested Python endpoint.',instructions:'Build and test it.',completion_outcome:'The endpoint test passes.',schedule:[{date:'2030-01-09',start_time:'19:00',duration_minutes:60}]}],carryover:[],objective_changes:[]};
  let state=workspace({planner:{...initial().planner,config:config(),config_saved:true,runway:runway()}});const requests:string[]=[];
  await page.route('**/api/v1/assessments/**',route=>route.fulfill({json:{version:0,stale:false,ready:true,model_available:true,result:null,operation:null,issues:[],evaluation:{freshness:'current',processing:'idle',completeness:'complete',evaluated_at:null,reasons:[]}}}));
@@ -370,11 +404,21 @@ test('creates an active roadmap without review, keeps progress and settings, and
  });
  await page.goto('/roadmap');await expect(page.getByRole('radiogroup',{name:'Break minutes each hour'}).getByRole('radio',{name:'10'})).toBeChecked();await expect(page.getByRole('link',{name:'More roadmap settings'})).toHaveCount(0);await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Create roadmap'}).click();await expect(page.getByRole('navigation',{name:'Roadmap views'})).toBeVisible();
+ const confirmation=page.getByRole('dialog',{name:'Roadmap planned!'});
+ await expect(confirmation).toHaveAccessibleDescription('Overviews can be found in their respective tabs');
+ await expect(confirmation.getByRole('list')).toHaveCount(0);
+ await confirmation.getByRole('button',{name:'Got it'}).click();
+ await expect(confirmation).toHaveCount(0);
  await expect(page.getByRole('heading',{name:/Review your (roadmap|week)/})).toHaveCount(0);
  await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);
  expect(state.planner.active).not.toBeNull();
  await page.setViewportSize({width:390,height:844});expect(await noOverflow(page)).toBe(true);
- for(const view of ['Today','Week','Month','Progress','Backlog']){await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:view,exact:true}).click();expect(await noOverflow(page)).toBe(true);await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);}
+ const badge = page.getByRole('button',{name:'Backlog, 0 items'}).getByText('0',{exact:true});
+ await expect(badge).toHaveCSS('background-color','rgb(0, 0, 0)');
+ await expect(badge).toHaveCSS('border-radius','50%');
+ const badgeBounds = await badge.boundingBox();
+ expect(badgeBounds?.width).toBe(badgeBounds?.height);
+ for(const view of ['Today','Week','Month','Progress','Backlog, 0 items']){await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:view,exact:true}).click();expect(await noOverflow(page)).toBe(true);await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);}
  await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Today',exact:true}).click();await expect(page.getByRole('region',{name:'Done today'})).toContainText('0 / 1 task');await page.getByRole('button',{name:'Write one tested Python endpoint.',exact:true}).click();await expect(page.getByRole('dialog',{name:'Write one tested Python endpoint.'})).toBeVisible();expect(await noOverflow(page)).toBe(true);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('group',{name:'Days this week'}).getByRole('button')).toHaveCount(7);await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Week',exact:true}).click();await expect(page.getByRole('region',{name:'Week of Mon, 7 Jan 2030'}).getByRole('group')).toHaveCount(7);await page.getByRole('button',{name:/^Write one tested Python endpoint\., 19:00/}).click();await expect(page.getByRole('dialog',{name:'Write one tested Python endpoint.'})).toBeVisible();expect(await noOverflow(page)).toBe(true);await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Month',exact:true}).click();await page.getByRole('button',{name:'Open milestones'}).click();expect(await noOverflow(page)).toBe(true);await expect(page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Progress',exact:true})).toHaveAttribute('aria-current','page');await page.getByRole('navigation',{name:'Roadmap views'}).getByRole('button',{name:'Today',exact:true}).click();await page.getByRole('button',{name:'Mark done: Write one tested Python endpoint.'}).click();await page.reload();await expect(page.getByRole('button',{name:'Mark not done: Write one tested Python endpoint.'})).toBeVisible();
  await page.goto('/settings/roadmap');await expect(page.getByRole('heading',{name:'Roadmap settings'})).toHaveCount(0);await expect(page.getByLabel('Break minutes per hour',{exact:true})).toHaveCount(0);
  await page.goto('/roadmap');await expect(page.getByRole('link',{name:'Settings',exact:true})).toHaveCount(0);await page.goto('/settings');await expect(page.getByRole('heading',{name:'Settings',exact:true})).toHaveCount(0);await expect(page.getByLabel('Colour mode')).toHaveCount(0);

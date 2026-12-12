@@ -8,12 +8,13 @@ let weekAllowance: Record<string, unknown> | null = null; let cvFails = false;
 const resetsAt = '2030-01-31T16:00:00+00:00';
 const policy = { max_file_bytes: 2097152, formats: ['pdf', 'docx'], max_answer_chars: 2000, max_item_chars: 500, extraction_configured: true, max_saved_cvs: 1, max_stored_original_bytes: 2097152, upload_allowance: { monthly_limit: 1, used: 0, resets_at: resetsAt } };
 vi.mock('./profile-provider', () => ({ useProfile: () => ({ profile, developmentToolsEnabled, mode: 'email', token: 'synthetic-session', categories: [{id:'university',label:'University'}], loading: false, configError: '', loadError: '', setProfile: (next: Profile) => { profile=next; return true; }, account: { name: 'Synthetic user', email: 'synthetic@example.test', account_type: accountType } }) }));
-const usageReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/profile'));
+const usageReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes('/profile') && !String(url).endsWith('/socials/expert-application/status'));
 beforeEach(() => {
   developmentToolsEnabled = false; fail = false; accountType = 'free'; cvFails = false;
   weekAllowance = { week_tokens: 0, premium_acc_access: null, next_token_at: resetsAt, needs_token: true };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = String(url);
+    if (path.endsWith('/socials/expert-application/status')) return Response.json({ status: 'none' });
     if (path.endsWith('/career/goals/current')) return Response.json({ goal: null, selection_version: 0, dependent_results_need_review: false, goal_allowance: { monthly_limit: 1, used: 1, resets_at: resetsAt } });
     if (path.endsWith('/cv/policy')) return cvFails ? Response.json({ detail: 'Synthetic outage' }, { status: 503 }) : Response.json(policy);
     if (path.endsWith('/roadmaps/learning')) return Response.json({ has_roadmap: true, roadmap_id: 'r1', skills_total: 0, skills_started: 0, skills_done: 0, steps: [], week_allowance: weekAllowance });
@@ -24,6 +25,18 @@ beforeEach(() => {
   profile = { version: 1, occupational_status: 'student', school_category: 'university', education_context: 'current', education_review_required: false,
     education: { institution: { kind: 'custom', id: null, name: 'Synthetic school', country_code: 'SG' }, course: 'Synthetic course', study_year: 3 }, current_study_year: 3 };
 });
+test('expert status can fail and retry without blocking a Premium profile or loading the directory', async () => {
+  accountType = 'premium';
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({ detail: 'Synthetic outage' }, { status: 503 }));
+  render(<ProfileDashboard />);
+  expect(screen.getByText('Synthetic school')).toBeVisible();
+  fireEvent.click(await screen.findByRole('button', { name: /Expert application.*Try again/ }));
+  expect(await screen.findByRole('link', { name: /Apply to be an expert/ })).toHaveAttribute('href', '/chats-socials/apply');
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url))).toEqual([
+    '/api/v1/socials/expert-application/status', '/api/v1/socials/expert-application/status',
+  ]);
+});
+
 test('summary shows saved education and active student year without the edit form', () => {
   render(<ProfileDashboard />);
   expect(screen.getByText('Synthetic school')).toBeInTheDocument(); expect(screen.getByText('Synthetic course')).toBeInTheDocument();
@@ -137,9 +150,42 @@ test('usage shows the token balance and the last day of full task details', asyn
   expect(usage.getByText('Full task details through Thu, 31 Jan 2030')).toBeInTheDocument();
 });
 
-test('a returning week purchase shows that Stripe is confirming it', () => {
-  render(<ProfileDashboard weeksPurchased />);
-  expect(screen.getByRole('status')).toHaveTextContent('Payment received. Your week tokens appear here once Stripe confirms it.');
+test('a checkout return checks billing before Roadmap, keeps the last balance on failure and can be refreshed', async () => {
+  let tokens = 0;
+  let offline = false;
+  const calls: string[] = [];
+  const baseline = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/billing')) {
+      calls.push('billing');
+      if (offline) throw Error('Synthetic outage');
+      return Response.json({ enabled: true, account_type: 'free', can_manage: false, subscription_state: 'none', week_tokens: tokens, premium_acc_access: null, week_price: null });
+    }
+    if (url.endsWith('/learning')) {
+      calls.push('roadmap');
+      if (offline) throw Error('Synthetic outage');
+      weekAllowance = { ...weekAllowance, week_tokens: tokens };
+    }
+    return baseline(input, init);
+  });
+  render(<ProfileDashboard checkoutReturn />);
+  expect(screen.getByRole('link', { name: 'Back to Roadmap' })).toHaveAttribute('href', '/roadmap');
+  expect(screen.queryByText(/Payment received/)).toBeNull();
+  await screen.findByText('Balance checked.');
+  expect(calls).toEqual(['billing', 'roadmap']);
+  expect(screen.getByText('0 week tokens')).toBeVisible();
+  const refresh = screen.getByRole('button', { name: 'Refresh balance' });
+  tokens = 1;
+  fireEvent.click(refresh);
+  await screen.findByText('1 week token');
+  await waitFor(() => expect(refresh).toBeEnabled());
+  offline = true;
+  fireEvent.click(refresh);
+  await screen.findByText('Couldn’t check with billing.');
+  expect(screen.getByText('1 week token')).toBeVisible();
+  expect(calls).toEqual(['billing', 'roadmap', 'billing', 'roadmap', 'billing', 'roadmap']);
+  expect(screen.queryByText(/Payment received/)).toBeNull();
 });
 
 test('usage says when there is no roadmap yet', async () => {

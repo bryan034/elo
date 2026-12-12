@@ -171,10 +171,17 @@ class DraftGap(Contract):
     confirmation_question:str|None=Field(default=None,max_length=500)
     rationale:Text
 class DraftCheckpoint(Contract):
-    """A dated, observable check inside a milestone. The last one completes the milestone."""
+    """A dated, observable check inside a milestone. The last one completes the milestone.
+
+    A capstone checkpoint also carries a project the user carries out on their own, sized in minutes that count toward the hours of its week.
+    """
     key:Key
     title:Title
     date:date
+    project:Text|None=Field(default=None,description='The capstone project the user carries out independently: what to build or produce, which skills learned so far it combines, the constraints and how to present it. Null on checkpoints saved before capstones.')
+    done_when:Annotated[str,StringConstraints(strip_whitespace=True,min_length=1,max_length=400)]|None=Field(default=None,description='The observable result that shows the capstone is complete.')
+    gap_ids:list[Key]=Field(default_factory=list,max_length=20,description='Every gap the capstone tests: the gaps of its milestone and the earlier milestones it builds on.')
+    estimated_minutes:int=Field(default=0,strict=True,ge=0,le=1200,description='Study time the capstone takes, planned as tasks in the week holding its date. 0 on checkpoints saved before capstones.')
 class DraftMilestone(Contract):
     key:Key
     title:Title
@@ -599,6 +606,7 @@ class SessionView(Contract):
     origin:Literal['generated','user']
     kind:Literal['study','diagnostic']='study'
     milestone_key:str|None=None
+    checkpoint_key:str|None=Field(default=None,description='The capstone checkpoint of its milestone this task is a part of; null for other tasks.')
     skills:list[TaskSkill]=Field(default_factory=list)
     skill_gains:list[SessionSkillGain]=Field(default_factory=list,description='What finishing the whole task adds to each skill, repeated on each of its sessions.')
     edited:bool=Field(default=False,description='The name or completion criterion differs from the generated wording.')

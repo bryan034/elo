@@ -64,7 +64,7 @@ it('shows the points in the month and week details and in the backlog', async ()
  fireEvent.click(screen.getByRole('button', { name: /^Build an expense tracker\./ }));
  expect(within(screen.getByRole('dialog', { name: 'Build an expense tracker.' })).getByRole('group', { name: 'Finishing this adds' })).toHaveTextContent('FastAPI – +0.15 → –');
  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
- fireEvent.click(within(screen.getByRole('navigation', { name: 'Roadmap views' })).getByRole('button', { name: 'Backlog' }));
+ fireEvent.click(within(screen.getByRole('navigation', { name: 'Roadmap views' })).getByRole('button', { name: 'Backlog, 1 item' }));
  expect(within(screen.getByRole('region', { name: 'Backlog' })).getByText('Technical writing +0.05')).toBeVisible();
 });
 
