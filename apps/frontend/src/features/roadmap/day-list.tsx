@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from 'react';
-import { clashWith, isDone, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
+import { clashWith, earliestTaskStart, isDone, listOrder, nextFree, onDay, shortLength, timeRange, toMinutes, type WeekLock } from './roadmap-day';
 import { SkillLine } from './skill-gains';
 import { UnsavedDialog, blankDraft, changesOf, draftOf, isDirty, newSessionOf, type SkillOption, type TaskDraft } from './task-form';
 import type { TaskAnswer, TaskAskTurn, TaskCheckGrade, TaskCheckQuestions } from '@/lib/api/roadmap';
@@ -38,7 +38,9 @@ export function useNowMinute(timeZone: string) {
 type Editing = { id: string; draft: TaskDraft; base: TaskDraft };
 type Adding = { draft: TaskDraft; base: TaskDraft };
 export function newTaskDraft({ plan, sessions, today, nowMinute }: Pick<ViewContext, 'plan' | 'sessions' | 'today' | 'nowMinute'>, date: string, slot?: { time: string; minutes: number }) {
- return slot ? { ...blankDraft(date, slot.time), minutes: slot.minutes } : blankDraft(date, nextFree(plan.config, date, onDay(sessions, date), 30, date === today ? nowMinute ?? 0 : 0));
+ const earliest = earliestTaskStart(date, today, nowMinute);
+ if (slot && toMinutes(slot.time) >= earliest) return { ...blankDraft(date, slot.time), minutes: slot.minutes };
+ return blankDraft(date, nextFree(plan.config, date, onDay(sessions, date), 30, earliest));
 }
 
 export function useTaskEditor(context: ViewContext) {
