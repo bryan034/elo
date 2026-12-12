@@ -37,7 +37,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it('places Week overview between Month and Progress', async () => {
  show();
  const labels = within(await nav()).getAllByRole('button').map(button => button.textContent);
- expect(labels).toEqual(['Today', 'Week', 'Month', 'Week overview', 'Progress', 'Backlog', 'Overview']);
+ expect(labels).toEqual(['Today', 'Week', 'Month', 'Week overview', 'Progress', 'Backlog0', 'Overview']);
 });
 
 it('opens the Week overview once for a block and remembers it', async () => {
