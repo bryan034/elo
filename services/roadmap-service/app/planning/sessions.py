@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from elo_shared.competence_scale import practised_level
 from elo_shared.runtime import Problem, stamp
 from elo_shared.skills import normalize
-from app.planning.capacity import Capacity, Placer, merge, to_minute, to_clock
+from app.planning.capacity import Capacity, Placer, merge, require_calendar_free, to_minute, to_clock
 from app.planning.milestone_membership import mark_membership_review
 from app.planning.practice import effective_skills, identity, known_skills, task_gains
 from app.planning.tasks import ensure_tasks, find_task, finished_sessions, fix_slot_ids, project_assignments, requirement_ids, slot_id, validate_links
@@ -139,6 +139,7 @@ def check_time(plan,capacity,skip,day,start,minutes,*,strict,require_upcoming=Fa
     upcoming=day>capacity.today or (day==capacity.today and begin>=capacity.now_minute)
     if (strict or require_upcoming) and not upcoming:raise Problem('That time has already passed. Choose a later time.',409,'time_passed')
     if strict and capacity.target and day>capacity.target:raise Problem('That day is after your target date.',409,'outside_plan')
+    require_calendar_free(capacity.calendar_windows, day, begin, end)
     if day>=capacity.today and any(begin<high and low<end for low,high in capacity.blackout_windows(day)):
         raise Problem('That time is blocked out in your plan settings. Choose another time.',409,'blackout')
     clash=next((title for low,high,title in busy_on(plan,day,skip,extra,visible) if begin<high and low<end),None)
