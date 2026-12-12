@@ -525,7 +525,7 @@ button.profile-tile-billing{border:0;text-align:left;font:inherit;cursor:pointer
 .buy-week-dialog h2{margin:16px 0 8px;font-size:36px}
 .buy-week-dialog .premium-dialog-close{font-size:19px}
 .profile-usage-note .text-link,.buy-week-quantity .text-link,.locked-week button.text-link{border:0;background:transparent;padding:0;color:inherit}
-.buy-week-balance{font-size:14px;margin-top:12px;color:var(--forest-ink);font-weight:500}
+.buy-week-balance{display:inline-block;margin:14px 0 0;padding:6px 14px;border-radius:999px;border:1px solid var(--mint-line);background:var(--white);color:var(--ink);font-size:13px;font-weight:500}
 .buy-week-quantity{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:24px;padding:18px 22px;border-radius:20px;background:radial-gradient(ellipse at left top,color-mix(in srgb,var(--mint) 24%,var(--hero)),transparent 65%),var(--hero);color:var(--on-fill)}
 .buy-week-quantity strong{color:var(--mint);font-size:12px}
 .buy-week-quantity p{margin-top:4px;font-size:15px}
