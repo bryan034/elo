@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PipHelperChat } from './pip-helper-chat';
 import { WorkspacePip, movePosition } from './workspace-pip';
+import { PremiumDialog } from '@/components/ui/premium-dialog';
+import * as billingApi from '@/lib/api/billing';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { notifyPageSideChatOpened } from './pip-chat-events';
 import { CareerApiError, readPipChat, routePipMessage, type PipChat, type PipDestination, type PipOffer, type PipRoute } from '@/lib/api/career';
@@ -24,6 +26,7 @@ const sentFrom = (path: string) => ({ path, time_zone: 'Asia/Singapore' });
 const interview: PipDestination = { kind: 'page', target: 'interview_preparation', href: '/career-goal/interview', label: 'Interview preparation' };
 const adviser: PipDestination = { kind: 'chat', target: 'roadmap_adviser_chat', href: '/roadmap?chat=1', label: 'Roadmap chat' };
 const goalChat: PipDestination = { kind: 'chat', target: 'career_goal_chat', href: '/career-goal/chat', label: 'Career goal chat' };
+const upgrade: PipDestination = { kind: 'page', target: 'upgrade_premium', href: '/profile/billing', label: 'Upgrade to Premium' };
 const quickReplyNames = ['What can I do here?', 'Discuss my career goal', 'Plan my roadmap', 'Improve my skills', 'Find jobs'];
 const button = (name: string) => within(chat()).getByRole('button', { name });
 const noButton = (name: string | RegExp) => expect(within(chat()).queryByRole('button', { name })).toBeNull();
@@ -301,6 +304,41 @@ it('hides the destination button on the page it leads to', async () => {
  await within(chat()).findByText('You are already here.');
  noButton('Go to Interview preparation');
  expect(button('Find jobs')).toBeEnabled();
+});
+
+it.each(['fresh', 'restored'])('opens the Premium dialog on Billing from a %s Pip reply', async source => {
+ const restored = source === 'restored';
+ visit('/profile/billing');
+ const checkout = vi.spyOn(billingApi, 'billingRedirect');
+ const reply = 'Premium lets you plan every week.';
+ vi.mocked(routePipMessage).mockResolvedValue(answered(reply, upgrade));
+ vi.mocked(readPipChat).mockResolvedValue({ ...saved, messages: [
+  { id: 'm1', role: 'pip', content: reply, destination: upgrade, created_at: saved.created_at },
+ ] });
+ render(<><PipHelperChat id="pip" savedChat={restored ? saved : null} onClose={vi.fn()} /><PremiumDialog /></>);
+ if (!restored) type('How do I upgrade?');
+
+ const action = await within(chat()).findByRole('button', { name: 'Upgrade to Premium' });
+ expect(screen.queryByRole('dialog')).toBeNull();
+ action.focus();
+ fireEvent.click(action);
+ const dialog = screen.getByRole('dialog', { name: 'Plan your career without the waiting.' });
+ expect(dialog).toHaveTextContent('elo Premium');
+ expect(window.location.pathname).toBe('/profile/billing');
+ expect(push).not.toHaveBeenCalled();
+ expect(checkout).not.toHaveBeenCalled();
+ fireEvent.click(within(dialog).getByRole('button', { name: 'Not now' }));
+ expect(action).toHaveFocus();
+});
+
+it('keeps the Billing destination as a page link', async () => {
+ const billing: PipDestination = { kind: 'page', target: 'billing', href: '/profile/billing', label: 'Billing' };
+ vi.mocked(routePipMessage).mockResolvedValue(answered('You can see your plan in Billing.', billing));
+ open();
+ type('Where can I see my plan?');
+ const action = await within(chat()).findByRole('button', { name: 'Go to Billing' });
+ fireEvent.click(action);
+ expect(push).toHaveBeenCalledWith('/profile/billing');
 });
 
 it('hides the Open Roadmap button on the Roadmap and reports a possible roadmap change once', async () => {

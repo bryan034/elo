@@ -109,7 +109,7 @@ const interviewPrep=shape({status:oneOf('ready','researching','missing'),suggest
 export const careerPreview=shape({kind:oneOf('url','document'),text:value=>nonempty(value)&&Array.from(value as string).length<=20_000,
  source_name:nonempty,source_url:optional(nullable(text)),notices:strings});
 
-const pipTarget=oneOf('dashboard','career_goal','interview_preparation','about_the_role','skills_profile','roadmap','jobs','chats_socials','calendar','profile','settings','billing','career_goal_chat','career_discovery_chat','roadmap_adviser_chat','job_description','getting_started','profile_edit','buy_week','roadmap_settings','reviews');
+const pipTarget=oneOf('dashboard','career_goal','interview_preparation','about_the_role','skills_profile','roadmap','jobs','chats_socials','calendar','profile','settings','billing','upgrade_premium','career_goal_chat','career_discovery_chat','roadmap_adviser_chat','job_description','getting_started','profile_edit','buy_week','roadmap_settings','reviews');
 const localHref:Check=value=>typeof value==='string'&&value.startsWith('/')&&!value.startsWith('//');
 const pipPlace=shape({kind:oneOf('chat','page'),target:pipTarget,href:localHref,label:nonempty});
 const pipDestination=nullable(pipPlace);

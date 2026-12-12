@@ -161,7 +161,7 @@ export type DiscoverySession={id:string;version:number;status:'conversation'|'re
  error_code:string|null;limit_scope:string|null;provider:string|null;retry_after:number|null};
 export type DiscoveryView={available:boolean;session:DiscoverySession|null;introduction?:string};
 
-export type PipTarget='dashboard'|'career_goal'|'interview_preparation'|'about_the_role'|'skills_profile'|'roadmap'|'jobs'|'chats_socials'|'calendar'|'profile'|'settings'|'billing'|'career_goal_chat'|'career_discovery_chat'|'roadmap_adviser_chat'|'job_description'|'getting_started'|'profile_edit'|'buy_week'|'roadmap_settings'|'reviews';
+export type PipTarget='dashboard'|'career_goal'|'interview_preparation'|'about_the_role'|'skills_profile'|'roadmap'|'jobs'|'chats_socials'|'calendar'|'profile'|'settings'|'billing'|'upgrade_premium'|'career_goal_chat'|'career_discovery_chat'|'roadmap_adviser_chat'|'job_description'|'getting_started'|'profile_edit'|'buy_week'|'roadmap_settings'|'reviews';
 export type PipDestination={kind:'chat'|'page';target:PipTarget;href:string;label:string};
 export type PipChatKind='helper'|'skill'|'roadmap'|'goal'|'goal_refine'|'discovery'|'cv_review'|'quiz'|'task';
 export type PipChatRecord={kind:Exclude<PipChatKind,'helper'>;subject?:string|null;title:string;messages?:{role:'user'|'pip';content:string}[]};
