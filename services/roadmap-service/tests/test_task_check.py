@@ -6,10 +6,12 @@ import anyio
 import pytest
 from pydantic import ValidationError
 from elo_shared.runtime import Problem
+from app.planning.task_instructions import TASK_PLANNER_ROLE
 from app.schemas.checks import CheckGradeDraft, CheckQuestionsDraft, TaskAskDraft
-from planner_fixtures import draft
+from planner_fixtures import OWNER, draft
 from test_editable_tasks import by_title, definition, save
-from test_planner_flow import H, PREFIX, Clock, Scripted, Sources, accepted, client_for, read
+from test_planner_flow import H, PREFIX, Clock, Scripted, Sources, accepted, chat, client_for, long_draft, read
+from test_roadmap_visibility import LOCKED_CHECKPOINT, LOCKED_TASK_ID, LOCKED_TEXT, with_locked_content
 
 QUESTIONS = ['What does the recording show?', 'Why explain the project aloud?', 'How would you check the recording is clear?']
 
@@ -250,3 +252,74 @@ def test_task_questions_need_an_owned_task_and_end_with_the_user():
         assert question(client, task_id='missing', messages=[asked]).status_code == 404
         assert question(client, task_id=task['id'], messages=[]).status_code == 422
         assert question(client, task_id=task['id'], messages=[asked, {'role': 'pip', 'content': 'Hi'}]).status_code == 422
+
+
+def test_task_planner_uses_the_current_task_and_only_its_visible_goals():
+    sources = Sources()
+    model = Quiz({'reply': 'Start with the endpoint.'}, {'reply': 'Check the test.'})
+    model.plans = [long_draft()]
+    with client_for(model, sources) as client:
+        store, _ = with_locked_content(client)
+        planner = store.data[OWNER]['planner']
+        task = planner['active']['editable_tasks'][0]
+        task.update(steps=[{'text': 'Write the endpoint.', 'minutes': 60}], outcome='A working endpoint.',
+                    checkpoint_key='checkpoint-3', evidence_note='Unrelated private evidence')
+        checkpoint = planner['active']['milestones'][0]['checkpoints'][0]
+        checkpoint.update(project='Build an API.', done_when='All tests pass.')
+        messages = [{'role': 'user', 'content': 'Earlier' * 250}] * 10 + [{'role': 'user', 'content': 'How do I start?'}]
+        assert question(client, task_id=task['id'], messages=messages).status_code == 200
+        context = model.contexts[-1]
+        assert TASK_PLANNER_ROLE in model.instructions[-1]
+        assert set(context) == {'task', 'messages'}
+        assert len(context['messages']) == 7 and context['messages'][-1] == messages[-1]
+        assert len(context['messages'][0]['content']) < len(messages[0]['content'])
+        brief = context['task']
+        assert brief['steps'] == task['steps'] and brief['skills'] == ['Python']
+        assert brief['outcome'] == task['outcome'] and brief['completion_outcome'] == task['completion_outcome']
+        assert brief['checkpoint'] == {'title': LOCKED_CHECKPOINT, 'project': 'Build an API.', 'done_when': 'All tests pass.'}
+        assert brief['week']['objective'] == planner['outline_active']['weeks'][0]['objective']
+        assert LOCKED_TEXT not in str(context) and task['evidence_note'] not in str(context)
+        sources.account_type = 'free'
+        assert question(client, task_id=task['id'], messages=messages).status_code == 200
+        assert 'checkpoint' not in model.contexts[-1]['task']
+        assert question(client, task_id=LOCKED_TASK_ID, messages=messages).status_code == 404
+        sources.owner = '22222222-2222-4222-8222-222222222222'
+        assert question(client, task_id=task['id'], messages=messages).status_code == 404
+
+
+def test_adviser_delegates_questions_and_followups_without_applying_any_changes():
+    model = Quiz({'reply': 'Write the test.'}, {'reply': 'Run it with pytest.'})
+    with client_for(model) as client:
+        before = accepted(client)
+        session = before['planner']['active_sessions'][0]
+        enquiry = {'reply': 'Untrusted router answer.', 'task_question': {'task_id': session['task_id']},
+                   'settings': {'weekly_minutes': 120}, 'revision_instruction': 'Replace the plan.',
+                   'task_actions': [{'kind': 'complete', 'session_id': session['id']}]}
+        model.chats.extend([enquiry, enquiry])
+        first = chat(client, before, 'How do I complete the endpoint task?')
+        assert first['messages'][-1]['content'] == 'Write the test.'
+        second = chat(client, first, 'And how do I run it?')
+        assert second['messages'][-1]['content'] == 'Run it with pytest.'
+        assert model.contexts[-1]['messages'] == [
+            {'role': 'user', 'content': 'How do I complete the endpoint task?'},
+            {'role': 'pip', 'content': 'Write the test.'},
+            {'role': 'user', 'content': 'And how do I run it?'}]
+        assert TASK_PLANNER_ROLE in model.instructions[-1]
+        assert model.contexts[-1]['task']['title'] == session['title']
+        for key in ('active', 'config', 'week_blocks', 'outline_active'):
+            assert second['planner'][key] == before['planner'][key]
+
+
+@pytest.mark.parametrize('task_id', [None, LOCKED_TASK_ID])
+def test_adviser_asks_for_clarification_when_the_task_is_not_listed(task_id):
+    model = Quiz()
+    model.plans = [long_draft()]
+    with client_for(model, Sources('free')) as client:
+        with_locked_content(client)
+        before = read(client)
+        model.chats.append({'reply': 'Wrong task.', 'task_question': {'task_id': task_id},
+                            'task_curation': {'request': 'Add a task.'}})
+        after = chat(client, before, 'What is this task for?')
+        assert after['messages'][-1]['content'].startswith('Which task')
+        assert model.schemas[-1] == 'ChatTurn' and LOCKED_TEXT not in str(model.contexts[-1])
+        assert after['planner']['active'] == before['planner']['active']

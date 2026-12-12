@@ -150,7 +150,11 @@ class TaskAction(Contract):
     start_time:Clock|None=Field(default=None,description='For add and move; null takes the first free time on that date.')
     duration_minutes:int|None=Field(default=None,strict=True,ge=5,le=480,description='For add only.')
 
+class TaskQuestion(Contract):
+    task_id:Key|None=Field(default=None,description='The task_id from sessions, or null if the task is unclear.')
+
 class ChatTurn(Contract):
+    task_question:TaskQuestion|None=None
     reply:Text
     settings:SettingsPatch=Field(default_factory=SettingsPatch)
     revision_instruction:str|None=Field(default=None,max_length=2000)
