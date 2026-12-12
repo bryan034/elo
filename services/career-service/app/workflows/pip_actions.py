@@ -1,6 +1,7 @@
 """Carry out the actions Pip's model asked for through the Roadmap and Jobs APIs with the owner's bearer."""
 import logging
 from datetime import date
+from http import HTTPStatus
 from uuid import NAMESPACE_URL, uuid5
 import httpx
 from app.clients.owner_api import UpstreamRejected
@@ -61,6 +62,7 @@ class ActionRun:
     async def carry_out(self, index, action):
         handler, verb, service = self.kinds[action.kind]
         subject = self.subject(action)
+        verbatim = False
         try:
             summary, status = await handler(action, str(uuid5(NAMESPACE_URL, f'{self.seed}:{index}'))), 'done'
         except ActionFailed as error:
@@ -68,11 +70,12 @@ class ActionRun:
         except UpstreamRejected as error:
             logger.warning('pip_action_rejected kind=%s status=%s', action.kind, error.status)
             reason, status = error.detail or REJECTED, 'failed'
+            verbatim = action.kind == 'plan_task' and error.status == HTTPStatus.PAYMENT_REQUIRED and bool(error.detail)
         except UPSTREAM_ERRORS as error:
             logger.warning('pip_action_failed kind=%s error_type=%s', action.kind, type(error).__name__)
             reason, status = UNCONFIRMED[service], 'failed'
         if status == 'failed':
-            summary = f'Couldn’t {verb} {subject}: {reason}'
+            summary = reason if verbatim else f'Couldn’t {verb} {subject}: {reason}'
         return PipActionResult(kind=action.kind, status=status, summary=summary[:MAX_SUMMARY_CHARS], service=service)
 
     def subject(self, action):

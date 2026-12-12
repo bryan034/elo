@@ -108,7 +108,7 @@ def test_model_routes_to_each_kind_with_whitelisted_links(target, kind, href):
     ai = FakeAI(PipRoute(target=target, reply='Here is the right place for that.'))
     response = ask(ai, '  I need some help with my plans  ')
     assert response.status_code == 200
-    assert routed(response) == {'reply': 'Here is the right place for that.', 'offer': None, 'plan_next_week': False, 'actions': [],
+    assert routed(response) == {'reply': 'Here is the right place for that.', 'offer': None, 'actions': [],
         'destination': {'kind': kind, 'target': target, 'href': href, 'label': DESTINATIONS[PipTarget(target)].label}}
     request, operation = ai.calls[0]
     assert request.stage == operation.stage == 'pip_route' and operation.owner == OWNER
@@ -141,7 +141,7 @@ def test_provider_output_with_an_invalid_target_or_href_is_rejected_then_falls_b
 def test_model_failure_uses_the_keyword_fallback(error):
     response = ask(FakeAI(error=error), 'I want to plan my study roadmap')
     assert response.status_code == 200
-    assert routed(response) == {'reply': 'That’s on Roadmap. Use the button below to go there.', 'offer': None, 'plan_next_week': False,
+    assert routed(response) == {'reply': 'That’s on Roadmap. Use the button below to go there.', 'offer': None,
         'actions': [],
         'destination': DESTINATIONS[PipTarget.roadmap_adviser_chat].model_dump(mode='json')}
 
@@ -161,7 +161,7 @@ def test_no_match_or_null_model_target_returns_no_destination():
     for ai, reply in ((FakeAI(error=AIError('unavailable', True)), pip_route.NO_MATCH),
             (FakeAI(PipRoute(target=None, reply='You have one session left today.')), 'You have one session left today.')):
         body = routed(ask(ai, 'What is the weather like?'))
-        assert body == {'reply': reply, 'destination': None, 'offer': None, 'plan_next_week': False, 'actions': []}
+        assert body == {'reply': reply, 'destination': None, 'offer': None, 'actions': []}
 
 
 @pytest.mark.parametrize('message,target', [('Book a coffee chat with an expert', 'chats_socials'), ('I am not sure what career suits me', 'career_discovery_chat'),
@@ -253,15 +253,25 @@ def planning(choice, confidence=0.9, **extra):
 
 @pytest.mark.parametrize('message,path', [('Plan next week for me. I can only study on weekday evenings.', '/calendar'),
     ('Can you set up next week? Focus on SQL and keep Sundays free.', None)])
-def test_an_explicit_next_week_request_returns_the_signal_without_calling_the_model(monkeypatch, message, path):
+def test_an_explicit_next_week_request_points_to_the_roadmap_button_without_calling_anything(monkeypatch, message, path):
     decisions, _ = decisions_client(monkeypatch, planning('plan_next_week'))
     ai = FakeAI(PipRoute(target='roadmap_adviser_chat', reply='Unused.',
         actions=[{'kind': 'plan_task', 'request': 'next week', 'dates': []}]))
     services = Services()
     body = routed(ask(ai, message, services, decisions, **({'path': path} if path else {})))
-    assert body['plan_next_week'] is True and body['destination'] is None and body['offer'] is None
-    assert body['actions'] == [] and body['reply'] == pip_route.PLAN_NEXT_WEEK_REPLY
-    assert not ai.calls
+    assert 'plan_next_week' not in body and body['offer'] is None and body['actions'] == []
+    assert body['reply'] == pip_route.PLAN_NEXT_WEEK_REPLY and 'Plan next week button' in body['reply']
+    assert body['destination'] == {'kind': 'page', 'target': 'roadmap', 'href': '/roadmap', 'label': 'Roadmap'}
+    assert not ai.calls and [request for request in services.requests if request.method == 'POST'] == []
+
+
+@pytest.mark.parametrize('confidence,planned', [(0.9, True), (0.89, False), (0.6, False)])
+def test_next_week_needs_ninety_percent_confidence(monkeypatch, confidence, planned):
+    decisions, _ = decisions_client(monkeypatch, planning('plan_next_week', confidence))
+    ai = FakeAI(PipRoute(target=None, reply='Planned normally.'))
+    body = routed(ask(ai, 'Plan next week for me', decisions=decisions, path='/dashboard'))
+    assert (body['reply'] == pip_route.PLAN_NEXT_WEEK_REPLY) is planned
+    assert len(ai.calls) == (0 if planned else 1)
 
 
 @pytest.mark.parametrize('reply', [planning('other'), planning('plan_next_week', 0.59),
@@ -272,12 +282,12 @@ def test_other_messages_and_unusable_planning_answers_keep_the_normal_route(monk
     decisions, _ = decisions_client(monkeypatch, reply)
     ai = FakeAI(PipRoute(target='roadmap_adviser_chat', reply='Open the Roadmap to plan.'))
     body = routed(ask(ai, 'How do I plan next week?', decisions=decisions, path='/dashboard'))
-    assert body['plan_next_week'] is False and body['reply'] == 'Open the Roadmap to plan.' and len(ai.calls) == 1
+    assert body['reply'] == 'Open the Roadmap to plan.' and len(ai.calls) == 1
 
 
-def test_the_signal_defaults_to_false_without_decisions():
+def test_the_response_has_no_plan_next_week_field():
     body = routed(ask(FakeAI(PipRoute(target='jobs', reply='Let’s find openings.')), 'Find me jobs'))
-    assert body['plan_next_week'] is False
+    assert 'plan_next_week' not in body
 
 
 @pytest.mark.parametrize('reply,reason', [(500, 'http_status'), (httpx.ReadTimeout('synthetic'), 'timeout'),

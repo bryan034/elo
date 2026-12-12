@@ -243,13 +243,23 @@ def test_plan_task_that_curates_nothing_is_not_reported_as_done():
 
 
 @pytest.mark.parametrize('status,code,detail', [
-    (402, 'premium_required', 'Your Free plan can plan tasks for 12 Dec only.'),
     (422, 'past_date', 'Choose today or a later date.'),
     (409, 'version_conflict', 'This was updated somewhere else.')])
 def test_a_rejected_plan_explains_why(status, code, detail):
     body, _, _ = act(Writes({'tasks/curate': [(status, {'detail': detail, 'code': code})]}), PLAN)
     assert body['actions'][0]['status'] == 'failed'
     assert body['actions'][0]['summary'] == f'Couldn’t plan that: {detail}'
+
+
+def test_a_free_plan_curation_refusal_is_shown_verbatim():
+    detail = 'Free can plan 12 Dec to 11 Jan. Tell me the task, its steps and the date and I’ll add it as you describe.'
+    body, _, _ = act(Writes({'tasks/curate': [(402, {'detail': detail, 'code': 'premium_required'})]}), PLAN)
+    assert body['actions'][0] == {'kind': 'plan_task', 'status': 'failed', 'service': 'roadmap', 'summary': detail}
+
+
+def test_a_payment_required_refusal_without_a_detail_keeps_the_prefix():
+    body, _, _ = act(Writes({'tasks/curate': [(402, {'code': 'premium_required'})]}), PLAN)
+    assert body['actions'][0]['summary'] == 'Couldn’t plan that: elo couldn’t accept that change.'
 
 
 @pytest.mark.parametrize('action,reason', [
