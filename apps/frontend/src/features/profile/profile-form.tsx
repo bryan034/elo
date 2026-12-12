@@ -8,7 +8,7 @@ import { EmploymentSuggestions } from './employment-suggestions';
 import { SchoolBrowser } from './school-browser';
 import { EducationFields, editorFrom, educationPayload, type EducationEditor } from './education-fields';
 import type { Institution } from './types';
-import { educationQuestions, statuses, type Category, type OccupationalStatus, type Profile, type SchoolCategory } from './types';
+import { statuses, type Category, type OccupationalStatus, type Profile, type SchoolCategory } from './types';
 import { errorText } from '@/lib/errors';
 
 export function ProfileForm({ initialSetup = false, onSaved, onCancel }: {

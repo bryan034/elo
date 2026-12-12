@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
+import { ChatLog } from '@/components/ui/use-chat-scroll';
 import { SideChatComposer, SideChatHeader, SideChatMessage, SideChatPanel, SideChatThinking } from '@/components/ui/side-chat';
 import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { useProfile } from '@/features/profile/profile-provider';
@@ -90,7 +91,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
  const waiting = !problem && (step === 'asking' || step === 'grading');
  return <SideChatPanel label="Check yourself with Pip" overlay className="tm-quiz" onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
    <SideChatHeader context="Check yourself" note={session.title} onClose={onClose} closeLabel="Close check yourself" />
-   <div className="adviser-messages" role="log" aria-label="Check yourself with Pip" aria-live="polite">
+   <ChatLog layout="side" label="Check yourself with Pip" live="polite">
     <SideChatMessage from="pip">Let’s check what you took from <strong>{session.title}</strong>. I’ll ask three questions, one at a time. Answer from memory, then I’ll review your answers.</SideChatMessage>
     {allowance && <p className="tm-quiz-count">{allowance.monthly_limit - allowance.used} of {allowance.monthly_limit} free quizzes left this month</p>}
     {shown.map((question, index) => <div key={`${asked.current.length}-${index}`} className="tm-quiz-turn">
@@ -106,7 +107,7 @@ export function TaskQuiz({ session, actions, onClose }: { session: Session; acti
      <button type="button" className="btn" onClick={() => void (step === 'grading' ? review(answers) : ask())}>Try again</button></div>}
     {grade && <SideChatMessage from="pip" className="tm-quiz-result"><Review grade={grade} /></SideChatMessage>}
     {step === 'graded' && <div className="tm-quiz-again"><button type="button" className="rv-btn sm pri" onClick={() => void ask()}>Try new questions</button></div>}
-   </div>
+   </ChatLog>
    {step === 'answering' && <SideChatComposer id={`quiz-answer-${session.id}`} label={`Your answer to question ${answers.length + 1}`} value={text} onChange={setText} onSend={answer} canSend={!!text.trim()} maxLength={ANSWER_LIMIT} inputRef={input} />}
  </SideChatPanel>;
 }

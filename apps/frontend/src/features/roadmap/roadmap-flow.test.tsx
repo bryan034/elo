@@ -33,7 +33,6 @@ function serve(state: Workspace, handlers: Record<string, (body: never) => unkno
 }
 const openMilestones = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Month' })); fireEvent.click(screen.getByRole('button', { name: 'Open milestones' })); };
 const calls = (path: string) => api.mock.calls.filter(call => call[0] === path);
-const withCandidate = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ candidate: plan, candidate_review: review(plan), ...overrides }) });
 const withActive = (plan: PlannedRoadmap = roadmap(), overrides = {}) => workspace({ planner: planner({ active: plan, active_review: review(plan), ...overrides }) });
 const openHelper = async () => { await screen.findByRole('heading', { name: 'Roadmap' }); const settings = screen.queryByRole('button', { name: /Plan settings/ }); if (settings) fireEvent.click(settings); act(() => { window.history.pushState({}, '', '/roadmap?chat=1'); window.dispatchEvent(new PopStateEvent('popstate')); }); };
 beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); session.account = { id: 'owner-one' }; });
@@ -590,7 +589,7 @@ it('closing the helper keeps the unsent answer and the planner, and Escape close
 
 it('opens Pip as a messaging thread with Pip’s turns on the left and yours on the right', async () => {
  const state = workspace({ messages: [{ id: 'u1', role: 'user', content: 'Six hours a week.', created_at: '2030-01-01' }, { id: 'a1', role: 'assistant', content: 'Saturdays work well.', created_at: '2030-01-01' }], operation: { id: 'm', status: 'running', stage: 'chatting' } });
- serve(state); const view = render(<RoadmapPlanner />);
+ serve(state); render(<RoadmapPlanner />);
  await openHelper();
  const chat = await screen.findByRole('region', { name: 'Chat with Pip' });
  expect(within(chat).getByRole('heading', { name: 'Pip' })).toBeVisible();

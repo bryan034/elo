@@ -6,7 +6,7 @@ test('P09–P12 register, switch A/B, restore history, revoke and protect back/r
  await expect(page.getByRole('link', { name: 'Create account', exact: true })).toBeVisible();
  await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
  const a = await createLocalAccount(page, 'Synthetic account A');
- const who = await (await a.get('/api/v1/profile/auth/session')).json();
+ await (await a.get('/api/v1/profile/auth/session')).json();
  expect((await a.finish({expected_version:0,occupational_status:'employed',school_category:'university',education:{institution:{kind:'custom',name:'Synthetic A school'},course:'Synthetic A course'}})).ok()).toBe(true);
  await page.goto('/profile');
  await page.getByRole('button',{name:'Edit profile',exact:false}).click();

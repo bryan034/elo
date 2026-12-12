@@ -10,7 +10,7 @@ import { roadmapApi } from '@/lib/api/roadmap';
 import { BlockedTimeEditor, blockedHours, blockedOn, blockedRepeat, dailyBlackout, describeBlackout, newBlockedTime } from './blackout-rules';
 import { ScheduleField } from './schedule-field';
 import { fullDate, monthName, monthsBetween } from './roadmap-calendar';
-import type { BlackoutRule, Duration, LearningFocus, PlannerConfig, Runway, StudyBlock, StudyTimeChange, Workspace } from './types';
+import type { BlackoutRule, LearningFocus, PlannerConfig, Runway, StudyBlock, StudyTimeChange, Workspace } from './types';
 import { emptyPlanFields, SESSION_LENGTH_PRESETS } from './plan-fields';
 import { errorText, friendlyOperationError } from '@/lib/errors';
 import { featureFlags } from '@/lib/feature-flags';
@@ -417,7 +417,6 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
  }, [config, update]);
  if (!config || !runway) return null;
  const target = config.duration ? runway.resolved.target_date : config.target_date;
- const duration: Duration | null = config.duration || runway.resolved.matched_duration;
  const start = config.start_date || runway.resolved.start_date;
  const issues = new Set(runway.issues.map(issue => issue.code));
  const empty = new Set(emptyPlanFields(config, runway));

@@ -405,7 +405,7 @@ describe('saved CV conversation', () => {
  });
  it('loads older messages and makes older conversation segments read only',async()=>{
   vi.mocked(cvApi.openConversation).mockResolvedValue(conversation({previous_conversation_id:'chat-old',next_before:20,messages:[message('m21','Recent explanation.')]}));
-  vi.mocked(cvApi.conversation).mockImplementation(async(id,_token,_signal,before)=>id==='chat-old'?conversation({id:'chat-old',read_only:true,messages:[message('m1','Earlier segment.',[action()])]}):conversation({previous_conversation_id:'chat-old',messages:[message('m1','First saved message.')],next_before:null}));
+  vi.mocked(cvApi.conversation).mockImplementation(async id=>id==='chat-old'?conversation({id:'chat-old',read_only:true,messages:[message('m1','Earlier segment.',[action()])]}):conversation({previous_conversation_id:'chat-old',messages:[message('m1','First saved message.')],next_before:null}));
   render(<CvConversationPanel {...props()}/>); fireEvent.click(await screen.findByRole('button',{name:'Show earlier messages'}));
   expect(await screen.findByText('First saved message.')).toBeVisible(); expect(screen.getByText('Recent explanation.')).toBeVisible();
   expect(cvApi.conversation).toHaveBeenCalledWith('chat-one','synthetic-session',expect.any(AbortSignal),20);

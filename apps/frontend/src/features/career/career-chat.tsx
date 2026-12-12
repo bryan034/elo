@@ -1,14 +1,13 @@
 "use client";
 import { PipAvatar } from '@/components/ui/pip-chat';
-
-import {ChatScrollControl,useChatScroll} from './use-chat-scroll';
+import { ChatLog, useChatScroll } from '@/components/ui/use-chat-scroll';
+import { CareerComposer } from './career-composer';
 import {useEffect,useRef,useState} from 'react';
 import {useRouter,useSearchParams} from 'next/navigation';
 import Link from 'next/link';
 import {useProfile} from '@/features/profile/profile-provider';
 import {useCareerSession} from './career-session';
-import {careerApi,importExplorationCV,type CareerContext,type CurrentGoal,type GoalDraft,type RoleSuggestion,type SavedGoal,type CareerWorkspace} from '@/lib/api/career';
-const warning='For more reliable current-skill extraction, use the dedicated CV upload section. This career-goal agent may interpret a CV attached here less accurately.';
+import {careerApi,importExplorationCV,type CareerContext,type CurrentGoal,type GoalDraft,type CareerWorkspace} from '@/lib/api/career';
 import {AgentMarkdown,AgentActivity,AgentReply,AgentRecovery,errorCode} from './agent-message';
 import {ChatBubble,ThinkingReply} from './chat-bubble';
 import {JobReviewChat} from './job-review-chat';
@@ -18,20 +17,44 @@ import { recordPipChat } from '@/components/layout/pip-chat-events';
 import { isPremiumRequired } from '@/lib/api/premium';
 import { ChatSkeleton } from '@/components/ui/workspace-ui';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+
+const warning='For more reliable current-skill extraction, use the dedicated CV upload section. This career-goal agent may interpret a CV attached here less accurately.';
 const SKIPPED='I’m not sure; skip this for now.';
-export function CareerChat(){
- const params=useSearchParams(),session=useCareerSession(),{token}=useProfile();
- const [startedWithJD]=useState(()=>!!session.jd||params.get('source')==='jd');
- const [workspace,setWorkspace]=useState<CareerWorkspace>(),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[code,setCode]=useState(''),[loadAttempt,setLoadAttempt]=useState(0);
- useEffect(()=>{if(!token)return;const abort=new AbortController();void careerApi<CareerWorkspace>('/workspace',token,{signal:abort.signal}).then(v=>{if(!abort.signal.aborted){setWorkspace(v);setLoaded(true);}}).catch(c=>{if(!abort.signal.aborted){setError(c.message);setCode(errorCode(c));setLoaded(true);}});return()=>abort.abort();},[token,loadAttempt]);
- if(startedWithJD||session.jd||params.get('source')==='jd'||workspace?.current.goal)return <JobReviewChat key={params.get('refine')==='1'?'refine':'ask'}/>;
- if(!loaded)return <ChatSkeleton label="Opening your career conversation…"/>;
- if(error)return <AgentRecovery message={error} code={code} onRetry={()=>{setError('');setCode('');setLoaded(false);setLoadAttempt(v=>v+1);}}/>;
- return <ExplorationChat initialDraftId={workspace?.exploration_id||null}/>;
+export function CareerChat() {
+ const params = useSearchParams();
+ const mode = params.get('refine') === '1' ? 'refine' : 'ask';
+ if (params.get('source') === 'jd') return <JobReviewChat key={mode}/>;
+ return <SavedConversation key={mode}/>;
 }
+
+function SavedConversation() {
+ const session = useCareerSession();
+ const { token } = useProfile();
+ const [startedWithJD] = useState(() => !!session.jd);
+ const [workspace, setWorkspace] = useState<CareerWorkspace>();
+ const [failure, setFailure] = useState<{ message: string; code: string }>();
+ const [loadAttempt, setLoadAttempt] = useState(0);
+ useEffect(() => {
+  if (!token) return;
+  const abort = new AbortController();
+  void careerApi<CareerWorkspace>('/workspace', token, { signal: abort.signal }).then(value => {
+   if (!abort.signal.aborted) setWorkspace(value);
+  }).catch(cause => {
+   if (!abort.signal.aborted) setFailure({ message: cause.message, code: errorCode(cause) });
+  });
+  return () => abort.abort();
+ }, [token, loadAttempt]);
+ if (startedWithJD || session.jd) return <JobReviewChat/>;
+ if (failure) return <AgentRecovery message={failure.message} code={failure.code} label="Reload conversation"
+  onRetry={() => { setFailure(undefined); setLoadAttempt(value => value + 1); }}/>;
+ if (!workspace) return <ChatSkeleton label="Opening your career conversation…"/>;
+ if (workspace.current.goal) return <JobReviewChat initialWorkspace={workspace}/>;
+ return <ExplorationChat initialDraftId={workspace.exploration_id || null}/>;
+}
+
 function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
  const {confirm,dialog}=useConfirm();
- const {token}=useProfile();const router=useRouter();const params=useSearchParams();const session=useCareerSession();
+ const {token}=useProfile();const router=useRouter();const session=useCareerSession();
  const requested=initialDraftId;
  const [draft,setDraft]=useState<GoalDraft>();const [context,setContext]=useState<CareerContext>();const [current,setCurrent]=useState<CurrentGoal>();
  const [message,setMessage]=useState('');const [pending,setPending]=useState('');const [activity,setActivity]=useState('Preparing your answer…');
@@ -39,7 +62,8 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
  const [cvText,setCVText]=useState('');const [cvName,setCVName]=useState('');const [busy,setBusy]=useState(false);const [loading,setLoading]=useState(true);
  const [error,setError]=useState(''),[code,setCode]=useState('');const [notice,setNotice]=useState('');const [retry,setRetry]=useState(0);
  const [showDetails,setShowDetails]=useState(false);const controller=useRef<AbortController|null>(null);const seq=useRef(0);
- const mutation=useRef<{signature:string;key:string}|null>(null);const {transcript,followReply,resumeFollow,showJump,jumpToLatest,scrollProps}=useChatScroll();
+ const mutation=useRef<{signature:string;key:string}|null>(null);const scroll=useChatScroll();
+ const {followReply,resumeFollow}=scroll;
  const latestSession=useRef(session);latestSession.current=session;
  const draftId=useRef<string|null>(null);const dirty=useRef(false);dirty.current=!!(message||cvText );
  useEffect(()=>()=>{seq.current++;controller.current?.abort();},[]);
@@ -127,13 +151,16 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
    {draft?.cv.mode==='saved'&&<p className="small">CV version {draft.cv.version} · extraction {draft.cv.extraction_version}</p>}
 
   </details>}
-  <div className="agent-transcript" ref={transcript} {...scrollProps} role="log" aria-label="Career agent conversation" aria-live="polite">
-   <div className="agent-message assistant"><span className="agent-message-label">Pip</span><p>{initial}</p></div>
+  <ChatLog layout="career" label="Career agent conversation" live="polite" scroll={scroll}>
+   <ChatBubble role="assistant" plain><p>{initial}</p></ChatBubble>
    {!draft&&<p className="agent-cv-reminder small">No CV is required to start. {warning} <Link href="/cv">CV upload</Link></p>}
    {loading&&<ChatSkeleton label="Opening your conversation…"/>}
-   {draft?.turns.map((turn,index)=><div className="agent-exchange" key={`${draft._id}-${index}`}><div className="agent-message user"><span className="agent-message-label">You</span><p>{turn.answer.value||SKIPPED}</p></div><div className="agent-message assistant"><span className="agent-message-label">Pip</span><AgentReply animate={index===draft.turns.length-1} onProgress={followReply}>{turn.reply}</AgentReply></div></div>)}
+   {draft?.turns.map((turn,index)=><div className="agent-exchange" key={`${draft._id}-${index}`}>
+    <ChatBubble role="user" plain><p>{turn.answer.value||SKIPPED}</p></ChatBubble>
+    <ChatBubble role="assistant" plain><AgentReply animate={index===draft.turns.length-1} onProgress={followReply}>{turn.reply}</AgentReply></ChatBubble>
+   </div>)}
    {draft&&(draft.total_turns||0)>draft.turns.length&&<p className="small">Earlier messages are summarised in the saved conversation details.</p>}
-   {pending&&<div className="agent-message user"><span className="agent-message-label">You</span><p>{pending}</p></div>}
+   {pending&&<ChatBubble role="user" plain><p>{pending}</p></ChatBubble>}
    {busy&&(pending?<ThinkingReply/>:<ChatBubble role="assistant"><AgentActivity label={activity}/></ChatBubble>)}
    {draft?.context_complete&&!!draft.suggestions.length&&<div className="agent-directions"><p className="small">Directions we can explore · AI guidance</p>{draft.suggestions.map((role,index)=><article key={index}><h2>{role.role}</h2><AgentMarkdown>{role.rationale}</AgentMarkdown><p className="small">Still uncertain: {role.uncertainty}</p><button className="btn ghost sm" disabled={busy} onClick={()=>void chooseDirection(index)}>Explore this direction</button></article>)}</div>}
    {notice&&<p role="status" className="goal-notice">{notice}</p>}
@@ -144,13 +171,12 @@ function ExplorationChat({initialDraftId}:{initialDraftId:string|null}){
     setRetry(v=>v+1);
    })();}}/>}
 
-  </div>
-  <ChatScrollControl visible={showJump} onClick={jumpToLatest}/>
-   <form className="agent-composer" onSubmit={e=>{e.preventDefault();void send();}}>
-   <label className="agent-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>Allow Pip to send this conversation and chosen CV context to the configured AI provider.</label>
-   <div className="agent-compose-row"><textarea aria-label="Message Pip" placeholder="Tell me what you’re hoping to achieve…" value={message} maxLength={600} rows={2} disabled={busy||loading} onChange={e=>setMessage(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send();}}}/><button className="btn pri" aria-label="Send message" disabled={busy||loading||!message.trim()||(!consent||needsAttachment||!current)}>↑</button></div>
-   {<div className="agent-compose-meta"><span className="small">Enter to send · Shift+Enter for a new line</span>{draft?.next_question&&<button type="button" className="btn ghost sm" disabled={busy||!consent||needsAttachment} onClick={()=>void send(true)}>Skip this question</button>}</div>}
-   {needsAttachment&&<p role="status" className="small">Reattach the temporary CV above, or start a new conversation without it.</p>}
-  </form></div>
+  </ChatLog>
+   <CareerComposer message={message} onChange={setMessage} onSend={()=>void send()} rows={2}
+    placeholder="Tell me what you’re hoping to achieve…" disabled={busy||loading} canSend={consent&&!needsAttachment&&!!current}
+    before={<label className="agent-consent"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>Allow Pip to send this conversation and chosen CV context to the configured AI provider.</label>}>
+    <div className="agent-compose-meta"><span className="small">Enter to send · Shift+Enter for a new line</span>{draft?.next_question&&<button type="button" className="btn ghost sm" disabled={busy||!consent||needsAttachment} onClick={()=>void send(true)}>Skip this question</button>}</div>
+    {needsAttachment&&<p role="status" className="small">Reattach the temporary CV above, or start a new conversation without it.</p>}
+   </CareerComposer></div>
  </section>;
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { addDays, dayOfMonth, fullDate, monthKey, monthTitle, monthWeeks, shortDate, weekDates, weekdayName } from './roadmap-calendar';
+import { dayOfMonth, fullDate, monthKey, monthTitle, monthWeeks, shortDate, weekDates, weekdayName } from './roadmap-calendar';
 import { clashWith, shortLength, timeRange, toClock, toMinutes } from './roadmap-day';
 import { SESSION_LENGTH_PRESETS } from './plan-fields';
 import type { TaskDraft } from './task-form';

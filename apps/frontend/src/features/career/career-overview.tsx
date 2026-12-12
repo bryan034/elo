@@ -1,4 +1,5 @@
 "use client";
+import { researchPending } from './research-pending';
 import { CareerResearchNotice } from './career-research-notice';
 import { PipLauncher } from '@/components/ui/pip-chat';
 
@@ -29,13 +30,12 @@ import type { NextStep, Requirement, SkillLevel } from '@/lib/api/assessment';
 import { goalRatingKey, goalSubSkills, linkedProfileSkills, skillParts, subSkillRatingKey, type ProfileSkillRef } from '@/features/assessment/goal-breakdown';
 import { PageFlow } from '@/components/ui/page-flow';
 import { loadRoadmap, loadSkills, useSection, type ProfileLevel } from '@/lib/api/workspace-summary';
-import { CareerSetupFooter } from './career-setup-footer';
-import { ProcessingCard, hasFailedTask } from '@/components/ui/processing-card';
+import { CareerSetupProgress } from './career-setup-progress';
+import { hasFailedTask } from '@/components/ui/processing-card';
 import { formatDayMonthYear } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/workspace-ui';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 
-const processing=['research_pending','researching','waiting_quota'];
 export type GoalView='skills'|'interview'|'role';
 export function CareerGoalHome({view='skills'}:{view?:GoalView}={}){
  const {token,account}=useProfile(),params=useSearchParams(),router=useRouter();
@@ -60,7 +60,7 @@ export function CareerGoalHome({view='skills'}:{view?:GoalView}={}){
    try{
    const value=previous?await refreshWorkspace(previous,token!,abort.signal):await careerApi<CareerWorkspace>('/workspace',token!,{signal:abort.signal});
    if(abort.signal.aborted)return;previous=value;setWorkspace(value);setError('');
-   timer=setTimeout(()=>void load(),processing.includes(value.phase)?2000:5000);
+   timer=setTimeout(()=>void load(),researchPending(value)?2000:5000);
   }catch{if(!abort.signal.aborted)setError('We couldn’t load your career goal. Try again.');}}
   void load();return()=>{abort.abort();clearTimeout(timer);};
  },[token,creating,attempt]);
@@ -300,7 +300,7 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const current=!(comparison.result?.inputs && (comparison.result.inputs.goal_id!==saved._id || comparison.result.inputs.goal_version!==saved.version));
  const outcomes=current?comparison.outcomes:null;
  const goal={...saved,summary:saved.summary||null,responsibilities:saved.responsibilities||[],non_skill_requirements:saved.non_skill_requirements||[]};
- const working=processing.includes(workspace.phase);
+ const working=researchPending(workspace);
  const tasks=workspace.tasks||[];
  const setupFailed=workspace.phase==='research_failed'&&hasFailedTask(tasks);
  const showSetup=working||setupFailed;
@@ -324,7 +324,6 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
  const lateRoadmap=jobStart&&roadmapEnd&&roadmapEnd>jobStart?roadmapEnd:null;
  const scheduled=useMemo(()=>(planner?.active_sessions??[]).filter(item=>item.status==='scheduled'),[planner]);
  const pending=(skill:ReviewSkill)=>scheduled.some(item=>item.origin==='user'&&namesSkill(item.skills,{name:skill.name,canonicalId:skill.canonical_skill_id}));
- const goalLabel=[goal.role,goal.company].filter(Boolean).join(' at ');
  const profileLevels=profile.state.status==='ready'?profile.state.data.levels:undefined,profileSkills=profile.state.status==='ready'?profile.state.data.skills:undefined;
  const skillLevels=comparison.context?.skill_levels;
  const talkSkill=useMemo(():TalkSkill|null=>{
@@ -367,18 +366,14 @@ export function CareerGoalOverview({workspace,loadError='',onReload,onDeleted=on
   {evaluation.error&&!showEvaluation&&<div className="notice" role="alert">{evaluation.error} <button className="btn ghost sm" onClick={evaluation.retry}>Reload evaluation</button></div>}
   {goal.requirements_need_review&&<p className="notice">Your role context changed. Refine your goal to review which requirements still apply.</p>}
   {working&&view!=='skills'&&<p className="notice" role="status">{waitingText}</p>}
-  {view==='skills'&&showSetup&&<ProcessingCard dark title="Skills needed" tasks={tasks} estimateMinutes={5}
-   retry={{onRetry:()=>void retrySetup(),disabled:working||retrying}}
-   footer={<CareerSetupFooter tasks={tasks}>
-    <p>You can leave this page while Pip keeps working. Your skills will be here when it’s done.</p>
-   </CareerSetupFooter>}>
-   {retryError&&<p role="alert">{retryError}</p>}
-  </ProcessingCard>}
+  {view==='skills'&&showSetup&&<CareerSetupProgress tasks={tasks} error={retryError}
+   retry={{onRetry:retrySetup,disabled:working||retrying}}
+   message="You can leave this page while Pip keeps working. Your skills will be here when it’s done."/>}
   {view==='skills'&&<EvaluationLeftOutNotice comparison={evaluation}/>}
   {showEvaluation&&<EvaluationHandoff dark comparison={comparison} title="Pip is evaluating your skills" footer={<p>You can leave this page while Pip works. Your skill levels will be here when it’s done.</p>}/>}
   {showSkills&&<>
    <SkillsNeeded key={`${goal._id}:${goal.version}`} skills={goal.skills} categories={workspace.current.skill_groups} outcomes={outcomes} profileLevels={profileLevels} skillLevels={skillLevels} profileSkills={profileSkills} evidence={current?comparison.result?.evidence:undefined} pending={pending} awaitingProfile={evaluation.phase==='empty'||(evaluation.phase==='blocked'&&evaluation.current?.blocked_by==='cv_review_required')} talk={(row,mode)=>setTalking({key:row.key,mode})}/>
-   <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} goalLabel={goalLabel} comparison={comparison} onRoadmapChanged={roadmap.retry}/>
+   <TalkItThrough skill={talkSkill} mode={talking?.mode} onClose={()=>setTalking(null)} token={token} comparison={comparison} onRoadmapChanged={roadmap.retry}/>
   </>}
   {view!=='skills'&&!showEvaluation&&research(view)}
  </section>;

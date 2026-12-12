@@ -1,4 +1,5 @@
 "use client";
+import { researchPending } from '@/features/career/research-pending';
 import { announceInputsChanged, readyToEvaluate, skillsEvaluationPending, withSavedEvaluation, type Comparison } from '@/features/assessment/comparison';
 import { EvaluationHandoff } from '@/features/assessment/evaluation-progress';
 import { skillOutcomes } from '@/lib/api/assessment';
@@ -24,7 +25,6 @@ import { friendlyOperationError } from '@/lib/errors';
 const labels: Record<string, string> = {education:'Education',work:'Work and internships',project:'Projects',interest:'Interests'};
 const readable = (value: string) => value.replaceAll('_', ' ');
 const loadCareerWorkspace = (token: string, signal: AbortSignal) => careerApi<CareerWorkspace>('/workspace', token, { signal });
-const PREPARING = ['research_pending', 'researching', 'waiting_quota'];
 
 /** Loads the Career workspace and re-reads it until Pip has finished preparing the goal. */
 function useCareerSetup(token: string | undefined) {
@@ -33,7 +33,7 @@ function useCareerSetup(token: string | undefined) {
  const [attempt, setAttempt] = useState(0);
  const workspace = polled ?? (career.status === 'ready' ? career.data : null);
  const failedSetup = Boolean(workspace && (workspace.phase === 'research_failed' || hasFailedTask(workspace.tasks ?? [])));
- const preparing = Boolean(workspace?.current.goal && PREPARING.includes(workspace.phase) && !failedSetup);
+ const preparing = Boolean(workspace?.current.goal && researchPending(workspace) && !failedSetup);
  useEffect(() => {
   if (!token || !preparing) return;
   const controller = new AbortController();
@@ -41,7 +41,7 @@ function useCareerSetup(token: string | undefined) {
    loadCareerWorkspace(token, controller.signal).then(next => {
     if (controller.signal.aborted) return;
     setPolled(next);
-    if (!PREPARING.includes(next.phase)) announceInputsChanged();
+    if (!researchPending(next)) announceInputsChanged();
    }).catch(() => {}).finally(() => { if (!controller.signal.aborted) setAttempt(value => value + 1); });
   }, 2000);
   return () => { controller.abort(); clearTimeout(timer); };
@@ -172,7 +172,7 @@ export function SkillsProfileSummary({token, title, profile, cv, recentReview, d
    <h2 id="skills-title">Your skills</h2>
    <p className="ws-lead">{career.status === 'error' ? 'Pip couldn’t check whether your Career Goal is ready.' : 'Your Career Goal needs attention before Pip can compare your skills.'}</p>
    <Link className="ws-mini" href="/career-goal">Open Career Goal</Link>
-  </section> : workspace && hasOverview && <SkillsOverview token={token} skills={skills} categories={categories} assessment={assessment} comparison={comparison} skillLevels={skillLevels} goal={workspace.current} goalRole={goalRole} onChanged={onSkillsChanged}/>}
+  </section> : workspace && hasOverview && <SkillsOverview token={token} skills={skills} categories={categories} assessment={assessment} comparison={comparison} skillLevels={skillLevels} goal={workspace.current} onChanged={onSkillsChanged}/>}
   {skillList && !skillList.unavailable?.length && !hasOverview && cv && !comparisonUnavailable && <p className="ws-empty">No skills have been saved from this CV yet. They will appear here once they are available.</p>}
   <div className="ws-cv" id="your-cvs">
    <CvReadPanel cv={evidenceCv} picker={cvPicker} previewing={Boolean(panelCvId && panelCvId !== activeCvId)} activeCvId={activeCvId} goalSkills={goalSkills} outcomes={evidenceOutcomes} categories={categories}/>

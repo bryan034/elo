@@ -1,8 +1,7 @@
 # ui
 
 Reusable visual primitives. `PageFlow` links Career Goal, Skills Profile and Roadmap and marks the current page.
-`Toast` (`useToast`) is the short confirmation pill used on Home. `JourneyVisual` is the illustration on the signed-out entry page. `PathMark`
-is retained as an unused primitive; decorative path graphics do not appear on workspace pages.
+`Toast` (`useToast`) is the short confirmation pill used on Home. `JourneyVisual` is the illustration on the signed-out entry page.
 `ProcessingCard` and `SkeletonRows` (`processing-card.tsx`, styled in `styles/processing.css`) are the shared
 processing card and placeholder for long-running work such as Career Goal research, CV processing and review finalization, Evaluation, and Roadmap generation and weekly planning.
 The card shows the backend's task list (`ProgressTask`: id, label, status, detail, subtasks) with `TaskChecklist`: a tick when a task is done,
@@ -10,6 +9,9 @@ a spinner while it runs (top-level spinners turn more slowly than subtask spinne
 An elapsed `Xm Ys` timer sits beside the title and each started top-level task; finished tasks keep their final time. Each task carries the backend's `started_at`/`finished_at`, so the times keep running while the user is on another screen or reloads. Spans carry across the operations behind one card (Career's job-description step into its research, Roadmap's outline into the first week, and retries), so finished steps keep their times, only a re-run step restarts, and the title shows the whole run once it finishes;
 a task without them falls back to times measured in the browser and kept in `localStorage` per card title. `estimateMinutes` adds “Estimated time about N min” while work runs.
 Tasks with subtasks show “done of total” and keep their subtasks folded until the user expands them; a section with a failed subtask opens on its own. Pip’s full-body working animation sits below the list and stops when a task has failed.
+`CareerSetupPage` and `CareerSetupProgress` share the Career Goal setup header, task card, retry state and failure message across import, review and the saved goal.
+`WorkspaceLink` prepares a route on hover, keyboard focus or touch in the workspace navigation and `PageFlow`. Each destination still loads its own account data.
+`ChatInput` handles keyboard submission and sizing for Career, CV and side chats. `ChatLog` renders Career and side chat transcripts. `useChatScroll` and `ChatScrollControl` manage following replies and jumping to the latest message.
 Pending chat replies use Pip’s profile photo and the shared “Thinking…” label.
 `PremiumDialog` (mounted once in the workspace layout) opens on the `elo:premium-required` window event that the Career, CV and Roadmap API clients dispatch for a 402 `premium_required` response or a 429 `career_monthly_allowance`, `cv_monthly_allowance` or `roadmap_monthly_allowance` response, and that local plan pre-checks dispatch without a request (Free accounts whose monthly goal or CV upload is used, CV source re-uploads, locked roadmap weeks, and outline regeneration); it compares Free with Premium, highlights the blocked feature (the `plan` feature, sent by the My profile upgrade button, shows a neutral elo Premium label and highlights nothing), and its upgrade button requests a Stripe Checkout link from Profile billing and redirects there. The same event makes `ProfileProvider` re-check the session at once, and the dialog closes itself when that re-check shows a Premium account.
 `ConfirmDialog` and `useConfirm()` (`confirm-dialog.tsx`) replace the browser’s native confirm popup: `const {confirm,dialog}=useConfirm()`, render `{dialog}` once and `await confirm({title,body,confirmLabel,cancelLabel,tone})` for a boolean. It is an `alertdialog` with a two-button Tab trap, Esc/veil-click cancelling and focus restored to the trigger; `tone:'danger'` focuses the safe (cancel) button and styles the confirm button with the danger colours.

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { WorkspaceLink } from './workspace-link';
 import type { ReactNode } from 'react';
 
 const steps = [
@@ -11,7 +11,7 @@ export function PageFlow({ current, children }: { current: '/career-goal' | '/cv
  return <div className="ws-connect">
   <nav className="ws-flow" aria-label="How the pages connect">{steps.map((step, index) => <span key={step.href} style={{ display: 'contents' }}>
    {index > 0 && <span aria-hidden="true">→</span>}
-   <Link href={step.href} className={step.href === current ? 'on' : undefined} aria-current={step.href === current ? 'page' : undefined}>{step.label}</Link>
+   <WorkspaceLink href={step.href} className={step.href === current ? 'on' : undefined} aria-current={step.href === current ? 'page' : undefined}>{step.label}</WorkspaceLink>
   </span>)}</nav>
   <p>{children}</p>
  </div>;

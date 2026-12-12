@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CardSkeleton } from '@/components/ui/workspace-ui';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
 import { useToast } from '@/components/ui/toast';

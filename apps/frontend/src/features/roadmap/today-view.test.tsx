@@ -17,7 +17,6 @@ const show = (plan: PlannedRoadmap = roadmap(), overrides: Partial<Planner> = {}
 };
 const withMissed = (overrides: Partial<PlannedRoadmap> = {}) => { const base = roadmap(); const first = base.assignments[0]; return roadmap({ assignments: [first, { ...first, id: 'a0', key: 'a0', date: '2030-01-08', task: 'Read the request docs.' }], ...overrides }); };
 const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Roadmap views' })).getByRole('button', { name });
-const objective = { week_start: '2030-01-07', objective: 'Build an endpoint', expected_outcome: 'A test passes', estimated_minutes: 60, milestone_key: 'm1', gap_ids: ['python'] };
 beforeEach(() => { api.mockReset(); window.history.replaceState({}, '', '/roadmap'); });
 
 it('offers Today, Week, Month, Week overview, Progress, Backlog and Overview as tabs', async () => {
