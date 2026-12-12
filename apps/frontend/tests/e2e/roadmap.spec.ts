@@ -515,6 +515,9 @@ test('shows Pip’s portrait beside his message in the mobile Roadmap side chat 
 
  await page.setViewportSize({ width: 1280, height: 900 });
  await page.goto('/roadmap');
+ await expect(page.getByRole('heading', { name: 'Roadmap', exact: true })).toBeVisible();
+ await expect(chat).toHaveCount(0);
+ await page.goto('/roadmap?chat=1');
  await expect(chat).toBeVisible();
  await page.getByRole('button', { name: 'Open Pip' }).click();
  const pipPanel = page.getByRole('region', { name: 'Ask Pip for help' });
