@@ -305,7 +305,7 @@ test('creates an active roadmap without review, keeps progress and settings, and
  await signIn(page);
  const plan=roadmap();
  const weeks=[{week_start:'2030-01-07',start_date:'2030-01-09',end_date:'2030-01-13',objective:'Build a tested endpoint',expected_outcome:'The endpoint test passes',estimated_minutes:60,milestone_key:'m1',gap_ids:['python']},{week_start:'2030-01-14',start_date:'2030-01-14',end_date:'2030-01-20',objective:'Handle error cases',expected_outcome:'Invalid inputs are covered',estimated_minutes:180,milestone_key:'m1',gap_ids:['python']}];
- const outline:Outline={id:'outline',revision:1,summary:plan.summary,gaps:plan.gaps,milestones:plan.milestones,routine_rules:[],deadline_outcome:plan.deadline_outcome,beyond_deadline:[],exclusions:[],config:plan.config,weeks};
+ const outline:Outline={id:'outline',revision:1,summary:plan.summary,gaps:plan.gaps,milestones:plan.milestones,routine_rules:[],deadline_outcome:plan.deadline_outcome,beyond_deadline:[],exclusions:[],config:plan.config,weeks,partial_review:{omitted_items:[],uncovered_requirements:['job:sql'],uncovered_requirement_names:['SQL']}};
  const preview:WeekPreview={id:'week',week_start:'2030-01-07',start_date:'2030-01-09',end_exclusive:'2030-01-14',summary:'Start with one endpoint.',target:{weekly_minutes:300,target_minutes:60,shortfall_minutes:240,reasons:[{code:'partial_week',message:'Only part of this week remains.'}]},tasks:[{id:'a1',title:'Write one tested Python endpoint.',instructions:'Build and test it.',completion_outcome:'The endpoint test passes.',schedule:[{date:'2030-01-09',start_time:'19:00',duration_minutes:60}]}],carryover:[],objective_changes:[]};
  let state=workspace({planner:{...initial().planner,config:config(),config_saved:true,runway:runway()}});const requests:string[]=[];
  await page.route('**/api/v1/assessments/**',route=>route.fulfill({json:{version:0,stale:false,ready:true,model_available:true,result:null,operation:null,issues:[],evaluation:{freshness:'current',processing:'idle',completeness:'complete',evaluated_at:null,reasons:[]}}}));
@@ -326,6 +326,11 @@ test('creates an active roadmap without review, keeps progress and settings, and
  });
  await page.goto('/roadmap');await expect(page.getByRole('radiogroup',{name:'Break minutes each hour'}).getByRole('radio',{name:'10'})).toBeChecked();await expect(page.getByRole('link',{name:'More roadmap settings'})).toHaveCount(0);await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
  await page.getByRole('button',{name:'Create roadmap'}).click();await expect(page.getByRole('navigation',{name:'Roadmap views'})).toBeVisible();
+ const confirmation=page.getByRole('dialog',{name:'Roadmap planned!'});
+ await expect(confirmation).toHaveAccessibleDescription('Overviews can be found in their respective tabs');
+ await expect(confirmation.getByRole('list')).toHaveCount(0);
+ await confirmation.getByRole('button',{name:'Got it'}).click();
+ await expect(confirmation).toHaveCount(0);
  await expect(page.getByRole('heading',{name:/Review your (roadmap|week)/})).toHaveCount(0);
  await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);
  expect(state.planner.active).not.toBeNull();
