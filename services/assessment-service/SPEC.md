@@ -354,7 +354,7 @@ checks source fingerprints during processing and before publication.
 
 ## Career goal refinements
 
-Assessment pins the goal ID, target revision and per-skill versions. Within the same target, comparison changes are reported as added, edited or removed requirements. The saved evaluation stays current when the remaining inputs still match. The planning hash stays stable through these refinements. The exact input hash changes on a skill revision, including expectations written by research.
+Assessment pins the goal ID, target revision and per-skill versions. Within the same target, comparison changes are reported as added, edited or removed requirements. A job skill whose live target level or sub-skill targets differ from the saved goal snapshot is reported as edited even when its pinned version is unchanged, so a recalibrated Career target refreshes only that requirement. The saved evaluation stays current when the remaining inputs still match. The planning hash stays stable through these refinements. The exact input hash changes on a skill revision, including expectations written by research.
 
 `POST /requirements/refresh` checks the expected workspace version. It compares up to eight added or edited requirements in one batch, removes deleted requirements and retains other outcomes. Broader changes, and changed requirements with sub-skills the Skills Profile was not linked against, use the full evaluation operation. Each changed outcome retains the researched expectation supplied by Career. Results saved before target revisions were pinned use their original freshness rules.
 
