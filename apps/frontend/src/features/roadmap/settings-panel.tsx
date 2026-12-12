@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
+import { CalendarConnections } from '@/features/calendar/calendar-connections';
 import type { Comparison } from '@/features/assessment/comparison';
 import { openPremium } from '@/lib/api/premium';
 import { roadmapApi } from '@/lib/api/roadmap';
@@ -485,6 +486,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
    {featureFlags.settings && featureFlags.roadmapSettings && <Link href="/settings/roadmap" className="text-link">More roadmap settings</Link>}
   </> },
   { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? `Add study times on ${shortList} so the extra hours fit.` : undefined, content: <>
+   <CalendarConnections />
    <p className="road-clause">at these times each week:</p>
    <p className="small road-hint">Pip plans only in these times, up to {studyLimit(config.weekly_minutes)} a day, and doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} shortfalls={needsRoom ? shortfalls : []} startDate={start} targetDate={target} datesPending={settings.datesPending} frozen={frozen} sessionMinutes={config.preferred_session_minutes} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
