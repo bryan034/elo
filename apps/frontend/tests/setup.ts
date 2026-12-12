@@ -9,3 +9,8 @@ beforeEach(() => {
  localStorage.setItem('elo.access-epoch', '1');
  sessionStorage.setItem('elo.session', JSON.stringify({marker:'synthetic-session-token',epoch:'1'}));
 });
+
+if (!HTMLDialogElement.prototype.showModal) {
+ HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+ HTMLDialogElement.prototype.close = function () { this.open = false; };
+}

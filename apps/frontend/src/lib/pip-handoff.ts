@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-export type PipHandoffTarget = 'career_goal_chat' | 'career_discovery_chat';
+export type PipHandoffTarget = 'plan_next_week' | 'career_goal_chat' | 'career_discovery_chat';
 
 const storageKey = 'elo.pip.handoff';
 const lifetimeMs = 2 * 60 * 1000;

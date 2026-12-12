@@ -123,7 +123,7 @@ const pipActionResultFields={
 };
 const pipActionResultShape=shape(pipActionResultFields);
 const pipActionResult:Check=value=>record(value)&&Object.keys(value).length===Object.keys(pipActionResultFields).length&&pipActionResultShape(value);
-const pipRoute=shape({reply:nonempty,destination:pipDestination,offer:nullable(pipOffer),chat:pipChatSummary,actions:optional(array(pipActionResult))});
+const pipRoute=shape({plan_next_week:optional(boolean),reply:nonempty,destination:pipDestination,offer:nullable(pipOffer),chat:pipChatSummary,actions:optional(array(pipActionResult))});
 const pipChats=shape({chats:array(pipChatSummary,50)});
 const pipChat=shape({...pipChatFields,messages:array(shape({id:nonempty,role:oneOf('user','pip'),content:text,destination:pipDestination,created_at:timestamp}))});
 export function validCareerResponse(path:string,value:unknown):boolean{

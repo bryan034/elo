@@ -84,6 +84,7 @@ class Plan(Contract):
     schedule:Schedule
     exclusions:list[dict]
 class ChatMessage(SavedRecord):
+    plan_next_week:bool=Field(default=False,exclude_if=lambda value:not value)
     id:str
     role:Literal['user','assistant']
     content:str

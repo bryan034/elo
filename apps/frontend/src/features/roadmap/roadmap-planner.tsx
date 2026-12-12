@@ -6,6 +6,7 @@ import { useProfile } from '@/features/profile/profile-provider';
 import { deviceTimeZone } from '@/features/profile/planning-preferences';
 import { roadmapApi, RoadmapError, type TaskAnswer, type TaskCheckGrade, type TaskCheckQuestions } from '@/lib/api/roadmap';
 import { openPremium } from '@/lib/api/premium';
+import { usePipHandoff } from '@/lib/pip-handoff';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
 import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
@@ -57,13 +58,19 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const [helperOpen, setHelperOpen] = useState(chatRequested);
  const helperDismissed = useRef(isPipChatOpen()); const helperTakesFocus = useRef(true);
  const [configuring, setConfiguring] = useState(false);
+ const [weekRequest, setWeekRequest] = useState<string | null>(null);
+ function requestWeek(message: string) {
+  setConfiguring(false);
+  setWeekRequest(message);
+ }
+ usePipHandoff('plan_next_week', requestWeek, !!workspace);
  const [studyChange, setStudyChange] = useState<StudyChange | null>(null);
  const [pending, setPending] = useState<MessageRequest | null>(null);
  const mounted = useRef(true); const latest = useRef<Workspace | null>(null); const sequence = useRef(0);
  const pendingRef = useRef<MessageRequest | null>(null);
  const unknownMutation = useRef<{ path: string; body: unknown; method?: 'PATCH' } | null>(null); const [unknown, setUnknown] = useState(false);
  const idle = useRef(false); const ownChange = useRef(false);
- const unrecorded = useRef<{ subject: string; title: string; sent: string } | null>(null);
+ const unrecorded = useRef<{ mutationId: string; subject: string; title: string; sent: string } | null>(null);
 
  const settings = useSettingsDraft(workspace, token);
  const [autosave, setAutosave] = useState<AutosaveState>('idle');
@@ -78,7 +85,15 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   if (!latest.current?.messages.some(message => message.role === 'user' && message.content === turn.sent)) messages.push({ role: 'user', content: turn.sent });
   void recordPipChat(token, { kind: 'roadmap', subject: turn.subject, title: turn.title, messages });
  }
- useEffect(() => { if (workspace?.operation?.status !== 'pending' && workspace?.operation?.status !== 'running') recordChat(); }, [workspace]);
+ useEffect(() => {
+  if (workspace?.operation?.status === 'pending' || workspace?.operation?.status === 'running') return;
+  const turn = unrecorded.current;
+  const reply = workspace?.messages.at(-1);
+  if (turn && reply?.plan_next_week && reply.id === turn.mutationId + ':reply') {
+   requestWeek(turn.sent);
+  }
+  recordChat();
+ }, [workspace]);
  useEffect(() => () => recordChat(), []);
  function receive(value: Workspace) {
   if (!mounted.current) return;
@@ -259,7 +274,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   const value = request || { expected_version: latest.current!.version, mutation_id: crypto.randomUUID(), message, allow_partial_assessment: partial, empty_fields };
   setBusy(true); setError(''); setPending(value); pendingRef.current = value; if (!request && typed === text) setText(''); sequence.current++;
   try { await roadmapApi('/messages', token, value); const changing = !!(latest.current?.planner.active || latest.current?.planner.outline_active);
-   unrecorded.current = { subject: changing ? 'changes' : 'planning', title: changing ? 'Roadmap changes' : 'Roadmap planning', sent: value.message };
+   unrecorded.current = { mutationId: value.mutation_id, subject: changing ? 'changes' : 'planning', title: changing ? 'Roadmap changes' : 'Roadmap planning', sent: value.message };
    if (mounted.current) { setPending(null); pendingRef.current = null; await load(); } else recordChat(); }
   catch (failure) { if (mounted.current) { setError(explanation(failure)); if (!request && failure instanceof RoadmapError && failure.status < 500) { setText(current => current || value.message); setPending(null); pendingRef.current = null; } } }
   finally { if (mounted.current) setBusy(false); }
@@ -322,7 +337,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const weekFailure = activeView && failedWeek && !failedOutline ? { message: friendlyOperationError(planningError, 'The week could not be planned. Your saved work is unchanged.') } : null;
  const weekGenerationId = running && workspace.operation?.kind === 'week_generate' ? workspace.operation.id : undefined;
  const buyWeek = () => setBuyingWeek(true);
- const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek) => <WeeklyPlanning buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
+ const weeklyPlanning = (viewWeek?: (weekStart: string) => void, openBuy = buyWeek, viewedWeek: string | null = null) => <WeeklyPlanning message={weekRequest} dismissMessage={() => setWeekRequest(null)} viewedWeek={viewedWeek} buyWeek={openBuy} planner={planner} premium={premium} generationId={weekGenerationId} failure={weekFailure} requestError={error} frozen={frozen || misaligned} change={(path,data,method) => change(path,data,false,method)} viewWeek={viewWeek}/>;
  const recovery = <>
   {error && <div className="roadmap-notice" role="alert"><p>{error}</p><button className="btn ghost" disabled={busy} onClick={() => void load()}>Reload saved work</button>{pending && <button className="btn" disabled={busy || running} onClick={() => void send(pending)}>Recover sent message</button>}{unknown && <button className="btn" disabled={busy || running} onClick={() => void change('', {}, true)}>Recover saved change</button>}</div>}
   {pending && !busy && !error && <div className="roadmap-notice"><p>The sent message is awaiting confirmation.</p><button className="btn" disabled={running} onClick={() => void send(pending)}>Recover sent message</button></div>}

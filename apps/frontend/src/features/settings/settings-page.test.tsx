@@ -10,7 +10,7 @@ it('saves roadmap defaults with a workspace version and preserves dates and bloc
  const state=workspace({version:7});api.mockResolvedValue(state);render(<RoadmapSettingsPage/>);
  expect(await screen.findByLabelText('Break minutes per hour')).toHaveValue(10);
  expect(screen.getByLabelText('Week starts on')).toHaveValue('0');
- fireEvent.change(screen.getByLabelText('Plan next week on'),{target:{value:'5'}});
+ fireEvent.change(screen.getByLabelText('End my study week on'),{target:{value:'5'}});
  fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
  await screen.findByRole('status');await waitFor(()=>expect(api.mock.calls[1][2]).toMatchObject({expected_version:7,config:{...state.planner.config,plan_day:5}}));
 });

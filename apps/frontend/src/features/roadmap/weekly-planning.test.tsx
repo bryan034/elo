@@ -103,20 +103,17 @@ it('sends auto_accept when regenerating over an active roadmap',async()=>{
 });
 async function checkInAndPlan() {
  fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
- for(let slide=0;slide<3;slide++) fireEvent.click(screen.getByRole('button',{name:'Skip question'}));
- fireEvent.click(screen.getByRole('button',{name:'Plan next week'}));
+ fireEvent.click(screen.getByRole('button',{name:/Create plan|Use 1 token & plan/}));
 }
-it('opens next-week planning on the configured day and submits the check-in answers',async()=>{
+it('submits the check-in before the configured day with unfinished tasks',async()=>{
  const p=roadmap();serve(workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_planning:{action:'plan_next',week_start:'2030-01-14',available:true,plan_day:'2030-01-13',week_done:false,unfinished_count:1}})}));render(<RoadmapPlanner/>);
  fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
  expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
- fireEvent.click(screen.getByRole('radio',{name:'Heavy'}));
- for(let slide=0;slide<3;slide++) fireEvent.click(screen.getByRole('button',{name:'Next'}));
- fireEvent.change(screen.getByLabelText('Anything you want more of next week?'),{target:{value:'More examples please'}});fireEvent.click(screen.getByRole('button',{name:'Plan next week'}));
- await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-14',feedback:{workload:'too_much',difficulty:null,note:'More examples please'}}));
-});
-it('explains when the next week opens without generating automatically',async()=>{
- const p=roadmap();serve(workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_planning:{action:'plan_next',week_start:'2030-01-14',available:false,plan_day:'2030-01-13',week_done:false,unfinished_count:0}})}));render(<RoadmapPlanner/>);await screen.findByText(/Opens .*, or when this week is done/);expect(screen.getByRole('button',{name:'Plan next week'})).toBeDisabled();expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
+ fireEvent.click(screen.getByRole('radio',{name:'Too hard'}));
+ fireEvent.click(screen.getByRole('radio',{name:'Less'}));
+ fireEvent.change(screen.getByLabelText('Anything specific to focus on?'),{target:{value:'More examples please'}});
+ fireEvent.click(screen.getByRole('button',{name:'Create plan'}));
+ await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-14',feedback:{time_available:'busier',difficulty:'too_hard',note:'More examples please'}}));
 });
 it('explains a failed weekly generation without a retry button',async()=>{
  const retry={expected_version:0,mutation_id:'saved-week-request',week_start:'2030-01-14',feedback:{workload:'too_much',note:'More time'}};
@@ -132,22 +129,22 @@ it('offers a token or Premium when a later week needs a token and none are left'
  const shown=vi.fn();window.addEventListener(PREMIUM_REQUIRED_EVENT,shown);
  serve(thirdWeek());render(<RoadmapPlanner/>);
  const card=within(await screen.findByRole('region',{name:'Weekly planning'}));
- expect(card.getByText('You need 1 week token for this plan.')).toBeVisible();
+ fireEvent.click(card.getByRole('button',{name:'Plan next week'}));
+ expect(card.getByText(/You have 0 week tokens/)).toBeVisible();
  expect(card.getByRole('button',{name:'Buy a week token'})).toHaveAccessibleDescription('Next free week token on 1 Feb.');
- expect(card.getAllByRole('listitem').map(item=>item.textContent)).toEqual(["1This week's performance",'2Reschedule unfinished work','3Recalibrated workload & difficulty']);
- expect(card.queryByRole('button',{name:'Plan next week'})).toBeNull();
+ expect(card.queryByRole('form')).toBeNull();
  fireEvent.click(card.getByRole('button',{name:'See Premium'}));
  window.removeEventListener(PREMIUM_REQUIRED_EVENT,shown);
  expect((shown.mock.calls[0][0] as CustomEvent).detail).toEqual({feature:'roadmap'});
  expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
 });
-it('keeps the opening date visible when the balance is zero and the window is closed',async()=>{
+it('honours unavailable planning state without generating',async()=>{
  const state=thirdWeek();
  serve({...state,planner:{...state.planner,week_planning:{...state.planner.week_planning!,available:false}}});
  render(<RoadmapPlanner/>);
  expect(await screen.findByRole('button',{name:'Week tokens · 0'})).toBeEnabled();
  const card=within(screen.getByRole('region',{name:'Weekly planning'}));
- expect(card.getByText(/Opens .*, or when this week is done/)).toBeVisible();
+ expect(card.queryByRole('dialog')).toBeNull();
  expect(card.queryByRole('button',{name:'Buy a week token'})).toBeNull();
  expect(card.getByRole('button',{name:'Plan next week'})).toBeDisabled();
 });
@@ -158,7 +155,7 @@ it('keeps the picker available without inventing a missing balance',async()=>{
  expect(await screen.findByRole('button',{name:'Week tokens'})).toBeEnabled();
  expect(screen.queryByRole('button',{name:'Week tokens · 0'})).toBeNull();
 });
-it('shows Done once the next week is accepted and opens that week from View week',async()=>{
+it('opens the accepted week from View next week',async()=>{
  const before=thirdWeek();const p=roadmap();
  const after=workspace({planner:planner({active:p,active_review:review(p),outline_active:outline(),week_blocks:[{id:'block',week_start:'2030-01-21',task_ids:[]}],week_planning:{action:null,week_start:null,available:false,plan_day:'2030-01-20',week_done:false,unfinished_count:0}})});
  let planned=false;
@@ -166,11 +163,16 @@ it('shows Done once the next week is accepted and opens that week from View week
  render(<RoadmapPlanner/>);
  await checkInAndPlan();
  const card=within(await screen.findByRole('region',{name:'Weekly planning'}));
- expect(card.getByRole('heading',{name:/Done/})).toBeVisible();
+ await card.findByRole('button',{name:'View next week'});
  for(const name of reviewControls) expect(screen.queryByRole('button',{name})).toBeNull();
- fireEvent.click(card.getByRole('button',{name:'View week'}));
- await waitFor(()=>expect(screen.queryByRole('heading',{name:/Done/})).toBeNull());
+ fireEvent.click(card.getByRole('button',{name:'View next week'}));
+ await waitFor(()=>expect(screen.queryByRole('form',{name:'Weekly check-in'})).toBeNull());
  expect(window.location.search).toContain('view=week');expect(window.location.search).toContain('date=2030-01-21');
+ fireEvent.click(screen.getByRole('button',{name:'Update week'}));
+ expect(screen.getByRole('dialog')).toHaveTextContent('Updating replaces');
+ fireEvent.click(screen.getByRole('button',{name:'Create plan'}));
+ await waitFor(()=>expect(api.mock.calls.filter(c=>c[0]==='/planner/weeks/generate').at(-1)?.[2]).toMatchObject({week_start:'2030-01-21',revision:true}));
+ expect(api.mock.calls.filter(c=>c[0]==='/planner/weeks/generate').at(-1)?.[2]).not.toHaveProperty('confirm_token');
 });
 it('shows a failed week inline in the plan box without a retry',async()=>{
  const p=roadmap();const retry={expected_version:0,mutation_id:'saved-week-request',week_start:'2030-01-14'};
@@ -189,9 +191,12 @@ it('lets Free accounts plan a later week covered by existing access without spen
 it('lets Free accounts plan a week starting on the access end date by spending a token',async()=>{
  const state=thirdWeek();
  serve({...state,planner:{...state.planner,week_allowance:{...thirdWeekAllowance,week_tokens:1,premium_acc_access:'2030-01-21'}}});render(<RoadmapPlanner/>);
- expect(await screen.findByRole('button',{name:'Plan next week'})).toHaveAccessibleDescription('Planning uses 1 week token.');
- await checkInAndPlan();
- await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21'}));
+ fireEvent.click(await screen.findByRole('button',{name:'Plan next week'}));
+ const confirm=screen.getByRole('button',{name:'Use 1 token & plan'});
+ expect(confirm).toHaveAccessibleDescription(/1 week token.*0 left/);
+ expect(api.mock.calls.some(c=>c[0]==='/planner/weeks/generate')).toBe(false);
+ fireEvent.click(confirm);
+ await waitFor(()=>expect(api.mock.calls.find(c=>c[0]==='/planner/weeks/generate')?.[2]).toMatchObject({week_start:'2030-01-21',confirm_token:true}));
 });
 it('shows the locked task breakdown beside a later week in the week view only',async()=>{
  serve(thirdWeek());render(<RoadmapPlanner/>);
