@@ -407,6 +407,8 @@ test('creates an active roadmap without review, keeps progress and settings, and
   return route.fulfill({json:state});
  });
  await page.goto('/roadmap');await expect(page.getByRole('radiogroup',{name:'Break minutes each hour'}).getByRole('radio',{name:'10'})).toBeChecked();await expect(page.getByRole('link',{name:'More roadmap settings'})).toHaveCount(0);await expect(page.getByText('Backup blocks',{exact:true})).toHaveCount(0);
+ const returnButton = page.getByRole('button', { name: 'Return to roadmap' });
+ await expect(returnButton).toHaveCount(0);
  await page.getByRole('button',{name:'Create roadmap'}).click();await expect(page.getByRole('navigation',{name:'Roadmap views'})).toBeVisible();
  const confirmation=page.getByRole('dialog',{name:'Roadmap planned!'});
  await expect(confirmation).toHaveAccessibleDescription('Overviews can be found in their respective tabs');
@@ -416,6 +418,18 @@ test('creates an active roadmap without review, keeps progress and settings, and
  await expect(page.getByRole('heading',{name:/Review your (roadmap|week)/})).toHaveCount(0);
  await expect(page.getByText('Handle error cases',{exact:true})).toHaveCount(0);
  expect(state.planner.active).not.toBeNull();
+ await page.getByRole('button', { name: /^Plan settings/ }).click();
+ await expect(returnButton).toHaveCount(2);
+ await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+ const runwayPanel = page.getByRole('region', { name: 'Your runway' });
+ const ink = await page.locator('h1').first().evaluate(node => getComputedStyle(node).color);
+ for (const label of ['h2', '.start .runway-month', '.target .runway-month', '.runway-stats div:last-child dd']) {
+  await expect(runwayPanel.locator(label)).toHaveCSS('color', ink);
+ }
+ await page.locator('.roadmap-heading').getByRole('button', { name: 'Return to roadmap' }).click();
+ await expect(page.getByRole('navigation', { name: 'Roadmap views' })).toBeVisible();
+ await page.reload();
+ await expect(page.getByRole('navigation', { name: 'Roadmap views' })).toBeVisible();
  await page.setViewportSize({width:390,height:844});expect(await noOverflow(page)).toBe(true);
  const badge = page.getByRole('button',{name:'Backlog, 0 items'}).getByText('0',{exact:true});
  await expect(badge).toHaveCSS('background-color','rgb(0, 0, 0)');

@@ -301,6 +301,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  const showRoadmap = !!plan && !!review && !configuring;
  const blocked = !context.ready && context.availability !== 'unavailable' && !showRoadmap && !showOutline;
  const activeView = showRoadmap;
+ const returnToRoadmap = plan || planner.outline_active ? () => { setConfiguring(false); setStudyChange(null); } : null;
  const signals = planner.signals.filter(signal => !outdated || signal.kind !== 'evidence');
  const updates = signals.length + (context.availability === 'unavailable' ? 1 : 0);
  const goalName = !misaligned && context.goal ? [context.goal.role, context.goal.company].filter(Boolean).join(' · ') : plan?.assessment.role || 'Your goal';
@@ -381,6 +382,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   {blocked && <Prerequisites issues={context.issues} />}
   {!showRoadmap && !blocked && <header className="roadmap-heading"><div><h1>Roadmap</h1>{plan && <p>Plan settings: change your schedule, then update your roadmap.</p>}</div>
    <div className="roadmap-heading-side">
+    {!showOutline && returnToRoadmap && <button type="button" className="btn ghost" onClick={returnToRoadmap}>Return to roadmap</button>}
     {running && !helperOpen && <p className="small">Your request is still being worked on. Changes are paused until it finishes.</p>}
    </div>
   </header>}
@@ -388,7 +390,7 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
   <div id="plan-panel">
    {!configuring && !activeView && weeklyPlanning()}
    {activeView ? <RoadmapViews buyWeek={buyWeek} plan={plan!} review={review!} planner={planner} goal={goalName} version={workspace.version} frozen={frozen || misaligned} updates={updates} openSettings={openSettings} actions={actions} weeklyPlanning={weeklyPlanning} notices={notices} premium={premium} skillLevels={context.skill_levels} planWeek={weekStart => void change('/planner/weeks/generate', { week_start: weekStart })} />
-   : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={plan || planner.outline_active ? () => { setConfiguring(false); setStudyChange(null); } : null} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
+   : blocked || showOutline ? null : <>{!!plan && signals.length > 0 && <ul className="plan-updates" aria-label="Changes since this roadmap was prepared">{signals.map(signal => <li key={signal.kind + signal.message}>{signal.message}</li>)}</ul>}<SettingsPanel processing={starting} workspace={workspace} settings={settings} evaluation={evaluation} premium={premium} frozen={frozen} generate={() => void generate()} save={() => void saveSettings()} autosave={autosave} returnToReview={returnToRoadmap} studyChange={studyChange} dismissStudyChange={() => setStudyChange(current => current && { ...current, dismissed: true })} /></>}
 
   </div>
   {!showRoadmap && !!legacy && <details className="plan-explanation earlier-plan"><summary>Earlier plan without session times</summary><p className="small">This plan was made before timed roadmaps. It stays here for reference and isn’t part of your current roadmap.</p><ul>{legacy.tasks.filter(task => !task.removed).map(task => <li key={task.id}>{task.title} · {task.status.replaceAll('_', ' ')}</li>)}</ul></details>}

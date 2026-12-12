@@ -678,28 +678,29 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 
 :root[data-theme="dark"]{
   color-scheme: dark;
-  --snow: #141a23;
-  --white: #1a212c;
-  --cloud: #222a36;
-  --ink: #d3dbe4;
-  --slate: #97a3b2;
+  --snow: #101518;
+  --white: #171e22;
+  --cloud: #21292e;
+  --ink: #f2f6f5;
+  --slate: #adb8bf;
+  --mint: #82e4bd;
   --mint-mist: #172d27;
-  --forest: #5cc9a0;
-  --forest-ink: #86dcb9;
-  --line: rgb(148 163 184 / .14);
-  --field-line: rgb(148 163 184 / .3);
+  --forest: #72d4ae;
+  --forest-ink: #a0ebce;
+  --line: #30393e;
+  --field-line: #536168;
   --soft2: rgb(148 163 184 / .12);
-  --haze: #2a3340; --haze-soft: #232b37; --haze-strong: #3a4554;
+  --haze: #2b353a; --haze-soft: #232b30; --haze-strong: #404d53;
   --mint-line: #245e4a; --mint-line-strong: #2f7a5f;
   --warn-bg: #2b2516; --warn-line: #5a4a1e; --warn-line-strong: #786226; --gap-line: #5a3a24;
-  --fill: #2b3542; --on-fill: #e6ebf1; --hero: #1a2531;
+  --fill: #2b363b; --on-fill: #f2f6f5; --hero: #1a2729;
   --ready-bg: #183a2f; --ready-ink: #9fe3c4;
   --growing-bg: #372f19; --growing-ink: #ecd38f;
   --build-bg: #3b2328; --build-ink: #f0b8b8;
   --gap-bg: #3a2a1d; --gap-ink: #f1c79f;
   --checkpoint-bg: #4a2a12; --checkpoint-ink: #fdc58f; --checkpoint-mark: #fb923c; --checkpoint-star: #000000;
   --partial-bg: #1d2f47; --partial-ink: #aecbf0;
-  --btn-pri: #34d399; --btn-pri-hover: #5fdcae; --on-btn-pri: #0b1f17;
+  --btn-pri: #63deb0; --btn-pri-hover: var(--mint); --on-btn-pri: #0b1f17;
   --on-mint: #0b1f17;
 }
 :root[data-theme="dark"] body{ background: var(--snow); }
@@ -708,7 +709,7 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .btn.ghost:hover:not(:disabled){ background: var(--cloud); }
 :root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri){ background: var(--btn-pri); border-color: var(--btn-pri); color: var(--on-btn-pri); box-shadow: none; }
 :root[data-theme="dark"] :is(.btn.pri, .rv-btn.pri, .ws-btn.dark, .profile-shell button.primary, .onboarding-continue, .roadmap-adviser .btn.primary, .evaluate-banner .btn.pri):hover:not(:disabled){ background: var(--btn-pri-hover); border-color: var(--btn-pri-hover); color: var(--on-btn-pri); }
-:root[data-theme="dark"] .ws-page{ --ws-line: rgb(148 163 184 / .16); --ws-muted: var(--slate); --ws-mint-ink: #5cc9a0; --ws-amber: #e0a84a; --ws-amber-bg: var(--growing-bg); --ws-build: #6b7889; --ws-unknown: #465264; }
+:root[data-theme="dark"] .ws-page{ --ws-line: rgb(148 163 184 / .16); --ws-muted: var(--slate); --ws-mint-ink: var(--forest); --ws-amber: #e0a84a; --ws-amber-bg: var(--growing-bg); --ws-build: #6b7889; --ws-unknown: #465264; }
 :root[data-theme="dark"] .rv{ --rv-edge: rgb(148 163 184 / .32); --rv-hair: rgb(148 163 184 / .12); }
 :root[data-theme="dark"] :is(.ws-hero, .job-hero){ border: 1px solid var(--line); }
 :root[data-theme="dark"] .job-search-form{ border: 1px solid var(--field-line); }
@@ -728,10 +729,10 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] .job-card-actions .btn.pri .small{ color: rgb(11 31 23 / .75); }
 :root[data-theme="dark"] .brand-logo{content:url('/brand/elo-logo-dark.svg')}
 :root[data-theme="dark"] .brand-symbol{content:url('/brand/elo-mark-dark.svg')}
-:root[data-theme="dark"] .workspace-lock{ background: rgb(20 26 35 / .96); }
+:root[data-theme="dark"] .workspace-lock{ background: rgb(16 21 24 / .96); }
 :root[data-theme="dark"] :is(.cv-chat-message-user .cv-chat-bubble, .adviser-message.user .adviser-bubble, .agent-message.user > .agent-bubble, .agent-message.user:not(:has(> .agent-bubble)), .agent-message-user, .route-minichat-row.user .route-minichat-bubble){ background: var(--mint); border-color: var(--mint); color: var(--on-mint); }
 :root[data-theme="dark"] :is(.cv-chat-message-user .cv-chat-bubble, .adviser-message.user .adviser-bubble, .agent-message.user, .agent-message-user) :is(p, a, code, strong, li){ color: inherit; }
-:root[data-theme="dark"] :is(.btn.done, .entry-content .access-actions > .ghost, .briefing-target-actions .btn:hover:not(:disabled), .processing-card.dark .btn.processing-retry, .job-search-form .btn.job-find, .career-briefing .briefing-assessment .btn.pri, .findings-index, .rv-cal-day.today .rv-cal-name b, .rv-mbar.reached, .rv-cell.today .rv-cell-num, .rv-stop.reached, .rv-preview-bar .rv-btn.accept, .roadmap-adviser .settings-runway .btn.primary, .schedule-editor .weekday[aria-pressed=true]){ color: var(--on-mint); }
+:root[data-theme="dark"] :is(.btn.done, .entry-content .access-actions > .ghost, .briefing-target-actions .btn:hover:not(:disabled), .processing-card.dark .btn.processing-retry, .job-search-form .btn.job-find, .career-briefing .briefing-assessment .btn.pri, .findings-index, .rv-cal-day.today .rv-cal-name b, .rv-mbar.reached, .rv-cell.today .rv-cell-num, .rv-stop.reached, .rv-preview-bar .rv-btn.accept, .roadmap-adviser .settings-runway .btn.primary){ color: var(--on-mint); }
 :root[data-theme="dark"] :is(.app .cv-chat-composer-footer > button[type="submit"], .app .agent-compose-row > button):disabled{ background: var(--cloud); border-color: var(--cloud); color: var(--slate); }
 :root[data-theme="dark"] :is(.app .cv-chat-composer, .app .cv-workspace .cv-chat .cv-chat-composer, .app .agent-compose-row):focus-within{ border-color: var(--slate); box-shadow: 0 0 0 3px rgb(148 163 184 / .12); }
 :root[data-theme="dark"] .evaluate-banner-mark{ color: var(--snow); }
@@ -743,6 +744,20 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
 :root[data-theme="dark"] :is(.cv-chat-done-head p, .cv-chat-pill){ color: var(--ready-ink); }
 :root[data-theme="dark"] .ws-pill.part{ color: var(--partial-ink); }
 :root[data-theme="dark"] .ws-page .ws-check{ border-color: var(--haze-strong); }
+:root[data-theme="dark"] :is(.settings-runway, .settings-runway > h2, .settings-blockers h3, .runway-line li:is(.start, .target) .runway-month, .review-now){ color: var(--ink); }
+:root[data-theme="dark"] :is(.career-briefing .goal-header h1, .career-briefing .briefing-assessment h2, .career-briefing .briefing-assessment .btn.ghost, .rv-preview-bar .rv-btn:not(.accept)){ color: var(--on-fill); }
+:root[data-theme="dark"] .career-briefing .goal-header .goal-header-btn:hover{ color: var(--ink); }
+:root[data-theme="dark"] .road-bend.travelled .road-bed{ stroke: var(--mint-line); }
+:root[data-theme="dark"] .entry-content .access-actions > .ghost{ background: var(--mint); }
+:root[data-theme="dark"] .start-preview{ background: var(--fill); color: var(--on-fill); }
+:root[data-theme="dark"] .start-preview .start-sample :is(small, .is-done span){ color: var(--slate); }
+:root[data-theme="dark"] :is(.ws-skills-hero .ws-skills-hero-meta, .ws-skills-hero .ws-skills-coverage-label){ color: var(--slate); }
+:root[data-theme="dark"] .cal-head.is-today small{ color: var(--forest); }
+:root[data-theme="dark"] .career-briefing .skill-priority.priority-required{ background: var(--fill); }
+:root[data-theme="dark"] .ws-stop.is-done .ws-stop-node{ color: var(--ink); }
+:root[data-theme="dark"] :is(.rv-route p, .rv-route li small, .rv-rs-sug[aria-pressed=true] span){ color: var(--slate); }
+:root[data-theme="dark"] .career-briefing .briefing-assessment p{ color: color-mix(in srgb, var(--on-fill) 74%, transparent); }
+:root[data-theme="dark"] :is(.task-row, .task-subrow).is-pending:not(.processing-card.dark *){ color: color-mix(in srgb, var(--slate) 70%, var(--white)); }
 :root[data-theme="dark"] .road-bend:not(.travelled) .road-bed{ stroke: var(--haze-strong); }
 :root[data-theme="dark"] .skills-drop-icon.is-done{ color: var(--snow); }
 .dev-tools{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--side); }
