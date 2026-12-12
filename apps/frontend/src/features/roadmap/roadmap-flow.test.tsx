@@ -1250,7 +1250,24 @@ it('offers an updated preview when settings, progress or evidence change', async
  await waitFor(() => expect(calls('/planner/outlines/generate')).toHaveLength(1));
 });
 
-const outdatedText = { goal: 'This roadmap was built for a different career goal. Regenerate your roadmap to match your new goal.', cv: 'This roadmap was built from a different CV. Regenerate your roadmap to match your current CV.', skills: "You've added new skills since this roadmap was built. Regenerate your roadmap to include them." };
+it.each([
+ ['goal', 'missing', 'Your skills are ready to evaluate', 'Evaluate skills', 'thumbs-up'],
+ ['cv', 'outdated', 'Your CV has changed', 'Update evaluation', 'outdated'],
+ ['skills', 'outdated', 'Your skills have changed', 'Update evaluation', 'outdated'],
+ ['goal', 'unavailable', 'Unable to verify your skill evaluation', 'Check evaluation', 'thinking'],
+] as const)('prioritises %s evaluation when freshness is %s', async (outdated, freshness, title, action, pose) => {
+ evaluationApi.mockImplementation(async path => path === '/context' ? { ready: true, model_available: true, cv_reviewed: true }
+  : { version: 1, stale: true, result: null, operation: null, evaluation: { ...evaluationStatus, freshness } });
+ serve(withActive(roadmap(), { outdated }));
+ render(<RoadmapPlanner />);
+ const banner = await screen.findByRole('region', { name: title });
+ expect(banner.querySelector('img')).toHaveAttribute('src', `/brand/pip-the-sprout.svg?pose=${pose}#${pose}`);
+ expect(within(banner).getByRole('button', { name: action })).toBeEnabled();
+ expect(screen.queryByRole('button', { name: 'Regenerate roadmap' })).toBeNull();
+ expect(screen.queryByRole('region', { name: 'Skill evaluation status' })).toBeNull();
+});
+
+const outdatedText = { goal: 'This roadmap was designed for a different career goal.', cv: 'This roadmap was based on an earlier CV.', skills: "This roadmap doesn’t include your latest skills." };
 it.each(['goal', 'cv', 'skills'] as const)('shows one out-of-date banner on the roadmap after the %s changes and opens the planner page with the saved settings', async reason => {
  const saved = config({ weekly_minutes: 420 });
  serve(withActive(roadmap(), { outdated: reason, config: saved, signals: [{ kind: 'evidence', message: 'Your CV, skills or Career goal changed since this roadmap was prepared.' }] }), { '/planner/outlines/generate': () => ({ version: 3, operation: null }) });
