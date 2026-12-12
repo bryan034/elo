@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { MonthView, TodayView, WeekView } from './calendar-views';
 import { useNowMinute, useTaskEditor, type RoadmapActions, type ViewContext, type ViewName } from './day-list';
-import { Backlog } from './backlog';
+import { Backlog, backlogItems } from './backlog';
 import { Overview, markOverviewShown, overviewShown } from './overview';
 import { WeekOverview, markWeekOverviewShown, weekOverviewShown } from './week-overview';
 import { MilestonesView, ProgressView } from './progress-views';
@@ -61,6 +61,7 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
  const nowMinute = useNowMinute(plan.config.time_zone);
  const lockedWeek = useMemo(() => weekLock(planner.overview, premium), [planner.overview, premium]);
  const sessions = useMemo(() => planSessions(planner, plan, false, today, lockedWeek), [planner, plan, today, lockedWeek]);
+ const backlogCount = useMemo(() => backlogItems(sessions).length, [sessions]);
  const catalog = useMemo(() => skillCatalog(plan, planner), [plan, planner]);
  const go = (view: ViewName, date?: string) => {
   const next = { view, date: date ?? (view === 'day' ? today : place.date) };
@@ -98,7 +99,18 @@ export function RoadmapViews({ plan, review, planner, goal, version, frozen, upd
   </header>
   {notices}
   {weeklyPlanning?.(weekStart => go('week', weekStart))}
-  <nav className="rv-tabs" aria-label="Roadmap views">{tabs.map(([name, label]) => <button key={name} type="button" className="rv-tab" aria-current={tabOf(place.view) === name ? 'page' : undefined} onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}>{label}</button>)}</nav>
+  <nav className="rv-tabs" aria-label="Roadmap views">
+   {tabs.map(([name, label]) => <button
+    key={name}
+    type="button"
+    className="rv-tab"
+    aria-label={name === 'backlog' ? `${label}, ${backlogCount} ${backlogCount === 1 ? 'item' : 'items'}` : undefined}
+    aria-current={tabOf(place.view) === name ? 'page' : undefined}
+    onClick={() => leave(name, name === 'day' ? today : name === 'week' || name === 'month' ? (place.view === 'day' || place.view === 'week' || place.view === 'month' ? place.date : today) : undefined)}
+   >
+    {label}{name === 'backlog' && <span className="rv-backlog-count" aria-hidden="true">{backlogCount}</span>}
+   </button>)}
+  </nav>
   {place.view === 'day' && <TodayView context={context} day={place.date} editor={editor} />}
   {place.view === 'week' && <>{unplannableWeek && <LockedWeek weekStart={unplannableWeek} nextTokenAt={planner.week_allowance?.next_token_at} showPreview={lockedWeek(unplannableWeek) === null} />}<WeekView context={context} day={place.date} editor={editor} brief={viewedWeek ? weekBrief(planner, viewedWeek) : undefined} planWeek={failedWeek && failedWeek === viewedWeek && planWeek ? { label: 'Plan week 1', run: () => planWeek(failedWeek) } : null} /></>}
   {place.view === 'month' && <MonthView context={context} day={place.date} editor={editor} />}

@@ -18,6 +18,7 @@
 .rv-tab{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;border:0;border-radius:999px;background:transparent;color:var(--slate);font:inherit;font-size:15px;font-weight:500;cursor:pointer}
 .rv-tab:hover{color:var(--ink)}
 .rv-tab[aria-current=page]{background:var(--fill);color:var(--on-fill)}
+.rv-backlog-count{display:inline-grid;place-items:center;margin-inline-start:8px;min-width:22px;width:max-content;aspect-ratio:1;padding:0 4px;box-sizing:border-box;border-radius:50%;background:var(--black);color:var(--on-fill);font-size:12px;font-weight:600;line-height:1}
 .rv-cols{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 .rv-main{flex:999 1 520px;min-width:0}
 .rv-rail{flex:1 1 320px;max-width:380px;min-width:0;display:flex;flex-direction:column;gap:16px}
