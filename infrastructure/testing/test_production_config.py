@@ -1,10 +1,9 @@
-"""Render the production model in isolation. Requires the Compose CLI, no daemon."""
+"""Render the production model in isolation with OpenSSL and the Compose CLI."""
 import json
 import os
 from pathlib import Path
 import secrets
 import shutil
-import ssl
 import subprocess
 import sys
 import tempfile
@@ -26,7 +25,10 @@ class ProductionConfig(unittest.TestCase):
             path.parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / file, path)
         ca = cls.root / 'ca.pem'
-        ca.write_text(ssl.DER_cert_to_PEM_cert(ssl.create_default_context().get_ca_certs(binary_form=True)[0]))
+        subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+                        '-subj', '/CN=Elo test CA', '-addext', 'basicConstraints=critical,CA:TRUE',
+                        '-keyout', '-', '-out', str(ca)], cwd=cls.root,
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
         empty = Path('/dev/null') if os.name == 'posix' else cls.root / 'empty'
         if os.name != 'posix':
             empty.touch()
@@ -56,6 +58,13 @@ class ProductionConfig(unittest.TestCase):
     def test_closed_pilot(self):
         code, output = self.validate(ROADMAP_GOOGLE_REDIRECT_URI='http://127.0.0.1:8080/calendar-oauth.html')
         self.assertEqual(code, 0, output)
+
+    def test_rejects_a_malformed_ca_bundle(self):
+        invalid = self.root / 'invalid.pem'
+        invalid.write_text('private-test-value')
+        code, output = self.validate(SMTP_CA_FILE=str(invalid))
+        self.assertEqual(code, 1)
+        self.assertIn('SMTP_CA_FILE', output)
 
     def test_roadmap_cannot_inherit_calendar_or_decisions_settings(self):
         settings = ('GOOGLE_CLIENT_ID', 'ROADMAP_CALENDAR_KEY', 'ROADMAP_GOOGLE_CLIENT_SECRET',
