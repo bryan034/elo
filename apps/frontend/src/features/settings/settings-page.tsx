@@ -17,7 +17,7 @@ export function SettingsPage() {
   <ThemeSetting />
   <section className="settings-group">
    <div className="settings-group-copy"><h2>Calendar sync</h2><p>Keep your study blocks and choose where to add new sessions.</p></div>
-   <CalendarConnections />
+   <CalendarConnections heading={false} />
   </section>
   {featureFlags.settings && featureFlags.roadmapSettings && <Link className="review-card settings-destination" href="/settings/roadmap"><h2>Roadmap</h2><p>Set your planning week, session limits and unfinished-work preferences.</p></Link>}</section>;
 }

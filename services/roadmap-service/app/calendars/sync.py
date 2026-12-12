@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 def provider_client(client, provider, credentials):
     if provider == 'google':
         return GoogleCalendar(client, credentials['refresh_token'])
-    return ICloud(credentials['email'], credentials['password'])
+    return ICloud(credentials['url'])
 
 
 def intervals(record):

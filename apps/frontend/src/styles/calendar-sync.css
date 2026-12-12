@@ -1,5 +1,5 @@
-.cal-sync{display:grid;gap:12px;margin:0 0 20px;padding:16px 18px;border:1px solid var(--line);border-radius:16px;background:var(--white);color:var(--ink)}
-.cal-sync h3{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.cal-sync{display:grid;gap:12px;margin:0 0 20px;padding:20px;border:1px solid var(--line);border-radius:20px;background:var(--white);color:var(--ink)}
+.cal-sync h3{margin:0;font-size:17px;font-weight:600;letter-spacing:-.025em}
 .cal-sync h4{margin:0;font-size:14px;font-weight:600}
 .cal-sync p{margin:0;font-size:13px;line-height:1.5}
 .cal-sync-lead{max-width:62ch;color:var(--slate)}
@@ -10,25 +10,36 @@
 .cal-sync-live{min-height:0;color:var(--forest-ink)}
 .cal-sync-live:empty{display:none}
 .cal-sync-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}
-.cal-sync-row{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 16px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--forest);border-radius:12px}
-.cal-sync-main{display:grid;flex:1 1 260px;gap:2px;min-width:0}
+.cal-sync-card{min-width:0;overflow:hidden;border:1px solid var(--line);border-radius:16px}
+.cal-sync-card.is-open{border-color:var(--mint-line)}
+.cal-sync-head,.cal-sync-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 14px}
+.cal-sync-row{align-items:flex-start}
+.is-open>.cal-sync-head{background:var(--mint-mist)}
+.cal-sync-head h4{flex:1;min-width:0}
+.cal-sync-logo{display:grid;flex:none;place-items:center;width:36px;height:36px;border:1px solid var(--line);border-radius:10px;background:var(--white)}
+.cal-sync-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cal-sync-title span{padding:1px 8px;border-radius:999px;background:var(--ready-bg);color:var(--ready-ink);font-size:11.5px;font-weight:600}
+.cal-sync-main{display:grid;flex:1 1 180px;gap:2px;min-width:0}
 .cal-sync-main p{overflow-wrap:anywhere}
 .cal-sync-confirm{display:grid;flex:1 1 260px;gap:8px}
 .cal-sync-actions{display:flex;flex-wrap:wrap;gap:8px}
 .cal-sync .btn.sm{height:36px;padding:0 14px;font-size:13px}
-.cal-sync-flow{display:grid;gap:14px;padding:14px;border-radius:12px;background:var(--cloud)}
+.cal-sync .btn.cal-sync-go{background:var(--mint);border:1px solid var(--mint);color:var(--on-mint,var(--ink))}
+.cal-sync .btn.cal-sync-go:hover:not(:disabled){filter:brightness(.95)}
+.cal-sync .btn.cal-sync-go:disabled{background:var(--mint-mist);border-color:var(--mint-line);color:var(--slate);opacity:1}
+.cal-sync-flow{display:grid;gap:12px;padding:14px}
 .cal-sync-fieldset{display:grid;gap:8px;min-width:0;margin:0;padding:0;border:0}
 .cal-sync-fieldset legend{margin-bottom:6px;padding:0;font-size:13px;font-weight:600}
-.cal-sync-choice,.cal-sync-check{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--white);font-size:13px;line-height:1.45;cursor:pointer}
-.cal-sync-choice:has(input:checked){border-color:var(--forest)}
+.cal-sync-fieldset legend.cal-sync-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cal-sync-choice,.cal-sync-check{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--white);font-size:13px;line-height:1.45;cursor:pointer}
+.cal-sync-choice:has(input:checked){border-color:var(--forest);box-shadow:0 0 0 1px var(--forest);background:var(--mint-mist)}
 .cal-sync-choice input,.cal-sync-check input{flex:none;margin-top:3px;accent-color:var(--forest)}
 .cal-sync-choice b{display:block;font-weight:600}
 .cal-sync-check{align-items:center}
 .cal-sync-check input{margin-top:0}
-.cal-sync-fields{display:grid;gap:12px}
 .cal-sync-field{display:grid;gap:4px}
 .cal-sync-field label{font-size:13px;font-weight:500}
-.cal-sync-field :is(input,select){width:100%;max-width:360px;height:40px;padding:0 12px;border:1px solid var(--field-line);border-radius:10px;background:var(--white);color:var(--ink);font:inherit;font-size:14px}
+.cal-sync-field :is(input,select){width:100%;height:40px;padding:0 12px;border:1px solid var(--field-line);border-radius:10px;background:var(--white);color:var(--ink);font:inherit;font-size:14px}
 .cal-sync :is(input,select,button,a):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 
 .cal-busy{position:absolute;left:0;right:0;z-index:0;overflow:hidden;padding:2px 6px;border-radius:6px;background:repeating-linear-gradient(135deg,var(--haze-soft) 0 6px,var(--haze) 6px 12px);color:var(--slate);font-size:11.5px;font-weight:500;line-height:1.3;pointer-events:none}

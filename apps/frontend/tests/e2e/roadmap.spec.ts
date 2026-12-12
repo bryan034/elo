@@ -686,13 +686,13 @@ test('Profile settings persist dark mode and connect a calendar through the cons
  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
  await expect(page.getByRole('radio', { name: /Dark/ })).toBeChecked();
  await page.getByRole('button', { name: 'Connect Google Calendar' }).click();
- await page.getByRole('radio', { name: /View and add study sessions/ }).check();
+ await page.getByRole('radio', { name: /Read and add study sessions/ }).check();
  await page.getByRole('button', { name: 'Continue to Google' }).click();
  await page.getByLabel('Add elo sessions to').selectOption('one');
  await page.getByRole('button', { name: 'Connect', exact: true }).click();
  await expect(page.getByText('Adding study sessions to Study')).toBeVisible();
  await page.setViewportSize({ width: 390, height: 844 });
  await page.getByRole('button', { name: 'Connect Apple iCloud Calendar' }).click();
- await expect(page.getByLabel('App-specific password')).toBeVisible();
+ await expect(page.getByLabel('iCloud calendar link')).toBeVisible();
  expect(await noOverflow(page)).toBe(true);
 });

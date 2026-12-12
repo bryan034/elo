@@ -17,15 +17,14 @@ function oauthResult(data: unknown, pending: Pending) {
  return { code: typeof message.code === 'string' ? message.code : '', error: typeof message.error === 'string' ? message.error : '' };
 }
 
-type FlowProps = { provider: CalendarProvider; token: string; onConnected: (state: CalendarState) => void; onCancel: () => void };
+type FlowProps = { provider: CalendarProvider; token: string; onConnected: (state: CalendarState) => void; onCancel: () => void; onWorkingChange: (working: boolean) => void };
 
-export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: FlowProps) {
+export function CalendarConnectFlow({ provider, token, onConnected, onCancel, onWorkingChange }: FlowProps) {
  const id = useId();
  const name = providerName[provider];
  const [step, setStep] = useState<Step>('consent');
  const [edit, setEdit] = useState(false);
- const [email, setEmail] = useState('');
- const [password, setPassword] = useState('');
+ const [link, setLink] = useState('');
  const [discovery, setDiscovery] = useState<Discovery | null>(null);
  const [selected, setSelected] = useState<string[]>([]);
  const [destination, setDestination] = useState<string | null>(null);
@@ -34,6 +33,11 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
  const [pending, setPending] = useState<Pending | null>(null);
  const popup = useRef<Window | null>(null);
  const finished = useRef(false);
+
+ useEffect(() => {
+  onWorkingChange(working);
+  return () => onWorkingChange(false);
+ }, [working, onWorkingChange]);
 
  useEffect(() => {
   finished.current = false;
@@ -75,7 +79,6 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
    setDiscovery(found);
    setSelected(found.calendars.length === 1 ? [found.calendars[0].id] : []);
    setDestination(null);
-   setPassword('');
    setStep('choose');
   } catch (cause) {
    if (finished.current) return;
@@ -102,11 +105,23 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
   } finally { if (!finished.current) setWorking(false); }
  };
 
+ const connectApple = async () => {
+  setWorking(true); setError('');
+  try {
+   const found = await discoverCalendars(token, { provider: 'apple', url: link.trim() });
+   if (finished.current) return;
+   const state = await connectCalendar(token, { ticket: found.ticket, selected: found.calendars.map(calendar => calendar.id), destination: null });
+   if (!finished.current) onConnected(state);
+  } catch (cause) {
+   if (!finished.current) { setError(errorText(cause, 'We couldn’t read that link. Check the calendar is shared as Public, then try again.')); setWorking(false); }
+  }
+ };
+
  const submitConsent = (event: FormEvent) => {
   event.preventDefault();
   if (working) return;
   if (provider === 'google') void beginGoogle();
-  else void discover({ provider: 'apple', email: email.trim(), password, edit });
+  else void connectApple();
  };
 
  const toggle = (calendar: string, on: boolean) => {
@@ -150,41 +165,35 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel }: 
     <option value="">Don’t add sessions</option>
     {writable.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}
    </select>
-   <p className="cal-sync-note">Only calendars you selected above that you can edit are listed. To keep study sessions apart from your other events, create a new calendar in {name} first, then connect again so it appears here.</p>
+   <p className="cal-sync-note">To keep sessions separate, create a new calendar in {name}, then connect again.</p>
   </div>}
   {feedback}
   <div className="cal-sync-actions">
-   <button type="submit" className="btn pri sm" disabled={working || !selected.length}>{working ? 'Connecting…' : 'Connect'}</button>
+   <button type="submit" className="btn cal-sync-go sm" disabled={working || !selected.length}>{working ? 'Connecting…' : 'Connect'}</button>
    <button type="button" className="btn ghost sm" onClick={cancel} disabled={working}>Cancel</button>
   </div>
  </form>;
 
  return <form className="cal-sync-flow" onSubmit={submitConsent} aria-label={`Connect ${name}`}>
-  <fieldset className="cal-sync-fieldset">
-   <legend>What can elo do in {name}?</legend>
+  {provider === 'google' ? <fieldset className="cal-sync-fieldset">
+   <legend className="cal-sync-hidden">What can elo do in {name}?</legend>
    <label className="cal-sync-choice">
     <input type="radio" name={`${id}-access`} checked={!edit} onChange={() => setEdit(false)} />
-    <span><b>View busy times</b>elo reads when you’re busy so it plans study around it. It shows those times only as “Busy”, never the event titles or details.</span>
+    <span><b>Read only</b>Plan study around your events.</span>
    </label>
    <label className="cal-sync-choice">
     <input type="radio" name={`${id}-access`} checked={edit} onChange={() => setEdit(true)} />
-    <span><b>View and add study sessions</b>Edit access lets elo add and update sessions in one calendar you choose. If you move a session there to a time that works, elo updates your roadmap. If you delete it, elo stops adding it. elo doesn’t edit any other event.</span>
+    <span><b>Read and add study sessions</b>Adds to one calendar you pick. Your moves and deletes sync back.</span>
    </label>
-  </fieldset>
-  {provider === 'apple' && <div className="cal-sync-fields">
-   <div className="cal-sync-field">
-    <label htmlFor={`${id}-email`}>Apple ID email</label>
-    <input id={`${id}-email`} type="email" autoComplete="off" required value={email} onChange={event => setEmail(event.target.value)} />
-   </div>
-   <div className="cal-sync-field">
-    <label htmlFor={`${id}-password`}>App-specific password</label>
-    <input id={`${id}-password`} type="password" autoComplete="off" required value={password} onChange={event => setPassword(event.target.value)} />
-    <p className="cal-sync-note">Create an app-specific password at <a href="https://account.apple.com" target="_blank" rel="noopener noreferrer">account.apple.com</a> under Sign-In and Security. Apple may grant broader access. elo encrypts the password and uses it only for your selected calendars.</p>
-   </div>
+   <p className="cal-sync-note">You sign in on Google’s own page. elo never sees or stores your Google password.</p>
+  </fieldset> : <div className="cal-sync-field">
+   <label htmlFor={`${id}-link`}>iCloud calendar link</label>
+   <input id={`${id}-link`} type="url" inputMode="url" autoComplete="off" spellCheck={false} required placeholder="webcal://p00-caldav.icloud.com/published/2/…" value={link} onChange={event => setLink(event.target.value)} />
+   <p className="cal-sync-note">In Apple Calendar, share a calendar as Public and paste its link. Anyone with the link can view that calendar. Read only, and no Apple password needed.</p>
   </div>}
   {feedback}
   <div className="cal-sync-actions">
-   <button type="submit" className="btn pri sm" disabled={working || (provider === 'apple' && (!email.trim() || !password))}>{working ? 'Connecting…' : provider === 'google' ? 'Continue to Google' : 'Find my calendars'}</button>
+   <button type="submit" className="btn cal-sync-go sm" disabled={working || (provider === 'apple' && !link.trim())}>{working ? 'Connecting…' : provider === 'google' ? 'Continue to Google' : 'Connect'}</button>
    <button type="button" className="btn ghost sm" onClick={cancel} disabled={working}>Cancel</button>
   </div>
  </form>;
