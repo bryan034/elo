@@ -15,7 +15,7 @@ from elo_shared.runtime import ErrorView, Problem, authenticated, begin, digest,
 from elo_shared.salvage import left_out
 from app.planning.capacity import Capacity, interview_focus
 from app.planning.briefs import (WEEK_MINUTES, check_briefs, derived_gaps, milestone_minutes, outside_briefs, planning_ranks, prioritize_steps, rank_plans, routine_dates,
-    routine_minutes, saved_minutes, saved_work, sub_skill_focus, sub_skills_by_ref, unrated_as_zero)
+    routine_minutes, saved_minutes, saved_work, settle_capstones, sub_skill_focus, sub_skills_by_ref, unrated_as_zero)
 from app.planning.generator import set_stage
 from app.planning.milestone_membership import mark_plan_membership_changes
 from app.planning.outline_repair import drop_idle_milestones, drop_routines, parse_omissions, repair_outline, settle_quantities
@@ -32,7 +32,7 @@ from app.schemas.roadmap import ClosingPlan, GeneratePlan, OperationAccepted, Ou
 from app.schemas.planner import Workspace
 
 OUTLINE_MODEL_ATTEMPTS=2
-OUTLINE_PROMPT_VERSION='roadmap-outline-v10'
+OUTLINE_PROMPT_VERSION='roadmap-outline-v11'
 PRE_CADENCE_PROMPT_VERSIONS={None,*(f'roadmap-outline-v{version}' for version in range(1,8))}
 ROADMAP_ASSESSMENT='/internal/v1/assessments/roadmap'
 ASSESSMENT_POLL_SECONDS=2
@@ -46,8 +46,10 @@ Sub-skills. A layered plan lists its open sub_skills with their baseline_level, 
 
 Milestones. Return milestones with prerequisite order, demonstrable outcomes and gap_ids. Plan one milestone every 2–4 weeks: never more than one per two weeks of runway, at most 28 days per window including both dates, and at least three milestones for a runway of six weeks or more (one per full two weeks on shorter runways, with a minimum of one when work fits). Milestones never overlap: give each milestone one run of consecutive weeks, in prerequisite order, so one milestone ends before the next begins. elo sets each milestone's projected_start and projected_end from its weeks, from the first one's week_start (no earlier than planning_start) to the last one's final day (no later than the target date), and its estimated_minutes from those weeks' items plus its saved work and routines; fill projected_start, projected_end and estimated_minutes with the window and effort your weeks give it. Split large gaps across milestones with distinct demonstrable outcomes. Every gap belongs to a milestone or to beyond_deadline. List in beyond_deadline only plan work that cannot fit before the target date, with the gap_ids it covers; elo marks the roadmap as not fitting the runway exactly when beyond_deadline lists work. No milestone, checkpoint or routine may start before planning_start, even when its first week_start is earlier. Keep checkpoints and routines inside their milestone's weeks.
 
+Capstone checkpoints. You design each milestone's checkpoints, and its last checkpoint is a capstone: a larger project the user carries out on their own to prove they can apply everything learned so far without step-by-step help. Date it on the last day of the milestone's final week. Give it a title naming what the user produces, a project that you write in full (what to build or produce, the skills it combines and how each is used, the scope, constraints, the data or tools to use and how to present the result, all tied to the career goal), done_when (the observable result that shows it is complete), gap_ids (every gap of its milestone and of the earlier milestones it builds on) and estimated_minutes (a realistic time for the whole project at the user's pace, normally 3 to 8 hours and never more than the usable_minutes of the week holding its date less a quarter of that week for final preparation). Make each capstone integrate all of its gap_ids in one piece of work, never a quiz or a list of separate exercises, and make later capstones build on earlier ones. The capstone's estimated_minutes are part of the study time of the week holding its date, so that week's items total its usable_minutes less the capstone's estimated_minutes. The weeks leading up to a capstone prepare for it: their items, planner_notes and focus build every skill and piece of groundwork the capstone needs, so the user can do it independently; say in planner_notes which part of the capstone each week prepares for. Earlier checkpoints of a milestone are optional, smaller dated checks with estimated_minutes 0 and no project.
+
 Weekly briefs. Return weeks: one brief for every entry in weekly_capacity through the target date, using its week_start. Plan every week that has usable_minutes as a full study week; never add rest or contingency weeks, because the user chooses rest through their study times. Each brief has objective (the week's focus), an expected_outcome (one short sentence the user could observe), estimated_minutes (elo replaces it with the total of the week's item minutes), the milestone_key it advances, gap_ids (every gap its items work on, all within that milestone's gap_ids), planner_notes and items.
-- items: the work of the week, each part of one closing-plan step: id (unique within the week), title, plan_ref (the plan's ref), step_id (a step of that plan), task_ids (tasks of that step done this week; a task may continue over several weeks), minutes, done_when (what finishing this item shows), and a deliverable with its quantity. The items of a week total at most its usable_minutes and at least 90% of it. A week without usable_minutes has no items.
+- items: the work of the week, each part of one closing-plan step: id (unique within the week), title, plan_ref (the plan's ref), step_id (a step of that plan), task_ids (tasks of that step done this week; a task may continue over several weeks), minutes, done_when (what finishing this item shows), and a deliverable with its quantity. The items of a week total at most its usable_minutes and at least 90% of it, after taking out the estimated_minutes of any capstone dated in that week. A week without usable_minutes has no items.
 - deliverable: what the user produces with the item's minutes, a short imperative with a concrete, countable target tied to the career goal and the item's step, such as 'Solve 12 LeetCode easy array and hash-map problems', 'Build a command-line calculator in Python with tests' or 'Read chapters 3-4 of Designing Data-Intensive Applications and write a one-page summary'. Set quantity (for example 12) whenever the work is countable, and write that same number in digits in the deliverable text. Leave quantity empty for a diagnostic or any single piece of work that has nothing to count. Never write a topic to study such as 'Study arrays' or 'Review SQL'. Size every deliverable to the hours the user can study: derive the amount from the item's minutes at a realistic pace, so a week with 4 usable hours holds roughly four hours of deliverables, never a week of work squeezed into fewer hours, and give a lighter week fewer or smaller deliverables.
 - Cover every task of every closing plan in at least one item, unless the plan's gap is in beyond_deadline or excluded.
 - Begin each plan's steps in order: a step may start in the same week as the step before it or later, never earlier. Put diagnostic steps first.
@@ -89,7 +91,7 @@ def settle_outline(draft,capacity,existing=None,completed=(),*,briefed=True,outs
 
     A week's minutes are its items' total when the outline has briefs. A milestone runs from its first week with work to the end of its last,
     within the planning start and target date; with saved work it keeps an earlier saved start, and with saved work but no week of work it closes
-    the day before the planning start. Checkpoints and routines move inside their milestone. A milestone's effort is its weeks' minutes, its routine
+    the day before the planning start. Checkpoints and routines move inside their milestone. A milestone's effort is its weeks' minutes, its capstones' minutes, its routine
     occurrences still to come, and `outside`, its other effort by key: by default its saved work, which suits briefs sized to the time left after it.
     An outline without weeks keeps the model's values.
     """
@@ -123,6 +125,7 @@ def settle_outline(draft,capacity,existing=None,completed=(),*,briefed=True,outs
         if start<=end:rule.start_date,rule.end_date=start,end
     other=dict(saved_minutes(existing) if outside is None else outside)
     for key,minutes in routine_minutes(draft.routine_rules,capacity.start,known).items():other[key]=other.get(key,0)+minutes
+    settle_capstones(draft.milestones)
     totals=milestone_minutes(draft.milestones,draft.weeks,other)
     for milestone in draft.milestones:milestone.estimated_minutes=totals[milestone.key]
     return draft

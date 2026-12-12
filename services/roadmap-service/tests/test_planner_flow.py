@@ -94,7 +94,7 @@ def week_draft(tasks=(),**changes):
         'instructions':t.get('task') or t['instructions'],'completion_outcome':t.get('completion_criterion') or t['completion_outcome'],
         'duration_minutes':t['duration_minutes'],'kind':t.get('kind','study'),'gap_id':t.get('gap_id'),'materials':t.get('materials',[]),
         'skill_gains':t.get('skill_gains',[] if t.get('kind')=='diagnostic' else [{'skill':'Python','points':0.1}]),
-        **({'brief_item_id':t['brief_item_id']} if 'brief_item_id' in t else {}),**({'prerequisites':t['prerequisites']} if 'prerequisites' in t else {})} for t in tasks],'carryover':[],'objective_changes':[],**changes}
+        **({'brief_item_id':t['brief_item_id']} if 'brief_item_id' in t else {}),**({'checkpoint_key':t['checkpoint_key']} if 'checkpoint_key' in t else {}),**({'prerequisites':t['prerequisites']} if 'prerequisites' in t else {})} for t in tasks],'carryover':[],'objective_changes':[],**changes}
 class Scripted:
     """Returns each supplied outline once; a callable outline is called with the model context. A fixture draft's assignments become the tasks of its first week unless `weeks` scripts them."""
     configured=True

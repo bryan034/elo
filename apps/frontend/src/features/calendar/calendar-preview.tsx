@@ -4,9 +4,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
 import { AddTaskButton, HOUR, TileText, placeTimed, useSlotDrag } from '@/features/roadmap/calendar-views';
-import { Flag } from '@/features/roadmap/day-checkpoints';
 import { NextStudyDay } from '@/features/roadmap/next-study-day';
-import { useNowMinute } from '@/features/roadmap/day-list';
+import { Star, useNowMinute } from '@/features/roadmap/day-list';
 import { addDays, addMonths, clockRange, dayOfMonth, fullDate, monthKey, monthName, monthTitle, monthWeeks, shortDate, weekDates, weekStart, weekdayName } from '@/features/roadmap/roadmap-calendar';
 import { blackoutOn, clockText, daysBetween, isDone, listOrder, lockLabel, minutesOf, monthLockGroups, onDay, planSessions, shortLength, spanText, toClock, toMinutes, weekLock, weekRuns, type WeekLock } from '@/features/roadmap/roadmap-day';
 import { PipPlanLock } from '@/components/ui/pip-plan-lock';
@@ -66,7 +65,7 @@ export function sessionsIcs(sessions: Session[], today: string, timeZone: string
 }
 
 function Mark({ mark }: { mark: DatedMark }) {
- return <span className={`cal-mark is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.kind === 'checkpoint' && <Flag size={11} />}{mark.label}</span>;
+ return <span className={`cal-mark is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.kind === 'checkpoint' && <Star size={11} />}{mark.label}</span>;
 }
 
 type StartTask = ReturnType<typeof useCalendarTaskEditor>['startNew'];
@@ -107,7 +106,7 @@ function WeekGrid({ days, today, sessions, marks, blackouts, nowMinute, selected
       {blocked && <em className="cal-blocked-label">Blocked out</em>}
       {spans.map(([start, end], index) => <div key={index} className="rv-cal-blackout" role="img" aria-label={`Blocked out ${spanText(start, end)}`} style={{ top: top(start), height: top(end) - top(start) }} />)}
       {placeTimed(timed.filter(item => item.date === day)).map(({ session: item, start, end, lane, lanes }) => { const height = Math.max((end - start) / 60 * HOUR - 3, 18);
-       return <button key={item.id} type="button" className={`rv-cal-ev cal-session ${sessionState(item)}${end - start < 30 ? ' short' : ''}${item.id === openId ? ' is-open' : ''}`} title={`${clockRange(item.start_time!, item.duration_minutes)} ${item.title}`} onClick={() => onPick(day, item.id)}
+       return <button key={item.id} type="button" className={`rv-cal-ev cal-session ${sessionState(item)}${item.checkpoint_key ? ' cp' : ''}${end - start < 30 ? ' short' : ''}${item.id === openId ? ' is-open' : ''}`} title={`${clockRange(item.start_time!, item.duration_minutes)} ${item.title}`} onClick={() => onPick(day, item.id)}
         style={{ top: top(start) + 1, height, left: `calc(${lane / lanes * 100}% + 3px)`, width: `calc(${100 / lanes}% - 6px)` }}>
         <TileText session={item} height={height} />
        </button>; })}
@@ -156,7 +155,7 @@ function MonthGrid({ focus, today, sessions, marks, startDay, lockedWeek, select
       <button type="button" className="rv-daylink" aria-label={`Show ${fullDate(date)}`} aria-pressed={date === selected} onClick={() => onPick(date)}
        onDoubleClick={onAdd && date >= today ? () => onAdd(date) : undefined} />
       <div className="rv-cell-top"><time className="rv-cell-num" dateTime={date}>{dayOfMonth(date)}</time>{items.length > 0 && <span className="rv-cell-hours">{done.length && done.length < items.length ? `${shortLength(minutesOf(done))} / ` : ''}{shortLength(minutesOf(items))}</span>}</div>
-      {dayMarks.map(mark => mark.kind === 'checkpoint' ? <span key={`${mark.kind}:${mark.label}`} className="rv-flag"><Flag /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{mark.label}</span></span> : <span key={`${mark.kind}:${mark.label}`} className={`rv-chip cal-chip is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.label}</span>)}
+      {dayMarks.map(mark => mark.kind === 'checkpoint' ? <span key={`${mark.kind}:${mark.label}`} className="rv-flag"><Star /><span className="rv-vh">Checkpoint: </span><span className="rv-flag-text">{mark.label}</span></span> : <span key={`${mark.kind}:${mark.label}`} className={`rv-chip cal-chip is-${mark.kind}`} title={`${markKinds[mark.kind]}: ${mark.label}`}>{mark.label}</span>)}
       {items.slice(0, room).map(item => <button key={item.id} type="button" className={`rv-chip${isDone(item) ? ' done' : item.missed ? ' miss' : ''}`} title={item.start_time ? `${item.start_time} ${item.title}` : item.title} onClick={() => onPick(date, item.id)}>{isDone(item) ? `✓ ${item.title}` : item.title}</button>)}
       {hidden > 0 && <span className="rv-more">+{hidden} more</span>}
      </div>; })}</div>

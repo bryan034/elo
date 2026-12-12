@@ -53,6 +53,7 @@
   --growing-bg: #fef3c7; --growing-ink: #854d0e;
   --build-bg: #fee2e2; --build-ink: #991b1b;
   --gap-bg: #ffedd5; --gap-ink: #9a3412;
+  --checkpoint-bg: #ffedd5; --checkpoint-ink: #9a3412; --checkpoint-mark: #fdba74; --checkpoint-star: #000000;
   --partial-bg: #dbeafe; --partial-ink: #1e40af;
   --line: rgb(71 85 105 / .2);
   --field-line: rgb(71 85 105 / .45);
@@ -695,6 +696,7 @@ body.cv-rail-dragging{ cursor: col-resize; user-select: none; }
   --growing-bg: #372f19; --growing-ink: #ecd38f;
   --build-bg: #3b2328; --build-ink: #f0b8b8;
   --gap-bg: #3a2a1d; --gap-ink: #f1c79f;
+  --checkpoint-bg: #4a2a12; --checkpoint-ink: #fdc58f; --checkpoint-mark: #fb923c; --checkpoint-star: #000000;
   --partial-bg: #1d2f47; --partial-ink: #aecbf0;
   --btn-pri: #34d399; --btn-pri-hover: #5fdcae; --on-btn-pri: #0b1f17;
 }

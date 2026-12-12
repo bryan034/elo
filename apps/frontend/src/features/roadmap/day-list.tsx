@@ -96,7 +96,8 @@ export function useTaskEditor(context: ViewContext) {
 export type TaskEditor = ReturnType<typeof useTaskEditor>;
 
 const Tick = ({ size = 14 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10" /></svg>;
-export { Tick };
+const Star = ({ size = 11 }: { size?: number }) => <svg className="rv-star" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.94 6.13 6.71.9-4.9 4.67 1.2 6.67L12 17.6l-5.95 3.27 1.2-6.67-4.9-4.67 6.71-.9L12 2.5z" fill="currentColor" /></svg>;
+export { Tick, Star };
 
 export function TaskList({ items, context, editor, nextId = null, currentId = null, readOnly = false }: { items: Session[]; context: ViewContext; editor: TaskEditor | null; nextId?: string | null; currentId?: string | null; readOnly?: boolean }) {
  const { actions, frozen } = context;
@@ -111,6 +112,7 @@ export function TaskList({ items, context, editor, nextId = null, currentId = nu
     <div className="rv-task-body">
      {editor ? <button type="button" className="rv-ttl" aria-haspopup="dialog" onClick={event => { event.stopPropagation(); editor.open(session.id); }}>{session.title}</button> : <div className="rv-ttl">{session.title}</div>}
      <div className="rv-task-meta"><span className="rv-task-time">{timeRange(session)}</span><span className="rv-tag">{shortLength(session.duration_minutes)}</span>
+      {session.checkpoint_key && <span className="rv-tag rv-cp-tag"><Star size={12} />Checkpoint</span>}
       {session.label && <span className="rv-tag">{session.label}</span>}
       {session.kind === 'diagnostic' && <span className="rv-tag quiet">Diagnostic</span>}
       {session.moved_from_backlog && <span className="rv-tag quiet am">Moved from backlog</span>}

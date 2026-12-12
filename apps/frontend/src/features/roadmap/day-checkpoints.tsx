@@ -1,8 +1,6 @@
 "use client";
-import { Tick, type ViewContext } from './day-list';
+import { Star, Tick, type ViewContext } from './day-list';
 import { orderedMilestones } from './roadmap-day';
-
-export const Flag = ({ size = 11 }: { size?: number }) => <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3h11l-2 4 2 4H5" fill="currentColor" /></svg>;
 
 export function checkpointsOn(context: ViewContext, day: string) {
  if (context.lockedWeek(day) !== null) return [];
@@ -20,7 +18,7 @@ export function DayCheckpoints({ context, day }: { context: ViewContext; day: st
     <button type="button" className="rv-ck" aria-pressed={reached} aria-label={`${reached ? 'Mark not reached' : 'Mark reached'}: ${checkpoint.title}`} disabled={frozen} onClick={() => actions.reachCheckpoint(milestone, checkpoint.key, !reached)}>{reached && <Tick />}</button>
     <div className="rv-task-body">
      <div className="rv-ttl">{checkpoint.title}</div>
-     <div className="rv-task-meta"><span className="rv-tag rv-cp-tag"><Flag size={12} />Checkpoint</span><span>{milestone.title}</span></div>
+     <div className="rv-task-meta"><span className="rv-tag rv-cp-tag"><Star size={12} />Checkpoint</span><span>{milestone.title}</span></div>
     </div>
    </li>;
   })}
