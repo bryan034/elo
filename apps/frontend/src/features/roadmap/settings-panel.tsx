@@ -111,8 +111,8 @@ function FocusDays({ days, max, onChange }: { days: number; max: number; onChang
 const studyLimit = (weeklyMinutes: number | null) => {
  if (!weeklyMinutes) return 'your daily hours';
  const total = Math.round(weeklyMinutes / 7); const whole = Math.floor(total / 60); const rest = total % 60;
- if (!rest) return `${whole} ${whole === 1 ? 'hour' : 'hours'}`;
- return whole ? `${whole}h ${rest}m` : `${rest}m`;
+ if (!rest) return `${whole} ${whole === 1 ? 'hour' : 'hours'} a day`;
+ return `${whole ? `${whole}h ${rest}m` : `${rest}m`} a day`;
 };
 
 const blockSign = (event: KeyboardEvent<HTMLInputElement>) => { if (event.key === '-' || event.key === '+' || event.key === 'e' || event.key === 'E') event.preventDefault(); };
@@ -488,7 +488,7 @@ export function SettingsPanel({ processing = false, workspace, settings, evaluat
   { name: 'Recurring study blocks', required: true, filled: !empty.has('blocks'), todo: 'Add at least one study block.', codes: ['no_blocks'], flag: needsRoom ? `Add study times on ${shortList} so the extra hours fit.` : undefined, content: <>
    <CalendarConnections />
    <p className="road-clause">at these times each week:</p>
-   <p className="small road-hint">Pip plans only in these times, up to {studyLimit(config.weekly_minutes)} a day, and doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
+   <p className="small road-hint">Pip only schedules sessions inside these times, up to {studyLimit(config.weekly_minutes)}, and still skips anything busy in your synced calendars. It doesn’t need to fill them all. If your plan needs more, the Overview suggests more study time.</p>
    <StudyWeek blocks={config.blocks} blackouts={config.blackouts} shortfalls={needsRoom ? shortfalls : []} startDate={start} targetDate={target} datesPending={settings.datesPending} frozen={frozen} sessionMinutes={config.preferred_session_minutes} setBlocks={blocks => update({ blocks })} setBlackouts={blackouts => update({ blackouts })} />
    {blackoutPeriods.map(period => <p className="small road-note" key={period.start_date}>You saved no availability from {period.start_date} to {period.end_date}. <button type="button" className="settings-link" onClick={() => update({ blackouts: [...config.blackouts, dailyBlackout(period.start_date, period.end_date)] })}>Add as blackout</button></p>)}
    {reduced.map(period => <p className="small road-note" key={period.start_date}>You saved {period.weekly_hours} hours a week from {period.start_date} to {period.end_date}. {config.apply_reduced_periods === false ? 'Automatic target reduction is off in Settings → Roadmap.' : 'Your weekly target is reduced automatically for these dates.'}</p>)}

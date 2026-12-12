@@ -1,12 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from cryptography.fernet import Fernet
 from elo_shared.runtime import MemoryStore, Store
 
-from app.calendars.repository import Calendars
-from app.clients.icloud import ICloudError
+from app.calendars.repository import Calendars, seal, unseal
+from app.clients.icloud import FEED, ICloudError
 from planner_fixtures import NOW, OWNER, draft
 from test_calendar_busy import plan, task
 from test_editable_tasks import definition, request
@@ -14,6 +15,7 @@ from test_planner_flow import H, Scripted, Sources, accepted, client_for
 
 PATH = '/api/v1/roadmaps/calendars'
 APPLE = {'provider': 'apple', 'url': 'webcal://p42-caldav.icloud.com/published/2/synthetic-share-token-0123'}
+OTHER = {'provider': 'apple', 'url': 'webcal://p42-caldav.icloud.com/published/2/synthetic-share-token-4567'}
 
 
 class Calendar:
@@ -26,7 +28,7 @@ class Calendar:
         return [{'id': 'abc', 'name': 'Study', 'writable': True}]
 
     async def events(self, calendar_id, start, end, zone):
-        assert calendar_id == 'abc' and start < NOW < end and zone == 'Asia/Singapore'
+        assert calendar_id in ('abc', FEED) and start < NOW < end and zone == 'Asia/Singapore'
         if self.failed:
             raise ICloudError()
         return list(self.items.values())
@@ -230,5 +232,202 @@ def test_startup_removes_apple_links_that_held_an_apple_password():
     repo.records = Store()
     repo.records.rows = rows = Rows()
     repo.remove_apple_passwords()
-    assert rows.call == ({'apple': {'$exists': True}, 'apple.selected.id': {'$ne': 'feed'}},
-                         {'$unset': {'apple': ''}, '$inc': {'version': 1}})
+    query, change = rows.call
+    kept = query['apple.selected.id']['$not']
+    assert query['apple'] == {'$exists': True} and change == {'$unset': {'apple': ''}, '$inc': {'version': 1}}
+    assert kept.search('feed') and kept.search('feed0123abcd')
+    assert not kept.search('https://p42-caldav.icloud.com/123/calendars/work/')
+
+
+class Feeds:
+    def __init__(self, shared, url):
+        self.shared = shared
+        self.url = url
+
+    async def calendars(self):
+        return [{'id': FEED, 'name': self.url[-4:], 'writable': False}]
+
+    async def events(self, calendar_id, start, end, zone):
+        assert calendar_id == FEED and start < NOW < end and zone == 'Asia/Singapore'
+        if self.url in self.shared.failed:
+            raise ICloudError()
+        hour = int(self.url[-4]) + 1
+        return [{'id': FEED, 'uid': self.url[-4:], 'busy': True, 'etag': '',
+                 'start': NOW + timedelta(hours=hour), 'end': NOW + timedelta(hours=hour, minutes=30)}]
+
+
+@pytest.fixture
+def feeds(monkeypatch, provider):
+    shared = SimpleNamespace(failed=set())
+    monkeypatch.setattr('app.calendars.sync.ICloud', lambda url: Feeds(shared, url))
+    return shared
+
+
+@pytest.fixture
+def account_calendars(google):
+    google.listed = [{'id': 'abc', 'name': 'Study', 'writable': True},
+                     {'id': 'work', 'name': 'Work', 'writable': False},
+                     {'id': 'home', 'name': 'Home', 'writable': True}]
+
+    async def calendars():
+        return google.listed
+
+    async def events(calendar_id, _start, _end, _zone):
+        hour = [item['id'] for item in google.listed].index(calendar_id) + 1
+        return [{'id': calendar_id, 'uid': calendar_id, 'busy': True, 'etag': 'r',
+                 'start': NOW + timedelta(hours=hour), 'end': NOW + timedelta(hours=hour, minutes=30)}]
+
+    google.calendars, google.events = calendars, events
+    return google
+
+
+def add_feed(client, link):
+    choices = post(client, 'discover', **link)
+    assert not choices['calendars'][0]['selected']
+    return post(client, 'connect', ticket=choices['ticket'], selected=[choices['calendars'][0]['id']])
+
+
+def connect_google(client, edit, names, destination=None):
+    consent = post(client, 'google', edit=edit)
+    choices = post(client, 'discover', provider='google', code='synthetic', state=consent['state'])
+    assert not any(item['selected'] for item in choices['calendars'])
+    return select(client, choices, names, destination)
+
+
+def select(client, choices, names, destination=None):
+    keys = {item['name']: item['id'] for item in choices['calendars']}
+    return post(client, 'connect', ticket=choices['ticket'], selected=[keys[name] for name in names],
+                destination=keys.get(destination))
+
+
+def linked(status, provider='google'):
+    return next(link for link in status['connections'] if link['provider'] == provider)
+
+
+def ids(status, provider='google'):
+    return {item['name']: item['id'] for item in linked(status, provider)['calendars']}
+
+
+def test_stored_google_consent_changes_the_shared_calendars(account_calendars):
+    with client_for(None) as client:
+        status = connect_google(client, True, ['Study'], 'Study')
+        assert list(ids(status)) == ['Study']
+        assert ids(status)['Study'] not in ('abc', '') and 'names' not in linked(status)
+        choices = post(client, 'choices', provider='google')
+        assert {item['name']: (item['selected'], item['writable'], item['destination'])
+                for item in choices['calendars']} == {
+            'Study': (True, True, True), 'Work': (False, False, False), 'Home': (False, True, False)}
+        assert 'synthetic-refresh' not in str(choices)
+        changed = select(client, choices, ['Work', 'Home'], 'Home')
+        assert list(ids(changed)) == ['Work', 'Home']
+        assert linked(changed)['destination'] == 'Home' and len(changed['busy']) == 2
+        assert client.get(PATH, headers=H).json() == changed
+
+
+def test_choices_stay_within_the_original_consent(account_calendars):
+    with client_for(None) as client:
+        assert client.post(PATH + '/choices', headers=H, json={'provider': 'apple'}).status_code == 422
+        missing = client.post(PATH + '/choices', headers=H, json={'provider': 'google'})
+        assert missing.status_code == 409 and missing.json()['code'] == 'calendar_expired'
+        connect_google(client, False, ['Study'])
+        assert not any(item['writable'] for item in post(client, 'choices', provider='google')['calendars'])
+
+        records = client.app.state.calendars.records
+        for destination, writable in ((None, False), ('abc', True)):
+            row = records.load(OWNER)
+            row['google'].pop('edit', None)
+            row['google']['destination'] = destination
+            records.cas(OWNER, row['version'], row)
+            choices = post(client, 'choices', provider='google')
+            assert choices['calendars'][0]['writable'] is writable
+
+
+def test_removing_calendars_releases_their_time_and_the_last_one_disconnects(account_calendars):
+    with client_for(None) as client:
+        store = client.app.state.store
+        row = store.load(OWNER)
+        row['planner'] = {'active': plan(task('own', '18:00', origin='user'))}
+        store.cas(OWNER, 0, row)
+        status = connect_google(client, True, ['Study', 'Work', 'Home'], 'Study')
+        keys = ids(status)
+        assert len(status['busy']) == 3 and len(account_calendars.items) == 1
+        records = client.app.state.calendars.records
+        row = records.load(OWNER)
+        del row['google']['edit']
+        records.cas(OWNER, row['version'], row)
+
+        unknown = client.post(PATH + '/remove', headers=H, json={'provider': 'google', 'calendar': 'abc'})
+        assert unknown.status_code == 404
+        assert client.post(PATH + '/remove', headers=H,
+                           json={'provider': 'apple', 'calendar': keys['Work']}).status_code == 404
+
+        status = post(client, 'remove', provider='google', calendar=keys['Work'])
+        assert list(ids(status)) == ['Study', 'Home'] and len(status['busy']) == 2
+        assert linked(status)['destination'] == 'Study'
+        assert records.load(OWNER)['google']['published']
+
+        status = post(client, 'remove', provider='google', calendar=keys['Study'])
+        assert list(ids(status)) == ['Home'] and linked(status)['destination'] is None
+        assert records.load(OWNER)['google']['published'] == {}
+        assert len(account_calendars.items) == 1
+        assert post(client, 'choices', provider='google')['calendars'][0]['writable']
+
+        status = post(client, 'remove', provider='google', calendar=keys['Home'])
+        assert status['connections'] == [] and status['busy'] == []
+        assert 'google' not in records.load(OWNER)
+
+
+def test_apple_links_are_added_deduplicated_and_removed_one_at_a_time(feeds):
+    with client_for(None) as client:
+        records = client.app.state.calendars.records
+        assert len(add_feed(client, APPLE)['busy']) == 1
+        status = add_feed(client, OTHER)
+        assert list(ids(status, 'apple')) == ['0123', '4567'] and len(status['busy']) == 2
+        repeated = add_feed(client, APPLE)
+        assert repeated['connections'][0]['calendars'] == status['connections'][0]['calendars']
+        assert 'synthetic-share-token' not in str(records.load(OWNER)) + str(repeated)
+
+        feeds.failed.add(OTHER['url'].replace('webcal', 'https'))
+        failed = post(client, 'sync')
+        assert failed['busy'] == status['busy'] and failed['connections'][0]['error']
+
+        keys = ids(status, 'apple')
+        status = post(client, 'remove', provider='apple', calendar=keys['4567'])
+        assert list(ids(status, 'apple')) == ['0123'] and len(status['busy']) == 1
+        assert not status['connections'][0]['error']
+        stored = unseal(OWNER, 'apple', records.load(OWNER)['apple']['credentials'])
+        assert list(stored['feeds'].values()) == [APPLE['url'].replace('webcal', 'https')]
+
+        assert post(client, 'remove', provider='apple', calendar=keys['0123'])['connections'] == []
+
+
+def test_apple_link_saved_before_multiple_feeds_keeps_working(feeds):
+    with client_for(None) as client:
+        records = client.app.state.calendars.records
+        url = APPLE['url'].replace('webcal', 'https')
+        row = records.load(OWNER)
+        row['apple'] = {'credentials': seal(OWNER, 'apple', {'url': url}), 'destination': None, 'published': {},
+                        'selected': [{'id': FEED, 'name': '0123', 'writable': False}]}
+        records.cas(OWNER, row['version'], row)
+
+        status = post(client, 'sync')
+        assert list(ids(status, 'apple')) == ['0123'] and len(status['busy']) == 1
+        assert add_feed(client, APPLE)['connections'] == client.get(PATH, headers=H).json()['connections']
+        assert [item['id'] for item in records.load(OWNER)['apple']['selected']] == [FEED]
+
+        status = add_feed(client, OTHER)
+        assert list(ids(status, 'apple')) == ['0123', '4567'] and len(status['busy']) == 2
+        status = post(client, 'remove', provider='apple', calendar=ids(status, 'apple')['4567'])
+        assert list(ids(status, 'apple')) == ['0123'] and len(status['busy']) == 1
+
+
+def test_apple_calendars_are_capped_at_ten(feeds):
+    with client_for(None) as client:
+        links = [{**APPLE, 'url': APPLE['url'] + str(number)} for number in range(11)]
+        for link in links[:10]:
+            status = add_feed(client, link)
+        choices = post(client, 'discover', **links[10])
+        over = client.post(PATH + '/connect', headers=H, json={'ticket': choices['ticket'],
+            'selected': [choices['calendars'][0]['id']]})
+        assert over.status_code == 422 and over.json()['code'] == 'calendar_limit'
+        assert client.get(PATH, headers=H).json()['connections'] == status['connections']

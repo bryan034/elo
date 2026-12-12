@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { connectCalendar, discoverCalendars, startGoogleCalendar, type CalendarProvider, type CalendarState, type Discovery } from '@/lib/api/calendars';
+import { connectCalendar, discoverCalendars, loadCalendarChoices, startGoogleCalendar, type CalendarProvider, type CalendarState, type Discovery } from '@/lib/api/calendars';
 import { errorText } from '@/lib/errors';
 
 export const providerName: Record<CalendarProvider, string> = { google: 'Google Calendar', apple: 'Apple iCloud Calendar' };
@@ -8,7 +8,7 @@ const OAUTH_MESSAGE = 'elo-calendar-oauth';
 const POPUP_CLOSED_GRACE_MS = 400;
 
 type Pending = { popup: Window; state: string; url: string };
-type Step = 'consent' | 'waiting' | 'choose';
+type Step = 'consent' | 'loading' | 'waiting' | 'choose';
 
 function oauthResult(data: unknown, pending: Pending) {
  if (!data || typeof data !== 'object') return null;
@@ -17,12 +17,13 @@ function oauthResult(data: unknown, pending: Pending) {
  return { code: typeof message.code === 'string' ? message.code : '', error: typeof message.error === 'string' ? message.error : '' };
 }
 
-type FlowProps = { provider: CalendarProvider; token: string; onConnected: (state: CalendarState) => void; onCancel: () => void; onWorkingChange: (working: boolean) => void };
+export type FlowMode = 'connect' | 'add' | 'choose';
+type FlowProps = { provider: CalendarProvider; token: string; mode?: FlowMode; onConnected: (state: CalendarState) => void; onCancel: () => void; onWorkingChange: (working: boolean) => void };
 
-export function CalendarConnectFlow({ provider, token, onConnected, onCancel, onWorkingChange }: FlowProps) {
+export function CalendarConnectFlow({ provider, token, mode = 'connect', onConnected, onCancel, onWorkingChange }: FlowProps) {
  const id = useId();
  const name = providerName[provider];
- const [step, setStep] = useState<Step>('consent');
+ const [step, setStep] = useState<Step>(mode === 'choose' ? 'loading' : 'consent');
  const [edit, setEdit] = useState(false);
  const [link, setLink] = useState('');
  const [discovery, setDiscovery] = useState<Discovery | null>(null);
@@ -33,6 +34,7 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel, on
  const [pending, setPending] = useState<Pending | null>(null);
  const popup = useRef<Window | null>(null);
  const finished = useRef(false);
+ const requested = useRef(false);
 
  useEffect(() => {
   onWorkingChange(working);
@@ -86,6 +88,28 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel, on
    setError(errorText(cause, `We couldn’t read your ${name} calendars. Try again.`));
   } finally { if (!finished.current) setWorking(false); }
  }
+
+ async function loadChoices() {
+  setWorking(true); setError('');
+  try {
+   const found = await loadCalendarChoices(token);
+   if (finished.current) return;
+   setDiscovery(found);
+   setSelected(found.calendars.filter(calendar => calendar.selected).map(calendar => calendar.id));
+   setDestination(found.calendars.find(calendar => calendar.destination && calendar.writable)?.id ?? null);
+   setEdit(found.calendars.some(calendar => calendar.writable));
+   setStep('choose');
+  } catch (cause) {
+   if (!finished.current) setError(errorText(cause, `We couldn’t read your ${name} calendars. Try again.`));
+  } finally { if (!finished.current) setWorking(false); }
+ }
+
+ // The server keeps one selection ticket per account, so a repeated mount must not request a second one.
+ useEffect(() => {
+  if (mode !== 'choose' || requested.current) return;
+  requested.current = true;
+  void loadChoices();
+ }, []);
 
  const beginGoogle = async () => {
   setError('');
@@ -145,6 +169,14 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel, on
  const feedback = error && <p className="cal-sync-error" role="alert">{error}</p>;
  const writable = discovery?.calendars.filter(calendar => calendar.writable && selected.includes(calendar.id)) ?? [];
 
+ if (step === 'loading') return <div className="cal-sync-flow" aria-busy={working}>
+  {feedback || <p role="status">Loading your calendars…</p>}
+  <div className="cal-sync-actions">
+   {error && <button type="button" className="btn ghost sm" onClick={() => void loadChoices()}>Try again</button>}
+   <button type="button" className="btn ghost sm" onClick={cancel}>Cancel</button>
+  </div>
+ </div>;
+
  if (step === 'waiting') return <div className="cal-sync-flow" aria-busy="true">
   <p role="status">Waiting for you to allow access in the Google window…</p>
   <p className="cal-sync-note">Don’t see it? Check that your browser didn’t block the pop-up.</p>
@@ -165,16 +197,18 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel, on
     <option value="">Don’t add sessions</option>
     {writable.map(calendar => <option key={calendar.id} value={calendar.id}>{calendar.name}</option>)}
    </select>
-   <p className="cal-sync-note">To keep sessions separate, create a new calendar in {name}, then connect again.</p>
+   <p className="cal-sync-note">To keep sessions separate, create a new calendar in {name}, then {mode === 'choose' ? 'choose calendars' : 'connect'} again.</p>
   </div>}
   {feedback}
   <div className="cal-sync-actions">
-   <button type="submit" className="btn cal-sync-go sm" disabled={working || !selected.length}>{working ? 'Connecting…' : 'Connect'}</button>
+   <button type="submit" className="btn cal-sync-go sm" disabled={working || !selected.length}>{mode === 'choose' ? (working ? 'Saving…' : 'Save') : (working ? 'Connecting…' : 'Connect')}</button>
    <button type="button" className="btn ghost sm" onClick={cancel} disabled={working}>Cancel</button>
   </div>
  </form>;
 
- return <form className="cal-sync-flow" onSubmit={submitConsent} aria-label={`Connect ${name}`}>
+ const adding = mode === 'add';
+
+ return <form className={`cal-sync-flow${adding ? ' cal-sync-add' : ''}`} onSubmit={submitConsent} aria-label={adding ? `Add another ${name}` : `Connect ${name}`}>
   {provider === 'google' ? <fieldset className="cal-sync-fieldset">
    <legend className="cal-sync-hidden">What can elo do in {name}?</legend>
    <label className="cal-sync-choice">
@@ -188,12 +222,12 @@ export function CalendarConnectFlow({ provider, token, onConnected, onCancel, on
    <p className="cal-sync-note">You sign in on Google’s own page. elo never sees or stores your Google password.</p>
   </fieldset> : <div className="cal-sync-field">
    <label htmlFor={`${id}-link`}>iCloud calendar link</label>
-   <input id={`${id}-link`} type="url" inputMode="url" autoComplete="off" spellCheck={false} required placeholder="webcal://p00-caldav.icloud.com/published/2/…" value={link} onChange={event => setLink(event.target.value)} />
-   <p className="cal-sync-note">In Apple Calendar, share a calendar as Public and paste its link. Anyone with the link can view that calendar. Read only, and no Apple password needed.</p>
+   <input id={`${id}-link`} type="url" inputMode="url" autoFocus={adding} autoComplete="off" spellCheck={false} required placeholder="webcal://p00-caldav.icloud.com/published/2/…" value={link} onChange={event => setLink(event.target.value)} />
+   <p className="cal-sync-note">{adding ? 'Share each calendar as Public in Apple Calendar. One link per calendar, no Apple password needed.' : 'In Apple Calendar, share a calendar as Public and paste its link. Anyone with the link can view that calendar. Read only, and no Apple password needed.'}</p>
   </div>}
   {feedback}
   <div className="cal-sync-actions">
-   <button type="submit" className="btn cal-sync-go sm" disabled={working || (provider === 'apple' && !link.trim())}>{working ? 'Connecting…' : provider === 'google' ? 'Continue to Google' : 'Connect'}</button>
+   <button type="submit" className="btn cal-sync-go sm" disabled={working || (provider === 'apple' && !link.trim())}>{adding ? (working ? 'Adding…' : 'Add') : working ? 'Connecting…' : provider === 'google' ? 'Continue to Google' : 'Connect'}</button>
    <button type="button" className="btn ghost sm" onClick={cancel} disabled={working}>Cancel</button>
   </div>
  </form>;

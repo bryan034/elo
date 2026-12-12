@@ -1,17 +1,18 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useProfile } from '@/features/profile/profile-provider';
-import { disconnectCalendar, loadCalendars, syncCalendars, type CalendarConnection, type CalendarProvider, type CalendarState } from '@/lib/api/calendars';
+import { disconnectCalendar, loadCalendars, removeCalendar, syncCalendars, type CalendarConnection, type CalendarProvider, type CalendarRef, type CalendarState } from '@/lib/api/calendars';
 import { emitWorkspaceChanged } from '@/lib/workspace-events';
 import { isAbortError, errorText } from '@/lib/errors';
-import { CalendarConnectFlow, providerName } from './calendar-connect-flow';
+import { CalendarConnectFlow, providerName, type FlowMode } from './calendar-connect-flow';
 import '@/styles/calendar-sync.css';
 
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; state: CalendarState };
-type Action = 'sync' | `disconnect:${CalendarProvider}`;
+type Action = 'sync' | `disconnect:${CalendarProvider}` | `remove:${CalendarProvider}:${string}`;
 
 const syncedFormat = new Intl.DateTimeFormat('en-SG', { dateStyle: 'medium', timeStyle: 'short' });
 const syncedText = (value: string | null) => value ? `Last synced ${syncedFormat.format(new Date(value))}` : 'Not synced yet';
+const TITLE = 'Your synced Calendars [Optional]';
 const countText = (count: number) => `${count} ${count === 1 ? 'calendar' : 'calendars'}`;
 
 const PROVIDERS: CalendarProvider[] = ['google', 'apple'];
@@ -23,31 +24,43 @@ const logos: Record<CalendarProvider, ReactNode> = {
 
 const ProviderLogo = ({ provider }: { provider: CalendarProvider }) => <span className="cal-sync-logo" aria-hidden="true">{logos[provider]}</span>;
 
-function ConnectionRow({ connection, busy, confirming, onRefresh, onAskDisconnect, onCancelDisconnect, onDisconnect }: {
- connection: CalendarConnection; busy: Action | null; confirming: boolean;
+function ConnectionCard({ connection, busy, locked, confirming, flow, onRefresh, onAskDisconnect, onCancelDisconnect, onDisconnect, onRemove, onOpenFlow }: {
+ connection: CalendarConnection; busy: Action | null; locked: boolean; confirming: boolean; flow: ReactNode;
  onRefresh: () => void; onAskDisconnect: () => void; onCancelDisconnect: () => void; onDisconnect: () => void;
+ onRemove: (calendar: CalendarRef) => void; onOpenFlow: () => void;
 }) {
- const name = providerName[connection.provider];
- const disconnecting = busy === `disconnect:${connection.provider}`;
- return <li className="cal-sync-card cal-sync-row">
-  <ProviderLogo provider={connection.provider} />
-  <div className="cal-sync-main">
-   <div className="cal-sync-title"><h4>{name}</h4><span>Connected</span></div>
-   <p>Checking {countText(connection.names.length)} for busy time{connection.names.length > 0 && <>: {connection.names.join(', ')}</>}</p>
-   <p>{connection.destination ? `Adding study sessions to ${connection.destination}` : 'Not adding study sessions'}</p>
-   <p className="cal-sync-meta">{syncedText(connection.synced_at)}</p>
-   {connection.error && <p className="cal-sync-error" role="alert">{connection.error}</p>}
-  </div>
-  {confirming ? <div className="cal-sync-confirm" role="group" aria-label={`Disconnect ${name}`}>
-   <p>elo will stop reading your busy times and updating your calendar. Existing events will stay in your calendar.</p>
-   <div className="cal-sync-actions">
-    <button type="button" className="btn cal-sync-go sm" onClick={onDisconnect} disabled={busy !== null}>{disconnecting ? 'Disconnecting…' : 'Disconnect'}</button>
-    <button type="button" className="btn ghost sm" onClick={onCancelDisconnect} disabled={disconnecting}>Keep connected</button>
+ const { provider, calendars, destination } = connection;
+ const name = providerName[provider];
+ const disconnecting = busy === `disconnect:${provider}`;
+ const choosing = provider === 'google' && !!flow;
+ return <li className={`cal-sync-card${flow ? ' is-open' : ''}`}>
+  <div className="cal-sync-row">
+   <ProviderLogo provider={provider} />
+   <div className="cal-sync-main">
+    <div className="cal-sync-title"><h4>{name}</h4><span>Connected</span></div>
+    <p>{`Busy time from ${countText(calendars.length)}${provider === 'apple' ? ' · read only' : ''}`}</p>
+    {provider === 'google' && <p>{destination ? `Adding study sessions to ${destination}` : 'Not adding study sessions'}</p>}
+    {connection.error && <p className="cal-sync-error" role="alert">{connection.error}</p>}
    </div>
-  </div> : <div className="cal-sync-actions">
-   <button type="button" className="btn ghost sm" onClick={onRefresh} disabled={busy !== null} aria-label={`Refresh ${name}`}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</button>
-   <button type="button" className="btn ghost sm" onClick={onAskDisconnect} disabled={busy !== null} aria-label={`Disconnect ${name}`}>Disconnect</button>
-  </div>}
+   {confirming ? <div className="cal-sync-confirm" role="group" aria-label={`Disconnect ${name}`}>
+    <p>elo will stop reading your busy times and updating your calendar. Existing events will stay in your calendar.</p>
+    <div className="cal-sync-actions">
+     <button type="button" className="btn cal-sync-go sm" onClick={onDisconnect} disabled={locked}>{disconnecting ? 'Disconnecting…' : 'Disconnect'}</button>
+     <button type="button" className="btn ghost sm" onClick={onCancelDisconnect} disabled={disconnecting}>Keep connected</button>
+    </div>
+   </div> : <div className="cal-sync-actions">
+    <button type="button" className="btn ghost sm" onClick={onRefresh} disabled={locked} aria-label={`Refresh ${name}`}>{busy === 'sync' ? 'Refreshing…' : 'Refresh'}</button>
+    <button type="button" className="btn ghost sm" onClick={onAskDisconnect} disabled={locked} aria-label={`Disconnect ${name}`}>Disconnect</button>
+   </div>}
+  </div>
+  <ul className="cal-sync-calendars" aria-label={`${name} calendars`}>{calendars.map(calendar => <li key={calendar.id}>
+   <span className="cal-sync-dot" aria-hidden="true" />
+   <span className="cal-sync-name">{calendar.name}</span>
+   <span className="cal-sync-status">Connected</span>
+   <button type="button" className="cal-sync-remove" onClick={() => onRemove(calendar)} disabled={locked || choosing} aria-label={`Remove ${calendar.name}`}>{busy === `remove:${provider}:${calendar.id}` ? 'Removing…' : 'Remove'}</button>
+  </li>)}</ul>
+  <div className="cal-sync-more">{flow || <button type="button" className="btn ghost sm" onClick={onOpenFlow} disabled={locked}>{provider === 'apple' ? '+ Add another calendar' : 'Choose calendars'}</button>}</div>
+  <p className="cal-sync-meta">{syncedText(connection.synced_at)}</p>
  </li>;
 }
 
@@ -83,6 +96,7 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
    emitWorkspaceChanged('roadmap');
    setLoad({ status: 'ready', state });
    setConfirming(null);
+   setConnecting(current => current && connected.has(current) && !state.connections.some(item => item.provider === current) ? null : current);
    setNotice(action === 'sync' && state.connections.some(item => item.error) ? '' : done);
   } catch (cause) { setFailure(errorText(cause, fallback)); }
   finally { setBusy(null); }
@@ -92,29 +106,37 @@ export function CalendarConnections({ heading = true }: { heading?: boolean }) {
  const connected = new Set(state?.connections.map(item => item.provider));
  const listed = PROVIDERS.filter(provider => connected.has(provider) || state?.available.includes(provider));
 
- return <section className="cal-sync" aria-labelledby={heading ? 'cal-sync-title' : undefined} aria-label={heading ? undefined : 'Your calendars'}>
-  {heading && <h3 id="cal-sync-title">Your calendars</h3>}
-  <p className="cal-sync-lead">Pip plans around your events, shown only as “Busy”. elo never stores your calendar account passwords.</p>
+ const openFlow = (provider: CalendarProvider) => { setNotice(''); setFailure(''); setConfirming(null); setConnecting(provider); };
+ const flow = (provider: CalendarProvider, mode: FlowMode, done: string) => connecting === provider && token
+  ? <CalendarConnectFlow provider={provider} token={token} mode={mode} onWorkingChange={setFlowWorking}
+   onCancel={() => setConnecting(null)}
+   onConnected={next => { emitWorkspaceChanged('roadmap'); setLoad({ status: 'ready', state: next }); setConnecting(null); setNotice(done); }} />
+  : null;
+
+ return <section className="cal-sync" aria-labelledby={heading ? 'cal-sync-title' : undefined} aria-label={heading ? undefined : TITLE}>
+  {heading && <h3 id="cal-sync-title">{TITLE}</h3>}
+  <p className="cal-sync-lead">Pip plans around the events in your synced calendars, never adding sessions that clash with them.</p>
   {load.status === 'loading' && <p className="cal-sync-note" role="status">Loading your calendar connections…</p>}
   {load.status === 'error' && <div className="cal-sync-error" role="alert"><p>{load.message}</p><button type="button" className="btn ghost sm" onClick={() => fetchState()}>Try again</button></div>}
   {state && listed.length > 0 && <ul className="cal-sync-list">{listed.map(provider => {
    const name = providerName[provider];
    const connection = state.connections.find(item => item.provider === provider);
-   if (connection) return <ConnectionRow key={provider} connection={connection} busy={busy} confirming={confirming === provider}
+   if (connection) return <ConnectionCard key={provider} connection={connection} busy={busy} locked={busy !== null || flowWorking} confirming={confirming === provider}
+    flow={provider === 'apple' ? flow(provider, 'add', 'Calendar added.') : flow(provider, 'choose', 'Calendars updated.')}
+    onOpenFlow={() => openFlow(provider)}
     onRefresh={() => void run('sync', () => syncCalendars(token!), 'Calendars refreshed.', 'We couldn’t refresh your calendars. Try again.')}
     onAskDisconnect={() => { setConfirming(provider); setNotice(''); setFailure(''); }}
     onCancelDisconnect={() => setConfirming(null)}
-    onDisconnect={() => void run(`disconnect:${provider}`, () => disconnectCalendar(token!, provider), `${name} disconnected.`, `We couldn’t disconnect ${name}. Try again.`)} />;
-   const open = connecting === provider && !!token;
-   return <li key={provider} className={`cal-sync-card${open ? ' is-open' : ''}`}>
+    onDisconnect={() => void run(`disconnect:${provider}`, () => disconnectCalendar(token!, provider), `${name} disconnected.`, `We couldn’t disconnect ${name}. Try again.`)}
+    onRemove={calendar => void run(`remove:${provider}:${calendar.id}`, () => removeCalendar(token!, provider, calendar.id), `${calendar.name} removed.`, `We couldn’t remove ${calendar.name}. Try again.`)} />;
+   const form = flow(provider, 'connect', `${name} connected.`);
+   return <li key={provider} className={`cal-sync-card${form ? ' is-open' : ''}`}>
     <div className="cal-sync-head">
      <ProviderLogo provider={provider} />
      <h4>{name}</h4>
-     {!open && <button type="button" className="btn ghost sm" aria-label={`Connect ${name}`} disabled={busy !== null || flowWorking} onClick={() => { setNotice(''); setFailure(''); setConnecting(provider); }}>Connect</button>}
+     {!form && <button type="button" className="btn ghost sm" aria-label={`Connect ${name}`} disabled={busy !== null || flowWorking} onClick={() => openFlow(provider)}>Connect</button>}
     </div>
-    {open && <CalendarConnectFlow provider={provider} token={token} onWorkingChange={setFlowWorking}
-     onCancel={() => setConnecting(null)}
-     onConnected={next => { emitWorkspaceChanged('roadmap'); setLoad({ status: 'ready', state: next }); setConnecting(null); setNotice(`${name} connected.`); }} />}
+    {form}
    </li>;
   })}</ul>}
   {state && state.available.length === 0 && state.connections.length === 0 && <p className="cal-sync-note">Calendar connections aren’t available right now.</p>}

@@ -16,7 +16,7 @@ const workspace = (version: number) => ({
   active: { milestones: [], assignments: [], config: { time_zone: 'Asia/Singapore', week_start_day: 0 } }, active_sessions: [session('one', '19:00'), session('two', '20:00')] },
 });
 const busyAt = (date: string) => ({ start: `${date}T10:00:00+08:00`, end: `${date}T11:30:00+08:00` });
-const sync = (extra = {}) => ({ available: ['google', 'apple'], connections: [{ provider: 'google', names: ['Work'], destination: null, synced_at: null, error: null }], busy: [busyAt(addDays(day, 1))], workspace_version: 1, ...extra });
+const sync = (extra = {}) => ({ available: ['google', 'apple'], connections: [{ provider: 'google', calendars: [{ id: 'work', name: 'Work' }], destination: null, synced_at: null, error: null }], busy: [busyAt(addDays(day, 1))], workspace_version: 1, ...extra });
 
 let calendarBody: () => unknown;
 let claim: (ids: string[]) => string[] | Promise<string[]>;

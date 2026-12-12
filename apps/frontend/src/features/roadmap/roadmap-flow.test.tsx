@@ -253,7 +253,7 @@ it('never sends the retired extra-time fields, even from an older saved config',
  const retired = Object.fromEntries([['allow_', '', true], ['', '_start', '09:00'], ['', '_end', '23:00']].map(([before, after, value]) => [`${before}overflow${after}`, value]));
  serve(workspace({ planner: planner({ config: { ...config(), ...retired } }) })); render(<RoadmapPlanner />);
  expect(screen.queryByRole('checkbox', { name: /extra time/ })).toBeNull();
- expect(await screen.findByText(/Pip plans only in these times, up to 43m a day, and doesn’t need to fill them all\. If your plan needs more, the Overview suggests more study time\./)).toBeVisible();
+ expect(await screen.findByText(/Pip only schedules sessions inside these times, up to 43m a day, and still skips anything busy in your synced calendars\. It doesn’t need to fill them all\. If your plan needs more, the Overview suggests more study time\./)).toBeVisible();
  fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Preferred session in minutes' })).getByRole('radio', { name: '45' }));
  await waitFor(() => expect(calls('/planner/config')).toHaveLength(1), { timeout: 3000 });
  for (const [, , body] of [...calls('/planner/runway'), ...calls('/planner/config')]) expect(Object.keys(body.config).filter(key => key.includes('overflow'))).toEqual([]);

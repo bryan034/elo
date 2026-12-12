@@ -1,6 +1,7 @@
 import copy
 import json
 import os
+import re
 import secrets
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -61,7 +62,8 @@ class Calendars:
         if isinstance(self.records, MemoryStore) or self.records.rows is None:
             return
         # Apple links made before share-link feeds held CalDAV calendars and an encrypted Apple password.
-        self.records.rows.update_many({'apple': {'$exists': True}, 'apple.selected.id': {'$ne': FEED}},
+        self.records.rows.update_many({'apple': {'$exists': True},
+                                       'apple.selected.id': {'$not': re.compile('^' + FEED)}},
                                       {'$unset': {'apple': ''}, '$inc': {'version': 1}})
 
     def claim(self, owner, ids):

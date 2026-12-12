@@ -42,6 +42,8 @@ class CalendarOption(Contract):
     id: Identifier
     name: str
     writable: bool
+    selected: bool
+    destination: bool
 
 
 class Discovery(Contract):
@@ -59,9 +61,23 @@ class Disconnect(Contract):
     provider: Provider
 
 
+class GoogleChoices(Contract):
+    provider: Literal['google']
+
+
+class CalendarRemoval(Contract):
+    provider: Provider
+    calendar: Identifier
+
+
+class LinkedCalendar(Contract):
+    id: Identifier
+    name: str
+
+
 class Connection(Contract):
     provider: Provider
-    names: list[str]
+    calendars: list[LinkedCalendar]
     destination: str | None
     synced_at: datetime | None
     error: str | None
