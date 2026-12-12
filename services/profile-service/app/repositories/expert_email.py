@@ -14,6 +14,13 @@ UNAVAILABLE = 'This code is no longer valid. Request a new work email code.'
 LOCKED = 'Too many incorrect attempts. Wait a minute, then request a new work email code.'
 
 
+def permitted_work_email(value, settings):
+    email = normalize_work_email(value)
+    if not settings.permits(email):
+        raise HTTPException(422, 'Enter a valid work email address.')
+    return email
+
+
 class ExpertEmailRepository:
     def __init__(self, database, verification):
         self.challenges = database.expert_email_challenges
@@ -33,7 +40,7 @@ class ExpertEmailRepository:
                 'resend_at': challenge['resend_at'].replace(tzinfo=UTC)}
 
     def send(self, account_id, data, settings, mailer):
-        email = normalize_work_email(data.email)
+        email = permitted_work_email(data.email, settings)
         secret = settings.otp_secret
         record_id, context = self.identity(secret, account_id, data.verification_id, email)
         timestamp = now()
@@ -74,7 +81,7 @@ class ExpertEmailRepository:
         return self.receipt(sent, email)
 
     def verify(self, account_id, data, settings):
-        email = normalize_work_email(data.email)
+        email = permitted_work_email(data.email, settings)
         secret = settings.otp_secret
         record_id, context = self.identity(secret, account_id, data.verification_id, email)
         code_hash = keyed(secret, context, data.challenge_id, data.code)

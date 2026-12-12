@@ -5,6 +5,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
+from app.core.auth import ACCESS_DENIED
 from app.domain.billing import effective_account_type, premium_acc_access, week_token_balance
 from app.core.mail import normalize_email
 from app.core.passwords import hasher, password_matches
@@ -86,7 +87,7 @@ class AccountRepository:
                 if not current or current.get('fingerprint') != fingerprint or current['status'] not in ('pending', 'completed'):
                     raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
             flow = self.attempt(data, settings)
-        account = self.bound_account(flow)
+        account = self.bound_account(flow, settings)
         if flow.get('registration_candidate') and flow.get('otp_verified'):
             account = self.activate_registration(flow)
         if not account.get('email_verified') or (flow.get('password_step_up') and not flow.get('otp_verified')):
@@ -117,7 +118,15 @@ class AccountRepository:
             if flow['intent'] == 'register':
                 self.verification.limit(settings.otp_secret, 'registration-source', source, 100)
                 self.verification.limit(settings.otp_secret, 'registration-account-source', [identity, source], 10)
-        account = self.accounts.find_one({'identity': identity})
+        if settings.permits(email):
+            account = self.accounts.find_one({'identity': identity})
+        elif google or flow['intent'] == 'register':
+            raise HTTPException(401, ACCESS_DENIED)
+        else:
+            # Denied password logins still take the dummy hash and failure-limit path.
+            account = None
+        if google and settings.invite_only and account and account.get('email') not in (None, email):
+            raise HTTPException(401, ACCESS_DENIED)
         if google and account and not account.get('email'):
             self.accounts.update_one({'id': account['id'], 'email': {'$exists': False}},
                                      {'$set': {'email': email, 'email_verified': False}})
@@ -125,12 +134,16 @@ class AccountRepository:
         if flow['intent'] == 'login':
             if google:
                 if not account:
+                    if settings.invite_only:
+                        raise HTTPException(401, ACCESS_DENIED)
                     raise HTTPException(404, 'We couldn’t find an account with that email. Create one to get started.')
                 return account, False, None, False
             buckets = self.verification.password_buckets(settings.otp_secret, identity, source)
             self.verification.check_password_source(buckets)
             if not password_matches((account or {}).get('password_hash'), data.password):
                 self.verification.failed_password(buckets)
+                if settings.invite_only:
+                    raise HTTPException(401, ACCESS_DENIED)
                 if not account:
                     raise HTTPException(404, 'No account was found for this email address. Create a new account to get started.')
                 raise HTTPException(401, 'Email or password is incorrect.')
@@ -140,6 +153,8 @@ class AccountRepository:
             if google and not account.get('email_verified') and account.get('created_by') == digest(data.attempt_id):
                 return account, False, None, False
             if google or not self.reclaimable_reservation(account):
+                if settings.invite_only:
+                    raise HTTPException(401, ACCESS_DENIED)
                 raise HTTPException(409, 'An account already exists for this email address. Sign in or use Forgot password.')
         identifier = str(uuid4())
         candidate = {'id': identifier, 'identity': identity, 'provider': provider, 'email': email,
@@ -150,10 +165,11 @@ class AccountRepository:
             candidate['password_hash'] = hasher.hash(data.password)
         return candidate, True, account['id'] if account else None, False
 
-    def bound_account(self, flow):
+    def bound_account(self, flow, settings):
         account = flow.get('registration_candidate') or self.accounts.find_one({'id': flow.get('account_id')})
         if not account:
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
+        settings.require_access(account.get('email'))
         if flow.get('credential_hash') != account.get('password_hash'):
             raise HTTPException(409, 'You’ve been signed out. Sign in again to continue.')
         return account
@@ -208,6 +224,7 @@ class AccountRepository:
         return activated
 
     def publish(self, data, flow, account, settings):
+        settings.require_access(account.get('email'))
         session_hash = digest(data.session_token)
         if flow.get('session_hash') != session_hash:
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
@@ -229,7 +246,7 @@ class AccountRepository:
         flow = self.attempt(data, settings)
         if flow.get('session_hash') != digest(data.session_token) or not flow.get('account_id'):
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
-        account = self.bound_account(flow)
+        account = self.bound_account(flow, settings)
         verified = self.verification.consume(data, flow, account, settings)
         if verified.get('registration_candidate'):
             account = self.activate_registration(verified)
@@ -244,16 +261,19 @@ class AccountRepository:
         flow = self.attempt(data, settings)
         if flow['status'] != 'pending' or flow.get('session_hash') != digest(data.session_token) or not flow.get('account_id'):
             raise HTTPException(409, 'That sign-in attempt has expired. Start again.')
-        return self.verification.send(flow, self.bound_account(flow), settings, self.mailer, resend=True)
+        return self.verification.send(flow, self.bound_account(flow, settings), settings, self.mailer, resend=True)
 
-    def session(self, token, settings=None):
+    def session(self, token, settings):
         session = self.sessions.find_one({'_id': digest(token), 'revoked': False, 'expires_at': {'$gt': now()}})
-        if (not session or (settings and session.get('auth_mode') != settings.mode)
+        if (not session or session.get('auth_mode') != settings.mode
             or not self.flows.find_one({'_id': session['flow'], 'active_session': session['_id'], 'status': 'completed'})):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         account = self.accounts.find_one({'id': session['account_id'], 'email_verified': True})
         if not account:
             raise HTTPException(401, 'Verify your email and sign in again.')
+        if not settings.permits(account.get('email')):
+            self.logout(token)
+            raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         if session.get('credential_hash') != account.get('password_hash'):
             raise HTTPException(401, 'You’ve been signed out. Sign in again to continue.')
         account = WeekTokenRepository(self.accounts).grant_monthly(account, self.billing_livemode)

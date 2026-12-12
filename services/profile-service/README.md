@@ -116,8 +116,8 @@ supply inputs; they do not generate a roadmap.
 Browser access uses server-derived HttpOnly session cookies through the gateway,
 with matching public tab markers and custom headers for CSRF protection. Production
 cookies require HTTPS. Non-browser and internal clients retain explicit bearers. Email accounts sign in with email
-and password (8–128 characters for registration and password reset). The current local configuration disables Google sign-in. New registrations
-accept any valid email address and require an emailed OTP before an account is created.
+and password (8–128 characters for registration and password reset). New registrations
+require an emailed OTP before an account is created.
 Pending details live in the expiring verification attempt; resume that attempt or
 start registration again. When a password account receives repeated failed
 sign-ins, its owner may need an emailed code with the correct password.
@@ -125,7 +125,7 @@ The authenticated account response exposes the server-owned CV review policy:
 all accounts use item scope. Its existing version 1 wire contract keeps older CV
 deployments compatible while the CV service upgrades saved policy snapshots.
 Existing account records need no update.
-Duplicate registration returns 409 with an explicit email-already-registered message.
+With the default `INVITE_ONLY=false`, duplicate registration returns 409 with an explicit email-already-registered message.
 Signing in with an unregistered email returns 404 and offers **Create new account**
 on the sign-in screen. An existing account with an incorrect password returns 401.
 The sign-in screen links to Forgot password. Reset codes expire after ten minutes
@@ -133,6 +133,11 @@ and allow five guesses. Recovery requires the account email address; Google-only
 accounts use Google's recovery. Successful resets preserve all saved profile data.
 Development can use synthetic accounts with a chooser that only prefills email,
 or email/password sign-in with real Gmail delivery; see the [setup guide](../../docs/setup.md#local-emailpassword-sign-in-and-real-gmail-delivery).
+
+For a closed pilot, set `INVITE_ONLY=true` and supply a private comma-separated
+`ALLOWED_TESTER_EMAILS` list. Recreate Profile after changes. Removed addresses
+lose access on the next session check. Registration and sign-in failures use a generic
+response. See [invitation rules](SPECIFICATION.md#invite-only-access).
 
 ## Initial setup — P13/P14
 

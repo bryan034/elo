@@ -261,6 +261,26 @@ spending (today, if the account has no date). With no balance the route returns
   version/revision. Generation, scheduling and cross-service stale-plan
   notifications remain unimplemented.
 
+## Invite-only access
+
+`INVITE_ONLY` defaults to `false`. With `true`, Profile requires a nonempty
+comma-separated `ALLOWED_TESTER_EMAILS` list at startup. Profile trims entries
+and applies its normal email validation and case folding. Empty and malformed
+entries fail startup. Keep this list private. Profile omits it from browser
+configuration and disables the development account chooser in this mode.
+
+Registration, login, retries, OTP resend and verification check the address
+before sending codes or issuing a session. Google requires an invited verified
+claim matching the existing subject's saved mailbox when present. Access denials,
+duplicate signups and failed password logins use the same generic 401. Recovery
+keeps the generic receipt and suppresses mail to disallowed recipients. Profile
+also checks the current account before accepting a reset proof. Expert work email
+destinations must be invited for both code delivery and verification.
+
+Recreate all Profile instances when the list changes. Each session check,
+including reads by other services, rejects a removed tester and revokes the
+presented session. The account and saved work are preserved.
+
 ## Account access, environment and verification — P09–P12, P15/P16
 
 - Password recovery (user-requested extension): `/auth/forgot-password` normalizes
@@ -293,7 +313,7 @@ spending (today, if the account has no date). With no balance the route returns
   cannot change the backend mode. Mode changes require fresh explicit sign-in.
 - New email accounts require normalized, case-insensitive email and an 8–128
   character password. Passwords are not trimmed. Argon2id stores only hashes (19 MiB,
-  two iterations, one lane). Per the user-requested sign-in update, an unknown
+  two iterations, one lane). With invitations disabled, an unknown
   email returns 404 with a clear missing-account message and a frontend link to
   `/register`; an incorrect password for an existing account returns 401.
   Unknown addresses still perform the dummy password check before the response.

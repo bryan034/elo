@@ -1,7 +1,7 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from secrets import token_urlsafe
-from app.core.mail import mail_settings
+from app.core.mail import mail_settings, normalize_email
 from typing import Annotated
 from fastapi import Depends, HTTPException, Request as FastAPIRequest
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -10,13 +10,39 @@ from google.auth.transport.requests import Request
 from google.oauth2 import id_token
 
 bearer = HTTPBearer(auto_error=False)
+ACCESS_DENIED = 'We couldn’t verify those account details. Try again.'
+
 
 @dataclass(frozen=True)
 class AuthSettings:
     mode: str
     google_client_id: str
     environment: str = "development"
-    otp_secret: str = ""
+    otp_secret: str = field(default="", repr=False)
+    allowed_tester_emails: frozenset[str] | None = field(default=None, repr=False)
+
+    @property
+    def invite_only(self) -> bool:
+        return self.allowed_tester_emails is not None
+
+    def permits(self, email: str | None) -> bool:
+        return self.allowed_tester_emails is None or (isinstance(email, str) and email in self.allowed_tester_emails)
+
+    def require_access(self, email: str | None) -> None:
+        if not self.permits(email):
+            raise HTTPException(401, ACCESS_DENIED)
+
+
+def invitation_list() -> frozenset[str] | None:
+    enabled = os.getenv('INVITE_ONLY', 'false').strip().lower()
+    if enabled == 'false':
+        return None
+    if enabled != 'true':
+        raise RuntimeError('INVITE_ONLY must be true or false.')
+    try:
+        return frozenset(normalize_email(item.strip()) for item in os.getenv('ALLOWED_TESTER_EMAILS', '').split(','))
+    except ValueError:
+        raise RuntimeError('INVITE_ONLY requires valid comma-separated addresses in ALLOWED_TESTER_EMAILS.') from None
 
 
 def auth_settings() -> AuthSettings:
@@ -36,7 +62,7 @@ def auth_settings() -> AuthSettings:
         if len(secret) < 32:
             raise RuntimeError('Production requires a random OTP_HASH_SECRET of at least 32 characters.')
     mail_settings(environment)
-    return AuthSettings(mode, audience, environment, secret or token_urlsafe(48))
+    return AuthSettings(mode, audience, environment, secret or token_urlsafe(48), invitation_list())
 
 
 def verify_google(credential, audience, nonce):
