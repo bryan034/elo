@@ -660,13 +660,34 @@ test('moves Pip beside the open side chat and grows the message box up to five l
 
 test('keeps a roadmap for the previous goal visible and read-only', async ({ page }) => {
  await signIn(page);
+ let evaluating = false;
+ let complete = false;
+ await page.route('**/api/v1/assessments**', route => {
+  if (route.request().method() === 'POST') evaluating = true;
+  const running = evaluating && !complete;
+  return route.fulfill({ json: {
+   version: 1, stale: !complete, ready: true, model_available: true, cv_reviewed: true, result: null, issues: [],
+   operation: running ? { id: 'evaluation', status: 'running', tasks: [] } : null,
+   evaluation: { freshness: complete ? 'current' : 'outdated', processing: running ? 'evaluating' : 'idle', reasons: complete ? [] : ['goal_changed'] },
+  } });
+ });
  const plan = roadmap();
  const state = workspace({ planner: {
   ...blankPlanner(), active: plan, active_review: review(plan), outdated: 'goal',
  } });
  await page.route('**/api/v1/roadmaps/**', route => route.fulfill({ json: state }));
  await page.goto('/roadmap');
- await expect(page.getByRole('region', {name: 'Roadmap out of date'})).toContainText('This roadmap was built for a different career goal. Regenerate your roadmap to match your new goal.');
+ const banner = page.locator('.ws-ready');
+ await expect(banner).toHaveCount(1);
+ await expect(banner).toContainText('Your career goal has changed');
+ await expect(banner.locator('img')).toHaveAttribute('src', /#outdated$/);
+ await expect(page.getByRole('button', { name: 'Regenerate roadmap' })).toHaveCount(0);
+ await banner.getByRole('button', { name: 'Update evaluation' }).click();
+ await expect(banner).toContainText('Pip is evaluating your skills');
+ await expect(banner.locator('img')).toHaveAttribute('src', /#thinking$/);
+ await expect(banner.getByRole('button')).toHaveCount(0);
+ complete = true;
+ await expect(page.getByRole('region', {name: 'Roadmap out of date'})).toContainText('This roadmap was designed for a different career goal.');
  await expect(page.getByRole('button', {name: 'Regenerate roadmap'})).toBeVisible();
  await expect(page.getByRole('button', {name: 'Mark done: Write one tested Python endpoint.'})).toBeDisabled();
 });

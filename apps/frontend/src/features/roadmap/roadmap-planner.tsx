@@ -8,7 +8,7 @@ import { roadmapApi, RoadmapError, type TaskAnswer, type TaskCheckGrade, type Ta
 import { openPremium } from '@/lib/api/premium';
 import { onWorkspaceChanged } from '@/lib/workspace-events';
 import { announceInputsChanged, useComparison, COMPARISON_REFRESH } from '@/features/assessment/comparison';
-import { EvaluationStatusPanel } from '@/features/assessment/evaluation-status';
+import { RoadmapBanner } from './roadmap-banner';
 import { EvidenceProposals } from './evidence-proposals';
 import { AdviserChat } from './adviser-chat';
 import { isPipChatOpen, notifyPageSideChatOpened, onPipChatShown, recordPipChat } from '@/components/layout/pip-chat-events';
@@ -29,11 +29,6 @@ import { failedTaskCount, ProcessingCard } from '@/components/ui/processing-card
 import { PipNoticeDialog, useRunNotice } from '@/components/ui/unretrieved-dialog';
 import { emptyPlanFields } from './plan-fields';
 
-const outdatedMessage = {
- goal: 'This roadmap was built for a different career goal. Regenerate your roadmap to match your new goal.',
- cv: 'This roadmap was built from a different CV. Regenerate your roadmap to match your current CV.',
- skills: "You've added new skills since this roadmap was built. Regenerate your roadmap to include them.",
-} as const;
 const explanation = (error: unknown) => errorText(error, 'We couldn’t load your latest work. Try again — nothing was lost.');
 
 export function RoadmapPlanner() {
@@ -348,23 +343,16 @@ function Planner({ token, premium }: { token: string; premium: boolean }) {
  </>;
  const processingOnly = generatingOutline || buildingWeek;
  const notices = <>
-  {outdated && !configuring && <section className="evaluate-banner change-banner" aria-label="Roadmap out of date">
-   <span className="evaluate-banner-mark" aria-hidden="true">↻</span>
-   <p>{outdatedMessage[outdated]}</p>
-   <div className="evaluate-banner-actions"><button type="button" className="btn pri" disabled={frozen} onClick={() => setConfiguring(true)}>Regenerate roadmap</button></div>
-  </section>}
-  {alignment?.status === 'refined' && <section className="roadmap-notice" aria-label="Changed roadmap skills">
-   {!!planner.refreshable_sessions && <button type="button" className="btn" disabled={frozen || !!outdated || !context.model_available || context.evaluation?.freshness !== 'current' || !!context.evaluation?.goal_changes?.length} onClick={() => void change('/planner/sessions/refresh-goal-skills', {})}>Update upcoming sessions</button>}
-   <p>{alignment.changes.map(change => `${change.name} ${change.change === 'edited' ? 'changed' : change.change}`).join(' · ')}</p>
-  </section>}
+  {(activeView || showOutline) && <RoadmapBanner evaluation={evaluation} outdated={outdated} planner={planner} frozen={frozen}
+   canRefresh={context.model_available && context.evaluation?.freshness === 'current' && !context.evaluation.goal_changes?.length}
+   regenerate={() => setConfiguring(true)} refresh={() => void change('/planner/sessions/refresh-goal-skills', {})}/>}
   {recovery}
   {!activeView&&!misaligned&&planner.active&&<EvidenceProposals token={token} version={workspace.version} onSaved={()=>void load()}/>}
   {!activeView && context.availability === 'unavailable' && <div className="roadmap-notice"><p>We can’t check your latest CV and Career goal right now. Your saved roadmap and conversation are still here; new plans and accepting a preview need this check.</p><button className="btn ghost" onClick={() => void load()}>Retry source check</button></div>}
-  {(!activeView || misaligned || alignment?.status === 'refined') && !blocked && evaluation.context?.cv_reviewed === false && <section className="roadmap-warning" aria-label="CV review">
+  {!activeView && !showOutline && !blocked && evaluation.context?.cv_reviewed === false && <section className="roadmap-warning" aria-label="CV review">
    <p><strong>{evaluation.context.cv?.name || 'Your active CV'}</strong> hasn’t completed review. Complete review for a more accurate analysis.</p>
    <Link className="btn" href="/cv">Complete review</Link>
   </section>}
-  {activeView && (misaligned || alignment?.status === 'refined') && !blocked && <EvaluationStatusPanel comparison={evaluation} actions disabled={frozen} />}
   {starting && <p role="status">Pip is saving your settings before starting the plan.</p>}
   {(generationFailed || (!!failedWeek && !weekFailure)) && <div className="roadmap-notice" role="status">
    <p>{friendlyOperationError(planningError, failedOutline ? 'Your roadmap could not be created. Your saved work is unchanged.' : 'Your week could not be planned. Your saved work is unchanged.')}</p>
