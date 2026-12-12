@@ -249,6 +249,19 @@ it('adds goal skills the CV does not show with a dotted outline, explained in th
  expect(dialog('Kubernetes')).toBeVisible();
 });
 
+it('while skills are ready to evaluate, lists every skill with no goal targets or goal-only skills',()=>{
+ const goal=ready({skills:[{name:'Python',priority:'required',competence_target:{level:8,explanation:''}},{name:'Kubernetes',canonical_skill_id:'kubernetes',priority:'required',competence_target:{level:6,explanation:''}},
+  {name:'Experimentation',priority:'required',learning_items:[{learning_item_id:'design',name:'Experimental design',reason:''}]}]});
+ const data=fromCv(cv([skill('Python'),skill('SQL')]));
+ const pending={...noComparison,phase:'ready',context:{inputs:{cv_id:'cv-one'}}} as unknown as Comparison;
+ render(<SkillsOverview token="synthetic" skills={skillCards(data)} categories={skillCardGroups(data)} comparison={pending} skillLevels={[{name:'Python',canonical_skill_id:null,level:3,target:8,practice_points:1} as unknown as SkillLevel]} goal={goal}/>);
+ expect(screen.getByRole('button',{name:'Python, Level 3 out of 10. Chat with Pip'})).toBeVisible();
+ expect(chip('SQL')).toBeVisible();
+ expect(screen.queryByRole('button',{name:/Kubernetes|Experimental design|Rate Experimentation|Show all skills/})).not.toBeInTheDocument();
+ expect(screen.queryByText('Important skill')).not.toBeInTheDocument();
+ expect(screen.getByText(/The number is your level out of 10\./)).toBeVisible();
+});
+
 it('renders the merged skill once and labels the evidence returned by the service',()=>{
  const data = response([
   listed('Python', {basis:'application', application:'guided_application', sources:[
