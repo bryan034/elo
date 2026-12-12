@@ -13,6 +13,8 @@ const cases = [
   { name: 'unemployed seeking first job', profile: { occupational_status: 'unemployed', previously_employed: false, school_category: 'polytechnic', education: { ...lastSchool, graduation_year: 2024 } }, edit: { education: { course: 'Updated synthetic course' } } },
 ];
 
+test.describe.configure({ mode: 'parallel' });
+
 for (const scenario of cases) {
   test(`C-series upload works with ${scenario.name} Profile data`, async ({ page }) => {
     test.setTimeout(120_000);

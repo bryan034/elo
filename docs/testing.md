@@ -96,16 +96,18 @@ when no tests are collected; CI permits it only for the three unimplemented scaf
 ## Automation
 
 `.github/workflows/ci.yml` runs on PRs targeting `main`, every push to `main`
-(including merges), merge-queue checks, and manual dispatch. All six backend suites
+(including merges), merge-queue checks, and manual dispatch. All nine backend suites
 run independently. Frontend jobs run TypeScript/unit checks and Playwright browser
 tests against a production Next.js build. Unit and browser test discovery are separate.
 There are no path filters that could skip required jobs. The final `Test gate` fails
 if any test job fails, is cancelled, or is skipped. Browser reports and failure
 traces are uploaded for seven days; use synthetic data because artifacts may contain
-page content. CI runs the CV pytest suites with four workers. MongoDB test cases
-use separate disposable databases. CI splits full-stack Playwright into two
-shards. Each shard keeps one browser worker and starts its own disposable stack
-so uploads in one shard do not hit the other shard's gateway rate limit.
+page content. CI uses four pytest workers for both CV suites and the Career
+MongoDB suite. MongoDB tests use separate disposable databases per test.
+Each of the two full-stack Playwright shards builds its own disposable stack
+while installing browser dependencies. Playwright can split the independent CV
+profile compatibility cases across shards. Each stack still runs one browser
+worker and keeps the upload delays to respect its gateway rate limit.
 The `lint` job runs Ruff and the elo quick-fix rules over career-service
 `app/` code against a shrink-only baseline; new violations and fixed-but-unpruned
 baseline entries fail it. See [lint](../tools/lint/README.md).
