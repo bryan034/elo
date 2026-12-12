@@ -8,7 +8,7 @@ from app.planning.briefs import sub_skills_by_ref
 from app.planning.capacity import daily_minutes
 from app.planning.practice import identity, task_gains
 from app.planning.tasks import ensure_tasks, gap_skill, linked_gaps
-from app.planning.weeks import day_of
+from app.planning.weeks import day_of, slot_passed
 
 CARRY_EVENTS=('carried','split')
 CATEGORIES=('practice','learn','review','project','interview_prep')
@@ -216,3 +216,35 @@ def week_summary(state,config,active,source,now):
         'daily_limit_minutes':limit,'days':days,
         'trackers':{'longest_session_minutes':pair(this,last,lambda stats:stats['longest_session']),'days_over_limit':pair(this,last,lambda stats:stats['days_over_limit']),
             'new_tasks':pair(this,last,lambda stats:stats['new_tasks'])},'history':history}
+
+def projected_work(plan,capacity,start):
+    """Unfinished tasks whose remaining sessions all fall between now and `start`: work the user is expected to finish before the planned window, not work left undone."""
+    result=[]
+    for task in (ensure_tasks(copy.deepcopy(plan)) if plan else []):
+        if task.get('removed') or task['status']=='completed':continue
+        schedule=task.get('schedule') or []
+        if schedule:
+            ahead=[slot for slot in schedule if not slot_passed(slot,capacity)]
+            if not ahead or any(day_of(slot['date'])>=start for slot in ahead):continue
+            minutes=sum(slot['duration_minutes'] for slot in ahead);first=min(str(slot['date']) for slot in ahead)
+        elif task.get('anytime_date') and capacity.today<=day_of(task['anytime_date'])<start:
+            minutes=task['estimated_minutes'];first=str(task['anytime_date'])
+        else:continue
+        result.append({'task_id':task['id'],'title':task['title'],'milestone_key':task.get('milestone_key'),'status':task['status'],'minutes_left':minutes,'next_date':first})
+    return result
+
+def milestone_progress(plan,outline,pending,upcoming):
+    """Per outline milestone: its estimate, the minutes completed, projected to be done before the planned window and left in the backlog, and its checkpoints reached."""
+    tasks=[task for task in (ensure_tasks(copy.deepcopy(plan)) if plan else []) if not task.get('removed')]
+    saved={m['key']:m for m in (plan or {}).get('milestones') or []}
+    total=lambda rows,key,read:sum(read(row) for row in rows if row.get('milestone_key')==key)
+    result=[]
+    for milestone in outline['milestones']:
+        key=milestone['key'];reached={c['key']:c.get('reached_at') for c in (saved.get(key) or {}).get('checkpoints') or []}
+        result.append({'key':key,'title':milestone['title'],'projected_start':str(milestone['projected_start']),'projected_end':str(milestone['projected_end']),
+            'estimated_minutes':milestone['estimated_minutes'],
+            'completed_minutes':total([t for t in tasks if t['status']=='completed'],key,lambda t:t['estimated_minutes']),
+            'projected_minutes':total(upcoming,key,lambda t:t['minutes_left']),
+            'backlog_minutes':total(pending,key,lambda t:t['estimated_minutes']),
+            'checkpoints':[{'key':c['key'],'title':c['title'],'date':str(c['date']),'reached':bool(reached.get(c['key']))} for c in milestone.get('checkpoints') or []]})
+    return result

@@ -41,7 +41,7 @@ def test_dates_outside_the_week_asked_for_change_nothing():
     with client_for(model) as client:
         before=accepted(client)
         state=chat(client,before,'Replan week 1 and move Thursday the 17th.')
-        assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1). Other weeks can’t be replanned yet, so nothing changed.'
+        assert state['messages'][-1]['content']=='Right now you can replan Wed 9 Jan to Tue 15 Jan (week 1) or Wed 16 Jan to Tue 22 Jan (week 2). Other weeks can’t be replanned yet, so nothing changed.'
         assert model.schemas==['OutlineDraft','WeekDraft','ChatTurn'] and unchanged(before,state)
 
 def test_chat_offers_only_the_accessible_dates_in_a_capped_window():

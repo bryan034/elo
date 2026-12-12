@@ -16,7 +16,8 @@ def roadmap_weeks(outline):
 def chat_windows(state,config,now,account):
     """Every planning window from today, each marked with whether this account may replan it now.
 
-    An accepted week may be revised, and the week open for planning may be planned, as the week rules allow; a Free account also needs its week allowance.
+    An accepted week may be revised, and the week open for planning may be planned, as the week rules allow. A Free account also needs its week allowance,
+    and a week that would spend a week token is left to the roadmap page, where the user confirms the spend.
     """
     premium=account_type(account)=='premium';capacity=Capacity(config,now)
     opened=planning(state,now,config,ignore_candidate=True,account=account)
@@ -24,8 +25,8 @@ def chat_windows(state,config,now,account):
     for window in windows(state,config,now,premium=premium):
         block=window['block']
         start=max(window['start'],capacity.start)
-        access=window_access({**window,'start':start},state['outline_active'] or {},account,now)
-        allowed=block in state.get('week_blocks',[]) if block else bool(opened and opened['available'] and opened['week_start']==window['key'])
+        access=window_access({**window,'start':start},state['outline_active'] or {},account,now,exempt=bool(block))
+        allowed=block in state.get('week_blocks',[]) if block else bool(opened and opened['available'] and opened['week_start']==window['key'] and not access['needs_token'])
         if allowed:
             try:check_week_allowance(account,access)
             except Problem:allowed=False

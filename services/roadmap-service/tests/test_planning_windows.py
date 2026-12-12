@@ -26,13 +26,15 @@ def test_a_free_window_is_seven_days_from_its_start():
     assert (first['start'],first['end'])==(date(2030,1,9),date(2030,1,16))
     assert (second['start'],second['end'])==(date(2030,1,16),date(2030,1,23))
 
-def test_one_token_covers_the_window_from_its_actual_start_on_the_singapore_calendar():
+def test_one_token_covers_seven_days_from_the_later_of_the_window_start_and_singapore_today():
     now=datetime(2030,1,21,16,0,tzinfo=timezone.utc)
     window={'key':'2030-01-21','start':date(2030,1,23),'end':date(2030,1,30)}
     account={'account_type':'free','premium_acc_access':'2030-01-23','week_tokens':1}
     assert window_access(window,{},account,now)=={**window,'end':date(2030,1,30),'needs_token':True}
     account['premium_acc_access']=None
-    assert window_access(window,{},account,now)=={**window,'end':date(2030,1,29),'needs_token':True}
+    assert window_access(window,{},account,now)=={**window,'end':date(2030,1,30),'needs_token':True}
+    started={**window,'start':date(2030,1,20)}
+    assert window_access(started,{},account,now)=={**started,'end':date(2030,1,29),'needs_token':True}
 
 def test_a_premium_window_runs_through_the_first_reset_day_at_least_seven_days_out():
     first=next(windows({},config(plan_day=6),NOW,premium=True))

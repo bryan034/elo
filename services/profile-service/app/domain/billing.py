@@ -75,5 +75,8 @@ def premium_acc_access(account: dict) -> date | None:
     return date.fromisoformat(value) if value else None
 
 
-def extended_access(current: date | None, today: date) -> date:
-    return max(current or today, today) + timedelta(days=7)
+MAX_WEEK_START_LEAD_DAYS = 31
+
+
+def extended_access(current: date | None, earliest: date) -> date:
+    return max(current or earliest, earliest) + timedelta(days=7)
