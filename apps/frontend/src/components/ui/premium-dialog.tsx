@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
-import { billingRedirect, billingStatus, formatPrice, type WeekPrice } from '@/lib/api/billing';
+import { billingRedirect } from '@/lib/api/billing';
 import { PREMIUM_REQUIRED_EVENT, type PremiumFeature } from '@/lib/api/premium';
 import { errorText } from '@/lib/errors';
 import { BuyWeekDialog } from '@/features/profile/buy-week-dialog';
@@ -43,7 +42,6 @@ export function PremiumDialog() {
  const [open, setOpen] = useState<{ feature: PremiumFeature; premium: boolean } | null>(null);
  const [opening, setOpening] = useState(false);
  const [error, setError] = useState('');
- const [weekPrice, setWeekPrice] = useState<WeekPrice | null>(null);
  const dialog = useRef<HTMLDivElement>(null);
  const close = useRef<HTMLButtonElement>(null);
  const returnTo = useRef<HTMLElement | null>(null);
@@ -80,13 +78,6 @@ export function PremiumDialog() {
  };
  useEffect(() => { if (open && premium && !open.premium) dismiss(); }, [open, premium]);
  const weekTokens = !!open && !open.premium && open.feature === 'roadmap';
- const buyWeek = !!open && !open.premium && open.feature === 'plan';
- useEffect(() => {
-  if (!buyWeek || !token) { setWeekPrice(null); return; }
-  const controller = new AbortController();
-  billingStatus(token, controller.signal).then(view => { if (!controller.signal.aborted) setWeekPrice(view.enabled ? view.week_price : null); }).catch(() => undefined);
-  return () => controller.abort();
- }, [buyWeek, token]);
 
  async function upgrade() {
   if (!token || navigation.current) return;
@@ -151,14 +142,6 @@ export function PremiumDialog() {
      {opening ? 'Opening Stripe…' : 'Upgrade to Premium'}<span aria-hidden="true">→</span>
     </button>
    </div>
-   {buyWeek && weekPrice && <>
-    <p className="premium-dialog-or" aria-hidden="true"><span>or</span></p>
-    <div className="premium-week">
-     <div><h3>One extra week</h3><p>Buy a week token. Use it to extend full task details by 7 days.</p></div>
-     <div className="premium-week-buy"><strong>{formatPrice(weekPrice.unit_amount, weekPrice.currency)}</strong>
-      <Link className="premium-dialog-upgrade" href="/profile/buy-week" onClick={dismiss}>Buy a week<span aria-hidden="true">→</span></Link></div>
-    </div>
-   </>}
   </div>
  </div>;
 }

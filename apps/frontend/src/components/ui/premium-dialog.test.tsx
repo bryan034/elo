@@ -95,17 +95,13 @@ it('highlights the quiz allowance and unlimited Premium quizzes',()=>{
  expect(premium.getByText('Unlimited Check yourself quizzes').closest('li')).toHaveClass('hit');
 });
 
-it('offers a single extra week below the plan comparison from My profile and links to buying it',async()=>{
+it('does not offer an extra week below the plan comparison from My profile',async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(billing),{status:200,headers:{'content-type':'application/json'}})));
  render(<PremiumDialog/>);
  act(()=>openPremium('plan'));
- const buy=await screen.findByRole('link',{name:/Buy a week/});
- expect(buy).toHaveAttribute('href','/profile/buy-week');
- expect(screen.getByText('One extra week')).toBeVisible();
- expect(screen.getByText('1 week token a month')).toBeVisible();
- expect(screen.getByText(/2\.49/)).toBeVisible();
- fireEvent.click(buy);
- expect(screen.queryByRole('dialog')).toBeNull();
+ await waitFor(()=>expect(screen.getByRole('dialog')).toBeVisible());
+ expect(screen.queryByText('One extra week')).toBeNull();
+ expect(screen.queryByRole('link',{name:/Buy a week/})).toBeNull();
 });
 
 it('does not offer an extra week for features that are not roadmap weeks',async()=>{
