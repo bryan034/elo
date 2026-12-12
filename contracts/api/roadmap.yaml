@@ -7831,6 +7831,12 @@
             "title": "Retry First Week",
             "description": "Retry automatic publication for the saved outline after its first week failed.",
             "default": false
+          },
+          "confirm_token": {
+            "type": "boolean",
+            "title": "Confirm Token",
+            "description": "The user agreed to spend one week token when this Free window needs one. Without it such a window is refused with week_token_confirmation_required and nothing is spent.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -11914,6 +11920,11 @@
                 "type": "null"
               }
             ]
+          },
+          "confirm_token": {
+            "type": "boolean",
+            "title": "Confirm Token",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -15971,12 +15982,14 @@
                 "type": "null"
               }
             ],
-            "title": "Difficulty"
+            "title": "Difficulty",
+            "description": "How hard the recent work felt."
           },
           "note": {
             "type": "string",
             "maxLength": 500,
             "title": "Note",
+            "description": "What the user wants the next week to focus on, in their words.",
             "default": ""
           },
           "confidence": {
@@ -16010,7 +16023,7 @@
               }
             ],
             "title": "Time Available",
-            "description": "Applies to the generated week only and never changes saved settings."
+            "description": "The workload the user asks for: less (busier), the same or more (freer) than their weekly hours. Applies to the generated week only and never changes saved settings."
           },
           "adjust_days": {
             "items": {
@@ -16360,6 +16373,7 @@
                   "week_unplanned",
                   "week_done",
                   "plan_day",
+                  "early",
                   "waiting",
                   "preview_ready",
                   "starter_week"
@@ -16420,7 +16434,7 @@
           "reason"
         ],
         "title": "WeekPlanning",
-        "description": "Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.\n\n`week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates."
+        "description": "Which planning window can be planned now. The next window can be planned at any time; `plan_day` is the day it is planned by default, and `reason` is early before then.\n\n`week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates."
       },
       "WeekSummary": {
         "properties": {

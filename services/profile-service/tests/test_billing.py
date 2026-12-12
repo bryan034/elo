@@ -699,6 +699,22 @@ def test_spending_extends_access_from_the_later_of_today_and_its_end(billing, mo
     assert access(client, headers) == (1, '2026-03-24')
 
 
+def test_a_spend_for_a_window_starting_later_covers_seven_days_from_that_start(billing, monkeypatch):
+    client, _, accounts, mail = billing
+    headers, account = register(client, mail)
+    accounts.update_one({'id': account}, {'$set': {'week_tokens.balance': 3, 'premium_acc_access': '2026-03-11'}})
+    clock(monkeypatch, 2026, 3, 9, 16)
+    created(accounts, account, 2026, 3, 1)
+    starting = lambda key, day: client.post('/internal/v1/profile/week-tokens/spend', headers=headers,
+                                            json={'key': key, 'starts_on': day})
+    assert starting('early', '2026-03-13').json() == {'spent': True, 'week_tokens': 2, 'premium_acc_access': '2026-03-20'}
+    assert starting('early', '2026-03-13').json()['premium_acc_access'] == '2026-03-20'
+    assert starting('covered', '2026-03-15').json()['premium_acc_access'] == '2026-03-27'
+    assert starting('past', '2026-03-01').json()['premium_acc_access'] == '2026-04-03'
+    assert starting('far', '2026-04-11').status_code == 422
+    assert access(client, headers) == (0, '2026-04-03')
+
+
 def test_concurrent_spends_keep_every_extension(billing, monkeypatch):
     client, _, accounts, mail = billing
     headers, account = register(client, mail)

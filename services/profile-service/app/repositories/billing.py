@@ -1,4 +1,5 @@
 from dataclasses import asdict
+from datetime import date
 
 from pymongo import ReturnDocument
 
@@ -94,14 +95,15 @@ class WeekTokenRepository:
             return_document=ReturnDocument.AFTER,
         ) or self.accounts.find_one(query)
 
-    def spend(self, account_id: str, key: str) -> dict | None:
+    def spend(self, account_id: str, key: str, starts_on: date | None = None) -> dict | None:
         query = {'id': account_id, 'email_verified': True}
         while account := self.accounts.find_one(query):
             if key in account.get('week_tokens', {}).get('receipts', []):
                 return account
             if week_token_balance(account) < 1:
                 return None
-            access = extended_access(premium_acc_access(account), singapore_date(now()))
+            today = singapore_date(now())
+            access = extended_access(premium_acc_access(account), max(today, starts_on or today))
             spent = self.accounts.find_one_and_update(
                 {**query, 'week_tokens.balance': {'$gte': 1}, 'week_tokens.receipts': {'$ne': key},
                  'premium_acc_access': account.get('premium_acc_access')},

@@ -727,11 +727,11 @@ class ObjectiveRevision(SavedWeekObjective):
 class WeekFeedback(Contract):
     """Optional, self-reported. It shapes the next week and never changes assessed skills."""
     workload:Literal['too_much','about_right','too_light']|None=None
-    difficulty:Literal['too_hard','about_right','too_easy']|None=None
-    note:str=Field(default='',max_length=500)
+    difficulty:Literal['too_hard','about_right','too_easy']|None=Field(default=None,description='How hard the recent work felt.')
+    note:str=Field(default='',max_length=500,description='What the user wants the next week to focus on, in their words.')
     confidence:Literal['low','ok','high']|None=Field(default=None,exclude_if=lambda value:not value)
     time_available:Literal['busier','same','freer']|None=Field(default=None,exclude_if=lambda value:not value,
-        description='Applies to the generated week only and never changes saved settings.')
+        description='The workload the user asks for: less (busier), the same or more (freer) than their weekly hours. Applies to the generated week only and never changes saved settings.')
     adjust_days:list[Annotated[int,Field(strict=True,ge=0,le=6)]]=Field(default_factory=list,max_length=7,exclude_if=lambda value:not value,
         description='Weekdays (Monday 0) that take less time when busier, or more when freer.')
     skip_task_ids:list[Key]=Field(default_factory=list,max_length=200,exclude_if=lambda value:not value,
@@ -770,12 +770,13 @@ class RetryWeek(Mutation):
     revision:bool=False
     feedback:WeekFeedback|None=None
     replan_request:ReplanRequest|None=Field(default=None,exclude_if=lambda value:not value)
+    confirm_token:bool=Field(default=False,exclude_if=lambda value:not value)
 class UnfinishedTask(Contract):
     task_id:str
     title:str
     minutes:int
 class WeekPlanning(Contract):
-    """Which planning window can be planned now. `available` is false while the next window is still waiting for the planning day.
+    """Which planning window can be planned now. The next window can be planned at any time; `plan_day` is the day it is planned by default, and `reason` is early before then.
 
     `week_start` names the window, as the first weekly brief it plans; `start_date` and `end_date` are its first and last dates.
     """
@@ -787,7 +788,7 @@ class WeekPlanning(Contract):
     action:Literal['plan_this','plan_next','review']|None
     week_start:str|None
     available:bool
-    reason:Literal['week_unplanned','week_done','plan_day','waiting','preview_ready','starter_week']|None
+    reason:Literal['week_unplanned','week_done','plan_day','early','waiting','preview_ready','starter_week']|None
     unfinished_count:int=0
     unfinished:list[UnfinishedTask]=Field(default_factory=list,description='Unfinished tasks that planning this window would carry into it.')
     focus:str|None=Field(default=None,description="The outline objective of the window's week; null when the outline has none.")
